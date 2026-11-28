@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-586 tasks; the suite at version 0.37.0. Lanes: In progress 13, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 42, On hold 25, Done 390, Dropped or merged 54.
+595 tasks; the suite at version 0.38.0. Lanes: In progress 13, Ready to merge 4, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 50, On hold 26, Done 391, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -26,11 +26,10 @@
 | REF1 | suite, bfo | tooling | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours: File Porter's console-to-PC rules diffed against the console-converter spec; the spline-plane lake method for TGEN-WATER-1 and RD1; the Mod Loader's flow for MM1-rest and Setup; a scored UI comparison with ours. ... |  |  |
 | TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
-## Ready to merge (5)
+## Ready to merge (4)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| OR13 | suite, OPFOR | onslaught | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7: Branch or13 5 ahead and 0 behind suite main, worktree clean; Done row and version 0.38.0 written; ONS_MP_004's stage 7 merge fixed (the base's unowned programs left out). ONS4-S7 row merged into this card. | or13 (suite, OPFOR) | [onslaught.md](../eras/onslaught.md) |
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
 | DA0 | suite, OPFOR, bfo | repos | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply: Suite da0 2 ahead / 4 behind (OR15 merged in), bfo da0 1 ahead / 20 behind, worktrees clean; Done row written on the branch. The migration itself is the DA0-apply card. | da0 (suite, bfo) |  |
@@ -52,7 +51,7 @@
 | PX7 | suite | tooling | The baselines: functionality, performance, accuracy / parity; bfbc2 baseline: Feature matrix with golden runs, idle-PC timings and peak memory, the WW2 / Onslaught oracles and NavKit's DICE rows; run in CI where no game data is needed. |  |  |
 | XM1-FMT | bfo | repos | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge: XM1's checks need the workspace formatted; formatting now would conflict with every open battlefield-opfor branch (bfo-fix4, hk1, bfo-shaders, da0), so it is one formatting-only commit after they merge | XM1, bfo-fix4, HK1a-c, SC1, DA0 |  |
 | SC1-SM3 | suite, xenolith | shaders | Port SC1's SM3 emission back into the suite's bc2-shader: XM0 prerequisite before XM4: the shader translator has forked (XM0 high #3). | SC1 |  |
-| DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DA0, DP1, OR13, PX1, SC1 |  |
+| DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DA0, DP1, PX1, SC1 |  |
 | DP1-rest | suite | repos | Remove the old BF1943 path fallback (operation-rising-sun): Once the data sits in _data/extracted/bf1943: BF1943_OLD_XENON / BF1943_WORKSPACE, bf1943src::OLD_XENON and their test go; spec B43-SRC-1. | DA0-apply, DP1 |  |
 | XM3 | suite, xenolith | repos | bc2-formats into xenolith's frostbite-core, family by family, deleting xenolith's rewrites: Fixes xenolith's FbRB / DBX rewrites that corrupt data (XM0 high #4), which bfo inherits through xenolith.exe. Proof: suite tests and the spec corpus identical each step. Size L. |  |  |
 | XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
@@ -103,7 +102,7 @@
 | HK4 | bfo | menus | The UI 3D scene glue: loadScene 0xFA8D80, bind body 0xFA4BF0, createView 0xFA4550, 0xFA7EB0; with the GRK rounds. Size M. |  |  |
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 
-## Queued later (42)
+## Queued later (50)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -123,7 +122,7 @@
 | MM1-rest | suite, bfo | release | The rest of the mod manager, against battlefield-opfor's modules and Setup.exe: Help > Diagnostics, one export disabled while others stay (per-level slots), a kept layer re-based, WW2 / Onslaught installs from the hub. The editor-side items stay (Help > Diagnostics, per-level export slots); the ... |  |  |
 | AUT0-AUT7 | suite | editor | The authoring block (logic graph, minimap, destruction, prefabs, cross-game picker, factions, strings and presets): After CM0; scope ruled 2026-11-27: vehicles / weapons / fx / sound / anim only chosen and modified; SP missions out. |  |  |
 | WW2-MAP | suite, OPFOR, bfo | editor | A custom WW2 multiplayer map from the collated assets: The original WW2 side goal (Zero, Kurogane, Corsair, Chi-Ha, Bofors, B-25); now an editor job (E-rounds, TG, CM0); includes its navmesh and bots. The acceptance project for the editor's WW2 mode; see CM0 and TG5 |  |  |
-| RD1 | suite | terrain | Road and track drawing tool: End of the queue, after E5-rest; Catmull-Rom / Bezier, baked to the road blocks. |  |  |
+| RD1 | suite | terrain | Road and track drawing tool: End of the queue, after E5-rest; Catmull-Rom / Bezier, baked to the road blocks. REF1: roads on DICE's TerrainSplineData / PlaneData (Road type, per-point Left / RightEdge, Segments, UserMasks, Start / EndIndex ... |  |  |
 | NKM0-NKMn | suite | navai | Kynapse's map builder read in BFBC2Game.exe, then built stage by stage in NavKit: Clean-room rule removed; nothing translated from Kynapse is published; FLEXnet not bypassed. |  |  |
 | ER0-ERn | suite | re | The engine's reading side as a second proof of every conversion, and a bc2 check tool: Also answers CA0's ER0 questions (Q9: null assets, package.mft targets, big-endian DB typed Dx9, atlas suffix). |  |  |
 | RC0-RC3 | suite | re | Third-party recompilations as source-side oracles: RC0 BF1943 Reborn's source (facts only), RC1 a BFBC1 trace harness, RC2 a render oracle (needs the user's go-ahead to run Reborn), RC3 a bot cross-check. |  |  |
@@ -142,6 +141,7 @@
 | KB2-KB4 | bfo, suite, xenolith | docs | Knowledge base follow-ups after KB1: KB2-KB3 named only in the session so far; KB4 cleaned copies of DOC1's moved documents. KB1 itself merged on 2026-11-28 (its own card). |  |  |
 | TG-rest | suite | terrain | The terrain generator's leftovers: Shores and partial water bodies (TGEN-WATER-1), the bright shallow sea floor, temperate's ridged / terraced option, jungle's slope percentile, multi-ring terrains, generated terrain shown in the views before export ... |  |  |
 | UI3D-SPEC | suite | docs | A spec chapter for the UI 3D scenes: A rule family for XB3D0's scene findings (Gunrack, 3D minimap). |  |  |
+| AE1 | suite | editor | Resource workbench: browse, preview, export and import any bundle resource: An editor workspace: the game copy's bundles read-only beside a mod project's overrides, Copy to project and Restore original, export / import to common formats (PNG, DDS, WAV, BIK) through the existing bc2_formats / ... |  |  |
 | AIS-rest2-RE3 | suite | navai | The M-COM's armed and destroyed state: Bot RE item 3: the M-COM's arming interaction (BOT-GS-9), its armed state and timer, and the event graph from OnInteraction to onDestroyed; static first, step 9 of the play test as the check. Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE4 | suite | navai | The bot's unnamed parts: Bot RE item 4: the roles of the bot object's +0x80, +0x94 and +0xA0 - +0xB0 and the senses' target record layout (BOT-PER-4); static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE5 | suite | navai | The order and squad runtime beyond IssueOrder: Bot RE item 5: the order issue (0x5A5490), how a goal list takes the order's urgency modifiers, the urgency sum and arg-max, the squad update; static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
@@ -149,8 +149,15 @@
 | AIS-rest2-RE7 | suite | navai | The soldier interface's state bits: Bot RE item 7: name the soldier interface's state bits and input slot 16's value from the soldier's readers; static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE8 | suite | navai | The combat fire path: Bot RE item 8: who stores BehaviourFire's action object (+0x10) and what its update calls; static, with step 10 of the play test naming the site. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE9 | suite | navai | Award listeners and the career save: Bot RE item 9: the award listener classes, where a finished award is written, and why the career save drops the round's kills; static. Not part of AIS-rest2's own scope; filed under it as the bot item it was listed ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| MM-PKG1 | bfo, suite | release | Conflict resolution for mod packages and editor exports; third-party packages and a load order: One solution that finds and resolves conflicts across third-party mod packages AND the map editor's exports: every colliding bundle, resource, level registration (package.mft / bundleManifest) and file listed by ... |  |  |
+| OV-SPL1 | suite | editor | Draw DICE's terrain splines, rivers, shores and lakes in the editor's views: A read-only view overlay of every spline and plane by type; SPL1's first step (REF1 idea 3); our own design, better than the reference, never its implementation (the user, 2026-11-28): the design notes record where ... |  |  |
+| QT1 | suite | editor | Level look panel: typed forms for post-processing, sun, minimap / HUD and camera: Typed fields for post-processing per channel, sun angles / size / colour, minimap and HUD placement, camera distance and FOV; each change one project-log operation, previewed in the game-accurate view; only values ... |  |  |
+| SETUP-R1 | bfo | release | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall: The hub: a mod tracker listing every installed module and mod with its state, per-module toggles through the ledger, an all-off state shown in words, the 'OPTION B MODULES' heading reworded. Setup: Verify / Repair ... |  |  |
+| SPL-PROBE1 | suite | terrain | Terrain spline planes: PlaneType census and lake / road geometry against DICE's water: Count the 1,372 planes by type; compare each Lake polygon (Start / EndIndex respected) with the visual water's open-water triangles (WATER-VIS-4 / -6); record shipped Road planes. A probe for SPL1, TG-rest and RD1 |  |  |
+| SPL1 | suite | editor | Spline tool: draw, edit and export DICE terrain splines (roads, rivers, shores, lakes): Overlays first (OV-SPL1: each spline polyline and plane by type, lake fill, river / shore bands from Left / RightEdge, labels; new view-* tokens 3.5:1 on terrain and water), then editing on DICE's own classes ... |  |  |
+| TERR-BC1 | suite, xenolith | formats | BFBC1 height-field headers and 512-sample tiles in the spec; console platform detection: REF1 P1-P5: TERR-HF-13 (BFBC1 0x29 / 0x2D / 0x31 headers, 512 x 512, from xenolith bfbc1/terrain.rs; verified on a twin proof from the BFBC1 ISO); 512 in TERR-HF-1 plus the question whether BFBC2 takes a 512 block ... |  |  |
 
-## On hold (25)
+## On hold (26)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -179,8 +186,9 @@
 | PT-SETTINGS | suite, bfo | tooling | Pending test start: settings files: settings.md: a test start with copies of the files: what the renderer does with SelectedRenderer_None, and what a damaged GameSettings.bin does. On hold with the in-game tests (paused 2026-11-20). Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | PT-SQUADS | suite, bfo | tooling | Pending playtest: squad spawning: squads.md: spawning on a mate prone on a ledge, in a full vehicle, outside the combat area, and twice in a row. On hold with the in-game tests (paused 2026-11-20). Details: bfo:docs/tasks/spec-task-notes.md. |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | PT-VEGETATION | suite, bfo | tooling | Pending playtests: vegetation: vegetation.md: a settings dump for the engine's default UndergrowthWindSpeed and UndergrowthMaxHeight, and a test start setting the engine settings from the command line (SET-CLI-1, VEG-UG-8). On hold with the ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 
-## Done (390)
+## Done (391)
 
 Most recent first.
 
@@ -188,6 +196,7 @@ Most recent first.
 |---|---|---|---|---|---|
 | TR1 | 2026-11-28 |  | all | The whole-history task list (this round) |  |
 | TR0 | 2026-11-28 |  | all | One complete task list, reconciled (this round) |  |
+| OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
 | KB1 | 2026-11-28 |  | bfo, suite, xenolith | The knowledge base checked against the code and the current state (battlefield-opfor, the suite, xenolith) |  |
 | HK0 | 2026-11-28 |  | bfo, suite | Every guard, hook, patch and probe audited against DC0; the host-patching trail |  |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
