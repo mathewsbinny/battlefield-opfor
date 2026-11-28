@@ -228,6 +228,79 @@ unsafe fn apply_held_resolution() {
 }
 
 #[cfg(target_arch = "x86")]
+static INTRO_WATCHDOG: Mutex<Option<crate::intro_watchdog::Watchdog>> = Mutex::new(None);
+
+/// The intro-list watchdog (`intro_watchdog`), every UI frame on the main thread.
+#[cfg(target_arch = "x86")]
+unsafe fn run_intro_watchdog() {
+    use crate::intro_watchdog::{Kick, Watchdog, engine};
+    // the console menus only: their PC intro movies are hidden (VfsRouter skip_intro) or missing;
+    // BFBC2's and Vietnam's play and finish as DICE made them
+    let console = STATE
+        .try_lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1)))
+        .unwrap_or(false);
+    if !console {
+        return;
+    }
+    let Some(ui) = engine::ui() else { return };
+    let Some((flag, index)) = engine::intro_state(ui) else { return };
+    let screen = MENU_SELF.load(Ordering::Acquire);
+    let list = if screen >= 0x10000 { engine::intro_list(screen) } else { None };
+    let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
+    let kick = match INTRO_WATCHDOG.try_lock() {
+        Ok(mut g) => g.get_or_insert_with(Watchdog::default).poll(flag, index, count, std::time::Instant::now()),
+        Err(_) => None,
+    };
+    let Some(kick) = kick else { return };
+    let entries = list.as_ref().map_or_else(
+        || "unreadable".to_string(),
+        |(n, es)| {
+            let shown: Vec<String> = es
+                .iter()
+                .enumerate()
+                .map(|(k, e)| {
+                    let names: Vec<String> = e.iter().filter_map(|&w| engine::as_cstr(w)).collect();
+                    format!("#{k} [{:#010X} {:#010X} {:#010X}]{}", e[0], e[1], e[2], if names.is_empty() { String::new() } else { format!(" {names:?}") })
+                })
+                .collect();
+            format!("{n} entries: {}", shown.join("; "))
+        },
+    );
+    crate::log_line(&format!(
+        "intro: stalled at index {index} of {count} ({kick:?}); intro list {entries}"
+    ));
+    match kick {
+        Kick::Skip => {
+            if let (Some(&orig), true) = (ORIG_MAIN_MENU_DISP.get(), screen != 0) {
+                unsafe { orig(screen as *mut c_void, std::ptr::null_mut(), b"skipMovie\0".as_ptr(), b"\0".as_ptr()) };
+                crate::log_line("intro: sent 'skipMovie'");
+            }
+        }
+        Kick::Force => {
+            let Some((n, _)) = list else {
+                crate::log_line("intro: the intro list is unreadable; not forcing exitIntroState");
+                return;
+            };
+            // as 0x760270 ends the list: stop the movies, step the index past the list, send the event
+            type ThisFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void);
+            type SendEvtFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8);
+            let stop_a: ThisFn = unsafe { std::mem::transmute(0x0074_38B0usize) };
+            let stop_b: ThisFn = unsafe { std::mem::transmute(0x0074_3A30usize) };
+            let send: SendEvtFn = unsafe { std::mem::transmute(0x0092_9A70usize) };
+            unsafe {
+                stop_a(screen as *mut c_void, std::ptr::null_mut());
+                stop_b(screen as *mut c_void, std::ptr::null_mut());
+            }
+            let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
+            unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
+            crate::log_line(&format!("intro: forced the end of the list (index -> {}), sent 'exitIntroState'", n + 1));
+        }
+    }
+}
+
+#[cfg(target_arch = "x86")]
 static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_arch = "x86")]
 static MENU_LIVE_AT: OnceLock<std::time::Instant> = OnceLock::new();
@@ -577,6 +650,7 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
     }
+    unsafe { crate::profile::after_menu_command(&cname) };
 }
 
 #[cfg(target_arch = "x86")]
@@ -594,6 +668,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
         apply_held_resolution();
+        run_intro_watchdog();
     }
 
     // Drain actions triggered from our in-game DX11 custom era menu (BF1943 / BFBC1)
@@ -773,6 +848,13 @@ unsafe extern "fastcall" fn detour_extern_getter(
                     "opforKitCount" => return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) },
                     "opforNoHealthRegen" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
                     "opforHasAutoInjector" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
+                    // the console menus' presence state, once the host answered their presence request
+                    "isPresenceConnected"
+                        if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
+                            && crate::profile::presence_answered() =>
+                    {
+                        return unsafe { make_int(1) };
+                    }
                     _ => {}
                 }
             }

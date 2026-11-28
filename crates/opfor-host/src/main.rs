@@ -15,6 +15,7 @@ mod dx_overlay;
 mod era_ui;
 mod hooks;
 mod imports;
+mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
 mod onslaught_hud;
