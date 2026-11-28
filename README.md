@@ -68,3 +68,27 @@ cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 # Build 32-bit engine host and VFS proxy DLL
 cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
 ```
+
+### Building against a local xenolith checkout
+
+`opfor-cli` depends on xenolith's crates by git, pinned to one `rev` in `crates/opfor-cli/Cargo.toml`, and the
+committed `Cargo.lock` resolves them from that git source. A clean clone builds with `cargo build --locked`.
+
+To try uncommitted xenolith changes, put a patch in `.cargo/config.toml` (gitignored, never committed):
+
+```toml
+[patch."https://github.com/<owner>/xenolith.git"]   # the URL in crates/opfor-cli/Cargo.toml
+x360-containers = { path = "../xenolith/platform/x360-containers" }
+x360-frostbite = { path = "../xenolith/engines/frostbite" }
+```
+
+With the patch on, cargo rewrites `Cargo.lock` with path entries (the `x360-*` packages lose their `source` line).
+**Never commit that lock.** Before committing:
+
+1. remove or rename `.cargo/config.toml` (and check that no parent folder has one);
+2. `git checkout Cargo.lock` (or, after a real dependency change, let cargo re-resolve it without the patch);
+3. `cargo metadata --locked --format-version 1 > NUL` must succeed, and `cargo test -p opfor-cli --test lockfile`
+   must pass. The test fails on a lock written with the patch, so `cargo test` catches it too; CI runs both.
+
+To take new xenolith code for good, it must be on xenolith's public remote first; then bump the `rev` in
+`crates/opfor-cli/Cargo.toml` and run `cargo update -p x360-containers -p x360-frostbite` without the patch.
