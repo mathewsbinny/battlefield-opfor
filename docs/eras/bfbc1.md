@@ -41,7 +41,7 @@ skeleton bone names 147 of 147; textures 835 / 835, meshes 403 / 403, soot 524 /
 - **SP:** inject the path data's sector offsets so the HPDs load live, then playtest; **MP bots:** none yet.
 
 ## Sources
-- `<bfbc>/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md` (v2.1), `<bfbc>/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md`.
+- [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](../research/bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) (v2.1), [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](../research/bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md).
 - `README.md` (this repository's); battlefield-opfor commits of 2026-11-26 and 2026-11-27.
-- `<rounds>/ca0/REPORT.md`, `<rounds>/xbm0/REPORT.md`, `<rounds>/mc0/REPORT.md`, `<rounds>/xb3d0/REPORT.md`.
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md).
 - `<xenolith>/docs/API_REFERENCE.md` (the BFBC1 upgraders).

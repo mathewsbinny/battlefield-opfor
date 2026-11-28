@@ -1,4 +1,4 @@
-# Pause-map blackout: direct-launch activation fix � 2026-11-12
+# Pause-map blackout: direct-launch activation fix — 2026-11-12
 
 > Origin: project-opfor-bfbc2 `research/WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 

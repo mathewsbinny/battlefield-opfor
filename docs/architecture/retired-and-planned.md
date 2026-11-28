@@ -35,5 +35,5 @@ bf1943, bfbc2 and moh2010, grown from bfbc2-tool-suite, bf1943-tool-suite and th
 
 ## Sources
 - `<archive>/README.md`, `<archive>/project-opfor-bf1943/docs/`, `<archive>/operation-rising-sun/docs/`.
-- `<bfbc>/*.md` (five specifications).
+- The five specifications, copied in full from `<bfbc>/*.md` into [../research/bfbc/](../research/README.md#other-document-sets).
 - `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`.

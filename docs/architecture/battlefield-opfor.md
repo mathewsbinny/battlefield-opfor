@@ -46,5 +46,5 @@ See [../issues/README.md](../issues/README.md) and [../issues/contradictions.md]
 ## Sources
 - `README.md`, `Cargo.toml`, `.gitignore`, `crates/*` (this repository).
 - `git log` of main (2026-11-26 to 2026-11-27).
-- `<rounds>/mv0/REPORT.md`, `<rounds>/xbm0/REPORT.md`, `<rounds>/ca0/REPORT.md`, `<rounds>/xb3d0/REPORT.md`.
-- `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md).
+- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../research/bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md).

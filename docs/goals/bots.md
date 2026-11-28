@@ -33,7 +33,7 @@ planning (**on hold**). See [../tasks/TASKS.md](../tasks/TASKS.md).
 
 ## Sources
 - The user's outline, 2026-10-12 (goal 3).
-- `<opfor>/STOCK_MP_AI_PLAN.md`, `<opfor>/MP_APPLICATION_LOG.md`, `<opfor>/ONSLAUGHT_PROCEDURE.md`,
-  `<opfor>/research/AUDIT.md`.
+- [STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md), [MP_APPLICATION_LOG.md](../research/opfor/MP_APPLICATION_LOG.md), [ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md),
+  `<private>/opfor-research/research/AUDIT.md`.
 - `<suite>/spec/engine/bot_ai.md` (BOT-*), `<suite>/spec/engine/ai.md` (AI-*), `<suite>/spec/model/ai_orders.md`
   (AIO-*), `<suite>/spec/transforms/stockmp.md` (XSMP-*).

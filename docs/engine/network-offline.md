@@ -59,7 +59,7 @@ movies test "Ps3".
 ## Sources
 - `<suite>/spec/engine/network.md` (NET-*, 25 rules after NET2, 2026-11-23), `<suite>/spec/engine/network_feasibility.md`,
   `<suite>/spec/engine/loading.md` (LOAD-*: session states).
-- `<opfor>/DEVELOPMENT_NOTES.md` section 2 (the network guard, the offline MP call chain, online gates, the offline
-  server browser), `<opfor>/research/AUDIT.md`.
-- `<rounds>/mv0/REPORT.md` headlines 1 and 4; `<rounds>/xb3d0/REPORT.md` section D.
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 2 (the network guard, the offline MP call chain, online gates, the offline
+  server browser), `<private>/opfor-research/research/AUDIT.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headlines 1 and 4; [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
 - The October 2026 static RE of the host path (summarised here; the decompiler notes behind it are private).

@@ -24,6 +24,6 @@ feed this article. The shader state per era is summarised in
   `<suite>/spec/engine/weather.md` (WTH-*), `<suite>/spec/formats/shaderdb.md` (SHDB-*, XENOS-*),
   `<suite>/spec/transforms/shaders.md` (XSH-*).
 - `<suite>/rust/BENCHMARKS.md` sections R5d, R5e, XD2, OR3a-OR3c.
-- `<opfor>/research/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md`, `<opfor>/research/WW2_SHADER_AUDIO_AUDIT.md`,
-  `<opfor>/research/WAKE_*` (the November 11-12 visual reviews).
-- `<rounds>/ca0/REPORT.md`.
+- [WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md), [WW2_SHADER_AUDIO_AUDIT.md](../research/opfor/WW2_SHADER_AUDIO_AUDIT.md),
+  the `WAKE_*` reports in [../research/opfor/](../research/opfor/README.md) (the November 11-12 visual reviews).
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md).

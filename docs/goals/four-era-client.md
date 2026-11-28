@@ -35,7 +35,7 @@ The user wants each game whole and faithful, not a reskin of BFBC2: its menus, i
 minimap, list-screen and Live-removal rounds.
 
 ## Sources
-- `<bfbc>/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md` (2026-11-24).
+- [OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md](../research/bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md) (2026-11-24).
 - `<suite>/spec/engine/eras.md`, `eras_n.md`, `gamemodes.md` (rounds GM1, GM4, GM0).
-- `<rounds>/xbm0/REPORT.md`, `<rounds>/mc0/REPORT.md`, `<rounds>/xb3d0/REPORT.md` (2026-11-27).
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) (2026-11-27).
 - The rulings of 2026-11-27 in [../decisions/README.md](../decisions/README.md).

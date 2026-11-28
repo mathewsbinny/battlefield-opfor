@@ -55,8 +55,8 @@ toolkit. See [../goals/pacific-war.md](../goals/pacific-war.md).
   [../plans/opfor/WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md),
   [../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md),
   [../research/opfor/README.md](../research/opfor/README.md) (the Wake reviews and WW2 audits).
-- `<bfbc>/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md` (2026-11-24).
-- `<rounds>/ca0/REPORT.md`, `<rounds>/xbm0/REPORT.md`, `<rounds>/mc0/REPORT.md`.
+- [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) (2026-11-24).
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md).
 - `<suite>/spec/transforms/ww2.md` (XWW2-*), `<suite>/spec/formats/bf1943.md` (B43-*), `<suite>/spec/engine/persistence.md`
   (PERS-WW2-*).
 - `<archive>/` (the retired native-client research: navigation built for the four maps, BF1943 movement values).

@@ -51,6 +51,6 @@ keys to pad events (0xF82020).
 
 ## Sources
 - `<suite>/spec/engine/input.md` (INP-*, 13 rules), `<suite>/spec/engine/soldier.md` (SOLD-*: aim assistance).
-- `<rounds>/xbm0/REPORT.md` question 2.
-- `<opfor>/CONTROLLER_PLAN.md`, `<opfor>/research/BFBC2_CONSOLE_RESEARCH.md`.
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 2.
+- [CONTROLLER_PLAN.md](../plans/opfor/CONTROLLER_PLAN.md), [BFBC2_CONSOLE_RESEARCH.md](../research/opfor/BFBC2_CONSOLE_RESEARCH.md).
 - [../CONTROLLER_AIM_ASSIST.md](../CONTROLLER_AIM_ASSIST.md).

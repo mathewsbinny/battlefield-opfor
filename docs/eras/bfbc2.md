@@ -23,5 +23,5 @@ diagnostic probes. Ranked list: [../research/2026-11-27-mv0.md](../research/2026
 ## Sources
 - `<opfor>/README.md` (now [../architecture/opfor-readme.md](../architecture/opfor-readme.md)),
   [../plans/opfor/STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md).
-- `<rounds>/mv0/REPORT.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).
 - `<suite>/spec/engine/gameplay.md` (GAME-*), `<suite>/spec/engine/campaign.md` (CAMP-*).

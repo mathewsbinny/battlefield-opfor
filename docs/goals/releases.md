@@ -19,4 +19,4 @@
 ## Sources
 - The rulings of 2026-11-17, 2026-11-21, 2026-11-22 and 2026-11-27 ([../decisions/README.md](../decisions/README.md)).
 - `<suite>/ROADMAP.md` rows IN1, PR1c, Release.
-- `README.md` (this repository's), `<rounds>/mv0/REPORT.md`, `<opfor>/CREDITS.md`.
+- `README.md` (this repository's), [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), `<opfor>/CREDITS.md`.

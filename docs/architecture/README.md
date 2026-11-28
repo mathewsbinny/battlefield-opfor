@@ -70,6 +70,6 @@ runtime crates (`opfor-host`, `opfor-dll`, `opfor-launcher`, `opfor-setup`, `opf
 - The user's three-repo decision of 2026-11-27 ([../decisions/README.md](../decisions/README.md)).
 - `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`, `<xenolith>/docs/ARCHITECTURE.md`.
 - `README.md` (this repository's).
-- `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`.
-- `<rounds>/mv0/REPORT.md`.
+- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../research/bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md).
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).
 - `<archive>/README.md` (the BF1943 retirement).

@@ -70,6 +70,6 @@ Redeem Code. These are not applied in battlefield-opfor yet (MV0 #8).
 - `<suite>/spec/engine/menus.md` (MENU-*, 41 rules: MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
   MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
   `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
-- `<rounds>/xbm0/REPORT.md` question 1, `<rounds>/mc0/REPORT.md` (2026-11-27).
-- `<opfor>/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), `<opfor>/research/WW2_MENU.md`.
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 1, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) (2026-11-27).
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), [WW2_MENU.md](../research/opfor/WW2_MENU.md).
 - battlefield-opfor commits 4e201a2, 22c2477, 2c46139, 5575f3a (2026-11-27).

@@ -23,7 +23,7 @@ summary.
   `<suite>/spec/formats/navsample.md`, `<suite>/spec/transforms/kynapse_generation.md` (KYG-*),
   `<suite>/spec/transforms/navkit.md`, `<suite>/spec/transforms/stockmp.md`.
 - `<suite>/rust/BENCHMARKS.md` sections NK3-NK6, NKG1-NKG3, NKS, NKS-rest, NKS-rest2, NKS-deep B-E, A1, A2.
-- `<opfor>/STOCK_MP_AI_PLAN.md`, `<opfor>/MP_APPLICATION_LOG.md`, `<opfor>/DEVELOPMENT_NOTES.md` section 6,
-  `<opfor>/research/AUDIT.md`, `<opfor>/research/WW2_BOT_ROUTES_PLANNING_2026-11-16.md`.
+- [STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md), [MP_APPLICATION_LOG.md](../research/opfor/MP_APPLICATION_LOG.md), `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 6,
+  `<private>/opfor-research/research/AUDIT.md`, [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md).
 - [../STOCK_MP_AI.md](../STOCK_MP_AI.md).
 - `<archive>/project-opfor-bf1943/docs/`, `<archive>/operation-rising-sun/docs/` (BF1943 navigation and bots).

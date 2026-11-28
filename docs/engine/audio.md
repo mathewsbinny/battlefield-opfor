@@ -15,6 +15,6 @@
 - `<suite>/spec/engine/audio.md` (SND-*), `<suite>/spec/engine/sound_graph.md` (SGR-*), `<suite>/spec/formats/audio.md`
   (WAVE-*, XMA-*, XAS-*, IR-*).
 - `<suite>/rust/BENCHMARKS.md` "PR1b-1c".
-- `<opfor>/research/WW2_VO_EVENTS_RE_2026-11-14.md`, `<opfor>/research/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md`,
-  `<opfor>/research/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md`.
-- `<rounds>/ca0/REPORT.md` #11.
+- `<private>/opfor-research/research/WW2_VO_EVENTS_RE_2026-11-14.md`, [WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md](../research/opfor/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md),
+  [EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md](../research/opfor/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md).
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) #11.
