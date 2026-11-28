@@ -2,7 +2,9 @@
 
 **Status:** four console Onslaught levels (ONS_MP_002, 004, 005, 008) are OPFOR's own ports from the Xbox data;
 ONS_MP_005GR still comes from a community mod install. The port pipeline is in Rust for stages 2 to 13
-(OR9 to OR12); OR13 (stage 14 and the driver) is **issued**. Independence from the community mod is **on hold**.
+(OR9 to OR12); OR13 (stage 14, the shader audit, the community-mod level fixes and the driver, and the fix for
+ONS_MP_004's stage 7 merge) is **issued**, its branch finished and waiting to merge (2026-11-28). Independence from
+the community mod is **on hold**. Checked 2026-11-28 (KB1).
 
 ## What
 - Onslaught, the Xbox 360 co-op DLC mode, on PC, converted from the user's own Xbox files.

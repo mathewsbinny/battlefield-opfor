@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md`, sha256 c830d4c4b3d5..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded as a plan; kept as the source of the hub's design. It unifies the eras inside
+> project-opfor-bfbc2's `BFBC2Game.exe` with `dinput8.dll`; the three-repo plan moved that to battlefield-opfor's
+> host (K10). Done since: the 256 x 256 sub-tiles and the header expansion (`<xenolith>/engines/frostbite/src/bfbc1/terrain.rs`;
+> its sections 2 and 6 list them as to do, K5); the HPD v1 to v2 converter (`xenolith upgrade-hpd`; its "incompatible
+> header" is answered by conversion, K4); all 8 BFBC1 Gold Rush maps and 7 SP missions boot (2026-11-26). The hub,
+> the native eras and the Xbox menus are the battlefield-opfor phase's rounds (HUB, GM2 / GM3, XBM). Current truth:
+> [../../goals/four-era-client.md](../../goals/four-era-client.md), [../../plans/bfo-phase.md](../../plans/bfo-phase.md).
+
 **Document version:** 1.0  
 **Date:** 2026-11-24  
 **Scope:** Architectural synthesis for unifying **Battlefield 1943**, **Battlefield: Bad Company 2 – Vietnam**, **Battlefield: Bad Company 1**, and **Battlefield: Bad Company 2** inside a single modular `project-opfor-bfbc2` PC client (`BFBC2Game.exe`, Frostbite 1.5, build 795745).  

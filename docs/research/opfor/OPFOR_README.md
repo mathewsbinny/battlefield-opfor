@@ -1,5 +1,11 @@
 # Project OPFOR BFBC2
 
+> **KB1 (2026-11-28):** partly stale; a dated source, not current truth. This is project-opfor-bfbc2's README body
+> as of 2026-11-27. Since then DOC1 replaced that README with a short one and deleted the documents it lists under
+> "Documentation" (they live in this KB), moved `research\notes` and the RE references to the private repository,
+> and OR15 retired `opforcore\ledger.py` for the suite's Rust ledger. Current truth:
+> [project-opfor-bfbc2.md](../../architecture/project-opfor-bfbc2.md); the goals and status: [../goals/README.md](../../goals/README.md).
+
 > Origin: project-opfor-bfbc2 `README.md`, last changed in commit 987f669 2026-11-27, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Mod project for Battlefield: Bad Company 2 (PC client build 795745): a standalone client with the

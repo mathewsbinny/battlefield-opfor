@@ -2,9 +2,14 @@
 
 > Origin: eight documents of project-opfor-bfbc2 (main f3a70ec) that were **not** copied into this knowledge base,
 > because they contain Ghidra auto-names, pseudo-C or reconstructed script, which this repository never carries.
-> These summaries were written fresh for KB0 (2026-11-27) in plain language. The originals stay in
-> project-opfor-bfbc2 until the user decides where they go (the private decompiled-database repository, or a cleaned
-> copy). See [MIGRATION.md](MIGRATION.md).
+> These summaries were written fresh for KB0 (2026-11-27) in plain language. See [MIGRATION.md](MIGRATION.md).
+>
+> **KB1 (2026-11-28):** the originals' home is decided: round DOC1 (2026-11-27) moved the seven research files to the
+> private decompilation repository (`<private>/opfor-research/research/`); `DEVELOPMENT_NOTES.md` has a copy there
+> (`<private>/opfor-research/DEVELOPMENT_NOTES.md`) and also stays in project-opfor-bfbc2 until OR13 merges. The
+> summaries' facts are carried by the topic articles ([ai-navkit.md](../../engine/ai-navkit.md),
+> [persistence.md](../../engine/persistence.md), [input.md](../../engine/input.md),
+> [host-patching/](../../engine/host-patching/README.md)) and the suite's spec, which cites the private originals.
 
 | Origin | Last changed | Why left out |
 |---|---|---|

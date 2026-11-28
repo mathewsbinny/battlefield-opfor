@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_FIELD_PARITY_AUDIT.md`, last changed in commit 4d03444 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The Havok w-lane defect (its Havok difference 2) was fixed the same day: DICE's rule is now reproduced bit-identically on all 299 model-group shapes ([HAVOK_AABB_W.md](HAVOK_AABB_W.md), suite commit 364c206). Still open as of 2026-11-28, not re-checked: the 47-pair physics-material remap (the user's call; see [PHYSICS_MATERIALS.md](PHYSICS_MATERIALS.md), [MATERIAL_SLOTS_RE.md](MATERIAL_SLOTS_RE.md)) and the 4.6.1 MOPP code. Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 This audit was read-only. Scripts and raw outputs are in the session scratchpad `parity\`; the outputs are in `parity\out` (havok_parity.json, props_fair.txt, veh_fair.txt, weather_rows.txt, terrain_hf.json, …).
 
 DICE's side comes from `meshview.Index`, which reads stock bundles only. Floats were compared as binary values. The `-431602080` that shows in w lanes is DICE's padding fill, not a difference.

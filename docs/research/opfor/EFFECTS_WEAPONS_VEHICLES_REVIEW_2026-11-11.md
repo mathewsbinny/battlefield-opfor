@@ -1,4 +1,6 @@
-# Effects, weapons, vehicles and PC prompts ? 2026-11-11
+# Effects, weapons, vehicles and PC prompts - 2026-11-11
+
+> **KB1 (2026-11-28):** partly stale. The LCVP "candidate mitigation" is superseded by the throttle release (2026-11-15, OPFOR's DLL); the AA muzzle bursts and the PC prompts were seen fixed on 2026-11-12. The audio connection rebuild is now the suite's sound porter (round OR8, 2026-11-27). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -16,7 +18,7 @@ Rebuilt and installed into this project's `game` copy. The game was not launched
 
 **Keyboard/mouse prompts.** Unavailable BF1943 labels `VH_BOMBRAID_FIRE` and `VH_TANK_COAX` are replaced with native `VEHICLE_HINT_FIRE` labels. The associated HintAction is preserved so the HUD resolves the configured binding. Ten label fields across five generated vehicle partitions change, including the unplaced bombers. Existing valid camera/seat labels remain. Installed `game/opfor.ini` now selects `[input] prompts=pc`; all other bytes, including custom pad-aim settings, are preserved. Prompt names and key text need visual confirmation in-game. Source default remains auto; the installed preference persists through normal Wake installs.
 
-**Carrier landing boats ? candidate mitigation.** The existing port releases the cradle on driver entry because BF1943's throttle-trigger event is unsupported. Native BFBC2 data confirms the spawner's OnPlayerEnter event is valid. The LCVP now disables standstill sleeping only, addressing the possibility that support disappears while its physics body remains asleep. Brake, gravity, mass and collision data are preserved. The derived Daihatsu copy inherits the setting; it is not placed in the currently installed Wake bundle. This is a candidate, not a proven fix or exact restoration of throttle-triggered release. Runtime event/physics observation remains necessary if it still hangs.
+**Carrier landing boats - candidate mitigation.** The existing port releases the cradle on driver entry because BF1943's throttle-trigger event is unsupported. Native BFBC2 data confirms the spawner's OnPlayerEnter event is valid. The LCVP now disables standstill sleeping only, addressing the possibility that support disappears while its physics body remains asleep. Brake, gravity, mass and collision data are preserved. The derived Daihatsu copy inherits the setting; it is not placed in the currently installed Wake bundle. This is a candidate, not a proven fix or exact restoration of throttle-triggered release. Runtime event/physics observation remains necessary if it still hangs.
 
 ## Vehicle texture audit
 
@@ -24,7 +26,7 @@ All 16 generated vehicle texture resources were compared with fresh source conve
 
 Zero, Corsair and Bofors reuse DICE's native PC maps and native vehicle shaders. These textures have real platform differences: higher PC resolutions, different Zero diffuse compression and a different Zero normal-map aspect ratio. These differences alone are not conversion defects, and the PC assets were retained with their matching native shaders. No translated Zero/Corsair entries occur in the translation wiring map. Exact visual equivalence to BF1943 is not established by this check.
 
-Every drawn vehicle LOD was audited: 185 parts across 18 meshes ? 82 matching translated layouts, one within tolerance, 102 native donor programs. No missing declared layouts or programs. Off-screen installed-shader previews of the landing craft, Sherman/tracks and Willys have textures present. Preview limitations include shadows, destruction visibility and full vehicle component assembly; this is not gameplay validation.
+Every drawn vehicle LOD was audited: 185 parts across 18 meshes - 82 matching translated layouts, one within tolerance, 102 native donor programs. No missing declared layouts or programs. Off-screen installed-shader previews of the landing craft, Sherman/tracks and Willys have textures present. Preview limitations include shadows, destruction visibility and full vehicle component assembly; this is not gameplay validation.
 
 ## Validation and installation
 

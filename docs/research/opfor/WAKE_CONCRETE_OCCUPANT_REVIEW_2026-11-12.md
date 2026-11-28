@@ -1,5 +1,7 @@
 # Wake concrete perimeter and occupant-height investigation — 2026-11-12
 
+> **KB1 (2026-11-28):** current as a record: the t01 base is a provisional fallback and occupant height is open. Its Kurogane reasoning predates the Kurogane built from BF1943's data (2026-11-13). The address 0x7CE330 (a client entry-component function) and 0x403970 were rechecked against DC0 on 2026-11-28. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_CONCRETE_OCCUPANT_REVIEW_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 The user identified Kurogane and landing-craft occupants as seated/crouched but floating too high. The missing hut floor is the concrete perimeter around the central wooden floor, and the player falls through it.

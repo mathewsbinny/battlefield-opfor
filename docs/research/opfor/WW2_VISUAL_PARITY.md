@@ -1,5 +1,7 @@
 # WW2 visual parity: converted Wake Island against BFBC2 (2026-11-06)
 
+> **KB1 (2026-11-28):** partly stale. Section 6 is superseded: since 2026-11-12 the terrain patches, since 2026-11-15 the sky domes and the soldiers are translated too; hand-held weapons stay donors (the user, 2026-11-15). Section 7's pause-map approach was replaced by the host's overlay skip and ocean state (2026-11-12 / 13). Sections 1 - 5 are measurements and stand. Current truth: [rendering-shaders.md](../../engine/rendering-shaders.md), [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WW2_VISUAL_PARITY.md`, last changed in commit 61a2df6 2026-11-08, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 What would make the BF1943 Wake port look like BFBC2 / Vietnam, measured from the game data (our converted outputs in

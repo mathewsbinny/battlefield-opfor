@@ -1,4 +1,6 @@
-# Wake pause-map edge sampling repair ? 2026-11-12
+# Wake pause-map edge sampling repair - 2026-11-12
+
+> **KB1 (2026-11-28):** current: the ocean extension works since 2026-11-13 (its final section). 0x921CDB and 0x921420 rechecked against DC0 and the patch-site table on 2026-11-28; battlefield-opfor's host carries the same hook ([../../engine/host-patching/era-menus.md](../../engine/host-patching/era-menus.md)). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_PAUSE_MAP_EDGES_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -37,7 +39,7 @@ newly exposed corners. This is separate from the removed combat-area blackout.
 - All DX9/10/11 databases parse and pass consistency checks, retain all 19
   existing programs, and produce byte-identical output on a second patch.
 - Compiled 41-byte detour: 128 execution checks preserve GPRs, stack, EFLAGS,
-  x87, MXCSR and XMM0?7; the helper receives the correct packet/minimap arguments.
+  x87, MXCSR and XMM0-7; the helper receives the correct packet/minimap arguments.
 - Native regression suites: 583 checks, no failures or compiler warnings.
 - Python regression suite: 184 passed, 6 slow tests skipped; the newly added
   cross-backend preservation/idempotence regression also passes separately.

@@ -1,5 +1,7 @@
 # Current Wake donors, substitutions and omissions audit (2026-11-12)
 
+> **KB1 (2026-11-28):** partly stale. Since superseded: horns built and the planes' warning sound built (2026-11-15), repair stations ported (2026-11-14), the Kurogane from BF1943's data (2026-11-13), the sky on BF1943's own dome (2026-11-12 / 15), soldiers on BF1943's translated shaders on Dx10 / 11 (2026-11-15). Still open: the disabled terrain decals, the hut children, seat alignment; the air raid is on hold. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_CURRENT_DONORS_AND_OMISSIONS_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 This is an audit, not a new asset repair. No converter source, game assets, settings or installed bundles were changed by this pass. The current installed level is the bridge/fence sampler build, SHA-256 `133ac66b24daee6ba45d4a9ed5972d5c4b061adb511fda30620c45780dd85377`.

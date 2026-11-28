@@ -1,4 +1,6 @@
-# Wake visibility and remaining fidelity gaps ? 2026-11-11
+# Wake visibility and remaining fidelity gaps - 2026-11-11
+
+> **KB1 (2026-11-28):** partly stale. The 14-map value comparison stands. Wake's values changed the same day (ViewDistance 10,000, WorldViewDistance 20,000). Of its open gaps: the black coast was seen fixed (2026-11-12); the boat release is superseded (throttle release, 2026-11-15); the measured-visibility audit, the following shadow and the unsupported AA / emitter fields are still open. Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_VIEW_DISTANCE_REVIEW_2026-11-11.md`, last changed in commit b774cd1 2026-11-12, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -6,7 +8,7 @@ Read-only analysis of the current installed-build staging and native PC game ass
 
 ## Comparison method
 
-Resolved each level?s weather entity, Settings.ActiveState, WeatherSystem.States entry and exact state GUID. Compared Wake with ten base-game map IDs (mp_001 through mp_008, mp_009cq and mp_012cq), plus Oasis, Harvest Day and two Vietnam maps. These are initially selected weather states, not runtime measurements of any subsequent event-driven weather transition. Native index reads stock assets; Wake reads current install staging. Renderer field names and stored numbers below do not establish their exact runtime culling semantics or engine/user quality multipliers.
+Resolved each level's weather entity, Settings.ActiveState, WeatherSystem.States entry and exact state GUID. Compared Wake with ten base-game map IDs (mp_001 through mp_008, mp_009cq and mp_012cq), plus Oasis, Harvest Day and two Vietnam maps. These are initially selected weather states, not runtime measurements of any subsequent event-driven weather transition. Native index reads stock assets; Wake reads current install staging. Renderer field names and stored numbers below do not establish their exact runtime culling semantics or engine/user quality multipliers.
 
 ## Active-state values
 
@@ -28,11 +30,11 @@ Resolved each level?s weather entity, Settings.ActiveState, WeatherSystem.States
 | nam_mp_002cq | 30 | 1300 | 1.1 | 1.1 | 100 | 1 |
 | nam_mp_003cq | 50 | 4500 | 1.1 | 1.1 | 100 | 3 |
 
-Wake?s ViewDistance 5,000, WorldViewDistance 6,000 and transparent fade end 800 match BF1943?s original sunny_day values. The original source state has no LodDistanceScale or OvergrowthLodDistanceScale fields; the PC state?s 1.1 scales are compatibility/template values, not copied source fields.
+Wake's ViewDistance 5,000, WorldViewDistance 6,000 and transparent fade end 800 match BF1943's original sunny_day values. The original source state has no LodDistanceScale or OvergrowthLodDistanceScale fields; the PC state's 1.1 scales are compatibility/template values, not copied source fields.
 
-The ten-map base-game sample has WorldViewDistance 2,000?20,000, median 9,000. Across all fourteen native maps the range is 1,300?20,000, median 6,500. Wake is within the native range and close to the mixed sample median, below the larger world-distance settings. Comparing only against mp_004 (2,000) would misleadingly suggest Wake is universally three times longer-ranged. There is no single typical native view distance.
+The ten-map base-game sample has WorldViewDistance 2,000-20,000, median 9,000. Across all fourteen native maps the range is 1,300-20,000, median 6,500. Wake is within the native range and close to the mixed sample median, below the larger world-distance settings. Comparing only against mp_004 (2,000) would misleadingly suggest Wake is universally three times longer-ranged. There is no single typical native view distance.
 
-The core maps? ViewDistance field ranges from 85 to 10,000; it must not be equated to one hard cutoff for everything visible. Wake?s 1.1 LOD scales are within native practice (most core samples use 1.0). The raw +10% does not by itself prove +10% of actual visible distance. Its transparent fade end 800 is earlier than the core median 2,000, although native values range 200?20,000. Individual emitters and meshes impose additional limits.
+The core maps' ViewDistance field ranges from 85 to 10,000; it must not be equated to one hard cutoff for everything visible. Wake's 1.1 LOD scales are within native practice (most core samples use 1.0). The raw +10% does not by itself prove +10% of actual visible distance. Its transparent fade end 800 is earlier than the core median 2,000, although native values range 200-20,000. Individual emitters and meshes impose additional limits.
 
 Wake ShadowViewDistance is -1, as on many native states. This is not proof of unlimited shadows; camera/default settings and engine quality still need tracing. Its low-resolution shadow multiplier is 2 versus 3 on most sampled maps (some use 1). The same ApplyFog=false appears on every sampled initial state, so that field alone does not establish an absence of fog or quantify visibility.
 

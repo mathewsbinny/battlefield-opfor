@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_BOT_ROUTES_PLANNING_2026-11-16.md`, last changed in commit e57a425 2026-11-16, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current: planning notes only, and nothing is built. WW2 navmesh planning is still **on hold** (the suite's ROADMAP, 2026-11-28). Its blockers (NavKit and Package-only levels, ww2_common's collision) were not re-checked. The planes ruling is in the decisions log (2026-11-16). Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md), gap G1.
+
 Planning notes only; nothing here is built or scheduled. The user is still planning bots for the Pacific War levels
 (gap G1). Builds on the suite's `bfbc2-auto-navkit\research\CROSS_DOMAIN_ROUTES.md` (the boat meshes, the domain
 graph and the route planner, tested offline on the stock island map ONS_MP_004) and on the 2026-11-15 finding that

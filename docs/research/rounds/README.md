@@ -1,0 +1,28 @@
+# Round reports
+
+The final reports of the research rounds run for battlefield-opfor, with a summary for each that carries its findings'
+later status. A report is frozen: its body is not edited, and a `KB1` note under its title says what is no longer true.
+A summary is kept current: when a later round fixes a finding, the summary's status column says so.
+
+The reports were written outside every repository (`<rounds>/<round>/REPORT.md`) and those were the only copies, so
+KB0 copied them in full (paths rewritten, content unchanged; 2026-11-27). EP0 wrote no file: its report is the round's
+final message, condensed by the coordinator. The rounds' scratch folders hold EA-derived dumps and stay private.
+
+| Round | Date | Subject | Report | Summary (later status) | KB1 verdict (2026-11-28) |
+|---|---|---|---|---|---|
+| XBM0 | 2026-11-27 | BF1943's and BFBC1's Xbox menus in the PC engine, input per era, the in-engine 4-blade hub | [XBM0_REPORT_2026-11-27.md](XBM0_REPORT_2026-11-27.md) | [xbm0-summary.md](xbm0-summary.md) | partly stale: its 25 ranks are 50 (S1); IN codes are now INP |
+| MC0 | 2026-11-27 | the menu command process of BFBC2 PC, BF1943 Xbox and BFBC1 Xbox; how to author the menus | [MC0_REPORT_2026-11-27.md](MC0_REPORT_2026-11-27.md) | [mc0-summary.md](mc0-summary.md) | partly stale: bfo-fix2 fixes; the UI decisions made |
+| XB3D0 | 2026-11-27 | the Gunrack, BFBC1's 3D minimap, the native list screens, removing Live and sign-in | [XB3D0_REPORT_2026-11-27.md](XB3D0_REPORT_2026-11-27.md) | [xb3d0-summary.md](xb3d0-summary.md) | current; its section D decided 2026-11-27; GR / MM renamed GRK / MMAP |
+| CA0 | 2026-11-27 | a shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content | [CA0_REPORT_2026-11-27.md](CA0_REPORT_2026-11-27.md) | [ca0-summary.md](ca0-summary.md) | current as a record; most defects fixed by bfo-fix3 (c85202f); provenance settled by SC1 (K1) |
+| MV0 | 2026-11-27 | what project-opfor-bfbc2 still has that battlefield-opfor needs | [MV0_REPORT_2026-11-27.md](MV0_REPORT_2026-11-27.md) | [mv0-summary.md](mv0-summary.md) | partly stale: bfo-fix3 closed items 1, 3, 4, 5, 6; licensing deferred to the end |
+| HK0 | 2026-11-27 | every guard, hook, patch and probe audited against DC0; the suite's patch-site table; the host-patching trail | [HK0_REPORT_2026-11-27.md](HK0_REPORT_2026-11-27.md) | the report is its own summary; current truth in [../../engine/host-patching/README.md](../../engine/host-patching/README.md) | current; the patch-site table is only on the suite's `hk0` branch; HK1 and bfo-fix4 change sites |
+| EP0 | 2026-11-27 | era parity viability: each era's own gameplay data model through engine patching; BF1943's ranks settled at 50 | [EP0_REPORT_2026-11-27.md](EP0_REPORT_2026-11-27.md) | the report is its own summary | current (static); EP1-EP4 not started |
+
+Where their findings now live: [menus and APT](../../engine/menus-apt.md), [3D UI scenes](../../engine/ui-3d-scenes.md),
+[rendering](../../engine/rendering-shaders.md), [bundles](../../engine/bundles-registration.md),
+[eras and game modes](../../engine/eras-and-game-modes.md), [persistence](../../engine/persistence.md),
+[host patching](../../engine/host-patching.md), [the BFBC1 era](../../eras/bfbc1.md),
+[the four-era client](../../goals/four-era-client.md), [the bfo phase plan](../../plans/bfo-phase.md).
+
+## Sources
+`<rounds>/<round>/REPORT.md` (the originals); [../opfor/MIGRATION.md](../opfor/MIGRATION.md) (the copy record).

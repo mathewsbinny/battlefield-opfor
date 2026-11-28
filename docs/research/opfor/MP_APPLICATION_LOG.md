@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc2 `MP_APPLICATION_LOG.md`, last changed in commit 36bd019 2026-11-20, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as a dated log (its last entry is 2026-10-26; no launch since). Its conclusions (DICE's
+> console file is ONS_MP_002's reference, the SectorOffsets asset, the grunt template that made the AI fire, the
+> objective floor rule, route-island pruning) are folded into the topic article. Since then: `force_ai` acts at the
+> 0x575046 test (AI-START-1; battlefield-opfor `ai_runtime.rs`), the stock-MP tool is the suite's Rust `bfbc2 stockmp`,
+> and OPFOR's Onslaught AI tools are being ported in OR13. Paths such as `src/dll/forceai.cpp` and `navkit.py` are
+> project-opfor-bfbc2's and the suite's as of the entry's date. Current truth:
+> [ai-navkit.md](../../engine/ai-navkit.md).
+
 Moved verbatim from DEVELOPMENT_NOTES.md section 2 (2026-10-20); entries are appended here from now on.
 
 - **MP application log (work order step 7; started 2026-10-20):**

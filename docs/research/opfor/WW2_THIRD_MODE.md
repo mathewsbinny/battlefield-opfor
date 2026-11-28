@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_THIRD_MODE.md`, last changed in commit d735edb 2026-11-14, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The semi third mode it designed is built and in use: OPFOR's module, and battlefield-opfor's mode table (`crates/opfor-vfs/src/modes.rs`), where mode 2 (`BFBC2143`) rides on engine mode 1. That mode is Vietnam's engine mode with the Pacific flag on top. Its section 5 (a real engine mode) is superseded by the suite's GM0 / GM1 / GM4 research and the native-eras decision of 2026-11-27 (GM2): the era follows the loaded level's `MatchmakingModID` (contradiction S2). Rechecked in DC0 on 2026-11-28: the setter 0x75FCB0, the parser 0x8FF330, the sign-in post 0x920C00 and the dispatcher case at 0x77D866 (inside the main-menu dispatcher). The getter 0x731340 is not a function in DC0's database (unconfirmed). Current truth: [eras and game modes](../../engine/eras-and-game-modes.md).
+
 Status (2026-11-06):
 - The user approved the semi third mode: Vietnam's engine mode with an OPFOR flag on top.
 - Implemented in OPFOR's DLL: plan steps 1, 2, 3 and 5 (section 3). It builds, and its rules pass the offline unit

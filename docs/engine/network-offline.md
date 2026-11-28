@@ -1,8 +1,8 @@
 # Network and offline play
 
-**Status:** **written**. The offline host path was reverse-engineered in October 2026 and works in
-project-opfor-bfbc2; the network layer chapter (NET2) is **static only**. battlefield-opfor's network guard has a gap
-(MV0 #1), being fixed (**issued**, to confirm).
+**Status:** **written**; checked 2026-11-28 (KB1). The offline host path was reverse-engineered in October 2026 and
+works in project-opfor-bfbc2; the network layer chapter (NET2) is **static only**. battlefield-opfor's network guard
+gap (MV0 #1) was closed in bfo-fix3 (5c978fd, merged 2026-11-27); no live check of it yet.
 
 ## Current truth: hosting a match in one process
 The main menu's `hostMultiplayerLocal` command (id 0xA; `hostMultiplayer` is 9) runs the engine's own local-host
@@ -17,8 +17,11 @@ path:
    the in-process server never listens on PC, so OPFOR forces the in-memory transport when the local flag is set.
 
 Session states for a running offline match: 5, 7, 13, 4, 8, 6, 9, 14, 3. A campaign level started as MP stalls at 14.
-OPFOR's developer trigger hooks 0x951E00 (`[dev] level=`, then F9 or autostart); battlefield-opfor does not have this
-hook yet (MV0 #4), and with it OPFOR also applied the per-level licence decision to every queued start.
+Both OPFOR and battlefield-opfor hook 0x951E00 (`processStartRequests`). battlefield-opfor's detour (bfo-fix3,
+18058ba, `start_queue.rs`) gives every queued start that names a level the per-level start once (the Onslaught
+stopwatch reset, a log line), and drives the developer trigger (`[dev]` in `opfor.ini`: `level`, `autostart`,
+`autostart_delay_ms`, F9, `start_type`, `start_command` / `start_args`). OPFOR also applies the per-level licence
+decision there; battlefield-opfor leaves it out, because licensing is deferred to the end of the project.
 
 ## Current truth: the network layer
 - Offline matches open no sockets. Only one game instance runs (a named mutex; `-runMultipleGameInstances` and
@@ -44,15 +47,22 @@ hook yet (MV0 #4), and with it OPFOR also applied the per-level licence decision
 ## The network guard
 - **OPFOR:** loopback only. WinHTTP always fails; DNS answers only localhost. It matched the import table by resolved
   address. A no-traffic check during a real match was never done.
-- **battlefield-opfor:** BFBC2Game.exe imports Winsock by ordinal (41 imports), and the host's PE loader passes
-  ordinal imports through without its override, so the connect / bind / sendto hooks never install. Only
-  `WinHttpConnect` is guarded. DNS, `WSASendTo`, `WSAConnect`, ICMP, NetBIOS, `WinHttpSendRequest` and
-  `GetProcAddress` are not. The fix is to match by resolved address, ordinals included (MV0 rank 1, size S).
+- **battlefield-opfor (since bfo-fix3, 5c978fd, 2026-11-27):** a port of OPFOR's guard (`crates/opfor-host/src/net_guard.rs`).
+  The guarded functions' addresses are resolved up front, and every import whose target matches (any DLL, by name or
+  by ordinal) is routed to the wrapper, as is every hit of the exe's own `GetProcAddress` lookups. Covered as in
+  OPFOR: socket, bind (any address to 127.0.0.1), connect, `WSAConnect`, listen, accept, send, recv, sendto,
+  `WSASendTo`, recvfrom, closesocket, the three DNS lookups, `WinHttpConnect`, `WinHttpSendRequest`, `IcmpSendEcho2`,
+  NetBIOS (local queries only), `GetProcAddress`. Loopback stays allowed; blocked calls are logged and rate-limited.
+  `[patches] offline_network_guard` in `opfor.ini` switches it (default on). Until then BFBC2Game.exe's 41 Winsock
+  ordinal imports had bypassed the override, so only `WinHttpConnect` was guarded (MV0 rank 1). A no-traffic check
+  in a live match is still to do.
 
 ## The EA sign-in gate
 The engine's presence cases post real EA requests that never answer offline (also friends, messages, playgroups,
 join-session, gamer card, the browser jobs). The design (XB3D0 D, MC0) answers them in the host: presence answered
-locally, terms of service and account creation removed, the EULA kept, ownership checks untouched. Today's host
+locally, terms of service and account creation removed, the EULA kept, ownership checks untouched (the
+console-menu offline ruling, 2026-11-27). HK1 (**issued**, HK1a-6) shims BF1943's empty `requestLBList` /
+`requestFLList` arguments, which the dispatcher read past. According to XB3D0 (2026-11-27), today's host
 sends BF1943 the wrong presence event, sends BFBC1 Connected without Connecting first, and writes "PS3" where the
 movies test "Ps3".
 
@@ -62,4 +72,6 @@ movies test "Ps3".
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 2 (the network guard, the offline MP call chain, online gates, the offline
   server browser), `<private>/opfor-research/research/AUDIT.md`.
 - [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headlines 1 and 4; [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
+- battlefield-opfor commits 5c978fd (the network guard by address) and 18058ba (the start-queue hook and `[dev]`
+  trigger), bfo-fix3, merged 2026-11-27 (4036e32).
 - The October 2026 static RE of the host path (summarised here; the decompiler notes behind it are private).
