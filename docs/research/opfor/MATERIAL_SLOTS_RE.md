@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc2 `research/MATERIAL_SLOTS_RE.md`, last changed in commit eb0195c 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current. Its verdicts are the suite's spec rules MAT-SLOT-5, MAT-SLOT-6, MAT-PEN-1 to MAT-PEN-3
+> and MAT-FX-1 / MAT-FX-2; every address below was rechecked against DC0's database. The open row (section 3) stays
+> open but is narrowed: the hit path's last step chooses between the part byte and the face material on one condition
+> of the physics object, so the play-test probe (section 4) still decides it. The Ghidra project and scratch files
+> named below are not kept. Current truth: [materials-physics.md](../../engine/materials-physics.md).
+
 A static, read-only RE of BFBC2Game.exe in Ghidra. It answers one question for the physics-material work
 (PHYSICS_MATERIALS.md): when a bullet, an explosion or a vehicle hits an object, which of the object's material slots
 does the game read? Nothing was run in game. One question is still open and needs the playtest probe in section 4.

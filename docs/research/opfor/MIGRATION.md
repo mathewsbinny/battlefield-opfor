@@ -22,7 +22,7 @@ line was added under the title, and the result was scanned for decompiler patter
 | `MP_APPLICATION_LOG.md` | [docs/research/opfor/MP_APPLICATION_LOG.md](MP_APPLICATION_LOG.md) | moved | 36bd019 2026-11-20 |  |
 | `ONSLAUGHT_PROCEDURE.md` | [docs/procedures/ONSLAUGHT_PROCEDURE.md](../../procedures/ONSLAUGHT_PROCEDURE.md) | moved | ec26965 2026-11-21 |  |
 | `README.md` | [docs/architecture/opfor-readme.md](../../architecture/opfor-readme.md) | moved | 987f669 2026-11-27 | the old project's overview, kept as history; current truth in architecture/project-opfor-bfbc2.md |
-| `README_UNLOCKS.md` | [docs/PROMO_UNLOCKS.md](../../PROMO_UNLOCKS.md) | merged into an article | 857487e 2026-10-19 | the OPFOR implementation note added to the existing promo-codes page |
+| `README_UNLOCKS.md` | [docs/engine/persistence.md](../../engine/persistence.md#promotional-unlock-codes) | merged into an article | 857487e 2026-10-19 | the OPFOR implementation note added to the promo-codes page (`docs/PROMO_UNLOCKS.md`); KB1 (2026-11-28) folded that page into engine/persistence.md and deleted it |
 | `STOCK_MP_AI_PLAN.md` | [docs/plans/opfor/STOCK_MP_AI_PLAN.md](../../plans/opfor/STOCK_MP_AI_PLAN.md) | moved | 2450330 2026-11-21 |  |
 | `research/AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md` | [docs/research/opfor/AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md](AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md) | moved | 465a44f 2026-11-13 |  |
 | `research/AA_WATER_WEATHERING_REVIEW_2026-11-11.md` | [docs/research/opfor/AA_WATER_WEATHERING_REVIEW_2026-11-11.md](AA_WATER_WEATHERING_REVIEW_2026-11-11.md) | moved | 465a44f 2026-11-13 |  |

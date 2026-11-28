@@ -23,10 +23,6 @@ the round reports, and the commits. Each article says what is true now and then 
 | [procedures/](procedures/README.md) | step-by-step procedures (installs, imports, ports) | [procedures/README.md](procedures/README.md) |
 | [issues/](issues/README.md) | known defects, open questions and contradictions between sources | [issues/README.md](issues/README.md) |
 
-Feature references kept from before KB0:
-- [CONTROLLER_AIM_ASSIST.md](CONTROLLER_AIM_ASSIST.md): controllers, the three kinds of button prompt, the console aimer.
-- [PROMO_UNLOCKS.md](PROMO_UNLOCKS.md): the five public promotional unlock codes.
-- [STOCK_MP_AI.md](STOCK_MP_AI.md): the stock-MP bot layer and Onslaught AI.
 
 ## Conventions
 

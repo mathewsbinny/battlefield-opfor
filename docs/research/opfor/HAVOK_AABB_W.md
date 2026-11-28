@@ -2,6 +2,11 @@
 
 > Origin: project-opfor-bfbc2 `research/HAVOK_AABB_W.md`, last changed in commit eb0195c 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current. The rule is the suite's spec rule HAVOK-AABBW-1 and lives in Rust since round F2b
+> (2026-11-18): `rust/bc2-convert/src/havokport.rs` (`subpart_w_lanes`, `aabb_w`); the Python `havokport.py` and the
+> branch `stage3/aabb-w` named below are history. Current truth:
+> [materials-physics.md](../../engine/materials-physics.md) section 2.
+
 BFBC2's model-group physics files (forest, middle growth, static and rigid model groups: one hkpExtendedMeshShape
 whose shape subparts are the placed objects) carry non-zero values in the **w** lane of `aabbCenter` and
 `aabbHalfExtents`. BF1943's Havok 4.6.1 files have 0 there. To convert BF1943's model groups the way DICE's files
