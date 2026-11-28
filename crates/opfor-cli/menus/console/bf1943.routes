@@ -1,0 +1,128 @@
+# BF1943's Xbox menus (front end mainmenu + HUD bundles): the console-call route table of the rewrite pass (XBM1).
+# Every FSCommand the movies send has one line. Evidence: the PC name table 0x143C898 and handlers (main menu
+# 0x77BC10, HUD 0x7764F0, shared 0x95E680, callback 0xFA4930), MC0's normalised command set, XB3D0 D, XBM-T0
+# (_rounds/xbm1/trace_bf1943.json). Routes: pass (PC case, same name) | host <round> (sent unchanged, served by the
+# host) | keep <why> (ruling: never edited) | rename <new> | drop <why> (retargeted to consoleTrace).
+game bf1943
+
+# BF1943's movies send most commands through main_root's _root.fscommandProxy(name, args)
+proxy fscommandProxy
+# sends whose command is not a constant (XBM2's registry routes them at run time with this same table):
+# main_root: fscommandProxy's own getURL("FSCommand:" + name, args) (0x4550), and the squad status hook's
+# fscommandProxy(<built from SQUAD / PRIVATE_LOBBY>) (0x1170C, Live party)
+dynamic main_root 2
+# the Conquest HUD's root defines its own fscommandProxy (0x3CCB0)
+dynamic hud_root_cq 1
+# main_nav's debug menu: fscommandProxy(<its selection>) (0x20DE0, beside sendTelemetry), as in BFBC1
+dynamic main_nav 1
+# igm_mp_cq's in-game squad menu: "FSCommand:" + its entry's command (0x2E7A0, 0x2E883: makeSquadLeader,
+# leaveSquad, triggerLookingForSquad ... - in-game squads, not Live)
+dynamic igm_mp_cq 2
+
+# sends the pass cannot retarget in the movie: main_root's pool has 294+ slots, past EA_PushConstant's u8 index, and
+# holds no consoleTrace; XBM2's registry drops them by name at the callback
+defer main_root doJoinSquadReady
+defer main_root leaveCouch
+
+# --- pass: the PC engine has the case
+addEvent pass                # HUD case 0x7767A9
+applySettings pass
+clearServerMessages pass
+configTosFormatting pass
+consoleTrace pass            # id 0x8C, no case: the drop target
+dequeueHudStates pass
+doExitLevel pass
+doSpawn pass
+enableAnalog pass
+enableAttraction pass
+enableGameInput pass
+enableMinimap pass
+enterMenu pass
+hostMultiplayer pass
+inGameJoinSquadAccept pass
+joinMultiplayer pass
+legalDone pass
+loadTexture pass             # callback
+memCardResponse pass
+numDialogs pass
+pauseGame pass
+playSound pass               # callback
+playUIMovie pass
+removeEvent pass
+requestInputString pass
+resetSettings pass
+saveSettings pass
+selectKit pass
+selectSpawnPoint pass
+selectSquadSpawn pass
+selectWeapon pass
+setCreditsRow pass
+setInputInfo pass
+setSetting pass
+setSquadFilter pass
+setVignette pass
+skipMovie pass
+startBackgroundMovie pass
+startPressed pass
+startSingleplayer pass
+suicide pass
+svSetKey pass
+svSetValue pass
+triggerLookingForSquad pass
+undoAll pass
+unloadTexture pass           # callback
+unpauseGame pass
+zoomMinimap pass
+
+# --- rename: the PC equivalent (MC0)
+quitgame pass                             # the main menu's case 0x77C11E (the rename target)
+quit rename quitgame                      # shared 0x9638BF -> the main menu's quitgame (0x77C11E); the host maps it to the hub (HUB3)
+startMusic rename startBackgroundMovie    # PC case 0x77D625 -> menu music 0x753740; the credits send's argument is served by the host (XBM5)
+
+# --- host: sent unchanged, the host serves it
+startCoralSea host XBM5      # no table id; the registry sends hostMultiplayer Levels/coral_sea (a bare rename would pass its own argument)
+onEnterPage host XBM2        # logged and dropped (MC0)
+assert host XBM2             # HUD debug assert
+load3D host HK4              # main_root; harmless no-op cases today
+pop3D host HK4
+unload3D host HK4
+clearDeathMessages host XBM8 # no HUD case
+clearLocalDeathMessages host XBM8
+popupRequest host XBM4
+refreshArray host XBM4       # the console list protocol (MC0 3)
+setArray host XBM4
+setArrayCount host XBM4
+setArrayIndex host XBM4
+requestLBList host LS4       # hidden until LS4; the empty "" argument reads past 0x77C16F (shim)
+requestFLList host LS4       # 0x77C20E
+requestFLEntry host LS4
+setLBListPageNr host LS4
+setFLListPageNr host LS4
+awardGridCursor host LS5     # the 8 x 6 award grid
+readyToLogin host LV1        # the host sends userLogin then settingsLoaded
+presenceRequestOnline host LV1   # answered locally: presenceConnected
+presenceRestartLogin host LV1
+presenceAcceptTos host LV1       # acknowledged as a success (no EA account flow offline)
+presenceCreateAccount host LV1
+startFindServer host LV1     # the offline server list
+startFindPrivateServer host LV1
+
+# --- keep: the user's rulings
+startQuickMatch keep quick-match       # kept, with an authored mode / map picker (QM)
+showAchivementBlade keep achievements  # kept as trophies (host overlay); id 0x67, no case
+
+# --- drop: Xbox Live / party / marketplace, and the tutorial (excluded by ruling)
+inviteParty drop live        # id 0xBE, no case
+isInParty drop live          # id 0xBF, no case; its 40-frame sprite loops whatever the answer
+joinParty drop live          # id 0xC0, no case
+createPlayGroup drop live    # shared 0x95E90F posts a Live job
+privateMatchMoveMember drop live   # shared 0x95EF5E
+privateMatchSwapMembers drop live  # shared 0x95EFF9
+inviteToCouch drop live      # shared 0x95E9AF
+leaveCouch drop live         # shared 0x95EBC4
+joinSession drop live        # shared 0x962BA4
+showGamerCard drop live      # shared 0x960A2B
+messages drop live           # shared 0x962B50
+doJoinSquadReady drop live   # shared 0x95FF3C
+showMarketPlace drop marketplace   # id 0xA7, no case
+startTutorial drop tutorial  # the tutorial ruling (2026-11-15): left out completely
