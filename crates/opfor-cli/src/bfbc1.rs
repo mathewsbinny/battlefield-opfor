@@ -240,7 +240,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let bfbc2 = flag_val(args, "--bfbc2")
         .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-    let iso = flag_val(args, "--iso");
+    let iso = flag_val(args, "--iso").or_else(|| crate::datapath::bfbc1_iso(default_root));
 
     let xenolith = opfor.join("utility").join("xenolith.exe");
     let bfbc1_overlay_x360 = opfor
@@ -466,6 +466,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
 pub fn cmd_bfbc1_movies(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli bfbc1-movies --iso <bfbc1.iso> [--opfor <dir>]")?;
     let out_dir = opfor.join("modules").join("bfbc1").join("movies");
     fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
@@ -752,6 +753,7 @@ fn rewrite_gunrack_shaders_xml(xml: &str) -> Option<String> {
 pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
     let bfbc2 = flag_val(args, "--bfbc2")
         .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
@@ -893,6 +895,7 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
 pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]")?;
     let xenolith = opfor.join("utility").join("xenolith.exe");
     let out_base = opfor.join("modules").join("bfbc1");
