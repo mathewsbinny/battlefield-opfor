@@ -17,7 +17,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use x360_frostbite::bfbc1::build_sector_offsets_dbx;
-use x360_frostbite::dbx;
 
 use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 use crate::era_parity::deterministic_guid;
@@ -337,11 +336,10 @@ pub fn cmd_apply_ai_template(default_root: &Path, args: &[String]) -> Result<(),
         if !e.name.to_ascii_lowercase().ends_with(".dbx") || e.data.is_empty() {
             continue;
         }
-        if let Ok(parsed) = dbx::parse(&e.data) {
-            let xml = parsed.to_xml();
+        if let Ok(xml) = crate::dbxio::to_xml(&e.data) {
             let (patched, n) = swap_default_soldier_templates_xml(&xml);
             if n > 0 {
-                e.data = dbx::from_xml(&patched).map_err(|err| err.to_string())?.to_bytes();
+                e.data = crate::dbxio::reimport(&patched, &e.data)?;
                 total_swapped += n;
             }
         }
@@ -371,12 +369,7 @@ pub fn cmd_apply_sector_offsets(args: &[String]) -> Result<(), String> {
     let entry_name = format!("Levels/{level}/Precomputed/{layer}/SectorOffsets.dbx");
     upsert_entry(
         &mut entries,
-        FbrbEntry {
-            name: entry_name.clone(),
-            ext: "<non-resource>".into(),
-            flags: 0x0001_0000,
-            data: dbx_bytes,
-        },
+        FbrbEntry::new(entry_name.clone(), "<non-resource>", dbx_bytes),
     );
     write_fbrb(&bundle, ver, &entries, true)?;
     println!(
@@ -417,9 +410,9 @@ pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(),
         if !e.name.eq_ignore_ascii_case(&lv_dbx_want) {
             continue;
         }
-        let xml = dbx::parse(&e.data).map_err(|err| err.to_string())?.to_xml();
+        let xml = crate::dbxio::to_xml(&e.data)?;
         let (patched, sp, ord) = inject_level_ai_entities_xml(&xml, &lv_lower, bots_per_team);
-        e.data = dbx::from_xml(&patched).map_err(|err| err.to_string())?.to_bytes();
+        e.data = crate::dbxio::reimport(&patched, &e.data)?;
         spawners_added = sp;
         orders_added = ord;
     }

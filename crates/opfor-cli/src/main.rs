@@ -14,6 +14,7 @@ mod bfbc2_menus;
 mod console_aimer;
 mod console_menus;
 mod datapath;
+mod dbxio;
 mod engine_stage;
 mod era_parity;
 mod fonts1943;
