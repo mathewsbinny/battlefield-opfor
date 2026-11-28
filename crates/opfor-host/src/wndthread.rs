@@ -1,36 +1,48 @@
-//! The game window's thread services the messages DXGI sends it while that thread waits on the
-//! render job.
+//! The game window's thread keeps its message queue moving while it waits on the render job.
 //!
 //! Frostbite creates its window on the main thread (`CreateWindowExA` in `0x0056B6E0`, under the
-//! client's main loop) and renders on a job worker: each frame the main thread waits for the
-//! `renderDispatch` job in `0x00508CC0`, a spin that runs other ready jobs (`0x00A30730`), yields
-//! with `SwitchToThread` and polls the job (`0x00A32070`). That wait never pumps messages.
+//! client's main loop) and renders on a job worker. Each frame the main thread waits for the
+//! `renderDispatch` job in `0x00508CC0` (and the sibling waits `0x00508C80`, `0x00508D00`,
+//! `0x00508D40`): a spin that runs ready jobs (`0x00A30730`), yields with `SwitchToThread` and polls
+//! the job (`0x00A32070`). The game pumps its queue only between frames, in `0x00535FD0`
+//! (`PeekMessageA(PM_REMOVE)`, `TranslateMessage`, `DispatchMessageA`, WM_QUIT ends the game).
 //!
-//! When the display mode changes (the `changeResolution` FSCommand, `0x00960F0D`, picks an adapter
-//! mode and applies it), the worker's `IDXGISwapChain::Present` has to wait for the window's
-//! thread: DXGI sends the window synchronous messages for the mode / window transition and blocks
-//! until the owning thread processes them (the DXGI rule for swap chains whose window belongs to
-//! another thread: that thread must keep processing messages). The owning thread is the main
-//! thread, spinning in `0x00508CC0` for the very job that is blocked: a deadlock with a black
-//! window that still answers `IsHungAppWindow` probes (the BF1943 boot hang of 2026-11-27).
+//! When the display mode changes, the worker's `IDXGISwapChain::Present` waits until the window's
+//! thread has processed the window work DXGI queued for it. That thread is the main thread,
+//! spinning for the very job that is blocked: a deadlock (the BF1943 boot hang after
+//! `changeResolution`, 2026-11-27).
 //!
-//! The fix: the payload's `SwitchToThread` import is resolved to [`hook_switch_to_thread`], which
-//! on the window's thread first processes pending *sent* messages only
-//! (`PeekMessageW(PM_NOREMOVE | PM_QS_SENDMESSAGE)`: no posted message is removed or reordered, so
-//! the game's own pump still sees its input), then yields as before. On every other thread, and
-//! when nothing was sent, it is a plain `SwitchToThread`.
+//! The first fix serviced sent messages only (`PM_QS_SENDMESSAGE`). The verification run had it
+//! installed and active, and the deadlock remained, with CoreMessaging.dll frames under DXGI on the
+//! blocked worker. On this Windows build (dxgi 10.0.26100) the window thread's part of the
+//! transition is not a cross-thread `SendMessage` but work delivered through the thread's queue,
+//! which only a real retrieve-and-dispatch pump runs. So the wait now pumps like the game does:
+//! [`hook_switch_to_thread`] (the payload's `SwitchToThread` import) on the window's thread, when
+//! `GetQueueStatus(QS_ALLINPUT)` shows anything queued, runs `PeekMessageA(PM_REMOVE)` /
+//! `TranslateMessage` / `DispatchMessageA`. This is the loop of `0x00535FD0`, run earlier.
+//!
+//! Why this takes no input from the game: the game reads input from what its window procedure
+//! receives (WM_INPUT, WM_KEY*, WM_MOUSE*, WM_CHAR), and `0x00535FD0` does nothing with a message but
+//! translate and dispatch it, except WM_QUIT. Dispatching here delivers the same messages, in the
+//! same order, to the same window procedure, a part of a frame earlier. A WM_QUIT is put back with
+//! `PostQuitMessage` and pumping stops, so the game's own pump still sees it and ends the game. On
+//! every other thread, while nested, or with an empty queue, the hook is a plain `SwitchToThread`.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-/// `GetQueueStatus` / `PeekMessage` flag: a message sent by another thread or application.
-pub const QS_SENDMESSAGE: u32 = 0x0040;
-/// `PeekMessage`: leave posted messages in the queue.
-pub const PM_NOREMOVE: u32 = 0x0000;
-/// `PeekMessage`: process sent messages only.
-pub const PM_QS_SENDMESSAGE: u32 = QS_SENDMESSAGE << 16;
+/// `GetQueueStatus`: any message (input, posted, sent, timer, paint, hotkey).
+pub const QS_ALLINPUT: u32 = 0x04FF;
+/// `PeekMessage`: remove the message from the queue.
+pub const PM_REMOVE: u32 = 0x0001;
+/// `WM_QUIT`.
+pub const WM_QUIT: u32 = 0x0012;
+/// At most this many messages per yield, so a flood cannot starve the job poll.
+pub const MAX_PER_YIELD: u32 = 64;
 
 static WINDOW_THREAD: AtomicU32 = AtomicU32::new(0);
 static IN_PUMP: AtomicBool = AtomicBool::new(false);
+static PUMPS: AtomicU64 = AtomicU64::new(0);
+static DISPATCHED: AtomicU64 = AtomicU64::new(0);
 
 /// Record the thread that created (and therefore owns) the game window; the first one wins.
 pub fn note_window_thread(tid: u32) {
@@ -42,13 +54,40 @@ pub fn window_thread() -> u32 {
     WINDOW_THREAD.load(Ordering::Acquire)
 }
 
-/// Whether a yield on thread `current` must first process sent messages: only on the window's
-/// own thread, only when `GetQueueStatus(QS_SENDMESSAGE)` reports one waiting (its high word: the
-/// messages currently in the queue), and never re-entrantly (a sent message's handler that itself
-/// spins must not pump again inside itself).
+/// (pump passes that dispatched something, messages dispatched) since start.
+pub fn stats() -> (u64, u64) {
+    (
+        PUMPS.load(Ordering::Relaxed),
+        DISPATCHED.load(Ordering::Relaxed),
+    )
+}
+
+/// Whether a yield on thread `current` must first pump: only on the window's own thread, only
+/// when `GetQueueStatus(QS_ALLINPUT)` reports messages currently in the queue (its high word),
+/// and never re-entrantly (a handler that itself spins must not pump inside itself).
 #[must_use]
 pub fn should_pump(current: u32, window: u32, queue_status: u32, nested: bool) -> bool {
-    window != 0 && current == window && !nested && (queue_status >> 16) & QS_SENDMESSAGE != 0
+    window != 0 && current == window && !nested && (queue_status >> 16) & QS_ALLINPUT != 0
+}
+
+/// What the pump does with one retrieved message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Translate and dispatch it, then look for the next one.
+    Dispatch,
+    /// WM_QUIT: put it back for the game's own pump and stop.
+    RepostQuitAndStop,
+}
+
+/// The pump's decision for a message, the same as the game's `0x00535FD0` except that WM_QUIT is
+/// handed back rather than consumed.
+#[must_use]
+pub fn step_for(message: u32) -> Step {
+    if message == WM_QUIT {
+        Step::RepostQuitAndStop
+    } else {
+        Step::Dispatch
+    }
 }
 
 #[cfg(windows)]
@@ -58,19 +97,34 @@ mod sys {
     #[link(name = "user32")]
     unsafe extern "system" {
         pub fn GetQueueStatus(flags: u32) -> u32;
-        pub fn PeekMessageW(
-            msg: *mut c_void,
+        pub fn PeekMessageA(
+            msg: *mut Msg,
             hwnd: *mut c_void,
             min: u32,
             max: u32,
             remove: u32,
         ) -> i32;
+        pub fn TranslateMessage(msg: *const Msg) -> i32;
+        pub fn DispatchMessageA(msg: *const Msg) -> isize;
+        pub fn PostQuitMessage(code: i32);
     }
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
         pub fn GetCurrentThreadId() -> u32;
         pub fn SwitchToThread() -> i32;
+    }
+
+    /// `MSG`, with room to spare for the private field newer SDKs append.
+    #[repr(C)]
+    pub struct Msg {
+        pub hwnd: *mut c_void,
+        pub message: u32,
+        pub wparam: usize,
+        pub lparam: isize,
+        pub time: u32,
+        pub pt: [i32; 2],
+        pub private: [u32; 4],
     }
 }
 
@@ -80,47 +134,63 @@ pub fn current_thread() -> u32 {
     unsafe { sys::GetCurrentThreadId() }
 }
 
-/// Process messages other threads sent to the window's thread, if this is that thread and any
-/// are waiting. Returns whether it pumped.
+/// Pump the window thread's queue if this is that thread and anything is queued. Returns the
+/// number of messages dispatched.
 #[cfg(windows)]
-pub fn service_sent_messages() -> bool {
+pub fn pump_window_messages() -> u32 {
     let window = window_thread();
     if window == 0 {
-        return false;
+        return 0;
     }
     let current = current_thread();
     if current != window {
-        return false;
+        return 0;
     }
-    let status = unsafe { sys::GetQueueStatus(QS_SENDMESSAGE) };
+    let status = unsafe { sys::GetQueueStatus(QS_ALLINPUT) };
     if !should_pump(current, window, status, IN_PUMP.load(Ordering::Acquire)) {
-        return false;
+        return 0;
     }
     IN_PUMP.store(true, Ordering::Release);
-    // MSG is 28 bytes on x86 (48 with the private field on x64); a larger buffer is harmless.
-    let mut msg = [0u8; 64];
-    // With PM_QS_SENDMESSAGE, PeekMessage delivers the pending sent messages to their window
-    // procedures before it returns; no posted message is retrieved.
-    unsafe {
-        sys::PeekMessageW(
-            msg.as_mut_ptr().cast(),
-            std::ptr::null_mut(),
-            0,
-            0,
-            PM_NOREMOVE | PM_QS_SENDMESSAGE,
-        );
+    let mut msg = sys::Msg {
+        hwnd: std::ptr::null_mut(),
+        message: 0,
+        wparam: 0,
+        lparam: 0,
+        time: 0,
+        pt: [0; 2],
+        private: [0; 4],
+    };
+    let mut n = 0u32;
+    while n < MAX_PER_YIELD
+        && unsafe { sys::PeekMessageA(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0
+    {
+        match step_for(msg.message) {
+            Step::RepostQuitAndStop => {
+                unsafe { sys::PostQuitMessage(msg.wparam as i32) };
+                break;
+            }
+            Step::Dispatch => unsafe {
+                sys::TranslateMessage(&msg);
+                sys::DispatchMessageA(&msg);
+            },
+        }
+        n += 1;
     }
     IN_PUMP.store(false, Ordering::Release);
-    true
+    if n > 0 {
+        PUMPS.fetch_add(1, Ordering::Relaxed);
+        DISPATCHED.fetch_add(u64::from(n), Ordering::Relaxed);
+    }
+    n
 }
 
-/// The payload's `KERNEL32!SwitchToThread`: service sent messages on the window's thread, then yield.
+/// The payload's `KERNEL32!SwitchToThread`: pump the window thread's queue, then yield.
 ///
 /// # Safety
 /// Called by the mapped Frostbite image through its import table, like `SwitchToThread`.
 #[cfg(windows)]
 pub unsafe extern "system" fn hook_switch_to_thread() -> i32 {
-    let _ = service_sent_messages();
+    let _ = pump_window_messages();
     unsafe { sys::SwitchToThread() }
 }
 
@@ -128,33 +198,41 @@ pub unsafe extern "system" fn hook_switch_to_thread() -> i32 {
 mod tests {
     use super::*;
 
-    const SENT: u32 = QS_SENDMESSAGE << 16;
+    const QUEUED: u32 = 0x0001 << 16; // QS_KEY currently in the queue
 
     #[test]
-    fn pumps_only_on_the_window_thread_with_a_sent_message() {
-        assert!(should_pump(7, 7, SENT, false));
+    fn pumps_only_on_the_window_thread_with_something_queued() {
+        assert!(should_pump(7, 7, QUEUED, false));
+        assert!(should_pump(7, 7, 0x0040 << 16, false)); // a sent message
+        assert!(should_pump(7, 7, 0x0008 << 16, false)); // a posted message
         // another thread (the render worker, the job workers) never pumps
-        assert!(!should_pump(8, 7, SENT, false));
+        assert!(!should_pump(8, 7, QUEUED, false));
         // no window yet
-        assert!(!should_pump(7, 0, SENT, false));
-        // nothing sent (only posted input, timers ...): leave the queue to the game's own pump
-        assert!(!should_pump(7, 7, 0x00FF_0000 & !SENT, false));
-        // QS_SENDMESSAGE only in the low word ("added since the last call") is not a waiting message
-        assert!(!should_pump(7, 7, QS_SENDMESSAGE, false));
-        // never inside a sent message's own handler
-        assert!(!should_pump(7, 7, SENT, true));
+        assert!(!should_pump(7, 0, QUEUED, false));
+        // an empty queue; bits only in the low word ("added since the last call") are not queued
+        assert!(!should_pump(7, 7, 0, false));
+        assert!(!should_pump(7, 7, 0x0001, false));
+        // never inside a dispatched message's own handler
+        assert!(!should_pump(7, 7, QUEUED, true));
+    }
+
+    #[test]
+    fn wm_quit_goes_back_to_the_game() {
+        assert_eq!(step_for(WM_QUIT), Step::RepostQuitAndStop);
+        for m in [0x0100u32, 0x0102, 0x0200, 0x00FF, 0x0005, 0x0113] {
+            assert_eq!(step_for(m), Step::Dispatch, "{m:#x}");
+        }
     }
 
     #[test]
     fn the_flags_are_the_win32_values() {
-        assert_eq!(QS_SENDMESSAGE, 0x40);
-        assert_eq!(PM_QS_SENDMESSAGE, 0x0040_0000);
-        assert_eq!(PM_NOREMOVE, 0);
+        assert_eq!(QS_ALLINPUT, 0x04FF);
+        assert_eq!(PM_REMOVE, 1);
+        assert_eq!(WM_QUIT, 0x12);
     }
 
     #[test]
     fn the_first_window_thread_wins() {
-        // the static is process-wide; this test is the only writer
         note_window_thread(41);
         note_window_thread(42);
         assert_eq!(window_thread(), 41);

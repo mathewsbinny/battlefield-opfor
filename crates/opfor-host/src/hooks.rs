@@ -149,6 +149,84 @@ static ORIG_UI_FLAGS: OnceLock<UiFlagsFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_MAIN_MENU_DISP: OnceLock<MainMenuDispFn> = OnceLock::new();
 
+/// `changeResolution` safety net (`display_mode`): when the last menu command came, when
+/// `legalDone` came, and the argument of a held call.
+#[cfg(target_arch = "x86")]
+static LAST_MENU_CMD_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+#[cfg(target_arch = "x86")]
+static LEGAL_DONE_AT: OnceLock<std::time::Instant> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static HELD_RESOLUTION: Mutex<Option<String>> = Mutex::new(None);
+
+#[cfg(target_arch = "x86")]
+fn boot_settled_now() -> bool {
+    let now = std::time::Instant::now();
+    let since_cmd = LAST_MENU_CMD_AT
+        .lock()
+        .ok()
+        .and_then(|g| g.map(|t| now.duration_since(t).as_secs_f32()))
+        .unwrap_or(f32::MAX);
+    let since_legal = LEGAL_DONE_AT.get().map(|t| now.duration_since(*t).as_secs_f32());
+    crate::display_mode::boot_settled(crate::dx_overlay::game_window_visible(), since_legal, since_cmd)
+}
+
+/// Decide a `changeResolution` (true: the engine must not see it now).
+#[cfg(target_arch = "x86")]
+unsafe fn guard_change_resolution(args: &str) -> bool {
+    use crate::display_mode::{Action, adapter_modes, current_mode, decide, nth_eligible, parse_index};
+    let requested = parse_index(args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
+    let current = unsafe { current_mode() };
+    let booting = !boot_settled_now();
+    let action = decide(requested, current, booting);
+    crate::log_line(&format!(
+        "display: changeResolution('{args}') asks {requested:?}, current {current:?}, booting={booting} -> {action:?}"
+    ));
+    match action {
+        Action::IgnoreCurrent => true,
+        Action::Defer => {
+            if let Ok(mut g) = HELD_RESOLUTION.lock() {
+                *g = Some(args.to_string());
+            }
+            true
+        }
+        Action::Pass => false,
+    }
+}
+
+/// Apply a held `changeResolution` once the boot has settled (called every UI frame, main thread).
+#[cfg(target_arch = "x86")]
+unsafe fn apply_held_resolution() {
+    let held = match HELD_RESOLUTION.try_lock() {
+        Ok(g) if g.is_some() => g.clone(),
+        _ => return,
+    };
+    if !boot_settled_now() {
+        return;
+    }
+    if let Ok(mut g) = HELD_RESOLUTION.lock() {
+        *g = None;
+    }
+    let Some(args) = held else { return };
+    let menu_self = MENU_SELF.load(Ordering::Acquire);
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return };
+    if menu_self == 0 {
+        return;
+    }
+    use crate::display_mode::{adapter_modes, current_mode, nth_eligible, parse_index};
+    let requested = parse_index(&args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
+    let current = unsafe { current_mode() };
+    if let (Some(r), Some(c)) = (requested, current)
+        && r.same_as(&c)
+    {
+        crate::log_line(&format!("display: held changeResolution('{args}') is the current mode now; dropped"));
+        return;
+    }
+    crate::log_line(&format!("display: applying held changeResolution('{args}') ({requested:?}) after the boot"));
+    let name = b"changeResolution\0";
+    let cargs = std::ffi::CString::new(args).unwrap_or_default();
+    unsafe { orig(menu_self as *mut c_void, std::ptr::null_mut(), name.as_ptr(), cargs.as_ptr().cast()) };
+}
+
 #[cfg(target_arch = "x86")]
 static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_arch = "x86")]
@@ -470,6 +548,15 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
             crate::dx_overlay::mark_dirty();
         }
     }
+    if let Ok(mut g) = LAST_MENU_CMD_AT.lock() {
+        *g = Some(std::time::Instant::now());
+    }
+    if cname == "legalDone" {
+        let _ = LEGAL_DONE_AT.set(std::time::Instant::now());
+    }
+    if cname == "changeResolution" && unsafe { guard_change_resolution(&cargs) } {
+        return;
+    }
     if unsafe { crate::profile::handle_menu_command(&cname, &cargs) } {
         return;
     }
@@ -506,6 +593,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::stats_screens::on_ui_frame(ui);
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
+        apply_held_resolution();
     }
 
     // Drain actions triggered from our in-game DX11 custom era menu (BF1943 / BFBC1)

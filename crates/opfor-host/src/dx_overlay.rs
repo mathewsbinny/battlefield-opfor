@@ -344,6 +344,7 @@ unsafe extern "system" {
         param: *mut c_void,
     ) -> HWND;
     fn DestroyWindow(hwnd: HWND) -> i32;
+    fn IsWindowVisible(hwnd: HWND) -> i32;
 }
 
 static OPFOR_ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -431,6 +432,12 @@ pub fn init(opfor_root: &PathBuf) {
     if let Ok(mut g) = CANVAS.lock() {
         *g = Some(MenuCanvas::new(opfor_root));
     }
+}
+
+/// Whether the game window exists and is visible.
+pub fn game_window_visible() -> bool {
+    let hwnd = GAME_HWND.load(Ordering::Acquire);
+    hwnd != 0 && unsafe { IsWindowVisible(hwnd as HWND) } != 0
 }
 
 pub fn mark_dirty() {

@@ -10,6 +10,7 @@ mod ai_runtime;
 mod airraid;
 mod bf1943;
 mod controller;
+mod display_mode;
 mod dx_overlay;
 mod era_ui;
 mod hooks;
