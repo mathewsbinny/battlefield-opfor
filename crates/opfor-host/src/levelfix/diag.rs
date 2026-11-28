@@ -82,6 +82,13 @@ static ORIG_TEAM_KIT: OnceLock<TeamKitFn> = OnceLock::new();
 static ORIG_EXIT: AtomicUsize = AtomicUsize::new(0);
 static ORIG_EXIT_PROCESS: AtomicUsize = AtomicUsize::new(0);
 static ORIG_MESSAGE_BOX: AtomicUsize = AtomicUsize::new(0);
+static ORIG_POST_QUIT: AtomicUsize = AtomicUsize::new(0);
+static ORIG_POST_MESSAGE: AtomicUsize = AtomicUsize::new(0);
+static ORIG_DESTROY_WINDOW: AtomicUsize = AtomicUsize::new(0);
+
+type PostQuitFn = unsafe extern "system" fn(i32);
+type PostMessageAFn = unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> i32;
+type DestroyWindowFn = unsafe extern "system" fn(*mut c_void) -> i32;
 
 static SPHERE_QUERIES: AtomicU32 = AtomicU32::new(0);
 static SPHERE_FAULTS: AtomicU32 = AtomicU32::new(0);
@@ -383,6 +390,56 @@ unsafe extern "system" fn hook_exit_process(code: u32) {
     std::process::exit(code as i32);
 }
 
+// --- Who ends the main loop (round bfo-fix4: BF1943's native menu returned from WinMain after ~2 minutes) ----------
+//
+// The main loop ends when `0x00541590` sees WM_QUIT on the window's thread. WM_QUIT comes from the window
+// procedure `0x0056AB20`: PostQuitMessage on WM_CLOSE, WM_DESTROY and WM_SYSCOMMAND SC_CLOSE; WM_COMMAND with
+// LOWORD(wParam) == 2 (IDCANCEL) calls DestroyWindow first. Who posts WM_CLOSE:
+// - the frame `0x0056F580` (`PostMessageA(hwnd, WM_CLOSE)` near `0x0056FBA0`): the quit flag `0x0155CFEC` is set
+//   (the main menu's `quitgame`, id 0x79 at `0x0077C11E`; the shared dispatcher's `quit`, id 0xDB; or the
+//   game object's own update `0x00570330` / `0x005418B0` returning false), or a frame update returned false
+//   (`0x0055CBD0`, `0x00551980`, `0x0056F510` / `0x00540D00`, `0x0056E3C0`);
+// - `0x00580000`: an online state 0x13 when the game was started with a `loginToken` (OPFOR passes none).
+// Each hook logs the game's return addresses and the quit flag, which tells these apart.
+
+/// The game's quit flag (`0x0155CFEC`, set by `quit` / `quitgame` and failed game-object updates).
+const QUIT_FLAG: usize = 0x0155_CFEC;
+
+fn quit_flag() -> u32 {
+    seh::read_u32(QUIT_FLAG).unwrap_or(u32::MAX)
+}
+
+unsafe extern "system" fn hook_post_quit_message(code: i32) {
+    log_callers(&format!("PostQuitMessage [quit flag {}]", quit_flag()), code as u32);
+    let f = ORIG_POST_QUIT.load(Ordering::Acquire);
+    if f != 0 {
+        unsafe { std::mem::transmute::<usize, PostQuitFn>(f)(code) };
+    }
+}
+
+unsafe extern "system" fn hook_post_message_a(wnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> i32 {
+    // WM_DESTROY, WM_CLOSE, WM_QUIT
+    if matches!(msg, 0x0002 | 0x0010 | 0x0012) {
+        log_callers(&format!("PostMessageA(hwnd={wnd:p}, msg=0x{msg:04X}) [quit flag {}]", quit_flag()), msg);
+    }
+    let f = ORIG_POST_MESSAGE.load(Ordering::Acquire);
+    if f == 0 {
+        return 0;
+    }
+    unsafe { std::mem::transmute::<usize, PostMessageAFn>(f)(wnd, msg, wparam, lparam) }
+}
+
+unsafe extern "system" fn hook_destroy_window(wnd: *mut c_void) -> i32 {
+    if crate::dx_overlay::is_game_window(wnd) {
+        log_callers(&format!("DestroyWindow(game window {wnd:p}) [quit flag {}]", quit_flag()), 0);
+    }
+    let f = ORIG_DESTROY_WINDOW.load(Ordering::Acquire);
+    if f == 0 {
+        return 0;
+    }
+    unsafe { std::mem::transmute::<usize, DestroyWindowFn>(f)(wnd) }
+}
+
 unsafe extern "system" fn hook_message_box_a(wnd: *mut c_void, text: *const u8, caption: *const u8, kind: u32) -> i32 {
     let t = unsafe { crate::win32::from_ansi_ptr(text) }.unwrap_or_default();
     let c = unsafe { crate::win32::from_ansi_ptr(caption) }.unwrap_or_default();
@@ -394,12 +451,16 @@ unsafe extern "system" fn hook_message_box_a(wnd: *mut c_void, text: *const u8, 
     unsafe { std::mem::transmute::<usize, MessageBoxAFn>(f)(wnd, text, caption, kind) }
 }
 
-/// Import overrides by name (the exe imports these by name): exit (MSVCR80), ExitProcess, MessageBoxA.
+/// Import overrides by name (the exe imports these by name): exit (MSVCR80), ExitProcess, MessageBoxA, and
+/// the window-closing calls PostQuitMessage, PostMessageA (WM_CLOSE / WM_DESTROY / WM_QUIT logged) and DestroyWindow.
 pub fn resolve_override(dll: &str, name: &str, real: *const c_void) -> Option<*const c_void> {
     let (slot, hook): (&AtomicUsize, *const ()) = match (dll.to_ascii_lowercase().as_str(), name) {
         ("msvcr80.dll", "exit") => (&ORIG_EXIT, hook_exit as *const ()),
         ("kernel32.dll", "ExitProcess") => (&ORIG_EXIT_PROCESS, hook_exit_process as *const ()),
         ("user32.dll", "MessageBoxA") => (&ORIG_MESSAGE_BOX, hook_message_box_a as *const ()),
+        ("user32.dll", "PostQuitMessage") => (&ORIG_POST_QUIT, hook_post_quit_message as *const ()),
+        ("user32.dll", "PostMessageA") => (&ORIG_POST_MESSAGE, hook_post_message_a as *const ()),
+        ("user32.dll", "DestroyWindow") => (&ORIG_DESTROY_WINDOW, hook_destroy_window as *const ()),
         _ => return None,
     };
     slot.store(real as usize, Ordering::Release);

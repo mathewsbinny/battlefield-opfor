@@ -138,6 +138,22 @@ pub fn should_pump(current: u32, window: u32, queue_status: u32, nested: bool) -
     window != 0 && current == window && !nested && (queue_status >> 16) & QS_ALLINPUT != 0
 }
 
+/// The messages the game's window procedure (`0x0056AB20`) ends the game on, by name: WM_CLOSE,
+/// WM_DESTROY (both PostQuitMessage), WM_SYSCOMMAND SC_CLOSE (Alt+F4, the close box), WM_COMMAND
+/// IDCANCEL (DestroyWindow), and the session-end pair.
+#[must_use]
+pub fn closing_message(msg: u32, wparam: usize) -> Option<&'static str> {
+    match msg {
+        0x0002 => Some("WM_DESTROY"),
+        0x0010 => Some("WM_CLOSE"),
+        0x0011 => Some("WM_QUERYENDSESSION"),
+        0x0016 => Some("WM_ENDSESSION"),
+        0x0111 if wparam & 0xFFFF == 2 => Some("WM_COMMAND IDCANCEL"),
+        0x0112 if wparam & 0xFFF0 == 0xF060 => Some("WM_SYSCOMMAND SC_CLOSE"),
+        _ => None,
+    }
+}
+
 /// What the pump does with one retrieved message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -239,6 +255,10 @@ pub fn pump_window_messages() -> u32 {
     {
         match step_for(msg.message) {
             Step::RepostQuitAndStop => {
+                crate::log_line(&format!(
+                    "wndthread: WM_QUIT ({}) seen in a job wait; put back for the game's pump",
+                    msg.wparam as i32
+                ));
                 unsafe { sys::PostQuitMessage(msg.wparam as i32) };
                 break;
             }
@@ -424,6 +444,18 @@ mod tests {
         for m in [0x0100u32, 0x0102, 0x0200, 0x00FF, 0x0005, 0x0113] {
             assert_eq!(step_for(m), Step::Dispatch, "{m:#x}");
         }
+    }
+
+    #[test]
+    fn the_closing_messages_are_named() {
+        assert_eq!(closing_message(0x0010, 0), Some("WM_CLOSE"));
+        assert_eq!(closing_message(0x0002, 0), Some("WM_DESTROY"));
+        assert_eq!(closing_message(0x0112, 0xF060), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(closing_message(0x0112, 0xF063), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(closing_message(0x0112, 0xF020), None); // SC_MINIMIZE
+        assert_eq!(closing_message(0x0111, 0x0002), Some("WM_COMMAND IDCANCEL"));
+        assert_eq!(closing_message(0x0111, 0x0001), None);
+        assert_eq!(closing_message(0x0100, 0x1B), None); // a key press is not a close
     }
 
     #[test]
