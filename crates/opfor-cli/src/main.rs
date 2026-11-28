@@ -62,6 +62,7 @@ fn main() -> ExitCode {
         "port-bf1943" => port::cmd_port_bf1943(&root, &args[1..]),
         "bf1943-level-shaders" => port::cmd_bf1943_level_shaders(&root, &args[1..]),
         "port-bfbc1" => port::cmd_port_bfbc1(&root, &args[1..]),
+        "port-bfbc1-streaming" => port::cmd_port_bfbc1_streaming(&root, &args[1..]),
         "bfbc1-ui-parity" => bfbc1::cmd_bfbc1_ui_parity(&root, &args[1..]),
         "bfbc1-mainmenu" => bfbc1::cmd_bfbc1_mainmenu(&root, &args[1..]),
         "bfbc1-movies" => bfbc1::cmd_bfbc1_movies(&root, &args[1..]),
@@ -106,6 +107,7 @@ fn print_usage() {
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir> [--ww2-weapon-shaders donor|translated]\n\
            opfor-cli bf1943-level-shaders [--opfor <dir>] [--xenon <dir>] [--levels a,b] [--ww2-weapon-shaders donor|translated]\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
+           opfor-cli port-bfbc1-streaming [--opfor <dir>] [--xenolith <exe>] [--out <file>]\n\
            opfor-cli bfbc1-ui-parity --opfor <dir> --bfbc2 <dir> [--iso <bfbc1.iso>]\n\
            opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --opfor <dir>\n\
            opfor-cli bfbc1-movies --iso <bfbc1.iso> [--opfor <dir>]\n\
