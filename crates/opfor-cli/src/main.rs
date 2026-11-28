@@ -8,6 +8,7 @@
 //! - `sync-cache` / `build-hub` / `apt-info` : Cache manifest merger, Hub chrome builder, APT inspector
 
 mod bfbc1;
+mod bfbc1_fonts;
 mod console_aimer;
 mod engine_stage;
 mod era_parity;
@@ -82,6 +83,7 @@ fn main() -> ExitCode {
         "bfbc1-menu-fix" => era_parity::cmd_bfbc1_menu_fix(&args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
+        "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
@@ -118,6 +120,7 @@ fn print_usage() {
            opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]\n\
            opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
            opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
+           opfor-cli bfbc1-fonts-merge --stock <Dist async/startup-00.fbrb> --bfbc1 <fonts_us-00.fbrb> --out <fbrb>\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
