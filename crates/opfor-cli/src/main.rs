@@ -9,6 +9,7 @@
 
 mod bfbc1;
 mod console_aimer;
+mod engine_stage;
 mod era_parity;
 mod fonts1943;
 mod port;
@@ -23,8 +24,9 @@ use std::process::ExitCode;
 use opfor_apt::hub::{HubPalette, write_hub_chrome_tga, write_hub_layout_toml};
 use opfor_vfs::{discover_modules, merge_package_mft};
 
+/// Stock root files copied as they are. `BFBC2Game.exe` is not one of them: it is staged as
+/// `engine/frostbite.bin` (`engine_stage`), never over `engine/OPFOREngine.exe`.
 const ROOT_STOCK_FILES: &[&str] = &[
-    "BFBC2Game.exe",
     "binkw32.dll",
     "D3DCompiler_42.dll",
     "D3DX9_42.dll",
@@ -49,9 +51,15 @@ fn main() -> ExitCode {
         "setup-engine" => {
             let src = args
                 .get(1)
+                .filter(|a| !a.starts_with("--"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-            cmd_setup_engine(&root, &src)
+            let sources = engine_stage::BinarySources::discover(
+                &root,
+                bfbc1::flag_val(&args, "--host"),
+                bfbc1::flag_val(&args, "--dinput8"),
+            );
+            cmd_setup_engine(&root, &src, &sources)
         }
         "sync-cache" => cmd_sync_cache(&root),
         "build-hub" => cmd_build_hub(&root),
@@ -93,8 +101,8 @@ fn print_usage() {
     eprintln!(
         "opfor-cli — Project OPFOR pure-Rust toolchain\n\
          usage:\n\
-           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"]\n\
-           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir>\n\
+           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
+           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
            opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir>\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
@@ -118,7 +126,7 @@ fn print_usage() {
     );
 }
 
-fn cmd_setup_engine(root: &Path, src: &Path) -> Result<(), String> {
+fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySources) -> Result<(), String> {
     if !src.join("BFBC2Game.exe").is_file() {
         return Err(format!("BFBC2Game.exe not found in {}", src.display()));
     }
@@ -127,12 +135,14 @@ fn cmd_setup_engine(root: &Path, src: &Path) -> Result<(), String> {
     fs::create_dir_all(&engine).map_err(|e| e.to_string())?;
     fs::create_dir_all(&vietnam_levels).map_err(|e| e.to_string())?;
 
+    let report = engine_stage::stage_engine_binaries(src, &engine, sources)?;
+    engine_stage::print_report(&report, &engine, sources);
+
     println!("Copying stock root binaries from {} -> {} ...", src.display(), engine.display());
     for name in ROOT_STOCK_FILES {
         let s = src.join(name);
         if s.is_file() {
-            let dst_name = if *name == "BFBC2Game.exe" { "OPFOREngine.exe" } else { *name };
-            copy_if_changed(&s, &engine.join(dst_name)).map_err(|e| format!("{name}: {e}"))?;
+            copy_if_changed(&s, &engine.join(name)).map_err(|e| format!("{name}: {e}"))?;
         }
     }
 

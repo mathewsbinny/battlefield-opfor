@@ -130,12 +130,11 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
             continue;
         }
         let name = ent.file_name().to_string_lossy().to_string();
-        let dst_name = if name.eq_ignore_ascii_case("bfbc2game.exe") {
-            "OPFOREngine.exe".to_owned()
-        } else {
-            name
-        };
-        if copy_if_size_differs(&p, &engine_dir.join(dst_name))? {
+        // the stock executable is staged as frostbite.bin below, never over the host
+        if name.eq_ignore_ascii_case("bfbc2game.exe") {
+            continue;
+        }
+        if copy_if_size_differs(&p, &engine_dir.join(name))? {
             copied += 1;
         } else {
             skipped += 1;
@@ -145,6 +144,13 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
     for sub in ["Dist", "Output", "Package"] {
         copy_dir_recursive(&bfbc2_dir.join(sub), &bfbc2_dir, &engine_dir, &mut copied, &mut skipped)?;
     }
+    let sources = crate::engine_stage::BinarySources::discover(
+        &opfor_dir,
+        flag_val(args, "--host"),
+        flag_val(args, "--dinput8"),
+    );
+    let report = crate::engine_stage::stage_engine_binaries(&bfbc2_dir, &engine_dir, &sources)?;
+    crate::engine_stage::print_report(&report, &engine_dir, &sources);
     println!("[BFBC2] Done: {copied} files staged, {skipped} already up-to-date. Original BFBC2 untouched.");
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
