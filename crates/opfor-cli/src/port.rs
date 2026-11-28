@@ -576,7 +576,9 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
         println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
     }
-    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[])?;
+    // --translate-weapons: also the BF1943-model hand-held weapons (default: their DICE donors, KB K26)
+    let weapons = args.iter().any(|a| a == "--translate-weapons");
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
 }
@@ -588,7 +590,13 @@ const BF1943_LEVELS: [&str; 4] = ["coral_sea", "guadal_canal", "iwo_jima_s", "wa
 /// Dx11 (`xenolith bf1943-level-shaders`: objects with their hand-held weapons, soldiers, level parts, terrain
 /// strips and patches; rotors, propellers and glass kept on their BFBC2 donor). The levels themselves come from
 /// the WW2 pipeline; a level not installed is skipped.
-fn translate_bf1943_levels(opfor_dir: &Path, raw_dir: &Path, xenolith: &Path, only: &[String]) -> Result<(), String> {
+fn translate_bf1943_levels(
+    opfor_dir: &Path,
+    raw_dir: &Path,
+    xenolith: &Path,
+    only: &[String],
+    weapons: bool,
+) -> Result<(), String> {
     let mod_levels = opfor_dir.join("modules").join("bf1943").join("levels");
     let shared: Vec<String> = [
         mod_levels.join("ww2_common").join("level-00.fbrb"),
@@ -618,6 +626,9 @@ fn translate_bf1943_levels(opfor_dir: &Path, raw_dir: &Path, xenolith: &Path, on
         let mut a: Vec<String> =
             vec!["bf1943-level-shaders".into(), xbox.display().to_string(), pc.display().to_string(), pc.display().to_string()];
         a.extend(shared.iter().cloned());
+        if weapons {
+            a.push("--weapons".into());
+        }
         let out = run_xenolith(xenolith, &a)?;
         for l in out.lines().filter(|l| l.contains(" programs | ")) {
             println!("  [BF1943 shaders] {lv} {l}");
@@ -628,7 +639,7 @@ fn translate_bf1943_levels(opfor_dir: &Path, raw_dir: &Path, xenolith: &Path, on
     Ok(())
 }
 
-/// `bf1943-level-shaders [--levels a,b] [--opfor <dir>]`: [`translate_bf1943_levels`] alone, over the Xbox data
+/// `bf1943-level-shaders [--levels a,b] [--opfor <dir>] [--translate-weapons]`: [`translate_bf1943_levels`] alone, over the Xbox data
 /// `port-bf1943` extracted (`work/bf1943/extracted`, or `--xenon <dir>` holding `dist/xenon/levels`).
 pub fn cmd_bf1943_level_shaders(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
@@ -637,7 +648,8 @@ pub fn cmd_bf1943_level_shaders(default_root: &Path, args: &[String]) -> Result<
     let only: Vec<String> = flag_str(args, "--levels")
         .map(|s| s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect())
         .unwrap_or_default();
-    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &only)
+    let weapons = args.iter().any(|a| a == "--translate-weapons");
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &only, weapons)
 }
 
 // ---------------------------------------------------------------------------
