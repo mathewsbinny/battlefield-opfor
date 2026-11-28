@@ -2,13 +2,13 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-740 tasks; the suite at version 0.38.0. Lanes: In progress 14, Ready to merge 2, Queued next 52, Queued: battlefield-opfor's phase 60, Queued later 106, On hold 29, Done 416, Dropped or merged 61.
+742 tasks; the suite at version 0.38.0. Lanes: In progress 13, Ready to merge 2, Queued next 53, Queued: battlefield-opfor's phase 60, Queued later 106, On hold 29, Done 418, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `python <suite>\tasks\build.py show <code>`.
 
-## In progress (14)
+## In progress (13)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -20,7 +20,6 @@
 | SC1b-1 | xenolith, suite | shaders | SC1b-1: the BFBC1 level shaders' remaining causes A-H and the FB1.0 emitter / weather decisions: Running (_rounds/sc1b-1). Plan: case alias (A), the generalised template-layout path and fragment alias (B / C), the (stream, offset) element map (D), the Dx9 cut, sampler count and shadow contract (E-H), FB1.0 ... | sc1b-1 (xenolith, suite) |  |
 | SC1b-2 | xenolith, suite | shaders | SC1b-2: BF1943's shaders (Wake and the other levels) on the proven rebuild input: Running (_rounds/sc1b-2). The BF1943 side of SC1's handoff, built from OPFOR's oracle-proven rebuild output (not the Antigravity-patched module); weapons and soldiers translated as a switchable output with the ... | sc1b-2 (xenolith, suite) |  |
 | FIX6 | bfo | host | Fixes for VR2's findings: BFBC1 APT movie load crash (V1), BF1943 HUD icon-set null (V3), the exit report, BFBC2 JOIN GAME presence, the crash report: Running (_rounds/fix6, battlefield-opfor branch fix6). VR2's diagnoses V1-V7: aptcheck the BFBC1 loading and menu movies (unrelocated pools, the Try 0x8F operand layout), BF1943 menu/minimap/icons0 and icons_data ... | fix6 (bfo) |  |
-| CV1 | suite | onslaught | Shader-database merge takes mesh-part names for entry-name needs; Onslaught stage 7 sign needs; finish refuses a mesh entry with no part name (road-sign crash C1): Running (_rounds/cv1): the suite side of the ONS_MP_004 road-sign crash; the xenolith merge.rs mirror goes with SC1b-4. | cv1 (suite) |  |
 | CV2 | bfo | bfbc1 | BFBC1 VO streams: referenced-SNS keys and --waves from every bundle under levels/<lv>/ incl. vo/en-00 (B21): Running (_rounds/cv2): bfo's port.rs and sns.rs report instead of dropping untranscodable streams. Same work as SETUP-AUD0's VO1 (BFBC1 VO stream data, B21), counted once here. | cv2 (bfo) |  |
 | SC1 | bfo, xenolith | shaders | Shader coverage round 1 (from CA0's ranking): xenolith branch sc1: 2 commits (hlsl.rs synced with bc2-shader, an SM3 / Dx9 emission mode) plus an uncommitted frostbite-shaders crate; bfo-shaders worktree 3 files. Targets: Gunrack shaders, mp_beachhead_day1's PC ... | bfo-shaders (bfo), sc1 (xenolith) | [ca0-summary.md](../research/rounds/ca0-summary.md) |
 | XM3-BFO | bfo | repos | XM3's battlefield-opfor half: opfor-cli on xenolith's frostbite-core: Running (_rounds/xm3-bfo): opfor-cli moved onto frostbite-core (bundle entries keep their size2, DBX text edits through DbxEdit's XML and import), commit 0cf0393 on branch xm3-bfo. | xm3-bfo (bfo) |  |
@@ -34,7 +33,7 @@
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
 
-## Queued next (52)
+## Queued next (53)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -42,6 +41,7 @@
 | ERA-TAGS | xenolith, suite, bfo | eras | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2: HK1 measured it on 15 BFBC1 and 4 BF1943 levels: their level descriptions carry the donor's BC2 tag, so the host's per-level era parser (HK1a) cannot tell the era from the level. The WW2 port, the Onslaught port and ... | GM2 |  |
 | NAV-PARITY-RETAKE | suite | navai | Re-take the editor's game-tier nav_parity answers: The editor's game-tier nav_parity test compares against recorded answers taken before NavKit's regress file ons_mp_002.hpd was rebuilt (2026-11-27), so they are stale; re-record them from the rebuilt file and check ... |  |  |
 | CV3 | xenolith | pacific | BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed: BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed. CT1 impact: broken; when: now (bundle_port.rs, not SC1 files; tell WW2B0); 2 tracker ... |  |  |
+| NRM-BC3 | suite | formats | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa: The suite's converters and texqa still treat texture formats 19 and 20 as BC5, but the game creates them as BC3 (0x9D7850 on Dx10 / 11, 0x9D6A30 on Dx9; found by RQ-DX9). Audit every converter and writer that maps or ... |  |  |
 | XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
 | XM6 | xenolith, suite | repos | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles: Split out of the XM5-XM8 family (2026-11-28 TK1); the user ranked it in the decoupling group. move the suite's bc2-install onslaught (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with ... |  |  |
 | XM7 | xenolith, suite | repos | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943: XM7 core (the L round of the XM5-XM8 family; split out 2026-11-28): the suite's 46-function ww2build Rust and the remaining WW2 Python (shader tools, console-convert terrain / texture, havokport); proof against the ... |  |  |
@@ -165,7 +165,7 @@
 | NAM-BOTS | suite, bfo | navai | Bots on every Vietnam map, and the maps restored to playability: NavKit builds and stock-MP AI layers for the Vietnam expansion's maps, with what keeps them from playing offline fixed; the Vietnam mode is on by default since 2026-11-22 (`vietnam=0` turns it off; the Vietnam owned ... |  |  |
 | CV6 | suite | onslaught | Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19): Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19). CT1 impact: broken; when: after NAV-MP1 / NAV-FEAT (linux.rs, KYRT-DYN); 7 tracker items; groups: ons-dlpp-slot-remap. | NAV-MP1, NAV-FEAT |  |
 | D4 | bfo | host | FIX5's D4: the white-window live run with window_thread=dedicated, a procdump and the debug probes: FIX5 left it open (the white window's cause): a live run with window_thread=dedicated and a procdump -ma of the window, the [debug] probes on. Combine with VR3's session. | FIX6 |  |
-| VR3 | bfo | host | The next verification run: BFBC1 / BF1943 level loads after FIX6, CV1 and CV2 (an approved live run): A live run the user approves (agent_rules.md live protocol): BFBC1 MP_Beachhead_Day1 and SP_01_Greenacres, BF1943 Wake, the BFBC2 campaign and MP again; D4's white-window run folds in. Waits for FIX6. | FIX6, CV1, CV2 |  |
+| VR3 | bfo | host | The next verification run: BFBC1 / BF1943 level loads after FIX6, CV1 and CV2 (an approved live run): A live run the user approves (agent_rules.md live protocol): BFBC1 MP_Beachhead_Day1 and SP_01_Greenacres, BF1943 Wake, the BFBC2 campaign and MP again; D4's white-window run folds in. Waits for FIX6. | FIX6, CV2 |  |
 | SETUP-SUITE-CLI | bfo, suite | release | Setup ships and calls a pinned suite bfbc2.exe (NavKit / stockmp / botmeasure) through a versioned contract: User ruling 2026-11-28: NavKit and the bot layer stay in the suite, and battlefield-opfor uses pinned copies of xenolith.exe AND the suite's bfbc2.exe through versioned CLI contracts (this replaces the dropped XM12). ... | SETUP-G1, SETUP-P0, SETUP-G2, SETUP-G3 |  |
 | SETUP-UI1 | bfo | release | Setup GUI: per-era and per-stage toggles, per-step progress, repair / uninstall buttons, the files-it-will-write list: Setup GUI: per-era and per-stage toggles, progress per step, background stages, repair / uninstall buttons, the files-it-will-write list (REF1 SETUP-R1) | SETUP-G1 |  |
 | SETUP-V1 | bfo | release | Setup: verify-module per era against baselines with allowed deltas: verify-module per era: per-entry hashes against baselines (WW2 oracles, a BFBC1 baseline captured from today's install, Onslaught oracles) with allowed deltas | SETUP-G1 |  |
@@ -183,7 +183,7 @@
 | SETUP-SH1 | bfo | shaders | Setup: wire xenolith's bfbc1 / gunrack / bf1943 shader commands into the steps (replacing the mp_012gr donor append): wire xenolith bfbc1-level-shaders / gunrack-shaders / bf1943-level-shaders (donor \| translated weapons) into the steps, replacing the mp_012gr donor append | SETUP-G1, SC1 |  |
 | ONS-HAND1 | xenolith | onslaught | Turn the hand-made Onslaught state into data: the ONS_MP_004 Dx9 hand edit as a rule, Nelson Bay stage 2, work/xbox_dlc extracts: turn the hand-made state into data: the ONS_MP_004 Dx9 hand edit as a recorded rule, Nelson Bay's stage 2 as a stage, work/xbox_dlc extracts from the STFS | XM6 |  |
 | SETUP-ONS1 | bfo | release | Setup: the Onslaught step and its preflight inputs (Update #3, Linux levels, Napisal install / backup): Onslaught step + its preflight inputs (Update #3, Linux levels, Napisal install / backup); retire enrich_onslaught_loader_ingame into it | XM6, ONS-HAND1, SETUP-G1 |  |
-| ONS-SIGN1 | xenolith | onslaught | Road signs at 0x98BD6E: a PC vertex-layout program for the sign parts instead of leaving the 40 km/h sign out: road signs at 0x98BD6E: give the sign parts a PC vertex layout program instead of leaving the 40 km/h sign out | XM6, CV1 |  |
+| ONS-SIGN1 | xenolith | onslaught | Road signs at 0x98BD6E: a PC vertex-layout program for the sign parts instead of leaving the 40 km/h sign out: road signs at 0x98BD6E: give the sign parts a PC vertex layout program instead of leaving the 40 km/h sign out | XM6 |  |
 | ONS-SH1 | xenolith, bfo | onslaught | Translate the console Onslaught levels' shaders instead of merging donor programs (shader-100 ruling): translate the console Onslaught levels' shaders (shader-100 ruling) instead of merging donor programs; keep SHDB-MRG-1 for the base | SC1b-3, XM6 |  |
 | NAV-SETUP1 | bfo | release | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger: the NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger; SP path data as shipped | NAV-FEAT, NAV-MP1, NK-PREP-R, SETUP-G1, SETUP-SUITE-CLI |  |
 | BOT-SETUP1 | bfo | release | Setup's bots stage: suite stockmp generate / build / validate / install per level into the era's overlay: the bots stage: suite stockmp generate / build / validate / install per level into the era's overlay; WW2 kits only on Pacific levels; retire or delegate bfo author-stockmp-ai; one sector-offset rule | BOTS-KITS, NAV-SETUP1, SETUP-SUITE-CLI, STOCKMP-NEXT |  |
@@ -301,7 +301,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 
-## Done (416)
+## Done (418)
 
 Most recent first.
 
@@ -322,6 +322,7 @@ Most recent first.
 | SP-2 | 2026-11-28 | unreleased | bfo | The BFBC2 menu patches and the persistence work of MV0-9 / MV0-11 in bfo's host |  |
 | SETUP-AUD0 | 2026-11-28 | unreleased | bfo, xenolith, suite | The full Setup pipeline audited and the rounds to build it planned |  |
 | SC1a | 2026-11-28 | unreleased | xenolith, bfo, suite | SC1's first part: the PC shader databases for the Gunrack and the BFBC1 levels, and the BF1943 translation counts |  |
+| RQ-DX9 | 2026-11-28 | unreleased | suite | renderqa on Direct3D 9: the Dx9 programs drawn offline (D3D9Ex) and held against Dx10 / 11 | `<suite>/rust/BENCHMARKS.md` "RQ-DX9" |
 | REF1 | 2026-11-28 |  | suite, bfo | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours |  |
 | PHX0 | 2026-11-28 |  | suite, bfo | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe |  |
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
@@ -334,6 +335,7 @@ Most recent first.
 | DQ5 | 2026-11-28 |  | suite | DICE's AI start and the Kynapse runtime, statically |  |
 | DQ0 | 2026-11-28 |  | suite, bfo | Every open RE question sorted: answerable from the decompiled database or needing the game |  |
 | DA0 | 2026-11-28 | unreleased | suite, OPFOR, bfo | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply | `<suite>/rust/BENCHMARKS.md` "DA0" |
+| CV1 | 2026-11-28 | unreleased | suite | Shader-database merge takes the mesh-part names of every entry it takes (the road-sign crash C1, 0x98BD6E) |  |
 | CTR1 | 2026-11-28 | unreleased | suite, bfo, xenolith | The conversion tracker triaged with evidence (round CT1, 2026-11-28) |  |
 | BOT0 | 2026-11-28 |  | suite, bfo | The bot baseline: the BF1943 bot work and Project Phoenix against ours, measured |  |
 | BOT-MEAS1 | 2026-11-28 | unreleased | suite | The bot navigation measurement gate in Rust (bfbc2 botmeasure) | `<suite>/rust/BENCHMARKS.md` "BOT-MEAS1" |
