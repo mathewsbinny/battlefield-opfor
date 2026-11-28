@@ -29,18 +29,18 @@ CA0, MV0, EP0 done; SC1 **issued**) run outside that order at the coordinator's 
 | XBM | XBM1-XBM7 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | INP | INP0-INP6 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | HUB | HUB0-HUB5 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| GR (Gunrack) | GR0-GR4 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| MM (3D minimap) | MM0-MM2 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
+| GRK (Gunrack) | GRK0-GRK4 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
+| MMAP (3D minimap) | MMAP0-MMAP2 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | LS (list screens) | LS0-LS7 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | LV (Live and sign-in removal) | LV0-LV4 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | SC (shader coverage) | SC1 | bfo / suite | [bfo-phase.md](bfo-phase.md) | SC1 issued (to confirm scope) |
 | ER, RC, RCX, NKM | ER0-ERn, RC0-RC3, RCX0-RCXn, NKM0-NKMn | suite | ROADMAP rows | queued |
 | AUT, CM, RD, VW, E6, TG5 | | suite (editor) | ROADMAP rows | queued |
 
-### Name clashes to settle
-XB3D0's **GR0-GR4** (Gunrack) and **MM0-MM2** (3D minimap) reuse codes of finished suite rounds: GR1-GR4 (the GUIs
+### Name clashes (settled)
+XB3D0 proposed **GR0-GR4** (Gunrack) and **MM0-MM2** (3D minimap), which reused codes of finished suite rounds: GR1-GR4 (the GUIs
 folded into the editor) and MM1 / MM1-rest (the mod manager). XBM0's IN0-IN6 were already renamed INP0-INP6 for the same
-reason. Suggested: **GRK0-GRK4** and **MMAP0-MMAP2** (**to confirm** with the user).
+reason. Settled 2026-11-27: **GRK0-GRK4** and **MMAP0-MMAP2**.
 
 ## project-opfor-bfbc2's plans (moved in KB0)
 | Plan | Date | State |
@@ -53,3 +53,5 @@ reason. Suggested: **GRK0-GRK4** and **MMAP0-MMAP2** (**to confirm** with the us
 | [opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md) | 2026-11-15 | **on hold**; 24-35 days |
 | [opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md](opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) | 2026-11-16 | planning only; WW2 navmesh planning **on hold** |
 | [opfor/RUST_PORT_PLAN.md](opfor/RUST_PORT_PLAN.md) | 2026-11-17 draft | port only once proven identical; carried out by the OR rounds |
+
+Renamed by the user's decision (2026-11-27): the Gunrack rounds are **GRK0-GRK4** and the 3D-minimap rounds **MMAP0-MMAP2**.

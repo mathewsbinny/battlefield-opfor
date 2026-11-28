@@ -63,7 +63,7 @@ Status tags: **open**, **fixed** (with the commit), **to confirm**, **on hold**.
 | Q2 | does BF1943's ported `DefaultHaloAimer` (yaw = pitch = 5000) win the shared GUIDs? | INP0 | XBM0 |
 | Q3 | is the main-menu bundle reloaded on each return to the front end, and can a front-end reload run with no level? | HUB0 / UI0, live runs L11-L12 | XBM0 |
 | Q4 | do `userLogin` / `settingsLoaded` fire at boot on PC, and in what order? | live runs L3, L-MC3 | XBM0, MC0 |
-| Q5 | does the 3D minimap's mode 1 still draw, update and zoom? | MM1 | XB3D0 |
+| Q5 | does the 3D minimap's mode 1 still draw, update and zoom? | MMAP1 | XB3D0 |
 | Q6 | do stats from a full round reach the stats object before the commit? | a full-round test | OPFOR notes |
 | Q7 | which Documents folder does the BFBC2 era write in battlefield-opfor? | a live check | MV0 |
 | Q8 | where did battlefield-opfor's installed BF1943 Dx9 translations and BFBC1's translated shaders come from? | SC1 | CA0 |
