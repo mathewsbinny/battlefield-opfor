@@ -10,7 +10,7 @@ battlefield-opfor/
 ├── Setup.exe                 # 64-bit pure-Rust Setup & Console Porting Wizard (`opfor-setup`)
 ├── OPFOREngine.exe           # 32-bit pure-Rust Frostbite host (`opfor-host`)
 ├── opfor-cli.exe             # 64-bit pure-Rust CLI (setup-bfbc2, port-bf1943, port-bfbc1, bfbc1-*, era-ui-input-parity, sync-cache, build-hub, apt-info)
-├── config/                   # opfor.ini, display.ini, launch.ini, maps.ini, opfor.ico
+├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
 ├── ledger/                   # state.toml (module install & enable state)
@@ -56,6 +56,10 @@ battlefield-opfor/
 
 ## Build & Test Commands
 
+`rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
+the first cargo command. `.github/workflows/checks.yml` runs the checks below on GitHub: the lock without a patch,
+fmt, clippy, the tests, the `--locked` 64-bit build and the 32-bit host / dll build.
+
 ```powershell
 # Run all unit tests
 cargo test
@@ -67,3 +71,27 @@ cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 # Setup removes a deployed copy, and the host loads the system's DINPUT8)
 cargo build --release --target i686-pc-windows-msvc -p opfor-host
 ```
+
+### Building against a local xenolith checkout
+
+`opfor-cli` depends on xenolith's crates by git, pinned to one `rev` in `crates/opfor-cli/Cargo.toml`, and the
+committed `Cargo.lock` resolves them from that git source. A clean clone builds with `cargo build --locked`.
+
+To try uncommitted xenolith changes, put a patch in `.cargo/config.toml` (gitignored, never committed):
+
+```toml
+[patch."https://github.com/<owner>/xenolith.git"]   # the URL in crates/opfor-cli/Cargo.toml
+x360-containers = { path = "../xenolith/platform/x360-containers" }
+x360-frostbite = { path = "../xenolith/engines/frostbite" }
+```
+
+With the patch on, cargo rewrites `Cargo.lock` with path entries (the `x360-*` packages lose their `source` line).
+**Never commit that lock.** Before committing:
+
+1. remove or rename `.cargo/config.toml` (and check that no parent folder has one);
+2. `git checkout Cargo.lock` (or, after a real dependency change, let cargo re-resolve it without the patch);
+3. `cargo metadata --locked --format-version 1 > NUL` must succeed, and `cargo test -p opfor-cli --test lockfile`
+   must pass. The test fails on a lock written with the patch, so `cargo test` catches it too; CI runs both.
+
+To take new xenolith code for good, it must be on xenolith's public remote first; then bump the `rev` in
+`crates/opfor-cli/Cargo.toml` and run `cargo update -p x360-containers -p x360-frostbite` without the patch.
