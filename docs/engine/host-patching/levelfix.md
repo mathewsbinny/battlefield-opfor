@@ -43,9 +43,24 @@ guard retired once a build proves the fix.
 | No shader-database layer for BFBC1 levels; texture handles never resolved in WW2 / console shader entries | render, trie | stage PC shader databases; check program texture records against the level's textures |
 | Memory overwrite (ASCII text in trie node pointers), not a race: DICE's trie lock is in place | trie | find the writer |
 
+## Hit counters (round HK1b, 2026-11-28)
+Every guard with a reject path counts it. `crates/opfor-host/src/levelfix/hits.rs`:
+- **Naked guards:** each reject path (the `push {skip}` / `{exit}` / `{zero}` / `{null_ret}` / `{notfound}` exits,
+  the early `ret` of an entry that also has a `push {cont}` exit, and a hand-checked label in 40 irregular entries)
+  runs `call {hit}` first. `opfor_guard_hit` keeps every register and the flags and passes its return address to
+  `note_hit`, which charges the registered entry holding that address. `hooks::install_detour` registers every
+  entry with its exe site, so the count belongs to a site.
+- **Rust guards** (`detour_*` in havok, net, render, vo) call `hits::note_hit(<their own fn>)` on their reject
+  branch.
+- **Logged** non-zero, cumulative for the session: at every level start (`start_queue`, "levelfix hits (before
+  '<level>')") and at exit (an `atexit` handler, written synchronously: "levelfix hit 0x<site> <id>: N").
+- **Not counted:** the texture-view checks (0x9BC68E / 0x9BC661), the Onslaught string compare 0x4304D0 (an
+  extension), the trie locks and the path rebuild (no reject path), and the dead parent-cycle guard (HK1b-5).
+
+The L2 run reads these lines: a guard retires when an L3 run of the same levels shows no line for it.
+
 ## What is wrong with them today
-- **None counts its hits.** No guard can be retired with evidence until it logs. HK1b adds a counter per guard,
-  written to the log at level end.
+- **None counted its hits** (until HK1b, above).
 - **They reject valid memory.** The host is large-address-aware, yet many guards treat pointers at or above
   0x7FFF0000, and some below 0x01000000 or 0x400000, as bad. HK1b replaces these tests with one shared helper.
 - **Some break the engine's bookkeeping:** wrong skip labels, leaks, a skipped load-depth decrement, a skipped

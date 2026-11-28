@@ -214,9 +214,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs). OPFOR logs up to 20 skipped references with names; ours logs nothing.
   - Also skips when the blueprint pointer itself is null, which OPFOR does not (harmless widening, but undocumented).
   - No SEH around the type / is-kind-of calls on a possibly dangling object (OPFOR wraps them in __try).
-- **How it is verified:** static: done (prologue, cdecl, no relative bytes); live: an Onslaught console-port load with a log line added
+- **How it is verified:** static: done (prologue, cdecl, no relative bytes); live: an Onslaught console-port load with a log line added; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); changed 2026-11-27 70e84e2 install moved to every era (OPFOR parity, Onslaught console ports); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); changed 2026-11-27 70e84e2 install moved to every era (OPFOR parity, Onslaught console ports); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4336`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk`.
 
 <a id="lf-vo-vo_walk_list"></a>
@@ -237,9 +237,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BF1943 / BFBC1 load with a hit counter
+- **How it is verified:** live BF1943 / BFBC1 load with a hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4349`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk_list`.
 
 <a id="lf-vo-ref_obj_bp"></a>
@@ -260,9 +260,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Skipped objects are silently left out of the level MD5; harmless offline only because server and client run the same skip.
-- **How it is verified:** static: done; live: BFBC1 SP load with a hit counter after the converter fix
+- **How it is verified:** static: done; live: BFBC1 SP load with a hit counter after the converter fix; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4363`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ref_obj_bp`.
 
 <a id="lf-vo-ref_obj_bp2"></a>
@@ -282,9 +282,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** as REF_OBJ_BP
+- **How it is verified:** as REF_OBJ_BP; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4374`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ref_obj_bp2`.
 
 <a id="lf-vo-vo_walk_child"></a>
@@ -304,9 +304,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 load, hit counter
+- **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4385`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk_child`.
 
 <a id="lf-vo-vo_walk_sub"></a>
@@ -327,9 +327,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Overlaps GET_ARRAY_18 (which already turns a null owner into an empty array); one of the two is redundant.
-- **How it is verified:** live BFBC1 load, hit counter
+- **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4396`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk_sub`.
 
 <a id="lf-vo-ref_obj_fact"></a>
@@ -349,9 +349,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** static: done; live hit counter
+- **How it is verified:** static: done; live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4407`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ref_obj_fact`.
 
 <a id="lf-vo-level_list_walk"></a>
@@ -372,9 +372,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Misnamed: not a level-list walk but forest / model-group construction (0x6F38B0 <- ServerForestEntity / ClientForestEntity).
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 load, hit counter
+- **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4418`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.level_list_walk`.
 
 <a id="lf-vo-get_array_18"></a>
@@ -396,9 +396,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 41-caller helper: hides every null owner in every BFBC1 system without a trace.
   - EMPTY_REF_ARRAY's 8 vtable slots are all a 2-register fastcall returning 0 with no stack cleanup; a caller using any slot that takes stack arguments (element access) would unbalance the stack. Viewed callers only call slot 0 (size).
-- **How it is verified:** one live run logging return addresses of null-this calls
+- **How it is verified:** one live run logging return addresses of null-this calls; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4429`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.get_array_18`.
 
 <a id="lf-vo-world_entry_guard"></a>
@@ -418,9 +418,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 load, hit counter
+- **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4440`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.world_entry_guard`.
 
 <a id="lf-vo-res_proxy_load"></a>
@@ -440,9 +440,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Blanket guard on a 110-caller thunk with no logging.
-- **How it is verified:** live BFBC1 SP run logging the return address of each null-name call
+- **How it is verified:** live BFBC1 SP run logging the return address of each null-name call; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4451`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.res_proxy_load`.
 
 <a id="lf-vo-bp_lookup_guard"></a>
@@ -463,9 +463,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - [ebx+0xC] itself (0x717032) is not checked.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4462`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.bp_lookup_guard`.
 
 <a id="lf-vo-ingame_comp_init"></a>
@@ -487,9 +487,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Leaves [this+0x10] null, which is why INGAME_COMP_UPDATE and INGAME_COMP_QUERY exist (a guard chain).
-- **How it is verified:** live BFBC1 SP run with a hit counter
+- **How it is verified:** live BFBC1 SP run with a hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4473`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ingame_comp_init`.
 
 <a id="lf-vo-ingame_comp_init2"></a>
@@ -509,9 +509,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4488`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ingame_comp_init2`.
 
 <a id="lf-vo-ingame_comp_update"></a>
@@ -531,9 +531,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4503`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ingame_comp_update`.
 
 <a id="lf-vo-ingame_comp_query"></a>
@@ -553,9 +553,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4518`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.ingame_comp_query`.
 
 <a id="lf-vo-vo_walk_arr_guard"></a>
@@ -575,9 +575,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4529`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk_arr_guard`.
 
 <a id="lf-vo-sound_bank_item_guard"></a>
@@ -599,9 +599,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - The skip writes 0 into the slot without releasing a previous entry the normal path releases (0xFF2AEB vtable+4): a reference leak if the slot was filled.
   - ebp is left 0 on the skip path (only a loop temporary; restored by the epilogue).
-- **How it is verified:** live BFBC1 SP load with a hit counter after the sound fix
+- **How it is verified:** live BFBC1 SP load with a hit counter after the sound fix; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4540`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sound_bank_item_guard`.
 
 <a id="lf-vo-sound_bank_select_guard"></a>
@@ -622,9 +622,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Skips the selection bookkeeping ([esi+0x30] counter, entry +0xC) - benign.
-- **How it is verified:** as SOUND_BANK_ITEM_GUARD
+- **How it is verified:** as SOUND_BANK_ITEM_GUARD; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4551`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sound_bank_select_guard`.
 
 <a id="lf-vo-audio_mix_item_guard"></a>
@@ -645,9 +645,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Misnamed: the function is WeatherSystem 0x1015310 (DC0), not an audio mixer.
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 load, hit counter
+- **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4562`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.audio_mix_item_guard`.
 
 <a id="lf-vo-sound_node_update"></a>
@@ -667,9 +667,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4573`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sound_node_update`.
 
 <a id="lf-vo-comp_attach_null_guard"></a>
@@ -690,9 +690,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Null path leaves [this+4] and [this+8] unset (the normal path sets them), so later users of the rotor component see uninitialised fields.
-- **How it is verified:** live BFBC1 SP run with a helicopter, hit counter
+- **How it is verified:** live BFBC1 SP run with a helicopter, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4584`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.comp_attach_null_guard`.
 
 <a id="lf-vo-dbx_null_attr_guard"></a>
@@ -713,9 +713,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Redundant with diag.rs REF_READ (0x4EB4B0, same condition, logged); two hooks in one function.
-- **How it is verified:** static: diag hook installs first and returns before 0x4EB52A for a missing ref; confirm no hit with a counter
+- **How it is verified:** static: diag hook installs first and returns before 0x4EB52A for a missing ref; confirm no hit with a counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4595`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.dbx_null_attr_guard`.
 
 <a id="lf-vo-sp_bp_entry_guard"></a>
@@ -735,9 +735,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4606`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_bp_entry_guard`.
 
 <a id="lf-vo-sp_bp_esi_guard"></a>
@@ -756,9 +756,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4617`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_bp_esi_guard`.
 
 <a id="lf-vo-sp_ai_mgr_guard"></a>
@@ -779,9 +779,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4628`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr_guard`.
 
 <a id="lf-vo-sp_ai_mgr2_guard"></a>
@@ -802,9 +802,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4639`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr2_guard`.
 
 <a id="lf-vo-sp_ai_mgr3_guard"></a>
@@ -825,9 +825,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4650`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr3_guard`.
 
 <a id="lf-vo-sp_ai_mgr4_guard"></a>
@@ -848,9 +848,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4661`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr4_guard`.
 
 <a id="lf-vo-sp_ai_mgr5_guard"></a>
@@ -871,9 +871,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4672`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr5_guard`.
 
 <a id="lf-vo-sp_list2_null_guard"></a>
@@ -893,9 +893,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4683`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_list2_null_guard`.
 
 <a id="lf-vo-sp_anim_res_guard"></a>
@@ -915,9 +915,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4694`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_res_guard`.
 
 <a id="lf-vo-sp_anim_ctor_guard"></a>
@@ -937,9 +937,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4705`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_ctor_guard`.
 
 <a id="lf-vo-sp_list3_null_guard"></a>
@@ -959,9 +959,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4716`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_list3_null_guard`.
 
 <a id="lf-vo-sp_anim_data_guard"></a>
@@ -982,9 +982,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - The exit leaks the 0xC0-byte object just allocated at 0x62A7B2 and returns with the rest of the constructor (0x62A7D5 on) not run.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4727`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_data_guard`.
 
 <a id="lf-vo-sp_anim_init1_guard"></a>
@@ -1004,9 +1004,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4738`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_init1_guard`.
 
 <a id="lf-vo-sp_anim_init2_guard"></a>
@@ -1027,9 +1027,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Whether 0xF57E60 accepts a null argument was not checked.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4749`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_init2_guard`.
 
 <a id="lf-vo-sp_ai_mgr6_guard"></a>
@@ -1051,9 +1051,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4760`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr6_guard`.
 
 <a id="lf-vo-sp_terr_b14_guard"></a>
@@ -1074,9 +1074,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Misnamed: not terrain; forest / model-group construction.
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4771`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_terr_b14_guard`.
 
 <a id="lf-vo-sp_ent44_flag_guard"></a>
@@ -1096,9 +1096,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4782`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent44_flag_guard`.
 
 <a id="lf-vo-sp_ai_mgr7_guard"></a>
@@ -1119,9 +1119,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4793`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr7_guard`.
 
 <a id="lf-vo-sp_ent44_c0_guard"></a>
@@ -1141,9 +1141,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4804`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent44_c0_guard`.
 
 <a id="lf-vo-sp_ai_mgr8_guard"></a>
@@ -1164,9 +1164,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4815`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr8_guard`.
 
 <a id="lf-vo-sp_ent44_flag2_guard"></a>
@@ -1187,9 +1187,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - DC0 has no containing function for 0x53E5F7 (not defined region): flagged.
-- **How it is verified:** live hit counter; define the function in DC0
+- **How it is verified:** live hit counter; define the function in DC0; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4826`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent44_flag2_guard`.
 
 <a id="lf-vo-sp_ai_mgr9_guard"></a>
@@ -1211,9 +1211,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4837`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr9_guard`.
 
 <a id="lf-vo-sp_ai_mgr10_guard"></a>
@@ -1235,9 +1235,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4848`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr10_guard`.
 
 <a id="lf-vo-sp_ai_mgr11_guard"></a>
@@ -1259,9 +1259,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4859`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr11_guard`.
 
 <a id="lf-vo-sp_ent44_c0_b_guard"></a>
@@ -1281,9 +1281,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4870`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent44_c0_b_guard`.
 
 <a id="lf-vo-sp_ai_mgr12_guard"></a>
@@ -1304,9 +1304,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4881`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr12_guard`.
 
 <a id="lf-vo-sp_vec_last_guard"></a>
@@ -1326,9 +1326,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4892`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_vec_last_guard`.
 
 <a id="lf-vo-sp_ent08_e0_guard"></a>
@@ -1348,9 +1348,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4903`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent08_e0_guard`.
 
 <a id="lf-vo-sp_ai_mgr13_guard"></a>
@@ -1371,9 +1371,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4914`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr13_guard`.
 
 <a id="lf-vo-sp_ent08_c4_guard"></a>
@@ -1394,9 +1394,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Null path returns eax = [this+4]+0x18 + arg instead of a defined value; the vcall result the caller expects is missing.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4925`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent08_c4_guard`.
 
 <a id="lf-vo-sp_ent80_68_guard"></a>
@@ -1416,9 +1416,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4936`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ent80_68_guard`.
 
 <a id="lf-vo-sp_ai_mgr14_guard"></a>
@@ -1439,9 +1439,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4947`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr14_guard`.
 
 <a id="lf-vo-sp_ai_mgr15_guard"></a>
@@ -1462,9 +1462,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4958`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr15_guard`.
 
 <a id="lf-vo-sp_ai_mgr16_guard"></a>
@@ -1486,9 +1486,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Null path returns with eax holding whatever the caller left (the original returns a vcall result); it should zero eax (xor eax,eax before ret 4).
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4969`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr16_guard`.
 
 <a id="lf-vo-sp_ai_mgr17_guard"></a>
@@ -1510,9 +1510,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - With no subtraction the cutoff becomes "now", so every remembered event expires each step (a behaviour change, not a crash).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4980`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr17_guard`.
 
 <a id="lf-vo-sp_type_idx_guard"></a>
@@ -1531,9 +1531,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run logging the return address
+- **How it is verified:** live BFBC1 SP run logging the return address; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4991`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_type_idx_guard`.
 
 <a id="lf-vo-sp_ai_mgr18_guard"></a>
@@ -1554,9 +1554,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition
+- **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5002`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_mgr18_guard`.
 
 <a id="lf-vo-sp_arr10_guard"></a>
@@ -1577,9 +1577,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Uses a 0x1000 threshold where every other guard uses 0x10000.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5013`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_arr10_guard`.
 
 <a id="lf-vo-sp_veh_slot_guard"></a>
@@ -1600,9 +1600,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Misnamed: the owner is the soldier (ServerSoldierEntity path), not a vehicle.
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5024`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_veh_slot_guard`.
 
 <a id="lf-vo-sp_veh_slot2_guard"></a>
@@ -1622,9 +1622,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5035`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_veh_slot2_guard`.
 
 <a id="lf-vo-sp_ai_obj20_guard"></a>
@@ -1645,9 +1645,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - The null path skips the transform reset the engine's own no-soldier path does (0x594E6C-0x594EC7).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5046`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_obj20_guard`.
 
 <a id="lf-vo-sp_ai_esi14_guard"></a>
@@ -1667,9 +1667,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - DC0 containing function is an orphan (prologue scan, no references): flagged.
-- **How it is verified:** live hit counter; fix the DC0 function boundary
+- **How it is verified:** live hit counter; fix the DC0 function boundary; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5057`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_esi14_guard`.
 
 <a id="lf-vo-sp_ai_matcpy_guard"></a>
@@ -1689,9 +1689,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5068`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_matcpy_guard`.
 
 <a id="lf-vo-sp_ai_getac_guard"></a>
@@ -1713,9 +1713,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - Null-this guard on a 5-caller helper.
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5079`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_getac_guard`.
 
 <a id="lf-vo-sp_ai_arr1c_guard"></a>
@@ -1735,9 +1735,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5090`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_arr1c_guard`.
 
 <a id="lf-vo-sp_ai_nav_guard"></a>
@@ -1757,9 +1757,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5101`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_nav_guard`.
 
 <a id="lf-vo-sp_ai_sub14_guard"></a>
@@ -1780,9 +1780,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
   - DC0 containing function is an orphan: flagged.
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5112`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_sub14_guard`.
 
 <a id="lf-vo-sp_ai_ebx24_guard"></a>
@@ -1802,9 +1802,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0)
+- **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5123`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_ebx24_guard`.
 
 <a id="lf-vo-sp_ai_pathdata_guard"></a>
@@ -1825,9 +1825,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Not a guard but a feature kill-switch with no log; it creates the nulls a dozen downstream guards then hide.
-- **How it is verified:** static: the BFBC1 .hpd header vs PC; live: BFBC1 SP run with converted path data and this patch off
+- **How it is verified:** static: the BFBC1 .hpd header vs PC; live: BFBC1 SP run with converted path data and this patch off; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5134`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_pathdata_guard`.
 
 <a id="lf-vo-sp_ai_eb86_guard"></a>
@@ -1847,9 +1847,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5145`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_eb86_guard`.
 
 <a id="lf-vo-sp_ai_ebd2_guard"></a>
@@ -1869,9 +1869,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
-- **How it is verified:** live hit counter
+- **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5156`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ai_ebd2_guard`.
 
 <a id="lf-vo-sp_fda3_guard"></a>
@@ -1893,9 +1893,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - eax is always a stack address (the local filled by 0x013F24F0), so `cmp eax, 0x01000000; jb` takes the fallback on any thread whose stack lies below 16 MB (the main thread usually does): [esi+0xC6] and [esi+0x98] are zeroed for every emitter, not only broken ones.
   - [eax] = arg1+0xC is also rejected below 0x01000000, which includes valid low heap addresses.
-- **How it is verified:** Static: disassembly of 0x00FDA2A0-0x00FDA3C0 and 0x013F24F0. Live: log esp and arg1 on the fallback in a BFBC1 run; expect the fallback every call today.
+- **How it is verified:** Static: disassembly of 0x00FDA2A0-0x00FDA3C0 and 0x013F24F0. Live: log esp and arg1 on the fallback in a BFBC1 run; expect the fallback every call today.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5167`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_fda3_guard`.
 
 <a id="lf-vo-sp_6b697b_guard"></a>
@@ -1914,9 +1914,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 0x14] ; cmp eax, ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: SKIP 0x006B69F4 equals the je target at 0x006B6980. Live: count hits on BFBC1 maps after the kit conversion fix.
+- **How it is verified:** Static: SKIP 0x006B69F4 equals the je target at 0x006B6980. Live: count hits on BFBC1 maps after the kit conversion fix.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5178`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_6b697b_guard`.
 
 <a id="lf-vo-sp_b025d1_guard"></a>
@@ -1936,9 +1936,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; call 0xd40b70; relative branch in replaced bytes: 00B025D4 call 0xd40b70 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: 0x00D40B70 bytes 8B 41 10 C3. Live: hit count per BFBC1 map.
+- **How it is verified:** Static: 0x00D40B70 bytes 8B 41 10 C3. Live: hit count per BFBC1 map.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5189`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b025d1_guard`.
 
 <a id="lf-vo-sp_b025ee_guard"></a>
@@ -1958,9 +1958,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [edi + 0x44] ; fld dword ptr [edx + 0x2c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: compare skipped stores with the fallback stores.
+- **How it is verified:** Static: compare skipped stores with the fallback stores.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5200`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b025ee_guard`.
 
 <a id="lf-vo-sp_b02651_guard"></a>
@@ -1980,9 +1980,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; fld dword ptr [ecx + 0x50]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: epilogue bytes.
+- **How it is verified:** Static: epilogue bytes.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5211`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b02651_guard`.
 
 <a id="lf-vo-sp_anim_init0_guard"></a>
@@ -2003,9 +2003,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - SKIP 0x00F6C112 is itself detoured (SP_ANIM_INIT1, part A), which tests only [ebx]==0; a small non-zero [ebx] (1..0xFFFF) passes this guard's skip and still faults at cmp [edx+0x5C] there. Use the same test in both.
-- **How it is verified:** Static: SP_ANIM_INIT1_GUARD = 0x00F6C112 in vo.rs:273.
+- **How it is verified:** Static: SP_ANIM_INIT1_GUARD = 0x00F6C112 in vo.rs:273.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5222`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_anim_init0_guard`.
 
 <a id="lf-vo-sp_a4f800_guard"></a>
@@ -2024,9 +2024,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count after the anim conversion fix.
+- **How it is verified:** Live: hit count after the anim conversion fix.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5233`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_a4f800_guard`.
 
 <a id="lf-vo-sp_free_41b8b0_guard"></a>
@@ -2049,9 +2049,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked, not freed.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging: a skipped free is invisible.
-- **How it is verified:** Live: one BFBC1 map with caller logging; count distinct return addresses.
+- **How it is verified:** Live: one BFBC1 map with caller logging; count distinct return addresses.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5244`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_free_41b8b0_guard`.
 
 <a id="lf-vo-sp_f36b80_guard"></a>
@@ -2070,9 +2070,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x10] ; ret ; int3; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count.
+- **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5255`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f36b80_guard`.
 
 <a id="lf-vo-sp_a4ef90_guard"></a>
@@ -2091,9 +2091,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; mov eax, dword ptr [eax + 4] ; ret; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count.
+- **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5266`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_a4ef90_guard`.
 
 <a id="lf-vo-sp_a4efb0_guard"></a>
@@ -2112,9 +2112,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 4] ; mov ecx, dword ptr [edx + 0x24]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count.
+- **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5277`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_a4efb0_guard`.
 
 <a id="lf-vo-sp_f6c449_guard"></a>
@@ -2133,9 +2133,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi + 0x18] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: no add esp after 0x00F6C453.
+- **How it is verified:** Static: no add esp after 0x00F6C453.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5288`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f6c449_guard`.
 
 <a id="lf-vo-sp_strbuf_7f80_guard"></a>
@@ -2155,9 +2155,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Silent truncation: a cut resource name then fails its lookup with no log line.
   - DC0 defines no function at 0x00507F80: flagged.
-- **How it is verified:** Static: 0x00507F90 init. Add a one-time log on truncation.
+- **How it is verified:** Static: 0x00507F90 init. Add a one-time log on truncation.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5299`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_strbuf_7f80_guard`.
 
 <a id="lf-vo-sp_strbuf_7fb0_guard"></a>
@@ -2176,9 +2176,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - Silent truncation, no log.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5310`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_strbuf_7fb0_guard`.
 
 <a id="lf-vo-sp_strbuf_7fd0_guard"></a>
@@ -2198,9 +2198,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - A source below 0x10000 returns without writing the terminator (the original would fault; harmless).
   - Silent truncation, no log.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5321`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_strbuf_7fd0_guard`.
 
 <a id="lf-vo-sp_f5cc10_guard"></a>
@@ -2219,9 +2219,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx] ; mov ecx, dword ptr [edx + 0x3c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: epilogue 0x00F5CC1F.
+- **How it is verified:** Static: epilogue 0x00F5CC1F.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5332`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f5cc10_guard`.
 
 <a id="lf-vo-sp_f62ba1_guard"></a>
@@ -2240,9 +2240,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [eax] ; mov eax, dword ptr [edx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5343`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f62ba1_guard`.
 
 <a id="lf-vo-sp_f6b52b_guard"></a>
@@ -2261,9 +2261,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; cmp byte ptr [ecx + 0x7c], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5354`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f6b52b_guard`.
 
 <a id="lf-vo-sp_f689f9_guard"></a>
@@ -2282,9 +2282,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 4] ; add dword ptr [0x18a4bb0], eax; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5365`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f689f9_guard`.
 
 <a id="lf-vo-sp_a4f020_guard"></a>
@@ -2303,9 +2303,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; push edi ; mov edi, dword ptr [esp + 0xc]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5376`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_a4f020_guard`.
 
 <a id="lf-vo-sp_f68cc4_guard"></a>
@@ -2324,9 +2324,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 0x20] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5387`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f68cc4_guard`.
 
 <a id="lf-vo-sp_f42eea_guard"></a>
@@ -2345,9 +2345,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov edx, dword ptr [ecx] ; mov eax, dword ptr [edx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5398`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f42eea_guard`.
 
 <a id="lf-vo-sp_4b2ed3_guard"></a>
@@ -2370,9 +2370,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging of the rejected pointer.
-- **How it is verified:** Live: log arg5 and the return address on a hit.
+- **How it is verified:** Live: log arg5 and the return address on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5409`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b2ed3_guard`.
 
 <a id="lf-vo-sp_f68d8c_guard"></a>
@@ -2392,9 +2392,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - The 0x20-byte entry allocated at 0x00F68D72 (edi) is leaked on the skip (xor edi,edi at SKIP).
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5420`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f68d8c_guard`.
 
 <a id="lf-vo-sp_f68e90_guard"></a>
@@ -2413,9 +2413,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ebp] ; mov ecx, dword ptr [edx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5431`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f68e90_guard`.
 
 <a id="lf-vo-sp_eastr_401340_guard"></a>
@@ -2436,9 +2436,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 126-caller string helper; the 1 MB cap is arbitrary.
   - No logging.
-- **How it is verified:** Live: caller logging.
+- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5442`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_eastr_401340_guard`.
 
 <a id="lf-vo-sp_f68d40_guard"></a>
@@ -2457,9 +2457,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [edx] ; cmp dword ptr [edi + 0x14], ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5453`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f68d40_guard`.
 
 <a id="lf-vo-sp_f691cc_guard"></a>
@@ -2479,9 +2479,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - Long skip; depth equality at 0x00F69731 from the site is unverified.
-- **How it is verified:** Static: simulate esp along 0x00F691CC..0x00F69714.
+- **How it is verified:** Static: simulate esp along 0x00F691CC..0x00F69714.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5464`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f691cc_guard`.
 
 <a id="lf-vo-sp_f5d230_guard"></a>
@@ -2500,9 +2500,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi] ; mov ecx, dword ptr [ecx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5475`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f5d230_guard`.
 
 <a id="lf-vo-sp_free_41b7f0_guard"></a>
@@ -2524,9 +2524,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Blanket guard on a shared free wrapper.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
-- **How it is verified:** Live: caller logging.
+- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5486`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_free_41b7f0_guard`.
 
 <a id="lf-vo-sp_1016679_guard"></a>
@@ -2545,9 +2545,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi] ; mov edx, dword ptr [ecx] ; mov edx, dword ptr [edx + 0xc]; SP scope: unknown (audio / client object).; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count.
+- **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5497`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_1016679_guard`.
 
 <a id="lf-vo-sp_45ae5d_guard"></a>
@@ -2569,9 +2569,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - Returns an EaString with a null buffer; the engine's own empty string has a reserved buffer (0x00401280 then a terminator), so consumers that write or read [out+4] fault later.
-- **How it is verified:** Live: caller logging; check consumers of the returned string.
+- **How it is verified:** Live: caller logging; check consumers of the returned string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5508`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_45ae5d_guard`.
 
 <a id="lf-vo-sp_465311_guard"></a>
@@ -2593,9 +2593,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Here it runs per node while the list lock is held.
   - Treating a corrupt list as "not found" inserts a duplicate entry (0x00465331 path).
   - No logging.
-- **How it is verified:** Static: je target 0x0046531C. Live: log the first corrupt node.
+- **How it is verified:** Static: je target 0x0046531C. Live: log the first corrupt node.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5519`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_465311_guard`.
 
 <a id="lf-vo-sp_8745d6_guard"></a>
@@ -2614,9 +2614,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [edi + 0x68], 0 ; je 0x8745fc; relative branch in replaced bytes: 008745DA je 0x8745fc (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5530`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_8745d6_guard`.
 
 <a id="lf-vo-sp_6c9e40_guard"></a>
@@ -2635,9 +2635,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x80]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5541`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_6c9e40_guard`.
 
 <a id="lf-vo-sp_4b8341_guard"></a>
@@ -2659,9 +2659,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging.
-- **How it is verified:** Live: log esi on a hit.
+- **How it is verified:** Live: log esi on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5552`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b8341_guard`.
 
 <a id="lf-vo-sp_490ab0_guard"></a>
@@ -2684,9 +2684,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. A suffix on the main-thread stack is skipped, so the path is built wrong and the lookup fails silently.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - No logging.
-- **How it is verified:** Live: log arg1 on a hit and whether it was a valid string.
+- **How it is verified:** Live: log arg1 on a hit and whether it was a valid string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5563`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_490ab0_guard`.
 
 <a id="lf-vo-sp_8be75d_guard"></a>
@@ -2705,9 +2705,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5574`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_8be75d_guard`.
 
 <a id="lf-vo-sp_6c370a_guard"></a>
@@ -2726,9 +2726,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: test eax, eax ; jne 0x6c3710 ; mov eax, dword ptr [ecx]; relative branch in replaced bytes: 006C370C jne 0x6c3710 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5585`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_6c370a_guard`.
 
 <a id="lf-vo-sp_b0380d_guard"></a>
@@ -2747,9 +2747,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5596`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b0380d_guard`.
 
 <a id="lf-vo-sp_ccc220_guard"></a>
@@ -2768,9 +2768,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5607`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_ccc220_guard`.
 
 <a id="lf-vo-sp_b040f8_guard"></a>
@@ -2789,9 +2789,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx] ; mov eax, dword ptr [eax + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5618`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b040f8_guard`.
 
 <a id="lf-vo-sp_5afa4a_guard"></a>
@@ -2810,9 +2810,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - DC0 function boundaries here are doubtful (orphan, unaligned start 0x005AF7CD).
-- **How it is verified:** Re-split the function in DC0; live hit count.
+- **How it is verified:** Re-split the function in DC0; live hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence low.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5629`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_5afa4a_guard`.
 
 <a id="lf-vo-sp_78fa37_guard"></a>
@@ -2830,9 +2830,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 4] ; mov ecx, dword ptr [ecx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live: hit count.
+- **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5640`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_78fa37_guard`.
 
 <a id="lf-vo-sp_78edc0_guard"></a>
@@ -2850,9 +2850,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, ecx ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5651`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_78edc0_guard`.
 
 <a id="lf-vo-sp_af82b0_guard"></a>
@@ -2871,9 +2871,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5662`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af82b0_guard`.
 
 <a id="lf-vo-sp_b11870_guard"></a>
@@ -2893,9 +2893,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - The skip also skips releasing [edi+4]'s reference (a leak; [edi+4] may be valid).
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5673`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b11870_guard`.
 
 <a id="lf-vo-sp_b11951_guard"></a>
@@ -2914,9 +2914,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5684`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b11951_guard`.
 
 <a id="lf-vo-sp_b11970_guard"></a>
@@ -2935,9 +2935,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5695`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_b11970_guard`.
 
 <a id="lf-vo-sp_f2cc2d_guard"></a>
@@ -2955,9 +2955,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi + 0x3e4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Live.
+- **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5706`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f2cc2d_guard`.
 
 <a id="lf-vo-sp_eae270_guard"></a>
@@ -2975,9 +2975,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebx ; mov ebx, ecx ; push edi ; mov edi, dword ptr [ebx + 0x64c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5717`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_eae270_guard`.
 
 <a id="lf-vo-sp_74d885_guard"></a>
@@ -2997,9 +2997,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - Returns an EaString with a null buffer (see SP_45AE5D): consumers may fault later.
-- **How it is verified:** Live.
+- **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5728`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_74d885_guard`.
 
 <a id="lf-vo-sp_fa8a4e_guard"></a>
@@ -3018,9 +3018,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax] ; mov eax, dword ptr [eax + 0x7c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5739`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_fa8a4e_guard`.
 
 <a id="lf-vo-sp_448fb3_guard"></a>
@@ -3041,9 +3041,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - EXIT skips `or byte [esi+0x25], 0x10` at 0x00449001, which every engine failure path sets: the resource is never marked resolved and is retried on every call.
   - Hard-coded image ranges (vtable 0x01400000-0x01800000, code 0x00401000-0x01400000): true for this exe (.rdata 0x01405000-0x014EF10F) but rejects any object whose vtable lives outside it.
-- **How it is verified:** Static: 0x00448FD3 / 0x00448FF1 both jump to 0x00449001.
+- **How it is verified:** Static: 0x00448FD3 / 0x00448FF1 both jump to 0x00449001.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5750`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_448fb3_guard`.
 
 <a id="lf-vo-sp_4b869c_guard"></a>
@@ -3064,9 +3064,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - The function adds 1 to a TLS counter at entry (0x004B85C6-0x004B85E5) and subtracts it at 0x004B86D9-0x004B86F2 before 0x004B884B; SKIP 0x004B885B jumps past the subtract, so every hit leaks +1 on this thread's load-depth counter for the rest of the session.
-- **How it is verified:** Static: disassembly 0x004B85C0-0x004B8867.
+- **How it is verified:** Static: disassembly 0x004B85C0-0x004B8867.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5761`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b869c_guard`.
 
 <a id="lf-vo-sp_449871_guard"></a>
@@ -3085,9 +3085,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov dword ptr [esi + 4], eax ; mov edx, dword ptr [eax]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: 0x0043D5A6 compares the same sentinel.
+- **How it is verified:** Static: 0x0043D5A6 compares the same sentinel.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5772`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_449871_guard`.
 
 <a id="lf-vo-sp_487bc0_guard"></a>
@@ -3107,9 +3107,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - Stops at the first null subscriber, leaving every later subscription registered (dangling callbacks after the owner dies).
-- **How it is verified:** Static: loop structure 0x00487BC0-0x00487C9D.
+- **How it is verified:** Static: loop structure 0x00487BC0-0x00487C9D.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5783`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_487bc0_guard`.
 
 <a id="lf-vo-sp_43d5c5_guard"></a>
@@ -3129,9 +3129,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - On a 350-caller helper, but the test is a single compare on the path that would fault anyway.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5794`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_43d5c5_guard`.
 
 <a id="lf-vo-sp_508220_guard"></a>
@@ -3152,9 +3152,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 146-caller string compare.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. This is a hot path.
-- **How it is verified:** Live: caller logging.
+- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added b69dc20 2026-11-26 Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp (0x00508220) against bad pointers; audited 2026-11-27 by HK0.
+- **History:** added b69dc20 2026-11-26 Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp (0x00508220) against bad pointers; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5805`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_508220_guard`.
 
 <a id="lf-vo-sp_6ca0b0_guard"></a>
@@ -3173,9 +3173,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [eax + 0x1c], 0 ; je 0x6ca0ea; relative branch in replaced bytes: 006CA0B4 je 0x6ca0ea (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; audited 2026-11-27 by HK0.
+- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5816`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_6ca0b0_guard`.
 
 <a id="lf-vo-sp_af8560_guard"></a>
@@ -3194,9 +3194,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: sub esp, 8 ; push ebx ; push esi ; mov esi, ecx; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static: function ends 0x00AF85E4 ret.
+- **How it is verified:** Static: function ends 0x00AF85E4 ret.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; audited 2026-11-27 by HK0.
+- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5827`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af8560_guard`.
 
 <a id="lf-vo-sp_40a3c0_guard"></a>
@@ -3218,9 +3218,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Runs on every pool free of such pointers.
   - No logging.
-- **How it is verified:** Live.
+- **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0.
+- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5838`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_40a3c0_guard`.
 
 <a id="lf-vo-sp_f67ad6_guard"></a>
@@ -3239,9 +3239,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edx + esi*4] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0.
+- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5849`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f67ad6_guard`.
 
 <a id="lf-vo-sp_aec8c0_guard"></a>
@@ -3260,9 +3260,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0.
+- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5860`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_aec8c0_guard`.
 
 <a id="lf-vo-sp_4b86b3_guard"></a>
@@ -3284,9 +3284,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Every synchronous load in BFBC1 mode now waits at most about 15-235 ms (15 x SleepEx(1)); a slow legitimate load is returned unloaded: DONE sees the bit clear and skips the 0x00448F30 resolve, so callers get an unresolved resource as if it were loaded (a plausible source of later null-deref guards).
   - No logging of the timed-out resource.
-- **How it is verified:** Static: 0x00509140 = SleepEx(1,1). Live: log timeouts on a cold-cache BFBC1 load.
+- **How it is verified:** Static: 0x00509140 = SleepEx(1,1). Live: log timeouts on a cold-cache BFBC1 load.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0.
+- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5871`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b86b3_guard`.
 
 <a id="lf-vo-sp_f632db_guard"></a>
@@ -3306,9 +3306,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - The one caller must accept null; not verified.
-- **How it is verified:** Check 0x00F69030 handles a null return.
+- **How it is verified:** Check 0x00F69030 handles a null return.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0.
+- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5882`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f632db_guard`.
 
 <a id="lf-vo-sp_f69b84_guard"></a>
@@ -3327,9 +3327,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [edi + eax*4] ; mov ecx, dword ptr [eax + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0.
+- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5893`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_f69b84_guard`.
 
 <a id="lf-vo-sp_95666e_guard"></a>
@@ -3351,9 +3351,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Assumes the counter started at 0xF4240 (set at 0x00956939); 0x009567F2 sets it to 4, and on that path the guard forces the ready byte on the first frame.
   - Writes UIIngame's ready byte permanently, so a later real ready signal is indistinguishable.
-- **How it is verified:** Static: writes of [esi+0xC3EB4] at 0x00956451, 0x00956682, 0x009567F2, 0x00956939, 0x0095697D.
+- **How it is verified:** Static: writes of [esi+0xC3EB4] at 0x00956451, 0x00956682, 0x009567F2, 0x00956939, 0x0095697D.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0.
+- **History:** added 69498fc 2026-11-26 Unblock ResourceManager spin-wait & UIIngame Flash-ready fallback so BFBC1 SP enters live gameplay (272/272); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5904`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_95666e_guard`.
 
 <a id="lf-vo-sp_e6a710_guard"></a>
@@ -3372,9 +3372,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx + 0x18] ; mov ecx, dword ptr [0x1894260]; SP scope: likely SP-mission-only in practice (AI; BFBC1 MP bots are still open).; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5915`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_e6a710_guard`.
 
 <a id="lf-vo-sp_4495e0_guard"></a>
@@ -3396,9 +3396,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - A valid resource rejected here is never resolved (0x00448F30 skipped).
-- **How it is verified:** Live: log rejected values.
+- **How it is verified:** Live: log rejected values.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5926`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4495e0_guard`.
 
 <a id="lf-vo-sp_9c4055_guard"></a>
@@ -3418,9 +3418,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Name / address mismatch (SP_9C4055_GUARD = 0x009C4058).
   - The engine's unguarded not-found case (esi=0 read at 0x009C4085) remains.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5937`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_9c4055_guard`.
 
 <a id="lf-vo-sp_4493a3_guard"></a>
@@ -3440,9 +3440,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - SKIP 0x004493D6 runs call 0x004BCB90 (tree successor, thiscall on ecx) but the guard sets ecx=esi only on the good path; on the bad path ecx is whatever the callback at 0x00449399 left, so the successor walks a garbage pointer. With esi null there is no successor anyway.
-- **How it is verified:** Static: 0x004BCB90 reads [ecx+8] first.
+- **How it is verified:** Static: 0x004BCB90 reads [ecx+8] first.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5948`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4493a3_guard`.
 
 <a id="lf-vo-sp_list_null_guard"></a>
@@ -3461,9 +3461,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi] ; mov eax, dword ptr [esp + 0x14]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.
+- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5959`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_list_null_guard`.
 
 <a id="lf-vo-sp_level_walk_guard"></a>
@@ -3483,9 +3483,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **OPFOR:** absent (no OPFOR C++ guard at this address)
 - **Risks and defects found by HK0:**
   - A skipped entry changes the level checksum; both ends run the same exe so offline play agrees.
-- **How it is verified:** Run DbxEdit check over the BFBC1 levels.
+- **How it is verified:** Run DbxEdit check over the BFBC1 levels.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5970`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_level_walk_guard`.
 
 ## Sources

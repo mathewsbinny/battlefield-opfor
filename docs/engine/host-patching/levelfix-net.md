@@ -78,9 +78,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - No log of which object had no blueprint, so the data fault stays hidden.
-- **How it is verified:** static: done (stack depth and skip target checked); live: run a BFBC1 level with the guard counting hits, then with the converter fix and zero hits
+- **How it is verified:** static: done (stack depth and skip target checked); live: run a BFBC1 level with the guard counting hits, then with the converter fix and zero hits; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:931`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ref_obj_fact`.
 
 <a id="lf-net-client_tick_guard"></a>
@@ -100,9 +100,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Silent; no hit counter.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:942`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_tick_guard`.
 
 <a id="lf-net-client_mesh_guard"></a>
@@ -122,9 +122,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Skips the whole remaining set-up (0x7EA7A4-0x7EA905), so the component is left half initialised.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:953`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_mesh_guard`.
 
 <a id="lf-net-ent_parent_guard"></a>
@@ -145,9 +145,9 @@ nothing calls or points to it: probably unreachable.
 - **Risks and defects found by HK0:**
   - Only ecx is tested: when [ecx+0x40] is null the guard stores 0x170 into [esi+0xC] and continues (a wild pointer instead of a crash).
   - The skip path runs "add ecx,0x170" before testing edx, so on the edx-null path it stores the computed value; on the ecx-null path it stores 0. Neither matches what later code expects.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:964`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_parent_guard`.
 
 <a id="lf-net-ent_walk_guard"></a>
@@ -167,9 +167,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Silent.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:975`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_walk_guard`.
 
 <a id="lf-net-ent_owner_guard"></a>
@@ -188,9 +188,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 006DD5AC je 0x6dd685 (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: cmp dword ptr [eax + 0x40], edx / je 0x6dd685; DC0: containing function 0x006DD580, 7 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:986`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_owner_guard`.
 
 <a id="lf-net-ent_get_float90_guard"></a>
@@ -210,9 +210,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The neighbouring getters 0x6CDD60 (+0x80) and 0x6CDD70 (+0x8C) read the same chain unguarded.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:997`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_get_float90_guard`.
 
 <a id="lf-net-ent_get_u32_4c_guard"></a>
@@ -232,9 +232,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Same unguarded siblings (0x6CDD60, 0x6CDD70).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1008`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_get_u32_4c_guard`.
 
 <a id="lf-net-spawn_ent_null_guard"></a>
@@ -254,9 +254,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - No log of the data class, which is exactly what the converter fix needs.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1019`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.spawn_ent_null_guard`.
 
 <a id="lf-net-ent_flags_null_guard"></a>
@@ -275,9 +275,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ebp + 0x124]; DC0: containing function 0x008BC110, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1030`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_flags_null_guard`.
 
 <a id="lf-net-ent_flags2_null_guard"></a>
@@ -297,9 +297,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Flags read as 0 give "not bl" = 0xFF downstream, a value DICE never sees; behaviour of the following branch is assumed, not checked.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1041`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_flags2_null_guard`.
 
 <a id="lf-net-ent_data_null_guard"></a>
@@ -318,9 +318,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [esi + 4] / mov eax, dword ptr [edx + 0xc]; DC0: containing function 0x0082CD40, 2 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1052`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_data_null_guard`.
 
 <a id="lf-net-ent_comp2c_null_guard"></a>
@@ -339,9 +339,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [ecx + 0x2c] / mov eax, dword ptr [ecx]; DC0: containing function 0x0068D2E0, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1063`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp2c_null_guard`.
 
 <a id="lf-net-ent_comp3c_null_guard"></a>
@@ -360,9 +360,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov edx, dword ptr [ecx]; DC0: containing function 0x007BEE70, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1074`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp3c_null_guard`.
 
 <a id="lf-net-ent_upd_data_guard"></a>
@@ -382,9 +382,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Also skips the child-component loop at 0x6E6DC8 that DICE runs even when the update itself is skipped.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1085`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_upd_data_guard`.
 
 <a id="lf-net-client_ent_f10_guard"></a>
@@ -404,9 +404,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The 0x100-byte block allocated at 0x83292C is leaked on the skip path (not freed, pointer dropped).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1096`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ent_f10_guard`.
 
 <a id="lf-net-ent_tick2c_null_guard"></a>
@@ -425,9 +425,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: push ebx / push esi / mov esi, ecx / mov ecx, dword ptr [esi + 0x2c]; DC0: containing function 0x006B8BC0, 1 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1107`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_tick2c_null_guard`.
 
 <a id="lf-net-client_ent_f10b_guard"></a>
@@ -446,9 +446,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi + 0x10] / fstp dword ptr [esi + 0x670]; DC0: containing function 0x00832790, 11 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1118`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ent_f10b_guard`.
 
 <a id="lf-net-ent_comp08_guard"></a>
@@ -468,9 +468,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns with eax = the data pointer from 0x78F3B9, not the setter's result; harmless only if every caller ignores the return value (not checked).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1129`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp08_guard`.
 
 <a id="lf-net-ent_comp08_b_guard"></a>
@@ -489,9 +489,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 8] / mov edx, dword ptr [ecx]; DC0: containing function 0x007992E0, 2 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1140`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp08_b_guard`.
 
 <a id="lf-net-ent_comp08_c_guard"></a>
@@ -510,9 +510,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 8] / fstp dword ptr [esp + 8]; DC0: containing function 0x007A0870, 2 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1151`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp08_c_guard`.
 
 <a id="lf-net-client_ent3c_guard"></a>
@@ -531,9 +531,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov edx, dword ptr [esp + 0x18]; DC0: containing function 0x007D0840, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1162`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ent3c_guard`.
 
 <a id="lf-net-client_ent04_guard"></a>
@@ -552,9 +552,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 4] / mov eax, dword ptr [ecx + 0x40]; DC0: containing function 0x0081D050, 2 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1173`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ent04_guard`.
 
 <a id="lf-net-client_ent3c_b_guard"></a>
@@ -573,9 +573,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [esp + 0x1c]; DC0: containing function 0x007D4A40, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1184`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.client_ent3c_b_guard`.
 
 <a id="lf-net-ent_comp3c_b_guard"></a>
@@ -594,9 +594,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [ecx]; DC0: containing function 0x007BEEF0, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1195`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp3c_b_guard`.
 
 <a id="lf-net-ent_comp3c_c_guard"></a>
@@ -615,9 +615,9 @@ nothing calls or points to it: probably unreachable.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [ecx]; DC0: containing function 0x007E0240, 0 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1206`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp3c_c_guard`.
 
 <a id="lf-net-sp_ent_edi3c_guard"></a>
@@ -637,9 +637,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns al = 1 (spawned) for a spawn that did not happen; callers will treat a missing soldier/vehicle as present.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1217`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.sp_ent_edi3c_guard`.
 
 <a id="lf-net-sp_69f302_guard"></a>
@@ -659,9 +659,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The bit count (1 + 3) is asserted in a comment, not derived: 0x6CE670 (the bits skipped) and the reader 0x7F03D0 / 0x50BF20 were not shown to agree for every state; a mismatch desyncs the rest of the packet.
-- **How it is verified:** static: decode 0x6CE670 (writer) and 0x7F03D0 + 0x50BF20 (reader) and count bits for the null case
+- **How it is verified:** static: decode 0x6CE670 (writer) and 0x7F03D0 + 0x50BF20 (reader) and count bits for the null case; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1228`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.sp_69f302_guard`.
 
 <a id="lf-net-sp_69f256_guard"></a>
@@ -681,9 +681,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As SP_69F302_GUARD: the skipped writer 0x6D7770 is variable-length; 6 bits only matches the reader when it decodes state 0 (claimed, not verified).
-- **How it is verified:** static: decode 0x6D7770 and the reader 0x8026D0 / 0x50BE90 for the null case
+- **How it is verified:** static: decode 0x6D7770 and the reader 0x8026D0 / 0x50BE90 for the null case; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1239`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.sp_69f256_guard`.
 
 <a id="lf-net-sp_packet_proc"></a>
@@ -705,9 +705,9 @@ nothing calls or points to it: probably unreachable.
 - **Risks and defects found by HK0:**
   - Returning 1 keeps a desynced packet: every ghost after the mismatch in that packet was decoded from the wrong bits and applied to entities (wrong positions/states), silently.
   - Logs only the first 8 failures per process.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1250`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.sp_packet_proc`.
 
 <a id="lf-net-ent_comp14_guard"></a>
@@ -729,9 +729,9 @@ nothing calls or points to it: probably unreachable.
   - DC0 has no function at 0x78EDA0 and no reference to it was found: the guard may never run.
   - Returns eax = this/garbage instead of the vfunc result; harmless only for void callers.
   - The sibling forwarder 0x78EDC0 (vfunc 0x84) has the same chain unguarded; DICE's own 0x78FA30 checks [ecx+8] the way this guard does.
-- **How it is verified:** live: count hits; if zero across BFBC1 levels, delete
+- **How it is verified:** live: count hits; if zero across BFBC1 levels, delete; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1260`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp14_guard`.
 
 <a id="lf-net-ent_comp14_b_guard"></a>
@@ -751,9 +751,9 @@ nothing calls or points to it: probably unreachable.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - [this+4] itself is read at 0x78FA0A before the guard and is not checked.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1271`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp14_b_guard`.
 
 ## Sources

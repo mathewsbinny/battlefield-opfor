@@ -435,6 +435,8 @@ pub(crate) unsafe fn install_detour(
             return None;
         }
     }
+    // the guards' hit counter finds a guard by its entry (levelfix::hits)
+    crate::levelfix::hits::register(detour as usize, target);
     Some(tramp.cast())
 }
 

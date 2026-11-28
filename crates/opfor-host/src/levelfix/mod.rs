@@ -11,6 +11,7 @@
 #![allow(dead_code, non_snake_case, unused_imports)]
 
 mod havok;
+pub mod hits;
 mod net;
 #[cfg(target_arch = "x86")]
 pub mod seh;

@@ -50,6 +50,8 @@ use std::sync::{Mutex, OnceLock};
 use opfor_vfs::{ModeId, VfsRouter, discover_modules};
 
 static LOG_TX: OnceLock<Mutex<Sender<String>>> = OnceLock::new();
+static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+static LOG_SYNC: Mutex<()> = Mutex::new(());
 static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 // Zero-disk-cost BSS arena spanning ~0x00331000..0x01D31000 (26 MB).
@@ -66,7 +68,26 @@ static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01A0_0000]> =
 // `hooks::install_tls_user_fix`, so no exe code reads TLS (round HK1a; HK0 found the earlier "slot 0 block" was
 // never placed first in the host's TLS template).
 
+/// A log line written now, on this thread: for the exit path, where the logger thread may not get to run again.
+pub(crate) fn log_line_sync(msg: &str) {
+    let Some(path) = LOG_PATH.get() else { return };
+    let _g = LOG_SYNC.lock();
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "[OPFOR-HOST] {msg}");
+    }
+}
+
+/// At exit (every `exit`, the engine's own and the host's): the guards' hit counts.
+extern "C" fn at_exit_report() {
+    levelfix::hits::report("exit", true);
+}
+
+unsafe extern "C" {
+    fn atexit(cb: extern "C" fn()) -> i32;
+}
+
 fn init_async_logger(path: PathBuf) {
+    let _ = LOG_PATH.set(path.clone());
     let (tx, rx) = mpsc::channel::<String>();
     if LOG_TX.set(Mutex::new(tx)).is_ok() {
         let _ = std::thread::Builder::new()
@@ -242,6 +263,8 @@ fn main() {
         let log_dir = root.join("user").join("logs");
         let _ = fs::create_dir_all(&log_dir);
         init_async_logger(log_dir.join("opfor_host.log"));
+        // the guards' hit counts at every exit (std::process::exit runs the CRT's atexit list)
+        unsafe { atexit(at_exit_report) };
         let _ = READY_FLAG_PATH.set(root.join("cache").join("engine_ready.flag"));
 
         let host_base = unsafe { win32::GetModuleHandleW(std::ptr::null()) } as usize;

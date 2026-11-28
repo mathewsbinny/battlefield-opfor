@@ -529,11 +529,13 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
         "push {cont}",
         "ret",
         "3:",
+        "call {hit}",
         "xor eax, eax",
         "popfd",
         "push {cont}",
         "ret",
         "4:",
+        "call {hit}",
         "mov dword ptr [esi + 0x20], 0",
         "popfd",
         "push {refill}",
@@ -541,6 +543,7 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
         bad = sym opfor_is_bad_pool_ptr,
         cont = const POOL_POP1_CONT,
         refill = const POOL_POP1_REFILL,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -612,11 +615,13 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
         "push {cont}",
         "ret",
         "3:",
+        "call {hit}",
         "xor ecx, ecx",
         "popfd",
         "push {cont}",
         "ret",
         "4:",
+        "call {hit}",
         "mov dword ptr [esi + 0x20], 0",
         "popfd",
         "push {refill}",
@@ -624,6 +629,7 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
         bad = sym opfor_is_bad_pool_ptr,
         cont = const POOL_POP2_CONT,
         refill = const POOL_POP2_REFILL,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -631,6 +637,8 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn pool_count_guard_entry() {
     std::arch::naked_asm!(
+        "test eax, eax",
+        "jz 81f",
         "cmp eax, 0x02000000",
         "jb 2f",
         "cmp eax, 0x7fff0000",
@@ -668,11 +676,16 @@ unsafe extern "C" fn pool_count_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
+        "push {done}",
+        "ret",
+        "81:",
         "push {done}",
         "ret",
         bad = sym opfor_is_bad_pool_ptr,
         cont = const POOL_COUNT_CONT,
         done = const POOL_COUNT_DONE,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -680,6 +693,8 @@ unsafe extern "C" fn pool_count_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn pool_collect_guard_entry() {
     std::arch::naked_asm!(
+        "test eax, eax",
+        "jz 81f",
         "cmp eax, 0x02000000",
         "jb 2f",
         "cmp eax, 0x7fff0000",
@@ -718,11 +733,16 @@ unsafe extern "C" fn pool_collect_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
+        "push {done}",
+        "ret",
+        "81:",
         "push {done}",
         "ret",
         bad = sym opfor_is_bad_pool_ptr,
         cont = const POOL_COLLECT_CONT,
         done = const POOL_COLLECT_DONE,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -737,10 +757,12 @@ unsafe extern "C" fn trie_unlink_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const TRIE_UNLINK_CONT,
         skip = const TRIE_UNLINK_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -756,10 +778,12 @@ unsafe extern "C" fn sp_trie_find_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_TRIE_FIND_CONT,
         skip = const SP_TRIE_FIND_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -776,10 +800,12 @@ unsafe extern "C" fn sp_trie_ins_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_TRIE_INS_CONT,
         skip = const SP_TRIE_INS_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -817,10 +843,12 @@ unsafe extern "C" fn trie_unlink2_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const TRIE_UNLINK2_CONT,
         skip = const TRIE_UNLINK2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -853,11 +881,13 @@ unsafe extern "C" fn trie_find_ptr_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {notfound}",
         "ret",
         bad = sym opfor_is_bad_write_ptr,
         cont = const TRIE_FIND_PTR_CONT,
         notfound = const TRIE_FIND_PTR_NOTFOUND,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -889,9 +919,11 @@ unsafe extern "C" fn trie_leaf_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_write_ptr,
         cont = const TRIE_LEAF_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -910,10 +942,12 @@ unsafe extern "C" fn trie_next_cycle_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {done}",
         "ret",
         cont = const TRIE_NEXT_CYCLE_CONT,
         done = const TRIE_NEXT_CYCLE_DONE,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -944,6 +978,7 @@ unsafe extern "C" fn trie_ins_ptr_guard_entry() {
         "4:",
         "test byte ptr [ebp + 8], 1",
         "jnz 3f",
+        "call {hit}",
         "push {zero}",
         "ret",
         "3:",
@@ -957,6 +992,7 @@ unsafe extern "C" fn trie_ins_ptr_guard_entry() {
         zero = const TRIE_INS_PTR_ZERO,
         one = const TRIE_INS_PTR_ONE,
         end = const TRIE_INS_PTR_END,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -991,9 +1027,11 @@ unsafe extern "C" fn trie_key_4bcb5d_guard_entry() {
         "mov eax, dword ptr [esp + 8]",
         "mov byte ptr [eax], 0",
         "pop esi",
+        "call {hit}",
         "ret 8",
         bad = sym opfor_is_bad_ptr,
         cont = const TRIE_KEY_4BCB5D_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1059,11 +1097,13 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_LIST_4968_CONT,
         exit = const SP_LIST_4968_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1072,7 +1112,7 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
 unsafe extern "C" fn sp_pool_4cf9_guard_entry() {
     std::arch::naked_asm!(
         "test eax, eax",
-        "jz 2f",
+        "jz 82f",
         "test eax, 3",
         "jnz 4f",
         "cmp eax, 0x01000000",
@@ -1099,12 +1139,17 @@ unsafe extern "C" fn sp_pool_4cf9_guard_entry() {
         "push {after}",
         "ret",
         "4:",
+        "call {hit}",
         "pop edi",
         "pop esi",
         "pop ebx",
         "ret 8",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         bad = sym opfor_is_bad_write_ptr,
         after = const SP_POOL_4CF9_AFTER,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1124,8 +1169,10 @@ unsafe extern "C" fn sp_trie_4c8950_guard_entry() {
         "jb 3f",
         "mov dword ptr [eax], 0",
         "3:",
+        "call {hit}",
         "ret 8",
         cont = const SP_TRIE_4C8950_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1141,8 +1188,10 @@ unsafe extern "C" fn sp_trie_4c89b0_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 4",
         cont = const SP_TRIE_4C89B0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1158,8 +1207,10 @@ unsafe extern "C" fn sp_trie_4c8a10_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 4",
         cont = const SP_TRIE_4C8A10_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1175,8 +1226,10 @@ unsafe extern "C" fn sp_trie_4c8a70_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 4",
         cont = const SP_TRIE_4C8A70_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1193,8 +1246,10 @@ unsafe extern "C" fn sp_trie_4c8ad0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 8",
         cont = const SP_TRIE_4C8AD0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1208,8 +1263,10 @@ unsafe extern "C" fn sp_trie_4c8c80_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_TRIE_4C8C80_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1238,11 +1295,13 @@ unsafe extern "C" fn sp_4cf9a6_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         bad = sym opfor_is_bad_write_ptr,
         cont = const SP_4CF9A6_CONT,
         skip = const SP_4CF9A6_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 

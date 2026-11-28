@@ -38,12 +38,14 @@ unsafe extern "C" fn sp_alloc_guard_entry() {
         "mov eax, dword ptr [eax]",
         "jmp eax",
         "2:",
+        "call {hit}",
         "mov eax, dword ptr [esp + 4]",
         "push eax",
         "mov eax, 0x00420db0",
         "call eax",
         "add esp, 4",
         "ret 8",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 

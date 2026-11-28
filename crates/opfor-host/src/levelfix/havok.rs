@@ -436,6 +436,7 @@ unsafe extern "fastcall" fn detour_destr_bbox1(
     out: *mut [f32; 8],
 ) -> *mut [f32; 8] {
     if this < 0x10000 || unsafe { *((this + 0x50) as *const usize) } < 0x10000 {
+        super::hits::note_hit(detour_destr_bbox1 as *const () as usize);
         if !out.is_null() {
             unsafe { *out = [0.0; 8] };
         }
@@ -454,6 +455,7 @@ unsafe extern "fastcall" fn detour_destr_bbox2(
     out: *mut [f32; 8],
 ) -> *mut [f32; 8] {
     if this < 0x10000 || unsafe { *((this + 0x50) as *const usize) } < 0x10000 {
+        super::hits::note_hit(detour_destr_bbox2 as *const () as usize);
         if !out.is_null() {
             unsafe { *out = [0.0; 8] };
         }
@@ -481,8 +483,10 @@ unsafe extern "C" fn destr_radius_guard1_entry() {
         "ret",
         "2:",
         "fldz",
+        "call {hit}",
         "ret",
         cont = const DESTR_RADIUS_CONT1,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -502,8 +506,10 @@ unsafe extern "C" fn destr_radius_guard2_entry() {
         "ret",
         "2:",
         "fldz",
+        "call {hit}",
         "ret",
         cont = const DESTR_RADIUS_CONT2,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -523,8 +529,10 @@ unsafe extern "C" fn destr_radius_guard3_entry() {
         "fld dword ptr [edx + 0x20]",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "ret",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -540,9 +548,11 @@ unsafe extern "C" fn phys_get_vel_guard_entry() {
         "add eax, 0x150",
         "ret",
         "2:",
+        "call {hit}",
         "lea eax, [{ident}]",
         "ret",
         ident = sym IDENTITY_MAT4,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -564,10 +574,12 @@ unsafe extern "C" fn phys_slot_null_guard_entry() {
         "fstp dword ptr [esp + 0x18]",
         "mov byte ptr [esp + 0x1f], 0",
         "xor esi, esi",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_SLOT_NULL_CONT,
         skip = const PHYS_SLOT_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -585,10 +597,12 @@ unsafe extern "C" fn ent_bbox_merge_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_BBOX_MERGE_CONT,
         skip = const ENT_BBOX_MERGE_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -604,10 +618,12 @@ unsafe extern "C" fn client_impulse_guard_entry() {
         "ret",
         "2:",
         "fstp st(0)",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_IMPULSE_CONT,
         skip = const CLIENT_IMPULSE_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -627,8 +643,10 @@ unsafe extern "C" fn destr_radius_guard4_entry() {
         "fld dword ptr [edx + 0x20]",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "ret",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -643,10 +661,12 @@ unsafe extern "C" fn phys_slot_esi_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_SLOT_ESI_CONT,
         skip = const PHYS_SLOT_ESI_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -661,10 +681,12 @@ unsafe extern "C" fn client_phys_cb_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_PHYS_CB_CONT,
         skip = const CLIENT_PHYS_CB_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -683,8 +705,10 @@ unsafe extern "C" fn phys_body_a0_guard_entry() {
         "pop esi",
         "mov esp, ebp",
         "pop ebp",
+        "call {hit}",
         "ret 4",
         cont = const PHYS_BODY_A0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -698,10 +722,12 @@ unsafe extern "C" fn sp_phys_f8c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_PHYS_F8C_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -716,8 +742,10 @@ unsafe extern "C" fn sp_phys_add_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         cont = const SP_PHYS_ADD_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -731,10 +759,12 @@ unsafe extern "C" fn sp_phys_9c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_PHYS_9C_CONT,
         exit = const SP_PHYS_9C_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -750,8 +780,10 @@ unsafe extern "C" fn sp_phys_80_guard_entry() {
         "ret",
         "2:",
         "add esp, 8",
+        "call {hit}",
         "ret 8",
         cont = const SP_PHYS_80_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -775,8 +807,10 @@ unsafe extern "C" fn sp_phys_4c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_PHYS_4C_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -792,8 +826,10 @@ unsafe extern "C" fn sp_phys_10_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 8",
         cont = const SP_PHYS_10_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -809,8 +845,10 @@ unsafe extern "C" fn sp_phys_9c_b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_PHYS_9C_B_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -825,10 +863,12 @@ unsafe extern "C" fn sp_phys_44_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_44_CONT,
         skip = const SP_PHYS_44_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -843,8 +883,10 @@ unsafe extern "C" fn sp_phys_c290_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         cont = const SP_PHYS_C290_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -858,10 +900,12 @@ unsafe extern "C" fn sp_phys_f80_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_PHYS_F80_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -877,10 +921,12 @@ unsafe extern "C" fn sp_phys_c250_guard_entry() {
         "ret",
         "2:",
         "fstp st(0)",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_PHYS_C250_CONT,
         exit = const SP_PHYS_C250_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -895,10 +941,12 @@ unsafe extern "C" fn sp_phys_9c_c_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [esi + 0xcc], 0",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_9C_C_CONT,
         skip = const SP_PHYS_9C_C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -913,10 +961,12 @@ unsafe extern "C" fn sp_phys_44_b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_44_B_CONT,
         skip = const SP_PHYS_44_B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -938,8 +988,10 @@ unsafe extern "C" fn ent_bbox_mesh_guard_entry() {
         "pop esi",
         "mov esp, ebp",
         "pop ebp",
+        "call {hit}",
         "ret 4",
         cont = const ENT_BBOX_MESH_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -956,10 +1008,12 @@ unsafe extern "C" fn smg_render_member2_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SMG_RENDER_MEMBER2_CONT,
         skip = const SMG_RENDER_MEMBER2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -974,10 +1028,12 @@ unsafe extern "C" fn destr_mesh_guard1_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const DESTR_MESH_GUARD1_CONT,
         skip = const DESTR_MESH_GUARD1_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -993,10 +1049,12 @@ unsafe extern "C" fn destr_mesh_guard2_entry() {
         "ret",
         "2:",
         "pop ebx",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const DESTR_MESH_GUARD2_CONT,
         skip = const DESTR_MESH_GUARD2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1006,12 +1064,16 @@ unsafe extern "C" fn smg_occluder_guard_entry() {
     std::arch::naked_asm!(
         "xor esi, esi",
         "test ebx, ebx",
-        "jz 2f",
+        "jz 82f",
         "mov esi, dword ptr [ebx + 0x138]",
         "2:",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         cont = const SMG_OCCLUDER_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1028,10 +1090,12 @@ unsafe extern "C" fn smg_render_member_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SMG_RENDER_MEMBER_CONT,
         skip = const SMG_RENDER_MEMBER_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1046,10 +1110,12 @@ unsafe extern "C" fn phys_ent_init_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_ENT_INIT_CONT,
         skip = const PHYS_ENT_INIT_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1067,10 +1133,12 @@ unsafe extern "C" fn phys_ent_init2_guard_entry() {
         "mov eax, dword ptr [0x014d976c]",
         "mov dword ptr [esp + 0x18], eax",
         "xor eax, eax",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_ENT_INIT2_CONT,
         skip = const PHYS_ENT_INIT2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1089,10 +1157,12 @@ static IDENTITY_MAT4: IdentityMat4 = IdentityMat4([
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_phys_get_xform(this: usize, _edx: *mut c_void) -> usize {
     if this < 0x10000 {
+        super::hits::note_hit(detour_phys_get_xform as *const () as usize);
         return (&raw const IDENTITY_MAT4) as usize;
     }
     let inner = unsafe { *((this + 0x8C) as *const usize) };
     if inner < 0x10000 {
+        super::hits::note_hit(detour_phys_get_xform as *const () as usize);
         return (&raw const IDENTITY_MAT4) as usize;
     }
     inner + 0xE0
@@ -1106,6 +1176,7 @@ unsafe extern "fastcall" fn detour_phys_part_bounds(
     idx: usize,
 ) -> *mut [f32; 4] {
     if this < 0x10000 {
+        super::hits::note_hit(detour_phys_part_bounds as *const () as usize);
         if !out.is_null() {
             unsafe { *out = [0.0; 4] };
         }
@@ -1134,12 +1205,14 @@ unsafe extern "C" fn smg_bbox2_guard_entry() {
         "test eax, eax",
         "jnz 3f",
         "2:",
+        "call {hit}",
         "lea eax, [{zero}]",
         "3:",
         "push {cont}",
         "ret",
         zero = sym ZERO_BBOX_BUF,
         cont = const SMG_BBOX2_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1153,10 +1226,12 @@ unsafe extern "C" fn phys_query_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_QUERY_CONT,
         skip = const PHYS_QUERY_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1178,10 +1253,12 @@ unsafe extern "C" fn smg_client_guard_entry() {
         "pop edi",
         "pop ebx",
         "xor esi, esi",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SMG_CLIENT_CONT,
         skip = const SMG_CLIENT_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1189,6 +1266,8 @@ unsafe extern "C" fn smg_client_guard_entry() {
 unsafe extern "fastcall" fn detour_phys_userdata(this: usize, _edx: *mut c_void, val: usize) {
     if this >= 0x10000 {
         unsafe { *((this + 0x68) as *mut usize) = val };
+    } else {
+        super::hits::note_hit(detour_phys_userdata as *const () as usize);
     }
 }
 
@@ -1203,8 +1282,10 @@ unsafe extern "C" fn phys_set_part_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 4",
         cont = const PHYS_SET_PART_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1219,10 +1300,12 @@ unsafe extern "C" fn phys_create_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const PHYS_CREATE_CONT,
         skip = const PHYS_CREATE_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1239,10 +1322,12 @@ unsafe extern "C" fn smg_bbox_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SMG_BBOX_GUARD_CONT,
         skip = const SMG_BBOX_GUARD_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1253,12 +1338,16 @@ unsafe extern "C" fn smg_mesh_guard_entry() {
         "mov ecx, dword ptr [esi + 0xec]",
         "xor eax, eax",
         "test edx, edx",
-        "jz 2f",
+        "jz 82f",
         "mov eax, dword ptr [edx + 0x18]",
         "2:",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         cont = const SMG_MESH_GUARD_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1267,14 +1356,18 @@ unsafe extern "C" fn smg_mesh_guard_entry() {
 unsafe extern "C" fn sp_phys_cb24_guard_entry() {
     std::arch::naked_asm!(
         "test ecx, ecx",
-        "jz 2f",
+        "jz 82f",
         "mov eax, dword ptr [ecx + 0x44]",
         "test eax, eax",
-        "jz 2f",
+        "jz 82f",
         "mov ecx, dword ptr [esp + 4]",
         "mov dword ptr [eax + 0x24], ecx",
         "2:",
         "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1291,10 +1384,12 @@ unsafe extern "C" fn sp_phys_a0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_PHYS_A0_CONT,
         exit = const SP_PHYS_A0_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1309,10 +1404,12 @@ unsafe extern "C" fn sp_phys_44_c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_PHYS_44_C_CONT,
         exit = const SP_PHYS_44_C_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1334,10 +1431,12 @@ unsafe extern "C" fn sp_phys_bd80_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_BD80_CONT,
         skip = const SP_PHYS_BD80_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1360,10 +1459,12 @@ unsafe extern "C" fn sp_phys_bd0a_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_BD0A_CONT,
         skip = const SP_PHYS_BD0A_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1377,10 +1478,12 @@ unsafe extern "C" fn sp_phys_190_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_PHYS_190_CONT,
         skip = const SP_PHYS_190_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1397,8 +1500,10 @@ unsafe extern "C" fn sp_phys_c970_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret 0xc",
         cont = const SP_PHYS_C970_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1426,9 +1531,11 @@ unsafe extern "C" fn sp_cb22b0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         bad = sym opfor_is_bad_write_ptr,
         cont = const SP_CB22B0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1444,6 +1551,7 @@ unsafe extern "fastcall" fn detour_part_setup(part: usize, edx: *mut c_void) {
                 let idx = unsafe { *((data + 0x18) as *const u32) };
                 let part_obj = unsafe { lookup(owner, std::ptr::null_mut(), idx) };
                 if part_obj == 0 || unsafe { *((part_obj + 0x50) as *const usize) } == 0 {
+                    super::hits::note_hit(detour_part_setup as *const () as usize);
                     return;
                 }
             }
