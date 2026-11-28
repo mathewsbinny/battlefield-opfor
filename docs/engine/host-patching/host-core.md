@@ -22,7 +22,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 |---|---|---|---|---|---|
 | [`core.hooks.transport_select`](#core-hooks-transport_select) | 0x0054AF2C | call_redirect | all | **keep** | 1 |
 | [`core.hooks.min_player_checks`](#core-hooks-min_player_checks) | 0x00865F36 (+4) | byte_patch | all | **keep** | 4 |
-| [`core.hooks.ui_flags`](#core-hooks-ui_flags) | 0x0092A160 | detour | all | **fix** | 3 |
+| [`core.hooks.ui_flags`](#core-hooks-ui_flags) | 0x0092A160 | detour | all | **fix** -> fixed (HK1a) | 3 |
 | [`core.hooks.main_menu_dispatcher`](#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | all | **keep** | 2 |
 | [`core.hooks.engine_call_stop_movies_a`](#core-hooks-engine_call_stop_movies_a) | 0x007438B0 | engine_call | console | **keep** | 1 |
 | [`core.hooks.engine_call_attraction_end`](#core-hooks-engine_call_attraction_end) | 0x00743A30 | engine_call | console | **keep** | 1 |
@@ -112,10 +112,11 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - MENU_SELF (the main-menu screen captured in the dispatcher) is never cleared: 0x909710 deletes that screen and nulls ui+0x82B24 on level load, so the per-frame era-switch dispatch, the held changeResolution, the intro watchdog and run_main_menu_command can call 0x77BC10 / 0x7438B0 on a freed object. Read [ui+0x82B24] (vtable 0x142B4E8) each frame instead.
   - Exit from the custom menu calls std::process::exit(0) inside the engine frame: no engine shutdown, no persistence save, and the async logger thread may drop the last lines.
   - The era-switch branch sends changeGameMod "0" for anything but Vietnam (correct only because pending_mode_switch is BFBC2 or Vietnam today).
-- **How it is verified:** static; live: switch era from the in-game menu while in a match, then quit (no crash, stats saved)
+- **How it is verified:** static; live: switch era from the in-game menu while in a match, then quit (no crash, stats saved); HK1a: cargo test opfor-host persistence::tests::the_stats_text_round_trips; exe 0x56FB97 tests [0x155CFEC] and posts WM_CLOSE (0x10); live L1: switch era from the in-game menu in a match (log 'the main-menu screen is gone (level load): menuSelf dropped', no call), then Exit Game logs 'stats saved, engine quit flag raised (ok=true)' followed by 'Frostbite exited with code'
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/hooks.rs:575`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.ui_flags`.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: every call into the main-menu screen (the era switch, the held changeResolution, the intro watchdog, the dev command, autostart) goes through hooks::live_menu_self (hooks.rs:321): [[0x19A4CA8] + 0x82B24] with the vtable 0x142B4E8, read under levelfix::seh, and MENU_SELF is dropped when the level load frees the screen; Exit Game saves the stats (persistence::flush_stats) and raises the engine's quit flag 0x155CFEC instead of process::exit mid-frame, so the frame posts WM_CLOSE (0x56FB97) and the engine shuts down.
+- **Code:** `crates/opfor-host/src/hooks.rs:613`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.ui_flags`.
 
 <a id="core-hooks-main_menu_dispatcher"></a>
 
@@ -135,9 +136,9 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Risks and defects found by HK0:**
   - requestLBList / requestFLList with an empty or comma-less argument over-read the split result at 0x77C16F / 0x77C20E (XB3D0 C); the detour is the place to shim them and does not yet.
   - MENU_SELF is captured here but never released (see core.hooks.ui_flags).
-- **How it is verified:** static; live: BF1943 leaderboard page with an empty request
+- **How it is verified:** static; live: BF1943 leaderboard page with an empty request; HK1a: see core.hooks.ui_flags
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the host's own calls into the dispatcher use hooks::live_menu_self (never a freed screen).
 - **Code:** `crates/opfor-host/src/hooks.rs:587`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.main_menu_dispatcher`.
 
 <a id="core-hooks-engine_call_stop_movies_a"></a>
@@ -159,7 +160,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - Called with MENU_SELF, which can be a freed screen (see core.hooks.ui_flags); read ui+0x82B24 instead.
 - **How it is verified:** live: L-MC1 (watch ui+0x82CC8 after legalDone on BF1943)
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-27 2c46139 (BF1943 menu: intro-list watchdog); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-27 2c46139 (BF1943 menu: intro-list watchdog); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: called with hooks::live_menu_self (the live screen or none).
 - **Code:** `crates/opfor-host/src/hooks.rs:289`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.engine_call_stop_movies_a`.
 
 <a id="core-hooks-engine_call_attraction_end"></a>
@@ -181,7 +182,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - Same stale-screen risk (MENU_SELF).
 - **How it is verified:** live: L-MC1
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-27 2c46139; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-27 2c46139; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: called with hooks::live_menu_self.
 - **Code:** `crates/opfor-host/src/hooks.rs:290`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.engine_call_attraction_end`.
 
 <a id="core-hooks-engine_call_send_menu_event"></a>

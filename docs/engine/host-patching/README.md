@@ -325,7 +325,7 @@ Sorted by address; sites with no exe address last.
 | [`era.pacific.map_overlay_start`](era-menus.md#era-pacific-map_overlay_start) | 0x00921CF7 | detour | era-menus | dev | keep | [era-menus](era-menus.md) |
 | [`core.hooks.engine_call_send_menu_event`](host-core.md#core-hooks-engine_call_send_menu_event) | 0x00929A70 | engine_call | host-core | console | keep | [host-core](host-core.md) |
 | [`opfor.probes.ui_cmd_lookup`](opfor-only.md#opfor-probes-ui_cmd_lookup) | 0x00929C40 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
-| [`core.hooks.ui_flags`](host-core.md#core-hooks-ui_flags) | 0x0092A160 | detour | host-core | all | fix | [host-core](host-core.md) |
+| [`core.hooks.ui_flags`](host-core.md#core-hooks-ui_flags) | 0x0092A160 | detour | host-core | all | fix -> fixed (HK1a) | [host-core](host-core.md) |
 | [`dll.gamemode.ui_flags`](opfor-dll.md#dll-gamemode-ui_flags) | 0x0092A160 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`ons.onslaught_hud.mode_owner`](onslaught.md#ons-onslaught_hud-mode_owner) | 0x0092AB10 | engine_call | onslaught | all | keep | [onslaught](onslaught.md) |
 | [`opfor.era-menus.build_mp_maps`](opfor-only.md#opfor-era-menus-build_mp_maps) | 0x009421F0 | detour | era-menus | all | port | [opfor-only](opfor-only.md) |

@@ -207,7 +207,7 @@ unsafe fn apply_held_resolution() {
         *g = None;
     }
     let Some(args) = held else { return };
-    let menu_self = MENU_SELF.load(Ordering::Acquire);
+    let menu_self = live_menu_self();
     let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return };
     if menu_self == 0 {
         return;
@@ -246,7 +246,7 @@ unsafe fn run_intro_watchdog() {
     }
     let Some(ui) = engine::ui() else { return };
     let Some((flag, index)) = engine::intro_state(ui) else { return };
-    let screen = MENU_SELF.load(Ordering::Acquire);
+    let screen = live_menu_self();
     let list = if screen >= 0x10000 { engine::intro_list(screen) } else { None };
     let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
     let kick = match INTRO_WATCHDOG.try_lock() {
@@ -300,8 +300,42 @@ unsafe fn run_intro_watchdog() {
     }
 }
 
+/// The main menu's last screen pointer seen by the dispatcher. Never call through it directly: the screen is freed at
+/// a level load (0x909710 deletes [UI + 0x82B24] and nulls it), so every caller goes through [`live_menu_self`].
 #[cfg(target_arch = "x86")]
 static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
+
+/// The engine's quit flag: the main menu's `quitgame` (0x77C11E) and the shared `quit` set it; the frame 0x56F580
+/// then posts WM_CLOSE to the game window (0x56FB97 - 0x56FBAC).
+pub const ENGINE_QUIT_FLAG: usize = 0x0155_CFEC;
+
+/// The UI manager's main-menu screen slot (0x951D8F stores the screen, 0x909710 deletes it and stores 0).
+pub const UI_MAIN_MENU_SCREEN: usize = 0x82B24;
+/// The main-menu screen's vtable (0x142B4E8: +0x2C the getter 0x76EC30, +0x30 the dispatcher 0x77BC10).
+pub const MAIN_MENU_VTABLE: usize = 0x0142_B4E8;
+
+/// The main-menu screen that exists now: [[0x19A4CA8] + 0x82B24] when it holds the main menu's vtable, else 0. A
+/// level load frees the screen; then MENU_SELF is dropped too, so the era switch, the held changeResolution, the
+/// intro watchdog and the dev command can never call into a freed screen (HK0 bug 6).
+#[cfg(target_arch = "x86")]
+pub fn live_menu_self() -> usize {
+    use crate::levelfix::seh;
+    let screen = seh::read_u32(bc2_795745::UI_MANAGER_GLOBAL)
+        .filter(|&ui| ui >= 0x1_0000)
+        .and_then(|ui| seh::read_u32(ui as usize + UI_MAIN_MENU_SCREEN))
+        .map_or(0, |s| s as usize);
+    let live = screen >= 0x1_0000 && seh::read_u32(screen) == Some(MAIN_MENU_VTABLE as u32);
+    if !live {
+        if MENU_SELF.swap(0, Ordering::AcqRel) != 0 {
+            crate::log_line("UiFlags: the main-menu screen is gone (level load): menuSelf dropped");
+        }
+        return 0;
+    }
+    if MENU_SELF.swap(screen, Ordering::AcqRel) != screen {
+        crate::log_line(&format!("UiFlags: main-menu screen is 0x{screen:08X}"));
+    }
+    screen
+}
 #[cfg(target_arch = "x86")]
 static MENU_LIVE_AT: OnceLock<std::time::Instant> = OnceLock::new();
 #[cfg(target_arch = "x86")]
@@ -317,7 +351,7 @@ static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
 /// main menu has been seen.
 #[cfg(target_arch = "x86")]
 pub fn run_main_menu_command(name: &str, args: &str) -> bool {
-    let menu = MENU_SELF.load(Ordering::Acquire);
+    let menu = live_menu_self();
     let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return false };
     if menu == 0 {
         return false;
@@ -714,8 +748,24 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         .unwrap_or((None, None, false));
 
     if do_quit {
-        crate::log_line("ui_state: Exit Game requested from in-game menu");
-        std::process::exit(0);
+        // never exit mid-frame (HK0 bug 6): save the stats, then raise the engine's own quit flag 0x0155CFEC
+        // (what the main menu's quitgame sets); the frame 0x56F580 sees it and posts WM_CLOSE (0x56FB97), the main
+        // loop ends, the engine shuts down and the host's exit path runs (the hit report, the log)
+        crate::persistence::flush_stats("quit");
+        let ok = crate::levelfix::seh::call(
+            || {
+                unsafe { std::ptr::write_volatile(ENGINE_QUIT_FLAG as *mut u32, 1) };
+                0
+            },
+            None,
+        )
+        .is_ok();
+        crate::log_line(&format!(
+            "ui_state: Exit Game requested from in-game menu: stats saved, engine quit flag raised (ok={ok})"
+        ));
+        if !ok {
+            std::process::exit(0);
+        }
     }
     if let Some(lvl) = deploy_lvl {
         crate::log_line(&format!("ui_state: deploying into '{lvl}' from in-game menu"));
@@ -723,7 +773,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     }
     if let Some(target_era) = switch_era {
         crate::ui_state::set_era(target_era);
-        let menu_self = MENU_SELF.load(Ordering::Acquire) as *mut c_void;
+        let menu_self = live_menu_self() as *mut c_void;
         if !menu_self.is_null() {
             let arg: &[u8] = match target_era {
                 ModeId::Vietnam => b"1\0",
@@ -751,7 +801,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::signal_engine_ready();
     }
 
-    let menu_self = MENU_SELF.load(Ordering::Acquire) as *mut c_void;
+    let menu_self = live_menu_self() as *mut c_void;
     if menu_self.is_null() {
         return;
     }
