@@ -12,74 +12,103 @@
 
 use std::path::Path;
 
-use x360_frostbite::dbx::{self, Element};
+use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{read_fbrb, write_fbrb};
 
+/// A partition read as frostbite-core's editable tree (every byte kept that no edit touches).
+fn parse(data: &[u8], what: &str) -> Result<EditDbx, String> {
+    EditDbx::parse(data).map_err(|e| format!("{what} dbx: {e}"))
+}
+
 /// A `GameMode` reference that names a mode (not absent, not `null`).
-fn has_game_mode(desc: &Element) -> bool {
-    desc.child("GameMode")
-        .and_then(|g| g.attr("ref"))
-        .is_some_and(|r| !r.is_empty() && !r.eq_ignore_ascii_case("null"))
+fn has_game_mode(d: &EditDbx, desc: NodeId) -> bool {
+    d.child(desc, b"GameMode")
+        .and_then(|g| d.attr(g, b"ref"))
+        .is_some_and(|r| !r.is_empty() && !r.eq_ignore_ascii_case(b"null"))
+}
+
+/// The `GameMode` field of a registered `<level>_description` partition, with the partition that holds it (the
+/// field is copied from there as it is).
+pub struct GameModeField {
+    file: EditDbx,
+    node: NodeId,
+}
+
+impl GameModeField {
+    /// The mode's reference (`gamemodes/<mode>/<guid>`).
+    pub fn reference(&self) -> String {
+        String::from_utf8_lossy(self.file.attr(self.node, b"ref").unwrap_or_default()).into_owned()
+    }
 }
 
 /// The `GameMode` element of a registered `<level>_description` partition
 /// (`LevelDescriptionAsset` -> `Description` -> `GameMode`).
-pub fn registered_game_mode(desc_dbx: &[u8]) -> Result<Element, String> {
-    let d = dbx::parse(desc_dbx).map_err(|e| format!("description dbx: {e}"))?;
+pub fn registered_game_mode(desc_dbx: &[u8]) -> Result<GameModeField, String> {
+    let d = parse(desc_dbx, "description")?;
     for inst in d.instances() {
-        if let Some(desc) = inst.child("Description")
-            && has_game_mode(desc)
-            && let Some(g) = desc.child("GameMode")
+        if let Some(desc) = d.child(inst, b"Description")
+            && has_game_mode(&d, desc)
+            && let Some(node) = d.child(desc, b"GameMode")
         {
-            return Ok(g.clone());
+            return Ok(GameModeField { file: d, node });
         }
     }
     Err("the registered description names no GameMode".into())
 }
 
 /// Every `LevelDescription` complex in the partition's instances (the LevelData's one).
-fn level_descriptions_mut(d: &mut dbx::DbxFile) -> Vec<&mut Element> {
-    let mut out = Vec::new();
-    for root in &mut d.roots {
-        for inst in root.children.iter_mut().filter(|e| e.tag == "instance") {
-            for c in &mut inst.children {
-                if c.attr("name") == Some("LevelDescription") {
-                    out.push(c);
-                }
-            }
-        }
-    }
-    out
+fn level_descriptions(d: &EditDbx) -> Vec<NodeId> {
+    d.instances()
+        .into_iter()
+        .flat_map(|inst| d.children(inst).unwrap_or_default().to_vec())
+        .filter(|&c| d.attr(c, b"name") == Some(&b"LevelDescription"[..]))
+        .collect()
 }
 
 /// The LevelData partition with `GameMode` set in its `LevelDescription`: `Ok(None)` when it names one already.
+/// The registered field is copied in as it is (its kind and attributes, strings appended to the table); every
+/// other byte of the partition is kept.
 pub fn set_level_game_mode(
     level_dbx: &[u8],
-    game_mode: &Element,
+    game_mode: &GameModeField,
 ) -> Result<Option<Vec<u8>>, String> {
-    let mut d = dbx::parse(level_dbx).map_err(|e| format!("level dbx: {e}"))?;
-    let descs = level_descriptions_mut(&mut d);
+    let mut d = parse(level_dbx, "level")?;
+    let descs = level_descriptions(&d);
     if descs.is_empty() {
         return Err("no LevelData.LevelDescription in the level partition".into());
     }
     let mut changed = false;
     for desc in descs {
-        if has_game_mode(desc) {
+        if has_game_mode(&d, desc) {
             continue;
         }
-        desc.children.retain(|c| c.attr("name") != Some("GameMode"));
-        desc.children.push(game_mode.clone());
+        let kept: Vec<NodeId> = d
+            .children(desc)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .filter(|&c| d.attr(c, b"name") != Some(&b"GameMode"[..]))
+            .collect();
+        let g = d.copy_from(&game_mode.file, game_mode.node);
+        let kids = d
+            .children_mut(desc)
+            .map_err(|e| format!("level dbx: {e}"))?;
+        *kids = kept;
+        kids.push(g);
         changed = true;
     }
-    Ok(changed.then(|| d.to_bytes()))
+    if !changed {
+        return Ok(None);
+    }
+    d.write().map(Some).map_err(|e| format!("level dbx: {e}"))
 }
 
 /// Does the LevelData partition's `LevelDescription` name a game mode?
 pub fn level_has_game_mode(level_dbx: &[u8]) -> Result<bool, String> {
-    let mut d = dbx::parse(level_dbx).map_err(|e| format!("level dbx: {e}"))?;
-    let descs = level_descriptions_mut(&mut d);
-    Ok(!descs.is_empty() && descs.iter().all(|e| has_game_mode(e)))
+    let d = parse(level_dbx, "level")?;
+    let descs = level_descriptions(&d);
+    Ok(!descs.is_empty() && descs.iter().all(|&e| has_game_mode(&d, e)))
 }
 
 /// Set `GameMode` in the LevelData entry (`levels/<lv>.dbx`) of a level bundle's entries from its registered
@@ -151,7 +180,7 @@ pub fn cmd_bfbc1_level_gamemode(default_root: &Path, args: &[String]) -> Result<
             continue;
         };
         let gm = registered_game_mode(&desc)?;
-        let gm_ref = gm.attr("ref").unwrap_or("").to_owned();
+        let gm_ref = gm.reference();
         let changed = fix_entries(lv, &mut entries, &desc)?;
         let after = entries
             .iter()
@@ -193,7 +222,11 @@ mod tests {
     use super::*;
 
     fn from_xml(xml: &str) -> Vec<u8> {
-        dbx::from_xml(xml).expect("xml").to_bytes()
+        crate::dbxio::import_new(xml, &[]).expect("xml")
+    }
+
+    fn to_xml(data: &[u8]) -> String {
+        crate::dbxio::to_xml(data).expect("dbx")
     }
 
     const REGISTERED: &str = r#"<?xml version="1.0"?>
@@ -226,15 +259,15 @@ mod tests {
     fn a_bfbc1_level_description_gets_the_registered_game_mode() {
         let gm = registered_game_mode(&from_xml(REGISTERED)).expect("game mode");
         assert_eq!(
-            gm.attr("ref"),
-            Some("gamemodes/goldrush/3eb0392d-dc32-4667-bd0e-9e6051144a1f")
+            gm.reference(),
+            "gamemodes/goldrush/3eb0392d-dc32-4667-bd0e-9e6051144a1f"
         );
         let level = from_xml(LEVEL_BFBC1);
         assert!(!level_has_game_mode(&level).unwrap());
         let fixed = set_level_game_mode(&level, &gm).unwrap().expect("changed");
         assert!(level_has_game_mode(&fixed).unwrap());
         // the rest of the description and the LevelData are kept
-        let xml = dbx::parse(&fixed).unwrap().to_xml();
+        let xml = to_xml(&fixed);
         assert!(
             xml.contains("LOADING_MP_HARVEST_NAME")
                 && xml.contains("Team1")
@@ -258,7 +291,7 @@ mod tests {
         let level = from_xml(&with_null);
         assert!(!level_has_game_mode(&level).unwrap());
         let fixed = set_level_game_mode(&level, &gm).unwrap().expect("changed");
-        let xml = dbx::parse(&fixed).unwrap().to_xml();
+        let xml = to_xml(&fixed);
         assert_eq!(
             xml.matches(r#"name="GameMode""#).count(),
             1,
