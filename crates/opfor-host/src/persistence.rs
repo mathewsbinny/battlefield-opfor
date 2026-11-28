@@ -91,6 +91,20 @@ static ORIG_APPLY_LICENSES: OnceLock<ApplyLicensesFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_COMMIT: OnceLock<StatsCommitFn> = OnceLock::new();
 
+/// Write through `<file>.tmp` and replace the file, so a crash or a locked file never leaves a cut stats.txt
+/// (OPFOR's SaveStats: MoveFileEx with replace and write-through). On a failed replace the round's stats stay in
+/// the .tmp file.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("txt.tmp");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path)
+}
+
 fn parse_stats_txt(txt: &str) -> BTreeMap<String, f32> {
     let mut map = BTreeMap::new();
     for raw in txt.lines() {
@@ -115,9 +129,7 @@ fn is_local_name(name: &str) -> bool {
 
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let stats_path = opfor_root.join("user").join("stats.txt");
-    let stats = fs::read_to_string(&stats_path)
-        .map(|t| parse_stats_txt(&t))
-        .unwrap_or_default();
+    let stats = parse_stats_txt(&crate::ini::read(&stats_path));
     crate::log_line(&format!(
         "persist: loaded {} local stats from {}",
         stats.len(),
@@ -220,8 +232,13 @@ unsafe fn save_stats(stats: *mut c_void) {
             for (k, v) in &snapshot {
                 out.push_str(&format!("{k}={v}\n"));
             }
-            if fs::write(&st.stats_path, out).is_ok() {
-                crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), st.stats_path.display()));
+            match write_atomic(&st.stats_path, out.as_bytes()) {
+                Ok(()) => crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), st.stats_path.display())),
+                // the session keeps the round either way (the next save writes it all)
+                Err(e) => crate::log_line(&format!(
+                    "persist: writing {} failed ({e}) - stats NOT saved to disk (kept for this session)",
+                    st.stats_path.display()
+                )),
             }
             st.stats = snapshot;
         }
@@ -483,4 +500,23 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         unsafe { send_redeem_result(ui, false, "DIALOG_REDEEM_FAILED") };
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_are_written_atomically() {
+        let dir = std::env::temp_dir().join(format!("bfo-stats-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let p = dir.join("stats.txt");
+        fs::write(&p, "score=1\n").unwrap();
+        write_atomic(&p, b"; x\nscore=250\nsc_assault=3.5\n").unwrap();
+        let m = parse_stats_txt(&crate::ini::read(&p));
+        assert_eq!(m.get("score"), Some(&250.0));
+        assert_eq!(m.get("sc_assault"), Some(&3.5));
+        assert!(!p.with_extension("txt.tmp").exists(), "the temporary file is renamed over stats.txt");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

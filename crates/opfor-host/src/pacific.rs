@@ -85,13 +85,23 @@ fn pacific_active() -> bool {
     crate::hooks::is_pacific_active()
 }
 
+/// The exe's stock tips literal (`Menu/GameTips/GameTips`, engine mode 0's).
+const STOCK_TIPS_PTR: usize = 0x0142_ADB4;
+
+/// The tips name engine mode 1's sites get for an era, from the mode table: BF1943 its Pacific tips, BFBC1 stock
+/// BFBC2's (its content has no nam_GameTips, and the tips path 0x751C10 does not check for a missing asset), the
+/// rest Vietnam's (DICE's).
+fn tips_ptr(mode: ModeId) -> *mut u8 {
+    match opfor_vfs::ModeTable::default().spec(mode).game_tips {
+        "Menu/GameTips/pacific_GameTips" => PACIFIC_TIPS_CSTR.as_ptr() as *mut u8,
+        "Menu/GameTips/GameTips" => STOCK_TIPS_PTR as *mut u8,
+        _ => NAM_TIPS_PTR as *mut u8,
+    }
+}
+
 pub fn update_for_mode(mode: ModeId) {
-    let ptr = if mode == ModeId::Bf1943 {
-        PACIFIC_TIPS_CSTR.as_ptr() as *mut u8
-    } else {
-        NAM_TIPS_PTR as *mut u8
-    };
-    TIPS_NAME_PTR.store(ptr, Ordering::Relaxed);
+    TIPS_NAME_PTR.store(tips_ptr(mode), Ordering::Relaxed);
+    crate::era_names::update_for_mode(mode);
 }
 
 fn leaf_lower(name: &str) -> String {
@@ -435,4 +445,16 @@ pub unsafe fn install() -> usize {
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install() -> usize {
     0
+}
+
+#[cfg(test)]
+mod tips_tests {
+    use super::*;
+
+    #[test]
+    fn each_era_gets_tips_its_content_holds() {
+        assert_eq!(tips_ptr(ModeId::Bf1943), PACIFIC_TIPS_CSTR.as_ptr() as *mut u8);
+        assert_eq!(tips_ptr(ModeId::Bfbc1) as usize, STOCK_TIPS_PTR);
+        assert_eq!(tips_ptr(ModeId::Vietnam) as usize, NAM_TIPS_PTR);
+    }
 }

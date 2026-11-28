@@ -313,6 +313,21 @@ static AUTOSTART_LEVEL: Mutex<Option<String>> = Mutex::new(None);
 #[cfg(target_arch = "x86")]
 static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
 
+/// Run a main-menu command through the game's dispatcher (the `[dev] start_command` trigger); false before the
+/// main menu has been seen.
+#[cfg(target_arch = "x86")]
+pub fn run_main_menu_command(name: &str, args: &str) -> bool {
+    let menu = MENU_SELF.load(Ordering::Acquire);
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return false };
+    if menu == 0 {
+        return false;
+    }
+    let (Ok(n), Ok(a)) = (std::ffi::CString::new(name), std::ffi::CString::new(args)) else { return false };
+    crate::log_line(&format!("dev trigger: main-menu command '{name}' ('{args}')"));
+    unsafe { orig(menu as *mut c_void, std::ptr::null_mut(), n.as_ptr().cast(), a.as_ptr().cast()) };
+    true
+}
+
 pub fn set_autostart_level(level: &str) {
     #[cfg(target_arch = "x86")]
     if let Ok(mut g) = AUTOSTART_LEVEL.lock() {

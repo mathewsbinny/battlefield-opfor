@@ -12,6 +12,10 @@
 
 mod havok;
 mod net;
+#[cfg(target_arch = "x86")]
+pub mod seh;
+#[cfg(target_arch = "x86")]
+pub mod diag;
 mod render;
 mod trie;
 mod ui;
@@ -148,14 +152,20 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
     let is_bfbc1 = mode == ModeId::Bfbc1;
+    // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
+    // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
     let expected = if is_bfbc1 {
-        272
+        278
     } else if is_console_port {
-        34
+        40
     } else {
-        2
+        11
     };
     let mut installed = 0usize;
+    #[cfg(target_arch = "x86")]
+    {
+        installed += unsafe { diag::install() };
+    }
     installed += unsafe { havok::install(mode) };
     installed += unsafe { ui::install(mode) };
     installed += unsafe { vo::install(mode) };

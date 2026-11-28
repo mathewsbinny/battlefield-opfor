@@ -4331,9 +4331,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     #[cfg(target_arch = "x86")]
     {
-        if !is_console_port {
-            return installed;
-        }
+        // every era (OPFOR installs it unconditionally): the BFBC2-era Onslaught console ports need it
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
                 VO_WALK,
@@ -4343,6 +4341,9 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         } {
             let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
             installed += 1;
+        }
+        if !is_console_port {
+            return installed;
         }
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(

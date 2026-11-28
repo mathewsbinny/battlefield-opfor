@@ -199,15 +199,18 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
                         ));
                     }
 
-                    let final_proc = if let Some(ref fname) = fname_opt {
-                        let p = imports::resolve_override(&dll_name, fname, real_proc);
-                        if p != real_proc {
-                            override_count += 1;
-                        }
-                        p
+                    // the network guard matches by resolved address (the exe imports WS2_32 by ordinal);
+                    // the other overrides by name, an ordinal import through its export's name
+                    let final_proc = if let Some(w) = crate::net_guard::route_import(real_proc) {
+                        w
+                    } else if let Some(ref fname) = fname_opt {
+                        imports::resolve_override(&dll_name, fname, real_proc)
                     } else {
-                        real_proc
+                        imports::resolve_ordinal_override(&dll_name, hmod, real_proc)
                     };
+                    if final_proc != real_proc {
+                        override_count += 1;
+                    }
 
                     *iat_thunk = final_proc;
                     import_count += 1;
