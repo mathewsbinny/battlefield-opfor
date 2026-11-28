@@ -152,6 +152,38 @@ bytes = 74632
 sha256 = "28f82c8a7943cb8e9d599f8554da1d4fc75dbcf69b9885ad6c0611d20c6946c5"
 parts = 0
 
+[[asset]]
+id = "lcvp_photo"
+inventory = "A5"
+title = "1st Marine Division troops storming ashore on Guadalcanal, 7 August 1942, from the USS Barnett (AP-11) and USS Fomalhaut (AK-22)"
+author = "US Marine Corps (uncredited combat photographer)"
+holder = "US National Archives and Records Administration (NARA), catalog number 80-CF-112-5-3"
+source_url = "https://catalog.archives.gov/search?q=80-CF-112-5-3"
+licence = "Public-Domain-US-Government-Work"
+licence_note = "17 U.S.C. section 105"
+licence_file = "licences/lcvp_photo_notice.txt"
+licence_sha256 = "da8ac8664fdad915629eb4c1a694dfbb90b8722ebf4cfeb7ed1f7790eca04a90"
+used_by = ["menu_art.py", "menu_install.py"]
+path = "images/lcvp/landing_lcvp_pd.png"
+bytes = 2962341
+sha256 = "cb8662b3dd2fa8648fb2509a41c4aef76610fd3a4773626287b28177630f060c"
+parts = 3
+
+[[asset.part]]
+file = "images/lcvp/landing_lcvp_pd.png.part01"
+bytes = 999999
+sha256 = "d2c55256967617cae04f9d4b501e9e2dc3aaa63a5034780c5eea2e1bb4060f76"
+
+[[asset.part]]
+file = "images/lcvp/landing_lcvp_pd.png.part02"
+bytes = 999999
+sha256 = "5d944b558c7343dc0a0e12e11aedbf43e0637e119865a19d2cde1a8ff74e47c9"
+
+[[asset.part]]
+file = "images/lcvp/landing_lcvp_pd.png.part03"
+bytes = 962343
+sha256 = "58b054c2ff39846ffc7b14abcadabf166472498f4a814000a56901cb80fa1a4b"
+
 # Licence texts: the CC-BY-4.0 legal code (creativecommons.org legalcode.txt) and the font's Apache-2.0
 # licence as shipped with it; each model's license.txt as downloaded from Sketchfab inside its zip.
 [[licence]]
@@ -178,3 +210,8 @@ sha256 = "d295493ae46812dd43d34395276a73edb79577f2185935044ea3baa83a028e32"
 file = "licences/type38_license.txt"
 bytes = 704
 sha256 = "410f6903e07d8d74f096a7ad929c985d01047ec37aa7e4fda0d98e655874039c"
+
+[[licence]]
+file = "licences/lcvp_photo_notice.txt"
+bytes = 564
+sha256 = "da8ac8664fdad915629eb4c1a694dfbb90b8722ebf4cfeb7ed1f7790eca04a90"

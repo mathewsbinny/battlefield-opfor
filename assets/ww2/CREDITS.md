@@ -29,11 +29,16 @@ BFBC2 donor weapon's skeleton and animations, and weather its textures. The file
   (https://www.apache.org/licenses/LICENSE-2.0; text as shipped with the font: [licences/Apache-2.0.txt](licences/Apache-2.0.txt)).
   File: `fonts/PermanentMarker-Regular.ttf`. Used for the Pacific War menu label.
 
+## Photograph (public domain)
+- The Pacific War menu background: a US Marine Corps photograph by an uncredited USMC combat photographer, held
+  by the US National Archives (NARA), catalog number 80-CF-112-5-3. It shows 1st Marine Division troops storming
+  ashore on Guadalcanal, 7 August 1942, from the USS Barnett (AP-11) and USS Fomalhaut (AK-22). Public domain as a
+  work of the US federal government (17 U.S.C. section 105); no credit is required, and this line is a courtesy.
+  File: `images/lcvp/landing_lcvp_pd.png` (3 parts). Notice: [licences/lcvp_photo_notice.txt](licences/lcvp_photo_notice.txt).
+  Provenance as given by the user, 2026-11-28.
+
 ## Not here
 - **Downloaded but not used:** "M1903 A3 Springfield" (Gintoki1234), "BAR M1918 Browning Automatic Rifle" (MaX3Dd)
   and "Nambu Type 99 Machine Gun" (Alexander Kirby), all CC-BY-4.0. No builder reads them (the support machine
   guns were shelved and the M1903A3 was only an alternative), so no file of theirs is in this repository or in
   any build, and they need no credit line.
-- **Pending:** the photo of US Marines leaving an LCVP (the Pacific War menu background, inventory item A5,
-  2.96 MB). It is described as a public-domain US government photo, but its source (archive id or URL) was never
-  recorded, so the claim cannot be checked. It is added once its source is recorded.

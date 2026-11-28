@@ -12,7 +12,8 @@ development PC.
 | `models/type30/late_wwii_arisaka_type_30.glb` | the Type 30 bayonet (94,788 B) | CC-BY-4.0 |
 | `models/m1897/winchester_model_1897.glb.part01..09` | the Winchester Model 1897 (8,909,608 B) | CC-BY-4.0 |
 | `fonts/PermanentMarker-Regular.ttf` | the Permanent Marker font (74,632 B) | Apache-2.0 |
-| `licences/` | the CC-BY-4.0 legal code, the font's Apache-2.0 licence, each model's `license.txt` as downloaded | |
+| `images/lcvp/landing_lcvp_pd.png.part01..03` | the LCVP landing photo, the Pacific War menu background (PNG, 1600 x 1248, 2,962,341 B) | public domain (US government work) |
+| `licences/` | the CC-BY-4.0 legal code, the font's Apache-2.0 licence, each model's `license.txt` as downloaded, the photo's public-domain notice | |
 | `manifest.toml` | per asset: size, sha256, licence, author, source URL, the builders that read it; per part and licence file: size and sha256 | |
 | `approvals.toml` | the user's sign-offs that builders gate on (the weapon icons, 2026-11-06) | |
 | [CREDITS.md](CREDITS.md) | the attributions | |
@@ -20,7 +21,6 @@ development PC.
 ## What is not here
 - **No EA content.** Every built WW2 asset embeds EA data (DICE mesh containers, skeletons, animations, detail
   textures), so built output never ships; only these sources and the recipes do.
-- **The LCVP photo** (the menu background) is pending until its source is recorded ([CREDITS.md](CREDITS.md)).
 
 ## Split files
 No tracked file may reach 1,000,000 bytes (a test in `crates/opfor-cli/src/ww2_assets.rs` checks every tracked
