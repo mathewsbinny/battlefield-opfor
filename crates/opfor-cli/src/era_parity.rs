@@ -962,25 +962,60 @@ pub(crate) fn dedupe_fbrb_entries(entries: &mut Vec<FbrbEntry>) -> Result<Vec<St
     Ok(deduped)
 }
 
-/// `opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>`: the ported BF1943
-/// Xbox 360 main menu, de-duplicated ([`dedupe_fbrb_entries`]), for the router's native-menu route
-/// (`opfor_vfs::router::BF1943_NATIVE_MENU_REL`). `--out` may equal `--in`.
+/// The menu config the host points BF1943's engine-mode-1 picker at (`opfor_vfs::modes`).
+const PACIFIC_MENU_CONFIG: &str = "Menu/pacific_menuConfig.dbx";
+
+/// `opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file> [--config-from <fallback mainmenu-00.fbrb>]`:
+/// the ported BF1943 Xbox 360 main menu for the router's native-menu route
+/// (`opfor_vfs::router::BF1943_NATIVE_MENU_REL`):
+/// - de-duplicated ([`dedupe_fbrb_entries`]);
+/// - with `Menu/pacific_menuConfig.dbx`, the config the host names for BF1943, carried from the
+///   fallback menu when the native bundle lacks it (audit CA0: it did, so the picker resolved
+///   nothing). The config's references are to stock movies, persistence and awards partitions,
+///   none to the fallback menu's own movies.
+///
+/// `--out` may equal `--in`.
 pub fn cmd_bf1943_native_menu(args: &[String]) -> Result<(), String> {
-    let usage = "usage: opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>";
+    let usage = "usage: opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file> [--config-from <mainmenu-00.fbrb>]";
     let src = flag_val(args, "--in").ok_or(usage)?;
     let dst = flag_val(args, "--out").ok_or(usage)?;
-    prepare_bf1943_native_menu(&src, &dst).map(|_| ())
+    let config_from = flag_val(args, "--config-from");
+    prepare_bf1943_native_menu(&src, &dst, config_from.as_deref()).map(|_| ())
 }
 
-/// De-duplicate the native menu from `src` into `dst`; returns whether anything changed.
-pub(crate) fn prepare_bf1943_native_menu(src: &Path, dst: &Path) -> Result<bool, String> {
+/// Carry the entry `name` from `from` into `entries` when they lack it; returns whether it was added.
+pub(crate) fn carry_entry(entries: &mut Vec<FbrbEntry>, from: &[FbrbEntry], name: &str) -> Result<bool, String> {
+    if entries.iter().any(|e| e.name.eq_ignore_ascii_case(name) && e.ext != FBRB_DELETED) {
+        return Ok(false);
+    }
+    let e = from
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case(name) && e.ext != FBRB_DELETED)
+        .ok_or_else(|| format!("{name} is not in the source bundle either"))?;
+    entries.retain(|x| !x.name.eq_ignore_ascii_case(name));
+    entries.push(e.clone());
+    Ok(true)
+}
+
+/// Prepare the native menu from `src` into `dst`; returns whether anything changed.
+pub(crate) fn prepare_bf1943_native_menu(src: &Path, dst: &Path, config_from: Option<&Path>) -> Result<bool, String> {
     let (ver, mut entries) = read_fbrb(src)?;
     let deduped = dedupe_fbrb_entries(&mut entries)?;
     for n in &deduped {
         println!("[bf1943-menu] {n}: kept the entry with content, dropped its *deleted* tombstone");
     }
-    if deduped.is_empty() && src == dst {
-        println!("[bf1943-menu] {} has no duplicate names", src.display());
+    let mut carried = false;
+    if let Some(from) = config_from {
+        let (_, fe) = read_fbrb(from)?;
+        carried = carry_entry(&mut entries, &fe, PACIFIC_MENU_CONFIG)?;
+        if carried {
+            println!("[bf1943-menu] {PACIFIC_MENU_CONFIG}: carried from {}", from.display());
+        }
+    } else if !entries.iter().any(|e| e.name.eq_ignore_ascii_case(PACIFIC_MENU_CONFIG)) {
+        println!("[bf1943-menu] warning: no {PACIFIC_MENU_CONFIG} (pass --config-from <mainmenu-00.fbrb>)");
+    }
+    if deduped.is_empty() && !carried && src == dst {
+        println!("[bf1943-menu] {} needs no change", src.display());
         return Ok(false);
     }
     write_fbrb(dst, ver, &entries, true)?;
@@ -1043,7 +1078,9 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
             // The native (ported Xbox 360) main menu the router serves for BF1943: de-duplicated in place.
             let native_menu = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
             if native_menu.is_file() {
-                prepare_bf1943_native_menu(&native_menu, &native_menu)?;
+                let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
+                let from = fallback.is_file().then_some(fallback.as_path());
+                prepare_bf1943_native_menu(&native_menu, &native_menu, from)?;
             } else {
                 println!(
                     "[era-parity] no native BF1943 menu at {} (the router falls back to mainmenu-00.fbrb)",
@@ -1102,6 +1139,21 @@ mod tests {
             flags: 0,
             data: data.to_vec(),
         }
+    }
+
+    #[test]
+    fn carries_the_pacific_menu_config_once() {
+        let fallback = vec![
+            ent("Menu/pacific_menuConfig.dbx", "<non-resource>", b"cfg"),
+            ent("Menu/main_root.res", "SwfMovie", b"reskin"),
+        ];
+        let mut native = vec![ent("Menu/main_root.res", "SwfMovie", b"pc"), ent("menu/pacific_menuconfig.dbx", FBRB_DELETED, b"")];
+        assert!(carry_entry(&mut native, &fallback, PACIFIC_MENU_CONFIG).unwrap());
+        assert_eq!(native.len(), 2, "the tombstone of that name is replaced");
+        assert_eq!(native[0].data, b"pc", "nothing else is taken from the fallback");
+        assert_eq!(native[1].data, b"cfg");
+        assert!(!carry_entry(&mut native, &fallback, PACIFIC_MENU_CONFIG).unwrap(), "already there");
+        assert!(carry_entry(&mut native, &[], "Menu/other.dbx").is_err());
     }
 
     #[test]
