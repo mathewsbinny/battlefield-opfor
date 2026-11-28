@@ -345,6 +345,7 @@ unsafe extern "system" {
     ) -> HWND;
     fn DestroyWindow(hwnd: HWND) -> i32;
     fn IsWindowVisible(hwnd: HWND) -> i32;
+    fn InSendMessage() -> i32;
 }
 
 static OPFOR_ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -432,6 +433,11 @@ pub fn init(opfor_root: &PathBuf) {
     if let Ok(mut g) = CANVAS.lock() {
         *g = Some(MenuCanvas::new(opfor_root));
     }
+}
+
+/// Whether `hwnd` is the game window.
+pub fn is_game_window(hwnd: *mut c_void) -> bool {
+    !hwnd.is_null() && GAME_HWND.load(Ordering::Acquire) == hwnd as usize
 }
 
 /// Whether the game window exists and is visible.
@@ -998,6 +1004,14 @@ fn try_ui<R>(f: impl FnOnce(&mut crate::ui_state::InGameUiState) -> R) -> Option
 /// taken with `try_lock` (a contended one passes the message on unchanged, or drops one menu
 /// input), it makes no D3D / DXGI call, and swap-chain work stays in the `Present` detour.
 unsafe extern "system" fn hook_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+    if let Some(what) = crate::wndthread::closing_message(msg, wparam) {
+        // the game's window procedure (0x0056AB20) turns these into PostQuitMessage, which ends the main loop
+        crate::log_line(&format!(
+            "dx_overlay: game window got {what} (wParam 0x{wparam:X}, lParam 0x{lparam:X}) on thread {}{}",
+            crate::wndthread::current_thread(),
+            if unsafe { InSendMessage() } != 0 { ", sent from another thread" } else { "" }
+        ));
+    }
     let custom_menu = try_ui(|st| st.custom_menu_active()).unwrap_or(false);
     if msg == WM_SETCURSOR {
         let active_mode = try_with(&crate::hooks::STATE, |g| g.as_ref().map(|s| s.active))

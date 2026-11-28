@@ -17,7 +17,6 @@ battlefield-opfor/
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
-│   ├── dinput8.dll           # 32-bit Rust proxy & Win32 IAT VFS (`opfor-dll`)
 │   └── Dist/ Output/ Package/# Clean stock BFBC2 PC data (untouched)
 ├── modules/                  # Self-contained per-era modules routed via Win32 IAT VFS
 │   ├── hub/                  # 4-Blade Hub art & extracted transparent logos (`logo_bfbc2.png`, `logo_vietnam.png`)
@@ -31,7 +30,6 @@ battlefield-opfor/
 └── crates/                   # Pure-Rust workspace
     ├── opfor-vfs/            # Option B VFS path router (era-isolated HUD/APT menus, `menu/shared/`, `streaming_sounds-00.fbrb`, `output/win32/`), 4-mode table, `package.mft` merger
     ├── opfor-apt/            # EA APT BIGF reader/writer (shared by `opfor-cli`), BE->LE `.const` converter, Hub generator
-    ├── opfor-dll/            # 32-bit `i686-pc-windows-msvc` `dinput8.dll` proxy + Win32 IAT VFS + 4-mode core
     ├── opfor-host/           # 32-bit `OPFOREngine.exe` (native APT main menus + FSCommand/XBL blade shims, 3-way KBM/Xbox/PS3 prompts & HID bridge, BF1943 Air Raid, Type 3 SP launcher, per-era save isolation, modular era-gated `levelfix/` guards)
     ├── opfor-launcher/       # 64-bit `OPFOR.exe` 4-Blade Hub
     ├── opfor-setup/          # 64-bit `Setup.exe` GUI wizard (pure-Rust native Win32 dialogs; stages BFBC2 read-only, ports BFBC1 MP/SP/UI/Movies/Navmeshes & BF1943)
@@ -48,8 +46,8 @@ battlefield-opfor/
   - **All 8 Gold Rush MP maps** (`mp_beachhead_day1` through `mp_monastery_day2`) ported with native BFBC1 MP static loading screens (`loader-00.fbrb` & `startup-00.fbrb`, 0 donor `BinkMemory`), PC `MeshData`, Havok `4.6.1 → 5.5.0`, `AnimTreeInfo` v6 BE→LE, PC EA-XAS `Wave`s + era-isolated `streaming_sounds-00.fbrb`, GUID-protected `mp_common` overrides, and PC DX9/10/11 ShaderDBs.
   - **BFBC1 UI & Menu Parity:** Native APT `mainmenu-00.fbrb` + Gunrack staged by `Setup.exe`, era-isolated `MorganSnLining` US fonts (`modules/bfbc1/menu/shared/fonts_us-00.fbrb`, 38 entries), and +6,320 additive BFBC1 English localization strings merged into `cache/overlay-00.fbrb` (13,670 total strings).
 - **Era-Gated Runtime Compatibility Guards (`opfor-host/src/levelfix/{mod,trie,havok,net,ui,render,vo}.rs`):** Installs only the guards required for the active era (`2/2` on BFBC2 & Vietnam, `6/6` on BF1943, `272/272` on BFBC1 covering Frostbite 1.0 → 1.5 SP/MP runtime boundaries, Trie bounds/locking, `SvSoldier` ghost bitstream desync, `ResourceManager` spin-wait, and `UIIngame` Flash-ready fallback), avoiding unnecessary overhead on stock PC eras.
-- **Controller Aim Assist, MultiKill VO & AI Runtime (`opfor-host`):** Includes console `HaloAimerData` aim-assist swapping (`padaimer.rs`, [docs/CONTROLLER_AIM_ASSIST.md](docs/CONTROLLER_AIM_ASSIST.md)), BF1943 MultiKill VO call-out carrier (`voprobe.rs`), offline promo-code unlocks ([docs/PROMO_UNLOCKS.md](docs/PROMO_UNLOCKS.md)), and `[dev]`/`[debug]` AI runtime hooks (`force_ai`, `sector_offsets`, `unit_counters`, `kill_probe`, `vo_probe`, live APT `menutree`).
-- **Stock-MP Bots Layer (`opfor-cli/src/stockmp_ai.rs`):** Pure-Rust, in-memory `apply-ai-template`, `apply-sector-offsets`, and `author-stockmp-ai` commands that author non-destructive AI bot layers (`HasAI = true`, campaign grunt templates, `SSAiPlayer` spawners, `AreaOrder`s, and `SectorOffsets`) into `modules/stockmp/` without modifying `engine/` ([docs/STOCK_MP_AI.md](docs/STOCK_MP_AI.md)).
+- **Controller Aim Assist, MultiKill VO & AI Runtime (`opfor-host`):** Includes console `HaloAimerData` aim-assist swapping (`padaimer.rs`, [docs/engine/input.md](docs/engine/input.md)), BF1943 MultiKill VO call-out carrier (`voprobe.rs`), offline promo-code unlocks ([docs/engine/persistence.md](docs/engine/persistence.md#promotional-unlock-codes)), and `[dev]`/`[debug]` AI runtime hooks (`force_ai`, `sector_offsets`, `unit_counters`, `kill_probe`, `vo_probe`, live APT `menutree`).
+- **Stock-MP Bots Layer (`opfor-cli/src/stockmp_ai.rs`):** Pure-Rust, in-memory `apply-ai-template`, `apply-sector-offsets`, and `author-stockmp-ai` commands that author non-destructive AI bot layers (`HasAI = true`, campaign grunt templates, `SSAiPlayer` spawners, `AreaOrder`s, and `SectorOffsets`) into `modules/stockmp/` without modifying `engine/` ([docs/engine/ai-navkit.md](docs/engine/ai-navkit.md)).
 - **Asset Porting Stack (`../xenolith` → `utility/xenolith.exe`):** Pure-Rust Xbox 360 → PC porting toolkit supporting XEX2, STFS, XISO, `FbRB`, `{binary}` DBX (`dbx-to-xml`, `xml-to-dbx`, BFBC1 schema migration & `<item ref="null"/>` array pruning), `XenonTexture` (incl. `RES\x02` & 3D volumes), `*MeshSet`/`MeshData`, Terrain (incl. BFBC1 `256×256` & `512×512`), Havok `4.6.1 → 5.5.0`, `AnimTreeInfo` v6, Granny 2, `AimAnimation`, EA APT, XMA2 → EA-XAS (`Wave` + `streaming_sounds`), GUID-aware `dedup-fbrb`, `unwrap-bink`, `upgrade-hpd` (Kynogon HPD v1 → v2), `make-sector-offsets`, `register-level`, and Xenos → Dx9/Dx10/Dx11 shader compilation.
 
 ## Ecosystem & Standalone Packaging
@@ -69,8 +67,9 @@ cargo test
 # Build 64-bit Hub launcher, Setup wizard, and CLI
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 
-# Build 32-bit engine host and VFS proxy DLL
-cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
+# Build the 32-bit engine host (the old dinput8.dll proxy, opfor-dll, was retired in round HK1a;
+# Setup removes a deployed copy, and the host loads the system's DINPUT8)
+cargo build --release --target i686-pc-windows-msvc -p opfor-host
 ```
 
 ### Building against a local xenolith checkout

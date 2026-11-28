@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc2 `CONTROLLER_PLAN.md`, last changed in commit be1b85f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The state is project-opfor-bfbc2's of 2026-10-26 (only audit fixes since,
+> 2026-11-09). The plan for battlefield-opfor replaced its next steps: the input ruling of 2026-11-27 (standard
+> scheme first, then each game's own with a `scheme = faithful | standard` switch) and rounds INP0 - INP6
+> (**queued**). battlefield-opfor already has PlayStation pads, which this plan left for later. Current truth:
+> [input.md](../../engine/input.md), [controllers.md](../../goals/controllers.md).
+
 Status 2026-10-26: **in progress.** On foot and in vehicles an Xbox-type (XInput) pad plays with the console layout;
 the menus (a virtual mouse, also in game) and the look response are user-tested; button prompts are built (play test
 pending); aim assist waits for the aimer instances in memory; presets, rumble and PlayStation pads come later.

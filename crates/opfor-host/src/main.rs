@@ -24,6 +24,11 @@ mod net_guard;
 mod onslaught_hud;
 mod pacific;
 mod padaimer;
+/// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
+#[allow(dead_code)]
+mod patch_sites;
+#[cfg(test)]
+mod patch_sites_check;
 mod pe_loader;
 mod persistence;
 mod probes;
@@ -46,10 +51,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use opfor_vfs::{ModeId, VfsRouter, discover_modules};
 
 static LOG_TX: OnceLock<Mutex<Sender<String>>> = OnceLock::new();
+static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+static LOG_SYNC: Mutex<()> = Mutex::new(());
 static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 // Zero-disk-cost BSS arena spanning ~0x00331000..0x01D31000 (26 MB).
@@ -61,36 +69,75 @@ static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01A0_0000]> =
     std::mem::MaybeUninit::uninit();
 
-// Reserve a zero-initialized per-thread TLS block in `OPFOREngine.exe` (slot 0).
-// `BFBC2Game.exe` build 795745 uses only 9 zero-initialized static TLS bytes with
-// `_tls_index = 0` (`0x0187AC7C`) and 0 TLS callbacks, so Windows automatically
-// provisions `fs:[0x2C][0]` on every thread.
-#[cfg(target_arch = "x86")]
-thread_local! {
-    static FROSTBITE_TLS_SLOT0: std::cell::Cell<[u8; 64]> = const { std::cell::Cell::new([0u8; 64]) };
+// The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the
+// manual mapping: its index stays 0, the host's block. Its one user (0x005185F0) is replaced by
+// `hooks::install_tls_user_fix`, so no exe code reads TLS (round HK1a; HK0 found the earlier "slot 0 block" was
+// never placed first in the host's TLS template).
+
+/// A log line written now, on this thread: for the exit path, where the logger thread may not get to run again.
+pub(crate) fn log_line_sync(msg: &str) {
+    let Some(path) = LOG_PATH.get() else { return };
+    let _g = LOG_SYNC.lock();
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "[OPFOR-HOST] {msg}");
+    }
 }
 
+/// At exit (every `exit`, the engine's own and the host's): the guards' hit counts.
+extern "C" fn at_exit_report() {
+    levelfix::hits::report("exit", true);
+}
+
+unsafe extern "C" {
+    fn atexit(cb: extern "C" fn()) -> i32;
+}
+
+/// A log line that also goes to `user/logs/opfor_crash.log` (the logger thread writes both).
+const CRASH_MARK: char = '\u{1}';
+
+/// Lines handed to the logger thread, and lines it has written: the crash filter waits for its line to be written.
+static LOG_SENT: AtomicU64 = AtomicU64::new(0);
+static LOG_WRITTEN: AtomicU64 = AtomicU64::new(0);
+
 fn init_async_logger(path: PathBuf) {
+    let _ = LOG_PATH.set(path.clone());
+    let crash_path = path.with_file_name("opfor_crash.log");
     let (tx, rx) = mpsc::channel::<String>();
     if LOG_TX.set(Mutex::new(tx)).is_ok() {
         let _ = std::thread::Builder::new()
             .name("opfor-logger".into())
             .spawn(move || {
                 while let Ok(line) = rx.recv() {
+                    let (crash, text) = match line.strip_prefix(CRASH_MARK) {
+                        Some(t) => (true, t),
+                        None => (false, line.as_str()),
+                    };
                     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
-                        let _ = writeln!(f, "[OPFOR-HOST] {line}");
+                        let _ = writeln!(f, "[OPFOR-HOST] {text}");
                     }
+                    if crash && let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&crash_path) {
+                        let _ = writeln!(f, "[OPFOR-HOST] {text}");
+                        let _ = f.flush();
+                    }
+                    LOG_WRITTEN.fetch_add(1, Ordering::AcqRel);
                 }
             });
     }
 }
 
-pub(crate) fn log_line(msg: &str) {
-    if let Some(tx) = LOG_TX.get() {
-        if let Ok(g) = tx.lock() {
-            let _ = g.send(msg.to_string());
-        }
+/// Queue a line; returns its sequence number (written once `LOG_WRITTEN` reaches it).
+fn queue_line(msg: String) -> u64 {
+    if let Some(tx) = LOG_TX.get()
+        && let Ok(g) = tx.lock()
+        && g.send(msg).is_ok()
+    {
+        return LOG_SENT.fetch_add(1, Ordering::AcqRel) + 1;
     }
+    0
+}
+
+pub(crate) fn log_line(msg: &str) {
+    let _ = queue_line(msg.to_string());
 }
 
 pub(crate) fn signal_engine_ready() {
@@ -119,90 +166,134 @@ struct ExceptionPointers {
 }
 
 #[cfg(target_arch = "x86")]
+type TopFilter = unsafe extern "system" fn(*mut ExceptionPointers) -> i32;
+
+#[cfg(target_arch = "x86")]
 unsafe extern "system" {
     fn AddVectoredExceptionHandler(
         first: u32,
         handler: unsafe extern "system" fn(*mut ExceptionPointers) -> i32,
     ) -> *mut c_void;
+    fn SetUnhandledExceptionFilter(filter: Option<TopFilter>) -> Option<TopFilter>;
+}
+
+// --- Fault reporting (round HK1b) ----------------------------------------------------------------------------------
+//
+// HK0: the vectored handler was registered first and formatted and wrote a file for every first-chance fault,
+// including the ones the engine's own `__except` frames handle and every IsBad*Ptr probe. Now:
+// - the vectored handler is registered **last** (after every hook, just before the engine's entry) and only counts
+//   and records the last first-chance fault into preallocated atomics: no formatting, no allocation, no file;
+// - the crash itself is reported by the top-level filter, which runs only when no frame handled the exception (the
+//   engine's own SetUnhandledExceptionFilter call is routed to `hook_set_unhandled_filter`, so ours stays installed and
+//   calls the engine's after it): it formats the record and hands it to the logger thread, which writes
+//   `opfor_host.log` and `opfor_crash.log`; the filter waits (at most 1.5 s) for that line to be written.
+
+#[cfg(target_arch = "x86")]
+static FIRST_CHANCE: AtomicU32 = AtomicU32::new(0);
+#[cfg(target_arch = "x86")]
+static LAST_FIRST_CHANCE: [AtomicUsize; 3] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+#[cfg(target_arch = "x86")]
+static ENGINE_FILTER: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(target_arch = "x86")]
+fn interesting(code: u32) -> bool {
+    matches!(code, 0xC000_0005 | 0xC000_001D | 0xC000_0094 | 0xC000_00FD | 0xC000_0374 | 0x8000_0003)
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "system" fn veh_logger(ep: *mut ExceptionPointers) -> i32 {
-    if !ep.is_null() {
-        let rec = unsafe { &*(*ep).record };
-        if levelfix::seh::guarded() {
-            // inside a guarded call (its memory probes fault on purpose): the guard's frame handler decides and
-            // logs what it handles (levelfix::seh); a fault it declines is reported by the probe itself
-            return 0;
-        }
-        if rec.code == 0x406D_1388 {
-            // MSVC SetThreadName debugger notification — safe to ignore when no debugger is attached
-            return -1; // EXCEPTION_CONTINUE_EXECUTION
-        }
-        if rec.code == 0xC000_0005
-            || rec.code == 0xC000_001D
-            || rec.code == 0xC000_0094
-            || rec.code == 0xC000_00FD
-            || rec.code == 0xC000_0374
-            || rec.code == 0x8000_0003
-        {
-            let rw = rec.info[0];
-            let target = rec.info[1];
-            // ContextRecord.Esp is at offset 0xC4 in Win32 x86 CONTEXT
-            let mut stack_str = String::new();
-            let mut reg_str = String::new();
-            let ctx = unsafe { (*ep).context as *const u8 };
-            if !ctx.is_null() {
-                let edi = unsafe { *(ctx.add(0x9C) as *const usize) };
-                let esi = unsafe { *(ctx.add(0xA0) as *const usize) };
-                let ebx = unsafe { *(ctx.add(0xA4) as *const usize) };
-                let ecx = unsafe { *(ctx.add(0xAC) as *const usize) };
-                let eax = unsafe { *(ctx.add(0xB0) as *const usize) };
-                let ebp = unsafe { *(ctx.add(0xB4) as *const usize) };
-                reg_str = format!(" eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}");
-                // Only probe ClassInfo name when crashing at DBX createInstance (0x0049EA77)
-                if rec.addr as usize == 0x0049_EA77
-                    && (0x0040_0000..0x7FFF_0000).contains(&edi)
-                    && (edi & 3) == 0
-                {
-                    let info_data = unsafe { *((edi + 4) as *const usize) };
-                    if (0x0040_0000..0x7FFF_0000).contains(&info_data) && (info_data & 3) == 0 {
-                        let name_ptr = unsafe { *(info_data as *const *const u8) };
-                        if let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) } {
-                            if !name.is_empty() && name.len() < 96 && name.bytes().all(|b| b.is_ascii_graphic()) {
-                                reg_str.push_str(&format!(" class='{name}'"));
-                            }
-                        }
-                    }
-                }
-                let esp = unsafe { *(ctx.add(0xC4) as *const usize) };
-                if esp > 0x10000 && (esp & 3) == 0 {
-                    let sp = esp as *const u32;
-                    for i in 0..64 {
-                        let v = unsafe { *sp.add(i) };
-                        if (0x0040_0000..0x01D2_0000).contains(&v) {
-                            stack_str.push_str(&format!(" +{i}=0x{v:08X}"));
-                        }
-                    }
-                }
+unsafe extern "system" fn veh_capture(ep: *mut ExceptionPointers) -> i32 {
+    if ep.is_null() || unsafe { (*ep).record.is_null() } {
+        return 0;
+    }
+    let rec = unsafe { &*(*ep).record };
+    if rec.code == 0x406D_1388 {
+        // MSVC SetThreadName debugger notification: nothing to do without a debugger
+        return -1; // EXCEPTION_CONTINUE_EXECUTION
+    }
+    if levelfix::seh::guarded() || !interesting(rec.code) {
+        return 0;
+    }
+    FIRST_CHANCE.fetch_add(1, Ordering::Relaxed);
+    LAST_FIRST_CHANCE[0].store(rec.code as usize, Ordering::Relaxed);
+    LAST_FIRST_CHANCE[1].store(rec.addr as usize, Ordering::Relaxed);
+    LAST_FIRST_CHANCE[2].store(rec.info[1], Ordering::Relaxed);
+    0 // EXCEPTION_CONTINUE_SEARCH: a frame handler (the engine's, a guard's) decides
+}
+
+/// The crash line for an unhandled exception (formatted outside the vectored handler).
+#[cfg(target_arch = "x86")]
+unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
+    let rec = unsafe { &*(*ep).record };
+    let rw = rec.info[0];
+    let target = rec.info[1];
+    let mut stack_str = String::new();
+    let mut reg_str = String::new();
+    let ctx = unsafe { (*ep).context as *const u8 };
+    if !ctx.is_null() {
+        let edi = unsafe { *(ctx.add(0x9C) as *const usize) };
+        let esi = unsafe { *(ctx.add(0xA0) as *const usize) };
+        let ebx = unsafe { *(ctx.add(0xA4) as *const usize) };
+        let ecx = unsafe { *(ctx.add(0xAC) as *const usize) };
+        let eax = unsafe { *(ctx.add(0xB0) as *const usize) };
+        let ebp = unsafe { *(ctx.add(0xB4) as *const usize) };
+        reg_str = format!(" eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}");
+        // the ClassInfo name when the crash is DBX createInstance (0x0049EA77), read under the fault guard
+        if rec.addr as usize == 0x0049_EA77 {
+            let name = levelfix::seh::read_u32(edi + 4)
+                .and_then(|info| levelfix::seh::read_u32(info as usize))
+                .and_then(|p| levelfix::seh::read_cstr(p as usize, 96));
+            if let Some(name) = name.filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_graphic())) {
+                reg_str.push_str(&format!(" class='{name}'"));
             }
-            let line = format!(
-                "CRASH code=0x{:08X} eip={:p} rw={rw} target=0x{target:08X}{reg_str} fb_ret=[{}]",
-                rec.code, rec.addr, stack_str.trim()
-            );
-            log_line(&line);
-            if let Some(p) = READY_FLAG_PATH.get() {
-                if let Some(root) = p.parent().and_then(|d| d.parent()) {
-                    let crash_log = root.join("user").join("logs").join("opfor_crash.log");
-                    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(crash_log) {
-                        let _ = writeln!(f, "[OPFOR-HOST] {line}");
-                        let _ = f.flush();
-                    }
+        }
+        // ContextRecord.Esp is at offset 0xC4 in the x86 CONTEXT
+        let esp = unsafe { *(ctx.add(0xC4) as *const usize) };
+        if esp > 0x10000 && (esp & 3) == 0 {
+            for i in 0..64 {
+                if let Some(v) = levelfix::seh::read_u32(esp + 4 * i)
+                    && (0x0040_0000..0x01D2_0000).contains(&v)
+                {
+                    stack_str.push_str(&format!(" +{i}=0x{v:08X}"));
                 }
             }
         }
     }
-    0 // EXCEPTION_CONTINUE_SEARCH
+    format!(
+        "CRASH code=0x{:08X} eip={:p} rw={rw} target=0x{target:08X}{reg_str} fb_ret=[{}] (first-chance faults before: {})",
+        rec.code,
+        rec.addr,
+        stack_str.trim(),
+        FIRST_CHANCE.load(Ordering::Relaxed)
+    )
+}
+
+/// The top-level filter: report, wait for the line to be written, then the engine's own filter.
+#[cfg(target_arch = "x86")]
+unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
+    if !ep.is_null() && unsafe { !(*ep).record.is_null() } {
+        levelfix::hits::report("crash", false);
+        let line = unsafe { crash_line(ep) };
+        let seq = queue_line(format!("{CRASH_MARK}{line}"));
+        let t0 = std::time::Instant::now();
+        while seq != 0 && LOG_WRITTEN.load(Ordering::Acquire) < seq && t0.elapsed().as_millis() < 1500 {
+            std::thread::yield_now();
+        }
+    }
+    let f = ENGINE_FILTER.load(Ordering::Acquire);
+    if f != 0 {
+        return unsafe { std::mem::transmute::<usize, TopFilter>(f)(ep) };
+    }
+    0 // EXCEPTION_CONTINUE_SEARCH: the default (Windows Error Reporting)
+}
+
+/// The exe's SetUnhandledExceptionFilter (import override): keep the host's filter installed, remember the engine's,
+/// return the one it replaced, as the real call does.
+#[cfg(target_arch = "x86")]
+pub(crate) unsafe extern "system" fn hook_set_unhandled_filter(filter: Option<TopFilter>) -> Option<TopFilter> {
+    let new = filter.map_or(0, |f| f as usize);
+    let old = ENGINE_FILTER.swap(new, Ordering::AcqRel);
+    log_line(&format!("exception filter: the engine's top-level filter is 0x{new:08X}; the host's reports first"));
+    if old == 0 { None } else { Some(unsafe { std::mem::transmute::<usize, TopFilter>(old) }) }
 }
 
 fn detect_roots() -> (PathBuf, PathBuf) {
@@ -237,11 +328,8 @@ fn main() {
 
     #[cfg(target_arch = "x86")]
     {
-        // Keep `.0fb` arena and `.tls` slot 0 live in the linked image.
+        // Keep the `.0fb` arena live in the linked image.
         let arena_va = (&raw const FROSTBITE_ARENA) as usize;
-        FROSTBITE_TLS_SLOT0.with(|c| {
-            let _ = std::hint::black_box(c.get());
-        });
 
         let (root, engine_dir) = detect_roots();
         let _ = std::env::set_current_dir(&engine_dir);
@@ -249,6 +337,8 @@ fn main() {
         let log_dir = root.join("user").join("logs");
         let _ = fs::create_dir_all(&log_dir);
         init_async_logger(log_dir.join("opfor_host.log"));
+        // the guards' hit counts at every exit (std::process::exit runs the CRT's atexit list)
+        unsafe { atexit(at_exit_report) };
         let _ = READY_FLAG_PATH.set(root.join("cache").join("engine_ready.flag"));
 
         let host_base = unsafe { win32::GetModuleHandleW(std::ptr::null()) } as usize;
@@ -257,7 +347,8 @@ fn main() {
             root.display()
         ));
 
-        unsafe { AddVectoredExceptionHandler(1, veh_logger) };
+        // the crash report: the top-level filter, which runs only when no frame handled the fault (HK1b)
+        unsafe { SetUnhandledExceptionFilter(Some(crash_filter)) };
 
         // Discover modules & initialize 4-mode table
         let modules = discover_modules(&root.join("modules")).unwrap_or_default();
@@ -354,11 +445,14 @@ fn main() {
             mapped.entry_point
         ));
         log_line(&format!("network guard: {} import slots routed by address", net_guard::routed_imports()));
-
-        // Bind Frostbite's static `_tls_index` (`0x0187AC7C`) to slot 0 (our `.tls$AAA` block).
-        unsafe {
-            *(hooks::bc2_795745::TLS_INDEX_VA as *mut u32) = 0;
+        if engine_dir.join("dinput8.dll").is_file() {
+            // the retired opfor-dll proxy (setups before round HK1a) or a wrapper: never loaded (pe_loader)
+            log_line("note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)");
         }
+
+        // The exe's static TLS: its index (0x0187AC7C) is left as mapped (0); its one reader is replaced instead.
+        let tls_fix = unsafe { hooks::install_tls_user_fix() };
+        log_line(&format!("exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): {tls_fix}"));
 
         // Enable 1 ms Windows scheduler timer resolution for smoother Frostbite frame pacing
         unsafe { win32::timeBeginPeriod(1) };
@@ -380,12 +474,18 @@ fn main() {
         let probe_hooks = unsafe { probes::install(&root) };
         let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
+        let wnd_policy = wndthread::WindowThreadPolicy::parse(
+            ini::get(&opfor_ini, "patches", "window_thread").as_deref(),
+        );
+        let wnd_hooks = unsafe { wndthread::install(wnd_policy) };
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}"
+            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)
         log_line(&format!("entering Frostbite at 0x{:08X}", mapped.entry_point));
+        // registered last, after every hook: it only counts first-chance faults (HK1b)
+        unsafe { AddVectoredExceptionHandler(0, veh_capture) };
         let entry: unsafe extern "system" fn() -> i32 =
             unsafe { std::mem::transmute(mapped.entry_point) };
         let exit_code = unsafe { entry() };

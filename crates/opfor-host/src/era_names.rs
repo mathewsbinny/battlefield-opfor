@@ -7,7 +7,9 @@
 //! names (its `mp_common/ingame-00` and HUD bundles carry `Menu/hudConfig` and `menu/minimap/icons0` /
 //! `icons_data`; the tips are stock `Menu/GameTips/GameTips` from the common loader bundles), and the tips path
 //! (0x751C10) and the HUD loader do not check for a missing asset: CA0 #1 / #3. Each site is pointed at a host
-//! buffer holding the active era's name; Vietnam and BF1943 keep DICE's names.
+//! buffer holding the active era's name; Vietnam keeps DICE's names. BF1943's own HUD config and icon set carry
+//! the stock names too (its HUD bundles, mp_common and ww2_common ingame: `Menu/hudConfig`, `icons0` /
+//! `icons_data`); the `nam_*` entries ww2_common also holds are Vietnam's (round bfo-fix4).
 
 use std::sync::Mutex;
 
@@ -109,7 +111,7 @@ mod tests {
     #[test]
     fn eras_get_names_their_content_holds() {
         assert_eq!(names(ModeId::Vietnam), ("nam_hudConfig", "menu/minimap/icons_nam0", "menu/minimap/icons_nam_data"));
-        assert_eq!(names(ModeId::Bf1943), ("nam_hudConfig", "menu/minimap/icons_nam0", "menu/minimap/icons_nam_data"));
+        assert_eq!(names(ModeId::Bf1943), ("hudConfig", "menu/minimap/icons0", "menu/minimap/icons_data"));
         assert_eq!(names(ModeId::Bfbc1), ("hudConfig", "menu/minimap/icons0", "menu/minimap/icons_data"));
         update_for_mode(ModeId::Bfbc1);
         let hud = unsafe { &(*(&raw const HUD_NAME)).0 };

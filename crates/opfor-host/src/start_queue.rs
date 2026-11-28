@@ -146,6 +146,8 @@ fn note_queued_starts(ui: usize) {
         crate::onslaught_hud::on_level_started(&level);
         // TODO(licensing, deferred): the per-level licence decision (OPFOR's PersistenceLevelStarted) goes here.
         crate::log_line(&format!("start queue: start type {kind} of '{level}' queued - level start noted"));
+        // the guards' hits so far (cumulative): the previous level's are the difference (round HK1b, L2 / L3)
+        crate::levelfix::hits::report(&format!("before '{level}'"), false);
     }
 }
 

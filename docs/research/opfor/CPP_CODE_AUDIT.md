@@ -2,6 +2,19 @@
 
 > Origin: project-opfor-bfbc2 `research/CPP_CODE_AUDIT.md`, last changed in commit daf86fa 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale: most findings were fixed in project-opfor-bfbc2 on 2026-11-09 (C1 acd01d7, H1
+> e0b43b8, H2 daf86fa, M1 0727ae5, M2 480a7c2, M4 / M9 ea8a5fc, M5 89d8c80, M6 / M7 8230372, M8 b590feb, lows 1, 3, 5,
+> 6, 8, 10 - 13 in 602b5f9, 9c275bb, 3f7f6d9; the proposed tests in 36007f4). No fix commit names M3 (daf86fa's
+> message covers "membership edge cases"; not traced further). The
+> audit is of OPFOR's C++ module, which battlefield-opfor's Rust host replaces; each ported site's state is now the
+> patch-site table's (HK0) and [host-patching/](../../engine/host-patching/README.md). battlefield-opfor's
+> `padaimer.rs` carries the M5 fix (it checks an instance before writing).
+
+> **KB3 (2026-11-28):** the C++ module's tests are not ported to battlefield-opfor; behaviour tests are written
+> against the Rust host instead (review decision MV0-15). The hk1 branch (**pending**) retires `opfor-dll`, gives
+> every level-fix guard a hit counter and one pointer rule, and removes dead guards. Current truth:
+> [host-patching/](../../engine/host-patching/README.md), [../../issues/README.md](../../issues/README.md).
+
 This was a read-only audit of `src\dll`, `src\dll\tests`, `src\launcher`, `src\common` and the `build.bat` flags. Its scratch files are in the session scratchpad `codeaudit_cpp\`: w4.bat, w4.txt, lstest.cpp and edge.cpp.
 
 **Compile and test:**

@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_SUBSTITUTION_AUDIT.md`, last changed in commit 7e5a4e3 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Since this audit:
+> - dbxport was rewritten the same day counterpart-first: each partition on its paired donor, with `STAND_INS` keeping the right substitutions as explicit donor values (OPFOR 83e4c81, 2026-11-09);
+> - the tank pool's dropped M48 entry was fixed (fc86a20);
+> - the vehicle-sound substitutions (the Sherman's horn as its gun, the missing engines) were re-audited and built on 2026-11-15 ([WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md](WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md));
+> - its proposed dbxport changes are mostly in the rewrite, but no re-audit of the 104 rows has been done.
+>
+> Current truth: [PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md), [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 This audit was read-only. The full per-row tables are beside this file:
 - [WW2_SUBSTITUTION_TABLES.md](WW2_SUBSTITUTION_TABLES.md): all 104 substitutions. Each row gives the report, partition, field, intended reference, the written and installed values, the template partition, a class, the symptom and the fix.
 - [WW2_DANGLING_TABLES.md](WW2_DANGLING_TABLES.md): the dangling references.

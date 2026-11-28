@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_CROSSHAIR_ANALYSIS_2026-11-14.md`, last changed in commit d90d39e 2026-11-14, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded as a to-do, current as an analysis. Its fix (a) was done on 2026-11-14: BF1943's `Sherman_cannon`, `P40_warhawk_us` and `P40_warhawk_jp` were grafted into ww2_common's hud_crosshair (`ww2_crosshairs.py`) and seen in the Corsair ([PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md) U2). How BFBC2 resolves a crosshair name still stands. Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 Answers PACIFIC_GAP_ANALYSIS U2 / G16 ("whether the crosshair names resolve in BFBC2's HUD"). Read-only analysis;
 nothing in game\ or the tools was changed, the game was not run.
 

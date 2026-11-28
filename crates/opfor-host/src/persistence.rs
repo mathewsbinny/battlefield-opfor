@@ -68,6 +68,29 @@ pub fn snapshot_stats() -> BTreeMap<String, f32> {
         .unwrap_or_default()
 }
 
+/// Write the session's stats (the last round's commit, or what was loaded) to `user/stats.txt` now: the host's quit
+/// path calls it before it ends the game, so a commit whose write failed, or one still pending, is not lost.
+pub fn flush_stats(why: &str) {
+    let Ok(g) = STATE.lock() else { return };
+    let Some(st) = g.as_ref() else { return };
+    if let Some(parent) = st.stats_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let out = stats_text(&st.stats);
+    match write_atomic(&st.stats_path, out.as_bytes()) {
+        Ok(()) => crate::log_line(&format!("persist: saved {} stats on {why}", st.stats.len())),
+        Err(e) => crate::log_line(&format!("persist: saving the stats on {why} failed ({e})")),
+    }
+}
+
+fn stats_text(stats: &BTreeMap<String, f32>) -> String {
+    let mut out = String::from("; OPFOR local stats (written at round end). name=value, non-zero values only.\n");
+    for (k, v) in stats {
+        out.push_str(&format!("{k}={v}\n"));
+    }
+    out
+}
+
 struct PersistState {
     stats_path: PathBuf,
     stats: BTreeMap<String, f32>,
@@ -226,12 +249,7 @@ unsafe fn save_stats(stats: *mut c_void) {
             if let Some(parent) = st.stats_path.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            let mut out = String::from(
-                "; OPFOR local stats (written at round end). name=value, non-zero values only.\n",
-            );
-            for (k, v) in &snapshot {
-                out.push_str(&format!("{k}={v}\n"));
-            }
+            let out = stats_text(&snapshot);
             match write_atomic(&st.stats_path, out.as_bytes()) {
                 Ok(()) => crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), st.stats_path.display())),
                 // the session keeps the round either way (the next save writes it all)
@@ -518,5 +536,15 @@ mod tests {
         assert_eq!(m.get("sc_assault"), Some(&3.5));
         assert!(!p.with_extension("txt.tmp").exists(), "the temporary file is renamed over stats.txt");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The quit path's save (flush_stats) writes what the round commit writes, and it reads back the same.
+    #[test]
+    fn the_stats_text_round_trips() {
+        let mut m = BTreeMap::new();
+        m.insert("score".to_string(), 1250.0);
+        m.insert("sc_recon".to_string(), 0.5);
+        assert_eq!(parse_stats_txt(&stats_text(&m)), m);
+        assert!(stats_text(&BTreeMap::new()).starts_with("; OPFOR local stats"));
     }
 }

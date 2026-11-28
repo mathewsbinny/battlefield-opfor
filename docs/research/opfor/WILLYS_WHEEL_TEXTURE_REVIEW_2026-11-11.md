@@ -1,4 +1,6 @@
-# Willys wheel appearance follow-up ? 2026-11-11
+# Willys wheel appearance follow-up - 2026-11-11
+
+> **KB1 (2026-11-28):** current as a record (C12, built, not seen in game). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WILLYS_WHEEL_TEXTURE_REVIEW_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 

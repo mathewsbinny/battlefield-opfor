@@ -1,62 +1,173 @@
-# Battlefield 1943: the Pacific War (era 2 planned)
+# Battlefield 1943: the Pacific War (era 2)
 
-**Status:** the four maps play in project-opfor-bfbc2's Pacific War mode (Wake Island first; Coral Sea in Air
-Superiority, 2026-11-14). battlefield-opfor boots BF1943 with its native Xbox menu routed (bfo-fix, switchable) and
-its own fonts; the boot hang after a resolution change was fixed in bfo-fix / bfo-fix2. In-game checks of many
-recent features wait for in-game tests.
+**Status:** written; checked 2026-11-28 (KB1).
 
-## Content (BF1943 XBLA)
-85 bundles; levels Wake Island, Guadalcanal, Iwo Jima, Coral Sea (Air Superiority) and a tutorial (excluded by
-ruling). Three kits per side in BF1943; the port uses BFBC2's four classes by the user's choice (US Marines against
-the Japanese forces). DBX: 497 of BF1943's 515 classes exist in BFBC2; the 18 missing drive the DLL's hooks.
+## In short (2026-11-28)
+- **project-opfor-bfbc2 (where the port was built).**
+  - Wake Island, Guadalcanal and Iwo Jima play there as Conquest, and Coral Sea as Air Superiority. All four were
+    installed and played in unattended test runs by 2026-11-14.
+  - No WW2 feature has been added since the small items of 2026-11-16.
+  - Since then the pipeline has moved onto the suite's Rust core (rounds OR1 to OR15). Each move was proven
+    output-identical. After round WW2-ORC1 (2026-11-23) the rebuild oracle is 7,945 files and the install oracle
+    21,149.
+- **battlefield-opfor.**
+  - Mode 2 (`bf1943`, matchmaking id `PACIFIC`, label `BFBC2143`) rides on engine mode 1 until GM2 patches the
+    native eras.
+  - It boots BF1943 with the native Xbox 360 menu routed (bfo-fix, switchable) and its own fonts. The boot hang
+    after a resolution change was fixed in bfo-fix / bfo-fix2.
+  - Its host carries OPFOR's WW2 mechanics, ported from OPFOR's module (below).
+- **Open:**
+  - bots and path data (G1);
+  - vehicle and plane AI (G2);
+  - the air raid (G3, **on hold**; its content on an unmerged branch);
+  - the Dx9 shader port (G22, **on hold**);
+  - awards (G15: decided, table built, engine not built);
+  - every "built, to check in game" item, since in-game tests have been paused since 2026-11-20.
+- **Where it is going:** under the three-repo plan (2026-11-27), the WW2 pipeline migrates from project-opfor-bfbc2
+  into xenolith, and battlefield-opfor is rebuilt on it. The two BF1943 repositories (project-opfor-bf1943,
+  operation-rising-sun) were retired the same day ([../architecture/retired-and-planned.md](../architecture/retired-and-planned.md)).
 
-## Port status (2026-11-20, the 147-item gap analysis)
-85 ported, 26 stand-in, 19 partial, 6 missing, 11 not applicable; core asset conversion about 90 %.
+## Content (BF1943, XBLA)
+- **Bundles and levels:** 85 bundles and five levels: Wake Island, Guadalcanal, Iwo Jima, Coral Sea (Air
+  Superiority) and a tutorial, left out completely by ruling (2026-11-15).
+- **Factions.** BF1943's own texts name them **US MARINES** and **IMPERIAL NAVY**; its data calls the Japanese team
+  `ru`. The port's texts show **US MARINES** and **IMPERIAL JAPANESE NAVY**, short US / IJN (`<opfor>/src/tools/ww2/names.py`).
+  The user's kit plan calls the Japanese side the IJN Special Naval Landing Forces (SNLF), the navy's infantry.
+- **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The port uses BFBC2's four classes by the
+  user's choice ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)).
+- **DBX classes:** 497 of BF1943's 515 classes exist in BFBC2. Of the 18 missing ones, the air raid's three are
+  registered at run time by a type-map hook. Others are re-expressed: the car horn becomes a horn weapon, as on
+  DICE's M151. Some are dropped, such as the part scores (gap analysis V16).
 
-| Gap | Severity | State |
+## Port status (project-opfor-bfbc2, the 147-item gap analysis, current as of 2026-11-20)
+85 ported, 26 stand-in, 19 partial, 6 missing, 11 not applicable. Nothing has moved since; the WW2 work is on hold
+in the user's priority order of 2026-11-19.
+
+| Gap | Severity | State (2026-11-28) |
 |---|---|---|
-| G1 navmeshes and infantry / water bots on all four maps | critical | not started; WW2 navmesh planning **on hold** |
-| G2 vehicle and fixed-wing AI (BFBC2 has no fixed-wing AI; blocks bot play on Coral Sea) | critical | not started |
-| G3 the air raid and bunkers | high | built on branch `ww2/air-raid` (Wake loads with the raid classes registered), never run by a human; Guadalcanal and Iwo Jima bunkers not started; **on hold** |
-| G15 awards, postcards, stamps, career | medium | decided (2026-11-15), not built |
-| G22 the Dx9 shader port | deferred | **on hold** (planned 24-35 days) |
+| G1 navmeshes and infantry / water bots, every map | critical | not started. BF1943 ships no path data. WW2 navmesh planning is **on hold** (a WW2 mode in the AI toolkit, so no modern kits). Bot-route planning notes of 2026-11-16 ([WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md)) |
+| G2 vehicle and plane AI | critical | not started. BFBC2 has no fixed-wing AI, so Coral Sea has no bot play |
+| G3 the air raid and bunkers | high | **on hold** (next when the Pacific War resumes): see below |
+| G15 awards, postcards, stamps, career | medium | decided 2026-11-15. BF1943's award table is generated (`<opfor>/src/tools/ww2/ww2_awards.py`, nothing installed). The award engine is not built. The award stings already play |
+| G20 vehicle sounds | low | built 2026-11-15, not heard yet |
+| G22 the Dx9 shader port | deferred | **on hold** (planned at 24-35 days, [WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md)) |
+| G23 bazooka rendering | low | the user's choice among five options (on hold) |
 
-Other open items: mixed weapon sounds and unported front-end UI sounds; the hold-to-honk horn; unverified in game:
-landing gear (a DLL latch), repair stations (negative-rate damage areas), Coral Sea flag capture from the air; one
-crash after a plane death (0x00F30005) not reproduced; 11 `dbxport` defects; Havok w-lane errors; Wake's hut floor
-missing (players fall through), seat alignment off, tripod and window MGs with null input concepts, team names
-showing Vietnam's.
+**Done by 2026-11-15:** G4 Air Superiority and G5 repair stations (both 2026-11-14), loading screens, landing gear,
+the DMZ, menu music and stings, voice-over events and Japanese call-outs, effects, BF1943's soldier models with their
+own shaders, the long knife, game tips, minimap objects and crosshairs, edge models, the domes, the LCVP on the
+throttle, and the out-of-bounds shelling.
+
+**Built, waiting for a human check in game:**
+- the landing gear (G key);
+- healing at a repair station;
+- the voice-over lines;
+- capture from the air on Coral Sea;
+- the third-person soldiers;
+- the waving flag and the moving Sherman.
+
+**Other open items:**
+- mixed weapon sounds (the user's call) and BF1943's six UI waves not ported;
+- one crash after a plane death on Coral Sea (0x00F30005, render path), not reproduced;
+- **conversion defects found by the 2026-11-09 audits:**
+  - `dbxport`: the port was rewritten the same day on paired donors, DICE's catalogue and DICE's conventions
+    (OPFOR 83e4c81), and the K98 / Springfield took DICE's bolt-action values (a8d9193, 2026-11-10). The rewritten
+    port was never re-audited as a whole ([DBXPORT_DEEP_AUDIT.md](../research/opfor/DBXPORT_DEEP_AUDIT.md) was
+    paused part-way).
+  - Havok: the model-group w lanes are fixed, bit-identical to DICE's on 299 shapes
+    ([HAVOK_AABB_W.md](../research/opfor/HAVOK_AABB_W.md)). The MOPP code is still BF1943's 4.6.1 build, not
+    re-checked ([WW2_FIELD_PARITY_AUDIT.md](../research/opfor/WW2_FIELD_PARITY_AUDIT.md)).
+- the Wake findings of 2026-11-12: the hut floor, seat alignment, and the null input concepts on tripod and window
+  MGs ([../research/opfor/README.md](../research/opfor/README.md)).
+
+## The air raid
+- **What the user ruled (2026-11-12):** it must look and work exactly as BF1943's, through DLL / reverse-engineering
+  work rather than substitute mechanics. Bots may use the bunker.
+- **Content:** on project-opfor-bfbc2's branch `ww2/air-raid`, 34 commits ahead of main, never merged and never run
+  by a human. Main was merged into it on 2026-11-15. Wake loads with the raid classes registered. Guadalcanal's and
+  Iwo Jima's bunkers are not started.
+- **battlefield-opfor's host** already carries the raid's runtime, ported from that branch's module
+  (`crates/opfor-host/src/airraid.rs`):
+  - it registers the three BF1943-only classes (TeamVehicleProjectileEntityData, AirRaidEffectsData,
+    ScorePartComponentData) before the type map is built (0x004872C0);
+  - it gives the bombers and bunkers their minimap icons (0x0090A920);
+  - it drives the bunker seat's auto-fire.
+- **HK0 (2026-11-27)** found fidelity gaps in both OPFOR's and the host's code: the TimeToLive message is never
+  posted, stop-watching is ignored, three of BF1943's reads are assumed, and ScorePart's score is never awarded
+  ([../engine/host-patching/ww2.md](../engine/host-patching/ww2.md)).
+
+## battlefield-opfor's host: the WW2 mechanics
+- **Gameplay** (`crates/opfor-host/src/bf1943.rs`):
+  - the client input-frame hook: landing gear, boat release, tank horn on H, the bunker;
+  - the repair stations' damage-area filter;
+  - the LCVP cradle release on throttle.
+- **Presentation** (`crates/opfor-host/src/pacific.rs`): the game-tips redirect, the minimap overlay bypass and
+  Wake's ocean minimap shader, and the award and rank-up stings.
+- **HK0's verdict on the 9 WW2 sites:** 7 keep, 2 fix. The input-frame and ground-probe handlers read game memory
+  without fault guards. OPFOR's `[gamemode]` switches are gone, so the keys are fixed to H and G.
 
 ## Shaders
-- Dx10 / 11 run BF1943's own shader code, translated from Xenos microcode by the suite. Dx9 kept DICE donor programs
-  with BF1943 textures.
-- CA0 (2026-11-27) found battlefield-opfor's installed BF1943 levels (written 2026-11-26) newer than OPFOR's: they
-  contain Dx9 translations (Wake: 5,966 shaders from our compiler) and translated soldiers on Dx10 / 11. That
-  contradicts the memory notes that Dx9 and soldiers are untranslated; provenance **to confirm** (SC1).
-- Still donors: 82 hand-held weapon entries per level (6 translated), 42 Dx9 soldier entries, Wake water on Dx9 (mixed
-  on Dx11), 4 rifle-grenade entries per level, vegetation and architecture stragglers.
+- **Dx10 / 11** run BF1943's own shader code, translated from Xenos microcode by the suite. Dx9 kept DICE donor
+  programs with BF1943 textures (the plan of 2026-11-15).
+- **CA0 (2026-11-27)** found battlefield-opfor's installed BF1943 levels (written 2026-11-26) newer than OPFOR's.
+  They contain Dx9 translations (Wake: 5,966 shaders from our compiler) and translated soldiers on Dx10 / 11.
+  Provenance **to confirm**: round SC1 is issued, and the KB keeps contradiction K1 open
+  ([../issues/contradictions.md](../issues/contradictions.md)).
+- **Still donors:**
+  - hand-held weapons: 82 entries per level, 6 translated;
+  - Dx9 soldiers: 42 entries;
+  - Wake water on Dx9 (mixed on Dx11);
+  - rifle grenades: 4 entries per level;
+  - vegetation and architecture stragglers.
+- Rendering in general: [../engine/rendering-shaders.md](../engine/rendering-shaders.md).
 
 ## Menus and HUD in battlefield-opfor
-- The default BF1943 main menu bundle was BFBC2's movie set re-skinned; the native Xbox menu is now routed. A hybrid
-  bundle exists but the router could not load it (XBM0 K2, K2b).
-- `pacific_menuConfig` is now carried into the bundle (bfo-fix2). The ported `ww2_common/ingame` bundle was replaced
-  by a copy that lost Vietnam's HUD config, HUD root, icons, compass, tips and the tdm atlas (CA0 #4, **to confirm**
-  fixed).
-- XBM5 registers BF1943's Xbox bundle under its own name with its fonts and the Coral Sea / music / trial / tutorial
-  mappings.
+- **The main menu:** the default BF1943 main-menu bundle was BFBC2's movie set re-skinned. BF1943's native Xbox menu
+  is now routed (bfo-fix). A hybrid bundle exists, but the router could not load it (XBM0 K2, K2b).
+- **`pacific_menuConfig`** is carried into the bundle (bfo-fix2, 5293621).
+- **CA0's era-asset findings, fixed in code on main** (c85202f, 2026-11-27; not yet seen in game):
+  - BF1943's HUD config push and minimap icon loads now come from the host's mode table: `nam_hudConfig`, the nam
+    icon sets, its Pacific tips (CA0 #1 / #3);
+  - `ww2_common/ingame` is rebuilt only from the conversion's own base, so it keeps the HUD config, root, icons,
+    compass, tips and tdm atlas that the stock-based copy lost (CA0 #4);
+  - each era has its own `package.mft`, so `ww2_common` blocks are not registered in other eras (CA0 #6).
+- **XBM5** registers BF1943's Xbox bundle under its own name with its fonts and the Coral Sea, music, trial and
+  tutorial mappings.
+- **The console list screens** (leaderboards, awards, dog tags) are plans LS4 / LS5. The user's decision for LV3:
+  keep achievements and quick match, and hide leaderboards and dog tags until LS4 / LS7 land
+  ([../plans/bfo-phase.md](../plans/bfo-phase.md)).
+- In project-opfor-bfbc2 the Pacific War is a third mode on BFBC2's own menu (the PACIFIC WAR button under VIETNAM,
+  2026-11-06; [WW2_MENU.md](../research/opfor/WW2_MENU.md), [WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md)).
+
+## Audio
+Ported: the menu music, the stings, the voice-over and the ambience. The hand-held weapons are mixed. See
+[../engine/audio.md](../engine/audio.md).
 
 ## Rulings
-Standalone and opt-out; licence items on WW2 levels only; weapon balance by BFBC2's conventions; air raid exact;
-tutorial excluded; awards with a separate career and BF1943's 50 ranks; WW2 kits only (no modern kits) in the AI
-toolkit. See [../goals/pacific-war.md](../goals/pacific-war.md).
+- Standalone and opt-out (2026-11-09).
+- Licence items on WW2 levels only (2026-11-06).
+- Weapon balance by BFBC2's conventions (2026-11-09).
+- The air raid exact (2026-11-12).
+- The tutorial excluded (2026-11-15).
+- Awards with a separate career and BF1943's 50 ranks (2026-11-15).
+- WW2 kits only in the AI toolkit (2026-11-15).
+- Planes are single-seaters for bot routing (2026-11-16).
+
+See [../goals/pacific-war.md](../goals/pacific-war.md) and [../decisions/README.md](../decisions/README.md).
 
 ## Sources
-- [../research/opfor/PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md),
-  [../plans/opfor/WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md),
+- [../research/opfor/PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) (current as of 2026-11-20),
+  [../plans/opfor/WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md) (status to 2026-11-20),
   [../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md),
-  [../research/opfor/README.md](../research/opfor/README.md) (the Wake reviews and WW2 audits).
-- `<bfbc>/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md` (2026-11-24).
-- `<rounds>/ca0/REPORT.md`, `<rounds>/xbm0/REPORT.md`, `<rounds>/mc0/REPORT.md`.
+  [../research/opfor/README.md](../research/opfor/README.md) (the Wake reviews and WW2 audits),
+  [BF1943_WW2_ASSETS.md](../research/opfor/BF1943_WW2_ASSETS.md) (the factions' own names, 2026-10-31).
+- [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) (2026-11-24).
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md),
+  [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md), [HK0 report](../research/rounds/HK0_REPORT_2026-11-27.md).
+- battlefield-opfor: `crates/opfor-vfs/src/modes.rs` (mode 2), `crates/opfor-host/src/{bf1943,airraid,pacific,era_names}.rs`,
+  commits 5293621, c85202f.
+- project-opfor-bfbc2: `src/tools/ww2/` (`names.py`, `ww2_awards.py`), the branch `ww2/air-raid`; its commits
+  84cff72 (WW2-ORC1) and the OR rounds' merges.
 - `<suite>/spec/transforms/ww2.md` (XWW2-*), `<suite>/spec/formats/bf1943.md` (B43-*), `<suite>/spec/engine/persistence.md`
-  (PERS-WW2-*).
+  (PERS-WW2-*); `<suite>/ROADMAP.md` "On hold".
 - `<archive>/` (the retired native-client research: navigation built for the four maps, BF1943 movement values).

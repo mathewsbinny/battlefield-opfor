@@ -38,6 +38,23 @@ impl ModeId {
         }
     }
 
+    /// A level description's `MatchmakingModID` tag, compared as the exe's parser `0x8FF330` does (whole string,
+    /// case-insensitive): `BC2`, `VIETNAM`, and the era tags of the suite's eras.md ERA-NAT-3, `PACIFIC`
+    /// and `BC1` (battlefield-opfor's older `BFBC1` too). `None` for anything else (the exe reads it as `BC2`).
+    #[must_use]
+    pub fn from_level_tag(tag: &str) -> Option<Self> {
+        let t = tag.trim_end_matches('\0');
+        [
+            ("BC2", Self::Bfbc2),
+            ("VIETNAM", Self::Vietnam),
+            ("PACIFIC", Self::Bf1943),
+            ("BC1", Self::Bfbc1),
+            ("BFBC1", Self::Bfbc1),
+        ]
+        .into_iter()
+        .find_map(|(k, m)| t.eq_ignore_ascii_case(k).then_some(m))
+    }
+
     /// Parse from `changeGameMod` / `opforEnterMode` numeric argument.
     #[must_use]
     pub fn from_menu_code(code: i32) -> Self {
@@ -142,11 +159,16 @@ impl ModeTable {
                 matchmaking_mod_id: "PACIFIC",
                 label_8: *b"BFBC2143",
                 menu_config: "pacific_menuConfig",
-                // ww2_common's ingame holds engine mode 1's names (CA0 #4)
-                hud_config: "nam_hudConfig",
+                // BF1943's own HUD config and icon set carry the stock names: Menu/hudConfig (BF1943's
+                // beach_sfx stings) and menu/minimap/icons0 (its 512 KB atlas) / icons_data are in its
+                // HUD bundles (menu/hud/hud_multiplayer*), mp_common and ww2_common ingame. The
+                // nam_hudConfig / icons_nam0 / icons_nam_data that ww2_common also holds are Vietnam's
+                // (nam victory stings, Vietnam's 2 MB atlas), which CA0 #4 had picked by name only.
+                // There is no pacific_hudConfig or icons_pacific* asset yet (ERA-SITE-2's defaults)
+                hud_config: "hudConfig",
                 game_tips: "Menu/GameTips/pacific_GameTips",
-                minimap_icons: "menu/minimap/icons_nam0",
-                minimap_icons_data: "menu/minimap/icons_nam_data",
+                minimap_icons: "menu/minimap/icons0",
+                minimap_icons_data: "menu/minimap/icons_data",
                 kit_count: 3,
                 accent_hex: "#3ba6a8",
             },
@@ -239,11 +261,28 @@ mod tests {
         assert_eq!((bc1.hud_config, bc1.game_tips), ("hudConfig", "Menu/GameTips/GameTips"));
         assert_eq!((bc1.minimap_icons, bc1.minimap_icons_data), ("menu/minimap/icons0", "menu/minimap/icons_data"));
         let ww2 = t.spec(ModeId::Bf1943);
-        assert_eq!((ww2.hud_config, ww2.game_tips), ("nam_hudConfig", "Menu/GameTips/pacific_GameTips"));
-        assert_eq!(ww2.minimap_icons, t.spec(ModeId::Vietnam).minimap_icons);
+        assert_eq!((ww2.hud_config, ww2.game_tips), ("hudConfig", "Menu/GameTips/pacific_GameTips"));
+        assert_eq!((ww2.minimap_icons, ww2.minimap_icons_data), ("menu/minimap/icons0", "menu/minimap/icons_data"));
+        // never Vietnam's assets, which ww2_common also carries under the mode-1 names
+        let nam = t.spec(ModeId::Vietnam);
+        assert_ne!(ww2.hud_config, nam.hud_config);
+        assert_ne!(ww2.minimap_icons, nam.minimap_icons);
+        assert_ne!(ww2.minimap_icons_data, nam.minimap_icons_data);
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
             assert!(s.hud_config.len() < 63 && s.minimap_icons.len() < 63 && s.minimap_icons_data.len() < 63);
+        }
+    }
+
+    #[test]
+    fn level_tags_parse_like_the_exe_with_the_era_tags() {
+        assert_eq!(ModeId::from_level_tag("BC2"), Some(ModeId::Bfbc2));
+        assert_eq!(ModeId::from_level_tag("vietnam"), Some(ModeId::Vietnam));
+        assert_eq!(ModeId::from_level_tag("PACIFIC"), Some(ModeId::Bf1943));
+        assert_eq!(ModeId::from_level_tag("Bc1"), Some(ModeId::Bfbc1));
+        assert_eq!(ModeId::from_level_tag("BFBC1"), Some(ModeId::Bfbc1));
+        for other in ["", "BC", "BC2 ", "VIETNAMX", "WW2"] {
+            assert_eq!(ModeId::from_level_tag(other), None, "{other:?}");
         }
     }
 

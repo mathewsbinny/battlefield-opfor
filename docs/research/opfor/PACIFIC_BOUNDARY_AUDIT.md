@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc2 `research/PACIFIC_BOUNDARY_AUDIT.md`, last changed in commit 366ef83 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The separation ruling it serves (2026-11-09) stands. Its inventory is project-opfor-bfbc2's of 2026-11-09 (45 scripts, `src\dll`, the `.opfor-*-orig` backups). Since then:
+> - most WW2 code calls the suite's Rust (rounds OR1 to OR15);
+> - the backups gave way to the install ledger (DF2);
+> - the opt-out is the suite's mod manager (`bfbc2 mods disable ww2`, round MM1, 2026-11-22);
+> - the three-repo plan (2026-11-27) moves the pipeline into xenolith.
+>
+> The add-on folder of its section 6 was not built as designed: the tools are still under `src\tools\ww2`. Current truth: [the Pacific War goal](../../goals/pacific-war.md).
+
 A read-only audit of where the WW2 side project ("Pacific War": BF1943's Wake Island, weapons and vehicles) touches
 OPFOR core, and a plan to make it a separate add-on folder that can be left out.
 
@@ -15,7 +23,7 @@ script under `src\tools` was run. This file is the only write in the repo. The s
 - Paths are relative to the OPFOR root unless they start with `suite\` (`<suite>`).
 - "ww2/x.py" means `src\tools\ww2\x.py`.
 - "Measured" means read from code or files. "Inferred" means my reading, not run.
-- "ARCH" is the suite's `ARCHITECTURE_AUDIT.md`.
+- "ARCH" is the suite's `ARCHITECTURE_AUDIT.md` (since 2026-11-28 `<suite>/docs/archive/ARCHITECTURE_AUDIT.md`).
 
 ---
 

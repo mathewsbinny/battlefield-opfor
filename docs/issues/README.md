@@ -1,46 +1,58 @@
 # Known defects and open questions
 
-Status tags: **open**, **fixed** (with the commit), **to confirm**, **on hold**. Contradictions between sources are in
+Status tags: **open**, **fixed** (with the commit), **pending** (fixed on an unmerged branch, named with its commit),
+**to confirm**, **on hold**. Contradictions between sources are in
 [contradictions.md](contradictions.md).
 
 ## battlefield-opfor defects
+**KB3 (2026-11-28)** checked every row against battlefield-opfor main (2f09351, after bfo-fix3's merge 4036e32, KB1
+and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits) and **hk1** (`944e5c2`, 15 commits).
+"pending" names the branch and commit that fixes a row; it becomes **fixed** when the branch merges.
+
 | # | Defect | Severity | Status | Source |
 |---|---|---|---|---|
-| B1 | Winsock network guard never installs (ordinal imports bypass the override); DNS and several send paths unguarded | high (offline guarantee) | **open**; bfo-fix3 likely on it (**to confirm**) | MV0 #1 |
-| B2 | Documents redirect probably misses `SHGetSpecialFolderPathA`; no registry, mutex, window-name redirects | high (shares data with the base game) | **open** | MV0 #2 |
-| B3 | every licensed item granted in every era; all five promo bits set unredeemed | ruling breach | **on hold** (fix when the user asks) | MV0 #3 |
-| B4 | the era setter's sign-in gate and the redeem popup patched unconditionally (Vietnam opt-in ignored) | ruling breach | **on hold** | MV0, XB3D0 D |
-| B5 | no start-queue hook (per-level licence decision, dev trigger) | medium | **open** | MV0 #4 |
-| B6 | missing engine guards; BFBC2-era Onslaught ports lose guards gated to BF1943 / BFBC1 | crash risk | **open** | MV0 #5 |
-| B7 | no LICENSE file | release | **open** (CREDITS added in KB0) | MV0 #6 |
-| B8 | content copied from OPFOR's game copy (BF1943 690 MB, Onslaught 430 MB, Vietnam 31 files) | provenance | **open** | MV0 #7 |
-| B9 | OPFOR's 12 BFBC2 menu patches not applied: the BFBC2 blade shows the online login | high | **open** | MV0 #8 |
-| B10 | the era parser detour forces the active era on every level (ERA-OPF-2) | wrong era data | **open** (GM2) | XBM0 K4, GM0 |
+| B1 | Winsock network guard never installs (ordinal imports bypass the override); DNS and several send paths unguarded | high (offline guarantee) | **fixed** 5c978fd (bfo-fix3): the guard routes every import by resolved address, ordinals included; DNS (`gethostbyname`, `gethostbyaddr`, `getaddrinfo`), `send` / `sendto` / `WSASendTo`, WinHttp and ICMP covered; a live traffic check is still to run (NET-WIRESHARK, merged into LIVE-RUNS) | MV0 #1 |
+| B2 | Documents redirect probably misses `SHGetSpecialFolderPathA`; no registry, mutex, window-name redirects | high (shares data with the base game) | **fixed** 7de94c9 (bfo-fix3): `SHGetSpecialFolderPathA` hooked, per-era folders under `<Documents>/Battlefield OPFOR/<era>`, the ROME registry key moved to the host's own, `BFBC2*` mutex / event / semaphore names suffixed; `FindWindowA` only logged | MV0 #2 |
+| B3 | every licensed item granted in every era; all five promo bits set unredeemed | ruling breach | **on hold**: licensing is deferred to the end of the project (the user, 2026-11-27); 18058ba leaves the per-level licence decision out on purpose (`TODO(licensing)` in `start_queue.rs`) | MV0 #3 |
+| B4 | the era setter's sign-in gate and the redeem popup patched unconditionally (Vietnam opt-in ignored) | ruling breach | **on hold** (licensing deferred). Related, **pending** hk1 1de3dd9 (HK1a-2): the setter checks its caller again, so only the menu's era change passes a menu code; the unconditional gate patch itself stays until the licensing round (the console-menu ruling removes EA sign-in gates, never ownership checks) | MV0, XB3D0 D |
+| B5 | no start-queue hook (per-level licence decision, dev trigger) | medium | **fixed** 18058ba (bfo-fix3): the hook at 0x951E00 and the `[dev]` trigger; the licence decision is deferred (B3). bfo-fix4 44b12a5 adds the trigger's keys to `opfor.ini` (**pending**) | MV0 #4 |
+| B6 | missing engine guards; BFBC2-era Onslaught ports lose guards gated to BF1943 / BFBC1 | crash risk | **fixed** 70e84e2 (bfo-fix3): OPFOR's 0x577390 / 0x4EB4B0 / 0x5DEB30 guards and probes, the VO and texture-binding guards in every era. Follow-ups **pending**: hk1 (HK1b-1 to HK1b-5: hit counters, one pointer rule, four guards that broke the engine's bookkeeping, dead guards removed) and bfo-fix4 c44175f (a nested guard dropped) | MV0 #5 |
+| B7 | no LICENSE file | release | **fixed** 29f5bcf (bfo-fix3): MIT `LICENSE`, `CREDITS.md` | MV0 #6 |
+| B8 | content copied from OPFOR's game copy (BF1943 690 MB, Onslaught 430 MB, Vietnam 31 files) | provenance | **open** (XM9-XM11: bfo builds from the xenolith ports) | MV0 #7 |
+| B9 | OPFOR's 12 BFBC2 menu patches not applied: the BFBC2 blade shows the online login | high | **open** (no menu-patch step on main or the pending branches; the console-menu ruling of 2026-11-27 governs the fix) | MV0 #8 |
+| B10 | the era parser detour forces the active era on every level (ERA-OPF-2) | wrong era data | **pending** hk1 fb30823 (HK1a-3): the parser at 0x8FF330 reads each level's own tag; the console eras' converted levels still carry the donor's BC2 tag, so they read as the session's era until the conversions tag them (GM2) | XBM0 K4, GM0 |
 | B11 | era numbers disagree (ModeId, `menu_code()`, hub layout) | confusion | **open** (XBM1 / GM2) | XBM0 K5 |
-| B12 | era_ui hooks the loading screen's handler, not the HUD's | HUD shims never run | **open** (XBM2) | XBM0 K6 |
-| B13 | era 1 loads Vietnam-named HUD config and icons for BF1943 and BFBC1 | crash or wrong render | **open** (GM2 / GM3) | CA0 #1, #3 |
+| B12 | era_ui hooks the loading screen's handler, not the HUD's | HUD shims never run | **open** (XBM2): main still detours 0x753540 | XBM0 K6 |
+| B13 | era 1 loads Vietnam-named HUD config and icons for BF1943 and BFBC1 | crash or wrong render | BFBC1 **fixed** c85202f (bfo-fix3: the mode table names BFBC1's stock `hudConfig`, `icons0` / `icons_data`, `GameTips`); BF1943 **pending** bfo-fix4 4f4a663 (its own `hudConfig` and `icons0` / `icons_data`, not Vietnam's) | CA0 #1, #3 |
 | B14 | BFBC1 menu config missing | hang at the main menu | **fixed** dcb259d | CA0 #2 |
-| B15 | BF1943 `ww2_common/ingame` replaced by a stripped copy | crash or wrong HUD | **to confirm** | CA0 #4 |
+| B15 | BF1943 `ww2_common/ingame` replaced by a stripped copy | crash or wrong HUD | **fixed** c85202f (bfo-fix3): rebuilt only from the conversion's own base, refused if it lacks the HUD assets | CA0 #4 |
 | B16 | BFBC1 package.mft blocks not stacked | crash | **fixed** 4aabbda | CA0 #5 |
-| B17 | cross-era router leaks | wrong UI | **fixed** for Package / Output paths (14739c5); rest **to confirm** | CA0 #6 |
+| B17 | cross-era router leaks | wrong UI | **fixed** for Package / Output paths (14739c5) and for package.mft (c85202f: a per-era `cache/package-<era>.mft`); the rest **to confirm** | CA0 #6 |
 | B18 | BF1943 native bundle without `pacific_menuConfig`, with a stock BFBC2 main_root | hang | config **fixed** 5293621; root **to confirm** | CA0 #7 |
 | B19 | BFBC1 font map with 4 of 13 proxies | missing text | **fixed** a2710b4 | CA0 #9 |
-| B20 | APT atlases with Xbox texture names | missing images | **open** | CA0 #10 |
+| B20 | APT atlases with Xbox texture names | missing images | **fixed** c85202f (bfo-fix3: `opfor-cli rename-xenon-atlases`, `_textures_xenon` to `_textures_Win32` in place); applies to an install on its next sync | CA0 #10 |
 | B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **open** | CA0 #11 |
-| B22 | a startup tombstone hides the stock minimap overlay in every era | wrong overlay | **open** | CA0 #13 |
-| B23 | registration hygiene (bundleManifest gaps, LF-only lines, a non-`-00` name) | low | **open** | CA0 #14 |
-| B24 | the BFBC1 Gunrack draws nothing (donor shaders, Xbox meshes, no scene glue) | feature missing | **open** (GR rounds) | CA0 rank 1, XB3D0 A |
-| B25 | BFBC1 mp_beachhead_day1 has no PC shader path | render | **open** (SC1) | CA0 rank 2 |
+| B22 | a startup tombstone hides the stock minimap overlay in every era | wrong overlay | **fixed** c85202f (bfo-fix3: `sync-cache` drops the tombstones) | CA0 #13 |
+| B23 | registration hygiene (bundleManifest gaps, LF-only lines, a non-`-00` name) | low | LF-only lines and the non-`-00` name **fixed** c85202f (bfo-fix3); the bundleManifest gaps **open** | CA0 #14 |
+| B24 | the BFBC1 Gunrack draws nothing (donor shaders, Xbox meshes, no scene glue) | feature missing | **open** (GRK0-GRK4; SC1 builds the Gunrack's databases) | CA0 rank 1, XB3D0 A |
+| B25 | BFBC1 mp_beachhead_day1 has no PC shader path | render | **open** (SC1, branch bfo-shaders, not merged) | CA0 rank 2 |
 | B26 | BFBC1 saved-games list probably empty (a profile hook bypasses the engine case) | likely bug | **to confirm** | XB3D0 C |
-| B27 | BF1943's empty leaderboard / friends list requests read past their argument | crash risk | **open** (shim) | XB3D0 C |
+| B27 | BF1943's empty leaderboard / friends list requests read past their argument | crash risk | **pending** hk1 f5ae977 (HK1a-6: the argument padded to two fields before 0x77C1D2 / 0x77C271 read them) | XB3D0 C |
 | B28 | the host sends BF1943 the wrong presence event, BFBC1 Connected without Connecting, "PS3" where movies test "Ps3" | menu flow | **open** (LV1) | XB3D0 D |
 | B29 | the BF1943 boot hang after `changeResolution` (a DXGI render-dispatch deadlock) | hang | **fixed** f121e1c, 1a87039 | live runs |
 | B30 | BF1943's black screen (stalled intro list) | hang | **fixed** 2c46139 (a watchdog) | MC0 #1 |
 | B31 | BFBC1's NaN hang in EventManager loops | hang | **fixed** 5575f3a | MC0 #2 |
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
-| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher, host and dll create it from | MV0 #9, XM0 |
-| B34 | opfor.ini keys read by no code | low | **open** | MV0 #9 |
-| B35 | `stats.txt` not atomic and shared by every era | data loss risk | **open** | MV0 |
+| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher and host create it from; d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9, XM0 |
+| B34 | opfor.ini keys read by no code | low | **open** (bfo-fix3 reads `[patches] offline_network_guard`, 5c978fd; the rest not re-traced) | MV0 #9 |
+| B35 | `stats.txt` not atomic and shared by every era | data loss risk | atomic write **fixed** d4b6e51 (bfo-fix3: a temporary file renamed over it); still one `user/stats.txt` for every era (`persistence.rs`): **open** | MV0 |
+| B36 | the "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` name `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` | wrong name | **open** (new in KB3, from K7: `crates/opfor-cli/src/port.rs:758`, `crates/opfor-host/src/menu_canvas.rs`, `ui_state.rs`, `config/maps.ini` `[BFBC1_OASIS]`) | [contradictions.md](contradictions.md) K7 |
+| B37 | BFBC1 hangs InMenu: the game window ran on a render worker, not the engine's message-pump thread | hang | **pending** bfo-fix4 6d1784d | bfo-fix4 |
+| B38 | the display settings' mode was read as an integer, so the same-mode check never fired | needless mode changes | **pending** bfo-fix4 4a0a4c7 | bfo-fix4 |
+| B39 | the UI frame hook 0x92A160 could call into a freed main-menu screen | crash risk | **pending** hk1 2b1b4cb (HK1a-4) | HK0 audit |
+| B40 | the exe's TLS: the host wrote a TLS index at 0x187AC7C and left a slot-0 thread local unplaced | crash risk | **pending** hk1 df19d0e (HK1a-5) | HK0 audit |
+| B41 | the WW2 handlers (input frame, LCVP spawner, repair, landing gear's ground probe, the air raid's minimap selector) read game memory unguarded | crash risk | **pending** hk1 cd022bd (HK1a-7) | HK0 audit |
+| B42 | `opfor-dll` (`dinput8.dll`) still built and deployed beside the host | dead path | **pending** hk1 863d3ca (HK1a-1: removed; Setup removes a deployed one only when it is ours) | K10 |
 
 ## Content defects carried from project-opfor-bfbc2
 | # | Defect | Status | Source |
@@ -72,5 +84,6 @@ Status tags: **open**, **fixed** (with the commit), **to confirm**, **on hold**.
 | Q11 | what EP0 found besides the rank count | EP0's report | (none found) |
 
 ## Sources
-`<rounds>/{xbm0,mc0,xb3d0,ca0,mv0}/REPORT.md`; battlefield-opfor commits; [../research/opfor/](../research/opfor/README.md)
+`<rounds>/{xbm0,mc0,xb3d0,ca0,mv0}/REPORT.md`; battlefield-opfor commits (KB3: main 2f09351, bfo-fix4 c44175f, hk1
+944e5c2); [../research/opfor/](../research/opfor/README.md)
 and [../research/opfor/left-out-summaries.md](../research/opfor/left-out-summaries.md); `<suite>/ROADMAP.md`.

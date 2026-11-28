@@ -2,25 +2,38 @@
 
 > Origin: eight documents of project-opfor-bfbc2 (main f3a70ec) that were **not** copied into this knowledge base,
 > because they contain Ghidra auto-names, pseudo-C or reconstructed script, which this repository never carries.
-> These summaries were written fresh for KB0 (2026-11-27) in plain language. The originals stay in
-> project-opfor-bfbc2 until the user decides where they go (the private decompiled-database repository, or a cleaned
-> copy). See [MIGRATION.md](MIGRATION.md).
+> These summaries were written fresh for KB0 (2026-11-27) in plain language. See [MIGRATION.md](MIGRATION.md).
+>
+> **KB1 (2026-11-28):** the originals' home is decided: round DOC1 (2026-11-27) moved the seven research files to the
+> private decompilation repository (`<private>/opfor-research/research/`); `DEVELOPMENT_NOTES.md` has a copy there
+> (`<private>/opfor-research/DEVELOPMENT_NOTES.md`) and also stays in project-opfor-bfbc2 until OR13 merges. The
+> summaries' facts are carried by the topic articles ([ai-navkit.md](../../engine/ai-navkit.md),
+> [persistence.md](../../engine/persistence.md), [input.md](../../engine/input.md),
+> [host-patching/](../../engine/host-patching/README.md)) and the suite's spec, which cites the private originals.
+>
+> **KB4 (2026-11-28):** each document now has a cleaned public version in [clean/](clean/README.md), written from its
+> private original: every fact, finding, decision, date and address kept, no decompiled code, auto-names or
+> reconstructed script. `BFBC2_DECOMP_RESEARCH` became a structured index and `DEVELOPMENT_NOTES` a chronological
+> digest. The summaries below stay as KB0 wrote them; the table's last column and each section's first line point to
+> the cleaned version.
 
-| Origin | Last changed | Why left out |
-|---|---|---|
-| `DEVELOPMENT_NOTES.md` | b2fa763, 2026-11-27 | 56 Ghidra auto-names and pointer expressions |
-| `research/AUDIT.md` | 08cb281, 2026-10-29 | Ghidra auto-names, a pointer expression |
-| `research/BFBC2_DECOMP_RESEARCH.md` | 8a66088, 2026-10-31 | 167 Ghidra auto-names, pseudo-C: belongs with the private decompiled database |
-| `research/BFBC2_NAPISAL_RESEARCH.md` | b107002, 2026-10-21 | Ghidra auto-names |
-| `research/WW2_VO_EVENTS_RE_2026-11-14.md` | d90d39e, 2026-11-14 | C / C++ function signatures |
-| `research/WW2_LANDING_GEAR_RE2_2026-11-14.md` | d90d39e, 2026-11-14 | reconstructed pseudo-code |
-| `research/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md` | d90d39e, 2026-11-14 | a reconstructed line of a menu movie's script |
-| `research/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md` | d90d39e, 2026-11-14 | pointer and cast expressions |
+| Origin | Last changed | Why left out | Cleaned version (KB4) |
+|---|---|---|---|
+| `DEVELOPMENT_NOTES.md` | b2fa763, 2026-11-27 | 56 Ghidra auto-names and pointer expressions | [clean/DEVELOPMENT_NOTES.md](clean/DEVELOPMENT_NOTES.md) (chronological digest) |
+| `research/AUDIT.md` | 08cb281, 2026-10-29 | Ghidra auto-names, a pointer expression | [clean/AUDIT.md](clean/AUDIT.md) |
+| `research/BFBC2_DECOMP_RESEARCH.md` | 8a66088, 2026-10-31 | 167 Ghidra auto-names, pseudo-C: belongs with the private decompiled database | [clean/BFBC2_DECOMP_RESEARCH.md](clean/BFBC2_DECOMP_RESEARCH.md) (structured index) |
+| `research/BFBC2_NAPISAL_RESEARCH.md` | b107002, 2026-10-21 | Ghidra auto-names | [clean/BFBC2_NAPISAL_RESEARCH.md](clean/BFBC2_NAPISAL_RESEARCH.md) |
+| `research/WW2_VO_EVENTS_RE_2026-11-14.md` | d90d39e, 2026-11-14 | C / C++ function signatures | [clean/WW2_VO_EVENTS_RE_2026-11-14.md](clean/WW2_VO_EVENTS_RE_2026-11-14.md) |
+| `research/WW2_LANDING_GEAR_RE2_2026-11-14.md` | d90d39e, 2026-11-14 | reconstructed pseudo-code | [clean/WW2_LANDING_GEAR_RE2_2026-11-14.md](clean/WW2_LANDING_GEAR_RE2_2026-11-14.md) |
+| `research/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md` | d90d39e, 2026-11-14 | a reconstructed line of a menu movie's script | [clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md](clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md) |
+| `research/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md` | d90d39e, 2026-11-14 | pointer and cast expressions | [clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md](clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md) |
 
 The facts in these documents are also summarised in the topic articles: [../../engine/README.md](../../engine/README.md)
 and [../../eras/README.md](../../eras/README.md).
 
 ## DEVELOPMENT_NOTES.md (2026-10-14 to 2026-11-21)
+Cleaned version (KB4, 2026-11-28): [clean/DEVELOPMENT_NOTES.md](clean/DEVELOPMENT_NOTES.md).
+
 The technical notes for building and working on Project OPFOR BFBC2. All addresses are for PC build 795745, and the
 core refuses to patch bytes that do not match.
 
@@ -104,6 +117,8 @@ generator's licence gate led to NavKit.
   aimer instances located in memory.
 
 ## research/AUDIT.md (2026-10-14, updates to 2026-10-26)
+Cleaned version (KB4, 2026-11-28): [clean/AUDIT.md](clean/AUDIT.md).
+
 The Phase 0 audit: what the stock game and its data provide for offline bots, controllers and aim assist, path data
 and vehicle AI, what existing mods offer, and what is unknown.
 - The PC client contains the complete campaign soldier AI: goals, behaviours, squads, orders, cover search and
@@ -129,6 +144,8 @@ and vehicle AI, what existing mods offer, and what is unknown.
   stock-MP experiment's play test; reuse of campaign path data; one level-load gate of unknown meaning.
 
 ## research/BFBC2_NAPISAL_RESEARCH.md (2026-10-14 to 2026-10-21)
+Cleaned version (KB4, 2026-11-28): [clean/BFBC2_NAPISAL_RESEARCH.md](clean/BFBC2_NAPISAL_RESEARCH.md).
+
 A read-only analysis of the community BBC2 ModPack v5 (AI on multiplayer-style levels), what it proves, and how
 OPFOR imports and fixes its Onslaught levels.
 - The mod pack was released for open community use; OPFOR reuses it with credit ([../../../CREDITS.md](../../../CREDITS.md)).
@@ -153,6 +170,8 @@ OPFOR imports and fixes its Onslaught levels.
   with the console templates.
 
 ## research/WW2_VO_EVENTS_RE_2026-11-14.md (2026-11-14)
+Cleaned version (KB4, 2026-11-28): [clean/WW2_VO_EVENTS_RE_2026-11-14.md](clean/WW2_VO_EVENTS_RE_2026-11-14.md).
+
 A static study of where the executable raises voice-over events, for the ported BF1943 VO data.
 - The VO event-type enumeration has 125 entries (value = table index; the table at 0x01C33688); "none" is 124, not 123
   as the loading-screen study said.
@@ -172,6 +191,8 @@ A static study of where the executable raises voice-over events, for the ported 
   level's VO assets. A logging probe answers both.
 
 ## research/WW2_LANDING_GEAR_RE2_2026-11-14.md (2026-11-14)
+Cleaned version (KB4, 2026-11-28): [clean/WW2_LANDING_GEAR_RE2_2026-11-14.md](clean/WW2_LANDING_GEAR_RE2_2026-11-14.md).
+
 Part 2 of the landing-gear study: how BFBC2 drives an input-driven moving part each frame, and where the DLL can hold
 a chosen input so the Corsair's and Zero's gear retracts.
 - Rotating vehicle parts take their input from the rotation-body data's `RotationInput` field; DICE uses it on about
@@ -191,6 +212,8 @@ a chosen input so the Corsair's and Zero's gear retracts.
   the Zero's gear part count (6 or 8); gear-up collision; AI pilots never raise the gear.
 
 ## research/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md (2026-11-14)
+Cleaned version (KB4, 2026-11-28): [clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md](clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md).
+
 BF1943's repair stations, rearming and landing-gear data against BFBC2's vehicle health and damage code.
 - BF1943's repair stations are data entities with a team, a repair value, an allowed-vehicles list and a ring-shaped
   area; the airfield stations change team with the airfield flag.
@@ -211,6 +234,8 @@ BF1943's repair stations, rearming and landing-gear data against BFBC2's vehicle
   spawner's team; the ammo-box run time (only for limited-ammo maps).
 
 ## research/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md (2026-11-14)
+Cleaned version (KB4, 2026-11-28): [clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md](clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md).
+
 Part 1: the black loading screen on the Pacific War levels; part 2: multiplayer voice-over and Japanese call-outs.
 - The MP loading screen takes the level description's Name, cuts it at its localisation-key suffix and loads a
   loading picture of that name from the on-demand awards bundles. Rome-era maps also play a Bink fly-through; Vietnam,
@@ -233,6 +258,8 @@ Part 1: the black loading screen on the Pacific War levels; part 2: multiplayer 
   whether a null person condition matches every soldier or none.
 
 ## research/BFBC2_DECOMP_RESEARCH.md (2026-10-14 to 2026-10-31)
+Cleaned version (KB4, 2026-11-28): [clean/BFBC2_DECOMP_RESEARCH.md](clean/BFBC2_DECOMP_RESEARCH.md).
+
 The main reference for what was learned about the PC client by reverse engineering. It belongs with the private
 decompiled database. Its sections:
 1. Target and method: the build, its identity, the tools.

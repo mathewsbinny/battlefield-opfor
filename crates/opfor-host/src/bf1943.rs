@@ -200,22 +200,45 @@ fn is_pacific_active() -> bool {
     crate::hooks::is_pacific_active()
 }
 
+// Every game-memory read and engine call below runs under a fault guard (`levelfix::seh`, OPFOR's `__try`;
+// round HK1a): a vehicle torn down during its destruction, or the physics helper during a level unload, ends the
+// handler's step, not the client or server thread. Nothing that needs dropping is held across a guarded call.
+
+/// A dword of game memory, `None` on a fault or below 64 KB.
 #[cfg(target_arch = "x86")]
-unsafe fn controlled_entity_sid(player: *mut c_void) -> Option<(usize, String)> {
+fn rd(addr: usize) -> Option<usize> {
+    crate::levelfix::seh::read_u32(addr).map(|v| v as usize)
+}
+
+/// A pointer field: `None` when it faults or is below 64 KB.
+#[cfg(target_arch = "x86")]
+fn rd_ptr(addr: usize) -> Option<usize> {
+    rd(addr).filter(|&p| p >= 0x1_0000)
+}
+
+/// An engine call under the guard; `None` when it faulted.
+#[cfg(target_arch = "x86")]
+fn guarded<F: FnMut() -> usize>(f: F) -> Option<usize> {
+    crate::levelfix::seh::call(f, None).ok()
+}
+
+/// The controlled entity (ClientPlayer +0xC68) and its data (+0x0C).
+#[cfg(target_arch = "x86")]
+fn controlled_entity(player: *mut c_void) -> Option<(usize, usize)> {
     if player.is_null() {
         return None;
     }
-    let ent = unsafe { *((player as usize + 0xC68) as *const usize) };
-    if ent < 0x10000 {
-        return None;
-    }
-    let data = unsafe { *((ent + 0x0C) as *const usize) };
-    if data < 0x10000 {
-        return None;
-    }
-    let sid_ptr = unsafe { *((data + 0x210) as *const *const u8) };
-    let sid = unsafe { crate::win32::from_ansi_ptr(sid_ptr) }?;
-    Some((ent, sid))
+    let ent = rd_ptr(player as usize + 0xC68)?;
+    let data = rd_ptr(ent + 0x0C)?;
+    Some((ent, data))
+}
+
+/// The entity data's NameSid (+0x210), printable ASCII only (OPFOR's VehicleInfo filter).
+#[cfg(target_arch = "x86")]
+fn name_sid(data: usize) -> Option<String> {
+    let p = rd_ptr(data + 0x210)?;
+    let s = crate::levelfix::seh::read_cstr(p, 64)?;
+    (!s.is_empty() && s.bytes().all(|b| (0x20..0x7F).contains(&b))).then_some(s)
 }
 
 #[cfg(target_arch = "x86")]
@@ -225,13 +248,27 @@ unsafe fn entity_transform(entity: usize) -> Option<[f32; 16]> {
     }
     type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
     let f: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
-    let m = unsafe { f(entity, std::ptr::null_mut()) };
-    if m.is_null() {
-        return None;
-    }
     let mut out = [0.0f32; 16];
-    unsafe { std::ptr::copy_nonoverlapping(m, out.as_mut_ptr(), 16) };
-    Some(out)
+    let ok = guarded(|| {
+        let m = unsafe { f(entity, std::ptr::null_mut()) };
+        if m.is_null() {
+            return 0;
+        }
+        unsafe { std::ptr::copy_nonoverlapping(m, out.as_mut_ptr(), 16) };
+        1
+    })?;
+    (ok == 1).then_some(out)
+}
+
+/// SetEntryInput (0x612A00) on the player's entry-input state, guarded.
+#[cfg(target_arch = "x86")]
+fn set_entry_input(state: usize, eia: i32, on: i32) {
+    type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
+    let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
+    let _ = guarded(|| {
+        unsafe { set_input(state as *mut c_void, std::ptr::null_mut(), eia, on) };
+        0
+    });
 }
 
 #[cfg(target_arch = "x86")]
@@ -243,26 +280,27 @@ unsafe fn entity_position(entity: usize) -> Option<[f32; 3]> {
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut c_void) {
     type RestrictFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void);
-    type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
     let orig: RestrictFn = unsafe { std::mem::transmute(RESTRICT_FN) };
     unsafe { orig(player, edx) };
 
     if player.is_null() || !is_pacific_active() {
         return;
     }
-    let state = unsafe { *((player as usize + 0xC74) as *const *mut c_void) };
-    if state.is_null() {
-        return;
-    }
-    let Some((ent, sid)) = (unsafe { controlled_entity_sid(player) }) else {
+    let Some(state) = rd_ptr(player as usize + 0xC74) else {
         return;
     };
+    let Some((ent, data)) = controlled_entity(player) else {
+        clear_plane_state();
+        return;
+    };
+    // no readable NameSid: no horn / gear / boat, but the bunker tick below still runs (HK0: it read the HUD type
+    // only after the NameSid)
+    let sid = name_sid(data).unwrap_or_default();
 
     // 1. Tank horn on H key (Sherman / Chi-Ha)
     if sid == "Sherman" || sid == "Chi-Ha" {
         let down = unsafe { (GetAsyncKeyState(b'H' as i32) as u16 & 0x8000) != 0 && !GetForegroundWindow().is_null() };
-        let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
-        unsafe { set_input(state, std::ptr::null_mut(), HORN_EIA, i32::from(down)) };
+        set_entry_input(state, HORN_EIA, i32::from(down));
     }
 
     // 2. WW2 Aircraft Landing Gear toggle on G key (Corsair / Zero -> EiaDynamicGadget2)
@@ -342,28 +380,14 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
             } else {
                 false
             };
-            let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
-            unsafe { set_input(state, std::ptr::null_mut(), GEAR_EIA, i32::from(gear_up)) };
+            set_entry_input(state, GEAR_EIA, i32::from(gear_up));
         }
     } else {
-        if let Ok(mut pt) = PLANE_TELEMETRY.lock() {
-            pt.active = false;
-        }
-        if let Ok(mut gw) = GEAR_WATCH.lock() {
-            gw.plane = 0;
-            gw.up = false;
-            gw.key_was_down = false;
-        }
-        if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel) {
-            if let Ok(mut gp) = GROUND_PROBE.lock() {
-                gp.want = false;
-                gp.height = -1.0;
-            }
-        }
+        clear_plane_state();
     }
 
     // 3. Carrier LCVP landing craft cradle release on throttle
-    let throttle = unsafe { *((state as usize + 8 + 4 * EIA_THROTTLE) as *const f32) };
+    let throttle = rd(state + 8 + 4 * EIA_THROTTLE).map_or(0.0, |v| f32::from_bits(v as u32));
     let boat_ent = if sid == "Landing Craft" { ent } else { 0 };
     let trigger = if let Ok(mut w) = DRIVER_WATCH.lock() {
         if w.boat != boat_ent {
@@ -396,17 +420,28 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     }
 
     // 4. BF1943 Air Raid Bunker auto-fire (`HudData.VehicleType == 7` -> 5.0s AutoFireDelay -> EiaFire)
-    let hud_type = unsafe {
-        let data_ptr = *((ent + 0x0C) as *const usize);
-        if data_ptr > 0x10000 {
-            *((data_ptr + 0x208) as *const i32)
-        } else {
-            -1
-        }
-    };
+    let hud_type = rd(data + 0x208).map_or(-1, |v| v as i32);
     if let Some(fire_level) = crate::airraid::tick_bunker_trigger(hud_type) {
-        let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
-        unsafe { set_input(state, std::ptr::null_mut(), crate::airraid::EIA_FIRE, i32::from(fire_level)) };
+        set_entry_input(state, crate::airraid::EIA_FIRE, i32::from(fire_level));
+    }
+}
+
+/// Not in a plane (or no controlled entity): no telemetry, no gear watch, no ground probe request.
+#[cfg(target_arch = "x86")]
+fn clear_plane_state() {
+    if let Ok(mut pt) = PLANE_TELEMETRY.lock() {
+        pt.active = false;
+    }
+    if let Ok(mut gw) = GEAR_WATCH.lock() {
+        gw.plane = 0;
+        gw.up = false;
+        gw.key_was_down = false;
+    }
+    if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel) {
+        if let Ok(mut gp) = GROUND_PROBE.lock() {
+            gp.want = false;
+            gp.height = -1.0;
+        }
     }
 }
 
@@ -453,8 +488,15 @@ unsafe extern "fastcall" fn detour_spawner_update(
             };
             if claimed {
                 let raise: RaiseFn = unsafe { std::mem::transmute(RAISE_EVENT_FN) };
-                unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
-                crate::log_line("bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released)");
+                let ok = guarded(|| {
+                    unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
+                    0
+                })
+                .is_some();
+                crate::log_line(&format!(
+                    "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
+                    if ok { "" } else { " - the raise faulted (guarded)" }
+                ));
             }
         }
     }
@@ -465,11 +507,7 @@ unsafe fn station_dps(trigger: usize) -> f32 {
     if trigger < 0x10000 {
         return 0.0;
     }
-    let data = unsafe { *((trigger + 0x0C) as *const usize) };
-    if data < 0x10000 {
-        return 0.0;
-    }
-    unsafe { *((data + 0x94) as *const f32) }
+    rd_ptr(trigger + 0x0C).and_then(|data| rd(data + 0x94)).map_or(0.0, |v| f32::from_bits(v as u32))
 }
 
 #[cfg(target_arch = "x86")]
@@ -483,7 +521,7 @@ unsafe extern "fastcall" fn detour_repair_handler(
         && !event.is_null()
         && unsafe { station_dps(trigger as usize) } < 0.0
     {
-        let hash = unsafe { *((event as usize + 0x0C) as *const u32) };
+        let hash = rd(event as usize + 0x0C).unwrap_or(0) as u32;
         if hash != 0 {
             if let Ok(mut g) = STATIONS.lock() {
                 let map = g.get_or_insert_with(HashMap::new);
@@ -511,14 +549,10 @@ unsafe extern "cdecl" fn station_area_test(
     if !is_pacific_active() || trigger < 0x10000 || entity < 0x10000 || unsafe { station_dps(trigger) } >= 0.0 {
         return 1;
     }
-    let team = unsafe { *((entity + 0x40) as *const i32) };
-    let data = unsafe { *((entity + 0x0C) as *const usize) };
-    let sid = if data >= 0x10000 {
-        let p = unsafe { *((data + 0x210) as *const *const u8) };
-        unsafe { crate::win32::from_ansi_ptr(p) }.unwrap_or_default()
-    } else {
-        String::new()
+    let Some(team) = rd(entity + 0x40).map(|v| v as i32) else {
+        return 1; // unreadable: the stock answer (the area test passed)
     };
+    let sid = rd_ptr(entity + 0x0C).and_then(name_sid).unwrap_or_default();
     let ok = STATIONS
         .lock()
         .ok()
@@ -543,14 +577,14 @@ unsafe extern "fastcall" fn detour_ai_update(self_ptr: *mut c_void, edx: *mut c_
         }
         gp.want_at
     };
-    let ai = unsafe { *(AI_MANAGER_GLOBAL as *const usize) };
-    if ai < 0x10000 {
+    // the helper can be torn down during a level unload: every read and the cast are guarded
+    let Some(holder) = rd_ptr(AI_MANAGER_GLOBAL).and_then(|ai| rd_ptr(ai + 0x130)) else {
+        return;
+    };
+    if rd(holder).unwrap_or(0) == 0 {
         return;
     }
-    let holder = unsafe { *((ai + 0x130) as *const *mut c_void) };
-    if holder.is_null() || unsafe { *(holder as *const usize) } == 0 {
-        return;
-    }
+    let holder = holder as *mut c_void;
     #[repr(align(16))]
     struct Vec4([f32; 4]);
     let start = Vec4([at[0], at[1] - GEAR_PROBE_DROP, at[2], 0.0]);
@@ -568,18 +602,27 @@ unsafe extern "fastcall" fn detour_ai_update(self_ptr: *mut c_void, edx: *mut c_
         *mut f32,
     ) -> bool;
     let cast: SphereCastFn = unsafe { std::mem::transmute(SPHERE_CAST_FN) };
-    let hit = unsafe {
-        cast(
-            holder,
-            std::ptr::null_mut(),
-            start.0.as_ptr(),
-            down.0.as_ptr(),
-            0.05,
-            GEAR_PROBE_LENGTH,
-            hit_pos.0.as_mut_ptr(),
-            hit_norm.0.as_mut_ptr(),
-        )
+    let Some(hit) = guarded(|| {
+        usize::from(unsafe {
+            cast(
+                holder,
+                std::ptr::null_mut(),
+                start.0.as_ptr(),
+                down.0.as_ptr(),
+                0.05,
+                GEAR_PROBE_LENGTH,
+                hit_pos.0.as_mut_ptr(),
+                hit_norm.0.as_mut_ptr(),
+            )
+        })
+    }) else {
+        static FAULT_LOGGED: AtomicBool = AtomicBool::new(false);
+        if !FAULT_LOGGED.swap(true, Ordering::AcqRel) {
+            crate::log_line("bf1943: the landing-gear ground probe's sphere cast faulted (guarded; logged once)");
+        }
+        return;
     };
+    let hit = hit != 0;
     let h = if hit {
         (at[1] - hit_pos.0[1]).max(0.0)
     } else {

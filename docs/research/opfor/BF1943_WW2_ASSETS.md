@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc2 `research/BF1943_WW2_ASSETS.md`, last changed in commit 6f38927 2026-10-31, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The inventory stands, and its factions' own names (US MARINES, IMPERIAL NAVY) settle contradiction K25. The Rising Sun workspace it reads from was retired and archived on 2026-11-27 (`<archive>/operation-rising-sun`). The port it scoped is built (status in [PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md)). Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
+> **KB3 (2026-11-28):** the hand-held weapons it lists keep their donor shaders as the in-game default; their
+> translations on Dx9 / Dx10 / Dx11 are switchable output (K26, the user, 2026-11-28). Current truth: [rendering and
+> shaders](../../engine/rendering-shaders.md).
+
 Study of 2026-10-31. The question: what player models, weapons, vehicles, gadgets and equipment does the user's
 Battlefield 1943 (Xbox Live Arcade) copy hold, and what can it give the WW2 side project (`DEVELOPMENT_NOTES.md` §4)
 that BFBC2's own files lack?

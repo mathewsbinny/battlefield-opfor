@@ -1,4 +1,6 @@
-# Wake stretched building textures: sampler repair ? 2026-11-12
+# Wake stretched building textures: sampler repair - 2026-11-12
+
+> **KB1 (2026-11-28):** current as a record (C5, C7; built, not re-checked in game). Its Kurogane section is stale: the Kurogane is built from BF1943's own data since 2026-11-13. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_BUILDING_SAMPLERS_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
