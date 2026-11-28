@@ -18,6 +18,6 @@ See [../eras/onslaught.md](../eras/onslaught.md).
 
 ## Sources
 - The ruling of 2026-11-19 ([../decisions/README.md](../decisions/README.md)).
-- `<opfor>/ONSLAUGHT_PROCEDURE.md`, `<opfor>/research/BFBC2_NAPISAL_RESEARCH.md`.
+- [ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md), `<private>/opfor-research/research/BFBC2_NAPISAL_RESEARCH.md`.
 - `<suite>/spec/engine/onslaught.md` (ONS-*), `<suite>/spec/transforms/console.md` (XCONS-*).
 - `<suite>/rust/BENCHMARKS.md` sections OR9 to OR12.

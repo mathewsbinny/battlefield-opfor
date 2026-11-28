@@ -22,5 +22,5 @@ asks.
 - `<suite>/rust/BENCHMARKS.md` "DC0"; `<suite>/tools/decomp/README.md`.
 - `<rounds>/mv0/REPORT.md` (headline 5, the patch-point counts).
 - `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`.
-- `<opfor>/research/CPP_CODE_AUDIT.md`, `<opfor>/DEVELOPMENT_NOTES.md` section 2.
+- [CPP_CODE_AUDIT.md](../research/opfor/CPP_CODE_AUDIT.md), `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 2.
 - battlefield-opfor commits of 2026-11-26 (the BFBC1 SP guards).

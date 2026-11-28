@@ -71,5 +71,5 @@ Redeem Code. These are not applied in battlefield-opfor yet (MV0 #8).
   MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
   `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
 - `<rounds>/xbm0/REPORT.md` question 1, `<rounds>/mc0/REPORT.md` (2026-11-27).
-- `<opfor>/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), `<opfor>/research/WW2_MENU.md`.
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), [WW2_MENU.md](../research/opfor/WW2_MENU.md).
 - battlefield-opfor commits 4e201a2, 22c2477, 2c46139, 5575f3a (2026-11-27).

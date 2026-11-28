@@ -30,5 +30,5 @@ tracked. The scope rulings that shape each goal are in [../decisions/README.md](
 ## Sources
 - The user's outline of 2026-10-12 (goals 1 to 3), and the dated rulings in [../decisions/README.md](../decisions/README.md).
 - `<suite>/ROADMAP.md`: the priority order of 2026-11-19 and the queue.
-- `<opfor>/README.md`, `<opfor>/DEVELOPMENT_NOTES.md`.
+- `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md`.
 - `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`.

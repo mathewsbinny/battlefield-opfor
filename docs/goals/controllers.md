@@ -32,7 +32,7 @@ INP0 to INP6 ([../plans/bfo-phase.md](../plans/bfo-phase.md)); MV0's move list r
 
 ## Sources
 - The user's outline, 2026-10-12 (goal 2); the input ruling in `<suite>/ROADMAP.md` row INP0 - INP6 (2026-11-27).
-- `<opfor>/CONTROLLER_PLAN.md` (state 2026-10-26).
+- [CONTROLLER_PLAN.md](../plans/opfor/CONTROLLER_PLAN.md) (state 2026-10-26).
 - `<rounds>/xbm0/REPORT.md` question 2 (2026-11-27).
 - [../CONTROLLER_AIM_ASSIST.md](../CONTROLLER_AIM_ASSIST.md).
 - `<suite>/spec/engine/input.md` (INP-*), `<suite>/spec/engine/soldier.md` (SOLD-*).

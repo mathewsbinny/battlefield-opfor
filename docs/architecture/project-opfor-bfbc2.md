@@ -42,5 +42,5 @@ Rust in the OR rounds; its client role moves to battlefield-opfor.
 | branch `ww2/air-raid` | merge into the WW2 subproject |
 
 ## Sources
-- `<opfor>/README.md`, `<opfor>/DEVELOPMENT_NOTES.md`, `<opfor>/CREDITS.md`.
+- `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md`, `<opfor>/CREDITS.md`.
 - `<rounds>/mv0/REPORT.md`.

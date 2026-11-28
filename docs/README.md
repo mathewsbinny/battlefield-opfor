@@ -62,6 +62,7 @@ are written with a placeholder for the repository root:
 | `<suite>` | bfbc2-tool-suite: the authoring tools, the specification, the proof harness |
 | `<opfor>` | project-opfor-bfbc2: the original BFBC2 mod (C++ `dinput8.dll` module and Python pipelines) |
 | `<xenolith>` | xenolith: the Xbox 360 to PC porting toolkit |
+| `<private>` | the private decompilation repository (`battlefield-decomp-work/bfbc2-decomp`; no remote, ever): the decompiled database and, under `opfor-research/`, project-opfor-bfbc2's decompiler-derived research (moved there in round DOC1). Named here, never quoted |
 | `<bfbc>` | project-opfor-bfbc: the BFBC1 specifications (not a git repository; its five specs are copied into [research/bfbc/](research/README.md#other-document-sets)) |
 | `<rounds>` | the round worktrees and reports, kept outside every repository (the round reports are copied into [research/rounds/](research/README.md#round-reports-2026-11-27-static-research-for-battlefield-opfor)) |
 | `<archive>` | the retired BF1943 repositories' documents, kept outside every repository |
@@ -85,7 +86,7 @@ Spec rules are cited by ID (for example `ERA-NAT-3`) together with their chapter
 This repository has a public remote and may be published.
 - No EA content: no game files, no extracted strings or bytecode dumps, no decompiled code or pseudo-C. Engine
   facts as addresses and plain-language descriptions are fine; the suite's specification publishes the same.
-- Nothing from `<opfor>/research/notes` (decompiler output), the private decompiled database, or the archive's
+- Nothing from `<private>/opfor-research/research/notes` (decompiler output), the private decompiled database, or the archive's
   private folder.
 - No personal details: no user names, e-mail addresses, real names or absolute paths into a user profile. The
   user is "the user" (they / them).

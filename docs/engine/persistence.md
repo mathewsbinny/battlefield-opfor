@@ -53,7 +53,7 @@ EP0 (2026-11-27) settled 50. Note that BFBC1 has 25 named ranks, which may be th
 ## Sources
 - `<suite>/spec/engine/persistence.md` (PERS-*, 25 rules; PERS-SCORE-2, PERS-WW2-2, PERS-AWD-4 / 5),
   `<suite>/spec/engine/settings.md` (SET-*), `<suite>/spec/engine/bot_ai.md` (scoring gates).
-- `<opfor>/DEVELOPMENT_NOTES.md` section 4, `<opfor>/README_UNLOCKS.md`,
-  `<opfor>/research/WW2_AWARDS_COMPARISON_2026-11-15.md`.
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 4, [README_UNLOCKS.md](../PROMO_UNLOCKS.md),
+  [WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md).
 - `<rounds>/mv0/REPORT.md` headline 3, `<rounds>/xb3d0/REPORT.md` section C, `<rounds>/mc0/REPORT.md` finding 9.
 - [../PROMO_UNLOCKS.md](../PROMO_UNLOCKS.md).

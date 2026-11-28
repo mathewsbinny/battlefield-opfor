@@ -33,13 +33,13 @@ Empirical probing of the BFBC1 Xbox 360 ISO, the BF1943 XBLA STFS package, and `
 
 Before scaling to BFBC1, fixing the confirmed pipeline mistakes audited in Pacific War (BF1943) ensures both games reach near-100% DICE parity:
 
-1. **`dbxport` Stage 1 Rewrite** ([DBXPORT_DEEP_AUDIT.md](file:///<opfor>/research/DBXPORT_DEEP_AUDIT.md)):
+1. **`dbxport` Stage 1 Rewrite** ([DBXPORT_DEEP_AUDIT.md](../opfor/DBXPORT_DEEP_AUDIT.md)):
    - Skeleton-aware `BoneId` remapping (`BoneFakePhysicsData`, `SoldierIKData`, `WeaponBoneIndex`) — fixes 16 wrong bone IDs on BF1943 rifles and prevents the same bug in BFBC1.
    - Global `(partition, guid)` reference resolver — follows relocated GUIDs (fixes `defaulthaloaimer` controller aim assist on 6 ported handhelds).
    - Strict schema conformance gate against `BFBC2Game.exe` TypeInfo — eliminates silent shape/kind mismatches, `drop_untemplated` false drops (`MeshShaderSetAsset`), `ONE_TO_ARRAY` drops, and `bool → int32` float-bit corruption (`1065353216`).
    - Write empty arrays as `TEXT` (matching DICE) rather than `CONTAINER`.
    - Add BFBC1-specific `Audio.ValueRef` lowering/donor pass (4,931 instances).
-2. **`havokport` Precision Fixes** ([WW2_FIELD_PARITY_AUDIT.md](file:///<opfor>/research/WW2_FIELD_PARITY_AUDIT.md)):
+2. **`havokport` Precision Fixes** ([WW2_FIELD_PARITY_AUDIT.md](../opfor/WW2_FIELD_PARITY_AUDIT.md)):
    - Set `ShapesSubpart.translation.w = 1.0` and add `hkExtendedMeshShape` to `AABB_W`.
    - Provide a multi-shape 5.5.0 template (`hkpListShape`, `hkpBoxShape`, `hkpSphereShape`, `hkpConvexTranslateShape`, `hkpConvexTransformShape`) and resolve the 5/226 BFBC1 Oasis edge-case packfiles.
    - Raycast-verify 4.6.1 MOPP BVH codes against rebuilt 5.5.0 MOPP.

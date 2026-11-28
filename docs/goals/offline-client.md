@@ -39,6 +39,6 @@ In battlefield-opfor's host (`OPFOREngine.exe`), per MV0 (2026-11-27):
 
 ## Sources
 - The user's outline, 2026-10-12 (goal 1).
-- `<opfor>/README.md`, `<opfor>/DEVELOPMENT_NOTES.md` sections 2 and 4.
+- `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md` sections 2 and 4.
 - `<rounds>/mv0/REPORT.md` (2026-11-27).
 - `<suite>/spec/engine/network.md` (NET-*), `<suite>/spec/engine/module.md` (MOD-*).
