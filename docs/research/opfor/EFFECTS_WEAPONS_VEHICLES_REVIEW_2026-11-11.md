@@ -2,6 +2,10 @@
 
 > **KB1 (2026-11-28):** partly stale. The LCVP "candidate mitigation" is superseded by the throttle release (2026-11-15, OPFOR's DLL); the AA muzzle bursts and the PC prompts were seen fixed on 2026-11-12. The audio connection rebuild is now the suite's sound porter (round OR8, 2026-11-27). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
+> **KB3 (2026-11-28):** the LCVP's throttle release lives in OPFOR's DLL; a battlefield-opfor card carries it to the
+> host (review decision PAC-SYSTEMS; HK2 / AIRRAID scope). Current truth: [the
+> ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Rebuilt and installed into this project's `game` copy. The game was not launched. Source fixes are in the toolkit's `dbxport.py` and OPFOR's `bf1943_fx.py` / `bf1943_vehicles.py`; generated copies and derived landing craft were updated before the normal Wake installer ran.

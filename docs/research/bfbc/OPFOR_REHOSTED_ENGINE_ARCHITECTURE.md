@@ -17,6 +17,16 @@
 > Current truth: [../../architecture/battlefield-opfor.md](../../architecture/battlefield-opfor.md),
 > [../../engine/host-patching/README.md](../../engine/host-patching/README.md).
 
+> **KB3 (2026-11-28):** pointers brought to tonight's state. bfo-fix3 is merged (4036e32: the network guard by
+> address, the per-era user-data redirect, the start-queue hook at 0x951E00, the engine guards). The proxy's removal
+> (HK1a-1, 863d3ca) and the TLS change (HK1a-5, df19d0e) are on the hk1 branch, **pending** with HK1's other fixes
+> (the era setter's caller check, the per-level parser tag, the hit counters and one pointer rule for the guards, the
+> host checking itself against the patch-site table). Milestone 4 (the entity factory) is merged into the EP1-EP4
+> rounds, with the BF1943 air-raid classes under AIRRAID, now a bfo host round (review decisions BFBC-M4, AIRRAID).
+> Licensing is deferred to the end of the project (the user, 2026-11-27). Current truth:
+> [../../engine/host-patching/README.md](../../engine/host-patching/README.md),
+> [../../issues/README.md](../../issues/README.md).
+
 > **Status:** Architecture & Engineering Design Specification (Binary-Verified against `BFBC2Game.exe` PC Build 795745)
 > **Scope:** Replacing external `dinput8.dll` proxy injection with a custom 32-bit Rust host executable (`opfor-host` → `OPFOREngine.exe`) that maps `BFBC2Game.exe` at its native fixed base (`0x00400000`) as an in-process binary engine library, while leaving Frostbite 1.5's 3D rendering, Havok 6.5 physics, destruction, and audio middleware intact.
 

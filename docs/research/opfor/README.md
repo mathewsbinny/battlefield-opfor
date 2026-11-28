@@ -93,3 +93,9 @@ Current truth: [the Wake defect ledger](../../engine/rendering-ported-content.md
 DEVELOPMENT_NOTES, AUDIT, BFBC2_DECOMP_RESEARCH, BFBC2_NAPISAL_RESEARCH, WW2_VO_EVENTS_RE_2026-11-14,
 WW2_LANDING_GEAR_RE2_2026-11-14, WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14,
 WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.
+
+**KB4 (2026-11-28):** cleaned public versions of all eight are in [clean/](clean/README.md).
+
+| Document | Date | Finding | Verdict |
+|---|---|---|---|
+| [clean/](clean/README.md) | 2026-11-28 (KB4), from sources of 2026-10-14 to 2026-11-27 | the eight left-out documents rewritten without decompiled code: six cleaned copies, a structured index of BFBC2_DECOMP_RESEARCH, a chronological digest of DEVELOPMENT_NOTES | dated sources, as their originals |
