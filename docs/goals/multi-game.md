@@ -18,4 +18,4 @@ the editor and suite authoring for it.
 
 ## Sources
 - The ruling of 2026-11-22 ([../decisions/README.md](../decisions/README.md)).
-- `<suite>/ROADMAP.md` row MG0; `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`; `<rounds>/xm0/REPORT.md`.
+- `<suite>/ROADMAP.md` row MG0; `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`; [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).

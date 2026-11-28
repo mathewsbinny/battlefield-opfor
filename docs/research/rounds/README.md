@@ -5,7 +5,7 @@ later status. A report is frozen: its body is not edited, and a `KB1` note under
 A summary is kept current: when a later round fixes a finding, the summary's status column says so.
 
 The reports were written outside every repository (`<rounds>/<round>/REPORT.md`) and those were the only copies, so
-KB0 copied them in full (paths rewritten, content unchanged; 2026-11-27). EP0 wrote no file: its report is the round's
+KB0 (XM0's: KB2) copied them in full (paths rewritten, content unchanged; 2026-11-27). EP0 wrote no file: its report is the round's
 final message, condensed by the coordinator. The rounds' scratch folders hold EA-derived dumps and stay private.
 
 | Round | Date | Subject | Report | Summary (later status) | KB1 verdict (2026-11-28) |
@@ -17,6 +17,12 @@ final message, condensed by the coordinator. The rounds' scratch folders hold EA
 | MV0 | 2026-11-27 | what project-opfor-bfbc2 still has that battlefield-opfor needs | [MV0_REPORT_2026-11-27.md](MV0_REPORT_2026-11-27.md) | [mv0-summary.md](mv0-summary.md) | partly stale: bfo-fix3 closed items 1, 3, 4, 5, 6; licensing deferred to the end |
 | HK0 | 2026-11-27 | every guard, hook, patch and probe audited against DC0; the suite's patch-site table; the host-patching trail | [HK0_REPORT_2026-11-27.md](HK0_REPORT_2026-11-27.md) | the report is its own summary; current truth in [../../engine/host-patching/README.md](../../engine/host-patching/README.md) | current; the patch-site table is only on the suite's `hk0` branch; HK1 and bfo-fix4 change sites |
 | EP0 | 2026-11-27 | era parity viability: each era's own gameplay data model through engine patching; BF1943's ranks settled at 50 | [EP0_REPORT_2026-11-27.md](EP0_REPORT_2026-11-27.md) | the report is its own summary | current (static); EP1-EP4 not started |
+| XM0 | 2026-11-27 | how well the four repositories are decoupled, the target structure (the three-repo plan), safe fixes; the plan XM1-XM11 | [XM0_REPORT_2026-11-27.md](XM0_REPORT_2026-11-27.md) | the report is its own summary; current truth in [../../architecture/README.md](../../architecture/README.md) | copied in KB2 (2026-11-28), not audited by KB1: current as the plan; XM1 and XM2 issued, XM3-XM11 queued ([../../plans/README.md](../../plans/README.md)) |
+
+**Not kept:** the reports of the suite's weather and lighting research rounds WX0 and WX1 (2026-11-21), with WX0's
+`weather_inventory.json`, were written into a session scratchpad; round KB2 (2026-11-28) found no copy left in any
+scratchpad or round folder. The suite's `spec/engine/lighting.md` and `weather.md` cite them as `[data: research
+round WX0 / WX1 ...]` lines that keep the counts; the rules stand on those and on their other evidence.
 
 Where their findings now live: [menus and APT](../../engine/menus-apt.md), [3D UI scenes](../../engine/ui-3d-scenes.md),
 [rendering](../../engine/rendering-shaders.md), [bundles](../../engine/bundles-registration.md),

@@ -71,13 +71,19 @@ handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-tab
 split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
 records them.
 
+### Weapon names on screen
+A weapon's name, description, abbreviation and kill message come from the startup bundle's `Menu/shared_config.dbx`,
+keyed by the weapon's `Name`; a weapon with no entry has no text, and two weapons sharing a `Name` share the text, so a
+ported weapon needs its own entry (MENU-WPN-1, **static only**; moved from the suite's menu tools README into the spec
+in KB2, 2026-11-28).
+
 ### OPFOR's menu patches
 project-opfor-bfbc2 patches main_nav, main_popups, main_root, server_browser and the Weapons & Gadgets / stats movies
 (12 patch files) to remove online gates per call site and add Offline Matches, Ad-Hoc Matches, Player Profile and
 Redeem Code. These are not applied in battlefield-opfor yet (MV0 #8).
 
 ## Sources
-- `<suite>/spec/engine/menus.md` (MENU-*, 41 rules: MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
+- `<suite>/spec/engine/menus.md` (MENU-*, 42 rules: MENU-WPN-1, MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
   MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
   `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
 - [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 1, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) (2026-11-27).
