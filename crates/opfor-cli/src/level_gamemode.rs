@@ -132,17 +132,12 @@ pub fn cmd_bfbc1_level_gamemode(default_root: &Path, args: &[String]) -> Result<
         let path = levels_dir.join(lv).join("level-00.fbrb");
         let (ver, mut entries) = read_fbrb(&path)?;
         let desc_key = format!("levels/{lv}_description.dbx");
-        let desc = entries
-            .iter()
-            .find(|e| e.name.eq_ignore_ascii_case(&desc_key))
-            .map(|e| e.data.clone())
-            .or_else(|| {
-                startup_entries.as_ref().and_then(|s| {
-                    s.iter()
-                        .find(|e| e.name.eq_ignore_ascii_case(&desc_key))
-                        .map(|e| e.data.clone())
-                })
-            });
+        // the registered description is startup's (the one the menus' catalogue reads); the level bundle's copy is
+        // the fallback
+        let desc = startup_entries
+            .as_ref()
+            .and_then(|s| s.iter().find(|e| e.name.eq_ignore_ascii_case(&desc_key)).map(|e| e.data.clone()))
+            .or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(&desc_key)).map(|e| e.data.clone()));
         let level_key = format!("levels/{lv}.dbx");
         let before = entries
             .iter()
