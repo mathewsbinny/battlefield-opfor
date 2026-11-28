@@ -446,6 +446,8 @@ pub unsafe fn on_game_window_created(hwnd: HWND) {
         .compare_exchange(0, hwnd as usize, Ordering::AcqRel, Ordering::Acquire)
         .is_ok()
     {
+        // a window belongs to the thread that creates it: that thread must service DXGI's messages
+        crate::wndthread::note_window_thread(crate::wndthread::current_thread());
         let prev = unsafe { SetWindowLongW(hwnd, GWL_WNDPROC, hook_wndproc as *const () as isize) };
         if prev != 0 {
             let _ = ORIG_WNDPROC.set(unsafe { std::mem::transmute::<isize, WndProcFn>(prev) });
@@ -902,6 +904,29 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
     type RsSetStateFn = unsafe extern "system" fn(*mut c_void, *mut c_void);
     type IaSetLayoutFn = unsafe extern "system" fn(*mut c_void, *mut c_void);
     type DrawFn = unsafe extern "system" fn(*mut c_void, u32, u32);
+    type OmGetRtvFn = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void, *mut *mut c_void);
+    type RsGetVpFn = unsafe extern "system" fn(*mut c_void, *mut u32, *mut D3d11Viewport);
+
+    // The game's output-merger targets and viewports, restored after the blit: the overlay must
+    // leave no binding to the back buffer it drew into (a bound RTV is a back-buffer reference, and
+    // `ResizeBuffers` fails while any exists), and must not change what the game renders next.
+    let mut prev_rtv: *mut c_void = std::ptr::null_mut();
+    let mut prev_dsv: *mut c_void = std::ptr::null_mut();
+    let mut prev_vp_count: u32 = 16;
+    let mut prev_vps: [D3d11Viewport; 16] = std::array::from_fn(|_| D3d11Viewport {
+        top_left_x: 0.0,
+        top_left_y: 0.0,
+        width: 0.0,
+        height: 0.0,
+        min_depth: 0.0,
+        max_depth: 0.0,
+    });
+    unsafe {
+        let om_get_rtv: OmGetRtvFn = std::mem::transmute(*cvtbl.add(89));
+        let rs_get_vp: RsGetVpFn = std::mem::transmute(*cvtbl.add(95));
+        om_get_rtv(b.context, 1, &mut prev_rtv, &mut prev_dsv);
+        rs_get_vp(b.context, &mut prev_vp_count, prev_vps.as_mut_ptr());
+    }
 
     unsafe {
         let om_set_rtv: OmSetRtvFn = std::mem::transmute(*cvtbl.add(33));
@@ -932,40 +957,66 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
 
         let null_srv: *mut c_void = std::ptr::null_mut();
         ps_set_srv(b.context, 0, 1, &null_srv);
+        // back to the game's targets (or none): our RTV is no longer bound, then released, so no
+        // back-buffer reference survives this Present
+        om_set_rtv(b.context, 1, &prev_rtv, prev_dsv);
+        rs_set_vp(b.context, prev_vp_count.min(16), prev_vps.as_ptr());
         com_release(rtv);
+        com_release(prev_rtv);
+        com_release(prev_dsv);
     }
 }
 
-unsafe extern "system" fn hook_wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> isize {
+/// Run `f` on a mutex's value without waiting: `None` when another thread holds it. A poisoned lock
+/// still gives its value (a panic elsewhere must not silence the window).
+pub(crate) fn try_with<T, R>(m: &Mutex<T>, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+    match m.try_lock() {
+        Ok(mut g) => Some(f(&mut g)),
+        Err(std::sync::TryLockError::Poisoned(p)) => Some(f(&mut p.into_inner())),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+/// [`try_with`] on the in-game UI state.
+fn try_ui<R>(f: impl FnOnce(&mut crate::ui_state::InGameUiState) -> R) -> Option<R> {
+    try_with(&UI_STATE, |g| g.as_mut().map(f)).flatten()
+}
+
+/// The game window's procedure (subclassed).
+///
+/// It runs on the window's thread, and DXGI sends it messages synchronously from the render
+/// thread during `Present`, `ResizeBuffers`, `ResizeTarget` and `SetFullscreenState` (`WM_SIZE`,
+/// `WM_WINDOWPOSCHANGED`, `WM_ACTIVATEAPP`, `WM_DISPLAYCHANGE`, `WM_SETCURSOR` ...). It must therefore
+/// never wait for anything the render thread may hold while it is inside DXGI: every lock here is
+/// taken with `try_lock` (a contended one passes the message on unchanged, or drops one menu
+/// input), it makes no D3D / DXGI call, and swap-chain work stays in the `Present` detour.
+unsafe extern "system" fn hook_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
+    let custom_menu = try_ui(|st| st.custom_menu_active()).unwrap_or(false);
     if msg == WM_SETCURSOR {
-        let active_mode = crate::hooks::STATE
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|s| s.active))
+        let active_mode = try_with(&crate::hooks::STATE, |g| g.as_ref().map(|s| s.active))
+            .flatten()
             .unwrap_or(opfor_vfs::ModeId::Bfbc2);
         let is_era_port = matches!(active_mode, opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943);
-        let in_menu = crate::ui_state::current_scene() == crate::ui_state::GameScene::InMenu
-            || crate::era_ui::is_ingame_menu_open();
-        if in_menu && (is_era_port || crate::ui_state::is_custom_menu_active()) {
-            if crate::ui_state::current_input_device() == crate::ui_state::InputDevice::KeyboardMouse {
-                unsafe {
-                    SetCursor(era_tactical_cursor(active_mode));
+        let view = try_ui(|st| (st.scene, st.input_device));
+        if let Some((scene, device)) = view {
+            let in_menu = scene == crate::ui_state::GameScene::InMenu || crate::era_ui::is_ingame_menu_open();
+            if in_menu && (is_era_port || custom_menu) {
+                if device == crate::ui_state::InputDevice::KeyboardMouse {
+                    unsafe { SetCursor(era_tactical_cursor(active_mode)) };
+                } else {
+                    unsafe { SetCursor(std::ptr::null_mut()) };
                 }
-            } else {
-                unsafe { SetCursor(std::ptr::null_mut()) };
+                return 1;
             }
-            return 1;
         }
     }
+    let note_kbm = || {
+        let _ = try_ui(|st| st.input_device = crate::ui_state::InputDevice::KeyboardMouse);
+    };
     if msg == WM_INPUT {
         crate::controller::handle_wm_input(lparam);
     } else if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MOUSEWHEEL | WM_KEYDOWN) {
-        crate::ui_state::note_kbm_input();
+        note_kbm();
     } else if msg == WM_MOUSEMOVE {
         static LAST_MX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(i32::MIN);
         static LAST_MY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(i32::MIN);
@@ -974,11 +1025,11 @@ unsafe extern "system" fn hook_wndproc(
         let px = LAST_MX.swap(mx, std::sync::atomic::Ordering::Relaxed);
         let py = LAST_MY.swap(my, std::sync::atomic::Ordering::Relaxed);
         if px != i32::MIN && ((mx - px).abs() > 6 || (my - py).abs() > 6) {
-            crate::ui_state::note_kbm_input();
+            note_kbm();
         }
     }
 
-    if crate::ui_state::is_custom_menu_active() {
+    if custom_menu {
         match msg {
             WM_MOUSEMOVE => {
                 let mut rc = Rect { left: 0, top: 0, right: 1280, bottom: 720 };
@@ -989,160 +1040,150 @@ unsafe extern "system" fn hook_wndproc(
                 let ly = ((lparam >> 16) & 0xFFFF) as i16 as f32;
                 let mx = (lx / cw) * (CANVAS_W as f32);
                 let my = (ly / ch) * (CANVAS_H as f32);
-                let hovered = HIT_RECTS
-                    .lock()
-                    .ok()
-                    .and_then(|hr| hr.iter().find(|r| r.contains(mx, my)).map(|r| r.action));
-                let mut changed = false;
-                if let Ok(mut g) = UI_STATE.lock() {
-                    if let Some(st) = g.as_mut() {
-                        st.mouse_x = mx;
-                        st.mouse_y = my;
-                        match hovered {
-                            Some(MenuClickAction::HoverAndActivate(i)) => {
-                                if st.cursor_idx != i {
-                                    st.cursor_idx = i;
-                                    play_ui_sfx("ui_scroll.wav");
-                                    changed = true;
-                                }
-                                if st.screen == Bf1943Screen::OfflineMatches {
-                                    let clamped = i.min(PACIFIC_MAPS.len() - 1);
-                                    if st.bf1943_selected_map != clamped {
-                                        st.bf1943_selected_map = clamped;
-                                        changed = true;
-                                    }
-                                }
+                let hovered =
+                    try_with(&HIT_RECTS, |hr| hr.iter().find(|r| r.contains(mx, my)).map(|r| r.action)).flatten();
+                let changed = try_ui(|st| {
+                    let mut changed = false;
+                    st.mouse_x = mx;
+                    st.mouse_y = my;
+                    match hovered {
+                        Some(MenuClickAction::HoverAndActivate(i)) => {
+                            if st.cursor_idx != i {
+                                st.cursor_idx = i;
+                                play_ui_sfx("ui_scroll.wav");
+                                changed = true;
                             }
-                            Some(MenuClickAction::ModalRowActivate(r))
-                            | Some(MenuClickAction::ModalCycle(r, _)) => {
-                                if st.modal_cursor != r {
-                                    st.modal_cursor = r;
-                                    play_ui_sfx("ui_scroll.wav");
+                            if st.screen == Bf1943Screen::OfflineMatches {
+                                let clamped = i.min(PACIFIC_MAPS.len() - 1);
+                                if st.bf1943_selected_map != clamped {
+                                    st.bf1943_selected_map = clamped;
                                     changed = true;
                                 }
                             }
-                            _ => {}
                         }
+                        Some(MenuClickAction::ModalRowActivate(r)) | Some(MenuClickAction::ModalCycle(r, _))
+                            if st.modal_cursor != r =>
+                        {
+                            st.modal_cursor = r;
+                            play_ui_sfx("ui_scroll.wav");
+                            changed = true;
+                        }
+                        _ => {}
                     }
-                }
+                    changed
+                })
+                .unwrap_or(false);
                 if changed {
                     mark_dirty();
                 }
                 return 0;
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-                let (mx, my) = UI_STATE
-                    .lock()
-                    .ok()
-                    .and_then(|g| g.as_ref().map(|s| (s.mouse_x, s.mouse_y)))
-                    .unwrap_or((0.0, 0.0));
-                let clicked = HIT_RECTS
-                    .lock()
-                    .ok()
-                    .and_then(|hr| hr.iter().find(|r| r.contains(mx, my)).map(|r| r.action));
+                let (mx, my) = try_ui(|st| (st.mouse_x, st.mouse_y)).unwrap_or((0.0, 0.0));
+                let clicked =
+                    try_with(&HIT_RECTS, |hr| hr.iter().find(|r| r.contains(mx, my)).map(|r| r.action)).flatten();
                 if let Some(act) = clicked {
-                    if let Ok(mut g) = UI_STATE.lock() {
-                        if let Some(st) = g.as_mut() {
-                            match act {
-                                MenuClickAction::HoverAndActivate(i) => {
-                                    st.cursor_idx = i;
-                                    st.activate_cursor();
-                                    play_ui_sfx("ui_forward.wav");
-                                }
-                                MenuClickAction::ModalRowActivate(r) => {
-                                    st.modal_cursor = r;
-                                    st.activate_cursor();
-                                    play_ui_sfx("ui_forward.wav");
-                                }
-                                MenuClickAction::ModalCycle(r, delta) => {
-                                    st.modal_cursor = r;
-                                    st.cycle_horizontal(delta);
-                                    play_ui_sfx("ui_tick.wav");
-                                }
-                                MenuClickAction::GoBack => {
-                                    st.go_back();
-                                    play_ui_sfx("ui_backwards.wav");
-                                }
-                                MenuClickAction::ToggleFaction => {
-                                    st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
-                                    play_ui_sfx("ui_tick.wav");
-                                }
-                            }
+                    let _ = try_ui(|st| match act {
+                        MenuClickAction::HoverAndActivate(i) => {
+                            st.cursor_idx = i;
+                            st.activate_cursor();
+                            play_ui_sfx("ui_forward.wav");
                         }
-                    }
+                        MenuClickAction::ModalRowActivate(r) => {
+                            st.modal_cursor = r;
+                            st.activate_cursor();
+                            play_ui_sfx("ui_forward.wav");
+                        }
+                        MenuClickAction::ModalCycle(r, delta) => {
+                            st.modal_cursor = r;
+                            st.cycle_horizontal(delta);
+                            play_ui_sfx("ui_tick.wav");
+                        }
+                        MenuClickAction::GoBack => {
+                            st.go_back();
+                            play_ui_sfx("ui_backwards.wav");
+                        }
+                        MenuClickAction::ToggleFaction => {
+                            st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
+                            play_ui_sfx("ui_tick.wav");
+                        }
+                    });
                     mark_dirty();
                 }
                 return 0;
             }
             WM_CHAR => {
                 if let Some(ch) = char::from_u32(wparam as u32) {
-                    if let Ok(mut g) = UI_STATE.lock() {
-                        if let Some(st) = g.as_mut() {
-                            if st.modal == Bf1943Modal::DirectIp {
-                                st.push_ip_char(ch);
-                                play_ui_sfx("ui_tick.wav");
-                                mark_dirty();
-                                return 0;
-                            }
+                    let typed = try_ui(|st| {
+                        if st.modal == Bf1943Modal::DirectIp {
+                            st.push_ip_char(ch);
+                            play_ui_sfx("ui_tick.wav");
+                            true
+                        } else {
+                            false
                         }
+                    })
+                    .unwrap_or(false);
+                    if typed {
+                        mark_dirty();
+                        return 0;
                     }
                 }
             }
             WM_KEYDOWN => {
-                if let Ok(mut g) = UI_STATE.lock() {
-                    if let Some(st) = g.as_mut() {
-                        match wparam {
-                            VK_UP => {
-                                st.move_cursor(-1);
-                                play_ui_sfx("ui_scroll.wav");
-                                mark_dirty();
-                                return 0;
-                            }
-                            VK_DOWN => {
-                                st.move_cursor(1);
-                                play_ui_sfx("ui_scroll.wav");
-                                mark_dirty();
-                                return 0;
-                            }
-                            VK_LEFT => {
-                                st.cycle_horizontal(-1);
-                                play_ui_sfx("ui_tick.wav");
-                                mark_dirty();
-                                return 0;
-                            }
-                            VK_RIGHT => {
-                                st.cycle_horizontal(1);
-                                play_ui_sfx("ui_tick.wav");
-                                mark_dirty();
-                                return 0;
-                            }
-                            VK_RETURN => {
-                                st.activate_cursor();
-                                play_ui_sfx("ui_forward.wav");
-                                mark_dirty();
-                                return 0;
-                            }
-                            VK_ESCAPE => {
-                                if st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main {
-                                    st.go_back();
-                                    play_ui_sfx("ui_backwards.wav");
-                                    mark_dirty();
-                                }
-                                return 0;
-                            }
-                            VK_BACK => {
-                                if st.modal != Bf1943Modal::DirectIp {
-                                    if st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main {
-                                        st.go_back();
-                                        play_ui_sfx("ui_backwards.wav");
-                                        mark_dirty();
-                                    }
-                                    return 0;
-                                }
-                            }
-                            _ => {}
+                let handled = try_ui(|st| match wparam {
+                    VK_UP => {
+                        st.move_cursor(-1);
+                        play_ui_sfx("ui_scroll.wav");
+                        Some(true)
+                    }
+                    VK_DOWN => {
+                        st.move_cursor(1);
+                        play_ui_sfx("ui_scroll.wav");
+                        Some(true)
+                    }
+                    VK_LEFT => {
+                        st.cycle_horizontal(-1);
+                        play_ui_sfx("ui_tick.wav");
+                        Some(true)
+                    }
+                    VK_RIGHT => {
+                        st.cycle_horizontal(1);
+                        play_ui_sfx("ui_tick.wav");
+                        Some(true)
+                    }
+                    VK_RETURN => {
+                        st.activate_cursor();
+                        play_ui_sfx("ui_forward.wav");
+                        Some(true)
+                    }
+                    VK_ESCAPE => {
+                        if st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main {
+                            st.go_back();
+                            play_ui_sfx("ui_backwards.wav");
+                            Some(true)
+                        } else {
+                            Some(false)
                         }
                     }
+                    VK_BACK if st.modal != Bf1943Modal::DirectIp => {
+                        if st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main {
+                            st.go_back();
+                            play_ui_sfx("ui_backwards.wav");
+                            Some(true)
+                        } else {
+                            Some(false)
+                        }
+                    }
+                    _ => None,
+                })
+                .flatten();
+                // Some(dirty): handled by the menu (swallowed); None: passed on
+                if let Some(dirty) = handled {
+                    if dirty {
+                        mark_dirty();
+                    }
+                    return 0;
                 }
             }
             _ => {}
@@ -1153,5 +1194,50 @@ unsafe extern "system" fn hook_wndproc(
         unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) }
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// The window procedure's lock access returns at once while another thread holds the lock (the
+    /// render thread inside `Present`), instead of waiting for it.
+    #[test]
+    fn try_with_never_waits_for_a_held_lock() {
+        let m = Arc::new(Mutex::new(5u32));
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let holder = {
+            let m = Arc::clone(&m);
+            std::thread::spawn(move || {
+                let _g = m.lock().unwrap();
+                held_tx.send(()).unwrap();
+                let _ = release_rx.recv_timeout(Duration::from_secs(10));
+            })
+        };
+        held_rx.recv().unwrap();
+        let t = Instant::now();
+        assert_eq!(try_with(&m, |v| *v), None);
+        assert!(t.elapsed() < Duration::from_millis(500));
+        release_tx.send(()).unwrap();
+        holder.join().unwrap();
+        assert_eq!(try_with(&m, |v| *v + 1), Some(6));
+    }
+
+    #[test]
+    fn try_with_reads_a_poisoned_lock() {
+        let m = Arc::new(Mutex::new(1u32));
+        let m2 = Arc::clone(&m);
+        let _ = std::thread::spawn(move || {
+            let _g = m2.lock().unwrap();
+            panic!("poison");
+        })
+        .join();
+        assert!(m.is_poisoned());
+        assert_eq!(try_with(&m, |v| *v), Some(1));
     }
 }

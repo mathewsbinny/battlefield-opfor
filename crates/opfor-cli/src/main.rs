@@ -9,7 +9,9 @@
 
 mod bfbc1;
 mod console_aimer;
+mod engine_stage;
 mod era_parity;
+mod fonts1943;
 mod port;
 mod stockmp_ai;
 
@@ -22,8 +24,9 @@ use std::process::ExitCode;
 use opfor_apt::hub::{HubPalette, write_hub_chrome_tga, write_hub_layout_toml};
 use opfor_vfs::{discover_modules, merge_package_mft};
 
+/// Stock root files copied as they are. `BFBC2Game.exe` is not one of them: it is staged as
+/// `engine/frostbite.bin` (`engine_stage`), never over `engine/OPFOREngine.exe`.
 const ROOT_STOCK_FILES: &[&str] = &[
-    "BFBC2Game.exe",
     "binkw32.dll",
     "D3DCompiler_42.dll",
     "D3DX9_42.dll",
@@ -48,16 +51,15 @@ fn main() -> ExitCode {
         "setup-engine" => {
             let src = args
                 .get(1)
+                .filter(|a| !a.starts_with("--"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-            cmd_setup_engine(&root, &src)
-        }
-        "import-modules" => {
-            let src = args
-                .get(1)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(r"C:\Programming\Projects\project-opfor-bfbc2\game"));
-            cmd_import_modules(&root, &src)
+            let sources = engine_stage::BinarySources::discover(
+                &root,
+                bfbc1::flag_val(&args, "--host"),
+                bfbc1::flag_val(&args, "--dinput8"),
+            );
+            cmd_setup_engine(&root, &src, &sources)
         }
         "sync-cache" => cmd_sync_cache(&root),
         "build-hub" => cmd_build_hub(&root),
@@ -76,6 +78,9 @@ fn main() -> ExitCode {
         "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(&root),
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
+        "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
+        "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
+        "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
@@ -96,8 +101,8 @@ fn print_usage() {
     eprintln!(
         "opfor-cli — Project OPFOR pure-Rust toolchain\n\
          usage:\n\
-           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"]\n\
-           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir>\n\
+           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
+           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
            opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir>\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
@@ -108,6 +113,9 @@ fn print_usage() {
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
+           opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
+           opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
+           opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
@@ -118,7 +126,7 @@ fn print_usage() {
     );
 }
 
-fn cmd_setup_engine(root: &Path, src: &Path) -> Result<(), String> {
+fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySources) -> Result<(), String> {
     if !src.join("BFBC2Game.exe").is_file() {
         return Err(format!("BFBC2Game.exe not found in {}", src.display()));
     }
@@ -127,12 +135,14 @@ fn cmd_setup_engine(root: &Path, src: &Path) -> Result<(), String> {
     fs::create_dir_all(&engine).map_err(|e| e.to_string())?;
     fs::create_dir_all(&vietnam_levels).map_err(|e| e.to_string())?;
 
+    let report = engine_stage::stage_engine_binaries(src, &engine, sources)?;
+    engine_stage::print_report(&report, &engine, sources);
+
     println!("Copying stock root binaries from {} -> {} ...", src.display(), engine.display());
     for name in ROOT_STOCK_FILES {
         let s = src.join(name);
         if s.is_file() {
-            let dst_name = if *name == "BFBC2Game.exe" { "OPFOREngine.exe" } else { *name };
-            copy_if_changed(&s, &engine.join(dst_name)).map_err(|e| format!("{name}: {e}"))?;
+            copy_if_changed(&s, &engine.join(name)).map_err(|e| format!("{name}: {e}"))?;
         }
     }
 
@@ -227,79 +237,6 @@ fn copy_if_changed(src: &Path, dst: &Path) -> io::Result<()> {
         return Ok(());
     }
     fs::copy(src, dst)?;
-    Ok(())
-}
-
-fn copy_tree_clean(src: &Path, dst: &Path) -> io::Result<usize> {
-    if src.is_file() {
-        let name = src.file_name().unwrap_or_default().to_string_lossy();
-        if name.contains(".opfor-") || name.ends_with("-applied") {
-            return Ok(0);
-        }
-        if let Some(p) = dst.parent() {
-            fs::create_dir_all(p)?;
-        }
-        copy_if_changed(src, dst)?;
-        return Ok(1);
-    }
-    fs::create_dir_all(dst)?;
-    let mut count = 0usize;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let sp = entry.path();
-        let dp = dst.join(entry.file_name());
-        count += copy_tree_clean(&sp, &dp)?;
-    }
-    Ok(count)
-}
-
-fn cmd_import_modules(root: &Path, src_game: &Path) -> Result<(), String> {
-    let pkg_levels = src_game.join("Package").join("levels");
-    if !pkg_levels.is_dir() {
-        return Err(format!("Package/levels not found in {}", src_game.display()));
-    }
-
-    let bf1943_dirs = ["ww2_common", "wake_island_s", "guadal_canal", "iwo_jima_s", "coral_sea"];
-    let mut c43 = 0usize;
-    for d in bf1943_dirs {
-        let s = pkg_levels.join(d);
-        if s.is_dir() {
-            let dst = root.join("modules").join("bf1943").join("levels").join(d);
-            c43 += copy_tree_clean(&s, &dst).map_err(|e| format!("{d}: {e}"))?;
-        }
-    }
-    println!("Imported {c43} BF1943 files -> modules/bf1943/levels/");
-
-    let mut c_ons = 0usize;
-    for entry in fs::read_dir(&pkg_levels).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name();
-        let lower = name.to_string_lossy().to_ascii_lowercase();
-        if lower.starts_with("ons_") && entry.path().is_dir() {
-            let dst = root.join("modules").join("onslaught").join("levels").join(&name);
-            c_ons += copy_tree_clean(&entry.path(), &dst).map_err(|e| format!("{lower}: {e}"))?;
-        }
-    }
-    let ai_levels = src_game.join("Output").join("win32").join("ai").join("levels");
-    if ai_levels.is_dir() {
-        for entry in fs::read_dir(&ai_levels).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let name = entry.file_name();
-            let lower = name.to_string_lossy().to_ascii_lowercase();
-            if lower.starts_with("ons_") && entry.path().is_dir() {
-                let dst = root
-                    .join("modules")
-                    .join("onslaught")
-                    .join("ai")
-                    .join("levels")
-                    .join(&name);
-                c_ons += copy_tree_clean(&entry.path(), &dst).map_err(|e| format!("ai/{lower}: {e}"))?;
-            }
-        }
-    }
-    println!("Imported {c_ons} Onslaught files (levels + AI .hpd) -> modules/onslaught/");
-
-    cmd_sync_cache(root)?;
     Ok(())
 }
 
