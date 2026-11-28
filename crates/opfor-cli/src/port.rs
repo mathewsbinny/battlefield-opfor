@@ -104,6 +104,13 @@ fn copy_dir_recursive(src_root: &Path, base: &Path, dst_base: &Path, copied: &mu
 // 1. `setup-bfbc2` (replaces utility/setup_bfbc2.py)
 // ---------------------------------------------------------------------------
 
+/// Project Rome / Nexus files in the game folder, never staged into `engine\` (as OPFOR's setup_game.bat):
+/// Rome's `dinput8.dll` proxy (the engine gets OPFOR's own), its `xinput1_3.dll`, `Nexus.dll` and `Register.txt`.
+#[must_use]
+pub fn is_rome_file(name: &str) -> bool {
+    ["dinput8.dll", "xinput1_3.dll", "nexus.dll", "register.txt"].iter().any(|r| name.eq_ignore_ascii_case(r))
+}
+
 pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), String> {
     let bfbc2_dir = flag_val(args, "--bfbc2")
         .ok_or("usage: opfor-cli setup-bfbc2 --bfbc2 <bfbc2_dir> --opfor <opfor_dir>")?;
@@ -132,6 +139,10 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
         let name = ent.file_name().to_string_lossy().to_string();
         // the stock executable is staged as frostbite.bin below, never over the host
         if name.eq_ignore_ascii_case("bfbc2game.exe") {
+            continue;
+        }
+        if is_rome_file(&name) {
+            println!("[BFBC2] skipped {name} (Project Rome / Nexus, not part of the base game)");
             continue;
         }
         if copy_if_size_differs(&p, &engine_dir.join(name))? {
@@ -1257,4 +1268,19 @@ fn author_bfbc1_loader_ingame(
         ingame_entries.len()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod rome_tests {
+    use super::is_rome_file;
+
+    #[test]
+    fn rome_and_nexus_files_are_not_staged() {
+        for n in ["dinput8.dll", "XINPUT1_3.DLL", "Nexus.dll", "Register.txt"] {
+            assert!(is_rome_file(n), "{n}");
+        }
+        for n in ["binkw32.dll", "D3DX9_42.dll", "winui.dll", "InstallationData.xml", "BFBC2Game.exe"] {
+            assert!(!is_rome_file(n), "{n}");
+        }
+    }
 }

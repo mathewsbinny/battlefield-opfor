@@ -75,41 +75,75 @@ fn clean_name(raw: &str) -> String {
     }
 }
 
+/// Clan tag: ASCII letters and digits only, up to 4 (the game's own rule, FUN_00743A70; OPFOR's
+/// `profile_rules.h` CleanTag). "-1" is the dialog's empty tag.
 fn clean_tag(raw: &str) -> String {
     let t = raw.trim();
     if t == "-1" {
         return String::new();
     }
-    t.chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-        .take(8)
-        .collect()
+    t.chars().filter(char::is_ascii_alphanumeric).take(4).collect()
 }
 
 fn load_ini(path: &Path) -> (String, String) {
     let mut name = "Player".to_string();
     let mut tag = "OPFOR".to_string();
-    if let Ok(txt) = fs::read_to_string(path) {
-        for raw in txt.lines() {
-            let line = raw.trim();
-            if let Some((k, v)) = line.split_once('=') {
-                match k.trim().to_ascii_lowercase().as_str() {
-                    "name" => name = clean_name(v),
-                    "clantag" | "clan_tag" => tag = clean_tag(v),
-                    _ => {}
-                }
-            }
-        }
+    let txt = crate::ini::read(path);
+    if let Some(v) = crate::ini::get(&txt, "profile", "name") {
+        name = clean_name(&v);
+    }
+    if let Some(v) = crate::ini::get(&txt, "profile", "clantag").or_else(|| crate::ini::get(&txt, "profile", "clan_tag")) {
+        tag = clean_tag(&v);
     }
     (name, tag)
+}
+
+/// profile.ini with `[profile]` set to `name` / `tag` and every other section kept as it was (`[unlocks]`,
+/// `[redeemed]` ...); a BOM is dropped.
+fn rewrite_profile_ini(existing: &str, name: &str, tag: &str) -> String {
+    let mut out = format!("[profile]\nname={name}\nclantag={tag}\n");
+    let mut in_profile = false;
+    let mut kept_profile_keys = Vec::new();
+    let mut rest = String::new();
+    for raw in crate::ini::strip_bom(existing).lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_profile = line[1..line.len() - 1].trim().eq_ignore_ascii_case("profile");
+            if !in_profile {
+                rest.push_str(raw.trim_end_matches('\r'));
+                rest.push('\n');
+            }
+            continue;
+        }
+        if in_profile {
+            // other [profile] keys stay; name / clantag are the new ones
+            let key = line.split_once('=').map(|(k, _)| k.trim().to_ascii_lowercase());
+            if !line.is_empty() && !matches!(key.as_deref(), Some("name" | "clantag" | "clan_tag")) {
+                kept_profile_keys.push(raw.trim_end_matches('\r').to_string());
+            }
+            continue;
+        }
+        rest.push_str(raw.trim_end_matches('\r'));
+        rest.push('\n');
+    }
+    for k in kept_profile_keys {
+        out.push_str(&k);
+        out.push('\n');
+    }
+    let rest = rest.trim_start_matches('\n');
+    if !rest.trim().is_empty() {
+        out.push('\n');
+        out.push_str(rest);
+    }
+    out
 }
 
 fn save_ini(p: &ProfileData) {
     if let Some(parent) = p.ini_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let content = format!("[profile]\nname={}\nclantag={}\n", p.name, p.clan_tag);
-    let _ = fs::write(&p.ini_path, content);
+    let existing = crate::ini::read(&p.ini_path);
+    let _ = fs::write(&p.ini_path, rewrite_profile_ini(&existing, &p.name, &p.clan_tag));
 }
 
 pub fn current_name() -> String {
@@ -406,5 +440,36 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
             true
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clan_tags_follow_the_games_rule() {
+        assert_eq!(clean_tag("OPFOR"), "OPFO", "at most 4");
+        assert_eq!(clean_tag(" a_b-c1 "), "abc1", "letters and digits only");
+        assert_eq!(clean_tag("-1"), "", "the dialog's empty tag");
+        assert_eq!(clean_tag("Tä12"), "T12", "ASCII only");
+    }
+
+    #[test]
+    fn saving_keeps_the_other_sections() {
+        let old = "\u{FEFF}[profile]\r\nname=Old\r\nclantag=XX\r\nregion=2\r\n\r\n[unlocks]\r\nall_progression=1\r\n[redeemed]\r\nf2000=1\r\n";
+        let new = rewrite_profile_ini(old, "Ann", "AB1");
+        assert!(new.starts_with("[profile]\nname=Ann\nclantag=AB1\nregion=2\n"), "{new}");
+        assert!(new.contains("[unlocks]\nall_progression=1\n"));
+        assert!(new.contains("[redeemed]\nf2000=1\n"));
+        assert!(!new.contains("Old") && !new.contains('\u{FEFF}'));
+        assert_eq!(crate::ini::get(&new, "redeemed", "f2000").as_deref(), Some("1"));
+        assert_eq!(rewrite_profile_ini("", "Ann", ""), "[profile]\nname=Ann\nclantag=\n");
+        let p = std::env::temp_dir().join(format!("bfo-profile-{}.ini", std::process::id()));
+        std::fs::write(&p, old).unwrap();
+        save_ini(&ProfileData { ini_path: p.clone(), name: "Bob".into(), clan_tag: "Z".into() });
+        assert_eq!(load_ini(&p), ("Bob".to_string(), "Z".to_string()));
+        assert!(std::fs::read_to_string(&p).unwrap().contains("[unlocks]"));
+        let _ = std::fs::remove_file(&p);
     }
 }

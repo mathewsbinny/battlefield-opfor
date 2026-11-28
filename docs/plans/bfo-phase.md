@@ -53,9 +53,9 @@ the hub drawn by the host overlay, `opforEnterMode`, back by remapping each game
 HUB4 an APT hub movie from OPFOR's own art and class names M-L; HUB5 grafted Back buttons, append-only S per game.
 
 ## GR, MM, LS, LV (from XB3D0)
-- **GR (Gunrack):** GR0 static S; GR1 meshes and textures M; GR2 per-scene shaders M-L; GR3 host glue and the weapon
-  row M; GR4 polish S.
-- **MM (3D minimap):** MM0 static S; MM1 one level M; MM2 the other 14 levels M.
+- **GRK (Gunrack):** GRK0 static S; GRK1 meshes and textures M; GRK2 per-scene shaders M-L; GRK3 host glue and the weapon
+  row M; GRK4 polish S.
+- **MMAP (3D minimap):** MMAP0 static S; MMAP1 one level M; MMAP2 the other 14 levels M.
 - **LS (list screens):** LS0 static S; LS1 the service core M; LS2 BFBC1 server list S; LS3 BFBC1 saves S-M; LS4
   leaderboards and friends M; LS5 per-era careers and BF1943's grid M; LS6 BFBC1 award import and engine L; LS7 BFBC1
   dog tags M.
@@ -69,12 +69,12 @@ PC shader path, BF1943's hand-held weapons and Dx9 soldiers, Wake water, the min
 stragglers; and the provenance of the translated shaders already installed.
 
 ## Order (XBM0 and XB3D0 combined)
-1. XBM1, GM2, UI0 + HUB0, INP0; GR0, MM0, LS0, LV0 (all static first).
+1. XBM1, GM2, UI0 + HUB0, INP0; GRK0, MMAP0, LS0, LV0 (all static first).
 2. XBM2 (UI4), INP1, INP2; LV1, LS1-LS4 on XBM2's registries.
 3. HUB1 + HUB3 (an early proof of switching, restart hidden).
-4. XBM3, XBM5 (BF1943), XBM7, XBM4, XBM6 (BFBC1); GR1 / GR2 and MM1, then GR3.
+4. XBM3, XBM5 (BF1943), XBM7, XBM4, XBM6 (BFBC1); GRK1 / GRK2 and MMAP1, then GRK3.
 5. HUB2 (UI6), INP3-INP5.
 6. HUB4, HUB5 after the suite's UI1-UI3.
 
 ## Live runs these plans need (none done)
-XBM0 L1-L15, MC0 L-MC1 to L-MC3, XB3D0 L-GR1 to L-GR4, MV0's three checks. All wait for approved verification runs.
+XBM0 L1-L15, MC0 L-MC1 to L-MC3, XB3D0 L-GRK1 to L-GRK4, MV0's three checks. All wait for approved verification runs.

@@ -7,7 +7,6 @@
 #![allow(dead_code, non_snake_case)]
 
 use std::ffi::c_void;
-use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -168,7 +167,8 @@ pub fn find_menu_root() -> Option<usize> {
 /// Install optional `[debug]` probes (`kill_probe = true`).
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let mut kill_probe = false;
-    if let Ok(txt) = fs::read_to_string(opfor_root.join("config").join("opfor.ini")) {
+    {
+        let txt = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
         let mut sec = String::new();
         for raw in txt.lines() {
             let line = raw.trim();

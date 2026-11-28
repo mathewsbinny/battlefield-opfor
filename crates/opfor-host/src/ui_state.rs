@@ -551,8 +551,7 @@ pub fn init(initial_era: ModeId) {
 /// Optional `custom_menu=1` override in `config/opfor.ini` (defaults to `false` so BFBC1 & BF1943
 /// render their native APT `mainmenu-00.fbrb` directly instead of the GDI+ overlay).
 pub fn init_custom_menu_pref(opfor_root: &std::path::Path) {
-    let enabled = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini"))
-        .ok()
+    let enabled = Some(crate::ini::read(&opfor_root.join("config").join("opfor.ini")))
         .map(|txt| {
             txt.lines().any(|raw| {
                 raw.trim()

@@ -12,12 +12,15 @@ mod bf1943;
 mod controller;
 mod display_mode;
 mod dx_overlay;
+mod era_names;
 mod era_ui;
 mod hooks;
 mod imports;
+mod ini;
 mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
+mod net_guard;
 mod onslaught_hud;
 mod pacific;
 mod padaimer;
@@ -28,8 +31,11 @@ mod ratelog;
 mod profile;
 mod prompts;
 mod server_browser;
+#[cfg(target_arch = "x86")]
+mod start_queue;
 mod stats_screens;
 mod ui_state;
+mod userdata;
 mod voprobe;
 mod win32;
 mod wndthread;
@@ -124,6 +130,11 @@ unsafe extern "system" {
 unsafe extern "system" fn veh_logger(ep: *mut ExceptionPointers) -> i32 {
     if !ep.is_null() {
         let rec = unsafe { &*(*ep).record };
+        if levelfix::seh::guarded() {
+            // inside a guarded call (its memory probes fault on purpose): the guard's frame handler decides and
+            // logs what it handles (levelfix::seh); a fault it declines is reported by the probe itself
+            return 0;
+        }
         if rec.code == 0x406D_1388 {
             // MSVC SetThreadName debugger notification — safe to ignore when no debugger is attached
             return -1; // EXCEPTION_CONTINUE_EXECUTION
@@ -310,6 +321,9 @@ fn main() {
         // import overrides, offline server browser, and Onslaught HUD.
         let router = VfsRouter::for_era(&root, &modules, initial_mode, skip_intro);
         imports::init(&root, router);
+        // before the import table is resolved: the guard's routes are matched against every import
+        let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
+        net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
         server_browser::init(&root);
         onslaught_hud::init(&root);
 
@@ -339,6 +353,7 @@ fn main() {
             mapped.override_count,
             mapped.entry_point
         ));
+        log_line(&format!("network guard: {} import slots routed by address", net_guard::routed_imports()));
 
         // Bind Frostbite's static `_tls_index` (`0x0187AC7C`) to slot 0 (our `.tls$AAA` block).
         unsafe {
@@ -355,6 +370,7 @@ fn main() {
         let persist_hooks = unsafe { persistence::install(&root) };
         let (lvl_hooks, lvl_expected) = unsafe { levelfix::install(initial_mode) };
         let pac_hooks = unsafe { pacific::install() };
+        let names_hooks = unsafe { era_names::install(initial_mode) };
         let bf43_hooks = unsafe { bf1943::install() };
         let ar_hooks = unsafe { airraid::install() };
         let prompt_hooks = unsafe { prompts::install() };
@@ -362,9 +378,10 @@ fn main() {
         let vo_hooks = unsafe { voprobe::install(&root) };
         let ai_hooks = unsafe { ai_runtime::install(&root) };
         let probe_hooks = unsafe { probes::install(&root) };
+        let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, padaimer={pad_aimer_on}"
+            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)

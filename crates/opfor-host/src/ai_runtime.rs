@@ -12,7 +12,6 @@
 
 use std::collections::BTreeMap;
 use std::ffi::c_void;
-use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -109,9 +108,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         unit_counters_dump: false,
         unit_counters_interval_s: 60,
     };
-    let Ok(txt) = fs::read_to_string(path) else {
-        return cfg;
-    };
+    let txt = crate::ini::read(path);
     let mut sec = String::new();
     for raw in txt.lines() {
         let line = raw.trim();

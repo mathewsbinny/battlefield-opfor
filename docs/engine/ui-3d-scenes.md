@@ -1,7 +1,7 @@
 # UI 3D scenes (the Gunrack and the 3D minimap)
 
 **Status:** **written**, **static only** (XB3D0, 2026-11-27). No spec chapter covers this yet; a spec rule family is
-a suggested follow-up. The rounds GR0-GR4 and MM0-MM2 are **queued** (their names clash with suite rounds; see
+a suggested follow-up. The rounds GRK0-GRK4 and MMAP0-MMAP2 are **queued** (renamed from GR / MM, whose codes clashed with suite rounds; see
 [../plans/README.md](../plans/README.md)).
 
 ## Current truth
@@ -40,7 +40,7 @@ textures and per-scene shaders need a true conversion. Fallbacks: a host D3D11 r
 Per level, `UI/minimap/minimap_final` is a scene with a 5 x 5 grid of meshes, a spline model, a combat-area mesh, a
 light and its own shaders, with a cheaper `minimap_raw` and shared scene settings. The design is to use the engine's
 mode 1: ship the scenes converted and no minimap texture, then verify the draw, update and zoom. Last resort: a baked
-2D texture. Risk: mode 1 has been unused since BFBC1. MM1 is the cheaper first proof of the scene path.
+2D texture. Risk: mode 1 has been unused since BFBC1. MMAP1 is the cheaper first proof of the scene path.
 
 ## Live runs needed
 One scene's texture appears; all 40 cycled 10 times while memory and handles are watched; Dx9, 10 and 11; reference
