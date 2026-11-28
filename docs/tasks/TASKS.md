@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-742 tasks; the suite at version 0.38.0. Lanes: In progress 13, Ready to merge 2, Queued next 53, Queued: battlefield-opfor's phase 60, Queued later 106, On hold 29, Done 418, Dropped or merged 61.
+743 tasks; the suite at version 0.38.0. Lanes: In progress 13, Ready to merge 2, Queued next 53, Queued: battlefield-opfor's phase 60, Queued later 106, On hold 29, Done 419, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -301,7 +301,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 
-## Done (418)
+## Done (419)
 
 Most recent first.
 
@@ -339,6 +339,7 @@ Most recent first.
 | CTR1 | 2026-11-28 | unreleased | suite, bfo, xenolith | The conversion tracker triaged with evidence (round CT1, 2026-11-28) |  |
 | BOT0 | 2026-11-28 |  | suite, bfo | The bot baseline: the BF1943 bot work and Project Phoenix against ours, measured |  |
 | BOT-MEAS1 | 2026-11-28 | unreleased | suite | The bot navigation measurement gate in Rust (bfbc2 botmeasure) | `<suite>/rust/BENCHMARKS.md` "BOT-MEAS1" |
+| APT-FN2 | 2026-11-28 | unreleased | xenolith, suite | xenolith's AptSwapper swaps DefineFunction2's register count and flags as two u16s (FIX6 V1 at the source); patch site lf.ui.sp_f9caa0_guard registered |  |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
 | bfo-fix2 | 2026-11-27 |  | bfo | battlefield-opfor fix round 2 |  |
 | bfo-fix1 | 2026-11-27 |  | bfo | battlefield-opfor fix round 1 |  |
