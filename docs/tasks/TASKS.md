@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-599 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 3, Queued next 27, Queued: battlefield-opfor's phase 32, Queued later 50, On hold 26, Done 397, Dropped or merged 54.
+601 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 3, Queued next 28, Queued: battlefield-opfor's phase 32, Queued later 50, On hold 26, Done 398, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -31,7 +31,7 @@
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
 | XM1 | bfo | repos | bfo hygiene: the lock without the local patch, rust-toolchain / rust-version, launch.ini as a template, CI workflow: Branch xm1: 5 commits (lock from xenolith rev e2bd23c, Rust 1.100 + i686, launch.ini.example, synthetic router test root, GitHub Actions checks), worktree clean, 8 behind main. bfo is never pushed without the user's ... | xm1 (bfo) |  |
 
-## Queued next (27)
+## Queued next (28)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -61,6 +61,7 @@
 | JS0-actions | all | repos | JS0's clean-up actions: 74 rows: tier A deletes (stale cargo targets ~4 GB, merged round folders, research scratch, retired C# binaries, merged branches, pycaches); tier B/C reviews (OPFOR work scratch, navsample_offline 11.4 GB, bfo engine ... |  |  |
 | DC0-cite | suite | docs | Fix DC0's two wrong spec citations: ERA-LIC-1 (0x652380 / 0x6524C0) and spec formats/animtree.md (0xF69140). |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
+| NAV-PARITY-RETAKE | suite | navai | Re-take the editor's game-tier nav_parity answers: The editor's game-tier nav_parity test compares against recorded answers taken before NavKit's regress file ons_mp_002.hpd was rebuilt (2026-11-27), so they are stale; re-record them from the rebuilt file and check ... |  |  |
 | TAG-BACKFILL | suite | release | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits: RELEASING.md tags every released version; v0.9.0 to v0.24.0 are tagged, 0.25.0 to 0.37.0 (2026-11-23 to 2026-11-27) were merged without the tag step. Each tag on the merge that wrote its VERSION; pushing them is the ... |  |  |
 
 ## Queued: battlefield-opfor's phase (32)
@@ -186,7 +187,7 @@
 | PT-VEGETATION | suite, bfo | tooling | Pending playtests: vegetation: vegetation.md: a settings dump for the engine's default UndergrowthWindSpeed and UndergrowthMaxHeight, and a test start setting the engine settings from the command line (SET-CLI-1, VEG-UG-8). On hold with the ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 
-## Done (397)
+## Done (398)
 
 Most recent first.
 
@@ -203,6 +204,7 @@ Most recent first.
 | DQ7 | 2026-11-28 |  | suite, bfo | The BFBC2 single-player campaign in battlefield-opfor's host, statically |  |
 | DQ5 | 2026-11-28 |  | suite | DICE's AI start and the Kynapse runtime, statically |  |
 | DA0 | 2026-11-28 | unreleased | suite, OPFOR, bfo | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply | `<suite>/rust/BENCHMARKS.md` "DA0" |
+| BOT-MEAS1 | 2026-11-28 | unreleased | suite | The bot navigation measurement gate in Rust (bfbc2 botmeasure) | `<suite>/rust/BENCHMARKS.md` "BOT-MEAS1" |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
 | bfo-fix2 | 2026-11-27 |  | bfo | battlefield-opfor fix round 2 |  |
 | bfo-fix1 | 2026-11-27 |  | bfo | battlefield-opfor fix round 1 |  |
