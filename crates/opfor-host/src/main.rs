@@ -274,7 +274,7 @@ fn main() {
         }
 
         // Read handoff from OPFOR.exe (`config/launch.ini`)
-        let launch_ini = root.join("config").join("launch.ini");
+        let launch_ini = opfor_vfs::ensure_launch_ini(&root);
         if let Ok(txt) = fs::read_to_string(&launch_ini) {
             for raw in txt.lines() {
                 let line = raw.trim();

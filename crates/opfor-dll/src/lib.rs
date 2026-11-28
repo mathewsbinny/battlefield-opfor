@@ -93,7 +93,7 @@ fn init(hmodule: HMODULE) {
     // so per-era ingame APT menus (`levels/sp_common/ingame-00.fbrb`, `levels/mp_common/ingame-00.fbrb`,
     // `menu/hud/*`, `menu/shared/fonts_*`) are strictly isolated to the launched game!
     let mut active_mode = ModeId::Bfbc2;
-    let launch_ini = root.join("config").join("launch.ini");
+    let launch_ini = opfor_vfs::ensure_launch_ini(&root);
     if let Ok(txt) = fs::read_to_string(&launch_ini) {
         for raw in txt.lines() {
             let line = raw.trim();

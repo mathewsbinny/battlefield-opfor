@@ -10,7 +10,7 @@ battlefield-opfor/
 ├── Setup.exe                 # 64-bit pure-Rust Setup & Console Porting Wizard (`opfor-setup`)
 ├── OPFOREngine.exe           # 32-bit pure-Rust Frostbite host (`opfor-host`)
 ├── opfor-cli.exe             # 64-bit pure-Rust CLI (setup-bfbc2, port-bf1943, port-bfbc1, bfbc1-*, era-ui-input-parity, sync-cache, build-hub, apt-info)
-├── config/                   # opfor.ini, display.ini, launch.ini, maps.ini, opfor.ico
+├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
 ├── ledger/                   # state.toml (module install & enable state)

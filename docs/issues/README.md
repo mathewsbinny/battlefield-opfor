@@ -38,7 +38,7 @@ Status tags: **open**, **fixed** (with the commit), **to confirm**, **on hold**.
 | B30 | BF1943's black screen (stalled intro list) | hang | **fixed** 2c46139 (a watchdog) | MC0 #1 |
 | B31 | BFBC1's NaN hang in EventManager loops | hang | **fixed** 5575f3a | MC0 #2 |
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
-| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | keep it out of commits (ignored) | MV0 #9 |
+| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher, host and dll create it from | MV0 #9, XM0 |
 | B34 | opfor.ini keys read by no code | low | **open** | MV0 #9 |
 | B35 | `stats.txt` not atomic and shared by every era | data loss risk | **open** | MV0 |
 

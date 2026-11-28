@@ -32,6 +32,8 @@
 # OS / IDE clutter
 .cargo/config.toml
 config/opfor_console_aimer.ini
+# The launcher's handoff (player name, clan tag); created from config/launch.ini.example when missing
+config/launch.ini
 .DS_Store
 Thumbs.db
 __pycache__/
