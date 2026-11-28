@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md`, sha256 6a71ccf89f43..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Its BF1943 description (sections 2 to 4) holds. Stale: the target client is
+> battlefield-opfor's host, not project-opfor-bfbc2's `dinput8.dll` (K10); its port-status counts (147 items) and
+> gap table describe project-opfor-bfbc2's Pacific War on 2026-11-24, not battlefield-opfor's install (CA0 found
+> that install newer, with Dx9 translations; K1). Still true: gap G1, no path data and no bots on any BF1943 map
+> (the installed `modules/bf1943` has no `ai` folder, 2026-11-28; K14). Its height-field header `0x2D` is right for
+> BFBC1 / BF1943's standard tiles; BFBC1 also has compact `0x29` headers (K6). Current truth:
+> [../../eras/bf1943-pacific-war.md](../../eras/bf1943-pacific-war.md).
+
 **Document version:** 1.0 (Binary-Verified Engineering Specification & Port Gap Audit)  
 **Date:** 2026-11-24  
 **Source artifact:** `<bf1943-install>\945CD965D6B2B2584A9C06CE16F38A075A6D390558` (verified extraction: `<projects>\operation-rising-sun\work\extracted`)  

@@ -1,7 +1,7 @@
 # Menus and APT
 
-**Status:** **written**, **static only** except where noted. The menu viewer and editor (UI0 to UI3) and the host's
-registries (XBM2 = UI4) are **queued**.
+**Status:** **written**, **static only** except where noted; checked 2026-11-28 (KB1). The menu viewer and editor
+(UI0 to UI3) and the host's registries (XBM2 = UI4) are **queued**.
 
 ## Current truth
 
@@ -60,6 +60,16 @@ Live screens and buttons at conversion; make constant externs (`isTrial` 0, `has
 `canChangeStorageDevice` 0, ...); answer the EA sign-in gate in the host (presence answered locally, no ownership
 check touched); emulate the list commands, the award, dog-tag and server-filter commands and the Gunrack set in the
 host. New host commands: `opforEnterMode`, `opforHub`.
+
+What stays on the console menus (ruled 2026-11-27, the console-menu offline ruling): Xbox Live buttons are removed and
+EA sign-in gates answered, never ownership checks; the native list screens are fed by the host; the achievements
+blade (as trophies) and quick match are kept; leaderboards and dog tags are hidden until their list rounds (LS4,
+LS7) feed them. The Gunrack and BFBC1's 3D minimap are implemented ([ui-3d-scenes.md](ui-3d-scenes.md)).
+
+Note on addresses: DC0's function index has no function starting at the HUD handler 0x7764F0 (nor at the session
+handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-table handlers the decompiler did not
+split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
+records them.
 
 ### OPFOR's menu patches
 project-opfor-bfbc2 patches main_nav, main_popups, main_root, server_browser and the Weapons & Gadgets / stats movies

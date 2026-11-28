@@ -2,6 +2,21 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`, sha256 d14fbe572355..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale; the host it designs exists (`crates/opfor-host`, `OPFOREngine.exe`). Wrong or
+> out of date:
+> - **Havok:** BFBC2 uses Havok 5.5.0, not "6.5" (`<suite>/spec/formats/havok.md`; K8).
+> - **Milestone 1** says "all 4 eras" and lists three; the fourth is BFBC1 (K9).
+> - **Guards:** "187 / 187 on BFBC1, 6 / 6 on BF1943, 2 / 2 on BFBC2 / Vietnam" (section 7) is the 2026-11-26 count.
+>   HK0 (2026-11-27) counts 275 level-fix sites on main: 7 in every era, 29 more in BF1943 and BFBC1, 239 more in
+>   BFBC1 alone ([../../engine/host-patching/levelfix.md](../../engine/host-patching/levelfix.md); K3).
+> - **Saves:** the per-era folders are now `<Documents>\Battlefield OPFOR\<era>\`, through the game's real lookup
+>   `SHGetSpecialFolderPathA` (bfo-fix3, 7de94c9), not `Documents\Project OPFOR\`.
+> - **The proxy:** `opfor-dll` (`dinput8.dll`) is still in main but is being removed by HK1 (**issued**).
+> - **TLS:** HK1 (HK1a-5) removes the TLS index write at 0x187AC7C that this design prescribes.
+>
+> Current truth: [../../architecture/battlefield-opfor.md](../../architecture/battlefield-opfor.md),
+> [../../engine/host-patching/README.md](../../engine/host-patching/README.md).
+
 > **Status:** Architecture & Engineering Design Specification (Binary-Verified against `BFBC2Game.exe` PC Build 795745)
 > **Scope:** Replacing external `dinput8.dll` proxy injection with a custom 32-bit Rust host executable (`opfor-host` → `OPFOREngine.exe`) that maps `BFBC2Game.exe` at its native fixed base (`0x00400000`) as an in-process binary engine library, while leaving Frostbite 1.5's 3D rendering, Havok 6.5 physics, destruction, and audio middleware intact.
 

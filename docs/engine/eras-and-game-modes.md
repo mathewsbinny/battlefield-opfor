@@ -1,7 +1,7 @@
 # Eras and game modes
 
-**Status:** **written**, **static only** (GM0, GM1, GM4, 2026-11-27). The engine patches it describes (GM2) and the
-era data sets (GM3) are **queued**.
+**Status:** **written**, **static only** (GM0, GM1, GM4, 2026-11-27); checked 2026-11-28 (KB1). The engine patches
+it describes (GM2) and the era data sets (GM3) are **queued**.
 
 ## Current truth
 
@@ -51,14 +51,19 @@ era data sets (GM3) are **queued**.
 - GM4's design: a host-owned era table, one row per era (tag, label, resources, tracker page, policy), which GM2's
   patches read. A fifth era is then mostly data. Online matchmaking should keep sending `BC2` for unknown eras.
 
-### battlefield-opfor today
-- `ModeId` values, menu codes and the hub layout disagree on BF1943's and BFBC1's numbers (XBM0 K5): ModeId 2 / 3,
-  `menu_code()` 3 / 4, hub layout "2" / "4".
-- The host's parser detour forces the active era on every level (ERA-OPF-2) when the hub is not active, which is
-  always once a mode is selected.
-- Under the era value 1, the engine loads Vietnam-named assets for BF1943 and BFBC1; the host redirects only the menu
-  config and tips, and only for BF1943. The HUD config and icon set are not redirected (CA0 #1 to #3). Fixes for the
-  BFBC1 menu config and `pacific_menuConfig` landed in bfo-fix2.
+### battlefield-opfor today (main, 2026-11-28)
+- `ModeId` values, menu codes and the hub layout disagree on BF1943's and BFBC1's numbers (XBM0 K5): `opfor-vfs`'s
+  ModeId 2 / 3, the host's `menu_code()` 3 / 4, hub layout "2" / "4". Still so on main.
+- The host's parser detour (0x8FF330) forces the active era on every level (ERA-OPF-2) when the hub is not active,
+  which is always once a mode is selected. HK1 (**issued**, HK1a-3) makes it parse each level's own tag instead
+  (`BC2` 0, `VIETNAM` 1, `PACIFIC` and `BC1` on their base).
+- BF1943 and BFBC1 still run under the era value 1, so the engine asks for Vietnam-named assets. Since bfo-fix3
+  (c85202f, CA0 #1 / #3) the host points mode 1's HUD config push (0x7584AD), minimap icon loads (0x775D1F /
+  0x775D24) and tips pointer (0x751BC2 / 0x7776EA) at the active era's names from its mode table: BFBC1 gets BFBC2's
+  stock `hudConfig`, `icons0` / `icons_data` and `GameTips`; BF1943 kept Vietnam's HUD config and icon sets with its
+  own Pacific tips. Fix round 4 (**issued**, 4f4a663) gives BF1943 its own `hudConfig` and icon set. The menu config
+  redirects (BFBC1's `menuConfig`, BF1943's `pacific_menuConfig`) landed in bfo-fix2. These are stopgaps until
+  GM2 / GM3 give each era its own value and data.
 
 ## Sources
 - `<suite>/spec/engine/gamemodes.md` (GMD-*, ERA-* from GM0, 24 rules), `<suite>/spec/engine/eras.md` (ERA-NAT-*,

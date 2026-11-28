@@ -2,6 +2,17 @@
 
 > Origin: project-opfor-bfbc2 `ONSLAUGHT_PROCEDURE.md`, last changed in commit ec26965 2026-11-21, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** historical, for project-opfor-bfbc2's game copy. What changed since:
+> - The three Napisal-level fixes this procedure describes (sector offsets, the AI template, combat squads) are Rust
+>   in the suite since OR13 (`bc2_install::onslaught::{sectoroff, napisal, squads}`, the suite's `or13` branch, not
+>   yet merged); OPFOR's `import_onslaught.bat` keeps the command line, the ledger and the clean-up.
+> - Backups: the `*.opfor-orig` files named here were replaced by the install ledger in DF2 (2026-11-21);
+>   `opforcore/migrate.py` folds old ones into it (contradiction K21, settled).
+> - Nelson Bay's objective A is an Onslaught capture point, not a Rush M-COM (ONS-MODE-1; K20, settled).
+> - battlefield-opfor does not run this procedure: it copies OPFOR's pre-staged Onslaught files (MV0 rank 7).
+>
+> Current truth: [../eras/onslaught.md](../eras/onslaught.md).
+
 This is the procedure that took Napisal's Onslaught maps from "the AI are buggy" to bots that move, take
 objectives and fire in normal play. It was worked out on **ONS_MP_002 (Valparaiso)** and confirmed on **ONS_MP_004
 (Isla Inocentes)** between 2026-10-15 and 2026-10-21. Since 2026-10-21, `import_onslaught.bat` applies all of it.

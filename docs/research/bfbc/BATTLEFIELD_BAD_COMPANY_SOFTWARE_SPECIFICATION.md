@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md`, sha256 a3b1bfffb546..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as a description of BFBC1 as shipped (it makes no claims about the port). Its 25
+> named ranks are BFBC1's (BF1943 has 50; contradiction S1). One point is still open: its map table (9.3) names
+> `MP_Ignition_Day1` "Oasis" and `MP_Beachhead_Day1` "Harvest Day", while the porting spec and the port's
+> `opfor-cli port-bfbc1 --mode oasis` (`crates/opfor-cli/src/port.rs`) call `mp_beachhead_day1` "Oasis"; settling it
+> needs the level descriptions' localised names (contradiction K7). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md).
+
 ## Reverse-engineered software and gameplay specification
 
 **Document version:** 1.0  
