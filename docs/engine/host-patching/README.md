@@ -318,7 +318,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.havok.havok.smg_occluder_guard`](levelfix-havok.md#lf-havok-havok-smg_occluder_guard) | 0x008FC0CC | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_render_member_guard`](levelfix-havok.md#lf-havok-havok-smg_render_member_guard) | 0x008FC381 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`dll.gamemode.parse_game_mod`](opfor-dll.md#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
-| [`era.hooks.parse_game_mod`](era-menus.md#era-hooks-parse_game_mod) | 0x008FF330 | detour | era-menus | all | fix | [era-menus](era-menus.md) |
+| [`era.hooks.parse_game_mod`](era-menus.md#era-hooks-parse_game_mod) | 0x008FF330 | detour | era-menus | all | fix -> fixed (HK1a) | [era-menus](era-menus.md) |
 | [`ww2.airraid.minimap_selector`](ww2.md#ww2-airraid-minimap_selector) | 0x0090A920 | detour | ww2 | all | keep | [ww2](ww2.md) |
 | [`opfor.probes.hostgamemessage_ctor_consumer_posted_host_msg_0x13`](opfor-only.md#opfor-probes-hostgamemessage_ctor_consumer_posted_host_msg_0x13) | 0x00918D70 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`era.pacific.map_image_start`](era-menus.md#era-pacific-map_image_start) | 0x00921CDB | detour | era-menus | dev | keep | [era-menus](era-menus.md) |

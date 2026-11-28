@@ -406,6 +406,7 @@ pub(crate) unsafe fn install_detour(
 
 #[cfg(target_arch = "x86")]
 unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
+    BUFFERS_ERA.store(mode as usize, Ordering::Release);
     crate::pacific::update_for_mode(mode);
     unsafe {
         LABEL_BUF[0..8].copy_from_slice(label_8);
@@ -813,22 +814,64 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     }
 }
 
+/// The era a level loads in, from its own `MatchmakingModID` (ERA-NAT-3, ERA-OPF-2): the level's tag, never the
+/// session's era. One measured exception: the console eras' converted levels still carry the donor's `BC2` (all 15
+/// BFBC1 and the 4 BF1943 `level-00` descriptions, 2026-11-28), so while BF1943 or BFBC1 is the session era a `BC2`
+/// (or unknown) tag is read as that era, until the conversions write `BC1` / `PACIFIC` (a suite converter item). Every
+/// other tag is the level's own: a Vietnam level in a BFBC2 session loads on base 1, a BFBC2 level in a Vietnam
+/// session on base 0.
+#[must_use]
+pub fn level_era(tag: Option<&str>, session: ModeId) -> ModeId {
+    match tag.and_then(ModeId::from_level_tag) {
+        Some(ModeId::Bfbc2) | None if matches!(session, ModeId::Bf1943 | ModeId::Bfbc1) => session,
+        Some(era) => era,
+        None => ModeId::Bfbc2,
+    }
+}
+
+/// The era the mode-1 name buffers (label, menu config, tips, HUD names) were last filled for.
+#[cfg(target_arch = "x86")]
+static BUFFERS_ERA: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Read the parser's `eastl::string` (begin, end) under a fault guard; at most 32 bytes (the tags are 3 - 7).
+#[cfg(target_arch = "x86")]
+fn read_level_tag(s: *const u8) -> Option<String> {
+    use crate::levelfix::seh;
+    let p = s as usize;
+    let begin = seh::read_u32(p)? as usize;
+    let end = seh::read_u32(p + 4)? as usize;
+    if end < begin || end - begin > 32 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(end - begin);
+    for a in begin..end {
+        bytes.push(seh::read_u32(a & !3).map(|w| (w >> ((a & 3) * 8)) as u8)?);
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
-    if let Ok(guard) = STATE.lock() {
-        if let Some(st) = guard.as_ref() {
-            if !st.hub_active {
-                let spec = st.table.spec(st.active);
-                unsafe { sync_mode_buffers(st.active, &spec.label_8) };
-                return st.active.engine_mode();
-            }
-        }
+    let session = STATE.lock().ok().and_then(|g| g.as_ref().map(|st| st.active)).unwrap_or(ModeId::Bfbc2);
+    let tag = read_level_tag(s);
+    if tag.is_none() && s.is_null() {
+        return ORIG_PARSE_GAME_MOD.get().map_or(0, |&orig| unsafe { orig(s) });
     }
-    if let Some(&orig) = ORIG_PARSE_GAME_MOD.get() {
-        unsafe { orig(s) }
-    } else {
-        0
+    let era = level_era(tag.as_deref(), session);
+    let engine = era.engine_mode();
+    // the mode-1 sites read the host's name buffers: fill them for the level's era when it rides mode 1
+    if engine == 1 && BUFFERS_ERA.load(Ordering::Acquire) != era as usize {
+        let spec = ModeTable::default().spec(era).clone();
+        unsafe { sync_mode_buffers(era, &spec.label_8) };
     }
+    static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
+    let key = ((era as usize) << 8) | usize::from(tag.is_some());
+    if LAST.swap(key, Ordering::AcqRel) != key {
+        crate::log_line(&format!(
+            "ParseGameMod: level tag {tag:?} in a {session:?} session -> {era:?} (engine mod {engine})"
+        ));
+    }
+    engine
 }
 
 /// The return address of the main menu's `changeGameMod` call to the setter (the call at `0x0077D87A`): only this
@@ -959,5 +1002,27 @@ mod tests {
         assert_eq!(setter_request(true, 4, ModeId::Bfbc2), ModeId::Bfbc1);
         assert_eq!(setter_request(true, 0, ModeId::Bfbc1), ModeId::Bfbc2);
         assert_eq!(MENU_SETTER_RETURN, 0x0077_D87A + 5);
+    }
+
+    /// The level-era parser follows the level (ERA-NAT-3 / ERA-OPF-2), with the console eras' donor-tag exception.
+    #[test]
+    fn levels_load_in_their_own_era() {
+        // BFBC2 and Vietnam sessions: the tag decides
+        assert_eq!(level_era(Some("VIETNAM"), ModeId::Bfbc2), ModeId::Vietnam);
+        assert_eq!(level_era(Some("BC2"), ModeId::Vietnam), ModeId::Bfbc2);
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2), ModeId::Bf1943);
+        assert_eq!(level_era(Some("BC1"), ModeId::Vietnam), ModeId::Bfbc1);
+        assert_eq!(level_era(Some("bogus"), ModeId::Vietnam), ModeId::Bfbc2, "unknown is BC2, as the exe");
+        assert_eq!(level_era(None, ModeId::Bfbc2), ModeId::Bfbc2);
+        // console sessions: the converted levels carry the donor's BC2 (measured), read as the session's era
+        assert_eq!(level_era(Some("BC2"), ModeId::Bfbc1), ModeId::Bfbc1);
+        assert_eq!(level_era(Some("BC2"), ModeId::Bf1943), ModeId::Bf1943);
+        assert_eq!(level_era(None, ModeId::Bf1943), ModeId::Bf1943);
+        // but a tagged level of another era is its own
+        assert_eq!(level_era(Some("VIETNAM"), ModeId::Bf1943), ModeId::Vietnam);
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc1), ModeId::Bf1943);
+        // the engine values the host gives today (eras 2 / 3 ride 1)
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2).engine_mode(), 1);
+        assert_eq!(level_era(Some("BC2"), ModeId::Vietnam).engine_mode(), 0);
     }
 }
