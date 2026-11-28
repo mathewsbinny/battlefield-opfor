@@ -996,6 +996,20 @@ const SP_74D885_CONT: usize = 0x0074_D88A;
 
 const SP_74D885_EXIT: usize = 0x0074_D8B7;
 
+// Loading screen root null `GameMode` guard (`0x0074EAB3`: `mov ebx, [eax+4]; mov ebp, [eax]`, eax = GameMode +
+// 0x30, LoaderName): the twin of 0x74D885 in the loading screen's root slot 0x74EA90 (MENU-LOAD-2). A level whose
+// running description names no GameMode (BFBC1's LevelDescription has none: fix5 D2, fixed in opfor-cli's port)
+// gets DICE's multiplayer loader `loading_mp` instead of a read of [0x34]. A stopgap until every install is re-ported.
+const SP_74EAB3_GUARD: usize = 0x0074_EAB3;
+
+const SP_74EAB3_PROLOGUE: [u8; 5] = [0x8B, 0x58, 0x04, 0x8B, 0x28];
+
+const SP_74EAB3_CONT: usize = 0x0074_EAB8;
+
+/// The fallback loader name (begin .. end, as the engine's string reads it).
+#[cfg(target_arch = "x86")]
+static LOADING_MP: [u8; 11] = *b"loading_mp\0";
+
 // SP UI Flash HUD null `[eax]->[+0x7c]` guard (`0x00FA8A4E`: `mov eax, [eax]; mov eax, [eax+0x7c]`)
 const SP_FA8A4E_GUARD: usize = 0x00FA_8A4E;
 
@@ -4127,6 +4141,29 @@ unsafe extern "C" fn sp_74d885_guard_entry() {
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
+unsafe extern "C" fn sp_74eab3_guard_entry() {
+    std::arch::naked_asm!(
+        "cmp eax, 0x10000",
+        "jb 2f",
+        "mov ebx, dword ptr [eax + 4]",
+        "mov ebp, dword ptr [eax]",
+        "push {cont}",
+        "ret",
+        "2:",
+        "call {hit}",
+        // ebp = begin, ebx = end of "loading_mp" (the copy after CONT takes end - begin bytes)
+        "lea ebp, [{name}]",
+        "lea ebx, [{name} + 10]",
+        "push {cont}",
+        "ret",
+        cont = const SP_74EAB3_CONT,
+        name = sym LOADING_MP,
+        hit = sym super::hits::opfor_guard_hit,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
 unsafe extern "C" fn sp_fa8a4e_guard_entry() {
     std::arch::naked_asm!(
         "cmp eax, 0x10000",
@@ -6046,6 +6083,17 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 SP_74D885_GUARD,
                 &SP_74D885_PROLOGUE,
                 sp_74d885_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_74EAB3_GUARD,
+                &SP_74EAB3_PROLOGUE,
+                sp_74eab3_guard_entry as *const c_void,
             )
         }
         .is_some()

@@ -16,33 +16,18 @@ mod datapath;
 mod engine_stage;
 mod era_parity;
 mod fonts1943;
+mod level_gamemode;
 mod port;
 mod stockmp_ai;
 mod ww2_assets;
 
 use std::env;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use opfor_apt::hub::{HubPalette, write_hub_chrome_tga, write_hub_layout_toml};
 use opfor_vfs::{discover_modules, merge_package_mft};
-
-/// Stock root files copied as they are. `BFBC2Game.exe` is not one of them: it is staged as
-/// `engine/frostbite.bin` (`engine_stage`), never over `engine/OPFOREngine.exe`.
-const ROOT_STOCK_FILES: &[&str] = &[
-    "binkw32.dll",
-    "D3DCompiler_42.dll",
-    "D3DX9_42.dll",
-    "d3dx10_42.dll",
-    "d3dx11_42.dll",
-    "database.dbmanifest",
-    "dfe",
-    "dialoglogo128x128.jpg",
-    "InstallationData.xml",
-    "winui.dll",
-];
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -81,6 +66,7 @@ fn main() -> ExitCode {
         "bfbc1-sp-loaders" => bfbc1::wire_bfbc1_sp_loader_movies(&root),
         "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(&root),
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
+        "bfbc1-level-gamemode" => level_gamemode::cmd_bfbc1_level_gamemode(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
         "rename-xenon-atlases" => era_parity::cmd_rename_xenon_atlases(&args[1..]),
@@ -122,6 +108,7 @@ fn print_usage() {
            opfor-cli bfbc1-sp-loaders\n\
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
+           opfor-cli bfbc1-level-gamemode [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
            opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]\n\
@@ -154,105 +141,20 @@ fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySourc
     let report = engine_stage::stage_engine_binaries(src, &engine, sources)?;
     engine_stage::print_report(&report, &engine, sources);
 
-    println!("Copying stock root binaries from {} -> {} ...", src.display(), engine.display());
-    for name in ROOT_STOCK_FILES {
-        let s = src.join(name);
-        if s.is_file() {
-            copy_if_changed(&s, &engine.join(name)).map_err(|e| format!("{name}: {e}"))?;
-        }
-    }
-
-    // Copy Dist/ and Output/ cleanly into engine/
-    for sub in ["Dist", "Output"] {
-        let s = src.join(sub);
-        if s.is_dir() {
-            println!("Copying {sub}/ -> engine/{sub}/ ...");
-            let count = copy_tree(&s, &engine.join(sub)).map_err(|e| format!("{sub}: {e}"))?;
-            println!("  {count} files synced.");
-        }
-    }
-
-    // Copy Package/ into engine/Package/, EXCEPT Vietnam levels (`nam_*`) which go into modules/vietnam/levels/
-    let src_pkg = src.join("Package");
-    if src_pkg.is_dir() {
-        println!("Organizing Package/ (base -> engine/Package/, Vietnam nam_* -> modules/vietnam/levels/) ...");
-        let (base_cnt, nam_cnt) =
-            copy_package_split_vietnam(&src_pkg, &engine.join("Package"), &vietnam_levels)
-                .map_err(|e| e.to_string())?;
-        println!("  {base_cnt} base Package files -> engine/Package/");
-        println!("  {nam_cnt} Vietnam files -> modules/vietnam/levels/");
-    }
+    // the runtime files only, as setup-bfbc2 (fix5: port::stage_runtime's explicit list; the Vietnam levels go to
+    // modules\vietnam\levels)
+    println!("Staging the stock runtime from {} -> {} ...", src.display(), engine.display());
+    let c = port::stage_runtime(src, root)?;
+    println!(
+        "  {} files copied, {} up to date, {} Vietnam level files, {} left out (under: {})",
+        c.copied,
+        c.up_to_date,
+        c.vietnam,
+        c.skipped,
+        c.skipped_roots.join(", ")
+    );
 
     cmd_sync_cache(root)?;
-    Ok(())
-}
-
-fn copy_package_split_vietnam(
-    src_pkg: &Path,
-    dst_pkg: &Path,
-    dst_vietnam_levels: &Path,
-) -> io::Result<(usize, usize)> {
-    let mut base_cnt = 0usize;
-    let mut nam_cnt = 0usize;
-    fs::create_dir_all(dst_pkg)?;
-    for entry in fs::read_dir(src_pkg)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let src_p = entry.path();
-        if name.eq_ignore_ascii_case("levels") && src_p.is_dir() {
-            let dst_levels = dst_pkg.join("levels");
-            fs::create_dir_all(&dst_levels)?;
-            for lv in fs::read_dir(&src_p)? {
-                let lv = lv?;
-                let lv_name = lv.file_name();
-                let lv_str = lv_name.to_string_lossy().to_ascii_lowercase();
-                if lv_str.starts_with("nam_") {
-                    nam_cnt += copy_tree(&lv.path(), &dst_vietnam_levels.join(&lv_name))?;
-                } else {
-                    base_cnt += copy_tree(&lv.path(), &dst_levels.join(&lv_name))?;
-                }
-            }
-        } else if src_p.is_dir() {
-            base_cnt += copy_tree(&src_p, &dst_pkg.join(&name))?;
-        } else {
-            copy_if_changed(&src_p, &dst_pkg.join(&name))?;
-            base_cnt += 1;
-        }
-    }
-    Ok((base_cnt, nam_cnt))
-}
-
-fn copy_tree(src: &Path, dst: &Path) -> io::Result<usize> {
-    if src.is_file() {
-        if let Some(p) = dst.parent() {
-            fs::create_dir_all(p)?;
-        }
-        copy_if_changed(src, dst)?;
-        return Ok(1);
-    }
-    fs::create_dir_all(dst)?;
-    let mut count = 0usize;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let sp = entry.path();
-        let dp = dst.join(entry.file_name());
-        if sp.is_dir() {
-            count += copy_tree(&sp, &dp)?;
-        } else {
-            copy_if_changed(&sp, &dp)?;
-            count += 1;
-        }
-    }
-    Ok(count)
-}
-
-fn copy_if_changed(src: &Path, dst: &Path) -> io::Result<()> {
-    if let (Ok(sm), Ok(dm)) = (fs::metadata(src), fs::metadata(dst))
-        && sm.len() == dm.len()
-    {
-        return Ok(());
-    }
-    fs::copy(src, dst)?;
     Ok(())
 }
 

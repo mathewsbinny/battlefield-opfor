@@ -90,13 +90,27 @@ unsafe extern "C" fn seh_enter(
     );
 }
 
-/// Resume after a handled exception: esp back at the record (the dispatcher's stack above it is dropped, as
-/// MSVC's `__except` does), the record taken off `fs:[0]`, `seh_enter` returns 0 with edx = 1 (faulted).
+/// Unwind the frames above `frame` with `RtlUnwind`, then resume after the guarded call: esp back at the record
+/// (the dispatcher's stack above it is dropped, as MSVC's `__except` does), the record taken off `fs:[0]`,
+/// `seh_enter` returns 0 with edx = 1 (faulted).
+///
+/// x86 `RtlUnwind` does not preserve ebx / esi / edi (MSVC's own `_global_unwind2` saves them around it), so
+/// `frame` must not live in a register across the call: it is kept on the stack and reloaded afterwards (fix5 D1:
+/// a compiler-chosen esi came back 0 and the resume loaded esp = 0).
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
-unsafe extern "C" fn seh_resume(_frame: *mut c_void) -> ! {
+unsafe extern "C" fn seh_unwind_resume(_frame: *mut c_void, _rec: *mut c_void) -> ! {
     std::arch::naked_asm!(
-        "mov esp, dword ptr [esp + 4]",
+        "mov eax, dword ptr [esp + 4]", // frame
+        "mov ecx, dword ptr [esp + 8]", // the exception record
+        "push eax",                     // frame, kept on the stack across RtlUnwind
+        "push 0",                       // return value
+        "push ecx",                     // exception record
+        "push 0",                       // target ip (unused: RtlUnwind returns)
+        "push eax",                     // target frame
+        "call {unwind}",                // stdcall: pops its four arguments
+        "pop eax",                      // frame, reloaded from memory
+        "mov esp, eax",
         "mov ecx, dword ptr [esp]",
         "mov dword ptr fs:[0], ecx",
         "add esp, 16",
@@ -107,6 +121,7 @@ unsafe extern "C" fn seh_resume(_frame: *mut c_void) -> ! {
         "pop ebx",
         "pop ebp",
         "ret",
+        unwind = sym RtlUnwind,
     );
 }
 
@@ -133,8 +148,7 @@ unsafe extern "C" fn seh_handler(rec: *mut ExceptionRecord, frame: *mut c_void, 
         return EXCEPTION_CONTINUE_SEARCH;
     }
     // the frames above ours run their unwind handlers; fs:[0] is ours afterwards
-    unsafe { RtlUnwind(frame, std::ptr::null_mut(), rec.cast(), std::ptr::null_mut()) };
-    unsafe { seh_resume(frame) }
+    unsafe { seh_unwind_resume(frame, rec.cast()) }
 }
 
 #[cfg(target_arch = "x86")]
@@ -217,6 +231,66 @@ mod tests {
         assert_eq!(read_u32((&raw const x) as usize), Some(0x1234_5678));
         let s = b"conquest\0";
         assert_eq!(read_cstr(s.as_ptr() as usize, 32).as_deref(), Some("conquest"));
+    }
+
+    #[inline(never)]
+    fn deep_fault(n: u32) -> usize {
+        // a few real frames between the guard and the fault, each with live locals
+        let local = [n; 8];
+        if n == 0 {
+            return unsafe { std::ptr::read_volatile(0x18 as *const u32) } as usize;
+        }
+        deep_fault(n - 1) + std::hint::black_box(local)[3] as usize
+    }
+
+    extern "C" fn guarded_deep_fault() -> u32 {
+        u32::from(call(|| deep_fault(4), None).is_err())
+    }
+
+    /// Calls `f` with ebx / esi / edi set to sentinels; returns `f`'s result + 0x100 for each sentinel that came back
+    /// changed (the SEH resume path must hand the caller's callee-saved registers back).
+    #[unsafe(naked)]
+    unsafe extern "C" fn with_sentinels(_f: extern "C" fn() -> u32) -> u32 {
+        std::arch::naked_asm!(
+            "push ebp",
+            "mov ebp, esp",
+            "push ebx",
+            "push esi",
+            "push edi",
+            "mov ebx, 0x11111111",
+            "mov esi, 0x22222222",
+            "mov edi, 0x33333333",
+            "call dword ptr [ebp + 8]",
+            "cmp ebx, 0x11111111",
+            "je 2f",
+            "add eax, 0x100",
+            "2:",
+            "cmp esi, 0x22222222",
+            "je 3f",
+            "add eax, 0x100",
+            "3:",
+            "cmp edi, 0x33333333",
+            "je 4f",
+            "add eax, 0x100",
+            "4:",
+            "pop edi",
+            "pop esi",
+            "pop ebx",
+            "pop ebp",
+            "ret",
+        );
+    }
+
+    /// fix5 D1: the resume after `RtlUnwind` (which trashes ebx / esi / edi on x86) lands on the guard's record, and
+    /// the caller's callee-saved registers survive; repeated so a stale fs:[0] or esp would show.
+    #[test]
+    fn the_resume_path_survives_rtl_unwind() {
+        for _ in 0..64 {
+            assert_eq!(unsafe { with_sentinels(guarded_deep_fault) }, 1);
+        }
+        assert!(!guarded());
+        // fs:[0] is back to the test harness's own chain: a normal guarded call still works afterwards
+        assert_eq!(call(|| 5, None), Ok(5));
     }
 
     unsafe extern "C" fn decline(ctx: *mut c_void, code: u32, _addr: usize) -> u32 {

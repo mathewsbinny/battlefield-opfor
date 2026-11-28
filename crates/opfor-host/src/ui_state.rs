@@ -548,18 +548,30 @@ pub fn init(initial_era: ModeId) {
     }
 }
 
+/// `custom_menu = 1` in opfor.ini's text, spaces around `=` allowed as everywhere else in opfor.ini (fix5 D7 note).
+fn custom_menu_in(txt: &str) -> bool {
+    txt.lines().any(|raw| {
+        raw.split_once('=').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("custom_menu")
+                && matches!(v.split(';').next().unwrap_or("").trim(), "1" | "true" | "yes")
+        })
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn custom_menu_is_read_with_or_without_spaces() {
+    assert!(custom_menu_in("custom_menu=1"));
+    assert!(custom_menu_in("[ui]\ncustom_menu = true ; the GDI+ overlay"));
+    assert!(!custom_menu_in("custom_menu = 0"));
+    assert!(!custom_menu_in("; custom_menu = 1"));
+    assert!(!custom_menu_in("my_custom_menu = 1"));
+}
+
 /// Optional `custom_menu=1` override in `config/opfor.ini` (defaults to `false` so BFBC1 & BF1943
 /// render their native APT `mainmenu-00.fbrb` directly instead of the GDI+ overlay).
 pub fn init_custom_menu_pref(opfor_root: &std::path::Path) {
-    let enabled = Some(crate::ini::read(&opfor_root.join("config").join("opfor.ini")))
-        .map(|txt| {
-            txt.lines().any(|raw| {
-                raw.trim()
-                    .strip_prefix("custom_menu=")
-                    .is_some_and(|v| matches!(v.trim(), "1" | "true" | "yes"))
-            })
-        })
-        .unwrap_or(false);
+    let enabled = custom_menu_in(&crate::ini::read(&opfor_root.join("config").join("opfor.ini")));
     CUSTOM_MENU_ENABLED.store(enabled, std::sync::atomic::Ordering::Release);
     crate::log_line(&format!(
         "ui_state: custom GDI+ MenuCanvas overlay enabled={enabled} (native APT mainmenu active={})",

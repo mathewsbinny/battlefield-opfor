@@ -413,6 +413,38 @@ unsafe extern "system" fn hook_create_window_w(
 
 // --- Bink Intro Movie Skip (`binkw32.dll` `_BinkOpen@8`) ---
 
+/// `BinkOpen` flag: `name` is a pointer to the movie in memory.
+const BINKFROMMEMORY: u32 = 0x0400_0000;
+/// `BinkOpen` flag: `name` is an open file HANDLE (BinkTexture 0x980C90 -> 0x96E7F0 opens this way; fix5 D3).
+const BINKFILEHANDLE: u32 = 0x0080_0000;
+
+/// `BinkOpen`'s first argument is a path only when neither the memory nor the file-handle flag is set.
+const fn bink_name_is_path(flags: u32) -> bool {
+    flags & (BINKFROMMEMORY | BINKFILEHANDLE) == 0
+}
+
+/// The stock intro movies the WW2 / BFBC1 eras skip.
+fn is_stock_intro(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    ["ea_logo", "dolbydigital", "esrb_rating", "attraction"].iter().any(|k| lower.contains(k))
+}
+
+/// The movie path, read under a fault guard (never an unguarded strlen over game memory).
+fn bink_path(name: LPCSTR, flags: u32) -> Option<String> {
+    if !bink_name_is_path(flags) {
+        return None;
+    }
+    #[cfg(target_arch = "x86")]
+    {
+        crate::levelfix::seh::read_cstr(name as usize, 1024)
+    }
+    #[cfg(not(target_arch = "x86"))]
+    {
+        let _ = name;
+        None
+    }
+}
+
 unsafe extern "system" fn hook_bink_open(name: LPCSTR, flags: u32) -> *mut c_void {
     // Only skip stock BFBC2 intro movies for WW2 (1943) and BFBC1.
     let skip_intro = crate::hooks::STATE
@@ -423,19 +455,13 @@ unsafe extern "system" fn hook_bink_open(name: LPCSTR, flags: u32) -> *mut c_voi
                 .map(|s| matches!(s.active, opfor_vfs::ModeId::Bf1943 | opfor_vfs::ModeId::Bfbc1))
         })
         .unwrap_or(false);
-    // Note: when BINKFROMMEMORY (0x0400_0000) is set, `name` is a memory pointer, NOT a path.
-    if skip_intro && (flags & 0x0400_0000) == 0 {
-        if let Some(raw) = unsafe { win32::from_ansi_ptr(name) } {
-            let lower = raw.to_ascii_lowercase();
-            if lower.contains("ea_logo")
-                || lower.contains("dolbydigital")
-                || lower.contains("esrb_rating")
-                || lower.contains("attraction")
-            {
-                crate::log_line(&format!("BinkOpen: skipped stock intro '{raw}'"));
-                return std::ptr::null_mut();
-            }
-        }
+    // with BINKFROMMEMORY / BINKFILEHANDLE set, `name` is a memory pointer or a HANDLE, NOT a path
+    if skip_intro
+        && let Some(raw) = bink_path(name, flags)
+        && is_stock_intro(&raw)
+    {
+        crate::log_line(&format!("BinkOpen: skipped stock intro '{raw}'"));
+        return std::ptr::null_mut();
     }
     if let Some(&orig) = ORIG_BINK_OPEN.get() {
         unsafe { orig(name, flags) }
@@ -465,4 +491,32 @@ unsafe extern "system" fn hook_xinput_get_state(
         }
     }
     1167 // ERROR_DEVICE_NOT_CONNECTED
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bink_name_is_a_path_only_without_the_memory_or_handle_flags() {
+        assert!(bink_name_is_path(0));
+        assert!(bink_name_is_path(0x0010_0000));
+        assert!(!bink_name_is_path(BINKFROMMEMORY));
+        // fix5 D3: BinkTexture's open (flags 0x00800000) passes a file HANDLE such as 0x1D3C
+        assert!(!bink_name_is_path(0x0080_0000));
+        assert!(!bink_name_is_path(0x0080_0000 | 0x0000_0400));
+        assert_eq!(bink_path(0x1D3C as LPCSTR, 0x0080_0000), None);
+        assert_eq!(bink_path(0x1C08 as LPCSTR, BINKFROMMEMORY), None);
+    }
+
+    #[cfg(target_arch = "x86")]
+    #[test]
+    fn bink_path_reads_a_path_and_survives_a_bad_pointer() {
+        let p = b"Movies\\EA_Logo.bik\0";
+        assert_eq!(bink_path(p.as_ptr().cast(), 0).as_deref(), Some("Movies\\EA_Logo.bik"));
+        assert!(is_stock_intro("Movies\\EA_Logo.bik"));
+        assert!(!is_stock_intro("Movies\\loading_wake.bik"));
+        // a handle-sized value without the flag is read under the guard: no crash, no name
+        assert_eq!(bink_path(0x1D3C as LPCSTR, 0), None);
+    }
 }
