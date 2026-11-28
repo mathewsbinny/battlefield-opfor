@@ -2,24 +2,28 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-582 tasks; the suite at version 0.37.0. Lanes: In progress 9, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 42, On hold 25, Done 390, Dropped or merged 54.
+586 tasks; the suite at version 0.37.0. Lanes: In progress 13, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 42, On hold 25, Done 390, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `python <suite>\tasks\build.py show <code>`.
 
-## In progress (9)
+## In progress (13)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | BOT0 | suite, bfo | navai | The bot baseline: the BF1943 bot work and Project Phoenix against ours, measured: A capability matrix (the retired BF1943 bot module, Project Phoenix, BFBC2 today, DICE's AI), offline measurements per map, a gap ranking, the orders-or-input decision and a round plan for the priority track ... |  |  |
 | DQ0 | suite, bfo | navai | Every open RE question sorted: answerable from the decompiled database or needing the game: Each spec / KB open question classed STATIC, STATIC-PARTLY, LIVE, DATA or SETTLED, checked against DC0 and Project Phoenix's engine notes, grouped into 1-3 h research rounds by value to the priority track; report in ... |  |  |
+| PHX0 | suite, bfo | navai | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe: Every address, offset and vtable slot Project Phoenix (a BFBC2 dedicated-server bot mod, PolyForm Noncommercial: facts only) relies on, matched to the client 795745 through DC0 with a confidence each; which bot_ai.md ... |  |  |
+| DQ5 | suite | navai | DICE's AI start and the Kynapse runtime, statically: DQ0's round DQ5: what a stock MP level must carry for DICE's AI to start, which .hpd fields the runtime reads and how strictly, and NavKit's parity gaps ranked by their effect at run time; spec rules on branch dq5 |  |  |
+| DQ7 | suite, bfo | host | The BFBC2 single-player campaign in battlefield-opfor's host, statically: DQ0's round DQ7 (campaign save body, weather, audio, network, soldier questions) and a checklist of what the stock campaign needs in OPFOREngine.exe, with the fix and the verification for each; spec rules on branch dq7 |  |  |
 | bfo-fix4 | bfo | host | battlefield-opfor fix round 4: Worktree bfo-fix4: about 15 uncommitted files (display mode, overlay, era names / era_ui, levelfix, window thread, VFS modes, BFBC1 port, opfor.ini); 0 commits; scope not written down anywhere. | bfo-fix4 (bfo) |  |
 | HK1a-c | bfo | host | Host correctness (HK1a), level-fix mechanics (HK1b), the patch-site table check in bfo CI (HK1c): Branch hk1 (9 commits, 2026-11-28): HK1a-1 opfor-dll retired, era-setter caller check, per-level era tag parser, UI frame hook never calls a freed screen, the exe's TLS slot, the LB/FL list over-read shim, WW2 ... | hk1 (bfo) |  |
 | PX1 | suite | tooling | The Python exit, part 1: OR16-rest (navregress, harness libraries, dbxparitylib, NavKit diagnostics, hpdview): Worktree px1 sits on OR16's WIP commit (1 ahead, 11 behind main); sub-worktrees harness (16 files) and navdiag (14 files) hold uncommitted work. Absorbs OR16. | px1 (suite) |  |
 | XM2 | suite, xenolith | repos | xenolith CI, an MIT-only build, an xma feature in the suite's bc2-convert: Worktrees xm2: suite 13 and xenolith 4 uncommitted files, no commits yet. Proof: cargo tree shows no xma in the MIT build. | xm2 (suite, xenolith) |  |
 | SC1 | bfo, xenolith | shaders | Shader coverage round 1 (from CA0's ranking): xenolith branch sc1: 2 commits (hlsl.rs synced with bc2-shader, an SM3 / Dx9 emission mode) plus an uncommitted frostbite-shaders crate; bfo-shaders worktree 3 files. Targets: Gunrack shaders, mp_beachhead_day1's PC ... | bfo-shaders (bfo), sc1 (xenolith) | [ca0-summary.md](../research/rounds/ca0-summary.md) |
 | DOC1-check | all | docs | The coordinator's DOC1 merge checks: DOC1 is merged in the suite, OPFOR and bfo; the coordinator's post-merge checks (references, private: and bfo: prefixes, the junction) are open. | the coordinator |  |
+| REF1 | suite, bfo | tooling | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours: File Porter's console-to-PC rules diffed against the console-converter spec; the spline-plane lake method for TGEN-WATER-1 and RD1; the Mod Loader's flow for MM1-rest and Setup; a scored UI comparison with ours. ... |  |  |
 | TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
 ## Ready to merge (5)
