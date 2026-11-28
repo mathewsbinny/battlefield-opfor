@@ -29,6 +29,7 @@ mod stats_screens;
 mod ui_state;
 mod voprobe;
 mod win32;
+mod wndthread;
 
 use std::ffi::c_void;
 use std::fs::{self, OpenOptions};

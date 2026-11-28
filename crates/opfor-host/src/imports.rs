@@ -155,6 +155,8 @@ pub fn resolve_override(
             "GetFileAttributesW" => return hook_get_attr_w as *const c_void,
             "GetFileAttributesExW" => return hook_get_attr_ex_w as *const c_void,
             "OutputDebugStringA" => return hook_output_debug_string_a as *const c_void,
+            // the window's thread services DXGI's sent messages while it spins on the render job
+            "SwitchToThread" => return crate::wndthread::hook_switch_to_thread as *const c_void,
             _ => {}
         }
     } else if dll_name.eq_ignore_ascii_case("shell32.dll") {
