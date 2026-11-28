@@ -54,7 +54,7 @@ battlefield-opfor/
 
 ## Ecosystem & Standalone Packaging
 - **End Users:** Only need a `battlefield-opfor` release (which bundles `utility/opfor-cli.exe` and `utility/xenolith.exe`) plus their own legal copies of BFBC2 PC, BFBC1 Xbox 360 ISO, and/or BF1943 XBLA. **No `bfbc2-tool-suite`, Python, or .NET/C# runtime is required.**
-- **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See [`../xenolith/docs/ECOSYSTEM_ROADMAP.md`](../xenolith/docs/ECOSYSTEM_ROADMAP.md) for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
+- **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands
 
