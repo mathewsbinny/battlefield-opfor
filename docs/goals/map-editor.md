@@ -20,8 +20,14 @@ of an exported level is **on hold**.
   chosen between the games' versions and modified; single-player missions and cutscenes are out of scope.
 - A shared design language across the suite's GUIs (2026-11-16).
 
+The user's rulings in full: [../decisions/map-editor.md](../decisions/map-editor.md). The plans not built yet (the UX
+draft's remainder, stage 2 and 3, the AI workspaces): [../plans/map-editor.md](../plans/map-editor.md). The
+terrain generator's round plan: [../plans/terrain-generator.md](../plans/terrain-generator.md).
+
 ## Sources
-- `<suite>/bfbc2-map-editor/EDITOR_ARCHITECTURE.md`, `<suite>/ROADMAP.md` (the editor's Done rows and AUT, CM, RD1,
+- [../decisions/map-editor.md](../decisions/map-editor.md) and [../plans/map-editor.md](../plans/map-editor.md) (moved from the suite's
+  editor record in KB2, 2026-11-28).
+- `<suite>/bfbc2-map-editor/EDITOR_ARCHITECTURE.md` (the design as built), `<suite>/ROADMAP.md` (the editor's Done rows and AUT, CM, RD1,
   VW rows).
 - `<suite>/spec/transforms/export.md` (XEXP-*), `validation.md` (XVAL-*), `terrain_edit.md` (TEDIT-*),
   `terrain_gen.md` (TGEN-*), `projectlog.md` (XLOG-*).

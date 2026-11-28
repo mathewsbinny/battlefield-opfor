@@ -7,6 +7,10 @@ own words to the coordinator, recorded in the coordinator's notes (not in a repo
 **Status:** written; checked 2026-11-28 (KB1): the rulings since KB0 added, every row checked against the
 coordinator's notes. A ruling the coordinator relayed without a date is dated by the day it was first recorded.
 
+Records that keep a subject's rulings in full, beside this log: [map-editor.md](map-editor.md) (the map editor's
+rulings, 2026-11-16 to 2026-11-19, from the suite's editor record, KB2) and [pacific-war-career.md](pacific-war-career.md)
+(the Pacific War career's plan and decisions, from the suite's `spec/engine/persistence.md`, KB2).
+
 ## Scope and fidelity
 | Date | Decision | Reason | Source |
 |---|---|---|---|
@@ -25,7 +29,7 @@ coordinator's notes. A ruling the coordinator relayed without a date is dated by
 | 2026-11-22 | Vietnam offline **on by default** when installing OPFOR; `vietnam=0` turns it off; the mod manager gets a switch | owned content | user ruling |
 | 2026-11-21 | Fidelity is to BFBC2 / DICE, not to Python: ports prove parity with the Python twin first, then each Python-ism is kept with DICE evidence, made a spec rule, or decided against DICE's data (round PY1) | Python's accidents are not DICE's behaviour | user ruling; ROADMAP PY1 |
 | 2026-11-19 | Onslaught: keep the community mod's install for now; later a more faithful Xbox Onslaught port that needs none of its work | faithful to the console mode | user ruling; ROADMAP On hold |
-| 2026-11-16 | The map editor grows out of the Map Inspector; edits existing maps first (first target: Aurora, `sp_01`, as a Conquest map and a sub-pens deathmatch); public modders are an audience; an explicit WW2 mode; edited stock maps never overwrite the original | a guided, validated editor | user ruling; `<suite>/bfbc2-map-editor/EDITOR_ARCHITECTURE.md` |
+| 2026-11-16 | The map editor grows out of the Map Inspector; edits existing maps first (first target: Aurora, `sp_01`, as a Conquest map and a sub-pens deathmatch); public modders are an audience; an explicit WW2 mode; edited stock maps never overwrite the original | a guided, validated editor | user ruling; [map-editor.md](map-editor.md) (moved from the suite's `bfbc2-map-editor/EDITOR_ARCHITECTURE.md` in KB2) |
 | 2026-11-16 | Planes are single-seaters for bot routing: bot pilots dogfight and attack, never ferry soldiers; a damaged bot plane bails out or flies back to repair | WW2 bot behaviour | user ruling; [../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | 2026-11-15 | Pacific War awards: a separate career, BF1943's ranks (50, its point scale), BF1943's 12 hidden Xbox achievements as trophies, our own stars system, awards needing missing content shown | BF1943 fidelity plus BFBC2-style depth | user ruling; [../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md) option C |
 | 2026-11-15 | BF1943's tutorial left out completely, not even optional | scope | user ruling |
@@ -47,7 +51,7 @@ coordinator's notes. A ruling the coordinator relayed without a date is dated by
 ## Engineering process
 | Date | Decision | Reason | Source |
 |---|---|---|---|
-| 2026-11-28 | Pushing: xenolith may be pushed to its public remote by the coordinator once its checks pass (CI: fmt, clippy, tests, the MIT-only build); rounds only commit to branches. battlefield-opfor is still never pushed without the user's say-so | battlefield-opfor cannot take new xenolith code until xenolith is pushed (XM0 high finding 2) | user ruling, relayed by the coordinator (KB1); `<rounds>/xm0/REPORT.md` |
+| 2026-11-28 | Pushing: xenolith may be pushed to its public remote by the coordinator once its checks pass (CI: fmt, clippy, tests, the MIT-only build); rounds only commit to branches. battlefield-opfor is still never pushed without the user's say-so | battlefield-opfor cannot take new xenolith code until xenolith is pushed (XM0 high finding 2) | user ruling, relayed by the coordinator (KB1); [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md) |
 | 2026-11-27 | Round renames: XB3D0's Gunrack rounds GR0-GR4 become **GRK0-GRK4** and its 3D-minimap rounds MM0-MM2 become **MMAP0-MMAP2**, because the suite already used GR1-GR4 (the GUIs folded into the editor) and MM1 (the mod manager); XBM0's IN0-IN6 had already become **INP0-INP6** (IN1 is the installer) | round codes stay unique across the repositories | user ruling; battlefield-opfor commit 2a737f9 |
 | 2026-11-27 | The Python exit PX1-PX7: finish the porting, delete every Python leftover, then functionality, performance and accuracy / parity baselines for the Rust suite; PY1 becomes PX4 and Tests in Rust PX5 | one language, with measured baselines | user ruling; ROADMAP PX1 - PX7 (acaa1bf) |
 | 2026-11-27 | The three-repo plan: finish all OR rounds, migrate shared crates and port pipelines into xenolith, then battlefield-opfor's phase; no xenolith / battlefield-opfor rounds before the OR rounds (fix, research and hygiene rounds excepted); never push either without the user's say-so (for xenolith, relaxed on 2026-11-28, above) | xenolith's copies drifting; battlefield-opfor without parity proof | user ruling; [../architecture/README.md](../architecture/README.md) |

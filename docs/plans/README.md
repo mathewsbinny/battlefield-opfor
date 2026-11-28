@@ -31,7 +31,7 @@ Outside that order, at the coordinator's call (2026-11-28):
 | Family | Rounds | Repository | Plan | State |
 |---|---|---|---|---|
 | OR | OR1-OR16 | suite, OPFOR | `<suite>/rust/BENCHMARKS.md` "OR9", "The plan" | OR1-OR12, OR14, OR15 done; OR13, OR16 issued |
-| XM | XM0-XM11 | xenolith, suite, bfo | `<rounds>/xm0/REPORT.md`, [../architecture/README.md](../architecture/README.md) | XM0 done; XM1, XM2 issued; XM3-XM11 queued |
+| XM | XM0-XM11 | xenolith, suite, bfo | [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md), [../architecture/README.md](../architecture/README.md) | XM0 done; XM1, XM2 issued; XM3-XM11 queued |
 | PX | PX1-PX7 | suite | ROADMAP rows PX1 - PX7 | PX1 issued; PX2-PX7 queued |
 | DA, DP, DOC | DA0, DP1, DOC1 | suite, bfo, OPFOR | ROADMAP Done row DOC1; the branches' BENCHMARKS sections | DOC1 done; DA0, DP1 issued |
 | bfo-fix | bfo-fix, bfo-fix2, bfo-fix3, bfo-fix4 | bfo | the merge commits | 1-3 done; bfo-fix4 issued |
@@ -56,6 +56,16 @@ XB3D0 proposed **GR0-GR4** (Gunrack) and **MM0-MM2** (3D minimap), which reused 
 folded into the editor) and MM1 / MM1-rest (the mod manager). XBM0's IN0-IN6 were already renamed INP0-INP6 for the same
 reason. Settled by the user on 2026-11-27 (battlefield-opfor commit 2a737f9): **GRK0-GRK4** and **MMAP0-MMAP2**
 ([../decisions/README.md](../decisions/README.md)).
+
+## The suite's plans kept here (moved in KB2)
+Plans that lived in the suite's architecture record and specification, moved here in round KB2 (2026-11-28); each
+keeps an origin line, and the suite a pointer. Their state is in each document's status line.
+
+| Plan | From (suite) | What |
+|---|---|---|
+| [map-editor.md](map-editor.md) | `bfbc2-map-editor/EDITOR_ARCHITECTURE.md` 3.9, 3.10 "Later", 4, 5, 7, 10 | the editor's UX draft, the deferred features, stage 2 and 3, the old order of work, the open questions, the three planned AI workspaces |
+| [terrain-generator.md](terrain-generator.md) | `spec/transforms/terrain_gen.md` section 7 | the terrain generator's rounds TG1 - TG5 (the verdict per part stays the rule TGEN-PLAN-1) |
+| [navkit-gaps.md](navkit-gaps.md) | `spec/transforms/kynapse_generation.md`, "The NavKit gap list" | NavKit's gaps to DICE's generator in priority order, each with its round |
 
 ## project-opfor-bfbc2's plans (moved in KB0)
 | Plan | Date | State |
