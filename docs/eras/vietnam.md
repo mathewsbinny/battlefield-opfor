@@ -21,8 +21,9 @@ files copied; acceptable only if Setup re-stages them from the user's install).
   (`crates/opfor-host/src/hooks.rs`, checked 2026-11-28), and grants Vietnam in every era: both break the opt-in
   ruling (MV0 rank 2, XB3D0 D). The fix waits for the end (licensing deferred). GM2's cave for eras 2 / 3 removes the
   need for the unconditional gate patch; HK1's branch already makes the setter check its caller (HK1a-2).
-- Vietnam bots are out of scope in the stock-MP AI plan; the project scope includes Vietnam's maps (a scope
-  contradiction listed in [../issues/contradictions.md](../issues/contradictions.md)).
+- Vietnam's maps get bots and restoration to playability (the user, 2026-11-28; contradiction K15 in
+  [../issues/contradictions.md](../issues/contradictions.md), settled): NavKit builds and the stock-MP AI layers for
+  every Vietnam map. The stock-MP AI plan's "Vietnam out of scope" line (2026-10-21) is overtaken.
 
 ## Sources
 - The rulings in [../decisions/README.md](../decisions/README.md).
