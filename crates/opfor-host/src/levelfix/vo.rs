@@ -1012,6 +1012,7 @@ const SP_448FB3_PROLOGUE: [u8; 5] = [0x8B, 0x16, 0x8B, 0x42, 0x0C];
 
 const SP_448FB3_CONT: usize = 0x0044_8FB8;
 
+const SP_448FB3_FAIL: usize = 0x0044_9001;
 const SP_448FB3_EXIT: usize = 0x0044_9005;
 
 // SP resource manager null `esi` guard (`0x004B869C`: `mov al, [esi+0x24]; movzx ecx, al`)
@@ -1037,7 +1038,9 @@ const SP_487BC0_PROLOGUE: [u8; 6] = [0x8B, 0x7D, 0x1C, 0x8D, 0x57, 0x10];
 
 const SP_487BC0_CONT: usize = 0x0048_7BC6;
 
-const SP_487BC0_SKIP: usize = 0x0048_7CA3;
+// a null subscriber is passed over: the walk goes on at the tree successor 0x00487C55 (ebp is still the node; no
+// lock was taken for it), so the later subscriptions are still removed (HK0: the walk ended at 0x00487CA3)
+const SP_487BC0_SKIP: usize = 0x0048_7C55;
 
 // SP ResourceProxy::release null `[esi+4]` guard (`0x0043D5C5`: `mov ecx, [esi+4]; mov eax, [ecx]`)
 const SP_43D5C5_GUARD: usize = 0x0043_D5C5;
@@ -1152,7 +1155,9 @@ const SP_4493A3_PROLOGUE: [u8; 6] = [0x83, 0x7E, 0x10, 0x00, 0x8B, 0xCE];
 
 const SP_4493A3_CONT: usize = 0x0044_93A9;
 
-const SP_4493A3_SKIP: usize = 0x0044_93D6;
+// a bad node ends the walk at its exit 0x004493E2 (the lock release), as the end of the tree does; the successor
+// call at 0x004493D6 would run on whatever ecx the callback left (HK0)
+const SP_4493A3_SKIP: usize = 0x0044_93E2;
 
 // SP object list null-entry guard (`0x005A8A34`: `mov edx, [esi]; mov eax, [esp+0x14]`)
 const SP_LIST_NULL_GUARD: usize = 0x005A_8A34;
@@ -2061,6 +2066,8 @@ unsafe extern "C" fn sp_ai_mgr16_guard_entry() {
         "ret",
         "2:",
         "call {hit}",
+        // the original returns a call's result in eax: return 0, never what the caller left (HK0)
+        "xor eax, eax",
         "ret 4",
         cont = const SP_AI_MGR16_CONT,
         hit = sym super::hits::opfor_guard_hit,
@@ -2870,11 +2877,18 @@ unsafe extern "C" fn sp_ai_ebd2_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn sp_fda3_guard_entry() {
     std::arch::naked_asm!(
-        "cmp eax, {ptr_min}",
-        "jb 2f",
+        // eax is the out pointer 0x013F24F0 returns: a local on this thread's stack, never tested (HK0: a stack below
+        // 16 MB sent every emitter down the fallback); the value it holds is the pointer to check
         "mov eax, dword ptr [eax]",
         "cmp eax, {ptr_min}",
         "jb 2f",
+        "cmp eax, {ptr_end}",
+        "jae 2f",
+        "push eax",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov ecx, dword ptr [eax + 0x0c]",
         "mov edx, dword ptr [eax + 0x10]",
         "push {cont}",
@@ -2888,6 +2902,8 @@ unsafe extern "C" fn sp_fda3_guard_entry() {
         cont = const SP_FDA3_CONT,
         hit = sym super::hits::opfor_guard_hit,
         ptr_min = const super::ptr::PTR_MIN,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 
@@ -4183,27 +4199,48 @@ unsafe extern "C" fn sp_fa8a4e_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn sp_448fb3_guard_entry() {
     std::arch::naked_asm!(
-        "cmp esi, 0x10000",
-        "jb 2f",
+        // no resource: leave past the resolved flag (there is nothing to mark)
+        "cmp esi, {ptr_min}",
+        "jb 3f",
+        "push esi",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 3f",
         "mov edx, dword ptr [esi]",
-        "cmp edx, 0x01400000",
+        "cmp edx, {ptr_min}",
         "jb 2f",
-        "cmp edx, 0x01800000",
+        "cmp edx, {ptr_end}",
         "jae 2f",
+        "push edx",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov eax, dword ptr [edx + 0xc]",
-        "cmp eax, 0x00401000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x01400000",
+        "cmp eax, {ptr_end}",
         "jae 2f",
         "push {cont}",
         "ret",
+        // a resource with a bad vtable: the engine's own failure label, which marks it resolved (or byte [esi+0x25],
+        // 0x10 at 0x00449001) so it is not retried on every call (HK0)
         "2:",
+        "call {hit}",
+        "push {fail}",
+        "ret",
+        "3:",
         "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_448FB3_CONT,
+        fail = const SP_448FB3_FAIL,
         exit = const SP_448FB3_EXIT,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 
@@ -4219,6 +4256,16 @@ unsafe extern "C" fn sp_4b869c_guard_entry() {
         "ret",
         "2:",
         "call {hit}",
+        // undo the thread's load depth the function added at entry (0x004B85C6 - 0x004B85E5), as its own exit
+        // 0x004B86D9 - 0x004B86F2 does, then leave through 0x004B885B with esi = 0 (HK0: the skip leaked +1 a hit)
+        "mov eax, dword ptr [0x0154c474]",
+        "push eax",
+        "call dword ptr [0x01405354]",
+        "sub eax, 1",
+        "mov ecx, dword ptr [0x0154c474]",
+        "push eax",
+        "push ecx",
+        "call dword ptr [0x01405358]",
         "push {skip}",
         "ret",
         cont = const SP_4B869C_CONT,
@@ -4551,8 +4598,10 @@ unsafe extern "C" fn sp_4b86b3_guard_entry() {
     std::arch::naked_asm!(
         "cmp byte ptr [esp + 0x15], 0",
         "je 3f",
+        // DICE waits for the load without a bound; the guard bounds it at 1000 yields (HK0: 15 returned slow but
+        // legitimate loads unresolved) and counts the time-outs that remain
         "push ebx",
-        "mov ebx, 15",
+        "mov ebx, 1000",
         "2:",
         "mov eax, 0x00509140",
         "call eax",
@@ -4560,12 +4609,14 @@ unsafe extern "C" fn sp_4b86b3_guard_entry() {
         "jnz 4f",
         "dec ebx",
         "jnz 2b",
+        "call {hit}",
         "4:",
         "pop ebx",
         "3:",
         "push {done}",
         "ret",
         done = const SP_4B86B3_DONE,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 

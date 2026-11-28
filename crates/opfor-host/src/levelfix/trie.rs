@@ -94,7 +94,9 @@ const TRIE_UNLINK2_PROLOGUE: [u8; 6] = [0x89, 0x78, 0x0C, 0x8B, 0x40, 0x04];
 
 const TRIE_UNLINK2_CONT: usize = 0x004C_367E;
 
-const TRIE_UNLINK2_SKIP: usize = 0x004C_36AC;
+// a bad child ends the child loop only: the parent relink at 0x004C3682 (ecx = the old node's parent, loaded at
+// 0x004C3655) still runs (HK0: the guard jumped to 0x004C36AC and left the parent pointing at the old node)
+const TRIE_UNLINK2_SKIP: usize = 0x004C_3682;
 
 // Trie::find corrupted node pointer guard (`0x004C3AA0`: `cmp esi, ebx; je 0x4c3afa; test byte [esi+8], 1`)
 const TRIE_FIND_PTR_GUARD: usize = 0x004C_3AA0;
@@ -849,8 +851,13 @@ unsafe extern "C" fn trie_unlink2_guard_entry() {
         "jnz 2f",
         "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x50000000",
+        "cmp eax, {ptr_end}",
         "jae 2f",
+        "push eax",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov dword ptr [eax + 0x0c], edi",
         "mov eax, dword ptr [eax + 4]",
         "push {cont}",
@@ -863,6 +870,8 @@ unsafe extern "C" fn trie_unlink2_guard_entry() {
         skip = const TRIE_UNLINK2_SKIP,
         hit = sym super::hits::opfor_guard_hit,
         ptr_min = const super::ptr::PTR_MIN,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 

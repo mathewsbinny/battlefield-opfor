@@ -954,8 +954,12 @@ unsafe extern "fastcall" fn detour_packet_proc(this: usize, edx: *mut c_void, pk
     };
     if ok == 0 {
         super::hits::note_hit(detour_packet_proc as *const () as usize);
+        // a mismatched packet's ghosts were decoded from the wrong bits (HK0): the loopback is kept alive (a 0 would
+        // close the only connection of an offline match), but every failure is counted (levelfix::hits) and the
+        // log keeps the first 8 and then every power of two, so a desync is visible; the fix is BFBC1's ghost data
         static FAIL_LOGS: AtomicUsize = AtomicUsize::new(0);
-        if FAIL_LOGS.fetch_add(1, Ordering::Relaxed) < 8 {
+        let n = FAIL_LOGS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n <= 8 || n.is_power_of_two() {
             let bits = if pkt >= 0x10000 {
                 unsafe { *((pkt + 8) as *const u32) }
             } else {
@@ -972,7 +976,7 @@ unsafe extern "fastcall" fn detour_packet_proc(this: usize, edx: *mut c_void, pk
                 0
             };
             crate::log_line(&format!(
-                "levelfix: packet_proc failed (bits={bits} stream=0x{stream:x} vt=0x{stream_vt:x}) -> keeping loopback alive"
+                "levelfix: packet_proc failed #{n} (bits={bits} stream=0x{stream:x} vt=0x{stream_vt:x}) -> keeping loopback alive"
             ));
         }
         return 1;

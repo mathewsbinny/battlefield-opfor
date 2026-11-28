@@ -44,7 +44,7 @@ bad, and that memory is later freed through another allocator.
 | [`lf.render.mesh_set_lod_guard`](#lf-render-mesh_set_lod_guard) | 0x005CA970 | guard | bfbc1 | **retire** | 0 |
 | [`lf.ui.str_eq`](#lf-ui-str_eq) | 0x004304D0 | detour | all | **keep** | 2 |
 | [`lf.ui.sp_alloc_guard`](#lf-ui-sp_alloc_guard) | 0x0040A410 | guard | bfbc1 | **replace** | 4 |
-| [`lf.seh.seh`](#lf-seh-seh) | host code (no exe address) | guard | all | **fix** | 5 |
+| [`lf.seh.seh`](#lf-seh-seh) | host code (no exe address) | guard | all | **fix** -> fixed (HK1b) | 5 |
 | [`lf.mod.opfor_is_bad_ptrs`](#lf-mod-opfor_is_bad_ptrs) | host code (no exe address) | guard | all | **replace** | 6 |
 
 ## Trail, site by site
@@ -339,9 +339,10 @@ bad, and that memory is later freed through another allocator.
   - veh_logger reads 64 stack words and, at 0x49EA77, [edi+4] and its name pointer without fault protection: a fault inside the handler re-enters exception dispatch.
   - seh::call resuming after a fault in an engine call abandons any engine lock taken by the unwound frames (engine C++ does not release them on SEH unwind): a later deadlock instead of a crash.
   - The brief's "levelfix/seh.rs vectored exception handler" is in main.rs, not seh.rs.
-- **How it is verified:** static: done; live: register the VEH last (0) and compare CRASH lines in a session that exercises the IsBadReadPtr guards; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static: done; live: register the VEH last (0) and compare CRASH lines in a session that exercises the IsBadReadPtr guards; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static; live L2: a guarded IsBad probe writes no CRASH line; a real crash writes one CRASH line with 'first-chance faults before: N' to both logs
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **Status (HK1b):** fixed (HK1b).
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the vectored handler is registered last (just before the engine's entry) and only counts first-chance faults into atomics (no formatting, no file); the crash is reported by the top-level filter (SetUnhandledExceptionFilter; the exe's own call is routed to hook_set_unhandled_filter so the host's stays first and calls the engine's), which formats outside the vectored handler and hands the line to the logger thread (opfor_host.log and opfor_crash.log), waiting at most 1.5 s for it to be written.
 - **Code:** `crates/opfor-host/src/levelfix/seh.rs:150 (call); crates/opfor-host/src/main.rs:130 (veh_logger), :260 (registration)`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_render_ui.toml`, id `lf.seh.seh`.
 
 <a id="lf-mod-opfor_is_bad_ptrs"></a>

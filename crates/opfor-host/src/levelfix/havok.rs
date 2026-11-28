@@ -19,6 +19,7 @@ const SMG_MESH_GUARD: usize = 0x008F_9357;
 const SMG_MESH_GUARD_PROLOGUE: [u8; 9] = [0x8B, 0x8E, 0xEC, 0x00, 0x00, 0x00, 0x8B, 0x42, 0x18];
 
 const SMG_MESH_GUARD_CONT: usize = 0x008F_9360;
+const SMG_MESH_GUARD_NEXT: usize = 0x008F_936C;
 
 // StaticModelGroup bbox null-mesh guard (`0x008F7207`: `mov ecx, [ebx]; mov eax, [ecx+0x44]`)
 const SMG_BBOX_GUARD: usize = 0x008F_7207;
@@ -1344,17 +1345,19 @@ unsafe extern "C" fn smg_bbox_guard_entry() {
 unsafe extern "C" fn smg_mesh_guard_entry() {
     std::arch::naked_asm!(
         "mov ecx, dword ptr [esi + 0xec]",
-        "xor eax, eax",
         "test edx, edx",
-        "jz 82f",
+        "jz 2f",
         "mov eax, dword ptr [edx + 0x18]",
-        "2:",
         "push {cont}",
         "ret",
-        "82:",
+        // a null element: skip its set-up call 0x005D2070 and go on with the next one (0x008F936C); passing eax = 0
+        // only moved the fault into 0x00459534 (HK0)
+        "2:",
         "call {hit}",
-        "jmp 2b",
+        "push {next}",
+        "ret",
         cont = const SMG_MESH_GUARD_CONT,
+        next = const SMG_MESH_GUARD_NEXT,
         hit = sym super::hits::opfor_guard_hit,
     );
 }

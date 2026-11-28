@@ -56,7 +56,7 @@ nothing calls or points to it: probably unreachable.
 | [`lf.net.sp_69f302_guard`](#lf-net-sp_69f302_guard) | 0x0069F302 | guard | bfbc1 | **retire** | 1 |
 | [`lf.net.sp_69f256_guard`](#lf-net-sp_69f256_guard) | 0x0069F256 | guard | bfbc1 | **retire** | 1 |
 | [`lf.net.sp_packet_proc`](#lf-net-sp_packet_proc) | 0x00BEDF50 | detour | bfbc1 | **fix** | 2 |
-| [`lf.net.ent_comp14_guard`](#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | bfbc1 | **retire** | 3 |
+| [`lf.net.ent_comp14_guard`](#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | bfbc1 | **retire** -> retired (HK1b) | 3 |
 | [`lf.net.ent_comp14_b_guard`](#lf-net-ent_comp14_b_guard) | 0x0078FA0D | guard | bfbc1 | **retire** | 1 |
 
 ## Trail, site by site
@@ -705,9 +705,9 @@ nothing calls or points to it: probably unreachable.
 - **Risks and defects found by HK0:**
   - Returning 1 keeps a desynced packet: every ghost after the mismatch in that packet was decoded from the wrong bits and applied to entities (wrong positions/states), silently.
   - Logs only the first 8 failures per process.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 5bc0576 2026-11-26 Keep BFBC1 SP loopback alive past ghost packet desync and guard live-sim null derefs; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: every failure is counted (levelfix::hits) and logged (the first 8, then each power of two, with the running count); the loopback is still kept alive on purpose (a 0 closes an offline match's only connection): the desync's fix is BFBC1's ghost data, which the counts now measure.
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1250`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.sp_packet_proc`.
 
 <a id="lf-net-ent_comp14_guard"></a>
@@ -729,9 +729,10 @@ nothing calls or points to it: probably unreachable.
   - DC0 has no function at 0x78EDA0 and no reference to it was found: the guard may never run.
   - Returns eax = this/garbage instead of the vfunc result; harmless only for void callers.
   - The sibling forwarder 0x78EDC0 (vfunc 0x84) has the same chain unguarded; DICE's own 0x78FA30 checks [ecx+8] the way this guard does.
-- **How it is verified:** live: count hits; if zero across BFBC1 levels, delete; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** live: count hits; if zero across BFBC1 levels, delete; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: as lf.trie.trie_parent_cycle
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **Status (HK1b):** retired (HK1b).
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: removed (dead: never executed) - its consts, naked entry and install block are gone; levelfix::install's expected counts are 274 (BFBC1) and 37 (BF1943) (BFBC1 only).
 - **Code:** `crates/opfor-host/src/levelfix/net.rs:1260`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_net.toml`, id `lf.net.ent_comp14_guard`.
 
 <a id="lf-net-ent_comp14_b_guard"></a>

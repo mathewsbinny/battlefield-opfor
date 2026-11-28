@@ -108,29 +108,29 @@ Sorted by address; sites with no exe address last.
 | [`lf.trie.pool_collect_guard`](levelfix-trie.md#lf-trie-pool_collect_guard) | 0x00427510 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
 | [`lf.ui.str_eq`](levelfix-render-ui.md#lf-ui-str_eq) | 0x004304D0 | detour | levelfix | all | keep | [levelfix-render-ui](levelfix-render-ui.md) |
 | [`lf.vo.sp_43d5c5_guard`](levelfix-vo.md#lf-vo-sp_43d5c5_guard) | 0x0043D5C5 | guard | levelfix | bfbc1 | keep | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_448fb3_guard`](levelfix-vo.md#lf-vo-sp_448fb3_guard) | 0x00448FB3 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_4493a3_guard`](levelfix-vo.md#lf-vo-sp_4493a3_guard) | 0x004493A3 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_448fb3_guard`](levelfix-vo.md#lf-vo-sp_448fb3_guard) | 0x00448FB3 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_4493a3_guard`](levelfix-vo.md#lf-vo-sp_4493a3_guard) | 0x004493A3 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_4495e0_guard`](levelfix-vo.md#lf-vo-sp_4495e0_guard) | 0x004495E0 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_449871_guard`](levelfix-vo.md#lf-vo-sp_449871_guard) | 0x00449871 | guard | levelfix | bfbc1 | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.res_proxy_load`](levelfix-vo.md#lf-vo-res_proxy_load) | 0x00459530 | detour | levelfix | bfbc1 | replace | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_45ae5d_guard`](levelfix-vo.md#lf-vo-sp_45ae5d_guard) | 0x0045AE5D | guard | levelfix | bfbc1 | replace | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_465311_guard`](levelfix-vo.md#lf-vo-sp_465311_guard) | 0x00465311 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
 | [`ww2.airraid.type_map_build`](ww2.md#ww2-airraid-type_map_build) | 0x004872C0 | detour | ww2 | all | keep | [ww2](ww2.md) |
-| [`lf.vo.sp_487bc0_guard`](levelfix-vo.md#lf-vo-sp_487bc0_guard) | 0x00487BC0 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_487bc0_guard`](levelfix-vo.md#lf-vo-sp_487bc0_guard) | 0x00487BC0 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_490ab0_guard`](levelfix-vo.md#lf-vo-sp_490ab0_guard) | 0x00490AB0 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
 | [`lf.trie.sp_list_4968_guard`](levelfix-trie.md#lf-trie-sp_list_4968_guard) | 0x004968C0 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`probe.diag.partition_load`](probes.md#probe-diag-partition_load) | 0x004AAB60 | probe | probes | all | fix | [probes](probes.md) |
 | [`lf.vo.sp_4b2ed3_guard`](levelfix-vo.md#lf-vo-sp_4b2ed3_guard) | 0x004B2ED3 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_4b8341_guard`](levelfix-vo.md#lf-vo-sp_4b8341_guard) | 0x004B8341 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_4b869c_guard`](levelfix-vo.md#lf-vo-sp_4b869c_guard) | 0x004B869C | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_4b86b3_guard`](levelfix-vo.md#lf-vo-sp_4b86b3_guard) | 0x004B86B3 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_4b869c_guard`](levelfix-vo.md#lf-vo-sp_4b869c_guard) | 0x004B869C | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_4b86b3_guard`](levelfix-vo.md#lf-vo-sp_4b86b3_guard) | 0x004B86B3 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
 | [`lf.trie.trie_append_key_guard`](levelfix-trie.md#lf-trie-trie_append_key_guard) | 0x004BCB30 | detour | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
-| [`lf.trie.trie_key_4bcb5d_guard`](levelfix-trie.md#lf-trie-trie_key_4bcb5d_guard) | 0x004BCB5D | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
+| [`lf.trie.trie_key_4bcb5d_guard`](levelfix-trie.md#lf-trie-trie_key_4bcb5d_guard) | 0x004BCB5D | guard | levelfix | console | retire -> retired (HK1b) | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.trie_next_cycle_guard`](levelfix-trie.md#lf-trie-trie_next_cycle_guard) | 0x004BCBA3 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.trie_leaf_guard`](levelfix-trie.md#lf-trie-trie_leaf_guard) | 0x004BCBC2 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_node_walk_guard`](levelfix-trie.md#lf-trie-sp_node_walk_guard) | 0x004BCBE0 | detour | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
-| [`lf.trie.trie_parent_cycle`](levelfix-trie.md#lf-trie-trie_parent_cycle) | 0x004BCBE7 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
-| [`lf.trie.trie_unlink2_guard`](levelfix-trie.md#lf-trie-trie_unlink2_guard) | 0x004C3678 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
+| [`lf.trie.trie_parent_cycle`](levelfix-trie.md#lf-trie-trie_parent_cycle) | 0x004BCBE7 | guard | levelfix | console | retire -> retired (HK1b) | [levelfix-trie](levelfix-trie.md) |
+| [`lf.trie.trie_unlink2_guard`](levelfix-trie.md#lf-trie-trie_unlink2_guard) | 0x004C3678 | guard | levelfix | console | fix -> fixed (HK1b) | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.trie_unlink_guard`](levelfix-trie.md#lf-trie-trie_unlink_guard) | 0x004C36A1 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.trie_insert_lock`](levelfix-trie.md#lf-trie-trie_insert_lock) | 0x004C36D0 | detour | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.trie_ins_ptr_guard`](levelfix-trie.md#lf-trie-trie_ins_ptr_guard) | 0x004C37A0 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
@@ -142,7 +142,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.trie.sp_trie_4c8950_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8950_guard) | 0x004C8950 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_trie_4c89b0_guard`](levelfix-trie.md#lf-trie-sp_trie_4c89b0_guard) | 0x004C89B0 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_trie_4c8a10_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8a10_guard) | 0x004C8A10 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
-| [`lf.trie.sp_trie_4c8a70_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8a70_guard) | 0x004C8A70 | guard | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
+| [`lf.trie.sp_trie_4c8a70_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8a70_guard) | 0x004C8A70 | guard | levelfix | console | retire -> retired (HK1b) | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_trie_4c8ad0_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8ad0_guard) | 0x004C8AD0 | detour | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_trie_4c8c80_guard`](levelfix-trie.md#lf-trie-sp_trie_4c8c80_guard) | 0x004C8C80 | detour | levelfix | console | retire | [levelfix-trie](levelfix-trie.md) |
 | [`lf.trie.sp_pool_4cf9_guard`](levelfix-trie.md#lf-trie-sp_pool_4cf9_guard) | 0x004CF9A2 | guard | levelfix | console | fix | [levelfix-trie](levelfix-trie.md) |
@@ -260,7 +260,7 @@ Sorted by address; sites with no exe address last.
 | [`era.era_names.icons_load`](era-menus.md#era-era_names-icons_load) | 0x00775D1F | byte_patch | era-menus | console | keep | [era-menus](era-menus.md) |
 | [`core.hooks.main_menu_dispatcher`](host-core.md#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | host-core | all | keep -> fixed (HK1a) | [host-core](host-core.md) |
 | [`dll.gamemode.main_menu_dispatcher`](opfor-dll.md#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
-| [`lf.net.ent_comp14_guard`](levelfix-net.md#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
+| [`lf.net.ent_comp14_guard`](levelfix-net.md#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | levelfix | bfbc1 | retire -> retired (HK1b) | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.sp_78edc0_guard`](levelfix-vo.md#lf-vo-sp_78edc0_guard) | 0x0078EDC0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.net.ent_comp08_guard`](levelfix-net.md#lf-net-ent_comp08_guard) | 0x0078F3C1 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.ingame_comp_init`](levelfix-vo.md#lf-vo-ingame_comp_init) | 0x0078F520 | detour | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
@@ -315,7 +315,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.havok.havok.part_setup`](levelfix-havok.md#lf-havok-havok-part_setup) | 0x008F4720 | detour | levelfix | all | fix | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_bbox2_guard`](levelfix-havok.md#lf-havok-havok-smg_bbox2_guard) | 0x008F7174 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_bbox_guard`](levelfix-havok.md#lf-havok-havok-smg_bbox_guard) | 0x008F7207 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
-| [`lf.havok.havok.smg_mesh_guard`](levelfix-havok.md#lf-havok-havok-smg_mesh_guard) | 0x008F9357 | guard | levelfix | bfbc1 | fix | [levelfix-havok](levelfix-havok.md) |
+| [`lf.havok.havok.smg_mesh_guard`](levelfix-havok.md#lf-havok-havok-smg_mesh_guard) | 0x008F9357 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_occluder_guard`](levelfix-havok.md#lf-havok-havok-smg_occluder_guard) | 0x008FC0CC | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_render_member_guard`](levelfix-havok.md#lf-havok-havok-smg_render_member_guard) | 0x008FC381 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`dll.gamemode.parse_game_mod`](opfor-dll.md#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
@@ -432,7 +432,7 @@ Sorted by address; sites with no exe address last.
 | [`probe.ai_runtime.take_sector_x`](probes.md#probe-ai_runtime-take_sector_x) | 0x00F20B48 | data_write | probes | dev | retire | [probes](probes.md) |
 | [`probe.ai_runtime.take_sector_z`](probes.md#probe-ai_runtime-take_sector_z) | 0x00F20BB0 | data_write | probes | dev | retire | [probes](probes.md) |
 | [`lf.vo.sp_ai_mgr5_guard`](levelfix-vo.md#lf-vo-sp_ai_mgr5_guard) | 0x00F27F1E | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_ai_mgr16_guard`](levelfix-vo.md#lf-vo-sp_ai_mgr16_guard) | 0x00F2A320 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_ai_mgr16_guard`](levelfix-vo.md#lf-vo-sp_ai_mgr16_guard) | 0x00F2A320 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_f2cc2d_guard`](levelfix-vo.md#lf-vo-sp_f2cc2d_guard) | 0x00F2CC2D | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_ai_mgr13_guard`](levelfix-vo.md#lf-vo-sp_ai_mgr13_guard) | 0x00F2CDA5 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_ai_mgr14_guard`](levelfix-vo.md#lf-vo-sp_ai_mgr14_guard) | 0x00F2CE18 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
@@ -466,7 +466,7 @@ Sorted by address; sites with no exe address last.
 | [`opfor.probes.icon_set_load`](opfor-only.md#opfor-probes-icon_set_load) | 0x00F9C9E0 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`lf.vo.sp_fa8a4e_guard`](levelfix-vo.md#lf-vo-sp_fa8a4e_guard) | 0x00FA8A4E | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sound_node_update`](levelfix-vo.md#lf-vo-sound_node_update) | 0x00FD9E70 | detour | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
-| [`lf.vo.sp_fda3_guard`](levelfix-vo.md#lf-vo-sp_fda3_guard) | 0x00FDA3B8 | guard | levelfix | bfbc1 | fix | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_fda3_guard`](levelfix-vo.md#lf-vo-sp_fda3_guard) | 0x00FDA3B8 | guard | levelfix | bfbc1 | fix -> fixed (HK1b) | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_type_idx_guard`](levelfix-vo.md#lf-vo-sp_type_idx_guard) | 0x00FE2A20 | guard | levelfix | bfbc1 | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sound_bank_select_guard`](levelfix-vo.md#lf-vo-sound_bank_select_guard) | 0x00FF27D8 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sound_bank_item_guard`](levelfix-vo.md#lf-vo-sound_bank_item_guard) | 0x00FF2ABF | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
@@ -561,7 +561,7 @@ Sorted by address; sites with no exe address last.
 | [`in.imports.getfileattributesw`](host-core.md#in-imports-getfileattributesw) | not imported | iat | host-core | all | retire | [host-core](host-core.md) |
 | [`in.padaimer.scan_heap`](input.md#in-padaimer-scan_heap) | heap (HaloAimerData instances, vtable 0x | scanner | input | console | replace | [input](input.md) |
 | [`lf.mod.opfor_is_bad_ptrs`](levelfix-render-ui.md#lf-mod-opfor_is_bad_ptrs) | host code (no exe address) | guard | levelfix | all | replace | [levelfix-render-ui](levelfix-render-ui.md) |
-| [`lf.seh.seh`](levelfix-render-ui.md#lf-seh-seh) | host code (no exe address) | guard | levelfix | all | fix | [levelfix-render-ui](levelfix-render-ui.md) |
+| [`lf.seh.seh`](levelfix-render-ui.md#lf-seh-seh) | host code (no exe address) | guard | levelfix | all | fix -> fixed (HK1b) | [levelfix-render-ui](levelfix-render-ui.md) |
 | [`net.net_guard.getaddrinfo`](network.md#net-net_guard-getaddrinfo) | not imported | iat | network | all | keep | [network](network.md) |
 | [`net.net_guard.wsaconnect`](network.md#net-net_guard-wsaconnect) | not imported | iat | network | all | keep | [network](network.md) |
 | [`net.net_guard.wsasendto`](network.md#net-net_guard-wsasendto) | not imported | iat | network | all | keep | [network](network.md) |
