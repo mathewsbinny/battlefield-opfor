@@ -129,3 +129,19 @@ below, whose whole content now lives in topic articles.
 | - | [../rounds/README.md](../rounds/README.md) | new | the round reports' index |
 | - | [../../engine/rendering-ported-content.md](../../engine/rendering-ported-content.md), [../../engine/materials-physics.md](../../engine/materials-physics.md), [../../procedures/dev-start-trigger.md](../../procedures/dev-start-trigger.md) | new | topic articles and a procedure written from these sources |
 
+## KB4 (2026-11-28): cleaned public copies of the left-out documents
+Round KB4 wrote a cleaned public version of each of the eight documents KB0 left out (see
+[left-out-summaries.md](left-out-summaries.md)), from the private originals that round DOC1 moved to
+`<private>/opfor-research/`. Nothing left the knowledge base; the private originals are unchanged.
+
+| Private source | Now | Kind |
+|---|---|---|
+| `<private>/opfor-research/DEVELOPMENT_NOTES.md` | [clean/DEVELOPMENT_NOTES.md](clean/DEVELOPMENT_NOTES.md) | chronological digest (date, what, outcome) |
+| `<private>/opfor-research/research/AUDIT.md` | [clean/AUDIT.md](clean/AUDIT.md) | cleaned copy |
+| `<private>/opfor-research/research/BFBC2_DECOMP_RESEARCH.md` | [clean/BFBC2_DECOMP_RESEARCH.md](clean/BFBC2_DECOMP_RESEARCH.md) | structured index (subsystems, addresses, what each does) |
+| `<private>/opfor-research/research/BFBC2_NAPISAL_RESEARCH.md` | [clean/BFBC2_NAPISAL_RESEARCH.md](clean/BFBC2_NAPISAL_RESEARCH.md) | cleaned copy |
+| `<private>/opfor-research/research/WW2_VO_EVENTS_RE_2026-11-14.md` | [clean/WW2_VO_EVENTS_RE_2026-11-14.md](clean/WW2_VO_EVENTS_RE_2026-11-14.md) | cleaned copy |
+| `<private>/opfor-research/research/WW2_LANDING_GEAR_RE2_2026-11-14.md` | [clean/WW2_LANDING_GEAR_RE2_2026-11-14.md](clean/WW2_LANDING_GEAR_RE2_2026-11-14.md) | cleaned copy |
+| `<private>/opfor-research/research/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md` | [clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md](clean/WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md) | cleaned copy |
+| `<private>/opfor-research/research/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md` | [clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md](clean/WW2_REPAIR_STATIONS_LANDING_GEAR_RE_2026-11-14.md) | cleaned copy |
+| - | [clean/README.md](clean/README.md) | new: the section index |
