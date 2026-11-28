@@ -105,6 +105,11 @@ impl VfsRouter {
         };
         let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, native_menu);
         router.active_mode_dir = active_mode_dir;
+        // no cross-era fall-through: a `Package\` or `Output\` path that is not era-isolated may come
+        // from the active era's module or an era-neutral one (hub, onslaught, stockmp ...), never
+        // from another era's (bfbc1's build_overlay, bf1943's ondemand_awards and ww2_common
+        // otherwise loaded in every era)
+        router.module_dirs = era_module_dirs(modules, active_mode);
         router
     }
 
@@ -267,6 +272,17 @@ impl VfsRouter {
             stripped
         }
     }
+}
+
+/// The enabled modules an era may read from: its own and the era-neutral ones (a module whose id
+/// names no era), in discovery order.
+#[must_use]
+pub fn era_module_dirs(modules: &[ModuleManifest], active_mode: ModeId) -> Vec<PathBuf> {
+    modules
+        .iter()
+        .filter(|m| m.enabled && m.mode_id().is_none_or(|mid| mid == active_mode))
+        .map(|m| m.root_dir.clone())
+        .collect()
 }
 
 /// BF1943's ported Xbox 360 main menu, relative to the `bf1943` module (`opfor-cli bf1943-native-menu`).
@@ -521,6 +537,34 @@ mod tests {
         assert_eq!(r_bc1.resolve_with(pkg, |p| both.contains(p)), VfsResolution::Redirect(bc1_menu));
         let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
         assert_eq!(r_bc2.resolve_with(pkg, |p| both.contains(p)), VfsResolution::PassThrough);
+    }
+
+    #[test]
+    fn no_cross_era_fall_through() {
+        let root = Path::new(r"C:\opfor");
+        let mods = vec![
+            dummy_module("bf1943", r"C:\opfor\modules\bf1943"),
+            dummy_module("bfbc1", r"C:\opfor\modules\bfbc1"),
+            dummy_module("onslaught", r"C:\opfor\modules\onslaught"),
+        ];
+        let bc1_overlay = PathBuf::from(r"C:\opfor\modules\bfbc1\build_overlay-00.fbrb");
+        let awards = PathBuf::from(r"C:\opfor\modules\bf1943\async\ondemand_awards-00.fbrb");
+        let ons = PathBuf::from(r"C:\opfor\modules\onslaught\levels\ons_mp_002\level-00.fbrb");
+        let ex: HashSet<PathBuf> = [bc1_overlay.clone(), awards.clone(), ons.clone()].into_iter().collect();
+        let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
+        assert_eq!(r_bc2.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::PassThrough);
+        assert_eq!(r_bc2.resolve_with(r"Package\async\ondemand_awards-00.fbrb", |p| ex.contains(p)), VfsResolution::PassThrough);
+        // era-neutral modules stay visible
+        assert_eq!(
+            r_bc2.resolve_with(r"Package\levels\ons_mp_002\level-00.fbrb", |p| ex.contains(p)),
+            VfsResolution::Redirect(ons.clone())
+        );
+        // each era sees its own
+        let r_43 = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, true);
+        assert_eq!(r_43.resolve_with(r"Package\async\ondemand_awards-00.fbrb", |p| ex.contains(p)), VfsResolution::Redirect(awards));
+        assert_eq!(r_43.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::PassThrough);
+        let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
+        assert_eq!(r_bc1.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::Redirect(bc1_overlay));
     }
 
     #[test]

@@ -254,6 +254,43 @@ unsafe fn send_simple_menu_event(ui: *mut c_void, event_cstr: &'static [u8]) {
     unsafe { send_evt(ui, std::ptr::null_mut(), event_cstr.as_ptr()) };
 }
 
+/// Whether the host has answered a console menu's presence request (`presenceConnected`); the
+/// extern `isPresenceConnected` then reads 1 for BF1943 and BFBC1 (hooks.rs).
+static PRESENCE_ANSWERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn presence_answered() -> bool {
+    PRESENCE_ANSWERED.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// The profile handshake BF1943's menu waits for: after `startPressed`, `userLogin`, then
+/// `settingsLoaded` (XBM0 REPORT 1.3; the order confirmed by round MC0). Sent once, after the
+/// engine has run `startPressed`.
+#[cfg(target_arch = "x86")]
+pub unsafe fn after_menu_command(name: &str) {
+    static SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if name != "startPressed" {
+        return;
+    }
+    let active_mode = crate::hooks::STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(opfor_vfs::ModeId::Bfbc2);
+    if active_mode != opfor_vfs::ModeId::Bf1943 || SENT.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
+    if ui.is_null() {
+        SENT.store(false, std::sync::atomic::Ordering::Release);
+        return;
+    }
+    unsafe {
+        send_simple_menu_event(ui, b"userLogin\0");
+        send_simple_menu_event(ui, b"settingsLoaded\0");
+    }
+    crate::log_line(&format!("profile(BF1943): after '{name}' -> sent 'userLogin', then 'settingsLoaded'"));
+}
+
 #[cfg(target_arch = "x86")]
 pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
@@ -275,6 +312,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
             | "presenceCreateAccount"
             | "presenceRestartLogin" => {
                 unsafe { send_simple_menu_event(ui, b"presenceConnected\0") };
+                PRESENCE_ANSWERED.store(true, std::sync::atomic::Ordering::Release);
                 crate::log_line(&format!(
                     "profile(BFBC1): '{name}' -> sent offline 'presenceConnected'"
                 ));
@@ -288,6 +326,35 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
             "querySavedGames" => {
                 unsafe { send_simple_menu_event(ui, b"querySavedGamesEnd\0") };
                 crate::log_line("profile(BFBC1): 'querySavedGames' -> sent 'querySavedGamesEnd'");
+                return true;
+            }
+            _ => {}
+        }
+    }
+
+    // BF1943's Xbox menu (the native menu) runs the console handshake (XBM0 REPORT 1.2, round MC0):
+    // bf1943NavInit -> presenceRequestOnline("1") -> popupRequest -> isInParty (every frame) ->
+    // legalDone -> (the intro list, exitIntroState) -> startPressed -> userLogin -> settingsLoaded.
+    // The PC engine answers none of the console ones; the host does, offline.
+    if active_mode == opfor_vfs::ModeId::Bf1943 {
+        match name {
+            "presenceRequestOnline" | "readyToLogin" | "presenceCreateAccount" | "presenceRestartLogin" => {
+                unsafe { send_simple_menu_event(ui, b"presenceConnected\0") };
+                PRESENCE_ANSWERED.store(true, std::sync::atomic::Ordering::Release);
+                crate::log_line(&format!(
+                    "profile(BF1943): '{name}' ({args}) -> sent offline 'presenceConnected'; extern isPresenceConnected = 1"
+                ));
+                return true;
+            }
+            "isInParty" => {
+                // a 40-frame looping sprite that calls partyCheckDone whatever the answer (MC0); the
+                // answer would be the event presenceIsInParty(bool), which the PC exe never sends.
+                // Acknowledged (no party offline) so the engine does not see an unknown command.
+                crate::log_line(&format!("profile(BF1943): 'isInParty' ({args}) -> acknowledged, not in a party"));
+                return true;
+            }
+            "popupRequest" => {
+                crate::log_line(&format!("profile(BF1943): 'popupRequest' ({args}) -> acknowledged, no popup"));
                 return true;
             }
             _ => {}

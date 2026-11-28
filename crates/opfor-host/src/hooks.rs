@@ -149,6 +149,157 @@ static ORIG_UI_FLAGS: OnceLock<UiFlagsFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_MAIN_MENU_DISP: OnceLock<MainMenuDispFn> = OnceLock::new();
 
+/// `changeResolution` safety net (`display_mode`): when the last menu command came, when
+/// `legalDone` came, and the argument of a held call.
+#[cfg(target_arch = "x86")]
+static LAST_MENU_CMD_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+#[cfg(target_arch = "x86")]
+static LEGAL_DONE_AT: OnceLock<std::time::Instant> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static HELD_RESOLUTION: Mutex<Option<String>> = Mutex::new(None);
+
+#[cfg(target_arch = "x86")]
+fn boot_settled_now() -> bool {
+    let now = std::time::Instant::now();
+    let since_cmd = LAST_MENU_CMD_AT
+        .lock()
+        .ok()
+        .and_then(|g| g.map(|t| now.duration_since(t).as_secs_f32()))
+        .unwrap_or(f32::MAX);
+    let since_legal = LEGAL_DONE_AT.get().map(|t| now.duration_since(*t).as_secs_f32());
+    crate::display_mode::boot_settled(crate::dx_overlay::game_window_visible(), since_legal, since_cmd)
+}
+
+/// Decide a `changeResolution` (true: the engine must not see it now).
+#[cfg(target_arch = "x86")]
+unsafe fn guard_change_resolution(args: &str) -> bool {
+    use crate::display_mode::{Action, adapter_modes, current_mode, decide, nth_eligible, parse_index};
+    let requested = parse_index(args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
+    let current = unsafe { current_mode() };
+    let booting = !boot_settled_now();
+    let action = decide(requested, current, booting);
+    crate::log_line(&format!(
+        "display: changeResolution('{args}') asks {requested:?}, current {current:?}, booting={booting} -> {action:?}"
+    ));
+    match action {
+        Action::IgnoreCurrent => true,
+        Action::Defer => {
+            if let Ok(mut g) = HELD_RESOLUTION.lock() {
+                *g = Some(args.to_string());
+            }
+            true
+        }
+        Action::Pass => false,
+    }
+}
+
+/// Apply a held `changeResolution` once the boot has settled (called every UI frame, main thread).
+#[cfg(target_arch = "x86")]
+unsafe fn apply_held_resolution() {
+    let held = match HELD_RESOLUTION.try_lock() {
+        Ok(g) if g.is_some() => g.clone(),
+        _ => return,
+    };
+    if !boot_settled_now() {
+        return;
+    }
+    if let Ok(mut g) = HELD_RESOLUTION.lock() {
+        *g = None;
+    }
+    let Some(args) = held else { return };
+    let menu_self = MENU_SELF.load(Ordering::Acquire);
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return };
+    if menu_self == 0 {
+        return;
+    }
+    use crate::display_mode::{adapter_modes, current_mode, nth_eligible, parse_index};
+    let requested = parse_index(&args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
+    let current = unsafe { current_mode() };
+    if let (Some(r), Some(c)) = (requested, current)
+        && r.same_as(&c)
+    {
+        crate::log_line(&format!("display: held changeResolution('{args}') is the current mode now; dropped"));
+        return;
+    }
+    crate::log_line(&format!("display: applying held changeResolution('{args}') ({requested:?}) after the boot"));
+    let name = b"changeResolution\0";
+    let cargs = std::ffi::CString::new(args).unwrap_or_default();
+    unsafe { orig(menu_self as *mut c_void, std::ptr::null_mut(), name.as_ptr(), cargs.as_ptr().cast()) };
+}
+
+#[cfg(target_arch = "x86")]
+static INTRO_WATCHDOG: Mutex<Option<crate::intro_watchdog::Watchdog>> = Mutex::new(None);
+
+/// The intro-list watchdog (`intro_watchdog`), every UI frame on the main thread.
+#[cfg(target_arch = "x86")]
+unsafe fn run_intro_watchdog() {
+    use crate::intro_watchdog::{Kick, Watchdog, engine};
+    // the console menus only: their PC intro movies are hidden (VfsRouter skip_intro) or missing;
+    // BFBC2's and Vietnam's play and finish as DICE made them
+    let console = STATE
+        .try_lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1)))
+        .unwrap_or(false);
+    if !console {
+        return;
+    }
+    let Some(ui) = engine::ui() else { return };
+    let Some((flag, index)) = engine::intro_state(ui) else { return };
+    let screen = MENU_SELF.load(Ordering::Acquire);
+    let list = if screen >= 0x10000 { engine::intro_list(screen) } else { None };
+    let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
+    let kick = match INTRO_WATCHDOG.try_lock() {
+        Ok(mut g) => g.get_or_insert_with(Watchdog::default).poll(flag, index, count, std::time::Instant::now()),
+        Err(_) => None,
+    };
+    let Some(kick) = kick else { return };
+    let entries = list.as_ref().map_or_else(
+        || "unreadable".to_string(),
+        |(n, es)| {
+            let shown: Vec<String> = es
+                .iter()
+                .enumerate()
+                .map(|(k, e)| {
+                    let names: Vec<String> = e.iter().filter_map(|&w| engine::as_cstr(w)).collect();
+                    format!("#{k} [{:#010X} {:#010X} {:#010X}]{}", e[0], e[1], e[2], if names.is_empty() { String::new() } else { format!(" {names:?}") })
+                })
+                .collect();
+            format!("{n} entries: {}", shown.join("; "))
+        },
+    );
+    crate::log_line(&format!(
+        "intro: stalled at index {index} of {count} ({kick:?}); intro list {entries}"
+    ));
+    match kick {
+        Kick::Skip => {
+            if let (Some(&orig), true) = (ORIG_MAIN_MENU_DISP.get(), screen != 0) {
+                unsafe { orig(screen as *mut c_void, std::ptr::null_mut(), b"skipMovie\0".as_ptr(), b"\0".as_ptr()) };
+                crate::log_line("intro: sent 'skipMovie'");
+            }
+        }
+        Kick::Force => {
+            let Some((n, _)) = list else {
+                crate::log_line("intro: the intro list is unreadable; not forcing exitIntroState");
+                return;
+            };
+            // as 0x760270 ends the list: stop the movies, step the index past the list, send the event
+            type ThisFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void);
+            type SendEvtFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8);
+            let stop_a: ThisFn = unsafe { std::mem::transmute(0x0074_38B0usize) };
+            let stop_b: ThisFn = unsafe { std::mem::transmute(0x0074_3A30usize) };
+            let send: SendEvtFn = unsafe { std::mem::transmute(0x0092_9A70usize) };
+            unsafe {
+                stop_a(screen as *mut c_void, std::ptr::null_mut());
+                stop_b(screen as *mut c_void, std::ptr::null_mut());
+            }
+            let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
+            unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
+            crate::log_line(&format!("intro: forced the end of the list (index -> {}), sent 'exitIntroState'", n + 1));
+        }
+    }
+}
+
 #[cfg(target_arch = "x86")]
 static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_arch = "x86")]
@@ -244,11 +395,18 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
     unsafe {
         LABEL_BUF[0..8].copy_from_slice(label_8);
         LABEL_BUF[8] = 0;
-        let cfg: &[u8] = match mode {
-            ModeId::Bf1943 => b"pacific_menuConfig\0",
-            _ => b"nam_menuConfig\0",
+        // the name the era's main-menu stack holds (opfor_vfs::modes; BFBC1: stock menuConfig, as
+        // there is no bc1_menuConfig and nam_menuConfig lives only in the stock Package mainmenu
+        // that BFBC1's replaces). Engine mode 0 (BFBC2) never reads this buffer.
+        let name = match mode {
+            ModeId::Bfbc2 => "nam_menuConfig",
+            m => ModeTable::default().spec(m).menu_config,
         };
-        MENU_CONFIG_BUF[..cfg.len()].copy_from_slice(cfg);
+        let bytes = name.as_bytes();
+        for i in 0..32 {
+            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() { bytes[i] } else { 0 };
+        }
+        crate::log_line(&format!("mode: main-menu config name for {mode:?} -> '{name}'"));
     }
 }
 
@@ -452,9 +610,13 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
 ) {
     let cname = unsafe { win32::from_ansi_ptr(name) }.unwrap_or_default();
     let cargs = unsafe { win32::from_ansi_ptr(args) }.unwrap_or_default();
-    static DISP_LOGS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    if DISP_LOGS.fetch_add(1, Ordering::Relaxed) < 15 {
-        crate::log_line(&format!("MainMenuDispatcher: cmd='{cname}' args='{cargs}'"));
+    // every command is logged; a run of the same line (a command polled every frame) is folded
+    static DISP_LOG: Mutex<Option<crate::ratelog::Folder>> = Mutex::new(None);
+    if let Ok(mut g) = DISP_LOG.lock() {
+        let line = format!("MainMenuDispatcher: cmd='{cname}' args='{cargs}'");
+        for l in g.get_or_insert_with(Default::default).note(&line, std::time::Instant::now()) {
+            crate::log_line(&l);
+        }
     }
     if !menu_self.is_null() {
         let prev = MENU_SELF.swap(menu_self as usize, Ordering::AcqRel);
@@ -469,6 +631,15 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
             crate::ui_state::set_scene(crate::ui_state::GameScene::InMenu);
             crate::dx_overlay::mark_dirty();
         }
+    }
+    if let Ok(mut g) = LAST_MENU_CMD_AT.lock() {
+        *g = Some(std::time::Instant::now());
+    }
+    if cname == "legalDone" {
+        let _ = LEGAL_DONE_AT.set(std::time::Instant::now());
+    }
+    if cname == "changeResolution" && unsafe { guard_change_resolution(&cargs) } {
+        return;
     }
     if unsafe { crate::profile::handle_menu_command(&cname, &cargs) } {
         return;
@@ -490,6 +661,7 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
     }
+    unsafe { crate::profile::after_menu_command(&cname) };
 }
 
 #[cfg(target_arch = "x86")]
@@ -506,6 +678,8 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::stats_screens::on_ui_frame(ui);
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
+        apply_held_resolution();
+        run_intro_watchdog();
     }
 
     // Drain actions triggered from our in-game DX11 custom era menu (BF1943 / BFBC1)
@@ -685,6 +859,13 @@ unsafe extern "fastcall" fn detour_extern_getter(
                     "opforKitCount" => return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) },
                     "opforNoHealthRegen" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
                     "opforHasAutoInjector" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
+                    // the console menus' presence state, once the host answered their presence request
+                    "isPresenceConnected"
+                        if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
+                            && crate::profile::presence_answered() =>
+                    {
+                        return unsafe { make_int(1) };
+                    }
                     _ => {}
                 }
             }

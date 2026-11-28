@@ -208,6 +208,21 @@ pub fn merge_package_mft(
             } else {
                 merged.push_str(&format!("BundleTarget package:{rel}\n"));
             }
+        } else if mod_id == "bfbc1"
+            && rel_lower.starts_with("levels/")
+            && !rel_lower.starts_with("levels/mp_common/")
+            && !rel_lower.starts_with("levels/sp_common/")
+        {
+            // BFBC1's level bundles were dedup-fbrb'd against their common bundle, so each level,
+            // ingame and loader bundle must stack on mp_common (sp_* levels: sp_common), as the
+            // bf1943 and onslaught branches do (spec REG-MFT-4)
+            merged.push_str(&format!("BundleTarget package:{rel}\n"));
+            let common = bfbc1_common(&rel_lower);
+            for kind in ["level-00.fbrb", "ingame-00.fbrb", "loader-00.fbrb"] {
+                if rel_lower.ends_with(&format!("/{kind}")) {
+                    merged.push_str(&format!("BundleTarget game:levels/{common}/{kind}\n"));
+                }
+            }
         } else if mod_id == "onslaught" && rel_lower.starts_with("levels/") {
             merged.push_str(&format!("BundleTarget package:{rel}\n"));
             if rel_lower.ends_with("/level-00.fbrb") {
@@ -230,9 +245,58 @@ pub fn merge_package_mft(
     Ok((existing_sources.len(), added))
 }
 
+/// The common bundle a BFBC1 level stacks on: `sp_common` for the campaign (`levels/sp_*`),
+/// `mp_common` for the rest.
+fn bfbc1_common(rel_lower: &str) -> &'static str {
+    if rel_lower.starts_with("levels/sp_") { "sp_common" } else { "mp_common" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bfbc1_levels_stack_on_their_common_bundle() {
+        let dir = std::env::temp_dir().join(format!("opfor-mft-bfbc1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let module = dir.join("modules").join("bfbc1");
+        for rel in [
+            "levels/mp_harbour_day1/level-00.fbrb",
+            "levels/mp_harbour_day1/ingame-00.fbrb",
+            "levels/sp_07_pow/loader-00.fbrb",
+            "levels/mp_common/ingame-00.fbrb",
+        ] {
+            let p = module.join(rel.replace('/', "\\"));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        let stock = dir.join("package.mft");
+        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
+        let mf = ModuleManifest::parse_str("id = \"bfbc1\"\nname = \"bfbc1\"\nenabled = true\n", module.clone()).unwrap();
+        let out = dir.join("cache.mft");
+        merge_package_mft(&stock, &[mf], &out).unwrap();
+        let txt = fs::read_to_string(&out).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let block = |src: &str| -> Vec<String> {
+            let mut lines = txt.lines().skip_while(|l| *l != format!("BundleSource game:{src}"));
+            lines.next();
+            lines.take_while(|l| l.starts_with("BundleTarget")).map(str::to_string).collect()
+        };
+        assert_eq!(
+            block("levels/mp_harbour_day1/level-00.fbrb"),
+            ["BundleTarget package:levels/mp_harbour_day1/level-00.fbrb", "BundleTarget game:levels/mp_common/level-00.fbrb"]
+        );
+        assert_eq!(
+            block("levels/mp_harbour_day1/ingame-00.fbrb"),
+            ["BundleTarget package:levels/mp_harbour_day1/ingame-00.fbrb", "BundleTarget game:levels/mp_common/ingame-00.fbrb"]
+        );
+        assert_eq!(
+            block("levels/sp_07_pow/loader-00.fbrb"),
+            ["BundleTarget package:levels/sp_07_pow/loader-00.fbrb", "BundleTarget game:levels/sp_common/loader-00.fbrb"]
+        );
+        // the common bundles themselves keep one target
+        assert_eq!(block("levels/mp_common/ingame-00.fbrb"), ["BundleTarget package:levels/mp_common/ingame-00.fbrb"]);
+    }
 
     #[test]
     fn parses_manifest_fields() {

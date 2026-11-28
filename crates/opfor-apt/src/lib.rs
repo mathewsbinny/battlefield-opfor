@@ -5,5 +5,6 @@
 pub mod avm;
 pub mod bigf;
 pub mod hub;
+pub mod loop_guard;
 pub mod mouse_hittest;
 pub mod swap;
