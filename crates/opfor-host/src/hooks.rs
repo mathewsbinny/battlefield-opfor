@@ -603,9 +603,13 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
 ) {
     let cname = unsafe { win32::from_ansi_ptr(name) }.unwrap_or_default();
     let cargs = unsafe { win32::from_ansi_ptr(args) }.unwrap_or_default();
-    static DISP_LOGS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    if DISP_LOGS.fetch_add(1, Ordering::Relaxed) < 15 {
-        crate::log_line(&format!("MainMenuDispatcher: cmd='{cname}' args='{cargs}'"));
+    // every command is logged; a run of the same line (a command polled every frame) is folded
+    static DISP_LOG: Mutex<Option<crate::ratelog::Folder>> = Mutex::new(None);
+    if let Ok(mut g) = DISP_LOG.lock() {
+        let line = format!("MainMenuDispatcher: cmd='{cname}' args='{cargs}'");
+        for l in g.get_or_insert_with(Default::default).note(&line, std::time::Instant::now()) {
+            crate::log_line(&l);
+        }
     }
     if !menu_self.is_null() {
         let prev = MENU_SELF.swap(menu_self as usize, Ordering::AcqRel);

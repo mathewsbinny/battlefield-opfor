@@ -24,6 +24,7 @@ mod padaimer;
 mod pe_loader;
 mod persistence;
 mod probes;
+mod ratelog;
 mod profile;
 mod prompts;
 mod server_browser;

@@ -190,8 +190,41 @@ pub fn pump_window_messages() -> u32 {
 /// Called by the mapped Frostbite image through its import table, like `SwitchToThread`.
 #[cfg(windows)]
 pub unsafe extern "system" fn hook_switch_to_thread() -> i32 {
-    let _ = pump_window_messages();
+    let n = pump_window_messages();
+    if n > 0 {
+        log_pump(n);
+    }
     unsafe { sys::SwitchToThread() }
+}
+
+/// The pump passes logged one by one.
+pub const PUMP_LOG_FIRST: u64 = 20;
+/// The interval of the running total after them.
+pub const PUMP_LOG_EVERY_SECS: u64 = 10;
+
+/// Log the pump: its first [`PUMP_LOG_FIRST`] passes one by one, then a total every
+/// [`PUMP_LOG_EVERY_SECS`] while it keeps dispatching.
+#[cfg(windows)]
+fn log_pump(n: u32) {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let (passes, total) = stats();
+    if passes <= PUMP_LOG_FIRST {
+        crate::log_line(&format!(
+            "wndthread: dispatched {n} message(s) on the window thread during a job wait (pass {passes})"
+        ));
+        return;
+    }
+    if let Ok(mut last) = LAST.try_lock() {
+        let now = Instant::now();
+        if last.is_none_or(|t| now.duration_since(t).as_secs() >= PUMP_LOG_EVERY_SECS) {
+            *last = Some(now);
+            crate::log_line(&format!(
+                "wndthread: {total} message(s) dispatched in {passes} pump passes during job waits so far"
+            ));
+        }
+    }
 }
 
 #[cfg(test)]
