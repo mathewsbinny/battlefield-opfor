@@ -175,7 +175,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.vo.sp_ai_arr1c_guard`](levelfix-vo.md#lf-vo-sp_ai_arr1c_guard) | 0x0058F830 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_ai_obj20_guard`](levelfix-vo.md#lf-vo-sp_ai_obj20_guard) | 0x00594EDA | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`probe.ai_runtime.set_ai_active`](probes.md#probe-ai_runtime-set_ai_active) | 0x005958F0 | data_write | probes | dev | retire | [probes](probes.md) |
-| [`ww2.bf1943.ai_update`](ww2.md#ww2-bf1943-ai_update) | 0x0059E190 | detour | ww2 | all | fix | [ww2](ww2.md) |
+| [`ww2.bf1943.ai_update`](ww2.md#ww2-bf1943-ai_update) | 0x0059E190 | detour | ww2 | all | fix -> fixed (HK1a) | [ww2](ww2.md) |
 | [`opfor.input.concept_key_name`](opfor-only.md#opfor-input-concept_key_name) | 0x0059F6C0 | detour | input | all | port | [opfor-only](opfor-only.md) |
 | [`probe.diag.asset_user`](probes.md#probe-diag-asset_user) | 0x005A5A00 | probe | probes | all | replace | [probes](probes.md) |
 | [`lf.vo.sp_list_null_guard`](levelfix-vo.md#lf-vo-sp_list_null_guard) | 0x005A8A34 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
@@ -286,7 +286,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.net.ent_comp3c_c_guard`](levelfix-net.md#lf-net-ent_comp3c_c_guard) | 0x007E0255 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.net.client_mesh_guard`](levelfix-net.md#lf-net-client_mesh_guard) | 0x007EA79E | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.havok.havok.smg_client_guard`](levelfix-havok.md#lf-havok-havok-smg_client_guard) | 0x0080065C | guard | levelfix | bfbc1 | fix | [levelfix-havok](levelfix-havok.md) |
-| [`ww2.bf1943.restrict_call`](ww2.md#ww2-bf1943-restrict_call) | 0x0081ADA8 | call_redirect | ww2 | all | fix | [ww2](ww2.md) |
+| [`ww2.bf1943.restrict_call`](ww2.md#ww2-bf1943-restrict_call) | 0x0081ADA8 | call_redirect | ww2 | all | fix -> fixed (HK1a) | [ww2](ww2.md) |
 | [`lf.net.client_ent04_guard`](levelfix-net.md#lf-net-client_ent04_guard) | 0x0081D056 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.net.ent_data_null_guard`](levelfix-net.md#lf-net-ent_data_null_guard) | 0x0082CE96 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.net.client_ref_obj_fact`](levelfix-net.md#lf-net-client_ref_obj_fact) | 0x0082E515 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
