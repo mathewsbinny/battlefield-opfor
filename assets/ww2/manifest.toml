@@ -1,0 +1,180 @@
+# The WW2 source assets (round WW2B1, 2026-11-28). Generated; see README.md.
+# Each [[asset]] is one source file. A file over 999,999 bytes is stored as byte-exact parts
+# ([[asset.part]], in order); the parts' concatenation must hash to the asset's sha256.
+# Paths are relative to this folder. opfor-cli `ww2-assets` reassembles and verifies them.
+
+format = 1
+part_size = 999999
+
+[[asset]]
+id = "type38"
+inventory = "A1"
+title = "Type 38 Arisaka rifle"
+author = "Snijboer"
+author_url = "https://sketchfab.com/Snijboer"
+source_url = "https://sketchfab.com/3d-models/type-38-arisaka-rifle-40d06bd1d25b45e48fb9965c39901b13"
+licence = "CC-BY-4.0"
+licence_file = "licences/type38_license.txt"
+licence_sha256 = "410f6903e07d8d74f096a7ad929c985d01047ec37aa7e4fda0d98e655874039c"
+licence_text = "licences/CC-BY-4.0.txt"
+used_by = ["type38.py"]
+path = "models/type38/type_38_arisaka_rifle.glb"
+bytes = 6825056
+sha256 = "ba7f778431783b02e31b2acad18823676b243c1b7fa3340c4f63b4263187d7ad"
+parts = 7
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part01"
+bytes = 999999
+sha256 = "2666a932418e395b13ffbe72235eec67419e6bec4d2ee5117c82051a2626b46b"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part02"
+bytes = 999999
+sha256 = "1df6d971f95ce17caf2645d9056096d0281193d61b16c66123f86151d5bcf78c"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part03"
+bytes = 999999
+sha256 = "fdbc874743f469883c24e8b8005975c97a3c9d920b707b21495ddfd0b318ff93"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part04"
+bytes = 999999
+sha256 = "1bf97a9fdfa6f317534d3d885be5c0251368672e1d23f2672949c502fe6ab5ee"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part05"
+bytes = 999999
+sha256 = "efb1d76c947186fbc99536726bcc17f2ad26e4c06fa4a960b498917b7d3b7262"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part06"
+bytes = 999999
+sha256 = "e0403a8b81b5a610304d38602de956b644fddb007a8a35213b6c22293f120105"
+
+[[asset.part]]
+file = "models/type38/type_38_arisaka_rifle.glb.part07"
+bytes = 825062
+sha256 = "543f42dd275ebc8f6644b442d940336db7c0414eb49d0e1c7c4d212bdefca212"
+
+[[asset]]
+id = "type30"
+inventory = "A2"
+title = "Late WWII Arisaka Type 30"
+author = "swordmanck"
+author_url = "https://sketchfab.com/Swordmanck"
+source_url = "https://sketchfab.com/3d-models/late-wwii-arisaka-type-30-d9ec4138a9a14c8fa9e35d0d89639094"
+licence = "CC-BY-4.0"
+licence_file = "licences/type30_license.txt"
+licence_sha256 = "d295493ae46812dd43d34395276a73edb79577f2185935044ea3baa83a028e32"
+licence_text = "licences/CC-BY-4.0.txt"
+used_by = ["type38.py", "attachments.py"]
+path = "models/type30/late_wwii_arisaka_type_30.glb"
+bytes = 94788
+sha256 = "20f1dd492e0aa0f1a2a15ad859dd58348e06fcf428699dbced8a28a38753ef95"
+parts = 0
+
+[[asset]]
+id = "m1897"
+inventory = "A3"
+title = "Winchester Model 1897"
+author = "buh"
+author_url = "https://sketchfab.com/buh-late"
+source_url = "https://sketchfab.com/3d-models/winchester-model-1897-6194ecd23344442fb23f5820f895a0d8"
+licence = "CC-BY-4.0"
+licence_file = "licences/m1897_license.txt"
+licence_sha256 = "c35f2daef6560fd1dc30a08b202573e0308c4ec3dc382be972b24dc1bda5824e"
+licence_text = "licences/CC-BY-4.0.txt"
+used_by = ["winchester1897.py"]
+path = "models/m1897/winchester_model_1897.glb"
+bytes = 8909608
+sha256 = "5a757a4c32313c6695bfcce04f8e51b5c8625046722040129273fe26194c41ce"
+parts = 9
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part01"
+bytes = 999999
+sha256 = "c660ed68226907d5a719188f6024c39de077c711a4611a370f37b63029580aa5"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part02"
+bytes = 999999
+sha256 = "89d630d5aa0acefa04bde8570e9b5a8d77b0528e6aa37901565604b73f4a2286"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part03"
+bytes = 999999
+sha256 = "09c705f5bf296b9480ee50a9a84643df01c2f8ce404d12aefd19bcfc63431773"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part04"
+bytes = 999999
+sha256 = "6ffcbf0b8d510f495f3d0aaeecb3b6982832fc4b831fb1efd22eb057d3fd4588"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part05"
+bytes = 999999
+sha256 = "2df7274ae7bbeaa6a56a6ba2b16f1a02562787329c8e7f1d16799bf4640f55bb"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part06"
+bytes = 999999
+sha256 = "afc40f8e245f58193a6b649929c0733b1406c68c6783a507a4a5acf023a439ba"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part07"
+bytes = 999999
+sha256 = "0626b4ed7c163b8dd5027626ebe4780c9dfe74d08d06b140d799bb2b5eed32a0"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part08"
+bytes = 999999
+sha256 = "5eaa90c292f91a91aebc6d37729aced45489ad0dc5c60334d580338a8879b952"
+
+[[asset.part]]
+file = "models/m1897/winchester_model_1897.glb.part09"
+bytes = 909616
+sha256 = "20d92f8c6a2f5dd9a9d35e5b12636446118cd84db2e0668cfaad5a8eaa122412"
+
+[[asset]]
+id = "permanent_marker"
+inventory = "A4"
+title = "Permanent Marker"
+author = "Font Diner"
+source_url = "https://fonts.google.com/specimen/Permanent+Marker"
+licence = "Apache-2.0"
+licence_file = "licences/Apache-2.0.txt"
+licence_sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+used_by = ["menu_art.py", "menu_install.py"]
+path = "fonts/PermanentMarker-Regular.ttf"
+bytes = 74632
+sha256 = "28f82c8a7943cb8e9d599f8554da1d4fc75dbcf69b9885ad6c0611d20c6946c5"
+parts = 0
+
+# Licence texts: the CC-BY-4.0 legal code (creativecommons.org legalcode.txt) and the font's Apache-2.0
+# licence as shipped with it; each model's license.txt as downloaded from Sketchfab inside its zip.
+[[licence]]
+file = "licences/Apache-2.0.txt"
+bytes = 11358
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+
+[[licence]]
+file = "licences/CC-BY-4.0.txt"
+bytes = 18657
+sha256 = "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+
+[[licence]]
+file = "licences/m1897_license.txt"
+bytes = 694
+sha256 = "c35f2daef6560fd1dc30a08b202573e0308c4ec3dc382be972b24dc1bda5824e"
+
+[[licence]]
+file = "licences/type30_license.txt"
+bytes = 728
+sha256 = "d295493ae46812dd43d34395276a73edb79577f2185935044ea3baa83a028e32"
+
+[[licence]]
+file = "licences/type38_license.txt"
+bytes = 704
+sha256 = "410f6903e07d8d74f096a7ad929c985d01047ec37aa7e4fda0d98e655874039c"
