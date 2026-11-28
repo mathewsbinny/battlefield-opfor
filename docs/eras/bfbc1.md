@@ -16,8 +16,8 @@ era value 3 (`BC1`, label `BFBC2Beach`) comes with GM2 ([../engine/eras-and-game
   laser designator; about 70 % of vehicles and 85 % of weapons shared with BFBC2.
 - Its menus: EA APT, 7 movies, 436 Xbox textures, the Gunrack 3D scene.
 - Which map is "Oasis" is not settled: the behaviour spec says `MP_Ignition_Day1`, the porting spec and
-  `opfor-cli port-bfbc1 --mode oasis` use `mp_beachhead_day1` (**to confirm** from the levels' localised names;
-  contradiction K7).
+  `opfor-cli port-bfbc1 --mode oasis` use `mp_beachhead_day1` (**to confirm** from the levels' localised names).
+  Contradiction K7 is settled (KB1, 2026-11-28): Oasis exists in both BFBC1 and BFBC2, as separate versions.
 
 ## Conversion parity (porting spec v2.1, 2026-11-26)
 FbRB identical; DBX 12,382 of 12,382 partitions parse, 526 of 529 classes exist in BFBC2Game.exe (missing
