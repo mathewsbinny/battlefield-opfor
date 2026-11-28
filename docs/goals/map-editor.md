@@ -1,6 +1,6 @@
 # Goal: the map editor and authoring
 
-**Status:** the editor (`bfbc2-editor.exe`, Rust, egui on wgpu) edits existing maps, exports them to any era and
+**Status:** written; checked 2026-11-28 (KB1). The editor (`bfbc2-editor.exe`, Rust, egui on wgpu) edits existing maps, exports them to any era and
 mode, has gameplay tools (E4), terrain sculpt and paint (E5), Create Level from a height map or the terrain generator
 (E7 with TG1 to TG4), and a game-accurate Direct3D 11 view. **Queued:** E6 vegetation, the RenderDoc lighting work,
 the authoring block AUT0 to AUT7, classic maps CM0, the road tool RD1, the weather editor VW3. The first in-game test
