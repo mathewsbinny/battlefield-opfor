@@ -58,7 +58,6 @@ fn main() -> ExitCode {
             let sources = engine_stage::BinarySources::discover(
                 &root,
                 bfbc1::flag_val(&args, "--host"),
-                bfbc1::flag_val(&args, "--dinput8"),
             );
             cmd_setup_engine(&root, &src, &sources)
         }
@@ -106,8 +105,8 @@ fn print_usage() {
     eprintln!(
         "opfor-cli — Project OPFOR pure-Rust toolchain\n\
          usage:\n\
-           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
-           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
+           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>]\n\
+           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>]\n\
            opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir>\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\

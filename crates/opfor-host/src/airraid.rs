@@ -805,15 +805,27 @@ unsafe extern "fastcall" fn detour_minimap_selector(
     a4: *mut u8,
 ) -> bool {
     if !entity.is_null() && pacific_active() {
+        // the entity's data-slot call and its HUD type read run under a fault guard (round HK1a: an entity torn
+        // down during its destruction must not take the client thread with it)
+        let hud_type = crate::levelfix::seh::call(
+            || unsafe {
+                let slot = (entity as usize + ENTITY_DATA_SLOT) as *mut c_void;
+                let vt = *(slot as *const *const usize);
+                type GetDataFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *const u8;
+                let get_data: GetDataFn = std::mem::transmute(*vt);
+                let data = get_data(slot, std::ptr::null_mut());
+                if data.is_null() { usize::MAX } else { *(data.add(HUD_VEHICLE_TYPE) as *const i32) as usize }
+            },
+            None,
+        )
+        .ok()
+        .filter(|&v| v != usize::MAX)
+        .map(|v| v as i32);
         unsafe {
-            let slot = (entity as usize + ENTITY_DATA_SLOT) as *mut c_void;
-            let vt = *(slot as *const *const usize);
-            type GetDataFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *const u8;
-            let get_data: GetDataFn = std::mem::transmute(*vt);
-            let data = get_data(slot, std::ptr::null_mut());
-            if !data.is_null() {
-                let hud_type = *(data.add(HUD_VEHICLE_TYPE) as *const i32);
-                if hud_type == HUD_BOMB_RAID || hud_type == HUD_BUNKER {
+            if let Some(hud_type) = hud_type
+                && (hud_type == HUD_BOMB_RAID || hud_type == HUD_BUNKER)
+            {
+                {
                     let mut friendly = 0u8;
                     let mut squad = 0u8;
                     *a4 = 0;

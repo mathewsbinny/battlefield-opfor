@@ -11,7 +11,9 @@
 #![allow(dead_code, non_snake_case, unused_imports)]
 
 mod havok;
+pub mod hits;
 mod net;
+pub mod ptr;
 #[cfg(target_arch = "x86")]
 pub mod seh;
 #[cfg(target_arch = "x86")]
@@ -119,7 +121,7 @@ pub(super) unsafe extern "cdecl" fn opfor_check_views(cache: usize, views_off: u
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_ptr(p: usize) -> u32 {
-    if unsafe { IsBadReadPtr(p as *const c_void, 4) } != 0 {
+    if !ptr::in_user_range(p, 4) || unsafe { IsBadReadPtr(p as *const c_void, 4) } != 0 {
         1
     } else {
         0
@@ -129,7 +131,7 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_ptr(p: usize) -> u32 {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_pool_ptr(p: usize) -> u32 {
-    if p < 0x10000 || unsafe { IsBadWritePtr(p as *mut c_void, 4) } != 0 {
+    if !ptr::in_user_range(p, 4) || unsafe { IsBadWritePtr(p as *mut c_void, 4) } != 0 {
         1
     } else {
         0
@@ -139,7 +141,8 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_pool_ptr(p: usize) -> u32 {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
-    if p < 0x10000
+    if p < ptr::PTR_MIN + 8
+        || !ptr::in_user_range(p, 8)
         || unsafe { IsBadWritePtr(p as *mut c_void, 8) } != 0
         || unsafe { IsBadReadPtr((p - 8) as *const c_void, 8) } != 0
     {
@@ -154,10 +157,12 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
     // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
+    // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1);
+    // bfo-fix4 dropped BF1943's 0x004CF9A6 guard, which sat inside the 0x004CF9A2 one
     let expected = if is_bfbc1 {
-        278
+        274
     } else if is_console_port {
-        39
+        36
     } else {
         11
     };

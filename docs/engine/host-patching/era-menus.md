@@ -43,9 +43,9 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 | [`era.hooks.mod_switch_gate`](#era-hooks-mod_switch_gate) | 0x0075FCC9 | byte_patch | all | **fix** | 2 |
 | [`era.hooks.nam_redeem_event`](#era-hooks-nam_redeem_event) | 0x0075FE35 | byte_patch | all | **fix** | 2 |
 | [`era.hooks.nam_label_pushes`](#era-hooks-nam_label_pushes) | 0x0075FDB7 | byte_patch | all | **keep** | 1 |
-| [`era.hooks.set_game_mod`](#era-hooks-set_game_mod) | 0x0075FCB0 | detour | all | **fix** | 3 |
+| [`era.hooks.set_game_mod`](#era-hooks-set_game_mod) | 0x0075FCB0 | detour | all | **fix** -> fixed (HK1a) | 3 |
 | [`era.hooks.menu_extern_getter`](#era-hooks-menu_extern_getter) | 0x0076EC30 | detour | console | **keep** | 2 |
-| [`era.hooks.parse_game_mod`](#era-hooks-parse_game_mod) | 0x008FF330 | detour | all | **fix** | 2 |
+| [`era.hooks.parse_game_mod`](#era-hooks-parse_game_mod) | 0x008FF330 | detour | all | **fix** -> fixed (HK1a) | 2 |
 | [`era.hooks.menu_config_pick`](#era-hooks-menu_config_pick) | 0x0075AEA1 | byte_patch | all | **keep** | 1 |
 | [`era.intro_watchdog.intro_list`](#era-intro_watchdog-intro_list) | 0x019A4CA8 | scanner | console | **replace** | 2 |
 | [`era.era_ui.ingame_fscommand_dispatcher`](#era-era_ui-ingame_fscommand_dispatcher) | 0x00753540 | detour | console | **move** | 3 |
@@ -145,10 +145,11 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
   - The argument is read as a menu code for every caller: the presence re-apply (0x94EB3F) and the UI message (0x964E4A) pass the engine value, and engine value 1 maps to Vietnam, so a re-apply during a BF1943 or BFBC1 session would switch the host to Vietnam (OPFOR checked the return address 0x77D87F).
   - Menu codes disagree in three places (XBM0 K5: ModeId 2/3, menu_code 3/4, hub layout), so a console menu sending changeGameMod("2") selects BF1943 while its menu_code() answers 3.
   - The log line runs on every call, including replays (harmless).
-- **How it is verified:** static: check the caller return address in the detour; live: BF1943 session after a presence answer keeps BF1943
+- **How it is verified:** static: check the caller return address in the detour; live: BF1943 session after a presence answer keeps BF1943; HK1a: cargo test opfor-host hooks::tests::setter_replays_keep_the_era_that_rides_the_engine_mod; exe 0x77D87A call 0x75FCB0 (return 0x77D87F), 0x94EB3F push [esi+0xC8C90]; live L1: a BF1943 / BFBC1 session after a presence answer logs 'SetGameMod: replay request=1 ... mode=bf1943|bfbc1' with no [era changed]
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/hooks.rs:513`. **Table record:** `<suite>/spec/engine/patch_sites/era_menus.toml`, id `era.hooks.set_game_mod`.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the naked entry set_game_mod_entry passes the caller's return address; only the menu's changeGameMod (return 0x77D87F, OPFOR's kMenuSetterReturn) is read as a menu code; a replay (presence re-apply 0x94EB3F, UI message 0x964E4A) carries the engine mod, which keeps an era that rides it and otherwise moves the era to base 0 / 1 (hooks::setter_request); the log line names menu / replay and the caller.
+- **Code:** `crates/opfor-host/src/hooks.rs:516`. **Table record:** `<suite>/spec/engine/patch_sites/era_menus.toml`, id `era.hooks.set_game_mod`.
 
 <a id="era-hooks-menu_extern_getter"></a>
 
@@ -190,10 +191,11 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Risks and defects found by HK0:**
   - Returns the active era's engine value for every level, ignoring the string: a BFBC2 level in a Vietnam / BF1943 / BFBC1 session loads as mode 1 (Vietnam HUD config and icon set on a BFBC2 common bundle) and a Vietnam level in a BFBC2 session as 0 (ERA-OPF-2).
   - Calls sync_mode_buffers (and logs) on every level load.
-- **How it is verified:** static unit test of the string mapping; live: ERA-OPF-2 pending playtest (another era's level in an era session)
+- **How it is verified:** static unit test of the string mapping; live: ERA-OPF-2 pending playtest (another era's level in an era session); HK1a: cargo test opfor-vfs modes::tests::level_tags_parse_like_the_exe_with_the_era_tags, opfor-host hooks::tests::levels_load_in_their_own_era; live L1 / ERA-OPF-2: a Vietnam level in a BFBC2 session logs 'ParseGameMod: level tag Some("VIETNAM") in a Bfbc2 session -> Vietnam (engine mod 1)' and shows Vietnam's icon set
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/hooks.rs:550`. **Table record:** `<suite>/spec/engine/patch_sites/era_menus.toml`, id `era.hooks.parse_game_mod`.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: parses the level's own MatchmakingModID (the eastl::string read under levelfix::seh): BC2 0, VIETNAM 1, PACIFIC (BF1943) and BC1 / BFBC1 (BFBC1) on their base (1 today), anything else 0 (ModeId::from_level_tag, hooks::level_era); measured exception: the console eras' converted level-00 descriptions carry the donor's BC2 (15 BFBC1, 4 BF1943), so in a BF1943 / BFBC1 session a BC2 or unknown tag is read as the session's era until the conversions write BC1 / PACIFIC; the mode-1 name buffers are refilled for the level's era only when it changes; one log line per change.
+- **Code:** `crates/opfor-host/src/hooks.rs:554`. **Table record:** `<suite>/spec/engine/patch_sites/era_menus.toml`, id `era.hooks.parse_game_mod`.
 
 <a id="era-hooks-menu_config_pick"></a>
 

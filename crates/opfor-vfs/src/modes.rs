@@ -38,6 +38,23 @@ impl ModeId {
         }
     }
 
+    /// A level description's `MatchmakingModID` tag, compared as the exe's parser `0x8FF330` does (whole string,
+    /// case-insensitive): `BC2`, `VIETNAM`, and the era tags of the suite's eras.md ERA-NAT-3, `PACIFIC`
+    /// and `BC1` (battlefield-opfor's older `BFBC1` too). `None` for anything else (the exe reads it as `BC2`).
+    #[must_use]
+    pub fn from_level_tag(tag: &str) -> Option<Self> {
+        let t = tag.trim_end_matches('\0');
+        [
+            ("BC2", Self::Bfbc2),
+            ("VIETNAM", Self::Vietnam),
+            ("PACIFIC", Self::Bf1943),
+            ("BC1", Self::Bfbc1),
+            ("BFBC1", Self::Bfbc1),
+        ]
+        .into_iter()
+        .find_map(|(k, m)| t.eq_ignore_ascii_case(k).then_some(m))
+    }
+
     /// Parse from `changeGameMod` / `opforEnterMode` numeric argument.
     #[must_use]
     pub fn from_menu_code(code: i32) -> Self {
@@ -254,6 +271,18 @@ mod tests {
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
             assert!(s.hud_config.len() < 63 && s.minimap_icons.len() < 63 && s.minimap_icons_data.len() < 63);
+        }
+    }
+
+    #[test]
+    fn level_tags_parse_like_the_exe_with_the_era_tags() {
+        assert_eq!(ModeId::from_level_tag("BC2"), Some(ModeId::Bfbc2));
+        assert_eq!(ModeId::from_level_tag("vietnam"), Some(ModeId::Vietnam));
+        assert_eq!(ModeId::from_level_tag("PACIFIC"), Some(ModeId::Bf1943));
+        assert_eq!(ModeId::from_level_tag("Bc1"), Some(ModeId::Bfbc1));
+        assert_eq!(ModeId::from_level_tag("BFBC1"), Some(ModeId::Bfbc1));
+        for other in ["", "BC", "BC2 ", "VIETNAMX", "WW2"] {
+            assert_eq!(ModeId::from_level_tag(other), None, "{other:?}");
         }
     }
 

@@ -43,11 +43,31 @@ guard retired once a build proves the fix.
 | No shader-database layer for BFBC1 levels; texture handles never resolved in WW2 / console shader entries | render, trie | stage PC shader databases; check program texture records against the level's textures |
 | Memory overwrite (ASCII text in trie node pointers), not a race: DICE's trie lock is in place | trie | find the writer |
 
+## Hit counters (round HK1b, 2026-11-28)
+Every guard with a reject path counts it. `crates/opfor-host/src/levelfix/hits.rs`:
+- **Naked guards:** each reject path (the `push {skip}` / `{exit}` / `{zero}` / `{null_ret}` / `{notfound}` exits,
+  the early `ret` of an entry that also has a `push {cont}` exit, and a hand-checked label in 40 irregular entries)
+  runs `call {hit}` first. `opfor_guard_hit` keeps every register and the flags and passes its return address to
+  `note_hit`, which charges the registered entry holding that address. `hooks::install_detour` registers every
+  entry with its exe site, so the count belongs to a site.
+- **Rust guards** (`detour_*` in havok, net, render, vo) call `hits::note_hit(<their own fn>)` on their reject
+  branch.
+- **Logged** non-zero, cumulative for the session: at every level start (`start_queue`, "levelfix hits (before
+  '<level>')") and at exit (an `atexit` handler, written synchronously: "levelfix hit 0x<site> <id>: N").
+- **Not counted:** the texture-view checks (0x9BC68E / 0x9BC661), the Onslaught string compare 0x4304D0 (an
+  extension), the trie locks and the path rebuild (no reject path), and the dead parent-cycle guard (HK1b-5).
+
+The L2 run reads these lines: a guard retires when an L3 run of the same levels shows no line for it.
+
 ## What is wrong with them today
-- **None counts its hits.** No guard can be retired with evidence until it logs. HK1b adds a counter per guard,
-  written to the log at level end.
-- **They reject valid memory.** The host is large-address-aware, yet many guards treat pointers at or above
-  0x7FFF0000, and some below 0x01000000 or 0x400000, as bad. HK1b replaces these tests with one shared helper.
+- **None counted its hits** (until HK1b, above).
+- **They rejected valid memory** (fixed in HK1b). The host is large-address-aware, yet many guards treated pointers at
+  or above 0x7FFF0000, and some below 0x01000000 or 0x400000, as bad. Now one rule, `levelfix/ptr.rs`: a pointer is
+  plausible in `PTR_MIN` 0x10000 .. `PTR_END` 0xFFFE0000 (the asm guards use the two constants as operands, the Rust
+  guards `ptr::plausible` / `in_user_range`), and every plausible pointer is then asked whether it is readable: the
+  old "below 0x60000000 is trusted" fast path is gone, and the 7 guards that had only a range test call
+  `ptr::opfor_ptr_bad_slot` (registers and flags kept). 28 asm guards and 3 Rust ones changed; test
+  `levelfix::ptr::tests`.
 - **Some break the engine's bookkeeping:** wrong skip labels, leaks, a skipped load-depth decrement, a skipped
   resolved flag, an undefined return register. Each is listed in its site's section.
 - **Blanket guards on shared helpers.** These sit on the null-this array getter 0x13FC1F0, the resource-proxy load

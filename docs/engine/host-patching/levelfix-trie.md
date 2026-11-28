@@ -26,7 +26,7 @@ whole), two unused entries.
 
 | Site | Address | Kind | Era | Verdict | Defects |
 |---|---|---|---|---|---|
-| [`lf.trie.trie_parent_cycle`](#lf-trie-trie_parent_cycle) | 0x004BCBE7 | guard | console | **retire** | 1 |
+| [`lf.trie.trie_parent_cycle`](#lf-trie-trie_parent_cycle) | 0x004BCBE7 | guard | console | **retire** -> retired (HK1b) | 1 |
 | [`lf.trie.trie_insert_lock`](#lf-trie-trie_insert_lock) | 0x004C36D0 | detour | console | **retire** | 2 |
 | [`lf.trie.pool_pop1_guard`](#lf-trie-pool_pop1_guard) | 0x0041A1FC | guard | console | **fix** | 3 |
 | [`lf.trie.pool_pop2_guard`](#lf-trie-pool_pop2_guard) | 0x0041A306 | guard | console | **fix** | 2 |
@@ -36,12 +36,12 @@ whole), two unused entries.
 | [`lf.trie.sp_trie_find_guard`](#lf-trie-sp_trie_find_guard) | 0x004C3ABC | guard | console | **retire** | 0 |
 | [`lf.trie.sp_trie_ins_guard`](#lf-trie-sp_trie_ins_guard) | 0x004C37BB | guard | console | **fix** | 1 |
 | [`lf.trie.sp_node_walk_guard`](#lf-trie-sp_node_walk_guard) | 0x004BCBE0 | detour | console | **fix** | 3 |
-| [`lf.trie.trie_unlink2_guard`](#lf-trie-trie_unlink2_guard) | 0x004C3678 | guard | console | **fix** | 2 |
+| [`lf.trie.trie_unlink2_guard`](#lf-trie-trie_unlink2_guard) | 0x004C3678 | guard | console | **fix** -> fixed (HK1b) | 2 |
 | [`lf.trie.trie_find_ptr_guard`](#lf-trie-trie_find_ptr_guard) | 0x004C3AA0 | guard | console | **retire** | 1 |
 | [`lf.trie.trie_leaf_guard`](#lf-trie-trie_leaf_guard) | 0x004BCBC2 | guard | console | **fix** | 1 |
 | [`lf.trie.trie_next_cycle_guard`](#lf-trie-trie_next_cycle_guard) | 0x004BCBA3 | guard | console | **retire** | 1 |
 | [`lf.trie.trie_ins_ptr_guard`](#lf-trie-trie_ins_ptr_guard) | 0x004C37A0 | guard | console | **fix** | 1 |
-| [`lf.trie.trie_key_4bcb5d_guard`](#lf-trie-trie_key_4bcb5d_guard) | 0x004BCB5D | guard | console | **retire** | 1 |
+| [`lf.trie.trie_key_4bcb5d_guard`](#lf-trie-trie_key_4bcb5d_guard) | 0x004BCB5D | guard | console | **retire** -> retired (HK1b) | 1 |
 | [`lf.trie.trie_append_key_guard`](#lf-trie-trie_append_key_guard) | 0x004BCB30 | detour | console | **fix** | 2 |
 | [`lf.trie.trie_find_lock`](#lf-trie-trie_find_lock) | 0x004C3A80 | detour | console | **retire** | 1 |
 | [`lf.trie.trie_remove_lock`](#lf-trie-trie_remove_lock) | 0x004C3B10 | detour | console | **retire** | 1 |
@@ -50,7 +50,7 @@ whole), two unused entries.
 | [`lf.trie.sp_trie_4c8950_guard`](#lf-trie-sp_trie_4c8950_guard) | 0x004C8950 | guard | console | **retire** | 1 |
 | [`lf.trie.sp_trie_4c89b0_guard`](#lf-trie-sp_trie_4c89b0_guard) | 0x004C89B0 | guard | console | **fix** | 1 |
 | [`lf.trie.sp_trie_4c8a10_guard`](#lf-trie-sp_trie_4c8a10_guard) | 0x004C8A10 | guard | console | **retire** | 0 |
-| [`lf.trie.sp_trie_4c8a70_guard`](#lf-trie-sp_trie_4c8a70_guard) | 0x004C8A70 | guard | console | **retire** | 1 |
+| [`lf.trie.sp_trie_4c8a70_guard`](#lf-trie-sp_trie_4c8a70_guard) | 0x004C8A70 | guard | console | **retire** -> retired (HK1b) | 1 |
 | [`lf.trie.sp_trie_4c8ad0_guard`](#lf-trie-sp_trie_4c8ad0_guard) | 0x004C8AD0 | detour | console | **retire** | 2 |
 | [`lf.trie.sp_trie_4c8c80_guard`](#lf-trie-sp_trie_4c8c80_guard) | 0x004C8C80 | detour | console | **retire** | 2 |
 | [`lf.trie.sp_4cf9a6_guard`](#lf-trie-sp_4cf9a6_guard) | 0x004CF9A6 | guard | console | **retire** | 1 |
@@ -74,9 +74,10 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Dead code: 0x4BCBE7 is never executed (see callers).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: the HK1c table test (no host constant at the address); live L2: levelfix 274/274 on BFBC1, 37/37 on BF1943
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **Status (HK1b):** retired (HK1b).
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5); changed 2026-11-28 by HK1b: removed (dead: never executed) - its consts, naked entry and install block are gone; levelfix::install's expected counts are 274 (BFBC1) and 37 (BF1943).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1259`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_parent_cycle`.
 
 <a id="lf-trie-trie_insert_lock"></a>
@@ -97,9 +98,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - One global lock for all trie instances, a busy spin with no yield (std::hint::spin_loop): a preempted holder stalls every other thread at full CPU.
   - Masks nothing a race would cause; if the root is memory corruption the lock only changes timing.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; changed d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; changed d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1270`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_insert_lock`.
 
 <a id="lf-trie-pool_pop1_guard"></a>
@@ -121,9 +122,9 @@ whole), two unused entries.
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - Blocks on the dropped list are leaked; the corruption that caused it goes on unreported.
   - IsBadWritePtr probes by writing; see the opfor_is_bad_* notes.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1281`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.pool_pop1_guard`.
 
 <a id="lf-trie-pool_pop2_guard"></a>
@@ -144,9 +145,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - The 1 MB / 0x0101 heuristic can reject a valid next pointer (a list spanning two slabs more than 1 MB apart whose bytes 1-2 are 01 01).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1292`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.pool_pop2_guard`.
 
 <a id="lf-trie-pool_count_guard"></a>
@@ -167,9 +168,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - Must stay identical to POOL_COLLECT_GUARD's predicate or the collect overruns the counted array (they are identical today, but IsBadWritePtr can change between the two walks).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1303`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.pool_count_guard`.
 
 <a id="lf-trie-pool_collect_guard"></a>
@@ -189,9 +190,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1314`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.pool_collect_guard`.
 
 <a id="lf-trie-trie_unlink_guard"></a>
@@ -212,9 +213,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - Skipping leaves the parent's sibling chain still pointing at esi, which the function then clears (+4, +0xC zeroed): a dangling/garbled subtree instead of a crash.
   - A cyclic sibling chain that never reaches esi still loops forever.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1325`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_unlink_guard`.
 
 <a id="lf-trie-sp_trie_find_guard"></a>
@@ -233,9 +234,9 @@ whole), two unused entries.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, edi / mov eax, ebp / sub edx, ebp; DC0: containing function 0x004C3A80, 1 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1336`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_find_guard`.
 
 <a id="lf-trie-sp_trie_ins_guard"></a>
@@ -255,9 +256,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Upper bound 0x7FFF0000 rejects valid key strings in the LAA host's upper 2 GB: inserts would then add duplicate nodes.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1347`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_ins_guard`.
 
 <a id="lf-trie-sp_node_walk_guard"></a>
@@ -279,9 +280,9 @@ whole), two unused entries.
   - trie_node_valid rejects nodes at or above 0x7FFF0000 (LAA host) and probes nodes above 0x60000000 with IsBadWritePtr on every node: valid high nodes cut the path short, giving a wrong (truncated) name with no log.
   - A legal chain deeper than 64 nodes is silently truncated.
   - Takes the global spin lock (TRIE_INSERT_LOCK issues).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot); changed 2026-11-28 by HK1b: vo.rs detour_node_walk, never installed, is removed.
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1358`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_node_walk_guard`.
 
 <a id="lf-trie-trie_unlink2_guard"></a>
@@ -302,9 +303,10 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - Wrong skip target: should end the loop at 0x4C3682 (relink the parent) instead of 0x4C36AC; as written the new node is never linked in and the old one stays referenced by its parent.
   - Accepts only 0x02000000..0x50000000: any valid node above 0x50000000 (possible once the address space fills, and anywhere in the LAA upper half) is called corrupt and the tree is damaged by the guard itself.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines); HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **Status (HK1b):** fixed (HK1b).
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot); changed 2026-11-28 by HK1b: a bad child ends the child loop at 0x4C3682 (the parent relink still runs) instead of 0x4C36AC; the 0x50000000 cap is the large-address-aware PTR_END with the readable check.
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1373`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_unlink2_guard`.
 
 <a id="lf-trie-trie_find_ptr_guard"></a>
@@ -324,9 +326,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Nodes below 0x01000000 are rejected without a probe; the LAA host can place heap there only below the mapped image, so low risk.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1384`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_find_ptr_guard`.
 
 <a id="lf-trie-trie_leaf_guard"></a>
@@ -346,9 +348,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns 0, not an end sentinel: callers compare the result with the trie's end node and then read [result+0x10], so 0 is taken as a found node and faults one step later.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1395`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_leaf_guard`.
 
 <a id="lf-trie-trie_next_cycle_guard"></a>
@@ -368,9 +370,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Longer cycles still loop forever.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1406`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_next_cycle_guard`.
 
 <a id="lf-trie-trie_ins_ptr_guard"></a>
@@ -390,9 +392,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Upper bound 0x7FFF0000 rejects valid LAA nodes: the scan stops early and a duplicate key is inserted.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1417`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_ins_ptr_guard`.
 
 <a id="lf-trie-trie_key_4bcb5d_guard"></a>
@@ -412,9 +414,10 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Dead code: installed before TRIE_APPEND_KEY_GUARD replaces the whole function; never executed.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines); HK1b: as lf.trie.trie_parent_cycle
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **Status (HK1b):** retired (HK1b).
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot); changed 2026-11-28 by HK1b: removed (dead: never executed) - its consts, naked entry and install block are gone; levelfix::install's expected counts are 274 (BFBC1) and 37 (BF1943).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1428`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_key_4bcb5d_guard`.
 
 <a id="lf-trie-trie_append_key_guard"></a>
@@ -435,9 +438,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - trie_node_valid rejects nodes at or above 0x7FFF0000: a valid high node writes an empty key (wrong names, no log).
   - Keys longer than 512 chars are cut silently.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1439`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_append_key_guard`.
 
 <a id="lf-trie-trie_find_lock"></a>
@@ -457,9 +460,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As TRIE_INSERT_LOCK.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1450`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_find_lock`.
 
 <a id="lf-trie-trie_remove_lock"></a>
@@ -479,9 +482,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As TRIE_INSERT_LOCK.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted (a lock or a path rebuild with no reject path, or dead code: see HK1b-5).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1461`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.trie_remove_lock`.
 
 <a id="lf-trie-sp_list_4968_guard"></a>
@@ -501,9 +504,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The rest of the list is not visited (reference counts not dropped: leaks).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1472`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_list_4968_guard`.
 
 <a id="lf-trie-sp_pool_4cf9_guard"></a>
@@ -524,9 +527,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - Returns the corrupt end pointer as the insert's iterator: the caller dereferences it.
   - Its 7-byte patch covers 0x4CF9A2-0x4CF9A8, so SP_4CF9A6_GUARD (installed later at 0x4CF9A6) never matches its bytes and never installs.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1483`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_pool_4cf9_guard`.
 
 <a id="lf-trie-sp_trie_4c8950_guard"></a>
@@ -546,9 +549,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - DICE's wrapper also copies the name into a 1024-byte stack buffer with no bound; a name of 1024+ chars overflows the stack, which this guard does not cover.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 26d94fa 2026-11-26 Guard Trie::find (0x004C8950) against null-parent this=0x38 during SP level load; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 26d94fa 2026-11-26 Guard Trie::find (0x004C8950) against null-parent this=0x38 during SP level load; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1494`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c8950_guard`.
 
 <a id="lf-trie-sp_trie_4c89b0_guard"></a>
@@ -568,9 +571,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns 0, while callers compare with the trie's end node (e.g. 0x449282 cmp eax,[esi+0x1C]); 0 is taken as found and [0+0x10] is read.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1505`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c89b0_guard`.
 
 <a id="lf-trie-sp_trie_4c8a10_guard"></a>
@@ -589,9 +592,9 @@ whole), two unused entries.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 4] / sub esp, 0x400; DC0: containing function 0x004C8A10, 10 callers, status ok, confirmed True.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1516`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c8a10_guard`.
 
 <a id="lf-trie-sp_trie_4c8a70_guard"></a>
@@ -611,9 +614,10 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Hooks a function nothing references: dead.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: as lf.trie.trie_parent_cycle
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **Status (HK1b):** retired (HK1b).
+- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: removed (dead: never executed) - its consts, naked entry and install block are gone; levelfix::install's expected counts are 274 (BFBC1) and 37 (BF1943).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1527`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c8a70_guard`.
 
 <a id="lf-trie-sp_trie_4c8ad0_guard"></a>
@@ -634,9 +638,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - The naked sp_trie_4c8ad0_guard_entry written for this site is unused; the Rust detour is installed instead.
   - Global spin lock (TRIE_INSERT_LOCK issues).
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the unused naked entry sp_trie_4c8ad0_guard_entry is removed (the Rust detour stays).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1538`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c8ad0_guard`.
 
 <a id="lf-trie-sp_trie_4c8c80_guard"></a>
@@ -657,9 +661,9 @@ whole), two unused entries.
 - **Risks and defects found by HK0:**
   - The naked sp_trie_4c8c80_guard_entry is unused.
   - Global spin lock.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added a03c870 2026-11-26 fix(bfbc1): guard all 5 sibling Trie methods against null-parent this pointers; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the unused naked entry sp_trie_4c8c80_guard_entry is removed (the Rust detour stays).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1549`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_trie_4c8c80_guard`.
 
 <a id="lf-trie-sp_4cf9a6_guard"></a>
@@ -679,9 +683,9 @@ whole), two unused entries.
 - **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Never installs: 0x4CF9A6 lies inside SP_POOL_4CF9_GUARD's 7-byte patch (0x4CF9A2-0x4CF9A8), installed first, so bytes_match fails; the install count is short by one on every console-era start.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired)
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0.
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/trie.rs:1560`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_trie.toml`, id `lf.trie.sp_4cf9a6_guard`.
 
 ## Sources

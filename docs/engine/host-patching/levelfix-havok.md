@@ -36,7 +36,7 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 | Site | Address | Kind | Era | Verdict | Defects |
 |---|---|---|---|---|---|
 | [`lf.havok.havok.part_setup`](#lf-havok-havok-part_setup) | 0x008F4720 | detour | all | **fix** | 3 |
-| [`lf.havok.havok.smg_mesh_guard`](#lf-havok-havok-smg_mesh_guard) | 0x008F9357 | guard | bfbc1 | **fix** | 1 |
+| [`lf.havok.havok.smg_mesh_guard`](#lf-havok-havok-smg_mesh_guard) | 0x008F9357 | guard | bfbc1 | **fix** -> fixed (HK1b) | 1 |
 | [`lf.havok.havok.smg_bbox_guard`](#lf-havok-havok-smg_bbox_guard) | 0x008F7207 | guard | bfbc1 | **retire** | 0 |
 | [`lf.havok.havok.phys_set_part_guard`](#lf-havok-havok-phys_set_part_guard) | 0x00AAEE20 | guard | bfbc1 | **retire** | 1 |
 | [`lf.havok.havok.phys_create_guard`](#lf-havok-havok-phys_create_guard) | 0x0061084A | guard | bfbc1 | **retire** | 1 |
@@ -110,9 +110,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
   - The detour calls the owner's part lookup for any data+0x60 object, while the engine only does so when that object's type is 0x1C084E4; the lookup runs on data the engine never looks up for.
   - No log or count of skipped members, unlike OPFOR C++ (levelfix.cpp logs the first 20); a data fault is silently hidden.
   - No fault protection around the reads (C++ used __try); a garbage owner vtable faults inside the detour.
-- **How it is verified:** static: compare detour conditions with 0x8F4726-0x8F4760; live: Nelson Bay console port load with a skip counter logged
+- **How it is verified:** static: compare detour conditions with 0x8F4726-0x8F4760; live: Nelson Bay console port load with a skip counter logged; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1464`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.part_setup`.
 
 <a id="lf-havok-havok-smg_mesh_guard"></a>
@@ -133,9 +133,10 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The guard does not prevent the crash: eax=0 is pushed as the first argument of 0x5D2070, which takes [arg+0xC] and passes it to 0x459530, which reads [0xC] - the fault moves from 0x8F935D to 0x459534.
-- **How it is verified:** static: disassembly 0x8F9360-0x8F936C and 0x5D2070; live: a BFBC1 level with the null element (log it)
+- **How it is verified:** static: disassembly 0x8F9360-0x8F936C and 0x5D2070; live: a BFBC1 level with the null element (log it); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **Status (HK1b):** fixed (HK1b).
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: a null element skips its set-up call 0x5D2070 and goes on with the next (0x8F936C) instead of passing eax = 0 into it.
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1481`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_mesh_guard`.
 
 <a id="lf-havok-havok-smg_bbox_guard"></a>
@@ -154,9 +155,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); skip target 0x8F728D is the engine's own loop increment.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converter check finds no null part meshes
+- **How it is verified:** static: done; retire after the converter check finds no null part meshes; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1492`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_bbox_guard`.
 
 <a id="lf-havok-havok-phys_set_part_guard"></a>
@@ -177,9 +178,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - DC0 call graph misses its two real callers (0xAF7128, 0xAF7185); the region is not defined in DC0.
-- **How it is verified:** static: done; live: count null bodies on a BFBC1 level
+- **How it is verified:** static: done; live: count null bodies on a BFBC1 level; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1503`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_set_part_guard`.
 
 <a id="lf-havok-havok-phys_create_guard"></a>
@@ -199,9 +200,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Silent: the vehicle continues without physics and needs PHYS_QUERY / CLIENT_IMPULSE / CLIENT_PHYS_CB downstream; no log.
-- **How it is verified:** live: log the vehicle blueprint on skip; retire once the Havok port has no skipped packfiles
+- **How it is verified:** live: log the vehicle blueprint on skip; retire once the Havok port has no skipped packfiles; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1514`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_create_guard`.
 
 <a id="lf-havok-havok-phys_userdata_guard"></a>
@@ -222,9 +223,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Blanket null-this guard on a 15-caller setter: hides every null body in every subsystem in BFBC1 mode.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1525`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_userdata_guard`.
 
 <a id="lf-havok-havok-smg_client_guard"></a>
@@ -245,9 +246,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skip path leaks the 0xA0-byte object allocated at 0x80063F (ebp is never freed or constructed).
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1536`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_client_guard`.
 
 <a id="lf-havok-havok-phys_query_guard"></a>
@@ -266,9 +267,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); je 0x6A0B9B at 0x6A0A03 is the engine's own skip.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1547`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_query_guard`.
 
 <a id="lf-havok-havok-phys_get_xform"></a>
@@ -290,9 +291,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - Blanket guard on a 51-caller getter in BFBC1 mode.
   - Returns a pointer into a read-only Rust static: a caller that writes through it faults with a confusing address.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1558`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_get_xform`.
 
 <a id="lf-havok-havok-smg_bbox2_guard"></a>
@@ -311,9 +312,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); reads at 0x8F7179-0x8F71A7 stay within the 64-byte buffer.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1569`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_bbox2_guard`.
 
 <a id="lf-havok-havok-phys_part_bounds"></a>
@@ -334,9 +335,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - The output is a 32-byte AABB (the engine writes +0x00..+0x08 and +0x10..+0x18) but the detour types it [f32;4] and zeroes only the first 16 bytes; the max corner is left uninitialised.
   - Only a null this is caught; a body whose part table [this+0x88] is null still faults at 0xAA84FF.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1580`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_part_bounds`.
 
 <a id="lf-havok-havok-smg_render_member_guard"></a>
@@ -356,9 +357,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Checks more than the replaced bytes fault on ([ecx+0x70]); the engine reads +0x4C later, so the extra test is the real guard - fine, but undocumented.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1595`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_render_member_guard`.
 
 <a id="lf-havok-havok-phys_ent_init_guard"></a>
@@ -378,9 +379,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); create 0x8EA0BD, store 0x8EA0C1, setter 0x8EA0CD.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1606`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_ent_init_guard`.
 
 <a id="lf-havok-havok-phys_ent_init2_guard"></a>
@@ -399,9 +400,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8E2129 je 0x8E214E.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1617`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_ent_init2_guard`.
 
 <a id="lf-havok-havok-smg_occluder_guard"></a>
@@ -420,9 +421,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8FC0D2 cmp esi,ebp; 0x8FC0E0 je 0x8FC12F.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1628`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_occluder_guard`.
 
 <a id="lf-havok-havok-smg_render_member2_guard"></a>
@@ -441,9 +442,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); LOAD-MG-1.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1639`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.smg_render_member2_guard`.
 
 <a id="lf-havok-havok-destr_mesh_guard1"></a>
@@ -464,9 +465,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Skipping to 0xB9C06D bypasses the free of the local buffer at 0xB9C051-0xB9C06C: a small leak per entity.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1650`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_mesh_guard1`.
 
 <a id="lf-havok-havok-destr_mesh_guard2"></a>
@@ -485,9 +486,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); locals destroyed at 0xB9B9C6 / 0xB9B9CF before the site.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1661`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_mesh_guard2`.
 
 <a id="lf-havok-havok-destr_radius_guard1"></a>
@@ -507,9 +508,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); pointer scan.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1672`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_radius_guard1`.
 
 <a id="lf-havok-havok-destr_radius_guard2"></a>
@@ -529,9 +530,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); pointer scan.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1683`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_radius_guard2`.
 
 <a id="lf-havok-havok-destr_radius_guard3"></a>
@@ -552,9 +553,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - Misnamed: it is the client mesh set-up LOD read, not destruction.
   - A 0.0 radius changes LOD / culling of the mesh silently.
-- **How it is verified:** run the closure check on BFBC1 levels; expect no missing LOD settings
+- **How it is verified:** run the closure check on BFBC1 levels; expect no missing LOD settings; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1694`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_radius_guard3`.
 
 <a id="lf-havok-havok-destr_bbox_guard1"></a>
@@ -575,9 +576,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The function also dereferences [[this+0x50]+0x44] (the mesh's bounds object), which the detour does not check; a mesh without it still faults at 0xB9351C.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1705`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_bbox_guard1`.
 
 <a id="lf-havok-havok-destr_bbox_guard2"></a>
@@ -598,9 +599,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The function also dereferences [[this+0x50]+0x44] (the mesh's bounds object), which the detour does not check; a mesh without it still faults at 0xB92B0C.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1716`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_bbox_guard2`.
 
 <a id="lf-havok-havok-phys_get_vel_guard"></a>
@@ -620,9 +621,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The fallback is IDENTITY_MAT4, whose first 16 bytes are (1,0,0,0): a null body reports a velocity of 1 along x instead of zero.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1727`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_get_vel_guard`.
 
 <a id="lf-havok-havok-phys_slot_null_guard"></a>
@@ -644,9 +645,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - The pointer range check (0x02000000 to 0x7FFF0000) rejects valid pointers: the host is /LARGEADDRESSAWARE (heaps above 2 GB) and low heaps below 32 MB exist; such meshes are silently not drawn.
   - Misnamed PHYS_*: this is the render-side mesh LOD path, not physics.
-- **How it is verified:** static; live: count skips with memory above 2 GB
+- **How it is verified:** static; live: count skips with memory above 2 GB; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1738`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_slot_null_guard`.
 
 <a id="lf-havok-havok-ent_bbox_merge_guard"></a>
@@ -665,9 +666,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8946C4 je 0x894790.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1749`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.ent_bbox_merge_guard`.
 
 <a id="lf-havok-havok-client_impulse_guard"></a>
@@ -687,9 +688,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - eax is left unspecified on the skip path (the function's return value is not traced).
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1760`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.client_impulse_guard`.
 
 <a id="lf-havok-havok-destr_radius_guard4"></a>
@@ -709,9 +710,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Misnamed (mesh LOD, not destruction).
-- **How it is verified:** closure check
+- **How it is verified:** closure check; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1771`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.destr_radius_guard4`.
 
 <a id="lf-havok-havok-phys_slot_esi_guard"></a>
@@ -731,9 +732,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The handle returned by 0xC44A40 is dropped on the skip path (possible leak).
-- **How it is verified:** live log of the LOD type on skip
+- **How it is verified:** live log of the LOD type on skip; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1782`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_slot_esi_guard`.
 
 <a id="lf-havok-havok-client_phys_cb_guard"></a>
@@ -754,9 +755,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Only one branch is guarded: the other branch at 0x873EF0 also dereferences [ebp+8] (mov edi,[ebp+8] ... ) unchecked.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1793`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.client_phys_cb_guard`.
 
 <a id="lf-havok-havok-phys_body_a0_guard"></a>
@@ -776,9 +777,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skipped tail leaves [esi+0x50..0x58] unset.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1804`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_body_a0_guard`.
 
 <a id="lf-havok-havok-sp_phys_f8c_guard"></a>
@@ -799,9 +800,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - This guard creates the cascade: ~17 later guards (SP_PHYS_*) exist only because construction continues with +0x9C null.
-- **How it is verified:** check the converted SoldierEntityData.CharacterPhysics; live: log on null
+- **How it is verified:** check the converted SoldierEntityData.CharacterPhysics; live: log on null; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1815`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_f8c_guard`.
 
 <a id="lf-havok-havok-sp_phys_add_guard"></a>
@@ -823,9 +824,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
   - Not in DC0 (outside any defined function): flagged.
   - Name is misleading (SP_*): it is the model-group factory of LOAD-MG-1.
   - The sibling factory 0xAF7100 reads the same [arg+0x2C] at 0xAF7104 unguarded.
-- **How it is verified:** run the LEVEL-MG-3 check on BFBC1 levels
+- **How it is verified:** run the LEVEL-MG-3 check on BFBC1 levels; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1826`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_add_guard`.
 
 <a id="lf-havok-havok-sp_phys_9c_guard"></a>
@@ -845,9 +846,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1837`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_9c_guard`.
 
 <a id="lf-havok-havok-sp_phys_80_guard"></a>
@@ -867,9 +868,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1848`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_80_guard`.
 
 <a id="lf-havok-havok-sp_phys_4c_guard"></a>
@@ -889,9 +890,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1859`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_4c_guard`.
 
 <a id="lf-havok-havok-sp_phys_10_guard"></a>
@@ -912,9 +913,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Null-this guard on a 5-caller shared helper; which caller passes null is not recorded.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1870`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_10_guard`.
 
 <a id="lf-havok-havok-sp_phys_9c_b_guard"></a>
@@ -934,9 +935,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules SOLD-PHYS-2 (`<suite>/spec/engine/soldier.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1881`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_9c_b_guard`.
 
 <a id="lf-havok-havok-sp_phys_44_guard"></a>
@@ -956,9 +957,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1892`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_44_guard`.
 
 <a id="lf-havok-havok-sp_phys_c290_guard"></a>
@@ -978,9 +979,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1903`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_c290_guard`.
 
 <a id="lf-havok-havok-sp_phys_f80_guard"></a>
@@ -1000,9 +1001,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1914`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_f80_guard`.
 
 <a id="lf-havok-havok-sp_phys_c250_guard"></a>
@@ -1022,9 +1023,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1925`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_c250_guard`.
 
 <a id="lf-havok-havok-sp_phys_9c_c_guard"></a>
@@ -1045,9 +1046,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skip joins the success path 0xB116C6; the engine's own null result takes the error path at 0xB11647, and the store of eax to [esp+0x30] (0xB11634) is skipped.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1936`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_9c_c_guard`.
 
 <a id="lf-havok-havok-sp_phys_44_b_guard"></a>
@@ -1067,9 +1068,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1947`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_44_b_guard`.
 
 <a id="lf-havok-havok-sp_phys_cb24_guard"></a>
@@ -1089,9 +1090,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1958`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_cb24_guard`.
 
 <a id="lf-havok-havok-sp_phys_a0_guard"></a>
@@ -1111,9 +1112,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1969`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_a0_guard`.
 
 <a id="lf-havok-havok-sp_phys_44_c_guard"></a>
@@ -1134,9 +1135,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The unused trampoline holds a copied rel32 call that would land at a wrong address; harmless only while nothing calls it.
-- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled)
+- **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1980`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_44_c_guard`.
 
 <a id="lf-havok-havok-sp_phys_bd80_guard"></a>
@@ -1157,9 +1158,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The range checks (0x01000000 to 0x7FFF0000 on esi and [esi]) reject valid pointers under the /LARGEADDRESSAWARE host (heap above 2 GB) and low heaps: valid bodies are silently skipped.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1991`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_bd80_guard`.
 
 <a id="lf-havok-havok-sp_phys_bd0a_guard"></a>
@@ -1181,9 +1182,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - Same false range checks as SP_PHYS_BD80 on esi and [esp+0x18].
   - When esi is "out of range" the new body is not stored to [esi] at all: the slot keeps a stale value and the body leaks.
-- **How it is verified:** static
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2002`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_bd0a_guard`.
 
 <a id="lf-havok-havok-sp_phys_190_guard"></a>
@@ -1204,9 +1205,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Misnamed SP_*: explosion pack, not soldier physics.
-- **How it is verified:** live: place C4 on a BFBC1 level with the guard logging
+- **How it is verified:** live: place C4 on a BFBC1 level with the guard logging; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2013`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_190_guard`.
 
 <a id="lf-havok-havok-sp_phys_c970_guard"></a>
@@ -1225,9 +1226,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); ret 0xC at 0xABCC33.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** live log of the caller
+- **How it is verified:** live log of the caller; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2024`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_c970_guard`.
 
 <a id="lf-havok-havok-sp_cb22b0_guard"></a>
@@ -1248,9 +1249,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - IsBadWritePtr / IsBadReadPtr on every call of a hot, shared Havok function: racy, can consume guard pages, and hides use-after-free instead of reporting it.
   - It tests the world (ecx), not the entity argument.
-- **How it is verified:** live: log the caller on skip
+- **How it is verified:** live: log the caller on skip; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **replace**, confidence low.
-- **History:** added 2026-11-26 b69dc20 "Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp" (in levelfix.rs); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 b69dc20 "Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp" (in levelfix.rs); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2035`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_cb22b0_guard`.
 
 <a id="lf-havok-havok-ent_bbox_mesh_guard"></a>
@@ -1269,9 +1270,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); epilogue 0x7D49F5-0x7D49FC.
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** static: done
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2046`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.ent_bbox_mesh_guard`.
 
 ## Sources

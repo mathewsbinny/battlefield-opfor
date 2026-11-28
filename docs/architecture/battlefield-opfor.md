@@ -13,7 +13,7 @@ Vietnam, BFBC1 and BFBC2, run in the BFBC2 PC engine (Frostbite 1.5, build 79574
 | `opfor-setup` | `Setup.exe` | 64 | the setup and porting wizard (native Win32 dialogs); stages BFBC2 read-only (Rome's DLLs no longer staged, bfo-fix3), ports BFBC1 and BF1943, deploys the host |
 | `opfor-cli` | `opfor-cli.exe` | 64 | staging, porting, UI / input parity, cache and hub tools, stock-MP AI authoring; links xenolith's MIT crates |
 | `opfor-host` | `OPFOREngine.exe` | 32 | the engine host: maps BFBC2Game.exe, import overrides (VFS, network guard, user data), menus, prompts, aimer, air raid, SP launcher, the start-queue hook, `levelfix/` guards |
-| `opfor-dll` | `dinput8.dll` | 32 | a proxy with the Win32 import VFS; under the host a pass-through. HK1's branch deletes it (**issued**) |
+| ~~`opfor-dll`~~ | ~~`dinput8.dll`~~ | 32 | **retired** (round HK1a, 2026-11-28): removed from the workspace; Setup deletes a deployed copy, and the host loads the system's DINPUT8 ([trail](../engine/host-patching/opfor-dll.md)) |
 | `opfor-vfs` | (library) | - | the per-era path router, the 4-mode table, the `package.mft` merger |
 | `opfor-apt` | (library) | - | the APT BIGF reader / writer, big- to little-endian `.const` conversion, the hub generator |
 

@@ -22,8 +22,8 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 |---|---|---|---|---|---|
 | [`core.hooks.transport_select`](#core-hooks-transport_select) | 0x0054AF2C | call_redirect | all | **keep** | 1 |
 | [`core.hooks.min_player_checks`](#core-hooks-min_player_checks) | 0x00865F36 (+4) | byte_patch | all | **keep** | 4 |
-| [`core.hooks.ui_flags`](#core-hooks-ui_flags) | 0x0092A160 | detour | all | **fix** | 3 |
-| [`core.hooks.main_menu_dispatcher`](#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | all | **keep** | 2 |
+| [`core.hooks.ui_flags`](#core-hooks-ui_flags) | 0x0092A160 | detour | all | **fix** -> fixed (HK1a) | 3 |
+| [`core.hooks.main_menu_dispatcher`](#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | all | **keep** -> fixed (HK1a) | 2 |
 | [`core.hooks.engine_call_stop_movies_a`](#core-hooks-engine_call_stop_movies_a) | 0x007438B0 | engine_call | console | **keep** | 1 |
 | [`core.hooks.engine_call_attraction_end`](#core-hooks-engine_call_attraction_end) | 0x00743A30 | engine_call | console | **keep** | 1 |
 | [`core.hooks.engine_call_send_menu_event`](#core-hooks-engine_call_send_menu_event) | 0x00929A70 | engine_call | console | **keep** | 0 |
@@ -33,7 +33,8 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 | [`core.display_mode.adapter_modes`](#core-display_mode-adapter_modes) | 0x01572A60 | scanner | all | **keep** | 0 |
 | [`core.wndthread.switch_to_thread`](#core-wndthread-switch_to_thread) | 0x01405268 | iat | all | **keep** | 0 |
 | [`core.dx_overlay.present_slot`](#core-dx_overlay-present_slot) | runtime | vtable_slot | console | **keep** | 2 |
-| [`core.main.tls_index`](#core-main-tls_index) | 0x0187AC7C | data_write | all | **fix** | 2 |
+| [`core.main.tls_index`](#core-main-tls_index) | 0x0187AC7C | data_write | all | **fix** -> retired (HK1a) | 2 |
+| [`core.hooks.exe_tls_user`](#core-hooks-exe_tls_user) | 0x005185F0 | detour | all | **keep** (HK1a) | 0 |
 | [`core.pe_loader.map`](#core-pe_loader-map) | 0x00400000 | data_write | all | **keep** | 4 |
 | [`in.imports.createfilea`](#in-imports-createfilea) | 0x014052EC | iat | all | **fix** | 2 |
 | [`in.imports.createfilew`](#in-imports-createfilew) | 0x01405154 | iat | all | **keep** | 0 |
@@ -112,10 +113,11 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - MENU_SELF (the main-menu screen captured in the dispatcher) is never cleared: 0x909710 deletes that screen and nulls ui+0x82B24 on level load, so the per-frame era-switch dispatch, the held changeResolution, the intro watchdog and run_main_menu_command can call 0x77BC10 / 0x7438B0 on a freed object. Read [ui+0x82B24] (vtable 0x142B4E8) each frame instead.
   - Exit from the custom menu calls std::process::exit(0) inside the engine frame: no engine shutdown, no persistence save, and the async logger thread may drop the last lines.
   - The era-switch branch sends changeGameMod "0" for anything but Vietnam (correct only because pending_mode_switch is BFBC2 or Vietnam today).
-- **How it is verified:** static; live: switch era from the in-game menu while in a match, then quit (no crash, stats saved)
+- **How it is verified:** static; live: switch era from the in-game menu while in a match, then quit (no crash, stats saved); HK1a: cargo test opfor-host persistence::tests::the_stats_text_round_trips; exe 0x56FB97 tests [0x155CFEC] and posts WM_CLOSE (0x10); live L1: switch era from the in-game menu in a match (log 'the main-menu screen is gone (level load): menuSelf dropped', no call), then Exit Game logs 'stats saved, engine quit flag raised (ok=true)' followed by 'Frostbite exited with code'
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/hooks.rs:575`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.ui_flags`.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: every call into the main-menu screen (the era switch, the held changeResolution, the intro watchdog, the dev command, autostart) goes through hooks::live_menu_self (hooks.rs:321): [[0x19A4CA8] + 0x82B24] with the vtable 0x142B4E8, read under levelfix::seh, and MENU_SELF is dropped when the level load frees the screen; Exit Game saves the stats (persistence::flush_stats) and raises the engine's quit flag 0x155CFEC instead of process::exit mid-frame, so the frame posts WM_CLOSE (0x56FB97) and the engine shuts down.
+- **Code:** `crates/opfor-host/src/hooks.rs:613`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.ui_flags`.
 
 <a id="core-hooks-main_menu_dispatcher"></a>
 
@@ -135,9 +137,10 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Risks and defects found by HK0:**
   - requestLBList / requestFLList with an empty or comma-less argument over-read the split result at 0x77C16F / 0x77C20E (XB3D0 C); the detour is the place to shim them and does not yet.
   - MENU_SELF is captured here but never released (see core.hooks.ui_flags).
-- **How it is verified:** static; live: BF1943 leaderboard page with an empty request
+- **How it is verified:** static; live: BF1943 leaderboard page with an empty request; HK1a: see core.hooks.ui_flags; HK1a: cargo test opfor-host hooks::tests::list_requests_always_carry_two_fields; exe 0x77C1D2 / 0x77C271 read fields 0 and 1 with no count check, 0x5175F0 returns no fields for an empty string; live L1: the BF1943 leaderboard page logs 'requestLBList('') has fewer than two fields; sent as '0,0''
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the host's own calls into the dispatcher use hooks::live_menu_self (never a freed screen); changed 2026-11-28 by HK1a: requestLBList / requestFLList with fewer than two non-empty fields (strtok 0x5175F0 drops empty ones; an empty argument gives none) are padded to two ('0' for a missing field) before the original reads [v] and [v + 0xC] (hooks::pad_list_request, hooks.rs:969); after BFBC1's era_ui shim, which still drops them there.
 - **Code:** `crates/opfor-host/src/hooks.rs:587`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.main_menu_dispatcher`.
 
 <a id="core-hooks-engine_call_stop_movies_a"></a>
@@ -159,7 +162,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - Called with MENU_SELF, which can be a freed screen (see core.hooks.ui_flags); read ui+0x82B24 instead.
 - **How it is verified:** live: L-MC1 (watch ui+0x82CC8 after legalDone on BF1943)
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-27 2c46139 (BF1943 menu: intro-list watchdog); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-27 2c46139 (BF1943 menu: intro-list watchdog); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: called with hooks::live_menu_self (the live screen or none).
 - **Code:** `crates/opfor-host/src/hooks.rs:289`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.engine_call_stop_movies_a`.
 
 <a id="core-hooks-engine_call_attraction_end"></a>
@@ -181,7 +184,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - Same stale-screen risk (MENU_SELF).
 - **How it is verified:** live: L-MC1
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-27 2c46139; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-27 2c46139; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: called with hooks::live_menu_self.
 - **Code:** `crates/opfor-host/src/hooks.rs:290`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.engine_call_attraction_end`.
 
 <a id="core-hooks-engine_call_send_menu_event"></a>
@@ -351,10 +354,31 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Risks and defects found by HK0:**
   - Slot 0 is the host's whole TLS block, whose first bytes are Rust's thread locals, not FROSTBITE_TLS_SLOT0 (the main.rs comment claims .tls$AAA; nothing places it there). The built OPFOREngine.exe template has FF FF FF FF at +8, so the exe reads "initialised" with a null pointer and gets processor 0; any host write to bytes +4..+8 makes the exe call that value as a function.
   - Latent: 0x5185F0 has no static reference, so it may be dead code; prove it before relying on that.
-- **How it is verified:** static: dump the host .tls layout; or log [fs:0x2C][0] +4 / +8 at boot
+- **How it is verified:** static: dump the host .tls layout; or log [fs:0x2C][0] +4 / +8 at boot; HK1a: the host log 'exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): true'; the HK1c table test
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/main.rs:360`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.main.tls_index`.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the write (0 over 0) and the FROSTBITE_TLS_SLOT0 thread local are removed; the index stays as mapped and the exe's one TLS reader 0x5185F0 is replaced (core.hooks.exe_tls_user), so no exe code reads the host's TLS block.
+- **Code:** `crates/opfor-host/src/main.rs:66 356`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.main.tls_index`.
+
+<a id="core-hooks-exe_tls_user"></a>
+
+### `core.hooks.exe_tls_user`: 0x005185F0 (detour)
+
+**What it is.** The exe's one static-TLS user, replaced by a host function that returns `GetCurrentProcessorNumber()`.
+
+- **Site:** in no DC0 function (bytes DC0 left unanalysed; no static references); original `A1 7C AC 87 01` (`mov eax, [0x187AC7C]`, the `_tls_index` load); patch: E9 <rel32 to exe_current_processor>.
+- **Gate:** always (era `all`).
+- **Convention:** no arguments, the processor number in eax, plain ret; the host function is `extern "C" fn() -> u32`.
+- **What it must preserve:** ebx / esi / edi / ebp; the trampoline is never called.
+- **Callers and reach:** none found statically (HK0); possibly dead code, replaced either way.
+- **Why it exists:** root cause **n/a**: the host maps the exe by hand, so the exe gets no TLS block; its `_tls_index` (0x187AC7C) stays 0, the host's own block, whose first bytes are Rust's thread locals (see `core.main.tls_index`).
+- **Evidence:** exe 0x5185F0 - 0x518642: `fs:[0x2C][_tls_index]`, +8 an "initialised" byte, +4 the cached GetProcAddress(kernel32, GetCurrentProcessorNumber), called when non-null, else 0.
+- **OPFOR:** n/a (OPFOR runs in the real exe).
+- **Risks and defects:** none known; the processor number is what the original returns once its cache is filled.
+- **How it is verified:** static: the prologue match (host log `exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): true`); the HK1c table test checks the address and prologue.
+- **Verdict (HK1a):** **keep**, confidence medium.
+- **History:** added 2026-11-28 by HK1a (it takes over the TLS index write's purpose).
+- **Code:** `crates/opfor-host/src/hooks.rs:676`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.exe_tls_user`.
 
 <a id="core-pe_loader-map"></a>
 
@@ -375,9 +399,9 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - The header page stays PAGE_READWRITE.
   - The exe's TLS template and directory are not applied (see core.main.tls_index).
   - hInstance / GetModuleHandle(NULL) is the host image, so the exe's resource lookups (LoadIconA 0x56B825, FindResourceA 0x732FA6, LoadImageA 0x767015) search the host's .rsrc, not the exe's 0x1849000: intended for the icon, unverified for the rest.
-- **How it is verified:** static: add an arena-range assert; check what 0x732FA6 loads
+- **How it is verified:** static: add an arena-range assert; check what 0x732FA6 loads; HK1a: opfor-host pe_loader::tests::dinput8_always_comes_from_the_system; live L1: 'note: engine\dinput8.dll is ignored' when a stale copy is present, and no proxy lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the exe's DINPUT8 import is loaded with LOAD_LIBRARY_SEARCH_SYSTEM32 (pe_loader::loads_from_system32), so a dinput8.dll beside the host (the retired opfor-dll proxy, a wrapper) never loads; main.rs logs a note when one is present.
 - **Code:** `crates/opfor-host/src/pe_loader.rs:61`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.pe_loader.map`.
 
 <a id="in-imports-createfilea"></a>

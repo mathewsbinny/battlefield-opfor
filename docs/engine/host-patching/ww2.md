@@ -29,11 +29,11 @@ never awarded.
 
 | Site | Address | Kind | Era | Verdict | Defects |
 |---|---|---|---|---|---|
-| [`ww2.bf1943.restrict_call`](#ww2-bf1943-restrict_call) | 0x0081ADA8 | call_redirect | all | **fix** | 4 |
+| [`ww2.bf1943.restrict_call`](#ww2-bf1943-restrict_call) | 0x0081ADA8 | call_redirect | all | **fix** -> fixed (HK1a) | 4 |
 | [`ww2.bf1943.spawner_update_slot`](#ww2-bf1943-spawner_update_slot) | 0x01429784 | vtable_slot | all | **keep** | 2 |
 | [`ww2.bf1943.repair_handler`](#ww2-bf1943-repair_handler) | 0x00729C90 | detour | all | **keep** | 2 |
 | [`ww2.bf1943.repair_area_call`](#ww2-bf1943-repair_area_call) | 0x007283CB | call_redirect | all | **keep** | 1 |
-| [`ww2.bf1943.ai_update`](#ww2-bf1943-ai_update) | 0x0059E190 | detour | all | **fix** | 2 |
+| [`ww2.bf1943.ai_update`](#ww2-bf1943-ai_update) | 0x0059E190 | detour | all | **fix** -> fixed (HK1a) | 2 |
 | [`ww2.bf1943.engine_calls`](#ww2-bf1943-engine_calls) | 0x00612A00 | engine_call | all | **keep** | 1 |
 | [`ww2.airraid.type_map_build`](#ww2-airraid-type_map_build) | 0x004872C0 | detour | all | **keep** | 3 |
 | [`ww2.airraid.minimap_selector`](#ww2-airraid-minimap_selector) | 0x0090A920 | detour | all | **keep** | 2 |
@@ -60,9 +60,10 @@ never awarded.
   - When the controlled entity has no readable NameSid (controlled_entity_sid returns None) the whole handler returns before the bunker auto-fire tick, so a bunker whose data has a null NameSid would never auto-fire; OPFOR's bunker handler reads the HUD type independently of the NameSid.
   - OPFOR's ini switches are gone: [gamemode] tank_horn / landing_gear / boat_release / repair_stations and [input] horn_key / gear_key - the keys are hard-coded H and G and nothing can be turned off.
   - Ground-probe request is not cleared when the handler returns early (no entity / no sid), so the server keeps casting at the last plane position until the player next controls a non-plane entity (harmless cost, stale telemetry).
-- **How it is verified:** static byte/rel32 check done; live: Iwo Jima / Wake - H in a Sherman logs, G in a Corsair at speed logs gear UP, LCVP drops on W, bunker fires 5 s after seating
+- **How it is verified:** static byte/rel32 check done; live: Iwo Jima / Wake - H in a Sherman logs, G in a Corsair at speed logs gear UP, LCVP drops on W, bunker fires 5 s after seating; HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial workspace port); audited 2026-11-27 by HK0.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial workspace port); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: every read (player +0xC74 state, +0xC68 entity, +0x0C data, +0x210 NameSid, +0x208 HUD type, the throttle) goes through levelfix::seh (bf1943::rd / rd_ptr / name_sid, printable NameSid only) and SetEntryInput (0x612A00) and the transform (0x610A20) run guarded; a missing NameSid no longer skips the bunker tick; no controlled entity clears the plane state and the ground-probe request.
 - **Code:** `crates/opfor-host/src/bf1943.rs:602`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.bf1943.restrict_call`.
 
 <a id="ww2-bf1943-spawner_update_slot"></a>
@@ -82,9 +83,9 @@ never awarded.
 - **Risks and defects found by HK0:**
   - Unguarded engine calls (transform 0x610A20 on the spawner, raise 0x1002950); OPFOR guards both with __try.
   - No ini switch (OPFOR [gamemode] boat_release).
-- **How it is verified:** static done; live: Iwo Jima carrier LCVP drops on throttle, log 'LCVP spawner raised OnOccupantInputTriggered'
+- **How it is verified:** static done; live: Iwo Jima carrier LCVP drops on throttle, log 'LCVP spawner raised OnOccupantInputTriggered'; HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the spawner's transform (0x610A20) and the raise (0x1002950) run under levelfix::seh; a faulted raise is logged.
 - **Code:** `crates/opfor-host/src/bf1943.rs:614`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.bf1943.spawner_update_slot`.
 
 <a id="ww2-bf1943-repair_handler"></a>
@@ -105,9 +106,9 @@ never awarded.
 - **Risks and defects found by HK0:**
   - Event read (event+0x0C) and station_dps reads are unguarded (OPFOR uses __try); low risk since the engine passes live objects.
   - STATIONS map is keyed by trigger address and never cleared between levels; a reused address inherits a stale team until its DamageArea reset event (OPFOR has the same behaviour).
-- **How it is verified:** static done; live: Wake airfield - a plane of the owning team repairs, an enemy plane does not (log lines would help: add OPFOR's 40-line limited log)
+- **How it is verified:** static done; live: Wake airfield - a plane of the owning team repairs, an enemy plane does not (log lines would help: add OPFOR's 40-line limited log); HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the event hash (+0x0C) and station_dps (+0x0C, +0x94) are read under levelfix::seh.
 - **Code:** `crates/opfor-host/src/bf1943.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.bf1943.repair_handler`.
 
 <a id="ww2-bf1943-repair_area_call"></a>
@@ -126,9 +127,9 @@ never awarded.
 - **OPFOR:** src/dll/repair.cpp AreaTestThunk: same stack offsets and argument order; ours loads the target with mov eax + call eax instead of a direct call - equivalent
 - **Risks and defects found by HK0:**
   - station_area_test reads entity+0x40 team and the NameSid string unguarded (OPFOR VehicleInfo is __try-guarded and filters non-printable characters).
-- **How it is verified:** static done; live: as ww2.bf1943.repair_handler
+- **How it is verified:** static done; live: as ww2.bf1943.repair_handler; HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: station_area_test reads the team (+0x40) and the NameSid under levelfix::seh (printable only); an unreadable team keeps the stock answer.
 - **Code:** `crates/opfor-host/src/bf1943.rs:624`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.bf1943.repair_area_call`.
 
 <a id="ww2-bf1943-ai_update"></a>
@@ -148,9 +149,10 @@ never awarded.
 - **Risks and defects found by HK0:**
   - The sphere cast and the [0x189037C]+0x130 holder reads are unguarded; OPFOR wraps them in __try because the helper can be torn down during level unload - a fault here kills the server thread.
   - Relies on the AI update running every frame; on a level with AI inactive the gear has no height limit (same as OPFOR, which documents it).
-- **How it is verified:** static done; live: Corsair below 60 m refuses gear up, above it accepts
+- **How it is verified:** static done; live: Corsair below 60 m refuses gear up, above it accepts; HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0.
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the [0x189037C] +0x130 holder reads and the sphere cast 0xB145C0 run under levelfix::seh; a faulted cast is logged once and ends the probe step.
 - **Code:** `crates/opfor-host/src/bf1943.rs:672`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.bf1943.ai_update`.
 
 <a id="ww2-bf1943-engine_calls"></a>
@@ -214,9 +216,9 @@ never awarded.
 - **Risks and defects found by HK0:**
   - No spec rule cites 0x90A920 / 0x8FF9E0.
   - The entity's data-slot virtual call and +0x208 read are unguarded (same as OPFOR).
-- **How it is verified:** static done; live: Wake minimap shows the bunker and bombers with BF1943 art
+- **How it is verified:** static done; live: Wake minimap shows the bunker and bombers with BF1943 art; HK1a: static: no raw game-memory dereference left in bf1943.rs (rd / rd_ptr / guarded / name_sid); live L1 (BF1943 Wake / Iwo Jima): horn, gear, LCVP and bunker log as before, and no CRASH line when a controlled vehicle is destroyed
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the entity's data-slot call and the +0x208 HUD type read run under levelfix::seh; a fault falls through to DICE's selector.
 - **Code:** `crates/opfor-host/src/airraid.rs:933`. **Table record:** `<suite>/spec/engine/patch_sites/ww2.toml`, id `ww2.airraid.minimap_selector`.
 
 <a id="ww2-voprobe-vo_raise"></a>

@@ -262,13 +262,6 @@ const SP_PACKET_PROC: usize = 0x00BE_DF50;
 
 const SP_PACKET_PROC_PROLOGUE: [u8; 6] = [0x53, 0x8B, 0x5C, 0x24, 0x08, 0x55];
 
-// Entity component sub-object null-field14 guards (`0x0078EDA0` & `0x0078FA0D`)
-const ENT_COMP14_GUARD: usize = 0x0078_EDA0;
-
-const ENT_COMP14_PROLOGUE: [u8; 5] = [0x8B, 0xC1, 0x8B, 0x48, 0x04];
-
-const ENT_COMP14_CONT: usize = 0x0078_EDA5;
-
 const ENT_COMP14_B_GUARD: usize = 0x0078_FA0D;
 
 const ENT_COMP14_B_PROLOGUE: [u8; 5] = [0x8B, 0x46, 0x08, 0x8B, 0x11];
@@ -286,10 +279,12 @@ unsafe extern "C" fn spawn_ent_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SPAWN_ENT_NULL_CONT,
         skip = const SPAWN_ENT_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -303,10 +298,12 @@ unsafe extern "C" fn ent_flags_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_FLAGS_NULL_CONT,
         skip = const ENT_FLAGS_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -316,13 +313,17 @@ unsafe extern "C" fn ent_flags2_null_guard_entry() {
     std::arch::naked_asm!(
         "xor ebx, ebx",
         "test eax, eax",
-        "jz 2f",
+        "jz 82f",
         "mov ebx, dword ptr [eax + 0x10]",
         "2:",
         "mov ecx, dword ptr [edi + 4]",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         cont = const ENT_FLAGS2_NULL_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -337,10 +338,12 @@ unsafe extern "C" fn ent_data_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_DATA_NULL_CONT,
         skip = const ENT_DATA_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -358,8 +361,10 @@ unsafe extern "C" fn ent_comp2c_null_guard_entry() {
         "ret",
         "2:",
         "mov eax, 1",
+        "call {hit}",
         "ret",
         cont = const ENT_COMP2C_NULL_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -374,10 +379,12 @@ unsafe extern "C" fn ent_comp3c_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP3C_NULL_CONT,
         skip = const ENT_COMP3C_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -399,8 +406,10 @@ unsafe extern "C" fn ent_upd_data_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const ENT_UPD_DATA_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -415,10 +424,12 @@ unsafe extern "C" fn client_ent_f10_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_ENT_F10_CONT,
         skip = const CLIENT_ENT_F10_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -439,8 +450,10 @@ unsafe extern "C" fn ent_tick2c_null_guard_entry() {
         "2:",
         "mov esp, ebp",
         "pop ebp",
+        "call {hit}",
         "ret",
         cont = const ENT_TICK2C_NULL_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -455,10 +468,12 @@ unsafe extern "C" fn client_ent_f10b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_ENT_F10B_CONT,
         skip = const CLIENT_ENT_F10B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -473,10 +488,12 @@ unsafe extern "C" fn ent_comp08_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP08_CONT,
         skip = const ENT_COMP08_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -492,10 +509,12 @@ unsafe extern "C" fn ent_comp08_b_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [esp + 8], 0",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP08_B_CONT,
         skip = const ENT_COMP08_B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -511,10 +530,12 @@ unsafe extern "C" fn ent_comp08_c_guard_entry() {
         "ret",
         "2:",
         "fldz",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP08_C_CONT,
         skip = const ENT_COMP08_C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -529,10 +550,12 @@ unsafe extern "C" fn client_ent3c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_ENT3C_CONT,
         skip = const CLIENT_ENT3C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -549,10 +572,12 @@ unsafe extern "C" fn client_ent04_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_ENT04_CONT,
         skip = const CLIENT_ENT04_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -567,10 +592,12 @@ unsafe extern "C" fn client_ent3c_b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_ENT3C_B_CONT,
         skip = const CLIENT_ENT3C_B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -585,10 +612,12 @@ unsafe extern "C" fn ent_comp3c_b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP3C_B_CONT,
         skip = const ENT_COMP3C_B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -603,30 +632,12 @@ unsafe extern "C" fn ent_comp3c_c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_COMP3C_C_CONT,
         skip = const ENT_COMP3C_C_SKIP,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn ent_comp14_guard_entry() {
-    std::arch::naked_asm!(
-        "test ecx, ecx",
-        "jz 2f",
-        "mov eax, ecx",
-        "mov ecx, dword ptr [eax + 4]",
-        "test ecx, ecx",
-        "jz 2f",
-        "cmp dword ptr [ecx + 0x14], 0",
-        "jz 2f",
-        "push {cont}",
-        "ret",
-        "2:",
-        "ret",
-        cont = const ENT_COMP14_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -644,8 +655,10 @@ unsafe extern "C" fn ent_comp14_b_guard_entry() {
         "pop edi",
         "pop esi",
         "xor eax, eax",
+        "call {hit}",
         "ret 4",
         cont = const ENT_COMP14_B_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -663,8 +676,10 @@ unsafe extern "C" fn ent_get_u32_4c_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         cont = const ENT_GET_U32_4C_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -682,8 +697,10 @@ unsafe extern "C" fn ent_get_float90_guard_entry() {
         "ret",
         "2:",
         "fldz",
+        "call {hit}",
         "ret",
         cont = const ENT_GET_FLOAT90_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -698,10 +715,12 @@ unsafe extern "C" fn ent_owner_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_OWNER_CONT,
         skip = const ENT_OWNER_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -716,10 +735,12 @@ unsafe extern "C" fn ent_walk_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_WALK_CONT,
         skip = const ENT_WALK_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -737,10 +758,12 @@ unsafe extern "C" fn ent_parent_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [esi + 0xc], ecx",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const ENT_PARENT_CONT,
         skip = const ENT_PARENT_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -756,10 +779,12 @@ unsafe extern "C" fn client_mesh_guard_entry() {
         "ret",
         "2:",
         "pop edi",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_MESH_CONT,
         skip = const CLIENT_MESH_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -774,10 +799,12 @@ unsafe extern "C" fn client_tick_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_TICK_CONT,
         skip = const CLIENT_TICK_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -792,10 +819,12 @@ unsafe extern "C" fn client_ref_obj_fact_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const CLIENT_REF_OBJ_FACT_CONT,
         skip = const CLIENT_REF_OBJ_FACT_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -812,10 +841,12 @@ unsafe extern "C" fn sp_ent_edi3c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT_EDI3C_CONT,
         skip = const SP_ENT_EDI3C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -840,10 +871,12 @@ unsafe extern "C" fn sp_69f302_guard_entry() {
         "mov ecx, edi",
         "mov eax, 0x0050D5D0",
         "call eax",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_69F302_CONT,
         exit = const SP_69F302_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -868,10 +901,12 @@ unsafe extern "C" fn sp_69f256_guard_entry() {
         "mov ecx, esi",
         "mov eax, 0x0050D5D0",
         "call eax",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_69F256_CONT,
         exit = const SP_69F256_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -889,8 +924,13 @@ unsafe extern "fastcall" fn detour_packet_proc(this: usize, edx: *mut c_void, pk
         1
     };
     if ok == 0 {
+        super::hits::note_hit(detour_packet_proc as *const () as usize);
+        // a mismatched packet's ghosts were decoded from the wrong bits (HK0): the loopback is kept alive (a 0 would
+        // close the only connection of an offline match), but every failure is counted (levelfix::hits) and the
+        // log keeps the first 8 and then every power of two, so a desync is visible; the fix is BFBC1's ghost data
         static FAIL_LOGS: AtomicUsize = AtomicUsize::new(0);
-        if FAIL_LOGS.fetch_add(1, Ordering::Relaxed) < 8 {
+        let n = FAIL_LOGS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n <= 8 || n.is_power_of_two() {
             let bits = if pkt >= 0x10000 {
                 unsafe { *((pkt + 8) as *const u32) }
             } else {
@@ -907,7 +947,7 @@ unsafe extern "fastcall" fn detour_packet_proc(this: usize, edx: *mut c_void, pk
                 0
             };
             crate::log_line(&format!(
-                "levelfix: packet_proc failed (bits={bits} stream=0x{stream:x} vt=0x{stream_vt:x}) -> keeping loopback alive"
+                "levelfix: packet_proc failed #{n} (bits={bits} stream=0x{stream:x} vt=0x{stream_vt:x}) -> keeping loopback alive"
             ));
         }
         return 1;
@@ -1254,17 +1294,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             )
         } {
             let _ = ORIG_PACKET_PROC.set(unsafe { std::mem::transmute(tramp) });
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                ENT_COMP14_GUARD,
-                &ENT_COMP14_PROLOGUE,
-                ent_comp14_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
             installed += 1;
         }
         if unsafe {

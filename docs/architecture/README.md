@@ -82,10 +82,10 @@ modules/<era>/ routed by the Win32 VFS (opfor-vfs)
 
 ## Dependency direction
 xenolith at the bottom (platform, middleware, engines), the suite and battlefield-opfor above it. battlefield-opfor's
-runtime crates (`opfor-host`, `opfor-dll`, `opfor-launcher`, `opfor-setup`, `opfor-vfs`) stay free of xenolith;
+runtime crates (`opfor-host`, `opfor-launcher`, `opfor-setup`, `opfor-vfs`) stay free of xenolith;
 `opfor-cli` links xenolith's MIT crates (`x360-containers`, and `x360-frostbite` without default features, so without
 `x360-xma`) through a git dependency pinned to xenolith's rev e2bd23c. MIT and LGPL code meet only across a process
-boundary. HK1's branch deletes the `opfor-dll` proxy crate (**issued**, not merged on 2026-11-28).
+boundary. The `opfor-dll` proxy crate is retired (round HK1a, 2026-11-28).
 
 ## Sources
 - The user's three-repo decision of 2026-11-27 and the push ruling of 2026-11-28 ([../decisions/README.md](../decisions/README.md)).

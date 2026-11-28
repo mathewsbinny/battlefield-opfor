@@ -113,6 +113,9 @@ pub fn resolve_override(
             "OutputDebugStringA" => return hook_output_debug_string_a as *const c_void,
             // the window's thread services DXGI's sent messages while it spins on the render job
             "SwitchToThread" => return crate::wndthread::hook_switch_to_thread as *const c_void,
+            // the host's crash filter stays installed and calls the engine's after it (main.rs, HK1b)
+            #[cfg(target_arch = "x86")]
+            "SetUnhandledExceptionFilter" => return crate::hook_set_unhandled_filter as *const c_void,
             _ => {}
         }
     } else if dll_name.eq_ignore_ascii_case("binkw32.dll") && func_name == "_BinkOpen@8" {
