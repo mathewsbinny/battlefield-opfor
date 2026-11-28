@@ -31,9 +31,23 @@ there, 18 missing and to move. Since then (bfo-fix3, merged 2026-11-27):
   the registry key in the user hive and `-OPFOR` object names (7de94c9);
 - the start-queue hook and the `[dev]` trigger are back (18058ba), and Rome's DLLs are no longer staged (d4b6e51).
 
-Still missing: OPFOR's 12 BFBC2 menu patches, so the BFBC2 blade shows the stock menu with its online login (MV0
-rank 9); OPFOR's licence logic (deferred to the end of the project); and the live checks (no traffic in a match,
-which Documents folder the BFBC2 era writes).
+On branch `sp2` (round SP-2, 2026-11-28, not merged, static only): OPFOR's 12 BFBC2 menu patches and the catalogue
+hooks (MV0 rank 9), so the BFBC2 blade's menu opens its pages without the EA sign-in and the account dialog is the
+Player Profile; and the stats hand-overs fixed (a campaign save no longer rewrites the career; the campaign's stats in
+`user\stats_campaign.txt`).
+
+**The single-player campaign** (DQ7's checklist, 2026-11-28): the menu path `sp_newgame` / `sp_my_campaign` ->
+`newSP` / `continueSP` / `startSingleplayer` -> the start queue 0x951E00 with type 3 (4 for a continue) is ungated
+and passed to the engine untouched; the save is `GameSettings.bin` in `<Documents>\Battlefield OPFOR\BFBC2\BFBC2\`
+(the base game's copied in once on first use, kept by the user's ruling); mission loading by a type-3 start and the AI
+start worked in OPFOR; weather, server voice-over and controller states are settled statically; cutscenes likely
+work; the next mission's order is open (a data question). Details: [../eras/bfbc2.md](../eras/bfbc2.md).
+
+The same branch hides My Stats' Dog Tags tab (its own patch file) and builds the patched menu for the Vietnam era too.
+
+Still missing: the Onslaught menu picture and loading text; OPFOR's licence logic (deferred to
+the end of the project); and the live checks (no traffic in a match, which Documents folder the BFBC2 era writes, the
+campaign run in DQ7's order 3 -> 7 -> 5 -> 2 -> 4 -> 1).
 
 ## Where it is tracked
 - MV0's ranked move list, with each item's later status: [mv0-summary.md](../research/rounds/mv0-summary.md).
@@ -43,6 +57,7 @@ which Documents folder the BFBC2 era writes).
 ## Sources
 - The user's outline, 2026-10-12 (goal 1).
 - `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md` sections 2 and 4.
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) (2026-11-27).
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) (2026-11-27); [DQ7 report](../research/rounds/DQ7_REPORT_2026-11-28.md)
+  (2026-11-28); round SP-2 (branch `sp2`).
 - battlefield-opfor commits 5c978fd, 7de94c9, 18058ba, d4b6e51 (bfo-fix3, merged 2026-11-27 as 4036e32).
 - `<suite>/spec/engine/network.md` (NET-*), `<suite>/spec/engine/module.md` (MOD-*).

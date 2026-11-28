@@ -56,7 +56,7 @@ built. WW2 opt-out: partly. Credits: **no** (added in bfo-fix3). The user said n
 | 6 | the missing guards; ungate the VO / SRV guards for the BFBC2 era | S | **fixed** in bfo-fix3 (70e84e2): the 0x577390 / 0x4EB4B0 / 0x5DEB30 guards, three probes, exit logs; the VO and texture-binding guards in every era |
 | 7 | stop copying OPFOR's content (Onslaught pipeline, the mod import, NavKit outputs) | L | open (the WW2 and Onslaught pipelines move into xenolith under the three-repo plan) |
 | 8 | the WW2 pipeline into xenolith | XL | open (three-repo plan, after the OR rounds) |
-| 9 | the BFBC2 menu patches plus the Ad-Hoc / catalogue hooks | M | open |
+| 9 | the BFBC2 menu patches plus the Ad-Hoc / catalogue hooks | M | **pending** on branch `sp2` (SP-2, 2026-11-28): the 12 patches through `opfor-cli bfbc2-menus`, the hooks 0x95178F / 0x956C2F / 0x9421F0; the Onslaught menu picture and loading text not ported |
 | 10 | input (MOD-IN-1, curves, menu pad, HUD keys, PS prompts, bindings, per-era aimers) | L | open (INP0-INP6) |
 | 11 | persistence hardening | M | partly fixed in bfo-fix3 (d4b6e51): atomic `stats.txt`, `save_ini` keeps `[unlocks]` / `[redeemed]`, the game's clan-tag rule, ini BOM stripping |
 | 12 | the map-editor export install | M | open |

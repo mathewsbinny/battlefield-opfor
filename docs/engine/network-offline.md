@@ -44,6 +44,35 @@ decision there; battlefield-opfor leaves it out, because licensing is deferred t
   `BC2` or `VIETNAM`).
 - Online gates are removed per call site in the menus; `extern.isLive` is never changed.
 
+### In battlefield-opfor (SP-2, branch `sp2`, 2026-11-28, static only)
+The 12 menu patches are applied by `opfor-cli bfbc2-menus` into the BFBC2 era's overlay
+([menus-apt.md](menus-apt.md#opfors-menu-patches)); the host has the catalogue hooks: 0x95178F (a digitless level
+name kept whole), 0x956C2F (an OPFOR Conquest / Air Superiority row looked up under its own catalogue mode name) and
+0x9421F0 (one ONSLAUGHT record per installed maps.ini Onslaught map in the Offline Matches panel, BFBC2 era; its
+`startFindServer` starts that level as an offline match). The suite's patch-site table does not list these three sites
+yet (`PENDING_SUITE` in `patch_sites_check.rs`).
+
+## The stats hand-overs and the save location
+- **Two hand-overs** (PERS-SAVE-2, DQ7): the server's stats manager hands each changed stats object to the listener's
+  slot +0x20 with a second argument: **0, the checkpoint** (0x84CAE0, every 300 s of a round; switch
+  `Server.DisableCheckpoints`) and **1, the finalize** (0x84CB90; switch `Server.DisableFinalize`), run at a round's
+  end (0x86FAD0) and at every campaign save (0x687EC0, CAMP-SAVE-4). `Server.DisableCheckpoints` turns off only the
+  stats checkpoint, never the campaign's saves.
+- **The host's detour** (`crates/opfor-host/src/persistence.rs`, fixed in SP-2): only the local player's finalize
+  writes. In a multiplayer session it writes the career, `user\stats.txt`, and ends the Onslaught round clock; in a
+  campaign session it writes `user\stats_campaign.txt` (beside `stats.txt`, same `name=value` format). A checkpoint
+  writes nothing. Before SP-2 the argument was ignored: every campaign save rewrote `stats.txt` from the campaign
+  player's stats and the first 300 s checkpoint stopped the Onslaught clock (issue B43).
+- **Which session:** as the engine tells it, the UI manager's single-player byte +0x82CC0 (set to 1 by the start queue
+  0x951E00 for start types 3 and 4, `newSP` / `startSingleplayer` / `continueSP`; to 0 for types 0, 1 and 9; read by
+  0x8FED40); the start queue's last start type when the byte cannot be read. The unlock computation seeds the local
+  player from the same session's file. The listener's slot is hooked at the first unlock computation or the first UI
+  frame with a listener, so a campaign-only session's saves are seen too.
+- **The campaign save** is `GameSettings.bin` (its `header` and `body` streams, CAMP-SAVE-1) in the era's user-data
+  folder, `<Documents>\Battlefield OPFOR\BFBC2\BFBC2\`. On that folder's first use the host copies the base game's
+  `settings.ini`, `GameSettings.ini` and `GameSettings.bin` in once (`userdata.rs` `FIRST_USE_FILES`), so a base-game
+  campaign continues; kept by the user's ruling of 2026-11-28 ([../decisions/README.md](../decisions/README.md)).
+
 ## The network guard
 - **OPFOR:** loopback only. WinHTTP always fails; DNS answers only localhost. It matched the import table by resolved
   address. A no-traffic check during a real match was never done.
@@ -74,4 +103,6 @@ movies test "Ps3".
 - [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headlines 1 and 4; [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
 - battlefield-opfor commits 5c978fd (the network guard by address) and 18058ba (the start-queue hook and `[dev]`
   trigger), bfo-fix3, merged 2026-11-27 (4036e32).
+- [DQ7 report](../research/rounds/DQ7_REPORT_2026-11-28.md); `<suite>/spec/engine/persistence.md` PERS-SAVE-2,
+  `<suite>/spec/engine/campaign.md` CAMP-SAVE-1 / CAMP-SAVE-4; round SP-2 (branch `sp2`).
 - The October 2026 static RE of the host path (summarised here; the decompiler notes behind it are private).

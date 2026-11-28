@@ -70,7 +70,13 @@ XAS-*, IR-*); this article summarises them and adds the per-era state.
   - There is a server system and a client system. The game's AI raises its events on the server system only.
   - The matcher at 0x636010 matches by type and throttles by `PauseTime` (`SND-EVT-3`).
   - Which side raises which event is in `SND-EVT-4`. Captures, tickets and kills come from the client; round won
-    / lost and vehicle kills from the server. Whether server lines are heard on the in-process host is open.
+    / lost and vehicle kills from the server.
+  - **A server line reaches the host's own client through the speaking soldier's ghost** (`SND-EVT-5`, round DQ7,
+    2026-11-28, static): the server system's play (0x66AD20) gives the line to the speaker's server soldier (0x6B93C0:
+    one line at a time, a higher-priority line still playing refuses it), which marks its ghost dirty (bit 0x200);
+    every client holding that ghost, the in-process host's own included, plays it through its client soldier
+    (0x8BF720 -> 0x8AE2F0). There is no separate voice-over message. A speaker with no soldier or player is dropped.
+    Still open: whether the server system's database holds the level's `VoiceOvers`, and a listening test.
 - **Vehicle sounds** (`SND-VEH-1`):
 
   | Sound | Where it is named |
