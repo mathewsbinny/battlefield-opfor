@@ -99,6 +99,10 @@ pub fn resolve_override(
     if let Some(p) = crate::userdata::resolve_override(dll_name, func_name) {
         return p;
     }
+    #[cfg(target_arch = "x86")]
+    if let Some(p) = crate::levelfix::diag::resolve_override(dll_name, func_name, real_proc) {
+        return p;
+    }
     if dll_name.eq_ignore_ascii_case("kernel32.dll") {
         match func_name {
             "CreateFileA" => return hook_create_file_a as *const c_void,
