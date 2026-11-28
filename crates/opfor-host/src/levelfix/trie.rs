@@ -9,13 +9,6 @@ use opfor_vfs::ModeId;
 
 use super::*;
 
-// Trie parent-walk self-cycle guard (`0x004BCBE7`: `mov ecx, [esi+0xc]; test ecx, ecx`)
-const TRIE_PARENT_CYCLE: usize = 0x004B_CBE7;
-
-const TRIE_PARENT_CYCLE_PROLOGUE: [u8; 5] = [0x8B, 0x4E, 0x0C, 0x85, 0xC9];
-
-const TRIE_PARENT_CYCLE_CONT: usize = 0x004B_CBEC;
-
 // Trie::insert thread-safety lock (`0x004C36D0`)
 const TRIE_INSERT_LOCK: usize = 0x004C_36D0;
 
@@ -134,13 +127,6 @@ const TRIE_INS_PTR_ONE: usize = 0x004C_37AB;
 
 const TRIE_INS_PTR_END: usize = 0x004C_37FC;
 
-// TrieNode::appendKey corrupt key-pointer guard (`0x004BCB5D`: `mov edx, [ecx]; mov eax, edx; lea esi, [eax+1]`)
-const TRIE_KEY_4BCB5D_GUARD: usize = 0x004B_CB5D;
-
-const TRIE_KEY_4BCB5D_PROLOGUE: [u8; 7] = [0x8B, 0x11, 0x8B, 0xC2, 0x8D, 0x70, 0x01];
-
-const TRIE_KEY_4BCB5D_CONT: usize = 0x004B_CB64;
-
 // Bounds-checked TrieNode::appendKey (`0x004BCB30`) + depth-capped/locked TrieNode::buildPath (`0x004BCBE0`)
 const TRIE_APPEND_KEY_GUARD: usize = 0x004B_CB30;
 
@@ -194,12 +180,6 @@ const SP_TRIE_4C8A10_GUARD: usize = 0x004C_8A10;
 const SP_TRIE_4C8A10_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
 
 const SP_TRIE_4C8A10_CONT: usize = 0x004C_8A1A;
-
-const SP_TRIE_4C8A70_GUARD: usize = 0x004C_8A70;
-
-const SP_TRIE_4C8A70_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
-
-const SP_TRIE_4C8A70_CONT: usize = 0x004C_8A7A;
 
 const SP_TRIE_4C8AD0_GUARD: usize = 0x004C_8AD0;
 
@@ -825,23 +805,6 @@ unsafe extern "C" fn sp_trie_ins_guard_entry() {
 }
 
 #[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn trie_parent_cycle_entry() {
-    std::arch::naked_asm!(
-        "mov ecx, dword ptr [esi + 0xc]",
-        "cmp ecx, esi",
-        "jne 2f",
-        "xor ecx, ecx",
-        "2:",
-        "test ecx, ecx",
-        "push {cont}",
-        "ret",
-        cont = const TRIE_PARENT_CYCLE_CONT,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
@@ -1017,47 +980,6 @@ unsafe extern "C" fn trie_ins_ptr_guard_entry() {
         zero = const TRIE_INS_PTR_ZERO,
         one = const TRIE_INS_PTR_ONE,
         end = const TRIE_INS_PTR_END,
-        hit = sym super::hits::opfor_guard_hit,
-        ptr_end = const super::ptr::PTR_END,
-        ptr_min = const super::ptr::PTR_MIN,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn trie_key_4bcb5d_guard_entry() {
-    std::arch::naked_asm!(
-        "mov edx, dword ptr [ecx]",
-        "cmp edx, 0x10000",
-        "jb 2f",
-        "cmp edx, {ptr_end}",
-        "jae 2f",
-        "cmp edx, {ptr_min}",
-        "jb 3f",
-        "push eax",
-        "push ecx",
-        "push edx",
-        "push edx",
-        "call {bad}",
-        "add esp, 4",
-        "test eax, eax",
-        "pop edx",
-        "pop ecx",
-        "pop eax",
-        "jnz 2f",
-        "3:",
-        "mov eax, edx",
-        "lea esi, [eax + 1]",
-        "push {cont}",
-        "ret",
-        "2:",
-        "mov eax, dword ptr [esp + 8]",
-        "mov byte ptr [eax], 0",
-        "pop esi",
-        "call {hit}",
-        "ret 8",
-        bad = sym opfor_is_bad_ptr,
-        cont = const TRIE_KEY_4BCB5D_CONT,
         hit = sym super::hits::opfor_guard_hit,
         ptr_end = const super::ptr::PTR_END,
         ptr_min = const super::ptr::PTR_MIN,
@@ -1247,62 +1169,6 @@ unsafe extern "C" fn sp_trie_4c8a10_guard_entry() {
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
-unsafe extern "C" fn sp_trie_4c8a70_guard_entry() {
-    std::arch::naked_asm!(
-        "cmp ecx, 0x10000",
-        "jb 2f",
-        "mov eax, dword ptr [esp + 4]",
-        "sub esp, 0x400",
-        "push {cont}",
-        "ret",
-        "2:",
-        "xor eax, eax",
-        "call {hit}",
-        "ret 4",
-        cont = const SP_TRIE_4C8A70_CONT,
-        hit = sym super::hits::opfor_guard_hit,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn sp_trie_4c8ad0_guard_entry() {
-    std::arch::naked_asm!(
-        "cmp ecx, 0x10000",
-        "jb 2f",
-        "sub esp, 0xc",
-        "push ebx",
-        "push esi",
-        "mov esi, ecx",
-        "push {cont}",
-        "ret",
-        "2:",
-        "call {hit}",
-        "ret 8",
-        cont = const SP_TRIE_4C8AD0_CONT,
-        hit = sym super::hits::opfor_guard_hit,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn sp_trie_4c8c80_guard_entry() {
-    std::arch::naked_asm!(
-        "cmp ecx, 0x10000",
-        "jb 2f",
-        "sub esp, 0xf4",
-        "push {cont}",
-        "ret",
-        "2:",
-        "call {hit}",
-        "ret",
-        cont = const SP_TRIE_4C8C80_CONT,
-        hit = sym super::hits::opfor_guard_hit,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
 unsafe extern "C" fn sp_4cf9a6_guard_entry() {
     std::arch::naked_asm!(
         "cmp eax, 0x10000",
@@ -1345,17 +1211,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     {
         if !is_console_port {
             return installed;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                TRIE_PARENT_CYCLE,
-                &TRIE_PARENT_CYCLE_PROLOGUE,
-                trie_parent_cycle_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
         }
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
@@ -1517,17 +1372,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         if unsafe {
             crate::hooks::install_detour(
-                TRIE_KEY_4BCB5D_GUARD,
-                &TRIE_KEY_4BCB5D_PROLOGUE,
-                trie_key_4bcb5d_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
                 TRIE_APPEND_KEY_GUARD,
                 &TRIE_APPEND_KEY_PROLOGUE,
                 detour_trie_append_key as *const c_void,
@@ -1608,17 +1452,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 SP_TRIE_4C8A10_GUARD,
                 &SP_TRIE_4C8A10_PROLOGUE,
                 sp_trie_4c8a10_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                SP_TRIE_4C8A70_GUARD,
-                &SP_TRIE_4C8A70_PROLOGUE,
-                sp_trie_4c8a70_guard_entry as *const c_void,
             )
         }
         .is_some()

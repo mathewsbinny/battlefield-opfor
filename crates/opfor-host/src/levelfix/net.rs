@@ -262,13 +262,6 @@ const SP_PACKET_PROC: usize = 0x00BE_DF50;
 
 const SP_PACKET_PROC_PROLOGUE: [u8; 6] = [0x53, 0x8B, 0x5C, 0x24, 0x08, 0x55];
 
-// Entity component sub-object null-field14 guards (`0x0078EDA0` & `0x0078FA0D`)
-const ENT_COMP14_GUARD: usize = 0x0078_EDA0;
-
-const ENT_COMP14_PROLOGUE: [u8; 5] = [0x8B, 0xC1, 0x8B, 0x48, 0x04];
-
-const ENT_COMP14_CONT: usize = 0x0078_EDA5;
-
 const ENT_COMP14_B_GUARD: usize = 0x0078_FA0D;
 
 const ENT_COMP14_B_PROLOGUE: [u8; 5] = [0x8B, 0x46, 0x08, 0x8B, 0x11];
@@ -644,28 +637,6 @@ unsafe extern "C" fn ent_comp3c_c_guard_entry() {
         "ret",
         cont = const ENT_COMP3C_C_CONT,
         skip = const ENT_COMP3C_C_SKIP,
-        hit = sym super::hits::opfor_guard_hit,
-    );
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn ent_comp14_guard_entry() {
-    std::arch::naked_asm!(
-        "test ecx, ecx",
-        "jz 2f",
-        "mov eax, ecx",
-        "mov ecx, dword ptr [eax + 4]",
-        "test ecx, ecx",
-        "jz 2f",
-        "cmp dword ptr [ecx + 0x14], 0",
-        "jz 2f",
-        "push {cont}",
-        "ret",
-        "2:",
-        "call {hit}",
-        "ret",
-        cont = const ENT_COMP14_CONT,
         hit = sym super::hits::opfor_guard_hit,
     );
 }
@@ -1323,17 +1294,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             )
         } {
             let _ = ORIG_PACKET_PROC.set(unsafe { std::mem::transmute(tramp) });
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                ENT_COMP14_GUARD,
-                &ENT_COMP14_PROLOGUE,
-                ent_comp14_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
             installed += 1;
         }
         if unsafe {

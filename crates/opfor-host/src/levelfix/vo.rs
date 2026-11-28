@@ -2760,52 +2760,6 @@ unsafe extern "C" fn sp_ai_sub14_guard_entry() {
 #[cfg(target_arch = "x86")]
 static NODE_WALK_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_node_walk(
-    this: usize,
-    edx: *mut c_void,
-    a: usize,
-    b: usize,
-) -> usize {
-    thread_local! {
-        static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    }
-    if !super::ptr::plausible(this, 16, 4)
-        || !super::ptr::in_user_range(a, 1)
-        || (b >= a && b - a <= 8)
-        || unsafe { IsBadReadPtr(this as *const c_void, 16) } != 0
-    {
-        return a;
-    }
-    let d = DEPTH.with(|c| c.get());
-    if d >= 64 {
-        return a;
-    }
-    if d == 0 {
-        while NODE_WALK_LOCK
-            .compare_exchange_weak(
-                false,
-                true,
-                std::sync::atomic::Ordering::Acquire,
-                std::sync::atomic::Ordering::Relaxed,
-            )
-            .is_err()
-        {
-            std::hint::spin_loop();
-        }
-    }
-    DEPTH.with(|c| c.set(d + 1));
-    let ret = if let Some(&orig) = ORIG_NODE_WALK.get() {
-        unsafe { orig(this, edx, a, b) }
-    } else {
-        a
-    };
-    DEPTH.with(|c| c.set(d));
-    if d == 0 {
-        NODE_WALK_LOCK.store(false, std::sync::atomic::Ordering::Release);
-    }
-    ret
-}
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]

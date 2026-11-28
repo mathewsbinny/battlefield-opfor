@@ -157,10 +157,11 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
     // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
+    // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1)
     let expected = if is_bfbc1 {
-        278
+        274
     } else if is_console_port {
-        40
+        37
     } else {
         11
     };
