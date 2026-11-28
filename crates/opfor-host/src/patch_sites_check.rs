@@ -19,6 +19,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
     ("controller.rs", include_str!("controller.rs")),
+    ("crash_record.rs", include_str!("crash_record.rs")),
     ("display_mode.rs", include_str!("display_mode.rs")),
     ("dx_overlay.rs", include_str!("dx_overlay.rs")),
     ("era_names.rs", include_str!("era_names.rs")),
@@ -60,6 +61,20 @@ const SOURCES: &[(&str, &str)] = &[
 /// Table sites whose address the host computes rather than names (the tips sites: pacific.rs patches the two
 /// `push` immediates of 0x751BC2 / 0x7776EA at +7).
 const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
+
+/// Sites the host applies whose table entries the suite has not recorded yet (the suite's spec/engine/module.md lists
+/// them as OPFOR's): round fix5's loading-screen root guard 0x74EAB3 (D2, the twin of the HUD root's 0x74D885) and the main loop's
+/// __except filter call 0x401E8D routed through the host's crash record (D6). A suite
+/// round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave this list (the test below
+/// fails until they do).
+const PENDING_SUITE: &[usize] = &[0x0040_1E8D, 0x0074_EAB3];
+
+#[test]
+fn pending_sites_are_not_in_the_table_yet() {
+    let table = table_bytes();
+    let stale: Vec<String> = PENDING_SUITE.iter().filter(|a| table.contains_key(a)).map(|a| format!("0x{a:08X}")).collect();
+    assert!(stale.is_empty(), "now in the vendored table, drop them from PENDING_SUITE: {stale:?}");
+}
 
 fn hex(s: &str) -> Option<usize> {
     let h: String = s.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').filter(|c| *c != '_').collect();
@@ -175,7 +190,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a) || c.kind == "bytes_match(" => {}
+            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name

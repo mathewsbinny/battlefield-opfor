@@ -309,6 +309,21 @@ static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
 /// then posts WM_CLOSE to the game window (0x56FB97 - 0x56FBAC).
 pub const ENGINE_QUIT_FLAG: usize = 0x0155_CFEC;
 
+static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Save the stats once on the way out, whichever path ends the game (fix5 D7): the custom menu's Exit Game, the
+/// engine's own quit (the quit flag 0x0155CFEC set by the native `quitgame` / `quit`: the frame then posts WM_CLOSE,
+/// `levelfix::diag`'s PostMessageA hook calls this), or the window closed (PostQuitMessage). It writes only what a
+/// finalize already handed over (persistence's rule: a checkpoint never reaches the files). Returns whether this call
+/// was the one that wrote.
+pub fn flush_stats_on_quit(why: &str) -> bool {
+    if QUIT_FLUSHED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return false;
+    }
+    crate::persistence::flush_stats(why);
+    true
+}
+
 /// The UI manager's main-menu screen slot (0x951D8F stores the screen, 0x909710 deletes it and stores 0).
 pub const UI_MAIN_MENU_SCREEN: usize = 0x82B24;
 /// The main-menu screen's vtable (0x142B4E8: +0x2C the getter 0x76EC30, +0x30 the dispatcher 0x77BC10).
@@ -785,7 +800,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         // never exit mid-frame (HK0 bug 6): save the stats, then raise the engine's own quit flag 0x0155CFEC
         // (what the main menu's quitgame sets); the frame 0x56F580 sees it and posts WM_CLOSE (0x56FB97), the main
         // loop ends, the engine shuts down and the host's exit path runs (the hit report, the log)
-        crate::persistence::flush_stats("quit");
+        flush_stats_on_quit("quit");
         let ok = crate::levelfix::seh::call(
             || {
                 unsafe { std::ptr::write_volatile(ENGINE_QUIT_FLAG as *mut u32, 1) };

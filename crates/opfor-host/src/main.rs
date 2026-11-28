@@ -10,6 +10,7 @@ mod ai_runtime;
 mod airraid;
 mod bf1943;
 mod controller;
+mod crash_record;
 mod display_mode;
 mod dx_overlay;
 mod era_names;
@@ -81,6 +82,17 @@ pub(crate) fn log_line_sync(msg: &str) {
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "[OPFOR-HOST] {msg}");
     }
+}
+
+/// `user/logs` (the crash record's folder), once the logger is set up.
+pub(crate) fn log_dir() -> Option<PathBuf> {
+    LOG_PATH.get().and_then(|p| p.parent().map(Path::to_path_buf))
+}
+
+/// The first-chance faults the vectored handler counted (outside guarded calls).
+#[cfg(target_arch = "x86")]
+pub(crate) fn first_chance_count() -> u32 {
+    FIRST_CHANCE.load(Ordering::Relaxed)
 }
 
 /// At exit (every `exit`, the engine's own and the host's): the guards' hit counts.
@@ -271,9 +283,12 @@ unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
     if !ep.is_null() && unsafe { !(*ep).record.is_null() } {
+        // the record first, written on this thread (fix5 D6): crashreport.xml + opfor_crash.log
+        let wrote = unsafe { crash_record::report(ep.cast(), "the top-level filter", first_chance_count()) };
         levelfix::hits::report("crash", false);
         let line = unsafe { crash_line(ep) };
-        let seq = queue_line(format!("{CRASH_MARK}{line}"));
+        // the detail line (the DBX class name at 0x0049EA77) goes to opfor_crash.log too when no record was written
+        let seq = queue_line(if wrote { format!("crash detail: {line}") } else { format!("{CRASH_MARK}{line}") });
         let t0 = std::time::Instant::now();
         while seq != 0 && LOG_WRITTEN.load(Ordering::Acquire) < seq && t0.elapsed().as_millis() < 1500 {
             std::thread::yield_now();
@@ -478,6 +493,12 @@ fn main() {
             ini::get(&opfor_ini, "patches", "window_thread").as_deref(),
         );
         let wnd_hooks = unsafe { wndthread::install(wnd_policy) };
+        // the main loop's own __except reports through the host too (fix5 D6)
+        let crash_frame = unsafe { crash_record::install() };
+        log_line(&format!(
+            "crash record: main-loop __except filter call 0x{:08X} routed through the host: {crash_frame}",
+            crash_record::ENGINE_FRAME_FILTER_CALL
+        ));
         log_line(&format!(
             "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
