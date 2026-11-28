@@ -25,7 +25,7 @@ pub const OP_PUSH_BYTE: u8 = 0xB5;
 /// One instruction (or a label) of a stream to assemble.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ins {
-    /// An opcode below 0x80 (no operand).
+    /// An opcode without an operand: below 0x80, or `GetURL2` (0x9A).
     Op(u8),
     /// A pool form (0xA2, 0xAE, 0xAF, 0xB0 - 0xB3) with its u8 constant-pool index.
     Pool(u8, u8),
@@ -70,7 +70,7 @@ impl Layout {
         for ins in stream {
             at = match ins {
                 Ins::Op(op) => {
-                    if *op >= 0x80 {
+                    if *op >= 0x80 && *op != 0x9A {
                         return Err(format!("opcode {op:#04x} needs an operand"));
                     }
                     at + 1

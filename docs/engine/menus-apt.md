@@ -71,6 +71,34 @@ handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-tab
 split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
 records them.
 
+### The console-call rewrite pass (XBM1)
+Since round XBM1 (branch `xbm1`, 2026-11-28, **static only**), `opfor-cli console-menus --game bfbc1|bf1943 --in
+<Xbox menu or HUD .fbrb> [--out] [--report] [--dump]` converts each movie to the PC byte order (xenolith's swap) and
+applies the game's route table (`crates/opfor-cli/menus/console/<game>.routes`): every FSCommand the movies send is
+`pass` (the PC has the case), `host <round>` (sent unchanged, the host serves it), `keep` (ruling: ownership checks,
+achievements, Quick Match), `rename` (BF1943 `quit` -> `quitgame`, `startMusic` -> `startBackgroundMovie`) or `drop`
+(Xbox Live, party, marketplace, storage, the tutorial: retargeted to `consoleTrace`, id 0x8C, no case).
+- **How the movies send commands:** BFBC1 with literal `"FSCommand:<name>"` URLs; BF1943 mostly through main_root's
+  `_root.fscommandProxy(name, args)` (and the Conquest HUD root's own), whose first argument is the name. The scan
+  (`opfor_apt::console`) walks every top-level stream of the movie (`opfor_apt::movie`: frame, clip-event and init
+  actions of the root and every sprite) with a small abstract stack, so a send is resolved exactly or reported as
+  dynamic. Dynamic sends (each proxy's own `"FSCommand:" + name`, the debug menus, BFBC1's dialog dispatcher,
+  BF1943's squad status hook and in-game squad menu) are accepted per movie by count and routed at run time by XBM2's
+  registry with the same table.
+- **Edits, append-only and offset-preserving:** a literal URL constant's value repointed to an appended string; an
+  inline operand repointed; a `PushData` entry pointed at a new constant (the `.const` entry table copied to the end
+  with one more entry); a pool-pushed name given its own new pool slot (the pool list copied to the end of `.apt`,
+  the `ConstantPool` operand repointed, the push's index retargeted), so other uses of a shared constant are never
+  changed. Where `EA_PushConstant`'s u8 index cannot reach a new slot (BF1943 main_root's pool is past 256), the send
+  is `defer`red to the host registry by the route table.
+- **The gate:** every movie passes the checker on every stream, has no unrouted command, no dropped or renamed-away
+  send left (except `defer`), exactly the accepted dynamic sends, every original constant and every resolved value
+  unchanged except the routed ones, and no `.apt` byte changed outside an editable operand; with `OPFOR_APTCHECK` the
+  suite's `aptcheck check` runs too. On the pristine BFBC1 menu and HUD bundles and BF1943's menu and three HUD bundles
+  the pass makes 120 edits and the gate is clean; the suite's `aptcheck verify` reports no decode shift.
+- The structures the console menus need beyond commands (externs, events, data classes, list models, 3D scenes) and
+  the round plan are in `_rounds/xbm1/track.json` (kept outside the repos), from the XBM-T0 trace.
+
 ### Weapon names on screen
 A weapon's name, description, abbreviation and kill message come from the startup bundle's `Menu/shared_config.dbx`,
 keyed by the weapon's `Name`; a weapon with no entry has no text, and two weapons sharing a `Name` share the text, so a

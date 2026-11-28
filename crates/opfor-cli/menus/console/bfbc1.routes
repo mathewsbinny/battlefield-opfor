@@ -1,0 +1,118 @@
+# BFBC1's Xbox menus (front end mainmenu + HUD bundles): the console-call route table of the rewrite pass (XBM1).
+# Every FSCommand the movies send has one line. Evidence: the PC name table 0x143C898 and handlers (main menu
+# 0x77BC10, HUD 0x7764F0, shared 0x95E680, callback 0xFA4930), MC0's normalised command set, XB3D0 D, XBM-T0
+# (_rounds/xbm1/trace_bfbc1.json). Routes: pass (PC case, same name) | host <round> (sent unchanged, served by the
+# host) | keep <why> (ruling: never edited) | rename <new> | drop <why> (retargeted to consoleTrace).
+game bfbc1
+
+# sends whose command is not a constant: main_nav's debug menu sends "FSCommand:" + its own entry (sendTelemetry)
+dynamic main_nav 1
+# main_root's dialog dispatcher sends "FSCommand:" + a dialog's doneCommand (0x19C10); the names are the dialogs'
+# data, so XBM2's registry routes them at run time with this same table
+dynamic main_root 1
+
+# --- pass: the PC engine has the case
+activateMission pass
+addEvent pass                # HUD case 0x7767A9
+applySettings pass
+clearServerMessages pass
+consoleTrace pass            # id 0x8C, no case: the drop target
+continueSP pass
+defaultMMCamera pass
+dequeueHudStates pass
+doContinueMission pass
+doExitLevel pass
+doLastSavePoint pass
+doRestartLevel pass
+doSpawn pass
+enableAnalog pass
+enableAttraction pass
+enableGameInput pass
+enableMinimap pass
+enterMenu pass
+hostMultiplayer pass
+inGameJoinSquadAccept pass
+joinMultiplayer pass
+legalDone pass
+loadTexture pass             # callback
+memCardResponse pass
+newSP pass
+numDialogs pass
+pauseGame pass
+playSound pass               # callback
+playUIMovie pass
+querySavedGames pass         # case 0x81 (LS3 fixes the host bypass)
+removeEvent pass
+resetSettings pass
+saveSettings pass
+selectKit pass
+selectSpawnPoint pass
+selectWeapon pass
+setCreditsRow pass
+setCurrentWeaponName pass
+setSetting pass
+setVignette pass
+skipCutscene pass
+skipMovie pass
+startBackgroundMovie pass
+startPressed pass
+startSingleplayer pass
+suicide pass
+svSetKey pass
+svSetValue pass
+undoAll pass
+unloadTexture pass           # callback
+unpauseGame pass
+zoomMinimap pass
+
+# --- host: sent unchanged, the host serves it
+assert host HK4              # callback case that returns (Gunrack set)
+bind3D host HK4              # empty callback case; bind body 0xFA4BF0 has no PC caller
+load3D host HK4              # loadScene 0xFA8D80
+pop3D host HK4
+unload3D host HK4            # 0xFA7EB0
+enableSceneManager host HK4  # case 0x77D8A3 is the epilogue (no-op)
+setGunrackWeapon host GRK3   # not in the name table; row extern.currentGunrackWeapon
+zoomGunrackCamera host GRK3
+setMinimapState host MMAP1   # empty case 0x777227
+clearDeathMessages host XBM8 # no HUD case
+clearLocalDeathMessages host XBM8
+popupRequest host XBM4
+refreshArray host XBM4       # the console list protocol (MC0 3)
+setArray host XBM4
+setArrayCount host XBM4
+setArrayIndex host XBM4
+setArraySelection host XBM4
+setServerFilter host LS2
+mapCompletionName host LS3
+requestLBList host LS4       # 0x77C16F posts an online stats query; hidden until LS4
+requestFLList host LS4       # 0x77C20E
+requestFLEntry host LS4
+setLBListPageNr host LS4
+setFLListPageNr host LS4
+weaponUnlock host LS5
+awardGridCursor host LS6
+setActiveAward host LS6
+setActiveAwardInRound host LS6
+setDogTagListPage host LS7   # hidden until LS7
+readyToLogin host LV1        # the host sends userLogin then settingsLoaded
+presenceRequestOnline host LV1   # answered locally: presenceConnecting then presenceConnected
+presenceRestartLogin host LV1
+presenceCreateAccount host LV1
+startFindServer host LV1     # the offline server list (server_browser.rs)
+
+# --- keep: the user's rulings
+startQuickMatch keep quick-match       # kept, with an authored mode / map picker (QM)
+showAchivementBlade keep achievements  # kept as trophies (host overlay)
+claimVeteran keep ownership            # never touched (PC no-op 0x77D8A3)
+redeemCode keep ownership              # never touched
+
+# --- drop: Xbox Live / storage services (the console-menu ruling)
+addFriend drop live          # id 0x82, no case
+inviteToCouch drop live      # shared 0x95E9AF posts a friends request
+leaveCouch drop live         # shared 0x95EBC4 (playgroup)
+joinSession drop live        # shared 0x962BA4 (Live session list)
+messages drop live           # shared 0x962B50
+showGamerCard drop live      # shared 0x960A2B
+doJoinSquadReady drop live   # shared 0x95FF3C (Live squad join)
+changeStorageDevice drop storage   # id 0xA2, no case

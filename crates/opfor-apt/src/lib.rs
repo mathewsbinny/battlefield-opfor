@@ -4,8 +4,10 @@
 
 pub mod avm;
 pub mod bigf;
+pub mod console;
 pub mod hub;
 pub mod loop_guard;
+pub mod movie;
 pub mod mouse_hittest;
 pub mod patch;
 pub mod swap;
