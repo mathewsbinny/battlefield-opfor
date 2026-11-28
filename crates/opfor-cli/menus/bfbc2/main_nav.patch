@@ -1,0 +1,98 @@
+# Patches for Menu/main_nav (main menu navigation), member main_nav.apt.
+# Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment
+# Applied by build_menus.bat to a pristine copy of Package\menu\main\mainmenu-00.fbrb.
+#
+# Multiplayer pages open directly instead of going through mainRoot.goOnlineAnd() (the online
+# sign-in gate). The page router (switchPage, ~0x1AA02) sets register 3 = true for pages that need
+# the online service; register 3 decides between goOnlineAnd(callback) and opening the page.
+# 0x73 = EA_PushTrue, 0x74 = EA_PushFalse, followed by SetRegister 3.
+main_nav.apt 1AB6C 73 87 00 00 03 -> 74 87 00 00 03   # mp_findmatch    (Server Browser)
+main_nav.apt 1AB80 73 87 00 00 03 -> 74 87 00 00 03   # mp_wag          (Weapons & Gadgets)
+main_nav.apt 1AB94 73 87 00 00 03 -> 74 87 00 00 03   # mp_quickmatch   (Play Now)
+main_nav.apt 1ABB4 73 87 00 00 03 -> 74 87 00 00 03   # mp_stats        (My Stats)
+main_nav.apt 1ABC8 73 87 00 00 03 -> 74 87 00 00 03   # mp_leaderboards (unreachable now, see below)
+
+# Remove Leaderboards from the Multiplayer dropdown.
+# Navigation: sprite 192 (submenu_mp) builds itemArray from six sub-arrays [flag,flag,flag,item]
+# followed by InitArray(6). The Leaderboards sub-array (8 bytes: 74 74 74 AE 24 B5 04 42) becomes
+# four "push 0 / pop" pairs (59 17), and the outer count drops to 5.
+main_nav.apt 45776 74 74 74 AE 24 B5 04 42 -> 59 17 59 17 59 17 59 17   # drop [.., mp_leaderboards]
+main_nav.apt 4579E B5 06 -> B5 05                                       # InitArray(6) -> InitArray(5)
+# Layout (PlaceObject ty, float at +0x24): items stack 26 px apart. Leaderboards moves off-screen,
+# Redeem Code (below it) moves up into its slot.
+main_nav.apt 128F0 00 00 D2 42 -> 00 40 9C C5   # mp_leaderboards y 105 -> -5000
+main_nav.apt 12970 00 00 03 43 -> 00 00 D2 42   # mp_redeem       y 131 -> 105
+
+# Redeem Code opens without the online sign-in: mainRoot.goOnlineAnd(redeemPopup) in the submenu's
+# click handler becomes a direct call (same sequence as server_browser.patch).
+main_nav.apt 45732 5A 96 01 00 00 00 F0 43 06 00 B2 21 -> 59 4D 76 5D 59 17 59 17 59 17 59 17   # redeemPopup()
+
+# Friends removed (2026-10-24; EA's friends service does not exist offline):
+# - the Friends side tab on the left edge (root sprite extendFriendsList, char 484; it opens page
+#   friendsList through goOnlineAnd, i.e. the Player Profile dialog offline). Its tweens move only _x.
+# - the start page's Friend Requests box (sprite 118 invite_box, char 115, x 1022 y 219). Code only
+#   reads its arrays; nothing repositions it.
+main_nav.apt 924C 00 00 F7 43 -> 00 40 9C C5   # extendFriendsList y 494 -> -5000
+main_nav.apt D180 CD 0C 5B 43 -> 00 40 9C C5   # invite_box        y 219.05 -> -5000
+
+# The Servers side tab on the right edge (extendServerList, page serversBlade) opened through
+# mainRoot.goOnlineAnd(callback) - offline OPFOR answers that with the Player Profile dialog. The
+# page router's serversBlade case calls the callback directly (sequence as in server_browser.patch;
+# this PushData is 10 bytes, so 13 in all).
+main_nav.apt 1AC55 5A 96 00 01 00 00 00 B8 55 05 00 B2 62 -> 59 4D 76 5D 59 17 59 17 59 17 59 4A 17   # serversBlade: extendServerList.goIn()
+
+# Offline Matches (the Play Now panel) with Onslaught (2026-10-24; the core adds ONSLAUGHT records to the engine's
+# multiplayerMaps list, server_browser.cpp). The panel names modes with getGMNameLoc(key) (CONQUEST / RUSH / SQDM /
+# SQRUSH / ANY -> localisation key) and maps them back with getGMNameUnlocalized(name); any other value fell through
+# and returned undefined. In each function the last test and the tail (56 bytes from the last test's push constant)
+# are rewritten: the last test duplicates the value it pushed (PushDuplicate) before comparing, so the fall-through
+# returns that value (a key without a translation is displayed as written); its own case pops the spare copy first;
+# the five cases become "push key / return" in 3 bytes each, the rest unreachable "push 0 / pop" filler; the other
+# four BranchIfTrue offsets follow the moved cases. No item list is shared: Apt's preparation pass (0x1309880)
+# converts a push's item list in place, so a second push on the same list crashes the menu on load (a first build
+# that reused the reg0 list did, 2026-10-24); likewise no 00 bytes inside a function.
+# getGMNameLoc (0x38B4B)
+main_nav.apt 38B80 58 00 00 00 -> 55 00 00 00   # CONQUEST case -> 0x38BD9
+main_nav.apt 38B94 4C 00 00 00 -> 44 00 00 00   # RUSH case     -> 0x38BDC
+main_nav.apt 38BA8 40 00 00 00 -> 33 00 00 00   # SQDM case     -> 0x38BDF
+main_nav.apt 38BBC 34 00 00 00 -> 22 00 00 00   # SQRUSH case   -> 0x38BE2
+main_nav.apt 38BCC A2 1D 66 9D 28 00 00 00 99 00 00 00 28 00 00 00 A2 1E 3E 99 20 00 00 00 A2 1F 3E 99 18 00 00 00 A2 20 3E 99 10 00 00 00 A2 21 3E 99 08 00 00 00 A2 03 3E 99 00 00 00 00 -> 4C A2 1D 66 9D 00 00 00 0D 00 00 00 3E A2 1E 3E A2 1F 3E A2 20 3E A2 21 3E 17 A2 03 3E 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 4A 17   # ANY test with the value kept; unknown key -> itself
+# getGMNameUnlocalized (0x38C04)
+main_nav.apt 38C3C 58 00 00 00 -> 55 00 00 00   # -> 0x38C95
+main_nav.apt 38C50 4C 00 00 00 -> 44 00 00 00   # -> 0x38C98
+main_nav.apt 38C64 40 00 00 00 -> 33 00 00 00   # -> 0x38C9B
+main_nav.apt 38C78 34 00 00 00 -> 22 00 00 00   # -> 0x38C9E
+main_nav.apt 38C88 A2 03 66 9D 28 00 00 00 99 00 00 00 28 00 00 00 A2 19 3E 99 20 00 00 00 A2 1A 3E 99 18 00 00 00 A2 1B 3E 99 10 00 00 00 A2 1C 3E 99 08 00 00 00 A2 1D 3E 99 00 00 00 00 -> 4C A2 03 66 9D 00 00 00 0D 00 00 00 3E A2 19 3E A2 1A 3E A2 1B 3E A2 1C 3E 17 A2 1D 3E 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 4A 17   # last test with the value kept; unknown name -> itself
+
+# Renames: Play Now -> OFFLINE MATCHES, Server Browser -> AD-HOC MATCHES.
+# Labels are localization keys; a key without a translation is displayed as written, so the
+# references are repointed to new strings holding the display text (appended to the members).
+append main_nav.apt OFFLINE_APT "OFFLINE MATCHES"
+append main_nav.apt ADHOC_APT "AD-HOC MATCHES"
+main_nav.apt 6D448 58 0E 07 00 -> @OFFLINE_APT   # dropdown item mp_quickmatch: propText MENU_PLAY_NOW
+main_nav.apt 6D5F8 B4 10 07 00 -> @ADHOC_APT     # dropdown item mp_findmatch:  propText PC_SERVER_BROWSER
+append main_nav.const OFFLINE_CONST "OFFLINE MATCHES"
+append main_nav.const ADHOC_CONST "AD-HOC MATCHES"
+main_nav.const 193F4 F8 B9 02 00 -> @OFFLINE_CONST   # constant 12922 MENU_PLAY_NOW (page title)
+# constant 8697 (MENU_PLAY_NOW on the start page's side button) is left as "PLAY NOW".
+main_nav.const 193B4 94 B9 02 00 -> @ADHOC_CONST     # constant 12914 PC_SERVER_BROWSER (page title)
+
+# Start page: the Login button becomes PLAYER PROFILE (opens the local profile dialog, see
+# main_popups.patch and src\dll\profile.cpp). Constants 8709 (initial label) and 8760
+# (presenceDisconnected) hold PC_POPUP_LOGIN_ACCOUNT_BUTTON, 8757 (presenceConnected) the logout label.
+append main_nav.const PROFILE_CONST "PLAYER PROFILE"
+main_nav.const 1104C 70 45 02 00 -> @PROFILE_CONST   # constant 8709 PC_POPUP_LOGIN_ACCOUNT_BUTTON
+main_nav.const 111E4 10 48 02 00 -> @PROFILE_CONST   # constant 8760 PC_POPUP_LOGIN_ACCOUNT_BUTTON
+main_nav.const 111CC CC 47 02 00 -> @PROFILE_CONST   # constant 8757 PC_DIALOG_TITLE_LOGOUT_ACCOUNT
+
+# Clan tag in clear text in this movie's copy of dice.Dialog (see main_root.patch / main_popups.patch).
+main_nav.apt 1F3F2 A2 32 87 00 00 00 04 00 00 00 17 59 87 00 02 00 00 00 17 -> 96 00 01 00 00 00 64 6C 05 00 AF 29 87 00 04 00 00 00 17
+main_nav.apt 1F405 96 00 00 01 00 00 00 64 6C 05 00 -> B5 7F 59 17 59 17 59 17 59 4A 17
+main_nav.apt 56C64 72 05 00 00 -> 73 05 00 00   # PushData list: reg2 -> reg1 (one PushData per list)
+
+# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+main_nav.apt 22054 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
+# Controller menus: the Player Profile dialog (account dialog, see above) navigates menuTexts then menuCheckboxes
+# with the pad; its checkboxes are off screen (see above), so the list becomes empty. The removed PushData lists
+# stay unreferenced (as in server_browser.patch). checkboxValues (sent on submit) is unchanged.
+main_nav.apt 1BC3A 96 00 01 00 00 00 60 5F 05 00 AF 1C AF 3F 96 00 00 00 01 00 00 00 64 5F 05 00 AF 1C AF 2D B5 02 -> 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 B5 00   # Player Profile dialog: menuCheckboxes = new Array() - pad navigation skips the off-screen Remember me / Auto login boxes

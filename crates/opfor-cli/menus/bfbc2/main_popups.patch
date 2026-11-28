@@ -1,0 +1,44 @@
+# Patches for Menu/main_popups (dialogs), members main_popups.apt / main_popups.const.
+# Format: see main_nav.patch.
+#
+# The account dialog (sprite 157, frame "loginAccount") becomes the Player Profile form:
+# e-mail -> PLAYER NAME, password -> CLAN TAG (shown in clear text), extra controls removed.
+# Its submit still sends FSCommand presenceLoginAccount, which src\dll\profile.cpp saves locally.
+
+# Field labels (EA_SetStringVar "propText" in the labels' clip events; pointer after the opcode).
+append main_popups.apt NAME_LABEL "PLAYER NAME"
+append main_popups.apt TAG_LABEL "CLAN TAG (OPTIONAL, UP TO 4 LETTERS/DIGITS)"
+append main_popups.apt PROFILE_DESC "Your name and clan tag in OPFOR matches. Stored on this PC only (profile.ini)."
+main_popups.apt 42DD8 74 49 04 00 -> @NAME_LABEL     # POPUP_EMAIL_ADDRESS
+main_popups.apt 42E38 0C 4A 04 00 -> @TAG_LABEL      # POPUP_PASSWORD_INPUT
+main_popups.apt 42EF8 44 4B 04 00 -> @PROFILE_DESC   # PC_DIALOG_LOGIN_DESCRIPTION
+
+# Submit button label.
+append main_popups.const SAVE_LABEL "SAVE PROFILE"
+main_popups.const 11F94 78 C2 01 00 -> @SAVE_LABEL   # constant 9198 PC_POPUP_LOGIN_ACCOUNT_BUTTON
+
+# Off-screen (PlaceObject matrix y -> -5000): Remember me + Auto login checkboxes and labels,
+# Create account button.
+main_popups.apt CF38 00 00 7C 42 -> 00 40 9C C5   # check_2          y 63
+main_popups.apt D080 00 00 5C 42 -> 00 40 9C C5   # label REMEMBER_ME y 55
+main_popups.apt D100 00 00 AA 42 -> 00 40 9C C5   # check_autoLogin  y 85
+main_popups.apt D140 00 00 9A 42 -> 00 40 9C C5   # label AUTOLOGIN  y 77
+main_popups.apt D200 00 00 C8 42 -> 00 40 9C C5   # create_btn       y 100
+
+# Clan tag in clear text. The dialog's text refresh draws the password as '*' per character
+# (reg4 built in a loop from 0x13C41, then password.textVal = reg4 at 0x13D50).
+#   0x13C2E: reg4 = "" ; reg2 = 0    ->  reg4 = this.password   (PushData [list 0x364BC], .password)
+#   0x13C41: PushData reg2           ->  PushByte 127 + filler, so "127 < password.length" ends the loop
+main_popups.apt 13C2E A2 32 87 00 00 00 04 00 00 00 17 59 87 00 02 00 00 00 17 -> 96 00 01 00 00 00 BC 64 03 00 AF 29 87 00 04 00 00 00 17
+main_popups.apt 13C41 96 00 00 01 00 00 00 BC 64 03 00 -> B5 7F 59 17 59 17 59 17 59 4A 17
+# The loader converts each PushData value list in place, so a list must have exactly one PushData.
+# The new PushData uses the list of the removed "PushData reg2" (0x364BC), switched to reg1's
+# constant (0x55B, as in list 0x364C0). Sharing 0x364C0 crashed the game while loading the menus.
+main_popups.apt 364BC 5A 05 00 00 -> 5B 05 00 00   # PushData list: reg2 -> reg1
+
+# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+main_popups.apt 16890 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
+# Controller menus: the Player Profile dialog (account dialog, see above) navigates menuTexts then menuCheckboxes
+# with the pad; its checkboxes are off screen (see above), so the list becomes empty. The removed PushData lists
+# stay unreferenced (as in server_browser.patch). checkboxValues (sent on submit) is unchanged.
+main_popups.apt 10476 96 00 01 00 00 00 B8 57 03 00 AF 1C AF 3F 96 00 00 00 01 00 00 00 BC 57 03 00 AF 1C AF 2D B5 02 -> 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 B5 00   # Player Profile dialog: menuCheckboxes = new Array() - pad navigation skips the off-screen Remember me / Auto login boxes

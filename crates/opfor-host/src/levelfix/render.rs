@@ -138,17 +138,24 @@ unsafe extern "C" fn render_param_guard_entry() {
         "mov eax, dword ptr [esp + 0x18]",
         "xorps xmm1, xmm1",
         "test eax, eax",
-        "jz 2f",
+        "jz 82f",
         "movups xmm1, xmmword ptr [eax + 0x10]",
         "2:",
         "xorps xmm0, xmm0",
         "test edx, edx",
-        "jz 3f",
+        "jz 83f",
         "movups xmm0, xmmword ptr [edx + 8]",
         "3:",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        "83:",
+        "call {hit}",
+        "jmp 3b",
         cont = const RENDER_PARAM_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -163,10 +170,12 @@ unsafe extern "C" fn shader_db_lookup_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SHADER_DB_LOOKUP_CONT,
         skip = const SHADER_DB_LOOKUP_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -184,10 +193,12 @@ unsafe extern "C" fn postfx_tex_size_guard_entry() {
         "mov dword ptr [esp + 0x10], 0",
         "fldz",
         "lea ecx, [esp + 0x4f0]",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const POSTFX_TEX_SIZE_CONT,
         skip = const POSTFX_TEX_SIZE_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -205,8 +216,10 @@ unsafe extern "C" fn mesh_lod_select_guard_entry() {
         "ret",
         "2:",
         "mov eax, 0xff",
+        "call {hit}",
         "ret",
         cont = const MESH_LOD_SELECT_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -224,10 +237,12 @@ unsafe extern "C" fn render_bucket_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const RENDER_BUCKET_CONT,
         skip = const RENDER_BUCKET_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -246,8 +261,10 @@ unsafe extern "C" fn mesh_set_lod_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         cont = const MESH_SET_LOD_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -265,8 +282,10 @@ unsafe extern "C" fn mesh_model_res_null_entry() {
         "add esp, 8",
         "pop edi",
         "pop esi",
+        "call {hit}",
         "ret 0xc",
         cont = const MESH_MODEL_RES_NULL_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -279,6 +298,7 @@ unsafe extern "fastcall" fn detour_mesh_model_init(
     a2: *mut c_void,
 ) {
     if (asset as usize) < 0x10000 {
+        super::hits::note_hit(detour_mesh_model_init as *const () as usize);
         if (this as usize) >= 0x10000 {
             let p = this as *mut u32;
             unsafe {
@@ -303,9 +323,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     #[cfg(target_arch = "x86")]
     {
-        if !is_console_port {
-            return installed;
-        }
+        // every era (OPFOR installs both unconditionally): the BFBC2-era Onslaught console ports need them
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
                 PS_BIND,
@@ -326,7 +344,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             unsafe { G_VS_BIND_BACK = tramp as usize };
             installed += 1;
         }
-        if !is_bfbc1 {
+        if !is_console_port || !is_bfbc1 {
             return installed;
         }
         if let Some(tramp) = unsafe {

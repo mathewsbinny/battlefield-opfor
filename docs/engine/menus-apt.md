@@ -1,0 +1,111 @@
+# Menus and APT
+
+**Status:** **written**, **static only** except where noted; checked 2026-11-28 (KB1). The menu viewer and editor
+(UI0 to UI3) and the host's registries (XBM2 = UI4) are **queued**.
+
+## Current truth
+
+### The format
+- BFBC2's menus are EA APT movies, not Scaleform: BIGF archives holding `.apt`, `.const` and `.geo` members. DICE's
+  files have 4-byte aligned members and a header equal to the index length (battlefield-opfor's writer was fixed to
+  this layout in bfo-fix).
+- `Apt Data:74` on PC and on both consoles' menus; only the byte order differs. BF1943's and BFBC1's Xbox menus use
+  no opcode outside the PC's handler table and pass the suite's `aptcheck` with no findings.
+- Every movie is 1280 x 720 and uses TextManagerComponent with localisation keys.
+
+### The interpreter
+- A 185-entry handler table with no bound check; 132 opcodes have handlers. Written code must use only those.
+- Patching rules learned the hard way: each PushData list is referenced exactly once (the loader converts lists in
+  place); patches contain no 00 bytes; function lengths are kept; no End opcode inside a function body; each body
+  decodes to exactly its stated size; branch targets stay in their stream; constant indices stay in range; edits are
+  append-only so `aptcheck verify` shows no decode shift. BFBC1's injected mouse code broke the End rule (APT-CODE-5)
+  and was rebuilt in bfo-fix.
+- Class registration is first-wins: the same class names (`dice.Dialog`, TextManager, UISound, Joystick, List,
+  CrossHair, EventManager) hide different code in each game (PC's Dialog has 157 methods; BF1943's and BFBC1's
+  differ in 81 and 68). Never load one era's movies beside another era's root.
+- The PC framework is `se.river.rome.*` (an engine interface of 193 methods) with the Tweener library; the consoles
+  use `dice.MenuCommon`, JoypadEvent, JoyMaster, GameArrayMaster and YMenu.
+- The PC main menu is a page host (main_nav loads page movies); the consoles keep every screen as frame labels inside
+  main_nav and common_screens.
+
+### Engine to movie
+- Commands (FSCommands) go through GetURL / GetURL2. The name-to-id table at 0x143C898 has 574 entries. Handlers: the
+  main menu 0x77BC10, the HUD 0x7764F0, the shared 0x95E680, the loading screen 0x753540; the menu callback 0xFA4930
+  sits behind a pointer at 0x1BEAAF8.
+- Values (`extern.*`) come from getters: the main menu 0x76EC30, the HUD 0x777B30, the generic 0x95A1B0. Value
+  constructors: int 0xF7C5D0, string 0xF7C5C0, float 0xF7C5E0; arrays through MakeArray 0xF7C610.
+- Events to the movies go through 0x929A70 (simple) and 0x920360, 0x588910 / 0x588940, 0x9299B0 (with values),
+  drained once a frame. The per-frame UI hook is 0x92A160.
+- `extern.isLive` means "inside the engine"; it is never changed.
+
+### The flow
+All three games: boot, legal, `legalDone`, wait for the engine event `exitIntroState`, splash and attract, Start,
+sign-in / profile, main menu, screens, level start, loading (`gameIsReady`, `enterInGame`), HUD, pause, end of round,
+`doExitLevel`, front end.
+- `exitIntroState` is sent by 0x760270 only after the screen's intro movie list has played to the end. BF1943's black
+  screen was a stalled intro list; bfo-fix2 added a host watchdog.
+- The consoles also wait on `userLogin` then `settingsLoaded`, for which the PC has senders (0x94F490, 0x94C1D0) with
+  unproven timing; bfo-fix2 sends the first console handshake answers.
+- The console list protocol is synchronous: setArray, setArrayCount(512), setArrayIndex(0), refreshArray, then the
+  movie reads `extern[name]` at once and again on `activeArrayReady`. An undefined array value hangs a movie (the
+  EventManager loop counts down an undefined length); always answer with an array. BFBC1's NaN hang came from this
+  idiom; bfo-fix2 made those loops NaN-safe.
+- The HUD's five movies are named by the game mode. The loading picture is
+  `Awards/images/loadingScreens/<description Name minus _NAME>`.
+
+### What the original Xbox menus need (MC0, XBM0)
+The normalised command set, BFBC2 PC's names canonical: pass most commands; rename at conversion (`startCoralSea` to
+`hostMultiplayer` with Coral Sea, `startMusic` to `startBackgroundMovie`, BF1943 `quit` to `quitgame`); remove Xbox
+Live screens and buttons at conversion; make constant externs (`isTrial` 0, `hasCoralSea` 1,
+`canChangeStorageDevice` 0, ...); answer the EA sign-in gate in the host (presence answered locally, no ownership
+check touched); emulate the list commands, the award, dog-tag and server-filter commands and the Gunrack set in the
+host. New host commands: `opforEnterMode`, `opforHub`.
+
+What stays on the console menus (ruled 2026-11-27, the console-menu offline ruling): Xbox Live buttons are removed and
+EA sign-in gates answered, never ownership checks; the native list screens are fed by the host; the achievements
+blade (as trophies) and quick match are kept; leaderboards and dog tags are hidden until their list rounds (LS4,
+LS7) feed them. The Gunrack and BFBC1's 3D minimap are implemented ([ui-3d-scenes.md](ui-3d-scenes.md)).
+
+Note on addresses: DC0's function index has no function starting at the HUD handler 0x7764F0 (nor at the session
+handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-table handlers the decompiler did not
+split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
+records them.
+
+### Weapon names on screen
+A weapon's name, description, abbreviation and kill message come from the startup bundle's `Menu/shared_config.dbx`,
+keyed by the weapon's `Name`; a weapon with no entry has no text, and two weapons sharing a `Name` share the text, so a
+ported weapon needs its own entry (MENU-WPN-1, **static only**; moved from the suite's menu tools README into the spec
+in KB2, 2026-11-28).
+
+### OPFOR's menu patches
+project-opfor-bfbc2 patches main_nav, main_popups, main_root, server_browser and the Weapons & Gadgets / stats movies
+(12 patch files) to remove online gates per call site and add Offline Matches, Ad-Hoc Matches, Player Profile and
+Redeem Code. battlefield-opfor applies them since round SP-2 (branch `sp2`, 2026-11-28, **static only**):
+- `opfor-cli bfbc2-menus [--era bfbc2|vietnam]` (run by `setup-bfbc2` after staging, for the BFBC2 era and, when its
+  module is set up, the Vietnam era: Vietnam's menus are offline the same way) reads the stock
+  `engine\Package\menu\main\mainmenu-00.fbrb` (never changed), applies the twelve files (kept unchanged in
+  `crates/opfor-cli/menus/bfbc2/`, built into the tool) and then battlefield-opfor's own `mp_stats_dog_tags.patch` with
+  `opfor_apt::patch` (the format of OPFOR's `build_menus.bat` and the suite's `bfbc2 aptpatch`, MENU-PATCH-1: every
+  expected byte checked first, appended strings 4-byte aligned, all or nothing), gates each movie on `aptcheck` when
+  `OPFOR_APTCHECK` is set, and writes `modules/<era>/menu/main/mainmenu-00.fbrb` (plus `modules/bfbc2/manifest.toml`
+  when missing). The VFS serves that bundle for that era only; the path is a stock bundle source, so no `package.mft`
+  entry.
+- It also checks the campaign pages: DICE's main_nav router gates exactly the five multiplayer pages (`73 87 00 00
+  03` at 0x1AB6C, 0x1AB80, 0x1AB94, 0x1ABB4, 0x1ABC8) and none is left after the patch; `sp_newgame` /
+  `sp_my_campaign` were never gated.
+- Against the console-menu ruling: the EA sign-in gates go, leaderboards leave the Multiplayer dropdown, no licence,
+  ownership or promo logic is touched (Redeem Code only opens without the sign-in). **Dog tags** are hidden by
+  `mp_stats_dog_tags.patch` (the user's ruling of 2026-11-27): My Stats' tab bar builds `tab_btnArray` = [your_stats,
+  awards, vehicle_stats, dog_tags] (mp_stats.apt 0x218A8), which the pad and keyboard walk by its length; the patch
+  drops dog_tags from the array, shifts `setupTabBtn`'s anchor (0x2133C) and `positionBtns`' right-alignment
+  (0x2147C - 0x214DE) down one index, points `markLast` (0x217AB) at vehicle_stats, and moves the dog_tags button off
+  screen (its PlaceObject's y at 0x2DB4). The Onslaught mode picture and the loading screen's Onslaught text (OPFOR's
+  other two menu-build steps) are not ported.
+
+## Sources
+- `<suite>/spec/engine/menus.md` (MENU-*, 42 rules: MENU-WPN-1, MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
+  MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
+  `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 1, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) (2026-11-27).
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), [WW2_MENU.md](../research/opfor/WW2_MENU.md).
+- battlefield-opfor commits 4e201a2, 22c2477, 2c46139, 5575f3a (2026-11-27).

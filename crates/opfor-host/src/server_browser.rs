@@ -4,8 +4,78 @@
 //! - Loads `config/maps.ini` and filters matches by the active era (`BFBC2`, `Vietnam`, `BF1943`, `BFBC1`).
 //! - Handles `postGetServers`, `serverFilterSettings` auto-fill, and `startServerListMatch`.
 //! - Launches selected offline matches in-process via `StartRequest` (`type = 1`, `hostMultiplayerLocal`).
+//!
+//! The level-catalogue hooks (round SP-2, MV0-9; OPFOR's `server_browser.cpp` `PatchCatalogBaseLevel`,
+//! `PatchRowModeName`, `BuildMpMapsDetour`, `StartOnslaughtFromPanel`):
+//! - **0x95178F** (a call of 0x6E8650, the level's base name, in the catalogue builder 0x951480): a level name with no
+//!   digit (every WW2 level) comes back empty, so its catalogue entry has no level; the wrapper keeps the whole name
+//!   then. Every stock level keeps the engine's result.
+//! - **0x956C2F** (a call of 0x9293C0, a mode key's catalogue name, in the row writer 0x956A80): the walk returns the
+//!   first name of a key, and Coral Sea's `airsuperiority` shares CONQUEST, so Conquest rows found no map; an OPFOR
+//!   row's Conquest / Air Superiority entry gets its own catalogue name ([`rules::engine_mode_name`]).
+//! - **0x9421F0** (the `extern.multiplayerMaps` builder, the Offline Matches panel's mode and map lists, BFBC2 era
+//!   only): handed a copy of the catalogue's records with one ONSLAUGHT record per installed Onslaught map of
+//!   `maps.ini` appended (the engine's vector is put back after the call); main_nav's patched `getGMNameLoc` shows the
+//!   key as written. The panel's `startFindServer "<level>,0,0"` of such a level starts it as an offline match.
 
 #![allow(dead_code, non_snake_case)]
+
+/// The catalogue hooks' rules, with no game memory (unit-tested).
+pub mod rules {
+    /// The catalogue's own mode name for an OPFOR row whose key the engine shares: Conquest and Coral Sea's Air
+    /// Superiority are both CONQUEST (GameModes/AirSuperiority's MatchmakingQueryID); `None` leaves the engine's walk.
+    #[must_use]
+    pub fn engine_mode_name(maps_ini_mode: &str) -> Option<&'static str> {
+        match maps_ini_mode.to_ascii_lowercase().as_str() {
+            "conquest" => Some("conquest"),
+            "air superiority" => Some("airsuperiority"),
+            _ => None,
+        }
+    }
+
+    /// The catalogue level for a description's LevelName: the engine's base name (0x6E8650), unless that left nothing
+    /// (a name with no digit) - then the LevelName itself. `None`: keep the engine's result as it is.
+    #[must_use]
+    pub fn catalog_level(level_name: &str, engine_result: &str) -> Option<String> {
+        (engine_result.is_empty() && !level_name.is_empty()).then(|| level_name.to_string())
+    }
+
+    /// `startFindServer "<level>,0,0"` from the Offline Matches panel: the level part.
+    #[must_use]
+    pub fn panel_level(args: &str) -> &str {
+        args.split(',').next().unwrap_or("").trim()
+    }
+
+    /// The Onslaught level (of `levels`, case-insensitive) the panel's arguments name.
+    #[must_use]
+    pub fn onslaught_for_panel<'a>(levels: &'a [String], args: &str) -> Option<&'a str> {
+        let want = panel_level(args);
+        if want.is_empty() {
+            return None;
+        }
+        levels.iter().find(|l| l.eq_ignore_ascii_case(want)).map(String::as_str)
+    }
+
+    /// An ONSLAUGHT `multiplayerMaps` record's five strings: mode key, the map's name key, the level (what
+    /// `startFindServer` receives), the picture id, the game mod. `Levels/ONS_MP_002` of map section `MP_002` gives
+    /// `ONSLAUGHT`, `MP_002_NAME`, `Levels/ONS_MP_002`, `mp_002`, `BC2`.
+    #[must_use]
+    pub fn onslaught_record(map_section: &str, level: &str) -> [String; 5] {
+        [
+            "ONSLAUGHT".to_string(),
+            format!("{}_NAME", map_section.to_ascii_uppercase()),
+            level.to_string(),
+            map_section.to_ascii_lowercase(),
+            "BC2".to_string(),
+        ]
+    }
+
+    /// The level's folder name (`Levels/ONS_MP_002` -> `ons_mp_002`).
+    #[must_use]
+    pub fn level_folder(level: &str) -> String {
+        level.rsplit(['/', '\\']).next().unwrap_or(level).to_ascii_lowercase()
+    }
+}
 
 use std::ffi::{CString, c_void};
 use std::fs;
@@ -74,6 +144,8 @@ pub struct OfflineMatch {
     pub mode_key: String,
     pub max_players: i32,
     pub era: ModeId,
+    /// the maps.ini section (the map id, `MP_002`)
+    pub section: String,
 }
 
 struct BrowserTimers {
@@ -169,6 +241,7 @@ pub fn init(opfor_root: &Path) {
                         mode_key: mode_key.to_string(),
                         max_players,
                         era,
+                        section: section.clone(),
                     });
                 }
             }
@@ -179,8 +252,28 @@ pub fn init(opfor_root: &Path) {
         list.len(),
         path.display()
     ));
+    // the Offline Matches panel's ONSLAUGHT records: the maps.ini Onslaught levels that are installed (a level folder
+    // in an enabled module or the engine's Package, as the VFS would find it)
+    let installed = |level: &str| {
+        let folder = rules::level_folder(level);
+        let in_modules = fs::read_dir(opfor_root.join("modules"))
+            .map(|rd| rd.flatten().any(|m| m.path().join("levels").join(&folder).is_dir()))
+            .unwrap_or(false);
+        in_modules || opfor_root.join("engine").join("Package").join("levels").join(&folder).is_dir()
+    };
+    let ons: Vec<(String, String)> = list
+        .iter()
+        .filter(|m| m.era == ModeId::Bfbc2 && m.mode_name.eq_ignore_ascii_case("Onslaught"))
+        .filter(|m| installed(&m.level_path))
+        .map(|m| (m.section.clone(), m.level_path.clone()))
+        .collect();
+    crate::log_line(&format!("offline matches: {} installed Onslaught maps for the Offline Matches panel", ons.len()));
+    let _ = ONSLAUGHT_PANEL.set(ons);
     let _ = MATCHES.set(list);
 }
+
+/// The installed Onslaught maps of `maps.ini`: (section, level).
+static ONSLAUGHT_PANEL: OnceLock<Vec<(String, String)>> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
 unsafe fn ui_manager() -> *mut c_void {
@@ -313,8 +406,16 @@ pub unsafe fn fill_server_list(ui: *mut c_void) {
     }
 }
 
+/// Queue a start of `level_path` the way the menus' `hostMultiplayerLocal` does (type 1; a campaign level: 3).
 #[cfg(target_arch = "x86")]
 pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
+    unsafe { queue_start(ui, level_path, None) }
+}
+
+/// Queue a StartRequest of `start_type` (None: 1 = hostMultiplayerLocal, or 3 for a campaign level). The
+/// per-level start (the Onslaught stopwatch ...) is the start queue's, for every queued start (`start_queue`).
+#[cfg(target_arch = "x86")]
+pub unsafe fn queue_start(ui: *mut c_void, level_path: &str, start_type: Option<i32>) {
     if ui.is_null() {
         return;
     }
@@ -334,14 +435,10 @@ pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
 
     let is_sp = level_path.to_ascii_lowercase().contains("/sp_")
         || level_path.to_ascii_lowercase().starts_with("sp_");
-    let start_type = if is_sp {
-        START_TYPE_SINGLEPLAYER
-    } else {
-        START_TYPE_HOST_LOCAL
-    };
+    let start_type = start_type.unwrap_or(if is_sp { START_TYPE_SINGLEPLAYER } else { START_TYPE_HOST_LOCAL });
     // `case 3` (0x00951FEC) prepends "Levels/" automatically; passing "Levels/SP_01"
     // produces "Levels/Levels/SP_01" and breaks LevelDescriptionAsset lookup.
-    let effective_path = if is_sp {
+    let effective_path = if start_type == START_TYPE_SINGLEPLAYER {
         level_path
             .strip_prefix("Levels/")
             .or_else(|| level_path.strip_prefix("levels/"))
@@ -370,7 +467,6 @@ pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
         queue(ui, std::ptr::null_mut(), req.as_ptr());
         dtor(req.as_mut_ptr().cast(), std::ptr::null_mut());
     }
-    crate::onslaught_hud::on_level_started(level_path);
     crate::log_line(&format!(
         "server browser: queued StartRequest(type={start_type}) level='{effective_path}'"
     ));
@@ -474,6 +570,19 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         }
     }
 
+    // the Offline Matches panel's ONSLAUGHT record (0x9421F0): its level starts as an offline match
+    if active_mode == ModeId::Bfbc2
+        && name == "startFindServer"
+        && let Some(ons) = ONSLAUGHT_PANEL.get()
+    {
+        let levels: Vec<String> = ons.iter().map(|(_, l)| l.clone()).collect();
+        if let Some(level) = rules::onslaught_for_panel(&levels, args) {
+            crate::log_line(&format!("offline matches: Onslaught '{level}' from the panel -> offline match"));
+            unsafe { queue_host_local(ui, level) };
+            return true;
+        }
+    }
+
     match name {
         "serverFilterSettings" => {
             if let Ok(mut t) = TIMERS.lock() {
@@ -555,14 +664,166 @@ unsafe extern "cdecl" fn row_mode_text(rec: *const u8, original: *const u8) -> *
     original
 }
 
-/// Patch `0x00956C61` so Onslaught and Air Superiority rows display their true mode text.
+// --- the level-catalogue hooks (round SP-2; see the module notes) -----------------------------------------------------
+
+/// 0x95178F: `call 0x6E8650` (the level's base name, cdecl(String*), in place) in the catalogue builder 0x951480.
+const CATALOG_BASE_CALL: usize = 0x0095_178F;
+const CATALOG_BASE_CALL_BYTES: [u8; 5] = [0xE8, 0xBC, 0x6E, 0xD9, 0xFF];
+const BASE_LEVEL_NAME: usize = 0x006E_8650;
+/// 0x956C2F: `call 0x9293C0` (thiscall(UiManager+0xC3F34, key String*, out String*) -> bool; ret 8) in the row
+/// writer 0x956A80; the key is the record's mode-key member (+0x6C).
+const ROW_MODE_NAME_CALL: usize = 0x0095_6C2F;
+const ROW_MODE_NAME_CALL_BYTES: [u8; 5] = [0xE8, 0x8C, 0x27, 0xFD, 0xFF];
+const MODE_NAME_OF_KEY: usize = 0x0092_93C0;
+/// 0x9421F0: the `extern.multiplayerMaps` builder (thiscall(owner)): `sub esp, 54h; push ebp; mov ebp, ecx`. Its
+/// records (five engine Strings, 0x3C bytes) are the vector at owner +0x38 / +0x3C / +0x40.
+const BUILD_MP_MAPS: usize = 0x0094_21F0;
+const BUILD_MP_MAPS_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x54, 0x55, 0x8B, 0xE9];
+const MP_MAP_RECORD_WORDS: usize = 15;
+const MP_MAPS_VECTOR: usize = 0x38;
+
+#[cfg(target_arch = "x86")]
+type BuildMpMapsFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
+#[cfg(target_arch = "x86")]
+static ORIG_BUILD_MP_MAPS: OnceLock<BuildMpMapsFn> = OnceLock::new();
+/// The ONSLAUGHT records as raw words (begin / end / capacity of five strings that live for the process).
+static ONS_RECORDS: OnceLock<Vec<[u32; MP_MAP_RECORD_WORDS]>> = OnceLock::new();
+
+#[cfg(target_arch = "x86")]
+fn read_engine_string(s: *const u8) -> String {
+    use crate::levelfix::seh::{read_cstr, read_u32};
+    let (Some(b), Some(e)) = (read_u32(s as usize), read_u32(s as usize + 4)) else { return String::new() };
+    if b == 0 || e <= b || e - b > 512 {
+        return String::new();
+    }
+    read_cstr(b as usize, (e - b) as usize).unwrap_or_default()
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "cdecl" fn catalog_base_level(s: *mut c_void) {
+    type BaseFn = unsafe extern "cdecl" fn(*mut c_void);
+    let before = read_engine_string(s.cast());
+    unsafe { std::mem::transmute::<usize, BaseFn>(BASE_LEVEL_NAME)(s) };
+    let after = read_engine_string(s.cast());
+    if let Some(keep) = rules::catalog_level(&before, &after) {
+        unsafe { assign_bc2_string(s.cast(), &keep) };
+        crate::log_line(&format!("server browser: catalog level '{keep}' kept whole (the engine's base name of it is empty)"));
+    }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn row_mode_name(table: *mut c_void, edx: *mut c_void, key: *const u8, out: *mut c_void) -> bool {
+    type ModeNameFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, *mut c_void) -> bool;
+    if !key.is_null() && !out.is_null() {
+        let rec = key.wrapping_sub(REC_GAME_MODE);
+        let id_a = crate::levelfix::seh::read_u32(rec as usize + REC_ID_A).map(|v| v as i32);
+        let id_b = crate::levelfix::seh::read_u32(rec as usize + REC_ID_B).map(|v| v as usize);
+        if id_a == Some(OPFOR_SERVER_ID)
+            && let Some(m) = id_b.and_then(|i| MATCHES.get().and_then(|ms| ms.get(i)))
+            && let Some(name) = rules::engine_mode_name(&m.mode_name)
+        {
+            unsafe { assign_bc2_string(out.cast(), name) };
+            return true;
+        }
+    }
+    unsafe { std::mem::transmute::<usize, ModeNameFn>(MODE_NAME_OF_KEY)(table, edx, key, out) }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_build_mp_maps(owner: *mut c_void, edx: *mut c_void) -> *mut c_void {
+    let Some(&orig) = ORIG_BUILD_MP_MAPS.get() else { return std::ptr::null_mut() };
+    let era = crate::hooks::STATE.lock().ok().and_then(|g| g.as_ref().map(|s| s.active)).unwrap_or(ModeId::Bfbc2);
+    let ons = ONS_RECORDS.get().filter(|r| !r.is_empty());
+    let Some(ons) = ons.filter(|_| era == ModeId::Bfbc2 && !owner.is_null()) else {
+        return unsafe { orig(owner, edx) };
+    };
+    let vec = unsafe { (owner as *mut u8).add(MP_MAPS_VECTOR) as *mut *mut [u32; MP_MAP_RECORD_WORDS] };
+    let (b, e, c) = unsafe { (*vec, *vec.add(1), *vec.add(2)) };
+    if b.is_null() || e < b {
+        return unsafe { orig(owner, edx) };
+    }
+    let n = (e as usize - b as usize) / (MP_MAP_RECORD_WORDS * 4);
+    let mut list: Vec<[u32; MP_MAP_RECORD_WORDS]> = Vec::with_capacity(n + ons.len());
+    list.extend_from_slice(unsafe { std::slice::from_raw_parts(b, n) });
+    list.extend_from_slice(ons);
+    let lb = list.as_mut_ptr();
+    unsafe {
+        *vec = lb;
+        *vec.add(1) = lb.add(list.len());
+        *vec.add(2) = lb.add(list.len());
+    }
+    let result = unsafe { orig(owner, edx) };
+    unsafe {
+        *vec = b;
+        *vec.add(1) = e;
+        *vec.add(2) = c;
+    }
+    result
+}
+
+/// The ONSLAUGHT records' strings, kept for the process (the records point into them).
+#[cfg(target_arch = "x86")]
+fn build_onslaught_records() -> Vec<[u32; MP_MAP_RECORD_WORDS]> {
+    let Some(ons) = ONSLAUGHT_PANEL.get() else { return Vec::new() };
+    ons.iter()
+        .filter_map(|(section, level)| {
+            let mut words = [0u32; MP_MAP_RECORD_WORDS];
+            for (k, s) in rules::onslaught_record(section, level).iter().enumerate() {
+                let c: &'static CString = Box::leak(Box::new(CString::new(s.as_str()).ok()?));
+                let b = c.as_ptr() as u32;
+                let len = c.as_bytes().len() as u32;
+                words[k * 3] = b;
+                words[k * 3 + 1] = b + len;
+                words[k * 3 + 2] = b + len + 1;
+            }
+            Some(words)
+        })
+        .collect()
+}
+
+/// The catalogue hooks: the two call redirects (checked bytes, then a `call rel32` to the wrapper) and the builder's
+/// detour. Each returns 1 when installed.
+#[cfg(target_arch = "x86")]
+unsafe fn install_catalog_hooks() -> usize {
+    use crate::hooks;
+    let mut n = 0usize;
+    for (site, bytes, target, what) in [
+        (CATALOG_BASE_CALL, CATALOG_BASE_CALL_BYTES, catalog_base_level as *const () as usize, "catalog base level"),
+        (ROW_MODE_NAME_CALL, ROW_MODE_NAME_CALL_BYTES, row_mode_name as *const () as usize, "row mode name"),
+    ] {
+        if !unsafe { hooks::bytes_match(site, &bytes) } {
+            crate::log_line(&format!("server browser: {what} call at 0x{site:08X} differs - not redirected"));
+            continue;
+        }
+        let mut call = [0xE8u8, 0, 0, 0, 0];
+        call[1..].copy_from_slice(&((target as isize - (site as isize + 5)) as i32).to_le_bytes());
+        if unsafe { hooks::write_code(site, &call) } {
+            crate::log_line(&format!("server browser: {what} call at 0x{site:08X} redirected"));
+            n += 1;
+        }
+    }
+    let _ = ONS_RECORDS.set(build_onslaught_records());
+    if let Some(t) = unsafe { hooks::install_detour(BUILD_MP_MAPS, &BUILD_MP_MAPS_PROLOGUE, detour_build_mp_maps as *const c_void) } {
+        let _ = ORIG_BUILD_MP_MAPS.set(unsafe { std::mem::transmute::<*const c_void, BuildMpMapsFn>(t) });
+        crate::log_line(&format!(
+            "offline matches: multiplayerMaps builder 0x{BUILD_MP_MAPS:08X} hooked ({} ONSLAUGHT records, BFBC2 era)",
+            ONS_RECORDS.get().map_or(0, Vec::len)
+        ));
+        n += 1;
+    }
+    n
+}
+
+/// Patch `0x00956C61` so Onslaught and Air Superiority rows display their true mode text, and install the
+/// catalogue hooks (0x95178F, 0x956C2F, 0x9421F0).
 #[cfg(target_arch = "x86")]
 pub unsafe fn install_hooks() -> usize {
     use crate::hooks;
     use crate::win32::{self, MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE};
 
+    let catalog = unsafe { install_catalog_hooks() };
     if !unsafe { hooks::bytes_match(ROW_MODE_TEXT, &ROW_MODE_TEXT_BYTES) } {
-        return 0;
+        return catalog;
     }
     let stub = unsafe {
         win32::VirtualAlloc(
@@ -573,7 +834,7 @@ pub unsafe fn install_hooks() -> usize {
         ) as *mut u8
     };
     if stub.is_null() {
-        return 0;
+        return catalog;
     }
     let mut code = Vec::with_capacity(40);
     code.push(0x53); // push ebx (original text)
@@ -602,9 +863,9 @@ pub unsafe fn install_hooks() -> usize {
     site[1..5].copy_from_slice(&rel.to_le_bytes());
     if unsafe { hooks::write_code(ROW_MODE_TEXT, &site) } {
         crate::log_line("server browser: mode-column text patch installed (ONSLAUGHT / AIR SUPERIORITY)");
-        1
+        1 + catalog
     } else {
-        0
+        catalog
     }
 }
 
@@ -625,5 +886,42 @@ mod tests {
         assert_eq!(classify_era("WAKE_ISLAND_S", "Levels/WAKE_ISLAND_S"), ModeId::Bf1943);
         assert_eq!(classify_era("BFBC1_OASIS", "Levels/MP_Beachhead_Day1"), ModeId::Bfbc1);
         assert_eq!(classify_era("BFBC1_SP_01", "Levels/SP_01_GreenAcres"), ModeId::Bfbc1);
+    }
+
+    /// The catalogue hooks' rules (OPFOR's server_browser_rules.h CatalogLevel / OnslaughtForPanel and its row mode).
+    #[test]
+    fn catalogue_rules() {
+        use super::rules::*;
+        assert_eq!(engine_mode_name("Conquest"), Some("conquest"));
+        assert_eq!(engine_mode_name("Air Superiority"), Some("airsuperiority"));
+        assert_eq!(engine_mode_name("Rush"), None, "keys no other mode shares stay the engine's walk");
+        assert_eq!(engine_mode_name("Onslaught"), None);
+        // a digitless WW2 level name kept whole; a stock level keeps the engine's base name
+        assert_eq!(catalog_level("Levels/WAKE_ISLAND_S", ""), Some("Levels/WAKE_ISLAND_S".to_string()));
+        assert_eq!(catalog_level("Levels/MP_005GR", "Levels/MP_005"), None);
+        assert_eq!(catalog_level("", ""), None);
+        let levels = vec!["Levels/ONS_MP_002".to_string(), "Levels/ONS_MP_008".to_string()];
+        assert_eq!(onslaught_for_panel(&levels, "levels/ons_mp_008,0,0"), Some("Levels/ONS_MP_008"));
+        assert_eq!(onslaught_for_panel(&levels, "Levels/MP_002,0,0"), None, "a stock level stays the engine's");
+        assert_eq!(onslaught_for_panel(&levels, "any"), None);
+        assert_eq!(onslaught_for_panel(&levels, ""), None);
+        assert_eq!(
+            onslaught_record("MP_002", "Levels/ONS_MP_002"),
+            ["ONSLAUGHT", "MP_002_NAME", "Levels/ONS_MP_002", "mp_002", "BC2"].map(String::from)
+        );
+        assert_eq!(level_folder("Levels/ONS_MP_005GR"), "ons_mp_005gr");
+    }
+
+    /// The redirects' original bytes are `call rel32` to the functions they wrap.
+    #[test]
+    fn the_redirected_calls_are_the_wrapped_functions() {
+        for (site, bytes, target) in [
+            (CATALOG_BASE_CALL, CATALOG_BASE_CALL_BYTES, BASE_LEVEL_NAME),
+            (ROW_MODE_NAME_CALL, ROW_MODE_NAME_CALL_BYTES, MODE_NAME_OF_KEY),
+        ] {
+            assert_eq!(bytes[0], 0xE8);
+            let rel = i32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]);
+            assert_eq!((site as i64 + 5 + i64::from(rel)) as usize, target, "0x{site:08X}");
+        }
     }
 }

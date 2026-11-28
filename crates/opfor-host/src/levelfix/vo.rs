@@ -996,6 +996,20 @@ const SP_74D885_CONT: usize = 0x0074_D88A;
 
 const SP_74D885_EXIT: usize = 0x0074_D8B7;
 
+// Loading screen root null `GameMode` guard (`0x0074EAB3`: `mov ebx, [eax+4]; mov ebp, [eax]`, eax = GameMode +
+// 0x30, LoaderName): the twin of 0x74D885 in the loading screen's root slot 0x74EA90 (MENU-LOAD-2). A level whose
+// running description names no GameMode (BFBC1's LevelDescription has none: fix5 D2, fixed in opfor-cli's port)
+// gets DICE's multiplayer loader `loading_mp` instead of a read of [0x34]. A stopgap until every install is re-ported.
+const SP_74EAB3_GUARD: usize = 0x0074_EAB3;
+
+const SP_74EAB3_PROLOGUE: [u8; 5] = [0x8B, 0x58, 0x04, 0x8B, 0x28];
+
+const SP_74EAB3_CONT: usize = 0x0074_EAB8;
+
+/// The fallback loader name (begin .. end, as the engine's string reads it).
+#[cfg(target_arch = "x86")]
+static LOADING_MP: [u8; 11] = *b"loading_mp\0";
+
 // SP UI Flash HUD null `[eax]->[+0x7c]` guard (`0x00FA8A4E`: `mov eax, [eax]; mov eax, [eax+0x7c]`)
 const SP_FA8A4E_GUARD: usize = 0x00FA_8A4E;
 
@@ -1012,6 +1026,7 @@ const SP_448FB3_PROLOGUE: [u8; 5] = [0x8B, 0x16, 0x8B, 0x42, 0x0C];
 
 const SP_448FB3_CONT: usize = 0x0044_8FB8;
 
+const SP_448FB3_FAIL: usize = 0x0044_9001;
 const SP_448FB3_EXIT: usize = 0x0044_9005;
 
 // SP resource manager null `esi` guard (`0x004B869C`: `mov al, [esi+0x24]; movzx ecx, al`)
@@ -1037,7 +1052,9 @@ const SP_487BC0_PROLOGUE: [u8; 6] = [0x8B, 0x7D, 0x1C, 0x8D, 0x57, 0x10];
 
 const SP_487BC0_CONT: usize = 0x0048_7BC6;
 
-const SP_487BC0_SKIP: usize = 0x0048_7CA3;
+// a null subscriber is passed over: the walk goes on at the tree successor 0x00487C55 (ebp is still the node; no
+// lock was taken for it), so the later subscriptions are still removed (HK0: the walk ended at 0x00487CA3)
+const SP_487BC0_SKIP: usize = 0x0048_7C55;
 
 // SP ResourceProxy::release null `[esi+4]` guard (`0x0043D5C5`: `mov ecx, [esi+4]; mov eax, [ecx]`)
 const SP_43D5C5_GUARD: usize = 0x0043_D5C5;
@@ -1152,7 +1169,9 @@ const SP_4493A3_PROLOGUE: [u8; 6] = [0x83, 0x7E, 0x10, 0x00, 0x8B, 0xCE];
 
 const SP_4493A3_CONT: usize = 0x0044_93A9;
 
-const SP_4493A3_SKIP: usize = 0x0044_93D6;
+// a bad node ends the walk at its exit 0x004493E2 (the lock release), as the end of the tree does; the successor
+// call at 0x004493D6 would run on whatever ecx the callback left (HK0)
+const SP_4493A3_SKIP: usize = 0x0044_93E2;
 
 // SP object list null-entry guard (`0x005A8A34`: `mov edx, [esi]; mov eax, [esp+0x14]`)
 const SP_LIST_NULL_GUARD: usize = 0x005A_8A34;
@@ -1239,10 +1258,12 @@ unsafe extern "C" fn sound_bank_item_guard_entry() {
         "xor eax, eax",
         "mov dword ptr [edx + ecx], eax",
         "mov dword ptr [edx + ecx + 4], eax",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SOUND_BANK_ITEM_CONT,
         skip = const SOUND_BANK_ITEM_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1262,8 +1283,10 @@ unsafe extern "C" fn sound_bank_select_guard_entry() {
         "pop ebp",
         "pop ebx",
         "pop ecx",
+        "call {hit}",
         "ret",
         cont = const SOUND_BANK_SELECT_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1282,10 +1305,12 @@ unsafe extern "C" fn audio_mix_item_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const AUDIO_MIX_ITEM_CONT,
         skip = const AUDIO_MIX_ITEM_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1296,6 +1321,7 @@ unsafe extern "fastcall" fn detour_sound_node_update(
     arg0: *const c_void,
 ) -> u8 {
     if (arg0 as usize) < 0x10000 {
+        super::hits::note_hit(detour_sound_node_update as *const () as usize);
         return 1;
     }
     if let Some(&orig) = ORIG_SOUND_NODE_UPDATE.get() {
@@ -1317,8 +1343,10 @@ unsafe extern "C" fn comp_attach_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 0x10",
         cont = const COMP_ATTACH_NULL_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1334,10 +1362,12 @@ unsafe extern "C" fn dbx_null_attr_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "push {null_ret}",
         "ret",
         cont = const DBX_NULL_ATTR_CONT,
         null_ret = const DBX_NULL_ATTR_NULL,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1352,10 +1382,12 @@ unsafe extern "C" fn sp_bp_entry_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_BP_ENTRY_CONT,
         skip = const SP_BP_ENTRY_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1369,10 +1401,12 @@ unsafe extern "C" fn sp_bp_esi_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_BP_ESI_CONT,
         skip = const SP_BP_ENTRY_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1390,8 +1424,10 @@ unsafe extern "C" fn sp_ai_mgr_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [ecx + 0x640], 0",
+        "call {hit}",
         "ret",
         cont = const SP_AI_MGR_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1412,10 +1448,12 @@ unsafe extern "C" fn sp_ai_mgr2_guard_entry() {
         "ret",
         "2:",
         "add esp, 4",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_AI_MGR2_CONT,
         exit = const SP_AI_MGR2_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1434,8 +1472,10 @@ unsafe extern "C" fn sp_ai_mgr3_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_AI_MGR3_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1453,10 +1493,12 @@ unsafe extern "C" fn sp_ai_mgr4_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR4_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1475,8 +1517,10 @@ unsafe extern "C" fn sp_ai_mgr5_guard_entry() {
         "pop ebp",
         "pop ebx",
         "add esp, 4",
+        "call {hit}",
         "ret 4",
         cont = const SP_AI_MGR5_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1491,10 +1535,12 @@ unsafe extern "C" fn sp_list2_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_LIST2_NULL_CONT,
         skip = const SP_LIST2_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1515,10 +1561,12 @@ unsafe extern "C" fn sp_anim_res_guard_entry() {
         "mov dword ptr [esi + 0x10], 0",
         "mov dword ptr [esi + 0x14], 0",
         "mov dword ptr [esi + 0x28], 0",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_ANIM_RES_CONT,
         exit = const SP_ANIM_RES_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1528,12 +1576,16 @@ unsafe extern "C" fn sp_anim_ctor_guard_entry() {
     std::arch::naked_asm!(
         "mov dword ptr [eax + 0x18], edx",
         "test ecx, ecx",
-        "jz 2f",
+        "jz 82f",
         "mov ecx, dword ptr [ecx + 4]",
         "2:",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         cont = const SP_ANIM_CTOR_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1548,10 +1600,12 @@ unsafe extern "C" fn sp_list3_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_LIST3_NULL_CONT,
         skip = const SP_LIST3_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1568,10 +1622,12 @@ unsafe extern "C" fn sp_anim_data_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_ANIM_DATA_CONT,
         exit = const SP_ANIM_DATA_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1587,10 +1643,12 @@ unsafe extern "C" fn sp_anim_init1_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [esi + 0xe4], 0",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ANIM_INIT1_CONT,
         skip = const SP_ANIM_INIT1_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1605,10 +1663,12 @@ unsafe extern "C" fn sp_anim_init2_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "push {cont}",
         "ret",
         cont = const SP_ANIM_INIT2_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1625,10 +1685,12 @@ unsafe extern "C" fn sp_ai_mgr6_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR6_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1643,10 +1705,12 @@ unsafe extern "C" fn sp_terr_b14_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_TERR_B14_CONT,
         skip = const SP_TERR_B14_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1661,10 +1725,12 @@ unsafe extern "C" fn sp_ent44_flag_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT44_FLAG_CONT,
         skip = const SP_ENT44_FLAG_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1684,8 +1750,10 @@ unsafe extern "C" fn sp_ai_mgr7_guard_entry() {
         "fldz",
         "pop esi",
         "add esp, 0x28",
+        "call {hit}",
         "ret 4",
         cont = const SP_AI_MGR7_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1700,10 +1768,12 @@ unsafe extern "C" fn sp_ent44_c0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT44_C0_CONT,
         skip = const SP_ENT44_C0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1724,8 +1794,10 @@ unsafe extern "C" fn sp_ai_mgr8_guard_entry() {
         "pop esi",
         "pop ebx",
         "add esp, 0x10",
+        "call {hit}",
         "ret",
         cont = const SP_AI_MGR8_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1740,10 +1812,12 @@ unsafe extern "C" fn sp_ent44_flag2_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT44_FLAG2_CONT,
         skip = const SP_ENT44_FLAG2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1760,10 +1834,12 @@ unsafe extern "C" fn sp_ai_mgr9_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR9_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1780,10 +1856,12 @@ unsafe extern "C" fn sp_ai_mgr10_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR10_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1800,10 +1878,12 @@ unsafe extern "C" fn sp_ai_mgr11_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR11_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1818,10 +1898,12 @@ unsafe extern "C" fn sp_ent44_c0_b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT44_C0_B_CONT,
         skip = const SP_ENT44_C0_B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1837,8 +1919,10 @@ unsafe extern "C" fn sp_ai_mgr12_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_AI_MGR12_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1858,10 +1942,12 @@ unsafe extern "C" fn sp_vec_last_guard_entry() {
         "ret",
         "2:",
         "xor edx, edx",
+        "call {hit}",
         "push {zero}",
         "ret",
         cont = const SP_VEC_LAST_CONT,
         zero = const SP_VEC_LAST_ZERO,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1876,10 +1962,12 @@ unsafe extern "C" fn sp_ent08_e0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ENT08_E0_CONT,
         skip = const SP_ENT08_E0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1896,10 +1984,12 @@ unsafe extern "C" fn sp_ai_mgr13_guard_entry() {
         "ret",
         "2:",
         "xor edi, edi",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_MGR13_CONT,
         skip = const SP_AI_MGR13_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1915,8 +2005,10 @@ unsafe extern "C" fn sp_ent08_c4_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 8",
         cont = const SP_ENT08_C4_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1930,10 +2022,12 @@ unsafe extern "C" fn sp_ent80_68_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_ENT80_68_CONT,
         exit = const SP_ENT80_68_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1947,10 +2041,12 @@ unsafe extern "C" fn sp_ai_mgr14_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_MGR14_CONT,
         skip = const SP_AI_MGR14_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1964,10 +2060,12 @@ unsafe extern "C" fn sp_ai_mgr15_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_MGR15_CONT,
         skip = const SP_AI_MGR15_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1981,8 +2079,12 @@ unsafe extern "C" fn sp_ai_mgr16_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
+        // the original returns a call's result in eax: return 0, never what the caller left (HK0)
+        "xor eax, eax",
         "ret 4",
         cont = const SP_AI_MGR16_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -1991,15 +2093,19 @@ unsafe extern "C" fn sp_ai_mgr16_guard_entry() {
 unsafe extern "C" fn sp_ai_mgr17_guard_entry() {
     std::arch::naked_asm!(
         "test eax, eax",
-        "jz 2f",
+        "jz 82f",
         "mov ecx, dword ptr [eax + 0x7c]",
         "test ecx, ecx",
-        "jz 2f",
+        "jz 82f",
         "fsub dword ptr [ecx + 0x10]",
         "2:",
         "push {cont}",
         "ret",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
         cont = const SP_AI_MGR17_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2016,8 +2122,10 @@ unsafe extern "C" fn sp_type_idx_guard_entry() {
         "2:",
         "xor al, al",
         "pop ebx",
+        "call {hit}",
         "ret 4",
         cont = const SP_TYPE_IDX_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2031,10 +2139,12 @@ unsafe extern "C" fn sp_ai_mgr18_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "fldz",
         "push {cont}",
         "ret",
         cont = const SP_AI_MGR18_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2049,10 +2159,12 @@ unsafe extern "C" fn sp_list_null_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_LIST_NULL_CONT,
         skip = const SP_LIST_NULL_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2067,10 +2179,12 @@ unsafe extern "C" fn sp_level_walk_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_LEVEL_WALK_CONT,
         skip = const SP_LEVEL_WALK_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2085,10 +2199,12 @@ unsafe extern "C" fn vo_walk_arr_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const VO_WALK_ARR_CONT,
         skip = const VO_WALK_ARR_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2102,10 +2218,12 @@ unsafe extern "C" fn bp_lookup_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const BP_LOOKUP_GUARD_CONT,
         skip = const BP_LOOKUP_GUARD_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2121,8 +2239,10 @@ unsafe extern "C" fn ingame_comp_query_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         cont = const INGAME_COMP_QUERY_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2133,6 +2253,7 @@ unsafe extern "fastcall" fn detour_ingame_comp_update(
     arg0: *mut c_void,
 ) {
     if (this as usize) < 0x10000 || unsafe { *((this as usize + 0x10) as *const usize) } < 0x10000 {
+        super::hits::note_hit(detour_ingame_comp_update as *const () as usize);
         return;
     }
     if let Some(&orig) = ORIG_INGAME_COMP_UPDATE.get() {
@@ -2148,6 +2269,7 @@ unsafe extern "fastcall" fn detour_ingame_comp_init2(
     arg1: *mut c_void,
 ) {
     if (arg1 as usize) < 0x10000 {
+        super::hits::note_hit(detour_ingame_comp_init2 as *const () as usize);
         return;
     }
     if let Some(&orig) = ORIG_INGAME_COMP_INIT2.get() {
@@ -2162,6 +2284,7 @@ unsafe extern "fastcall" fn detour_ingame_comp_init(
     arg0: *mut c_void,
 ) {
     if (arg0 as usize) < 0x10000 {
+        super::hits::note_hit(detour_ingame_comp_init as *const () as usize);
         return;
     }
     if let Some(&orig) = ORIG_INGAME_COMP_INIT.get() {
@@ -2181,10 +2304,12 @@ unsafe extern "C" fn world_entry_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const WORLD_ENTRY_GUARD_CONT,
         skip = const WORLD_ENTRY_GUARD_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2199,10 +2324,12 @@ unsafe extern "C" fn ref_obj_fact_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const REF_OBJ_FACT_CONT,
         skip = const REF_OBJ_FACT_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2220,10 +2347,12 @@ unsafe extern "C" fn vo_walk_sub_entry() {
         "ret",
         "2:",
         "add esp, 4",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const VO_WALK_SUB_CONT,
         skip = const VO_WALK_SUB_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2237,10 +2366,12 @@ unsafe extern "C" fn vo_walk_child_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const VO_WALK_CHILD_CONT,
         skip = const VO_WALK_CHILD_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2257,10 +2388,12 @@ unsafe extern "C" fn ref_obj_bp2_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const REF_OBJ_BP2_CONT,
         skip = const REF_OBJ_BP2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2277,10 +2410,12 @@ unsafe extern "C" fn ref_obj_bp_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const REF_OBJ_BP_CONT,
         skip = const REF_OBJ_BP_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2299,6 +2434,7 @@ unsafe extern "fastcall" fn detour_res_proxy_load(
 ) {
     let empty_ptr: *const u8 = EMPTY_CSTR_BYTES.as_ptr();
     let safe_name = if (name_ptr as usize) < 0x10000 {
+        super::hits::note_hit(detour_res_proxy_load as *const () as usize);
         &raw const empty_ptr
     } else {
         name_ptr
@@ -2340,6 +2476,7 @@ unsafe extern "fastcall" fn detour_get_array_18(
 ) -> *mut usize {
     if !out.is_null() {
         if this < 0x10000 {
+            super::hits::note_hit(detour_get_array_18 as *const () as usize);
             unsafe { *out = (&raw const EMPTY_REF_ARRAY) as usize };
         } else {
             unsafe { *out = this + 0x18 };
@@ -2357,6 +2494,7 @@ unsafe extern "fastcall" fn detour_level_list_walk(
     a2: *mut c_void,
 ) {
     if (a2 as usize) < 0x10000 {
+        super::hits::note_hit(detour_level_list_walk as *const () as usize);
         return;
     }
     if let Some(&orig) = ORIG_LEVEL_LIST_WALK.get() {
@@ -2367,6 +2505,7 @@ unsafe extern "fastcall" fn detour_level_list_walk(
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn detour_vo_walk_list(owner: *mut c_void, a: *mut c_void, b: *mut c_void) {
     if (owner as usize) < 0x10000 {
+        super::hits::note_hit(detour_vo_walk_list as *const () as usize);
         return;
     }
     if let Some(&orig) = ORIG_VO_WALK_LIST.get() {
@@ -2377,6 +2516,7 @@ unsafe extern "cdecl" fn detour_vo_walk_list(owner: *mut c_void, a: *mut c_void,
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn detour_vo_walk(object: *mut c_void, a: *mut c_void, b: *mut c_void) {
     if object.is_null() {
+        super::hits::note_hit(detour_vo_walk as *const () as usize);
         return;
     }
     let vtbl = unsafe { *(object as *const *const usize) };
@@ -2388,6 +2528,7 @@ unsafe extern "cdecl" fn detour_vo_walk(object: *mut c_void, a: *mut c_void, b: 
             if unsafe { is_kind(ty, std::ptr::null_mut(), REF_OBJECT_DATA_TYPE as *mut c_void) } {
                 let bp = unsafe { *((object as usize + 0x78) as *const usize) };
                 if bp == 0 || unsafe { *((bp + 0x50) as *const usize) } == 0 {
+                    super::hits::note_hit(detour_vo_walk as *const () as usize);
                     return;
                 }
             }
@@ -2409,10 +2550,12 @@ unsafe extern "C" fn sp_arr10_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_ARR10_CONT,
         exit = const SP_ARR10_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2433,10 +2576,12 @@ unsafe extern "C" fn sp_veh_slot_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_VEH_SLOT_CONT,
         exit = const SP_VEH_SLOT_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2459,8 +2604,10 @@ unsafe extern "C" fn sp_veh_slot2_guard_entry() {
         "2:",
         "pop esi",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         cont = const SP_VEH_SLOT2_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2478,11 +2625,13 @@ unsafe extern "C" fn sp_ai_obj20_guard_entry() {
         "push {jne_dst}",
         "ret",
         "3:",
+        "call {hit}",
         "push {ret_dst}",
         "ret",
         cont = const SP_AI_OBJ20_CONT,
         jne_dst = const SP_AI_OBJ20_JNE,
         ret_dst = const SP_AI_OBJ20_RET,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2498,10 +2647,12 @@ unsafe extern "C" fn sp_ai_esi14_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_ESI14_CONT,
         skip = const SP_AI_ESI14_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2528,10 +2679,12 @@ unsafe extern "C" fn sp_ai_matcpy_guard_entry() {
         "mov ecx, dword ptr [esp + 0x18]",
         "mov dword ptr [ebx + 0x44], ecx",
         "mov dword ptr [ebx + 0x48], 0",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_AI_MATCPY_CONT,
         exit = const SP_AI_MATCPY_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2544,8 +2697,10 @@ unsafe extern "C" fn sp_ai_getac_guard_entry() {
         "mov eax, dword ptr [ecx + 0xac]",
         "ret",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "ret",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2565,8 +2720,10 @@ unsafe extern "C" fn sp_ai_arr1c_guard_entry() {
         "mov eax, dword ptr [ecx + edx * 4]",
         "ret 4",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "ret 4",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2587,8 +2744,10 @@ unsafe extern "C" fn sp_ai_nav_guard_entry() {
         "mov al, 1",
         "pop edi",
         "pop esi",
+        "call {hit}",
         "ret 8",
         cont = const SP_AI_NAV_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2603,65 +2762,18 @@ unsafe extern "C" fn sp_ai_sub14_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_AI_SUB14_CONT,
         exit = const SP_AI_SUB14_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
 #[cfg(target_arch = "x86")]
 static NODE_WALK_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_node_walk(
-    this: usize,
-    edx: *mut c_void,
-    a: usize,
-    b: usize,
-) -> usize {
-    thread_local! {
-        static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    }
-    if (this & 3) != 0
-        || this < 0x0100_0000
-        || this >= 0x7FFF_0000
-        || a < 0x0001_0000
-        || a >= 0x7FFF_0000
-        || (b >= a && b - a <= 8)
-        || unsafe { IsBadReadPtr(this as *const c_void, 16) } != 0
-    {
-        return a;
-    }
-    let d = DEPTH.with(|c| c.get());
-    if d >= 64 {
-        return a;
-    }
-    if d == 0 {
-        while NODE_WALK_LOCK
-            .compare_exchange_weak(
-                false,
-                true,
-                std::sync::atomic::Ordering::Acquire,
-                std::sync::atomic::Ordering::Relaxed,
-            )
-            .is_err()
-        {
-            std::hint::spin_loop();
-        }
-    }
-    DEPTH.with(|c| c.set(d + 1));
-    let ret = if let Some(&orig) = ORIG_NODE_WALK.get() {
-        unsafe { orig(this, edx, a, b) }
-    } else {
-        a
-    };
-    DEPTH.with(|c| c.set(d));
-    if d == 0 {
-        NODE_WALK_LOCK.store(false, std::sync::atomic::Ordering::Release);
-    }
-    ret
-}
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
@@ -2675,10 +2787,12 @@ unsafe extern "C" fn sp_ai_ebx24_guard_entry() {
         "ret",
         "2:",
         "pop ebp",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_EBX24_CONT,
         skip = const SP_AI_EBX24_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2687,7 +2801,6 @@ unsafe extern "C" fn sp_ai_ebx24_guard_entry() {
 unsafe extern "C" fn sp_ai_pathdata_guard_entry() {
     std::arch::naked_asm!("ret 0x10");
 }
-
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
 unsafe extern "C" fn sp_ai_eb86_guard_entry() {
@@ -2699,10 +2812,12 @@ unsafe extern "C" fn sp_ai_eb86_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_AI_EB86_CONT,
         exit = const SP_AI_EB86_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2717,10 +2832,12 @@ unsafe extern "C" fn sp_ai_ebd2_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_AI_EBD2_CONT,
         skip = const SP_AI_EBD2_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2728,21 +2845,33 @@ unsafe extern "C" fn sp_ai_ebd2_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn sp_fda3_guard_entry() {
     std::arch::naked_asm!(
-        "cmp eax, 0x01000000",
-        "jb 2f",
+        // eax is the out pointer 0x013F24F0 returns: a local on this thread's stack, never tested (HK0: a stack below
+        // 16 MB sent every emitter down the fallback); the value it holds is the pointer to check
         "mov eax, dword ptr [eax]",
-        "cmp eax, 0x01000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
+        "cmp eax, {ptr_end}",
+        "jae 2f",
+        "push eax",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov ecx, dword ptr [eax + 0x0c]",
         "mov edx, dword ptr [eax + 0x10]",
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "xor ecx, ecx",
         "xor edx, edx",
         "push {cont}",
         "ret",
         cont = const SP_FDA3_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 
@@ -2757,10 +2886,12 @@ unsafe extern "C" fn sp_6b697b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_6B697B_CONT,
         skip = const SP_6B697B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2775,10 +2906,12 @@ unsafe extern "C" fn sp_b025d1_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "push {cont}",
         "ret",
         cont = const SP_B025D1_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2799,10 +2932,12 @@ unsafe extern "C" fn sp_b025ee_guard_entry() {
         "mov byte ptr [esi + 0x8e], 0",
         "mov byte ptr [esi + 0x8f], 0",
         "mov byte ptr [esi + 0x90], 0",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_B025EE_CONT,
         skip = const SP_B025EE_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2824,8 +2959,10 @@ unsafe extern "C" fn sp_b02651_guard_entry() {
         "pop esi",
         "mov esp, ebp",
         "pop ebp",
+        "call {hit}",
         "ret 4",
         cont = const SP_B02651_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2840,10 +2977,12 @@ unsafe extern "C" fn sp_anim_init0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_ANIM_INIT0_CONT,
         skip = const SP_ANIM_INIT0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2860,8 +2999,10 @@ unsafe extern "C" fn sp_a4f800_guard_entry() {
         "2:",
         "xor eax, eax",
         "pop esi",
+        "call {hit}",
         "ret",
         cont = const SP_A4F800_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2875,9 +3016,9 @@ unsafe extern "C" fn sp_free_41b8b0_guard_entry() {
         "jz 2f",
         "test esi, 3",
         "jnz 2f",
-        "cmp esi, 0x00400000",
+        "cmp esi, {ptr_min}",
         "jb 2f",
-        "cmp esi, 0x60000000",
+        "cmp esi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -2895,9 +3036,12 @@ unsafe extern "C" fn sp_free_41b8b0_guard_entry() {
         "ret",
         "2:",
         "pop esi",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_write_ptr,
         cont = const SP_FREE_41B8B0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -2910,8 +3054,10 @@ unsafe extern "C" fn sp_f36b80_guard_entry() {
         "mov eax, dword ptr [ecx + 0x10]",
         "ret",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "ret",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2925,8 +3071,10 @@ unsafe extern "C" fn sp_a4ef90_guard_entry() {
         "mov eax, dword ptr [eax + 4]",
         "ret",
         "2:",
+        "call {hit}",
         "xor eax, eax",
         "ret",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2942,8 +3090,10 @@ unsafe extern "C" fn sp_a4efb0_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         cont = const SP_A4EFB0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2958,10 +3108,12 @@ unsafe extern "C" fn sp_f6c449_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F6C449_CONT,
         skip = const SP_F6C449_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2973,12 +3125,16 @@ unsafe extern "C" fn sp_strbuf_7f80_guard_entry() {
         "mov edx, dword ptr [ecx + 8]",
         "dec edx",
         "cmp eax, edx",
-        "jae 2f",
+        "jae 82f",
         "mov dl, byte ptr [esp + 4]",
         "mov byte ptr [eax], dl",
         "add dword ptr [ecx + 4], 1",
         "2:",
         "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -2991,7 +3147,7 @@ unsafe extern "C" fn sp_strbuf_7fb0_guard_entry() {
         "mov edx, dword ptr [eax + 8]",
         "dec edx",
         "cmp ecx, edx",
-        "jae 2f",
+        "jae 82f",
         "mov dl, byte ptr [esp + 4]",
         "mov byte ptr [ecx], dl",
         "add ecx, 1",
@@ -2999,6 +3155,10 @@ unsafe extern "C" fn sp_strbuf_7fb0_guard_entry() {
         "mov byte ptr [ecx], 0",
         "2:",
         "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3018,9 +3178,9 @@ unsafe extern "C" fn sp_strbuf_7fd0_guard_entry() {
         "1:",
         "mov dl, byte ptr [ecx]",
         "test dl, dl",
-        "jz 2f",
+        "jz 82f",
         "cmp edi, ebx",
-        "jae 2f",
+        "jae 82f",
         "mov byte ptr [edi], dl",
         "add edi, 1",
         "add ecx, 1",
@@ -3035,6 +3195,10 @@ unsafe extern "C" fn sp_strbuf_7fd0_guard_entry() {
         "pop edi",
         "3:",
         "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3052,8 +3216,10 @@ unsafe extern "C" fn sp_f5cc10_guard_entry() {
         "ret",
         "2:",
         "pop esi",
+        "call {hit}",
         "ret 4",
         cont = const SP_F5CC10_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3070,10 +3236,12 @@ unsafe extern "C" fn sp_f62ba1_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F62BA1_CONT,
         skip = const SP_F62BA1_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3090,10 +3258,12 @@ unsafe extern "C" fn sp_f6b52b_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F6B52B_CONT,
         skip = const SP_F6B52B_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3108,10 +3278,12 @@ unsafe extern "C" fn sp_f689f9_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F689F9_CONT,
         skip = const SP_F689F9_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3129,8 +3301,10 @@ unsafe extern "C" fn sp_a4f020_guard_entry() {
         "2:",
         "pop edi",
         "pop esi",
+        "call {hit}",
         "ret",
         cont = const SP_A4F020_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3145,10 +3319,12 @@ unsafe extern "C" fn sp_f68cc4_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F68CC4_CONT,
         skip = const SP_F68CC4_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3168,10 +3344,12 @@ unsafe extern "C" fn sp_f42eea_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F42EEA_CONT,
         skip = const SP_F42EEA_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3184,9 +3362,9 @@ unsafe extern "C" fn sp_4b2ed3_guard_entry() {
         "jnz 2f",
         "cmp ecx, 0x10000",
         "jb 2f",
-        "cmp ecx, 0x7fff0000",
+        "cmp ecx, {ptr_end}",
         "jae 2f",
-        "cmp ecx, 0x60000000",
+        "cmp ecx, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -3204,11 +3382,15 @@ unsafe extern "C" fn sp_4b2ed3_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_4B2ED3_CONT,
         skip = const SP_4B2ED3_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3228,10 +3410,12 @@ unsafe extern "C" fn sp_f68d8c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F68D8C_CONT,
         skip = const SP_F68D8C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3248,10 +3432,12 @@ unsafe extern "C" fn sp_f68e90_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F68E90_CONT,
         skip = const SP_F68E90_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3271,8 +3457,10 @@ unsafe extern "C" fn sp_eastr_401340_guard_entry() {
         "ret",
         "2:",
         "mov eax, ecx",
+        "call {hit}",
         "ret 8",
         cont = const SP_EASTR_401340_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3287,10 +3475,12 @@ unsafe extern "C" fn sp_f68d40_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F68D40_CONT,
         skip = const SP_F68D40_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3309,10 +3499,12 @@ unsafe extern "C" fn sp_f691cc_guard_entry() {
         "xor ebx, ebx",
         "mov dword ptr [ebp + 0x4c], ebx",
         "mov dword ptr [ebp + 0x50], ebx",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F691CC_CONT,
         skip = const SP_F691CC_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3329,10 +3521,12 @@ unsafe extern "C" fn sp_f5d230_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F5D230_CONT,
         skip = const SP_F5D230_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3346,9 +3540,9 @@ unsafe extern "C" fn sp_free_41b7f0_guard_entry() {
         "jz 2f",
         "test esi, 3",
         "jnz 2f",
-        "cmp esi, 0x00400000",
+        "cmp esi, {ptr_min}",
         "jb 2f",
-        "cmp esi, 0x60000000",
+        "cmp esi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -3366,9 +3560,12 @@ unsafe extern "C" fn sp_free_41b7f0_guard_entry() {
         "ret",
         "2:",
         "pop esi",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_write_ptr,
         cont = const SP_FREE_41B7F0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3386,10 +3583,12 @@ unsafe extern "C" fn sp_1016679_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_1016679_CONT,
         exit = const SP_1016679_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3403,9 +3602,9 @@ unsafe extern "C" fn sp_45ae5d_guard_entry() {
         "jnz 2f",
         "cmp edi, 0x10000",
         "jb 2f",
-        "cmp edi, 0x7fff0000",
+        "cmp edi, {ptr_end}",
         "jae 2f",
-        "cmp edi, 0x60000000",
+        "cmp edi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -3429,9 +3628,13 @@ unsafe extern "C" fn sp_45ae5d_guard_entry() {
         "mov eax, esi",
         "pop esi",
         "pop ebp",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_45AE5D_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3443,9 +3646,9 @@ unsafe extern "C" fn sp_465311_guard_entry() {
         "jnz 2f",
         "cmp edi, 0x10000",
         "jb 2f",
-        "cmp edi, 0x7fff0000",
+        "cmp edi, {ptr_end}",
         "jae 2f",
-        "cmp edi, 0x60000000",
+        "cmp edi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -3464,6 +3667,7 @@ unsafe extern "C" fn sp_465311_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "mov edi, esi",
         "4:",
         "push {done}",
@@ -3471,6 +3675,9 @@ unsafe extern "C" fn sp_465311_guard_entry() {
         bad = sym opfor_is_bad_ptr,
         cont = const SP_465311_CONT,
         done = const SP_465311_DONE,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3485,14 +3692,17 @@ unsafe extern "C" fn sp_8745d6_guard_entry() {
         "push {cont}",
         "ret",
         "3:",
+        "call {hit}",
         "push {zero}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_8745D6_CONT,
         zero = const SP_8745D6_ZERO,
         skip = const SP_8745D6_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3507,8 +3717,10 @@ unsafe extern "C" fn sp_6c9e40_guard_entry() {
         "ret",
         "2:",
         "mov dword ptr [ecx + 0x88], 0",
+        "call {hit}",
         "ret",
         cont = const SP_6C9E40_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3520,9 +3732,9 @@ unsafe extern "C" fn sp_4b8341_guard_entry() {
         "jnz 2f",
         "cmp esi, 0x10000",
         "jb 2f",
-        "cmp esi, 0x7fff0000",
+        "cmp esi, {ptr_end}",
         "jae 2f",
-        "cmp esi, 0x60000000",
+        "cmp esi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -3542,11 +3754,15 @@ unsafe extern "C" fn sp_4b8341_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_4B8341_CONT,
         skip = const SP_4B8341_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3555,9 +3771,9 @@ unsafe extern "C" fn sp_4b8341_guard_entry() {
 unsafe extern "C" fn sp_490ab0_guard_entry() {
     std::arch::naked_asm!(
         "mov eax, dword ptr [esp + 0x630]",
-        "cmp eax, 0x00400000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "jae 2f",
         "push eax",
         "push ecx",
@@ -3574,11 +3790,15 @@ unsafe extern "C" fn sp_490ab0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_490AB0_CONT,
         skip = const SP_490AB0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -3592,10 +3812,12 @@ unsafe extern "C" fn sp_8be75d_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_8BE75D_CONT,
         skip = const SP_8BE75D_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3610,10 +3832,12 @@ unsafe extern "C" fn sp_e6a710_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_E6A710_CONT,
         skip = const SP_E6A710_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3630,10 +3854,12 @@ unsafe extern "C" fn sp_6c370a_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_6C370A_CONT,
         skip = const SP_6C370A_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3657,8 +3883,10 @@ unsafe extern "C" fn sp_b0380d_guard_entry() {
         "mov dword ptr [edx], 0",
         "mov edx, dword ptr [esp + 0x14]",
         "mov dword ptr [edx], 0",
+        "call {hit}",
         "ret 0x14",
         cont = const SP_B0380D_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3674,8 +3902,10 @@ unsafe extern "C" fn sp_ccc220_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 8",
         cont = const SP_CCC220_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3692,10 +3922,12 @@ unsafe extern "C" fn sp_b040f8_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_B040F8_CONT,
         skip = const SP_B040F8_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3710,14 +3942,17 @@ unsafe extern "C" fn sp_5afa4a_guard_entry() {
         "push {cont}",
         "ret",
         "3:",
+        "call {hit}",
         "push {zero}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_5AFA4A_CONT,
         zero = const SP_5AFA4A_ZERO,
         exit = const SP_5AFA4A_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3736,8 +3971,10 @@ unsafe extern "C" fn sp_78fa37_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_78FA37_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3757,8 +3994,10 @@ unsafe extern "C" fn sp_78edc0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret",
         cont = const SP_78EDC0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3767,13 +4006,17 @@ unsafe extern "C" fn sp_78edc0_guard_entry() {
 unsafe extern "C" fn sp_af82b0_guard_entry() {
     std::arch::naked_asm!(
         "cmp ecx, 0x10000",
-        "jb 2f",
+        "jb 82f",
         "mov eax, dword ptr [ecx + 0x44]",
         "cmp eax, 0x10000",
-        "jb 2f",
+        "jb 82f",
         "mov dword ptr [eax + 0x24], 0",
         "2:",
         "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3788,10 +4031,12 @@ unsafe extern "C" fn sp_b11870_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_B11870_CONT,
         skip = const SP_B11870_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3806,10 +4051,12 @@ unsafe extern "C" fn sp_b11951_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_B11951_CONT,
         skip = const SP_B11951_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3824,10 +4071,12 @@ unsafe extern "C" fn sp_b11970_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_B11970_CONT,
         skip = const SP_B11970_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3841,10 +4090,12 @@ unsafe extern "C" fn sp_f2cc2d_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F2CC2D_CONT,
         skip = const SP_F2CC2D_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3861,8 +4112,10 @@ unsafe extern "C" fn sp_eae270_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         cont = const SP_EAE270_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3877,10 +4130,35 @@ unsafe extern "C" fn sp_74d885_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_74D885_CONT,
         exit = const SP_74D885_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn sp_74eab3_guard_entry() {
+    std::arch::naked_asm!(
+        "cmp eax, 0x10000",
+        "jb 2f",
+        "mov ebx, dword ptr [eax + 4]",
+        "mov ebp, dword ptr [eax]",
+        "push {cont}",
+        "ret",
+        "2:",
+        "call {hit}",
+        // ebp = begin, ebx = end of "loading_mp" (the copy after CONT takes end - begin bytes)
+        "lea ebp, [{name}]",
+        "lea ebx, [{name} + 10]",
+        "push {cont}",
+        "ret",
+        cont = const SP_74EAB3_CONT,
+        name = sym LOADING_MP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3899,10 +4177,12 @@ unsafe extern "C" fn sp_fa8a4e_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_FA8A4E_CONT,
         skip = const SP_FA8A4E_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3910,25 +4190,48 @@ unsafe extern "C" fn sp_fa8a4e_guard_entry() {
 #[unsafe(naked)]
 unsafe extern "C" fn sp_448fb3_guard_entry() {
     std::arch::naked_asm!(
-        "cmp esi, 0x10000",
-        "jb 2f",
+        // no resource: leave past the resolved flag (there is nothing to mark)
+        "cmp esi, {ptr_min}",
+        "jb 3f",
+        "push esi",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 3f",
         "mov edx, dword ptr [esi]",
-        "cmp edx, 0x01400000",
+        "cmp edx, {ptr_min}",
         "jb 2f",
-        "cmp edx, 0x01800000",
+        "cmp edx, {ptr_end}",
         "jae 2f",
+        "push edx",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov eax, dword ptr [edx + 0xc]",
-        "cmp eax, 0x00401000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x01400000",
+        "cmp eax, {ptr_end}",
         "jae 2f",
         "push {cont}",
         "ret",
+        // a resource with a bad vtable: the engine's own failure label, which marks it resolved (or byte [esi+0x25],
+        // 0x10 at 0x00449001) so it is not retried on every call (HK0)
         "2:",
+        "call {hit}",
+        "push {fail}",
+        "ret",
+        "3:",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_448FB3_CONT,
+        fail = const SP_448FB3_FAIL,
         exit = const SP_448FB3_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 
@@ -3943,10 +4246,22 @@ unsafe extern "C" fn sp_4b869c_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
+        // undo the thread's load depth the function added at entry (0x004B85C6 - 0x004B85E5), as its own exit
+        // 0x004B86D9 - 0x004B86F2 does, then leave through 0x004B885B with esi = 0 (HK0: the skip leaked +1 a hit)
+        "mov eax, dword ptr [0x0154c474]",
+        "push eax",
+        "call dword ptr [0x01405354]",
+        "sub eax, 1",
+        "mov ecx, dword ptr [0x0154c474]",
+        "push eax",
+        "push ecx",
+        "call dword ptr [0x01405358]",
         "push {skip}",
         "ret",
         cont = const SP_4B869C_CONT,
         skip = const SP_4B869C_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3966,8 +4281,10 @@ unsafe extern "C" fn sp_449871_guard_entry() {
         "pop edi",
         "pop esi",
         "pop ebx",
+        "call {hit}",
         "ret 0x14",
         cont = const SP_449871_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -3982,10 +4299,12 @@ unsafe extern "C" fn sp_487bc0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_487BC0_CONT,
         skip = const SP_487BC0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4000,10 +4319,12 @@ unsafe extern "C" fn sp_43d5c5_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_43D5C5_CONT,
         skip = const SP_43D5C5_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4015,7 +4336,7 @@ unsafe extern "C" fn sp_508220_guard_entry() {
         "mov edx, dword ptr [esp + 8]",
         "cmp eax, 0x10000",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push edx",
         "push eax",
@@ -4027,7 +4348,7 @@ unsafe extern "C" fn sp_508220_guard_entry() {
         "3:",
         "cmp edx, 0x10000",
         "jb 4f",
-        "cmp edx, 0x60000000",
+        "cmp edx, {ptr_min}",
         "jb 5f",
         "push edx",
         "push edx",
@@ -4042,12 +4363,16 @@ unsafe extern "C" fn sp_508220_guard_entry() {
         "ret",
         "2:",
         "mov eax, -1",
+        "call {hit}",
         "ret",
         "4:",
         "mov eax, 1",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_508220_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -4063,11 +4388,11 @@ unsafe extern "C" fn sp_4495e0_guard_entry() {
         "jz 2f",
         "test eax, 3",
         "jnz 2f",
-        "cmp eax, 0x00400000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "jae 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -4085,9 +4410,13 @@ unsafe extern "C" fn sp_4495e0_guard_entry() {
         "ret",
         "2:",
         "mov eax, 1",
+        "call {hit}",
         "ret",
         bad = sym opfor_is_bad_ptr,
         cont = const SP_4495E0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -4103,10 +4432,12 @@ unsafe extern "C" fn sp_9c4055_guard_entry() {
         "ret",
         "2:",
         "mov esi, dword ptr [esp + 0x10]",
+        "call {hit}",
         "push {exit}",
         "ret",
         cont = const SP_9C4055_CONT,
         exit = const SP_9C4055_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4121,10 +4452,12 @@ unsafe extern "C" fn sp_4493a3_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_4493A3_CONT,
         skip = const SP_4493A3_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4139,10 +4472,12 @@ unsafe extern "C" fn sp_6ca0b0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_6CA0B0_CONT,
         skip = const SP_6CA0B0_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4164,8 +4499,10 @@ unsafe extern "C" fn sp_af8560_guard_entry() {
         "ret",
         "2:",
         "fldz",
+        "call {hit}",
         "ret",
         cont = const SP_AF8560_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4176,7 +4513,7 @@ unsafe extern "C" fn sp_40a3c0_guard_entry() {
         "mov eax, dword ptr [esp + 4]",
         "cmp eax, 0x10000",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push ecx",
         "push eax",
@@ -4191,9 +4528,12 @@ unsafe extern "C" fn sp_40a3c0_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "ret 4",
         bad = sym opfor_is_bad_write_ptr,
         cont = const SP_40A3C0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -4211,10 +4551,12 @@ unsafe extern "C" fn sp_f67ad6_guard_entry() {
         "mov ecx, dword ptr [edi]",
         "mov dword ptr [ecx + esi*4], 0",
         "sub esp, 0xc",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F67AD6_CONT,
         skip = const SP_F67AD6_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4234,8 +4576,10 @@ unsafe extern "C" fn sp_aec8c0_guard_entry() {
         "ret",
         "2:",
         "xor eax, eax",
+        "call {hit}",
         "ret",
         cont = const SP_AEC8C0_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4245,8 +4589,10 @@ unsafe extern "C" fn sp_4b86b3_guard_entry() {
     std::arch::naked_asm!(
         "cmp byte ptr [esp + 0x15], 0",
         "je 3f",
+        // DICE waits for the load without a bound; the guard bounds it at 1000 yields (HK0: 15 returned slow but
+        // legitimate loads unresolved) and counts the time-outs that remain
         "push ebx",
-        "mov ebx, 15",
+        "mov ebx, 1000",
         "2:",
         "mov eax, 0x00509140",
         "call eax",
@@ -4254,12 +4600,14 @@ unsafe extern "C" fn sp_4b86b3_guard_entry() {
         "jnz 4f",
         "dec ebx",
         "jnz 2b",
+        "call {hit}",
         "4:",
         "pop ebx",
         "3:",
         "push {done}",
         "ret",
         done = const SP_4B86B3_DONE,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4280,8 +4628,10 @@ unsafe extern "C" fn sp_f632db_guard_entry() {
         "pop esi",
         "xor eax, eax",
         "add esp, 0x1c",
+        "call {hit}",
         "ret",
         cont = const SP_F632DB_CONT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4298,10 +4648,12 @@ unsafe extern "C" fn sp_f69b84_guard_entry() {
         "push {cont}",
         "ret",
         "2:",
+        "call {hit}",
         "push {skip}",
         "ret",
         cont = const SP_F69B84_CONT,
         skip = const SP_F69B84_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4313,6 +4665,7 @@ unsafe extern "C" fn sp_95666e_guard_entry() {
         "jne 3f",
         "cmp dword ptr [esi + 0xc3eb4], 0xF41C8",
         "ja 2f",
+        "call {hit}",
         "mov byte ptr [eax + 0x272bc], 1",
         "3:",
         "push {ready}",
@@ -4322,6 +4675,7 @@ unsafe extern "C" fn sp_95666e_guard_entry() {
         "ret",
         ready = const SP_95666E_READY,
         wait = const SP_95666E_WAIT,
+        hit = sym super::hits::opfor_guard_hit,
     );
 }
 
@@ -4331,9 +4685,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     #[cfg(target_arch = "x86")]
     {
-        if !is_console_port {
-            return installed;
-        }
+        // every era (OPFOR installs it unconditionally): the BFBC2-era Onslaught console ports need it
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
                 VO_WALK,
@@ -4343,6 +4695,9 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         } {
             let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
             installed += 1;
+        }
+        if !is_console_port {
+            return installed;
         }
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
@@ -5728,6 +6083,17 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 SP_74D885_GUARD,
                 &SP_74D885_PROLOGUE,
                 sp_74d885_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_74EAB3_GUARD,
+                &SP_74EAB3_PROLOGUE,
+                sp_74eab3_guard_entry as *const c_void,
             )
         }
         .is_some()

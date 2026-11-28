@@ -1,0 +1,83 @@
+# Input: pads, keyboard and mouse, aim assist
+
+**Status:** **written**; checked 2026-11-28 (KB1). The PC side is static RE; the console layouts and look curves were
+tested in game in project-opfor-bfbc2; aim assist was never seen working. INP0 to INP6 are **queued** (suite ROADMAP,
+2026-11-28).
+
+## Current truth: the engine
+- **One pad.** The PC reads a single DirectInput "global pad" (data at 0x0150A470). Its initialisation (0x7E7D50)
+  picks a profile by USB id; its update (0x7CC4A0, one caller: the client input 0x7D2480) fills 18 buttons and 4
+  axes, with both triggers on one axis.
+- **XInput is present but dead:** a full XInput device exists in the executable but is never created; no code drives
+  rumble.
+- **Three data layers:** device to concept (concept partitions), concept to action (mapping partitions per player
+  entry), and the input configuration (four user maps, the controls screen's layout). 50 entry input actions, 77
+  input concepts. User bindings are XML files used only when their version is 11 or more.
+- **Tuning is data:** dead zones and curves per device entry and per vehicle axis, camera sensitivities,
+  `HaloAimerData` (7 instances; its `Suck*` aim-assist terms are zero on PC) and `SoldierAutoAimData`. The AimAssist
+  setting is hidden. The sensitivity sliders go through the setters 0x7CC820 / 0x7CC840 and store a float with no
+  clamp.
+
+## The games' aimers (decoded from each game's data)
+`DefaultHaloAimer` has the same partition and instance GUIDs in all three games.
+
+| Game | Input curve | Yaw / pitch speed | Acceleration | Aim assist |
+|---|---|---|---|---|
+| BFBC2 PC | 0.3x + 0.4x^4 + 0.3x^8 | 50 / 105 | none | off |
+| BFBC2 Xbox | 0.1x + 0.4x^2 | 3.5 / 2.5 | 1.5x above 90 % stick | on |
+| BF1943 | 0.3x + 0.4x^4 + 0.3x^8 (linear when zoomed) | 4 / 1.5 | none | on |
+| BFBC1 | 0.3x + 0.7x^4 | 4.5 / 1.5 | none | on, the same terms as BF1943 |
+
+BF1943 and BFBC1 also have a prone pose (BFBC2 does not), and their own pad layouts: BF1943 8 soldier presets plus
+plane, bombing raid, vehicle and mounted-gun curves; BFBC1 Xbox and PS3 maps plus vehicle and laser-designator inputs,
+and its own weapon model (Y melee, RB toggles main weapon and launcher, LB cycles kit items).
+
+**To confirm (INP0, queued):** BF1943's ported `ww2_common` holds a `DefaultHaloAimer` with yaw = pitch = 5000. If it
+wins the shared GUIDs, the aimer swap never fires in BF1943 and its mouse turn rate is not BFBC2's. A related port
+defect is recorded in [DBXPORT_DEEP_AUDIT.md](../research/opfor/DBXPORT_DEEP_AUDIT.md) defect 3 (the hand-held WW2
+weapons got the generic aimer; fixed by the suite's dbxport rewrite, 2026-11-09).
+
+## What exists
+### project-opfor-bfbc2 (C++ module, tested in game to 2026-10-26)
+MOD-IN-1, a replacement of the pad update (separate triggers, radial dead zones, LT tap-or-hold aim, Y toggle, a menu
+pad with a virtual mouse); stick curve presets; console layouts written into the user files; device prompts. Aim
+assist was built, but the aimer instances were never found in memory. Not done: rumble, the console's 16 presets per
+control type, PlayStation pads. State and next steps: [CONTROLLER_PLAN.md](../plans/opfor/CONTROLLER_PLAN.md).
+
+### battlefield-opfor (`crates/opfor-host`, checked against main 2026-11-28)
+- **Sony pads** (`controller.rs`): DualShock 3, DualShock 4, DualSense and DualSense Edge (USB vendor `054C`) found
+  through Win32 Raw Input and their HID reports translated to an XInput state, without DS4Windows or Steam Input. An
+  `XInputGetState` hook serves that state, but it does not reach gameplay, which reads the DirectInput pad.
+- **Prompts** (`prompts.rs`): live switching between keyboard and mouse (Win32), Xbox 360 (Xenon) and PlayStation
+  (PS3) prompts as input arrives; `controller_prompts = auto | xbox | ps3` in `config/opfor.ini` (default `auto`).
+- **Aimer swap** (`padaimer.rs`): the user extracts the console aimer from their own Xbox 360 disc,
+  `opfor-cli extract-console-aimer --pc <PC mp_common level-00.fbrb> --xbox <Xbox mp_common level-00.fbrb>`, into
+  `config/opfor_console_aimer.ini` (never shipped). A background thread finds the live `HaloAimerData` instances by
+  their PC values in private read-write memory, every 3 s until found, and checks each instance still holds what it
+  wrote before writing again (the fix OPFOR made after its code audit's M5). While a pad is active it writes the
+  console curve, speeds, acceleration and `Suck*` terms; with keyboard and mouse it restores the saved PC values. One
+  set serves every era.
+- **Menu tree reader** (`probes.rs`): finds the live APT `menuMC` root from the pointer chain starting at 0x01BE9C5C,
+  for controller-aware menu inspection.
+- BFBC1's and BF1943's input references are rewritten onto BFBC2's PC soldier, vehicle and air concepts and mappings
+  at install (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cli/src/era_parity.rs`).
+- **Missing:** the MOD-IN-1 pad read, the bindings writer, the HUD key names.
+
+## The plan (ruled 2026-11-27)
+Standard scheme first (BFBC2's Xbox layout and aimer in every era, on the MOD-IN-1 pad read), then each game's own
+scheme as the per-era default with a `scheme = faithful | standard` switch; keyboard and mouse always BFBC2 PC's aimer
+with no assist. Each game's data comes from the user's own discs and is never shipped. Unproven: whether the PC's
+aimer code applies `Suck*` at all (INP0). Rounds INP0 to INP6 in [../plans/bfo-phase.md](../plans/bfo-phase.md).
+Keyboard and mouse in the console menus: XBM7, by translating mouse and keys to pad events (0xF82020).
+
+## Sources
+- `<suite>/spec/engine/input.md` (INP-*, 13 rules), `<suite>/spec/engine/soldier.md` (SOLD-*: aim assistance),
+  `<suite>/spec/engine/menus.md` (MENU-RT-5: key events 0xF82020).
+- `<suite>/ROADMAP.md` row INP0 - INP6 (the ruling of 2026-11-27).
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 2 (2026-11-27).
+- [CONTROLLER_PLAN.md](../plans/opfor/CONTROLLER_PLAN.md) (state 2026-10-26),
+  [BFBC2_CONSOLE_RESEARCH.md](../research/opfor/BFBC2_CONSOLE_RESEARCH.md) (2026-10-14 to 2026-10-31),
+  [CPP_CODE_AUDIT.md](../research/opfor/CPP_CODE_AUDIT.md) M5 (2026-11-09).
+- battlefield-opfor `crates/opfor-host/src/controller.rs`, `prompts.rs`, `padaimer.rs`, `probes.rs`,
+  `crates/opfor-cli/src/main.rs` (`extract-console-aimer`). The loose `docs/CONTROLLER_AIM_ASSIST.md` (KB0) was folded
+  into this article in KB1 (2026-11-28).

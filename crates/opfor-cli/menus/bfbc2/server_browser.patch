@@ -1,0 +1,29 @@
+# Patches for Menu/server_browser, member server_browser.apt.
+# Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment
+#
+# The browser wraps its requests in mainRoot.goOnlineAnd(callback), which starts the online sign-in
+# when not signed in. At each call site the callback is already on the stack; the original tail
+#     5A                 push 1 (argument count)
+#     96 .. reg1         push mainRoot
+#     B2 xx              call mainRoot.goOnlineAnd
+# becomes a direct call, using the same sequence goOnlineAnd uses itself (main_root 0x3EAC):
+#     59 4D 76 5D        push 0 (argument count) / swap -> [0, callback] / push undefined / call
+# padded to the original length with no-ops (59 17 = push 0 / pop; 59 4A 17 for odd lengths).
+server_browser.apt 32C8A 5A 96 01 00 00 00 5C 26 04 00 B2 62 -> 59 4D 76 5D 59 17 59 17 59 17 59 17   # search -> fullRefresh()
+server_browser.apt 33532 5A 96 01 00 00 00 0C 28 04 00 B2 62 -> 59 4D 76 5D 59 17 59 17 59 17 59 17   # search box action -> fullRefresh()
+server_browser.apt 349B2 5A 96 01 00 00 00 8C 31 04 00 B2 09 -> 59 4D 76 5D 59 17 59 17 59 17 59 17   # updateList(tab) -> fullRefresh()
+server_browser.apt 34B13 5A 96 00 00 00 01 00 00 00 E0 31 04 00 B2 09 -> 59 4D 76 5D 59 4A 17 59 17 59 17 59 17 59 17   # server details closure
+
+# Game-mode column (2026-10-24): getGameModeSIDGivenGameModeId(mode) maps the engine's mode name to a localisation
+# key (conquest / goldrush / squadrush / tdm -> MP_GAMEMODE_*_NAME) and returns "" for any other name, so OPFOR's
+# Onslaught rows (mode text "Onslaught", server_browser.cpp RowModeText) showed a blank mode. Its first instructions
+#     push "" / SetRegister 1 / Pop / PushData reg2 / SetRegister 0
+# become, in the same 28 bytes,
+#     PushData reg2 / SetRegister 1 / SetRegister 0
+# (the push reuses the function's own item list for reg2 at 0x3FB9C; Apt aligns each operand to 4 bytes). The four
+# known names still overwrite reg1 with their key; any other name is returned as it is, and a key without a
+# translation is displayed as written.
+server_browser.apt 2B154 A2 0D 87 00 01 00 00 00 17 96 00 00 01 00 00 00 9C FB 03 00 87 00 00 00 00 00 00 00 -> 96 00 00 00 01 00 00 00 9C FB 03 00 87 00 00 00 01 00 00 00 87 00 00 00 00 00 00 00   # mode label: unknown modes keep their own name
+
+# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+server_browser.apt 21B70 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched

@@ -30,20 +30,30 @@ static ORIG_STR_EQ: OnceLock<StrEqFn> = OnceLock::new();
 #[unsafe(naked)]
 unsafe extern "C" fn sp_alloc_guard_entry() {
     std::arch::naked_asm!(
-        "cmp ecx, 0x01000000",
+        "cmp ecx, {ptr_min}",
         "jb 2f",
-        "cmp ecx, 0x7fff0000",
+        "cmp ecx, {ptr_end}",
         "jae 2f",
+        "push ecx",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov eax, dword ptr [ecx]",
         "mov eax, dword ptr [eax]",
         "jmp eax",
         "2:",
+        "call {hit}",
         "mov eax, dword ptr [esp + 4]",
         "push eax",
         "mov eax, 0x00420db0",
         "call eax",
         "add esp, 4",
         "ret 8",
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 

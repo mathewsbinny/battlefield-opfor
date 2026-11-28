@@ -11,6 +11,16 @@ use crate::win32::{
     PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE,
 };
 
+const LOAD_LIBRARY_SEARCH_SYSTEM32: DWORD = 0x0000_0800;
+
+/// The exe's imports that must come from the system directory, never from the host's folder: DINPUT8, whose name
+/// the retired `opfor-dll` proxy (`engine\dinput8.dll`, deployed by setups before round HK1a) and input wrappers
+/// take. With the proxy loaded, its import patches routed the host's own file and window calls a second time.
+#[must_use]
+pub fn loads_from_system32(dll_name: &str) -> bool {
+    dll_name.eq_ignore_ascii_case("dinput8.dll")
+}
+
 const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
 const IMAGE_SCN_MEM_READ: u32 = 0x4000_0000;
 const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
@@ -168,7 +178,13 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
                 let dll_name = win32::from_ansi_ptr(dll_name_ptr).unwrap_or_default();
                 let c_dll = CString::new(dll_name.as_str())
                     .map_err(|_| format!("invalid DLL name '{dll_name}'"))?;
-                let hmod = win32::LoadLibraryA(c_dll.as_ptr().cast());
+                let hmod = if loads_from_system32(&dll_name) {
+                    // LOAD_LIBRARY_SEARCH_SYSTEM32: never a `dinput8.dll` beside the host (the retired
+                    // opfor-dll proxy of earlier setups, or a third-party wrapper), always the system's
+                    win32::LoadLibraryExA(c_dll.as_ptr().cast(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32)
+                } else {
+                    win32::LoadLibraryA(c_dll.as_ptr().cast())
+                };
                 if hmod.is_null() {
                     return Err(format!("LoadLibraryA('{dll_name}') failed"));
                 }
@@ -199,15 +215,18 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
                         ));
                     }
 
-                    let final_proc = if let Some(ref fname) = fname_opt {
-                        let p = imports::resolve_override(&dll_name, fname, real_proc);
-                        if p != real_proc {
-                            override_count += 1;
-                        }
-                        p
+                    // the network guard matches by resolved address (the exe imports WS2_32 by ordinal);
+                    // the other overrides by name, an ordinal import through its export's name
+                    let final_proc = if let Some(w) = crate::net_guard::route_import(real_proc) {
+                        w
+                    } else if let Some(ref fname) = fname_opt {
+                        imports::resolve_override(&dll_name, fname, real_proc)
                     } else {
-                        real_proc
+                        imports::resolve_ordinal_override(&dll_name, hmod, real_proc)
                     };
+                    if final_proc != real_proc {
+                        override_count += 1;
+                    }
 
                     *iat_thunk = final_proc;
                     import_count += 1;
@@ -236,4 +255,18 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
         import_count,
         override_count,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::loads_from_system32;
+
+    #[test]
+    fn dinput8_always_comes_from_the_system() {
+        assert!(loads_from_system32("DINPUT8.dll"));
+        assert!(loads_from_system32("dinput8.DLL"));
+        for other in ["KERNEL32.dll", "binkw32.dll", "d3dx9_42.dll", "MSVCR80.dll"] {
+            assert!(!loads_from_system32(other), "{other}");
+        }
+    }
 }

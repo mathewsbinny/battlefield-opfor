@@ -1,9 +1,8 @@
-[workspace]
+﻿[workspace]
 resolver = "2"
 members = [
     "crates/opfor-vfs",
     "crates/opfor-apt",
-    "crates/opfor-dll",
     "crates/opfor-host",
     "crates/opfor-launcher",
     "crates/opfor-cli",
@@ -13,6 +12,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 license = "MIT"
 
 [profile.release]

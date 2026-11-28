@@ -207,7 +207,7 @@ unsafe fn apply_held_resolution() {
         *g = None;
     }
     let Some(args) = held else { return };
-    let menu_self = MENU_SELF.load(Ordering::Acquire);
+    let menu_self = live_menu_self();
     let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return };
     if menu_self == 0 {
         return;
@@ -246,7 +246,7 @@ unsafe fn run_intro_watchdog() {
     }
     let Some(ui) = engine::ui() else { return };
     let Some((flag, index)) = engine::intro_state(ui) else { return };
-    let screen = MENU_SELF.load(Ordering::Acquire);
+    let screen = live_menu_self();
     let list = if screen >= 0x10000 { engine::intro_list(screen) } else { None };
     let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
     let kick = match INTRO_WATCHDOG.try_lock() {
@@ -300,8 +300,57 @@ unsafe fn run_intro_watchdog() {
     }
 }
 
+/// The main menu's last screen pointer seen by the dispatcher. Never call through it directly: the screen is freed at
+/// a level load (0x909710 deletes [UI + 0x82B24] and nulls it), so every caller goes through [`live_menu_self`].
 #[cfg(target_arch = "x86")]
 static MENU_SELF: AtomicUsize = AtomicUsize::new(0);
+
+/// The engine's quit flag: the main menu's `quitgame` (0x77C11E) and the shared `quit` set it; the frame 0x56F580
+/// then posts WM_CLOSE to the game window (0x56FB97 - 0x56FBAC).
+pub const ENGINE_QUIT_FLAG: usize = 0x0155_CFEC;
+
+static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Save the stats once on the way out, whichever path ends the game (fix5 D7): the custom menu's Exit Game, the
+/// engine's own quit (the quit flag 0x0155CFEC set by the native `quitgame` / `quit`: the frame then posts WM_CLOSE,
+/// `levelfix::diag`'s PostMessageA hook calls this), or the window closed (PostQuitMessage). It writes only what a
+/// finalize already handed over (persistence's rule: a checkpoint never reaches the files). Returns whether this call
+/// was the one that wrote.
+pub fn flush_stats_on_quit(why: &str) -> bool {
+    if QUIT_FLUSHED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return false;
+    }
+    crate::persistence::flush_stats(why);
+    true
+}
+
+/// The UI manager's main-menu screen slot (0x951D8F stores the screen, 0x909710 deletes it and stores 0).
+pub const UI_MAIN_MENU_SCREEN: usize = 0x82B24;
+/// The main-menu screen's vtable (0x142B4E8: +0x2C the getter 0x76EC30, +0x30 the dispatcher 0x77BC10).
+pub const MAIN_MENU_VTABLE: usize = 0x0142_B4E8;
+
+/// The main-menu screen that exists now: [[0x19A4CA8] + 0x82B24] when it holds the main menu's vtable, else 0. A
+/// level load frees the screen; then MENU_SELF is dropped too, so the era switch, the held changeResolution, the
+/// intro watchdog and the dev command can never call into a freed screen (HK0 bug 6).
+#[cfg(target_arch = "x86")]
+pub fn live_menu_self() -> usize {
+    use crate::levelfix::seh;
+    let screen = seh::read_u32(bc2_795745::UI_MANAGER_GLOBAL)
+        .filter(|&ui| ui >= 0x1_0000)
+        .and_then(|ui| seh::read_u32(ui as usize + UI_MAIN_MENU_SCREEN))
+        .map_or(0, |s| s as usize);
+    let live = screen >= 0x1_0000 && seh::read_u32(screen) == Some(MAIN_MENU_VTABLE as u32);
+    if !live {
+        if MENU_SELF.swap(0, Ordering::AcqRel) != 0 {
+            crate::log_line("UiFlags: the main-menu screen is gone (level load): menuSelf dropped");
+        }
+        return 0;
+    }
+    if MENU_SELF.swap(screen, Ordering::AcqRel) != screen {
+        crate::log_line(&format!("UiFlags: main-menu screen is 0x{screen:08X}"));
+    }
+    screen
+}
 #[cfg(target_arch = "x86")]
 static MENU_LIVE_AT: OnceLock<std::time::Instant> = OnceLock::new();
 #[cfg(target_arch = "x86")]
@@ -312,6 +361,21 @@ static AUTO_SWITCH_PENDING: AtomicBool = AtomicBool::new(false);
 static AUTOSTART_LEVEL: Mutex<Option<String>> = Mutex::new(None);
 #[cfg(target_arch = "x86")]
 static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
+
+/// Run a main-menu command through the game's dispatcher (the `[dev] start_command` trigger); false before the
+/// main menu has been seen.
+#[cfg(target_arch = "x86")]
+pub fn run_main_menu_command(name: &str, args: &str) -> bool {
+    let menu = live_menu_self();
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return false };
+    if menu == 0 {
+        return false;
+    }
+    let (Ok(n), Ok(a)) = (std::ffi::CString::new(name), std::ffi::CString::new(args)) else { return false };
+    crate::log_line(&format!("dev trigger: main-menu command '{name}' ('{args}')"));
+    unsafe { orig(menu as *mut c_void, std::ptr::null_mut(), n.as_ptr().cast(), a.as_ptr().cast()) };
+    true
+}
 
 pub fn set_autostart_level(level: &str) {
     #[cfg(target_arch = "x86")]
@@ -386,11 +450,14 @@ pub(crate) unsafe fn install_detour(
             return None;
         }
     }
+    // the guards' hit counter finds a guard by its entry (levelfix::hits)
+    crate::levelfix::hits::register(detour as usize, target);
     Some(tramp.cast())
 }
 
 #[cfg(target_arch = "x86")]
 unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
+    BUFFERS_ERA.store(mode as usize, Ordering::Release);
     crate::pacific::update_for_mode(mode);
     unsafe {
         LABEL_BUF[0..8].copy_from_slice(label_8);
@@ -498,7 +565,7 @@ pub unsafe fn install_all() -> usize {
         install_detour(
             bc2_795745::SET_GAME_MOD,
             &bc2_795745::SET_GAME_MOD_PROLOGUE,
-            detour_set_game_mod as *const c_void,
+            set_game_mod_entry as *const c_void,
         )
     } {
         let _ = ORIG_SET_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
@@ -601,6 +668,32 @@ pub unsafe fn install_all() -> usize {
     0
 }
 
+/// The exe's one static-TLS user (`0x005185F0`, HK0's TLS finding): it caches `kernel32!GetCurrentProcessorNumber` per
+/// thread in its TLS block (+4 the pointer, +8 an "initialised" byte). The host maps the exe by hand, so the exe has no
+/// TLS block of its own: its `_tls_index` (0x0187AC7C) stays 0 and points at the host's block, whose first bytes are
+/// Rust's thread locals (the built template holds FF FF FF FF at +8: "initialised", with a null pointer; a host write
+/// to +4 would make the exe call it). The function is replaced whole, so no exe code reads TLS at all.
+pub const EXE_TLS_USER: usize = 0x0051_85F0;
+/// `mov eax, [0x0187AC7C]` (the `_tls_index` load).
+pub const EXE_TLS_USER_PROLOGUE: [u8; 5] = [0xA1, 0x7C, 0xAC, 0x87, 0x01];
+
+#[cfg(target_arch = "x86")]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentProcessorNumber() -> u32;
+}
+
+/// The replacement: what 0x5185F0 returns once its cache is filled (the processor number; 0 had the import failed).
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn exe_current_processor() -> u32 {
+    unsafe { GetCurrentProcessorNumber() }
+}
+
+#[cfg(target_arch = "x86")]
+pub unsafe fn install_tls_user_fix() -> bool {
+    unsafe { install_detour(EXE_TLS_USER, &EXE_TLS_USER_PROLOGUE, exe_current_processor as *const c_void) }.is_some()
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_main_menu_disp(
     menu_self: *mut c_void,
@@ -658,6 +751,12 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     if crate::era_ui::should_shim_mainmenu_fscommand(active_mode, &cname) {
         return;
     }
+    // requestLBList / requestFLList read two strtok fields with no count check (0x77C1D2 / 0x77C271): pad them
+    let padded = pad_list_request(&cname, &cargs).and_then(|p| {
+        crate::log_line(&format!("MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"));
+        std::ffi::CString::new(p).ok()
+    });
+    let args = padded.as_ref().map_or(args, |c| c.as_ptr().cast());
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
     }
@@ -676,6 +775,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::server_browser::on_ui_frame(ui);
         crate::onslaught_hud::on_ui_frame(ui);
         crate::stats_screens::on_ui_frame(ui);
+        crate::persistence::ensure_commit_hook();
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
         apply_held_resolution();
@@ -698,8 +798,24 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         .unwrap_or((None, None, false));
 
     if do_quit {
-        crate::log_line("ui_state: Exit Game requested from in-game menu");
-        std::process::exit(0);
+        // never exit mid-frame (HK0 bug 6): save the stats, then raise the engine's own quit flag 0x0155CFEC
+        // (what the main menu's quitgame sets); the frame 0x56F580 sees it and posts WM_CLOSE (0x56FB97), the main
+        // loop ends, the engine shuts down and the host's exit path runs (the hit report, the log)
+        flush_stats_on_quit("quit");
+        let ok = crate::levelfix::seh::call(
+            || {
+                unsafe { std::ptr::write_volatile(ENGINE_QUIT_FLAG as *mut u32, 1) };
+                0
+            },
+            None,
+        )
+        .is_ok();
+        crate::log_line(&format!(
+            "ui_state: Exit Game requested from in-game menu: stats saved, engine quit flag raised (ok={ok})"
+        ));
+        if !ok {
+            std::process::exit(0);
+        }
     }
     if let Some(lvl) = deploy_lvl {
         crate::log_line(&format!("ui_state: deploying into '{lvl}' from in-game menu"));
@@ -707,7 +823,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     }
     if let Some(target_era) = switch_era {
         crate::ui_state::set_era(target_era);
-        let menu_self = MENU_SELF.load(Ordering::Acquire) as *mut c_void;
+        let menu_self = live_menu_self() as *mut c_void;
         if !menu_self.is_null() {
             let arg: &[u8] = match target_era {
                 ModeId::Vietnam => b"1\0",
@@ -735,7 +851,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::signal_engine_ready();
     }
 
-    let menu_self = MENU_SELF.load(Ordering::Acquire) as *mut c_void;
+    let menu_self = live_menu_self() as *mut c_void;
     if menu_self.is_null() {
         return;
     }
@@ -798,44 +914,144 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
-    if let Ok(guard) = STATE.lock() {
-        if let Some(st) = guard.as_ref() {
-            if !st.hub_active {
-                let spec = st.table.spec(st.active);
-                unsafe { sync_mode_buffers(st.active, &spec.label_8) };
-                return st.active.engine_mode();
-            }
-        }
-    }
-    if let Some(&orig) = ORIG_PARSE_GAME_MOD.get() {
-        unsafe { orig(s) }
-    } else {
-        0
+/// The era a level loads in, from its own `MatchmakingModID` (ERA-NAT-3, ERA-OPF-2): the level's tag, never the
+/// session's era. One measured exception: the console eras' converted levels still carry the donor's `BC2` (all 15
+/// BFBC1 and the 4 BF1943 `level-00` descriptions, 2026-11-28), so while BF1943 or BFBC1 is the session era a `BC2`
+/// (or unknown) tag is read as that era, until the conversions write `BC1` / `PACIFIC` (a suite converter item). Every
+/// other tag is the level's own: a Vietnam level in a BFBC2 session loads on base 1, a BFBC2 level in a Vietnam
+/// session on base 0.
+#[must_use]
+pub fn level_era(tag: Option<&str>, session: ModeId) -> ModeId {
+    match tag.and_then(ModeId::from_level_tag) {
+        Some(ModeId::Bfbc2) | None if matches!(session, ModeId::Bf1943 | ModeId::Bfbc1) => session,
+        Some(era) => era,
+        None => ModeId::Bfbc2,
     }
 }
 
+/// The era the mode-1 name buffers (label, menu config, tips, HUD names) were last filled for.
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_set_game_mod(ui: *mut c_void, edx: *mut c_void, mode: i32) {
-    let requested = ModeId::from_menu_code(mode);
-    let mut engine_mode = requested.engine_mode();
+static BUFFERS_ERA: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Read the parser's `eastl::string` (begin, end) under a fault guard; at most 32 bytes (the tags are 3 - 7).
+#[cfg(target_arch = "x86")]
+fn read_level_tag(s: *const u8) -> Option<String> {
+    use crate::levelfix::seh;
+    let p = s as usize;
+    let begin = seh::read_u32(p)? as usize;
+    let end = seh::read_u32(p + 4)? as usize;
+    if end < begin || end - begin > 32 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(end - begin);
+    for a in begin..end {
+        bytes.push(seh::read_u32(a & !3).map(|w| (w >> ((a & 3) * 8)) as u8)?);
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
+    let session = STATE.lock().ok().and_then(|g| g.as_ref().map(|st| st.active)).unwrap_or(ModeId::Bfbc2);
+    let tag = read_level_tag(s);
+    if tag.is_none() && s.is_null() {
+        return ORIG_PARSE_GAME_MOD.get().map_or(0, |&orig| unsafe { orig(s) });
+    }
+    let era = level_era(tag.as_deref(), session);
+    let engine = era.engine_mode();
+    // the mode-1 sites read the host's name buffers: fill them for the level's era when it rides mode 1
+    if engine == 1 && BUFFERS_ERA.load(Ordering::Acquire) != era as usize {
+        let spec = ModeTable::default().spec(era).clone();
+        unsafe { sync_mode_buffers(era, &spec.label_8) };
+    }
+    static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
+    let key = ((era as usize) << 8) | usize::from(tag.is_some());
+    if LAST.swap(key, Ordering::AcqRel) != key {
+        crate::log_line(&format!(
+            "ParseGameMod: level tag {tag:?} in a {session:?} session -> {era:?} (engine mod {engine})"
+        ));
+    }
+    engine
+}
+
+/// The return address of the main menu's `changeGameMod` call to the setter (the call at `0x0077D87A`): only this
+/// caller passes a menu code. The setter's other callers (the presence re-apply at `0x0094EB3F`, the UI message
+/// body at `0x00964E4A`) pass an engine mod (0 / 1), as OPFOR's `kMenuSetterReturn` tells them apart.
+pub const MENU_SETTER_RETURN: usize = 0x0077_D87F;
+
+/// `requestLBList` / `requestFLList` (cases at 0x77C16F / 0x77C20E of the dispatcher) split their argument on ","
+/// with strtok (0x5175F0: empty fields vanish, an empty argument gives no fields) and then read field 0 and field 1
+/// (`[v]`, `[v + 0xC]`) with no count check: an argument without two non-empty fields (BF1943 sends "") over-reads the
+/// vector. The shim pads it to two fields ("0" for a missing one); `None` when it already has them.
+#[must_use]
+pub fn pad_list_request(name: &str, args: &str) -> Option<String> {
+    if name != "requestLBList" && name != "requestFLList" {
+        return None;
+    }
+    let fields: Vec<&str> = args.split(',').filter(|f| !f.is_empty()).collect();
+    if fields.len() >= 2 {
+        return None;
+    }
+    Some(format!("{},0", fields.first().copied().unwrap_or("0")))
+}
+
+/// The era a setter call selects. A menu call carries a menu code (`ModeId::from_menu_code`). A replay carries the
+/// engine mod: the engine's own value for the active era keeps that era (a BF1943 / BFBC1 session rides engine mod 1,
+/// so a presence re-apply of 1 must not make it Vietnam); a different value is the engine changing base, and the
+/// era follows it (0 BFBC2, 1 Vietnam), as OPFOR's `MapRequest` does.
+#[must_use]
+pub fn setter_request(from_menu: bool, arg: i32, active: ModeId) -> ModeId {
+    if from_menu {
+        return ModeId::from_menu_code(arg);
+    }
+    if arg == active.engine_mode() {
+        return active;
+    }
+    match arg {
+        1 => ModeId::Vietnam,
+        _ => ModeId::Bfbc2,
+    }
+}
+
+/// The setter's entry: hands the caller's return address to [`set_game_mod_impl`] (thiscall(ecx = UI, mode),
+/// `ret 4`).
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn set_game_mod_entry() {
+    std::arch::naked_asm!(
+        "push dword ptr [esp]",     // the caller's return address
+        "push dword ptr [esp + 8]", // the argument
+        "push ecx",                 // the UI manager
+        "call {imp}",
+        "add esp, 12",
+        "ret 4",
+        imp = sym set_game_mod_impl,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
+    let from_menu = ret == MENU_SETTER_RETURN;
+    let mut engine_mode = if from_menu { ModeId::from_menu_code(mode).engine_mode() } else { mode.clamp(0, 1) };
     if let Ok(mut guard) = STATE.lock() {
         if let Some(st) = guard.as_mut() {
+            let before = st.active;
+            let requested = setter_request(from_menu, mode, before);
             let resolved = st.select_mode(requested);
             engine_mode = resolved.engine_mode();
             let spec = st.table.spec(resolved);
             unsafe { sync_mode_buffers(resolved, &spec.label_8) };
             crate::log_line(&format!(
-                "SetGameMod: request={mode} -> mode={} (engine={engine_mode}, label={})",
+                "SetGameMod: {} request={mode} (from 0x{ret:08X}) -> mode={} (engine={engine_mode}, label={}){}",
+                if from_menu { "menu" } else { "replay" },
                 spec.slug,
-                std::str::from_utf8(&spec.label_8).unwrap_or("?")
+                std::str::from_utf8(&spec.label_8).unwrap_or("?"),
+                if before == resolved { "" } else { " [era changed]" }
             ));
         }
     }
     if let Some(&orig) = ORIG_SET_GAME_MOD.get() {
-        unsafe { orig(ui, edx, engine_mode) };
-        crate::log_line("SetGameMod: orig returned cleanly");
+        unsafe { orig(ui, std::ptr::null_mut(), engine_mode) };
     }
 }
 
@@ -878,5 +1094,61 @@ unsafe extern "fastcall" fn detour_extern_getter(
         unsafe { orig(menu, edx, name_ptr) }
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only the menu's changeGameMod carries a menu code; a replay's engine mod keeps an era that rides it
+    /// (HK0's bug 3: the presence re-apply at 0x94EB3F switched a BF1943 / BFBC1 session to Vietnam).
+    #[test]
+    fn setter_replays_keep_the_era_that_rides_the_engine_mod() {
+        for era in [ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+            assert_eq!(setter_request(false, 1, era), era, "{era:?} after a presence re-apply of 1");
+            assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2, "{era:?}: the engine went to base 0");
+        }
+        assert_eq!(setter_request(false, 0, ModeId::Bfbc2), ModeId::Bfbc2);
+        assert_eq!(setter_request(false, 1, ModeId::Bfbc2), ModeId::Vietnam);
+        assert_eq!(setter_request(false, 7, ModeId::Bf1943), ModeId::Bfbc2, "out of range: base 0");
+        // the menu's codes (ModeId::from_menu_code)
+        assert_eq!(setter_request(true, 1, ModeId::Bf1943), ModeId::Vietnam);
+        assert_eq!(setter_request(true, 3, ModeId::Bfbc2), ModeId::Bf1943);
+        assert_eq!(setter_request(true, 4, ModeId::Bfbc2), ModeId::Bfbc1);
+        assert_eq!(setter_request(true, 0, ModeId::Bfbc1), ModeId::Bfbc2);
+        assert_eq!(MENU_SETTER_RETURN, 0x0077_D87A + 5);
+    }
+
+    #[test]
+    fn list_requests_always_carry_two_fields() {
+        assert_eq!(pad_list_request("requestLBList", "").as_deref(), Some("0,0"));
+        assert_eq!(pad_list_request("requestFLList", "3").as_deref(), Some("3,0"));
+        assert_eq!(pad_list_request("requestLBList", ",7").as_deref(), Some("7,0"), "strtok drops the empty field");
+        assert_eq!(pad_list_request("requestLBList", "1,20"), None);
+        assert_eq!(pad_list_request("requestLBList", "1,20,5"), None);
+        assert_eq!(pad_list_request("changeGameMod", ""), None);
+    }
+
+    /// The level-era parser follows the level (ERA-NAT-3 / ERA-OPF-2), with the console eras' donor-tag exception.
+    #[test]
+    fn levels_load_in_their_own_era() {
+        // BFBC2 and Vietnam sessions: the tag decides
+        assert_eq!(level_era(Some("VIETNAM"), ModeId::Bfbc2), ModeId::Vietnam);
+        assert_eq!(level_era(Some("BC2"), ModeId::Vietnam), ModeId::Bfbc2);
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2), ModeId::Bf1943);
+        assert_eq!(level_era(Some("BC1"), ModeId::Vietnam), ModeId::Bfbc1);
+        assert_eq!(level_era(Some("bogus"), ModeId::Vietnam), ModeId::Bfbc2, "unknown is BC2, as the exe");
+        assert_eq!(level_era(None, ModeId::Bfbc2), ModeId::Bfbc2);
+        // console sessions: the converted levels carry the donor's BC2 (measured), read as the session's era
+        assert_eq!(level_era(Some("BC2"), ModeId::Bfbc1), ModeId::Bfbc1);
+        assert_eq!(level_era(Some("BC2"), ModeId::Bf1943), ModeId::Bf1943);
+        assert_eq!(level_era(None, ModeId::Bf1943), ModeId::Bf1943);
+        // but a tagged level of another era is its own
+        assert_eq!(level_era(Some("VIETNAM"), ModeId::Bf1943), ModeId::Vietnam);
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc1), ModeId::Bf1943);
+        // the engine values the host gives today (eras 2 / 3 ride 1)
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2).engine_mode(), 1);
+        assert_eq!(level_era(Some("BC2"), ModeId::Vietnam).engine_mode(), 0);
     }
 }

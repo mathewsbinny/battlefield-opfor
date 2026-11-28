@@ -1,12 +1,89 @@
-//! Offline Persistence, Local Stats (`user/stats.txt`), & Weapon/License Unlocks for `opfor-host`.
+//! Offline Persistence, Local Stats (`user/stats.txt`, `user/stats_campaign.txt`), & Weapon/License Unlocks for
+//! `opfor-host`.
 //!
 //! Ported from `project-opfor-bfbc2/src/dll/persistence.cpp`:
-//! - Loads & saves `user/stats.txt` (key=value float map) on join and round-end commit.
+//! - Loads `user/stats.txt` (the multiplayer career, key=value float map) and `user/stats_campaign.txt` (the
+//!   campaign's stats, same format) at start; the stats listener's hand-overs write them (see [`rules`]).
 //! - Hooks `Unlocks::compute` (`0x008639D0`) to feed local stats into Frostbite's unlock engine.
 //! - Hooks `Unlocks::applyLicenses` (`0x008527D0`) to grant `"nam"` on Vietnam and all licensed
 //!   weapons (M1 Garand / M1911 / Thompson) on WW2 (1943) levels.
+//!
+//! **The stats hand-overs (PERS-SAVE-2, round DQ7; fixed in SP-2).** The server's stats manager hands every changed
+//! stats object to the listener's slot +0x20 with a second argument: 0 = the checkpoint (0x84CAE0, every 300 s of a
+//! round, `Server.DisableCheckpoints`), 1 = the finalize (0x84CB90, `Server.DisableFinalize`: the round's end 0x86FAD0
+//! and every campaign save 0x687EC0, CAMP-SAVE-4). The user's rulings (2026-11-28): the campaign's stats go to their
+//! own file, `stats_campaign.txt` beside `stats.txt`; the career in `stats.txt` is written only by the finalize of a
+//! multiplayer round, never at a checkpoint and never from the campaign; the Onslaught round clock ends only then.
+//! Before SP-2 the detour ignored the argument: every campaign save rewrote `stats.txt` from the campaign player's
+//! stats, and the 300 s checkpoints ended the Onslaught clock.
 
 #![allow(dead_code, non_snake_case)]
+
+/// The hand-over rules, with no game memory (unit-tested).
+pub mod rules {
+    /// The listener's second argument (PERS-SAVE-2): the checkpoint, 0x84CAE0 ...
+    pub const CHECKPOINT: i32 = 0;
+    /// ... and the finalize, 0x84CB90.
+    pub const FINALIZE: i32 = 1;
+    /// The campaign's stats file, beside `stats.txt` in the same `user` folder.
+    pub const CAMPAIGN_FILE: &str = "stats_campaign.txt";
+
+    /// The session the hand-over belongs to.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Session {
+        Campaign,
+        Multiplayer,
+    }
+
+    /// What one hand-over does.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub struct Commit {
+        /// write `stats_campaign.txt`
+        pub campaign_file: bool,
+        /// write `stats.txt` (the multiplayer career)
+        pub career_file: bool,
+        /// a real round end: `onslaught_hud::on_round_ended()`
+        pub round_ended: bool,
+    }
+
+    /// The hand-over `handover` (the listener's argument) of a `session` stats object. Only a finalize writes: in a
+    /// multiplayer session it is the round's end (the career file, the Onslaught clock), in a campaign session a
+    /// campaign save or the level's end (the campaign file). A checkpoint, and any other value, writes nothing.
+    #[must_use]
+    pub const fn commit(session: Session, handover: i32) -> Commit {
+        match (session, handover) {
+            (Session::Multiplayer, FINALIZE) => Commit { campaign_file: false, career_file: true, round_ended: true },
+            (Session::Campaign, FINALIZE) => Commit { campaign_file: true, career_file: false, round_ended: false },
+            _ => Commit { campaign_file: false, career_file: false, round_ended: false },
+        }
+    }
+
+    /// A start request's type that starts a campaign session (the consumer 0x951E00: cases 3 = `newSP` /
+    /// `startSingleplayer` and 4 = `continueSP` set the UI manager's single-player byte +0x82CC0 to 1) or a
+    /// multiplayer one (cases 0 / 1 = `hostMultiplayer` / `hostMultiplayerLocal` and 9 set it to 0); `None` for the
+    /// types that leave the byte as it is (2 = join, 5 - 8: the in-session level loads).
+    #[must_use]
+    pub const fn session_of_start(start_type: i32) -> Option<Session> {
+        match start_type {
+            3 | 4 => Some(Session::Campaign),
+            0 | 1 | 9 => Some(Session::Multiplayer),
+            _ => None,
+        }
+    }
+
+    /// The session, as the engine tells it: the UI manager's single-player byte (+0x82CC0, read by 0x8FED40), else
+    /// the last noted start's type ([`session_of_start`]); `None` when neither is known.
+    #[must_use]
+    pub fn session(sp_byte: Option<u8>, last_start_type: Option<i32>) -> Option<Session> {
+        match sp_byte {
+            Some(0) => Some(Session::Multiplayer),
+            Some(_) => Some(Session::Campaign),
+            None => last_start_type.and_then(session_of_start),
+        }
+    }
+}
+
+use rules::Session;
 
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_void};
@@ -38,6 +115,10 @@ const STATE_BIT_COUNT_OFF: usize = 0x9C;
 const STATE_CHANGED_OFF: usize = 0xA4;
 
 const UI_MANAGER_GLOBAL: usize = 0x019A_4CA8;
+/// The UI manager's single-player byte: 0x951E00 sets it to 1 for a campaign start (cases 3, 4) and to 0 for a
+/// multiplayer one (cases 0, 1, 9); the getter 0x8FED40 returns it, 0x8FED50 sets it (round SP-2, from
+/// `private:pseudo/0095.c:1571-1652` and `private:pseudo/008F.c` at 0x8FED40).
+const UI_SINGLEPLAYER_OFF: usize = 0x0008_2CC0;
 const SEND_MENU_EVENT: usize = 0x0092_9A70;
 const ACQUIRE_MENU_EVENT: usize = 0x0092_0360;
 const EVENT_ADD_STRING: usize = 0x0058_8910;
@@ -68,9 +149,64 @@ pub fn snapshot_stats() -> BTreeMap<String, f32> {
         .unwrap_or_default()
 }
 
+/// Write the session's stats (the last finalized round's or campaign save's, or what was loaded) to `user/stats.txt`
+/// and `user/stats_campaign.txt` now: the host's quit path calls it before it ends the game, so a finalize whose write
+/// failed is not lost. Neither map ever holds a checkpoint's snapshot ([`rules::commit`]).
+pub fn flush_stats(why: &str) {
+    let Ok(g) = STATE.lock() else { return };
+    let Some(st) = g.as_ref() else { return };
+    for (path, stats, kind) in [
+        (&st.stats_path, &st.stats, Session::Multiplayer),
+        (&st.campaign_path, &st.campaign, Session::Campaign),
+    ] {
+        // a campaign file nothing wrote and nothing loaded is not created on quit
+        if kind == Session::Campaign && stats.is_empty() && !path.exists() {
+            continue;
+        }
+        match write_stats(path, stats, kind) {
+            Ok(()) => crate::log_line(&format!("persist: saved {} stats to {} on {why}", stats.len(), path.display())),
+            Err(e) => crate::log_line(&format!("persist: saving {} on {why} failed ({e})", path.display())),
+        }
+    }
+}
+
+fn stats_text(stats: &BTreeMap<String, f32>, kind: Session) -> String {
+    let mut out = String::from(match kind {
+        Session::Multiplayer => {
+            "; OPFOR local stats (the multiplayer career, written at a round's end). name=value, non-zero values only.\n"
+        }
+        Session::Campaign => {
+            "; OPFOR campaign stats (written at each campaign save and level end). name=value, non-zero values only.\n"
+        }
+    });
+    for (k, v) in stats {
+        out.push_str(&format!("{k}={v}\n"));
+    }
+    out
+}
+
+fn write_stats(path: &Path, stats: &BTreeMap<String, f32>, kind: Session) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    write_atomic(path, stats_text(stats, kind).as_bytes())
+}
+
 struct PersistState {
+    /// `user/stats.txt`: the multiplayer career
     stats_path: PathBuf,
     stats: BTreeMap<String, f32>,
+    /// `user/stats_campaign.txt`: the campaign's stats
+    campaign_path: PathBuf,
+    campaign: BTreeMap<String, f32>,
+}
+
+/// The session of a hand-over happening now: the engine's single-player byte, else the start queue's last start.
+#[cfg(target_arch = "x86")]
+fn current_session() -> Option<Session> {
+    let ui = crate::levelfix::seh::read_u32(UI_MANAGER_GLOBAL).filter(|&p| p != 0);
+    let sp_byte = ui.and_then(|p| crate::levelfix::seh::read_u32(p as usize + UI_SINGLEPLAYER_OFF)).map(|w| w as u8);
+    rules::session(sp_byte, crate::start_queue::last_start_type())
 }
 
 static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
@@ -90,6 +226,20 @@ static ORIG_COMPUTE: OnceLock<UnlocksComputeFn> = OnceLock::new();
 static ORIG_APPLY_LICENSES: OnceLock<ApplyLicensesFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_COMMIT: OnceLock<StatsCommitFn> = OnceLock::new();
+
+/// Write through `<file>.tmp` and replace the file, so a crash or a locked file never leaves a cut stats.txt
+/// (OPFOR's SaveStats: MoveFileEx with replace and write-through). On a failed replace the round's stats stay in
+/// the .tmp file.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("txt.tmp");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path)
+}
 
 fn parse_stats_txt(txt: &str) -> BTreeMap<String, f32> {
     let mut map = BTreeMap::new();
@@ -115,16 +265,18 @@ fn is_local_name(name: &str) -> bool {
 
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let stats_path = opfor_root.join("user").join("stats.txt");
-    let stats = fs::read_to_string(&stats_path)
-        .map(|t| parse_stats_txt(&t))
-        .unwrap_or_default();
+    let stats = parse_stats_txt(&crate::ini::read(&stats_path));
+    let campaign_path = stats_path.with_file_name(rules::CAMPAIGN_FILE);
+    let campaign = parse_stats_txt(&crate::ini::read(&campaign_path));
     crate::log_line(&format!(
-        "persist: loaded {} local stats from {}",
+        "persist: loaded {} career stats from {} and {} campaign stats from {}",
         stats.len(),
-        stats_path.display()
+        stats_path.display(),
+        campaign.len(),
+        campaign_path.display()
     ));
     if let Ok(mut g) = STATE.lock() {
-        *g = Some(PersistState { stats_path, stats });
+        *g = Some(PersistState { stats_path, stats, campaign_path, campaign });
     }
 
     let mut installed = 0usize;
@@ -156,13 +308,26 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     installed
 }
 
+/// Hook the stats listener's slot +0x20 once a listener exists. The unlock computation (a multiplayer join) tries
+/// first; the UI frame tries too (round SP-2), so a campaign-only session's saves reach `stats_campaign.txt` even when
+/// no unlock computation ran.
+#[cfg(target_arch = "x86")]
+pub unsafe fn ensure_commit_hook() {
+    if ORIG_COMMIT.get().is_none() {
+        unsafe { hook_stats_commit() };
+    }
+}
+
 #[cfg(target_arch = "x86")]
 unsafe fn hook_stats_commit() {
     if ORIG_COMMIT.get().is_some() {
         return;
     }
-    let listener = unsafe { *(STATS_LISTENER_GLOBAL as *const *mut c_void) };
-    if listener.is_null() {
+    let Some(listener) = crate::levelfix::seh::read_u32(STATS_LISTENER_GLOBAL).filter(|&p| p != 0) else {
+        return;
+    };
+    let listener = listener as usize as *mut c_void;
+    if crate::levelfix::seh::read_u32(listener as usize).is_none_or(|v| v == 0) {
         return;
     }
     let vtable = unsafe { *(listener as *const *mut usize) };
@@ -184,11 +349,9 @@ unsafe fn hook_stats_commit() {
     }
 }
 
+/// The stats object's non-zero values, by name.
 #[cfg(target_arch = "x86")]
-unsafe fn save_stats(stats: *mut c_void) {
-    if stats.is_null() {
-        return;
-    }
+unsafe fn read_stats(stats: *mut c_void) -> BTreeMap<String, f32> {
     type TreeNextFn = unsafe extern "cdecl" fn(*mut c_void) -> *mut c_void;
     let next: TreeNextFn = unsafe { std::mem::transmute(TREE_INCREMENT) };
     let end = stats as usize + STATS_MAP_ANCHOR;
@@ -208,44 +371,75 @@ unsafe fn save_stats(stats: *mut c_void) {
         node = unsafe { next(node as *mut c_void) as usize };
         steps += 1;
     }
-
-    if let Ok(mut g) = STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            if let Some(parent) = st.stats_path.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let mut out = String::from(
-                "; OPFOR local stats (written at round end). name=value, non-zero values only.\n",
-            );
-            for (k, v) in &snapshot {
-                out.push_str(&format!("{k}={v}\n"));
-            }
-            if fs::write(&st.stats_path, out).is_ok() {
-                crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), st.stats_path.display()));
-            }
-            st.stats = snapshot;
-        }
-    }
+    snapshot
 }
 
+/// Keep `snapshot` as the session's `kind` stats and write its file.
+fn store_stats(kind: Session, snapshot: BTreeMap<String, f32>) {
+    let Ok(mut g) = STATE.lock() else { return };
+    let Some(st) = g.as_mut() else { return };
+    let (path, map) = match kind {
+        Session::Multiplayer => (&st.stats_path, &mut st.stats),
+        Session::Campaign => (&st.campaign_path, &mut st.campaign),
+    };
+    match write_stats(path, &snapshot, kind) {
+        Ok(()) => crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), path.display())),
+        // the session keeps them either way (the next finalize or the quit path writes them)
+        Err(e) => crate::log_line(&format!(
+            "persist: writing {} failed ({e}) - stats NOT saved to disk (kept for this session)",
+            path.display()
+        )),
+    }
+    *map = snapshot;
+}
+
+/// The listener's slot +0x20 (PERS-SAVE-2): `handover` is 0 for the 300 s checkpoint, 1 for the finalize (a round's
+/// end, every campaign save). Only the local player's finalize writes, to the file of its session ([`rules::commit`]).
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_stats_commit(
     listener: *mut c_void,
     edx: *mut c_void,
     stats: *mut c_void,
-    flag: i32,
+    handover: i32,
 ) {
     if !stats.is_null() {
         let owner = unsafe { *((stats as usize + STATS_OWNER_ID_OFF) as *const u32) };
         let name = unsafe { crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8) }
             .unwrap_or_default();
         if owner == LOCAL_PLAYER_ID.load(Ordering::Relaxed) || is_local_name(&name) {
-            unsafe { save_stats(stats) };
-            crate::onslaught_hud::on_round_ended();
+            let session = current_session();
+            let c = session.map(|s| rules::commit(s, handover)).unwrap_or_default();
+            crate::log_line(&format!(
+                "persist: stats hand-over {handover} ({}) in a {} session: {}",
+                match handover {
+                    rules::CHECKPOINT => "checkpoint",
+                    rules::FINALIZE => "finalize",
+                    _ => "unknown",
+                },
+                match session {
+                    Some(Session::Campaign) => "campaign",
+                    Some(Session::Multiplayer) => "multiplayer",
+                    None => "unknown",
+                },
+                if c.career_file {
+                    "career stats.txt written"
+                } else if c.campaign_file {
+                    "stats_campaign.txt written"
+                } else {
+                    "nothing written"
+                }
+            ));
+            if c.career_file || c.campaign_file {
+                let snapshot = unsafe { read_stats(stats) };
+                store_stats(if c.career_file { Session::Multiplayer } else { Session::Campaign }, snapshot);
+            }
+            if c.round_ended {
+                crate::onslaught_hud::on_round_ended();
+            }
         }
     }
     if let Some(&orig) = ORIG_COMMIT.get() {
-        unsafe { orig(listener, edx, stats, flag) };
+        unsafe { orig(listener, edx, stats, handover) };
     }
 }
 
@@ -290,9 +484,12 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
+    // the local player starts from its session's file: the career in multiplayer, the campaign's stats in a campaign
+    // session (so a campaign save's finalize never carries the career into stats_campaign.txt)
+    let campaign = current_session() == Some(Session::Campaign);
     if let Ok(g) = STATE.lock() {
         if let Some(st) = g.as_ref() {
-            for (k, &v) in &st.stats {
+            for (k, &v) in if campaign { &st.campaign } else { &st.stats } {
                 if let Ok(ck) = CString::new(k.as_str()) {
                     unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
                 }
@@ -483,4 +680,96 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         unsafe { send_redeem_result(ui, false, "DIALOG_REDEEM_FAILED") };
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_are_written_atomically() {
+        let dir = std::env::temp_dir().join(format!("bfo-stats-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let p = dir.join("stats.txt");
+        fs::write(&p, "score=1\n").unwrap();
+        write_atomic(&p, b"; x\nscore=250\nsc_assault=3.5\n").unwrap();
+        let m = parse_stats_txt(&crate::ini::read(&p));
+        assert_eq!(m.get("score"), Some(&250.0));
+        assert_eq!(m.get("sc_assault"), Some(&3.5));
+        assert!(!p.with_extension("txt.tmp").exists(), "the temporary file is renamed over stats.txt");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The quit path's save (flush_stats) writes what the round commit writes, and it reads back the same.
+    #[test]
+    fn the_stats_text_round_trips() {
+        let mut m = BTreeMap::new();
+        m.insert("score".to_string(), 1250.0);
+        m.insert("sc_recon".to_string(), 0.5);
+        for kind in [Session::Multiplayer, Session::Campaign] {
+            assert_eq!(parse_stats_txt(&stats_text(&m, kind)), m);
+        }
+        assert!(stats_text(&BTreeMap::new(), Session::Multiplayer).starts_with("; OPFOR local stats"));
+        assert!(stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats"));
+    }
+
+    /// PERS-SAVE-2's two hand-overs in each session (the user's rulings of 2026-11-28).
+    #[test]
+    fn only_a_finalize_writes_and_each_session_its_own_file() {
+        use rules::*;
+        let none = Commit::default();
+        // multiplayer: the checkpoint writes nothing and ends no round; the finalize is the round's end
+        assert_eq!(commit(Session::Multiplayer, CHECKPOINT), none);
+        assert_eq!(
+            commit(Session::Multiplayer, FINALIZE),
+            Commit { campaign_file: false, career_file: true, round_ended: true }
+        );
+        // campaign: a save's finalize writes the campaign file only, never stats.txt, never a round end
+        assert_eq!(commit(Session::Campaign, CHECKPOINT), none);
+        assert_eq!(
+            commit(Session::Campaign, FINALIZE),
+            Commit { campaign_file: true, career_file: false, round_ended: false }
+        );
+        // a value the engine never passes: nothing
+        for odd in [-1, 2, 0x100] {
+            assert_eq!(commit(Session::Multiplayer, odd), none);
+            assert_eq!(commit(Session::Campaign, odd), none);
+        }
+    }
+
+    /// The session as the engine tells it: the single-player byte first, the last start's type when it is unread.
+    #[test]
+    fn the_session_comes_from_the_engine_s_single_player_byte() {
+        use rules::*;
+        assert_eq!(session(Some(0), Some(3)), Some(Session::Multiplayer), "the byte wins over the start type");
+        assert_eq!(session(Some(1), Some(1)), Some(Session::Campaign));
+        assert_eq!(session(None, Some(3)), Some(Session::Campaign), "newSP / startSingleplayer");
+        assert_eq!(session(None, Some(4)), Some(Session::Campaign), "continueSP");
+        assert_eq!(session(None, Some(1)), Some(Session::Multiplayer), "hostMultiplayerLocal");
+        assert_eq!(session(None, Some(0)), Some(Session::Multiplayer), "hostMultiplayer");
+        assert_eq!(session(None, Some(9)), Some(Session::Multiplayer));
+        for keeps in [2, 5, 6, 7, 8] {
+            assert_eq!(session_of_start(keeps), None, "type {keeps} leaves the byte as it is");
+        }
+        assert_eq!(session(None, None), None);
+    }
+
+    /// The campaign file sits beside stats.txt, and both are written atomically from their own maps.
+    #[test]
+    fn the_campaign_file_is_beside_stats_txt() {
+        let dir = std::env::temp_dir().join(format!("bfo-stats-sp-{}", std::process::id()));
+        let career = dir.join("user").join("stats.txt");
+        let campaign = career.with_file_name(rules::CAMPAIGN_FILE);
+        assert_eq!(campaign, dir.join("user").join("stats_campaign.txt"));
+        let mut mp = BTreeMap::new();
+        mp.insert("score".to_string(), 900.0);
+        let mut sp = BTreeMap::new();
+        sp.insert("c_sp_kills".to_string(), 12.0);
+        write_stats(&career, &mp, Session::Multiplayer).unwrap();
+        write_stats(&campaign, &sp, Session::Campaign).unwrap();
+        assert_eq!(parse_stats_txt(&crate::ini::read(&career)), mp);
+        assert_eq!(parse_stats_txt(&crate::ini::read(&campaign)), sp);
+        assert!(!campaign.with_extension("txt.tmp").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

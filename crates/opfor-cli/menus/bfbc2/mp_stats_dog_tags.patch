@@ -1,0 +1,31 @@
+# mp_stats.res - battlefield-opfor's own menu patch (round SP-2, 2026-11-28; not one of project-opfor-bfbc2's twelve).
+# Applied after mp_stats.patch by opfor-cli bfbc2-menus. Format: see main_nav.patch.
+#
+# Dog Tags hidden for now (the user's ruling of 2026-11-27: "Hide Leaderboards, and Dog Tags for now"; the dog-tag
+# list is not fed offline). My Stats' tab bar (sprite tab_menu) holds four tab buttons, your_stats / awards /
+# vehicle_stats / dog_tags (PlaceObjects at .apt 0x2DD0 / 0x2D10 / 0x2D50 / 0x2D90, x 0 / 97 / 194 / 291). Its frame
+# script (constant pool at .apt 0x2BFCC: 0 your_stats, 2 startPos, 3 tab_btnArray, 4 _x, 6 awards, 7 vehicle_stats,
+# 8 dog_tags, 0x14 mask_mc, 0x15 _width) builds at 0x218A8 tab_btnArray = [your_stats, awards, vehicle_stats, dog_tags]; the pad
+# and keyboard (next / back) walk that array by its length, setupTabBtn sets each listed tab up by its index, and
+# positionBtns right-aligns tab_btnArray[3..0] from startPos. The dog_tags tab leaves the array, the three others keep
+# their places, and the button moves off screen. Only this movie's tab bar changes (no engine command, no ownership
+# check); the mp_dog_tags page itself is unchanged and no longer reachable from the bar.
+
+# tab_btnArray = [your_stats, awards, vehicle_stats]: the dog_tags push (AE 08) becomes push 0 / pop, InitArray(4) -> 3
+mp_stats.apt 218A8 A2 03 AE 08 AE 07 AE 06 AE 00 B5 04 42 3C -> A2 03 59 17 AE 07 AE 06 AE 00 B5 03 42 3C   # tab_btnArray without dog_tags
+
+# setupTabBtn: startPos = tab_btnArray[2]._x + 95 (was [3], the dog_tags tab): the bar's right edge is vehicle_stats'
+mp_stats.apt 2133C A2 02 AE 03 B5 03 4E AF 04 B5 5F 47 1D -> A2 02 AE 03 B5 02 4E AF 04 B5 5F 47 1D   # startPos from the last listed tab
+
+# positionBtns: the right-alignment shifted down one index - [2] from startPos, [1] from [2], [0] from [1]; the fourth
+# statement (it set [0] from [1]) becomes push 0 / pop filler of its own length (25 bytes)
+mp_stats.apt 2147C AE 03 B5 03 4E A2 04 AE 02 AE 03 B5 03 4E AF 14 AF 15 0B 4F -> AE 03 B5 02 4E A2 04 AE 02 AE 03 B5 02 4E AF 14 AF 15 0B 4F   # [2]._x = startPos - [2].mask_mc._width
+mp_stats.apt 21490 AE 03 B5 02 4E A2 04 AE 03 B5 03 4E AF 04 AE 03 B5 02 4E AF 14 AF 15 0B B5 02 0B 4F -> AE 03 B5 01 4E A2 04 AE 03 B5 02 4E AF 04 AE 03 B5 01 4E AF 14 AF 15 0B B5 02 0B 4F   # [1] from [2]
+mp_stats.apt 214AC AE 03 5A 4E A2 04 AE 03 B5 02 4E AF 04 AE 03 5A 4E AF 14 AF 15 0B B5 02 0B 4F -> AE 03 59 4E A2 04 AE 03 B5 01 4E AF 04 AE 03 59 4E AF 14 AF 15 0B B5 02 0B 4F   # [0] from [1]
+mp_stats.apt 214C6 AE 03 59 4E A2 04 AE 03 5A 4E AF 04 AE 03 59 4E AF 14 AF 15 0B B5 02 0B 4F -> 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 4A 17   # no [-1]: filler
+
+# markLast rolls over the last listed tab, vehicle_stats (was dog_tags)
+mp_stats.apt 217AB 59 AE 08 B2 24 -> 59 AE 07 B2 24   # markLast: vehicle_stats._rollOver()
+
+# the dog_tags tab button off screen (PlaceObject matrix ty 3 -> -5000)
+mp_stats.apt 2DB4 00 00 40 40 -> 00 40 9C C5   # dog_tags y 3 -> -5000

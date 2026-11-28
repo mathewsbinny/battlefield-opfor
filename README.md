@@ -10,14 +10,13 @@ battlefield-opfor/
 ├── Setup.exe                 # 64-bit pure-Rust Setup & Console Porting Wizard (`opfor-setup`)
 ├── OPFOREngine.exe           # 32-bit pure-Rust Frostbite host (`opfor-host`)
 ├── opfor-cli.exe             # 64-bit pure-Rust CLI (setup-bfbc2, port-bf1943, port-bfbc1, bfbc1-*, era-ui-input-parity, sync-cache, build-hub, apt-info)
-├── config/                   # opfor.ini, display.ini, launch.ini, maps.ini, opfor.ico
+├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
 ├── ledger/                   # state.toml (module install & enable state)
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
-│   ├── dinput8.dll           # 32-bit Rust proxy & Win32 IAT VFS (`opfor-dll`)
 │   └── Dist/ Output/ Package/# Clean stock BFBC2 PC data (untouched)
 ├── modules/                  # Self-contained per-era modules routed via Win32 IAT VFS
 │   ├── hub/                  # 4-Blade Hub art & extracted transparent logos (`logo_bfbc2.png`, `logo_vietnam.png`)
@@ -31,7 +30,6 @@ battlefield-opfor/
 └── crates/                   # Pure-Rust workspace
     ├── opfor-vfs/            # Option B VFS path router (era-isolated HUD/APT menus, `menu/shared/`, `streaming_sounds-00.fbrb`, `output/win32/`), 4-mode table, `package.mft` merger
     ├── opfor-apt/            # EA APT BIGF reader/writer (shared by `opfor-cli`), BE->LE `.const` converter, Hub generator
-    ├── opfor-dll/            # 32-bit `i686-pc-windows-msvc` `dinput8.dll` proxy + Win32 IAT VFS + 4-mode core
     ├── opfor-host/           # 32-bit `OPFOREngine.exe` (native APT main menus + FSCommand/XBL blade shims, 3-way KBM/Xbox/PS3 prompts & HID bridge, BF1943 Air Raid, Type 3 SP launcher, per-era save isolation, modular era-gated `levelfix/` guards)
     ├── opfor-launcher/       # 64-bit `OPFOR.exe` 4-Blade Hub
     ├── opfor-setup/          # 64-bit `Setup.exe` GUI wizard (pure-Rust native Win32 dialogs; stages BFBC2 read-only, ports BFBC1 MP/SP/UI/Movies/Navmeshes & BF1943)
@@ -48,15 +46,19 @@ battlefield-opfor/
   - **All 8 Gold Rush MP maps** (`mp_beachhead_day1` through `mp_monastery_day2`) ported with native BFBC1 MP static loading screens (`loader-00.fbrb` & `startup-00.fbrb`, 0 donor `BinkMemory`), PC `MeshData`, Havok `4.6.1 → 5.5.0`, `AnimTreeInfo` v6 BE→LE, PC EA-XAS `Wave`s + era-isolated `streaming_sounds-00.fbrb`, GUID-protected `mp_common` overrides, and PC DX9/10/11 ShaderDBs.
   - **BFBC1 UI & Menu Parity:** Native APT `mainmenu-00.fbrb` + Gunrack staged by `Setup.exe`, era-isolated `MorganSnLining` US fonts (`modules/bfbc1/menu/shared/fonts_us-00.fbrb`, 38 entries), and +6,320 additive BFBC1 English localization strings merged into `cache/overlay-00.fbrb` (13,670 total strings).
 - **Era-Gated Runtime Compatibility Guards (`opfor-host/src/levelfix/{mod,trie,havok,net,ui,render,vo}.rs`):** Installs only the guards required for the active era (`2/2` on BFBC2 & Vietnam, `6/6` on BF1943, `272/272` on BFBC1 covering Frostbite 1.0 → 1.5 SP/MP runtime boundaries, Trie bounds/locking, `SvSoldier` ghost bitstream desync, `ResourceManager` spin-wait, and `UIIngame` Flash-ready fallback), avoiding unnecessary overhead on stock PC eras.
-- **Controller Aim Assist, MultiKill VO & AI Runtime (`opfor-host`):** Includes console `HaloAimerData` aim-assist swapping (`padaimer.rs`, [docs/CONTROLLER_AIM_ASSIST.md](docs/CONTROLLER_AIM_ASSIST.md)), BF1943 MultiKill VO call-out carrier (`voprobe.rs`), offline promo-code unlocks ([docs/PROMO_UNLOCKS.md](docs/PROMO_UNLOCKS.md)), and `[dev]`/`[debug]` AI runtime hooks (`force_ai`, `sector_offsets`, `unit_counters`, `kill_probe`, `vo_probe`, live APT `menutree`).
-- **Stock-MP Bots Layer (`opfor-cli/src/stockmp_ai.rs`):** Pure-Rust, in-memory `apply-ai-template`, `apply-sector-offsets`, and `author-stockmp-ai` commands that author non-destructive AI bot layers (`HasAI = true`, campaign grunt templates, `SSAiPlayer` spawners, `AreaOrder`s, and `SectorOffsets`) into `modules/stockmp/` without modifying `engine/` ([docs/STOCK_MP_AI.md](docs/STOCK_MP_AI.md)).
+- **Controller Aim Assist, MultiKill VO & AI Runtime (`opfor-host`):** Includes console `HaloAimerData` aim-assist swapping (`padaimer.rs`, [docs/engine/input.md](docs/engine/input.md)), BF1943 MultiKill VO call-out carrier (`voprobe.rs`), offline promo-code unlocks ([docs/engine/persistence.md](docs/engine/persistence.md#promotional-unlock-codes)), and `[dev]`/`[debug]` AI runtime hooks (`force_ai`, `sector_offsets`, `unit_counters`, `kill_probe`, `vo_probe`, live APT `menutree`).
+- **Stock-MP Bots Layer (`opfor-cli/src/stockmp_ai.rs`):** Pure-Rust, in-memory `apply-ai-template`, `apply-sector-offsets`, and `author-stockmp-ai` commands that author non-destructive AI bot layers (`HasAI = true`, campaign grunt templates, `SSAiPlayer` spawners, `AreaOrder`s, and `SectorOffsets`) into `modules/stockmp/` without modifying `engine/` ([docs/engine/ai-navkit.md](docs/engine/ai-navkit.md)).
 - **Asset Porting Stack (`../xenolith` → `utility/xenolith.exe`):** Pure-Rust Xbox 360 → PC porting toolkit supporting XEX2, STFS, XISO, `FbRB`, `{binary}` DBX (`dbx-to-xml`, `xml-to-dbx`, BFBC1 schema migration & `<item ref="null"/>` array pruning), `XenonTexture` (incl. `RES\x02` & 3D volumes), `*MeshSet`/`MeshData`, Terrain (incl. BFBC1 `256×256` & `512×512`), Havok `4.6.1 → 5.5.0`, `AnimTreeInfo` v6, Granny 2, `AimAnimation`, EA APT, XMA2 → EA-XAS (`Wave` + `streaming_sounds`), GUID-aware `dedup-fbrb`, `unwrap-bink`, `upgrade-hpd` (Kynogon HPD v1 → v2), `make-sector-offsets`, `register-level`, and Xenos → Dx9/Dx10/Dx11 shader compilation.
 
 ## Ecosystem & Standalone Packaging
 - **End Users:** Only need a `battlefield-opfor` release (which bundles `utility/opfor-cli.exe` and `utility/xenolith.exe`) plus their own legal copies of BFBC2 PC, BFBC1 Xbox 360 ISO, and/or BF1943 XBLA. **No `bfbc2-tool-suite`, Python, or .NET/C# runtime is required.**
-- **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See [`../xenolith/docs/ECOSYSTEM_ROADMAP.md`](../xenolith/docs/ECOSYSTEM_ROADMAP.md) for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
+- **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands
+
+`rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
+the first cargo command. `.github/workflows/checks.yml` runs the checks below on GitHub: the lock without a patch,
+fmt, clippy, the tests, the `--locked` 64-bit build and the 32-bit host / dll build.
 
 ```powershell
 # Run all unit tests
@@ -65,6 +67,31 @@ cargo test
 # Build 64-bit Hub launcher, Setup wizard, and CLI
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 
-# Build 32-bit engine host and VFS proxy DLL
-cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
+# Build the 32-bit engine host (the old dinput8.dll proxy, opfor-dll, was retired in round HK1a;
+# Setup removes a deployed copy, and the host loads the system's DINPUT8)
+cargo build --release --target i686-pc-windows-msvc -p opfor-host
 ```
+
+### Building against a local xenolith checkout
+
+`opfor-cli` depends on xenolith's crates by git, pinned to one `rev` in `crates/opfor-cli/Cargo.toml`, and the
+committed `Cargo.lock` resolves them from that git source. A clean clone builds with `cargo build --locked`.
+
+To try uncommitted xenolith changes, put a patch in `.cargo/config.toml` (gitignored, never committed):
+
+```toml
+[patch."https://github.com/<owner>/xenolith.git"]   # the URL in crates/opfor-cli/Cargo.toml
+x360-containers = { path = "../xenolith/platform/x360-containers" }
+x360-frostbite = { path = "../xenolith/engines/frostbite" }
+```
+
+With the patch on, cargo rewrites `Cargo.lock` with path entries (the `x360-*` packages lose their `source` line).
+**Never commit that lock.** Before committing:
+
+1. remove or rename `.cargo/config.toml` (and check that no parent folder has one);
+2. `git checkout Cargo.lock` (or, after a real dependency change, let cargo re-resolve it without the patch);
+3. `cargo metadata --locked --format-version 1 > NUL` must succeed, and `cargo test -p opfor-cli --test lockfile`
+   must pass. The test fails on a lock written with the patch, so `cargo test` catches it too; CI runs both.
+
+To take new xenolith code for good, it must be on xenolith's public remote first; then bump the `rev` in
+`crates/opfor-cli/Cargo.toml` and run `cargo update -p x360-containers -p x360-frostbite` without the patch.

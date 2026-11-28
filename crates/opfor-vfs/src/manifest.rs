@@ -145,16 +145,68 @@ pub fn collect_fbrb_relpaths(base: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Merge stock `engine/Dist/win32/package.mft` with all enabled modules' `.fbrb`
-/// bundles into `cache/package.mft`, without mutating the stock file.
+/// Merge stock `engine/Dist/win32/package.mft` with the enabled modules' `.fbrb` bundles into
+/// `cache/package.mft` (every module), and one manifest per era next to it,
+/// `cache/package-<era>.mft` ([`era_mft_name`]): the stock text plus the era's own module and the era-neutral
+/// ones (a module whose id names no era), so one era's blocks (BF1943's `ww2_common` stacks, BFBC1's
+/// `mp_common` stacks) are never registered in another era (CA0 #6; the router serves the active era's file).
+/// The stock file is not changed. Every line ends in CRLF, as the stock manifest's do (CA0 #14).
 ///
-/// Returns `(total_existing_sources, added_module_sources)`.
+/// Returns `(total_existing_sources, added_module_sources)` of `cache/package.mft`.
 pub fn merge_package_mft(
     stock_mft: &Path,
     modules: &[ModuleManifest],
     out_cache_mft: &Path,
 ) -> io::Result<(usize, usize)> {
     let stock_text = fs::read_to_string(stock_mft)?;
+    let all: Vec<&ModuleManifest> = modules.iter().filter(|m| m.enabled).collect();
+    let (merged, counts) = merged_text(&stock_text, &all);
+    if let Some(parent) = out_cache_mft.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(out_cache_mft, merged)?;
+    let dir = out_cache_mft.parent().unwrap_or_else(|| Path::new("."));
+    for era in ModeId::HUB_ORDER {
+        let ms: Vec<&ModuleManifest> =
+            all.iter().copied().filter(|m| m.mode_id().is_none_or(|id| id == era)).collect();
+        fs::write(dir.join(era_mft_name(era)), merged_text(&stock_text, &ms).0)?;
+    }
+    Ok(counts)
+}
+
+/// The per-era manifest's file name in `cache/`.
+#[must_use]
+pub const fn era_mft_name(era: ModeId) -> &'static str {
+    match era {
+        ModeId::Bfbc2 => "package-bfbc2.mft",
+        ModeId::Vietnam => "package-vietnam.mft",
+        ModeId::Bf1943 => "package-bf1943.mft",
+        ModeId::Bfbc1 => "package-bfbc1.mft",
+    }
+}
+
+/// A module bundle that is registered. A bundle the router serves under another name is not one: BF1943's ported
+/// menu `menu/main/mainmenu-bf1943-x360.fbrb`, served as `menu/main/mainmenu-00.fbrb` (CA0 #14).
+#[must_use]
+pub fn is_registered_bundle(rel: &str) -> bool {
+    !rel.eq_ignore_ascii_case(crate::router::BF1943_NATIVE_MENU_REL)
+}
+
+/// Text lines joined with CRLF (a lone LF or CR becomes CRLF).
+#[must_use]
+pub fn to_crlf(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + text.len() / 16);
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        out.push_str(body);
+        if line.ends_with('\n') || line.ends_with('\r') {
+            out.push_str("\r\n");
+        }
+    }
+    out
+}
+
+fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize, usize)) {
     let mut existing_sources: BTreeSet<String> = BTreeSet::new();
     for line in stock_text.lines() {
         let trimmed = line.trim();
@@ -165,15 +217,15 @@ pub fn merge_package_mft(
 
     let mut module_bundles: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
-    for mf in modules.iter().filter(|m| m.enabled) {
+    for mf in modules {
         let mut found = Vec::new();
         collect_fbrb_relpaths(&mf.root_dir, &mf.root_dir, &mut found);
-        for rel in found {
+        for rel in found.into_iter().filter(|r| is_registered_bundle(r)) {
             module_bundles.entry(rel).or_insert_with(|| mf.id.clone());
         }
     }
 
-    let mut merged = stock_text;
+    let mut merged = stock_text.to_string();
     if !merged.ends_with('\n') {
         merged.push('\n');
     }
@@ -238,11 +290,7 @@ pub fn merge_package_mft(
         added += 1;
     }
 
-    if let Some(parent) = out_cache_mft.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(out_cache_mft, merged)?;
-    Ok((existing_sources.len(), added))
+    (to_crlf(&merged), (existing_sources.len(), added))
 }
 
 /// The common bundle a BFBC1 level stacks on: `sp_common` for the campaign (`levels/sp_*`),
@@ -296,6 +344,46 @@ mod tests {
         );
         // the common bundles themselves keep one target
         assert_eq!(block("levels/mp_common/ingame-00.fbrb"), ["BundleTarget package:levels/mp_common/ingame-00.fbrb"]);
+    }
+
+    #[test]
+    fn each_era_gets_its_own_manifest_in_crlf() {
+        let dir = std::env::temp_dir().join(format!("opfor-mft-era-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mk = |id: &str, rels: &[&str]| {
+            let root = dir.join("modules").join(id);
+            for rel in rels {
+                let p = root.join(rel.replace('/', "\\"));
+                fs::create_dir_all(p.parent().unwrap()).unwrap();
+                fs::write(&p, b"x").unwrap();
+            }
+            ModuleManifest::parse_str(&format!("id = \"{id}\"\nenabled = true\n"), root).unwrap()
+        };
+        let mods = [
+            mk("bf1943", &["levels/wake_island/level-00.fbrb", "menu/main/mainmenu-bf1943-x360.fbrb"]),
+            mk("bfbc1", &["levels/mp_harbour_day1/level-00.fbrb"]),
+            mk("onslaught", &["levels/ons_mp_002/level-00.fbrb"]),
+        ];
+        let stock = dir.join("package.mft");
+        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
+        let out = dir.join("cache").join("package.mft");
+        merge_package_mft(&stock, &mods, &out).unwrap();
+        let read = |n: &str| fs::read_to_string(dir.join("cache").join(n)).unwrap();
+        let all = read("package.mft");
+        let bfbc2 = read(era_mft_name(ModeId::Bfbc2));
+        let ww2 = read(era_mft_name(ModeId::Bf1943));
+        let bc1 = read(era_mft_name(ModeId::Bfbc1));
+        let _ = fs::remove_dir_all(&dir);
+        for t in [&all, &bfbc2, &ww2, &bc1] {
+            assert!(t.split("\r\n").all(|l| !l.contains('\n') && !l.contains('\r')), "CRLF only");
+            assert!(!t.contains("mainmenu-bf1943-x360"), "served as mainmenu-00, not registered");
+            assert!(t.contains("levels/ons_mp_002/level-00.fbrb"), "era-neutral modules in every era");
+        }
+        assert!(!bfbc2.contains("ww2_common") && !bfbc2.contains("mp_harbour"));
+        assert!(ww2.contains("BundleTarget package:levels/ww2_common/level-00.fbrb") && !ww2.contains("mp_harbour"));
+        assert!(bc1.contains("mp_harbour_day1") && !bc1.contains("ww2_common"));
+        assert!(all.contains("ww2_common") && all.contains("mp_harbour_day1"));
+        assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
     }
 
     #[test]

@@ -40,6 +40,8 @@ pub struct VfsRouter {
     module_dirs: Vec<PathBuf>,
     skip_intro_movies: bool,
     bf1943_native_menu: Option<PathBuf>,
+    /// The active era (`for_era`): its own `cache/package-<era>.mft` is served first.
+    active_mode: Option<ModeId>,
 }
 
 impl VfsRouter {
@@ -74,7 +76,9 @@ impl VfsRouter {
         skip_intro_movies: bool,
     ) -> Self {
         let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini")).unwrap_or_default();
-        Self::for_era_with(opfor_root, modules, active_mode, skip_intro_movies, bf1943_native_menu_enabled(&ini))
+        // a UTF-8 byte-order mark (Notepad writes one) would hide the first section
+        let ini = ini.strip_prefix('\u{FEFF}').unwrap_or(&ini);
+        Self::for_era_with(opfor_root, modules, active_mode, skip_intro_movies, bf1943_native_menu_enabled(ini))
     }
 
     /// [`Self::for_era`] with the BF1943 native-menu switch given rather than read from `opfor.ini`.
@@ -105,6 +109,7 @@ impl VfsRouter {
         };
         let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, native_menu);
         router.active_mode_dir = active_mode_dir;
+        router.active_mode = Some(active_mode);
         // no cross-era fall-through: a `Package\` or `Output\` path that is not era-isolated may come
         // from the active era's module or an era-neutral one (hub, onslaught, stockmp ...), never
         // from another era's (bfbc1's build_overlay, bf1943's ondemand_awards and ww2_common
@@ -135,6 +140,7 @@ impl VfsRouter {
             module_dirs,
             skip_intro_movies,
             bf1943_native_menu,
+            active_mode: None,
         }
     }
 
@@ -163,6 +169,13 @@ impl VfsRouter {
 
         // 1. Merged cache manifests (keeps engine/Dist/win32 100% pure stock)
         if rel == "dist/win32/package.mft" {
+            // the active era's own manifest (CA0 #6), else the one with every module
+            if let Some(era) = self.active_mode {
+                let cand = self.cache_dir.join(crate::manifest::era_mft_name(era));
+                if exists(&cand) {
+                    return VfsResolution::Redirect(cand);
+                }
+            }
             let cand = self.cache_dir.join("package.mft");
             if exists(&cand) {
                 return VfsResolution::Redirect(cand);
@@ -354,28 +367,51 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    fn dummy_module(id: &str, root: &str) -> ModuleManifest {
+    /// A synthetic install root: nothing is read from it (the tests pass their own existence closures), so any
+    /// machine's layout works.
+    fn test_root() -> PathBuf {
+        std::env::temp_dir().join("opfor-vfs-router-test")
+    }
+
+    fn dummy_module(id: &str, root: PathBuf) -> ModuleManifest {
         ModuleManifest::parse_str(
             &format!("id = \"{id}\"\nname = \"{id}\"\nenabled = true\n"),
-            PathBuf::from(root),
+            root,
         )
         .unwrap()
     }
 
     #[test]
+    fn the_active_eras_package_mft_is_served() {
+        let root = &test_root();
+        let mods = vec![dummy_module("bf1943", root.join(r"modules\bf1943"))];
+        let ww2 = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, false, true);
+        let all = root.join(r"cache\package.mft");
+        let era = root.join(r"cache\package-bf1943.mft");
+        let both: HashSet<PathBuf> = [all.clone(), era.clone()].into_iter().collect();
+        assert_eq!(ww2.resolve_with(r"Dist\win32\package.mft", |p| both.contains(p)), VfsResolution::Redirect(era));
+        let only_all: HashSet<PathBuf> = [all.clone()].into_iter().collect();
+        assert_eq!(
+            ww2.resolve_with(r"Dist\win32\package.mft", |p| only_all.contains(p)),
+            VfsResolution::Redirect(all),
+            "an install not synced since keeps working"
+        );
+    }
+
+    #[test]
     fn routes_package_and_output_and_cache() {
-        let root = Path::new(r"C:\Programming\Projects\battlefield-opfor");
+        let root = &test_root();
         let mods = vec![
-            dummy_module("bf1943", r"C:\Programming\Projects\battlefield-opfor\modules\bf1943"),
-            dummy_module("vietnam", r"C:\Programming\Projects\battlefield-opfor\modules\vietnam"),
-            dummy_module("bfbc1", r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1"),
+            dummy_module("bf1943", root.join(r"modules\bf1943")),
+            dummy_module("vietnam", root.join(r"modules\vietnam")),
+            dummy_module("bfbc1", root.join(r"modules\bfbc1")),
         ];
         let router = VfsRouter::new(root, &mods);
 
         let existing: HashSet<PathBuf> = [
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\cache\package.mft"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\vietnam\levels\nam_mp_002cq\level-00.fbrb"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd"),
+            root.join(r"cache\package.mft"),
+            root.join(r"modules\vietnam\levels\nam_mp_002cq\level-00.fbrb"),
+            root.join(r"modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd"),
         ]
         .into_iter()
         .collect();
@@ -383,20 +419,16 @@ mod tests {
         // 1. Merged package.mft
         assert_eq!(
             router.resolve_with(r"Dist\win32\package.mft", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\cache\package.mft"
-            ))
+            VfsResolution::Redirect(root.join(r"cache\package.mft"))
         );
 
         // 2. Vietnam level routed out of Package/levels into modules/vietnam/levels
         assert_eq!(
             router.resolve_with(
-                r"C:\Programming\Projects\battlefield-opfor\engine\Package\levels\nam_mp_002cq\level-00.fbrb",
+                &root.join(r"engine\Package\levels\nam_mp_002cq\level-00.fbrb").to_string_lossy(),
                 |p| existing.contains(p)
             ),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\vietnam\levels\nam_mp_002cq\level-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\vietnam\levels\nam_mp_002cq\level-00.fbrb"))
         );
 
         // 3. BFBC1 pathdata.hpd routed out of Output/win32 into modules/bfbc1/ai
@@ -405,9 +437,7 @@ mod tests {
                 r"Output\win32\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd",
                 |p| existing.contains(p)
             ),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd"))
         );
 
         // 4. Stock BFBC2 level passes through untouched
@@ -419,15 +449,15 @@ mod tests {
 
     #[test]
     fn isolates_era_ingame_apt_menus() {
-        let root = Path::new(r"C:\Programming\Projects\battlefield-opfor");
+        let root = &test_root();
         let mods = vec![
-            dummy_module("bf1943", r"C:\Programming\Projects\battlefield-opfor\modules\bf1943"),
-            dummy_module("bfbc1", r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1"),
+            dummy_module("bf1943", root.join(r"modules\bf1943")),
+            dummy_module("bfbc1", root.join(r"modules\bfbc1")),
         ];
         let existing: HashSet<PathBuf> = [
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\levels\sp_common\ingame-00.fbrb"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\levels\mp_common\ingame-00.fbrb"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\levels\mp_common\ingame-00.fbrb"),
+            root.join(r"modules\bfbc1\levels\sp_common\ingame-00.fbrb"),
+            root.join(r"modules\bfbc1\levels\mp_common\ingame-00.fbrb"),
+            root.join(r"modules\bf1943\levels\mp_common\ingame-00.fbrb"),
         ]
         .into_iter()
         .collect();
@@ -438,15 +468,11 @@ mod tests {
 
         assert_eq!(
             r_bc1.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\levels\sp_common\ingame-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bfbc1\levels\sp_common\ingame-00.fbrb"))
         );
         assert_eq!(
             r_43.resolve_with(r"Dist\win32\levels\mp_common\ingame-00.fbrb", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\levels\mp_common\ingame-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bf1943\levels\mp_common\ingame-00.fbrb"))
         );
         // BFBC2 must NEVER see BFBC1 or BF1943 ingame menus!
         assert_eq!(
@@ -461,15 +487,15 @@ mod tests {
 
     #[test]
     fn preserves_base_dist_for_menu_and_font_overlays() {
-        let root = Path::new(r"C:\Programming\Projects\battlefield-opfor");
+        let root = &test_root();
         let mods = vec![
-            dummy_module("bf1943", r"C:\Programming\Projects\battlefield-opfor\modules\bf1943"),
-            dummy_module("bfbc1", r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1"),
+            dummy_module("bf1943", root.join(r"modules\bf1943")),
+            dummy_module("bfbc1", root.join(r"modules\bfbc1")),
         ];
         let existing: HashSet<PathBuf> = [
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\menu\main\mainmenu-00.fbrb"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\menu\shared\fonts_us-00.fbrb"),
-            PathBuf::from(r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\menu\main\mainmenu-00.fbrb"),
+            root.join(r"modules\bf1943\menu\main\mainmenu-00.fbrb"),
+            root.join(r"modules\bf1943\menu\shared\fonts_us-00.fbrb"),
+            root.join(r"modules\bfbc1\menu\main\mainmenu-00.fbrb"),
         ]
         .into_iter()
         .collect();
@@ -493,31 +519,25 @@ mod tests {
         // Package overlays still redirect strictly to the active era
         assert_eq!(
             r_43.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\menu\main\mainmenu-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bf1943\menu\main\mainmenu-00.fbrb"))
         );
         assert_eq!(
             r_43.resolve_with(r"Package\menu\shared\fonts_us-00.fbrb", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bf1943\menu\shared\fonts_us-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bf1943\menu\shared\fonts_us-00.fbrb"))
         );
         assert_eq!(
             r_bc1.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
-            VfsResolution::Redirect(PathBuf::from(
-                r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\menu\main\mainmenu-00.fbrb"
-            ))
+            VfsResolution::Redirect(root.join(r"modules\bfbc1\menu\main\mainmenu-00.fbrb"))
         );
     }
 
     #[test]
     fn bf1943_native_menu_is_routed_and_switchable() {
-        let root = Path::new(r"C:\opfor");
-        let mods = vec![dummy_module("bf1943", r"C:\opfor\modules\bf1943"), dummy_module("bfbc1", r"C:\opfor\modules\bfbc1")];
-        let native = PathBuf::from(r"C:\opfor\modules\bf1943\menu\main\mainmenu-bf1943-x360.fbrb");
-        let fallback = PathBuf::from(r"C:\opfor\modules\bf1943\menu\main\mainmenu-00.fbrb");
-        let bc1_menu = PathBuf::from(r"C:\opfor\modules\bfbc1\menu\main\mainmenu-00.fbrb");
+        let root = &test_root();
+        let mods = vec![dummy_module("bf1943", root.join(r"modules\bf1943")), dummy_module("bfbc1", root.join(r"modules\bfbc1"))];
+        let native = root.join(r"modules\bf1943\menu\main\mainmenu-bf1943-x360.fbrb");
+        let fallback = root.join(r"modules\bf1943\menu\main\mainmenu-00.fbrb");
+        let bc1_menu = root.join(r"modules\bfbc1\menu\main\mainmenu-00.fbrb");
         let both: HashSet<PathBuf> = [native.clone(), fallback.clone(), bc1_menu.clone()].into_iter().collect();
         let pkg = r"Package\menu\main\mainmenu-00.fbrb";
 
@@ -541,15 +561,15 @@ mod tests {
 
     #[test]
     fn no_cross_era_fall_through() {
-        let root = Path::new(r"C:\opfor");
+        let root = &test_root();
         let mods = vec![
-            dummy_module("bf1943", r"C:\opfor\modules\bf1943"),
-            dummy_module("bfbc1", r"C:\opfor\modules\bfbc1"),
-            dummy_module("onslaught", r"C:\opfor\modules\onslaught"),
+            dummy_module("bf1943", root.join(r"modules\bf1943")),
+            dummy_module("bfbc1", root.join(r"modules\bfbc1")),
+            dummy_module("onslaught", root.join(r"modules\onslaught")),
         ];
-        let bc1_overlay = PathBuf::from(r"C:\opfor\modules\bfbc1\build_overlay-00.fbrb");
-        let awards = PathBuf::from(r"C:\opfor\modules\bf1943\async\ondemand_awards-00.fbrb");
-        let ons = PathBuf::from(r"C:\opfor\modules\onslaught\levels\ons_mp_002\level-00.fbrb");
+        let bc1_overlay = root.join(r"modules\bfbc1\build_overlay-00.fbrb");
+        let awards = root.join(r"modules\bf1943\async\ondemand_awards-00.fbrb");
+        let ons = root.join(r"modules\onslaught\levels\ons_mp_002\level-00.fbrb");
         let ex: HashSet<PathBuf> = [bc1_overlay.clone(), awards.clone(), ons.clone()].into_iter().collect();
         let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
         assert_eq!(r_bc2.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::PassThrough);

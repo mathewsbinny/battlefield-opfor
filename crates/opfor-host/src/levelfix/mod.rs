@@ -11,7 +11,13 @@
 #![allow(dead_code, non_snake_case, unused_imports)]
 
 mod havok;
+pub mod hits;
 mod net;
+pub mod ptr;
+#[cfg(target_arch = "x86")]
+pub mod seh;
+#[cfg(target_arch = "x86")]
+pub mod diag;
 mod render;
 mod trie;
 mod ui;
@@ -115,7 +121,7 @@ pub(super) unsafe extern "cdecl" fn opfor_check_views(cache: usize, views_off: u
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_ptr(p: usize) -> u32 {
-    if unsafe { IsBadReadPtr(p as *const c_void, 4) } != 0 {
+    if !ptr::in_user_range(p, 4) || unsafe { IsBadReadPtr(p as *const c_void, 4) } != 0 {
         1
     } else {
         0
@@ -125,7 +131,7 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_ptr(p: usize) -> u32 {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_pool_ptr(p: usize) -> u32 {
-    if p < 0x10000 || unsafe { IsBadWritePtr(p as *mut c_void, 4) } != 0 {
+    if !ptr::in_user_range(p, 4) || unsafe { IsBadWritePtr(p as *mut c_void, 4) } != 0 {
         1
     } else {
         0
@@ -135,7 +141,8 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_pool_ptr(p: usize) -> u32 {
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
-    if p < 0x10000
+    if p < ptr::PTR_MIN + 8
+        || !ptr::in_user_range(p, 8)
         || unsafe { IsBadWritePtr(p as *mut c_void, 8) } != 0
         || unsafe { IsBadReadPtr((p - 8) as *const c_void, 8) } != 0
     {
@@ -148,14 +155,23 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
     let is_bfbc1 = mode == ModeId::Bfbc1;
+    // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
+    // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
+    // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1);
+    // bfo-fix4 dropped BF1943's 0x004CF9A6 guard, which sat inside the 0x004CF9A2 one; fix5 added BFBC1's
+    // loading-root guard 0x0074EAB3 (D2)
     let expected = if is_bfbc1 {
-        272
+        275
     } else if is_console_port {
-        34
+        36
     } else {
-        2
+        11
     };
     let mut installed = 0usize;
+    #[cfg(target_arch = "x86")]
+    {
+        installed += unsafe { diag::install() };
+    }
     installed += unsafe { havok::install(mode) };
     installed += unsafe { ui::install(mode) };
     installed += unsafe { vo::install(mode) };
@@ -163,4 +179,77 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     installed += unsafe { trie::install(mode) };
     installed += unsafe { net::install(mode) };
     (installed, expected)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    const SOURCES: [(&str, &str); 7] = [
+        ("diag", include_str!("diag.rs")),
+        ("havok", include_str!("havok.rs")),
+        ("net", include_str!("net.rs")),
+        ("render", include_str!("render.rs")),
+        ("trie", include_str!("trie.rs")),
+        ("ui", include_str!("ui.rs")),
+        ("vo", include_str!("vo.rs")),
+    ];
+
+    fn ident_after<'a>(s: &'a str, prefix: &str) -> Option<(&'a str, &'a str)> {
+        let rest = s.trim_start().strip_prefix(prefix)?;
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))?;
+        Some((&rest[..end], &rest[end..]))
+    }
+
+    /// `const NAME: usize = 0x...;` and `const NAME: [u8; N]` of one source.
+    fn consts(src: &str) -> (HashMap<&str, usize>, HashMap<&str, usize>) {
+        let (mut addrs, mut lens) = (HashMap::new(), HashMap::new());
+        for line in src.lines() {
+            let Some((name, rest)) = ident_after(line, "const ") else { continue };
+            if let Some(v) = rest.strip_prefix(": usize = 0x") {
+                let hex: String = v.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').collect();
+                if let Ok(a) = usize::from_str_radix(&hex.replace('_', ""), 16) {
+                    addrs.insert(name, a);
+                }
+            } else if let Some(v) = rest.strip_prefix(": [u8; ") {
+                let n: String = v.chars().take_while(char::is_ascii_digit).collect();
+                if let Ok(n) = n.parse() {
+                    lens.insert(name, n);
+                }
+            }
+        }
+        (addrs, lens)
+    }
+
+    /// Every detour's patched range: `install_detour(ADDR, &PROLOGUE, ..)` and diag's `hook!(ADDR, PROLOGUE, ..)`.
+    fn patched_ranges() -> Vec<(String, usize, usize)> {
+        let mut out = Vec::new();
+        for (file, src) in SOURCES {
+            let (addrs, lens) = consts(src);
+            for (marker, amp) in [("install_detour(", "&"), ("hook!(", "")] {
+                for call in src.split(marker).skip(1) {
+                    let Some((addr, rest)) = ident_after(call, "") else { continue };
+                    let rest = rest.trim_start().strip_prefix(',').unwrap_or(rest);
+                    let Some((pro, _)) = ident_after(rest, amp) else { continue };
+                    if let (Some(&a), Some(&n)) = (addrs.get(addr), lens.get(pro)) {
+                        out.push((format!("{file}::{addr}"), a, n));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Two detours over the same bytes: the second one's prologue can never match (the 0x004CF9A6 guard
+    /// sat inside the 0x004CF9A2 one's patch; BF1943 logged levelfix 39/40).
+    #[test]
+    fn no_two_detours_patch_the_same_bytes() {
+        let mut r = patched_ranges();
+        assert!(r.len() > 250, "parsed {} detours", r.len());
+        r.sort_by_key(|x| x.1);
+        for w in r.windows(2) {
+            let (a, b) = (&w[0], &w[1]);
+            assert!(a.1 + a.2 <= b.1, "{} (0x{:08X}+{}) overlaps {} (0x{:08X})", a.0, a.1, a.2, b.0, b.1);
+        }
+    }
 }
