@@ -1,5 +1,7 @@
 > Origin: project-opfor-bfbc2 `research/WW2_DANGLING_TABLES.md`, last changed in commit 7e5a4e3 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. These are the per-row tables of [WW2_SUBSTITUTION_AUDIT.md](WW2_SUBSTITUTION_AUDIT.md) (2026-11-09); read them with that audit's KB1 note. The data they describe was rebuilt after the rewritten dbxport (OPFOR 83e4c81, 2026-11-09), and the WW2 oracles were regenerated cleanly in WW2-ORC1 (2026-11-23). The rows were not re-checked as a set. Current truth: [PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md).
+
 | source partition (bundle) | instance | field | target | why |
 |---|---|---|---|---|
 | levels/wake_island_s/emittersystem.dbx (wake_level) | 30062f74-bf90-4829-3eac-44e7f3793fea | Emitter.EmitterSystemAsset.HavokMeshes[12].HavokAsset | objects/mesh_particles/generic/construction/stoneblock_m_02_havok/cc1a6801-f683-11dd-9d56-f9c8ed4b7d40 | masked by nam/ww2_common deleted marker |

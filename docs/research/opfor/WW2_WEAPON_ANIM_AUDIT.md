@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_WEAPON_ANIM_AUDIT.md`, last changed in commit be1b85f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Since this audit:
+> - the user ruled that ported weapons follow DICE's BFBC2 conventions (2026-11-09);
+> - the rewritten dbxport applies them (OPFOR 83e4c81, 2026-11-09);
+> - the K98 and Springfield took DICE's bolt-action class values field for field: damage, 600 m/s, sway, ammo (a8d9193, 2026-11-10; this file's 2026-11-13 lines already say so).
+>
+> Its proposed fixes 3 (zoom-level templates by position) and 4 (the missing undeploy tracks) are not recorded as done. Current truth: [PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md) section 1.4.
+
 This audit was read-only. The scripts and raw outputs are in the session scratchpad `weapanim\`:
 - `shared_bf1943_vs_dice.txt`
 - `copies_vs_dice.txt`
