@@ -63,12 +63,10 @@ const SOURCES: &[(&str, &str)] = &[
 const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 
 /// Sites the host applies whose table entries the suite has not recorded yet (the suite's spec/engine/module.md lists
-/// them as OPFOR's): round fix5's loading-screen root guard 0x74EAB3 (D2, the twin of the HUD root's 0x74D885) and the
-/// main loop's __except filter call 0x401E8D routed through the host's crash record (D6); round SP-2's level-catalogue
-/// hooks, the multiplayerMaps builder 0x9421F0 and the call redirects 0x95178F / 0x956C2F (their bytes checked by
-/// `bytes_match` before the write). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it;
-/// then they leave this list (the test below fails until they do).
-const PENDING_SUITE: &[usize] = &[0x0040_1E8D, 0x0074_EAB3, 0x0094_21F0, 0x0095_178F, 0x0095_6C2F];
+/// them as OPFOR's). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave
+/// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
+/// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
+const PENDING_SUITE: &[usize] = &[];
 
 #[test]
 fn pending_sites_are_not_in_the_table_yet() {
