@@ -132,17 +132,13 @@ fn us_fonts(entries: &[FbrbEntry], what: &Path) -> Result<Vec<u8>, String> {
 fn merge_file(stock: &Path, bfbc1: &Path, out: &Path) -> Result<(), String> {
     let (_, se) = read_fbrb(stock)?;
     let (ver, mut be) = read_fbrb(bfbc1)?;
-    let to_xml = |b: &[u8]| {
-        x360_frostbite::dbx::parse(b)
-            .map(|d| d.to_xml())
-            .map_err(|e| format!("dbx: {e}"))
-    };
-    let sx = to_xml(&us_fonts(&se, stock)?)?;
-    let bx = to_xml(&us_fonts(&be, bfbc1)?)?;
+    let to_xml = crate::dbxio::to_xml;
+    let (s_bin, b_bin) = (us_fonts(&se, stock)?, us_fonts(&be, bfbc1)?);
+    let sx = to_xml(&s_bin)?;
+    let bx = to_xml(&b_bin)?;
     let (mx, replaced, added) = merge_xml(&sx, &bx)?;
-    let bin = x360_frostbite::dbx::from_xml(&mx)
-        .map_err(|e| format!("dbx write: {e}"))?
-        .to_bytes();
+    // typed by the stock map (the reference) and BFBC1's (the glyphs it adds)
+    let bin = crate::dbxio::import_merged(&mx, &s_bin, &[&b_bin])?;
     // read back: the written map must give the merged XML again
     let back = to_xml(&bin)?;
     let proxies = instances(&back)

@@ -68,15 +68,12 @@ pub fn deterministic_guid(seed: &str) -> String {
 }
 
 fn dbx_to_xml(_xenolith: &Path, dbx_bytes: &[u8]) -> Result<String, String> {
-    x360_frostbite::dbx::parse(dbx_bytes)
-        .map(|d| d.to_xml())
-        .map_err(|e| format!("dbx-to-xml failed: {e}"))
+    crate::dbxio::to_xml(dbx_bytes)
 }
 
-fn xml_to_dbx(_xenolith: &Path, xml: &str) -> Result<Vec<u8>, String> {
-    x360_frostbite::dbx::from_xml(xml)
-        .map(|d| d.to_bytes())
-        .map_err(|e| format!("xml-to-dbx failed: {e}"))
+/// `xml` (the XML of `original`, edited) back to binary, typed by `original`.
+fn xml_to_dbx(_xenolith: &Path, xml: &str, original: &[u8]) -> Result<Vec<u8>, String> {
+    crate::dbxio::reimport(xml, original)
 }
 
 fn rename_xenon_to_win32_str(s: &str) -> String {
@@ -114,16 +111,11 @@ fn upsert_fbrb(entries: &mut Vec<FbrbEntry>, name: String, ext: String, flags: u
     if let Some(e) = entries.iter_mut().find(|e| e.name.to_ascii_lowercase() == key) {
         e.data = data;
         if !ext.is_empty() {
-            e.ext = ext;
+            e.type_name = ext;
         }
         e.flags = flags;
     } else {
-        entries.push(FbrbEntry {
-            name,
-            ext,
-            flags,
-            data,
-        });
+        entries.push(FbrbEntry::new(name, ext, data).with_flags(flags));
     }
 }
 
@@ -320,7 +312,7 @@ pub fn cmd_bfbc1_menu_fix(args: &[String]) -> Result<(), String> {
     let (ver, mut entries) = read_fbrb(&src)?;
     let mut changed = 0usize;
     for e in &mut entries {
-        if e.ext != "SwfMovie" {
+        if e.type_name != "SwfMovie" {
             continue;
         }
         let label = format!("{}:{}", src.display(), e.name);
@@ -370,7 +362,7 @@ fn apt_member(res: &[u8]) -> Result<Vec<u8>, String> {
 
 /// The changed movie against DICE's pristine Xbox 360 movie of the same name, byte order swapped.
 fn check_against_pristine(pristine: &[FbrbEntry], name: &str, ours: &[u8], sites: &[usize], removed: bool) -> Result<(), String> {
-    let Some(p) = pristine.iter().find(|p| p.name.eq_ignore_ascii_case(name) && p.ext == "SwfMovie") else {
+    let Some(p) = pristine.iter().find(|p| p.name.eq_ignore_ascii_case(name) && p.type_name == "SwfMovie") else {
         println!("[bfbc1-menu-fix] {name}: not in the pristine bundle, not compared");
         return Ok(());
     };
@@ -708,14 +700,14 @@ fn build_era_ingame(
                 he.data = injected;
             }
         }
-        upsert_fbrb(&mut entries, dst_name, he.ext, he.flags, he.data);
+        upsert_fbrb(&mut entries, dst_name, he.type_name, he.flags, he.data);
     }
 
     for &(src, dst) in aliases {
         for ext in [".res", ".dbx"] {
             let s_key = format!("{src}{ext}").to_ascii_lowercase();
             if let Some(found) = entries.iter().find(|e| e.name.to_ascii_lowercase() == s_key).cloned() {
-                upsert_fbrb(&mut entries, format!("{dst}{ext}"), found.ext, found.flags, found.data);
+                upsert_fbrb(&mut entries, format!("{dst}{ext}"), found.type_name, found.flags, found.data);
             }
         }
     }
@@ -740,7 +732,7 @@ fn build_era_ingame(
                 .replacen("textures/ui/minimap/minimapoverlaysquare/d052db87-ead1-480a-8e70-4de2bcc138fb", "textures/ui/minimap/minimapoverlay/62512178-e7c0-4530-a548-9688173eda6c", 1);
             xml.replace_range(s1..s1 + e1_rel + 12, &bc2_mm);
         }
-        hr.data = xml_to_dbx(xenolith, &xml)?;
+        hr.data = xml_to_dbx(xenolith, &xml, &hr.data)?;
     }
 
     // Healthbar 4-color cloning + BF1943 icon remapping
@@ -750,13 +742,13 @@ fn build_era_ingame(
         if remap_bf43 {
             xml = remap_bf43_icons_xml(&xml);
         }
-        ic.data = xml_to_dbx(xenolith, &xml)?;
+        ic.data = xml_to_dbx(xenolith, &xml, &ic.data)?;
     }
     if remap_bf43
         && let Some(hr) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case("menu/hud_root.dbx"))
     {
         let xml = remap_bf43_icons_xml(&dbx_to_xml(xenolith, &hr.data)?);
-        hr.data = xml_to_dbx(xenolith, &xml)?;
+        hr.data = xml_to_dbx(xenolith, &xml, &hr.data)?;
     }
 
     // Tint BFBC2 Menu/platform_buttons.res dynamic PC keycap boxes
@@ -843,7 +835,7 @@ fn patch_bfbc1_startup_descriptions(xenolith: &Path, opfor: &Path, levels: &[Str
         for e in entries.iter_mut().filter(|e| e.name.eq_ignore_ascii_case(&desc_key)) {
             let xml = dbx_to_xml(xenolith, &e.data)?;
             if let Some(patched) = point_description_minimap(&xml, &ref_s) {
-                e.data = xml_to_dbx(xenolith, &patched)?;
+                e.data = xml_to_dbx(xenolith, &patched, &e.data)?;
                 n += 1;
             }
         }
@@ -884,7 +876,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
         if !ig_entries.iter().any(|e| e.name.eq_ignore_ascii_case(&tex_key))
             && let Some(src) = ig_entries.iter().find(|e| e.name.to_ascii_lowercase().ends_with("_minimap.res")).cloned()
         {
-            upsert_fbrb(&mut ig_entries, format!("Levels/{lv}/UI/minimapTexture.res"), src.ext, src.flags, src.data);
+            upsert_fbrb(&mut ig_entries, format!("Levels/{lv}/UI/minimapTexture.res"), src.type_name, src.flags, src.data);
             write_fbrb(&ig, ig_ver, &ig_entries, true)?;
         }
 
@@ -893,7 +885,14 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
         let mut changed = false;
         let dbx_key = format!("levels/{}/ui/minimaptexture.dbx", lv.to_ascii_lowercase());
         if !l0_entries.iter().any(|e| e.name.eq_ignore_ascii_case(&dbx_key)) {
-            let mm_bin = xml_to_dbx(xenolith, &make_minimap_texture_xml(&lv, &part_g, &inst_g))?;
+            // a new partition: its values typed by the level's own texture assets
+            let types: Vec<&[u8]> = l0_entries
+                .iter()
+                .filter(|e| e.name.to_ascii_lowercase().ends_with(".dbx") && e.data.windows(19).any(|w| w == b"Render.TextureAsset"))
+                .take(8)
+                .map(|e| e.data.as_slice())
+                .collect();
+            let mm_bin = crate::dbxio::import_new(&make_minimap_texture_xml(&lv, &part_g, &inst_g), &types)?;
             upsert_fbrb(&mut l0_entries, format!("Levels/{lv}/UI/minimapTexture.dbx"), "<non-resource>".into(), 0, mm_bin);
             changed = true;
         }
@@ -944,7 +943,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                     }
                 }
                 if e_mod {
-                    e.data = xml_to_dbx(xenolith, &xml)?;
+                    e.data = xml_to_dbx(xenolith, &xml, &e.data)?;
                     changed = true;
                 }
             }
@@ -974,7 +973,7 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
     let before_len = entries.len();
     entries.retain(|e| {
         !matches!(
-            e.ext.as_str(),
+            e.type_name.as_str(),
             "XenonVertexShader" | "XenonPixelShader" | "ShaderDatabase"
         )
     });
@@ -1024,8 +1023,8 @@ const FBRB_DELETED: &str = "*deleted*";
 /// the stock MinimapOverlay everywhere). An era that needs an entry gone does it in its own routed bundles.
 /// Returns the names dropped.
 pub fn strip_tombstones(entries: &mut Vec<FbrbEntry>) -> Vec<String> {
-    let dropped: Vec<String> = entries.iter().filter(|e| e.ext == FBRB_DELETED).map(|e| e.name.clone()).collect();
-    entries.retain(|e| e.ext != FBRB_DELETED);
+    let dropped: Vec<String> = entries.iter().filter(|e| e.type_name == FBRB_DELETED).map(|e| e.name.clone()).collect();
+    entries.retain(|e| e.type_name != FBRB_DELETED);
     dropped
 }
 
@@ -1072,7 +1071,7 @@ pub(crate) fn dedupe_fbrb_entries(entries: &mut Vec<FbrbEntry>) -> Result<Vec<St
             seen.insert(key, i);
             continue;
         };
-        let (a_del, b_del) = (entries[j].ext == FBRB_DELETED, entries[i].ext == FBRB_DELETED);
+        let (a_del, b_del) = (entries[j].type_name == FBRB_DELETED, entries[i].type_name == FBRB_DELETED);
         match (a_del, b_del) {
             (true, false) => {
                 keep[j] = false;
@@ -1080,7 +1079,7 @@ pub(crate) fn dedupe_fbrb_entries(entries: &mut Vec<FbrbEntry>) -> Result<Vec<St
             }
             (false, true) | (true, true) => keep[i] = false,
             (false, false) => {
-                if entries[i].data == entries[j].data && entries[i].ext == entries[j].ext {
+                if entries[i].data == entries[j].data && entries[i].type_name == entries[j].type_name {
                     keep[i] = false;
                 } else {
                     return Err(format!("{}: two different entries of this name; refusing to choose", entries[i].name));
@@ -1117,12 +1116,12 @@ pub fn cmd_bf1943_native_menu(args: &[String]) -> Result<(), String> {
 
 /// Carry the entry `name` from `from` into `entries` when they lack it; returns whether it was added.
 pub(crate) fn carry_entry(entries: &mut Vec<FbrbEntry>, from: &[FbrbEntry], name: &str) -> Result<bool, String> {
-    if entries.iter().any(|e| e.name.eq_ignore_ascii_case(name) && e.ext != FBRB_DELETED) {
+    if entries.iter().any(|e| e.name.eq_ignore_ascii_case(name) && e.type_name != FBRB_DELETED) {
         return Ok(false);
     }
     let e = from
         .iter()
-        .find(|e| e.name.eq_ignore_ascii_case(name) && e.ext != FBRB_DELETED)
+        .find(|e| e.name.eq_ignore_ascii_case(name) && e.type_name != FBRB_DELETED)
         .ok_or_else(|| format!("{name} is not in the source bundle either"))?;
     entries.retain(|x| !x.name.eq_ignore_ascii_case(name));
     entries.push(e.clone());
@@ -1315,7 +1314,7 @@ mod tests {
 
     #[test]
     fn tombstones_stay_out_of_the_shared_startup() {
-        let e = |n: &str, x: &str| FbrbEntry { name: n.into(), ext: x.into(), flags: 0, data: Vec::new() };
+        let e = |n: &str, x: &str| FbrbEntry::new(n, x, Vec::new()).with_flags(0);
         let mut v = vec![e("UI/MinimapOverlay.dbx", FBRB_DELETED), e("levels/mp_001_description.dbx", "<non-resource>")];
         assert_eq!(strip_tombstones(&mut v), ["UI/MinimapOverlay.dbx"]);
         assert_eq!(v.len(), 1);
@@ -1335,7 +1334,7 @@ mod tests {
 
     #[test]
     fn xenon_atlases_get_the_pc_names() {
-        let e = |n: &str, d: &[u8]| FbrbEntry { name: n.into(), ext: "x".into(), flags: 0, data: d.to_vec() };
+        let e = |n: &str, d: &[u8]| FbrbEntry::new(n, "x", d.to_vec()).with_flags(0);
         let mut v = vec![
             e("menu/hud_root_textures_xenon/atlas0.dbx", b"..menu/hud_root_textures_xenon/atlas0.."),
             e("menu/hud_root_textures_xenon/atlas0.res", b"pixels"),
@@ -1379,12 +1378,7 @@ mod tests {
     }
 
     fn ent(name: &str, ext: &str, data: &[u8]) -> FbrbEntry {
-        FbrbEntry {
-            name: name.into(),
-            ext: ext.into(),
-            flags: 0,
-            data: data.to_vec(),
-        }
+        FbrbEntry::new(name, ext, data.to_vec()).with_flags(0)
     }
 
     #[test]
@@ -1414,7 +1408,7 @@ mod tests {
         ];
         let d = dedupe_fbrb_entries(&mut v).unwrap();
         assert_eq!(d.len(), 2);
-        let names: Vec<(&str, &str)> = v.iter().map(|e| (e.name.as_str(), e.ext.as_str())).collect();
+        let names: Vec<(&str, &str)> = v.iter().map(|e| (e.name.as_str(), e.type_name.as_str())).collect();
         assert_eq!(
             names,
             [

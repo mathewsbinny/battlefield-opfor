@@ -15,8 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use x360_containers::xiso;
-use x360_frostbite::dbx;
-use x360_frostbite::fbrb::{FbrbArchive, FbrbEntry as XbFbrbEntry};
+use x360_frostbite::fbrb::{Bundle, BundleEntry, Layout};
 
 const BFBC1_CAMPAIGN_MOVIES: &[&str] = &[
     "output/xenon/movies/greenacres.res",
@@ -107,49 +106,31 @@ pub(crate) fn copy_iso_range(fp: &mut File, offset: u64, size: u64, out: &mut Fi
 }
 
 // ---------------------------------------------------------------------------
-// Frostbite FbRB v2 archive reader & writer (delegating to `x360-frostbite::fbrb`)
+// Frostbite FbRB v2 bundles: frostbite-core's reader and packer (through `x360-frostbite::fbrb`, round XM3)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone)]
-pub(crate) struct FbrbEntry {
-    pub(crate) name: String,
-    pub(crate) ext: String,
-    pub(crate) flags: u32,
-    pub(crate) data: Vec<u8>,
-}
+/// One bundle entry: its name, type, flags, data and the size2 it was read with (kept while the data is unchanged,
+/// FBRB-ENT-5).
+pub(crate) type FbrbEntry = BundleEntry;
 
 pub(crate) fn read_fbrb(path: &Path) -> Result<(u32, Vec<FbrbEntry>), String> {
     let raw = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let arc = FbrbArchive::parse(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
-    let entries = arc
-        .entries
-        .into_iter()
-        .map(|e| FbrbEntry {
-            name: e.path,
-            ext: e.ext,
-            flags: e.flags,
-            data: e.data,
-        })
-        .collect();
-    Ok((arc.version, entries))
+    let b = Bundle::parse(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((b.version, b.entries))
 }
 
+/// Writes `entries` as a bundle, its payload zipped (a level's form) or stored (`compress_payload` false: the
+/// streaming and overlay bundles' form, without DICE's padding).
 pub(crate) fn write_fbrb(path: &Path, version: u32, entries: &[FbrbEntry], compress_payload: bool) -> Result<(), String> {
-    let arc = FbrbArchive {
+    let b = Bundle {
         version,
-        entries: entries
-            .iter()
-            .map(|e| XbFbrbEntry {
-                path: e.name.clone(),
-                ext: e.ext.clone(),
-                flags: e.flags,
-                data: e.data.clone(),
-            })
-            .collect(),
+        layout: Layout {
+            zipped: compress_payload,
+            ..Layout::default()
+        },
+        entries: entries.to_vec(),
     };
-    let bytes = arc
-        .to_bytes(compress_payload)
-        .map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
     }
@@ -375,12 +356,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
             || clow == "fonts/font_pattern.res")
             && existing_lower.insert(clow)
         {
-            merged_fonts.push(FbrbEntry {
-                name: clean,
-                ext: e.ext,
-                flags: e.flags,
-                data: e.data,
-            });
+            merged_fonts.push(FbrbEntry::new(clean, e.type_name, e.data).with_flags(e.flags));
             added_fonts += 1;
         }
     }
@@ -430,14 +406,14 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
         let (_, ui_entries) = read_fbrb(&ui_fbrb)?;
         let Some(wave) = ui_entries
             .into_iter()
-            .find(|e| e.ext == "Wave" && e.name.to_ascii_lowercase().contains("loading"))
+            .find(|e| e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("loading"))
         else {
             continue;
         };
         let (ver_ld, mut ld_entries) = read_fbrb(&loader_fbrb)?;
         let mut did_swap = false;
         for e in &mut ld_entries {
-            if e.ext == "Wave" && e.name.to_ascii_lowercase().contains("loading_music") {
+            if e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("loading_music") {
                 e.data = wave.data.clone();
                 did_swap = true;
             }
@@ -550,7 +526,7 @@ pub fn wire_bfbc1_sp_loader_movies(opfor: &Path) -> Result<(), String> {
         let (ver, mut entries) = read_fbrb(&loader_path)?;
         let mut changed = false;
         for e in &mut entries {
-            if e.ext == "BinkMemory"
+            if e.type_name == "BinkMemory"
                 && (e.data.len() != raw_bink.len() || e.data.get(..16) != raw_bink.get(..16))
             {
                 e.data = raw_bink.to_vec();
@@ -605,12 +581,7 @@ fn patch_mp_description_loading_screens(xml: &str, loading_screens_block: &str) 
 pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
     let startup_path = opfor.join("cache").join("startup-00.fbrb");
 
-    let dbx_to_xml = |bytes: &[u8]| -> Result<String, String> {
-        dbx::parse(bytes).map(|d| d.to_xml()).map_err(|e| format!("dbx-to-xml: {e}"))
-    };
-    let xml_to_dbx = |xml: &str| -> Result<Vec<u8>, String> {
-        dbx::from_xml(xml).map(|d| d.to_bytes()).map_err(|e| format!("xml-to-dbx: {e}"))
-    };
+    let dbx_to_xml = crate::dbxio::to_xml;
 
     let mut startup_loaded = if startup_path.is_file() {
         Some(read_fbrb(&startup_path)?)
@@ -636,7 +607,7 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
             .iter()
             .filter(|e| {
                 let nl = e.name.to_ascii_lowercase();
-                nl.starts_with(&ui_prefix) && (e.ext == "ITexture" || nl.ends_with(".dbx"))
+                nl.starts_with(&ui_prefix) && (e.type_name == "ITexture" || nl.ends_with(".dbx"))
             })
             .cloned()
             .collect();
@@ -654,7 +625,7 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
             .into_iter()
             .filter(|e| {
                 let nl = e.name.to_ascii_lowercase();
-                e.ext != "BinkMemory" && !nl.starts_with(&ui_prefix)
+                e.type_name != "BinkMemory" && !nl.starts_with(&ui_prefix)
             })
             .collect();
         let added_screens = screen_entries.len();
@@ -670,7 +641,7 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
                         let xml = dbx_to_xml(&e.data)?;
                         let patched = patch_mp_description_loading_screens(&xml, block);
                         if patched != xml {
-                            e.data = xml_to_dbx(&patched)?;
+                            e.data = crate::dbxio::reimport(&patched, &e.data)?;
                             startup_dirty = true;
                         }
                     }
@@ -685,7 +656,7 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
                         let xml = dbx_to_xml(&e.data)?;
                         let patched = patch_mp_description_loading_screens(&xml, block);
                         if patched != xml {
-                            e.data = xml_to_dbx(&patched)?;
+                            e.data = crate::dbxio::reimport(&patched, &e.data)?;
                             lv_dirty = true;
                         }
                     }
@@ -769,7 +740,7 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let mut out_entries = Vec::with_capacity(entries.len());
     let mut stripped = 0usize;
     for e in entries {
-        if matches!(e.ext.as_str(), "XenonVertexShader" | "XenonPixelShader") {
+        if matches!(e.type_name.as_str(), "XenonVertexShader" | "XenonPixelShader") {
             stripped += 1;
             continue;
         }
@@ -913,7 +884,7 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
         let (ver, mut entries) = read_fbrb(&level_fbrb)?;
         let before = entries.len();
         entries.retain(|e| {
-            e.ext != "PathDataDefinition"
+            e.type_name != "PathDataDefinition"
                 && !e.name.to_ascii_lowercase().ends_with("/sectoroffsets.dbx")
         });
         let removed = before - entries.len();
@@ -943,12 +914,7 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
             let dbx_data = fs::read(&tmp_dbx).map_err(|e| format!("read tmp dbx: {e}"))?;
             let _ = fs::remove_file(&tmp_dbx);
             let entry_path = format!("Levels/{lvl}/Precomputed/{layer}/SectorOffsets.dbx");
-            entries.push(FbrbEntry {
-                name: entry_path,
-                ext: "<non-resource>".into(),
-                flags: 0x0001_0000,
-                data: dbx_data,
-            });
+            entries.push(FbrbEntry::new(entry_path, "<non-resource>", dbx_data));
             println!("  [sectoroffsets] {lvl}/{layer}: XOffset={xoff}, ZOffset={zoff}");
         }
         write_fbrb(&level_fbrb, ver, &entries, true)?;
