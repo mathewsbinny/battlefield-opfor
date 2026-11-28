@@ -2,21 +2,19 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-743 tasks; the suite at version 0.38.0. Lanes: In progress 13, Ready to merge 2, Queued next 53, Queued: battlefield-opfor's phase 60, Queued later 106, On hold 29, Done 419, Dropped or merged 61.
+745 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 2, Queued next 53, Queued: battlefield-opfor's phase 60, Queued later 108, On hold 29, Done 421, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `python <suite>\tasks\build.py show <code>`.
 
-## In progress (13)
+## In progress (11)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | bfo-fix4 | bfo | host | battlefield-opfor fix round 4: Worktree bfo-fix4: about 15 uncommitted files (display mode, overlay, era names / era_ui, levelfix, window thread, VFS modes, BFBC1 port, opfor.ini); 0 commits; scope not written down anywhere. | bfo-fix4 (bfo) |  |
 | HK1a-c | bfo | host | Host correctness (HK1a), level-fix mechanics (HK1b), the patch-site table check in bfo CI (HK1c): Branch hk1 (9 commits, 2026-11-28): HK1a-1 opfor-dll retired, era-setter caller check, per-level era tag parser, UI frame hook never calls a freed screen, the exe's TLS slot, the LB/FL list over-read shim, WW2 ... | hk1 (bfo) |  |
 | PX1 | suite | tooling | The Python exit, part 1: OR16-rest (navregress, harness libraries, dbxparitylib, NavKit diagnostics, hpdview): Worktree px1 sits on OR16's WIP commit (1 ahead, 11 behind main); sub-worktrees harness (16 files) and navdiag (14 files) hold uncommitted work. Absorbs OR16. Queued again after the other rounds in flight. | px1 (suite) |  |
-| NAV-MP1 | suite | navai | NavKit path data for BFBC2's stock MP levels (20), built and measured with the BOT-MEAS1 gate: Running (_rounds/nav-mp1). The stock multiplayer levels get path data from NavKit through the Rust build, about 18 min per level including prepare and measure (a 7-25 min band); the prepare step is still the Python ... | nav-mp1 (suite) |  |
-| NAV-FEAT | suite | navai | NavKit generator features for the MP levels (settings the stock MP path data needs): Running (_rounds/nav-feat). The generator-side features and settings NAV-MP1's builds use; the cache key of the NavKit stage includes its generator settings. | nav-feat (suite) |  |
 | SC1b-1 | xenolith, suite | shaders | SC1b-1: the BFBC1 level shaders' remaining causes A-H and the FB1.0 emitter / weather decisions: Running (_rounds/sc1b-1). Plan: case alias (A), the generalised template-layout path and fragment alias (B / C), the (stream, offset) element map (D), the Dx9 cut, sampler count and shadow contract (E-H), FB1.0 ... | sc1b-1 (xenolith, suite) |  |
 | SC1b-2 | xenolith, suite | shaders | SC1b-2: BF1943's shaders (Wake and the other levels) on the proven rebuild input: Running (_rounds/sc1b-2). The BF1943 side of SC1's handoff, built from OPFOR's oracle-proven rebuild output (not the Antigravity-patched module); weapons and soldiers translated as a switchable output with the ... | sc1b-2 (xenolith, suite) |  |
 | FIX6 | bfo | host | Fixes for VR2's findings: BFBC1 APT movie load crash (V1), BF1943 HUD icon-set null (V3), the exit report, BFBC2 JOIN GAME presence, the crash report: Running (_rounds/fix6, battlefield-opfor branch fix6). VR2's diagnoses V1-V7: aptcheck the BFBC1 loading and menu movies (unrelocated pools, the Try 0x8F operand layout), BF1943 menu/minimap/icons0 and icons_data ... | fix6 (bfo) |  |
@@ -156,14 +154,14 @@
 | XBM8 | bfo | menus | (new, both eras) HUD data model: console-pull rows from the PC's pushed events: HUD getter detour 0x777B30 (prologue 55 8B EC 83 E4 F0) and an event translator at the drain 0x918E50 (51 53 8B D9 89 5C 24 04) / senders 0x929A70 / 0x9299B0: kill feed (deathServer / deathLocal -> deathMessage + ... | GM3, HK3, XBM2 |  |
 | XBM9 | bfo | menus | (new, both eras) menu and HUD data classes converted at port time: first a static read of how the PC DBX reader treats unknown members; then the converter maps MenuConfigAsset (BF1943: empty IntroMovies, BackgroundMusic, AwardGrid; BFBC1: credits into CreditsData, music; Gunrack / ... | GM3 |  |
 
-## Queued later (106)
+## Queued later (108)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | AIS-rest2 | suite | navai | What the bot AI spec left (play test and static items): The play-test plan steps 1-10 wait for in-game tests; statically the fire site, M-COM armed state, order issue. |  |  |
 | A2-rest | suite | editor | What the auto layout and NK6 left: A sculpted terrain sampled from the stage, NavKit for Package-only (WW2) levels, the stock-MP AI layer for a staged level, a later Rush stage's vehicles, engine limits. |  |  |
 | NAM-BOTS | suite, bfo | navai | Bots on every Vietnam map, and the maps restored to playability: NavKit builds and stock-MP AI layers for the Vietnam expansion's maps, with what keeps them from playing offline fixed; the Vietnam mode is on by default since 2026-11-22 (`vietnam=0` turns it off; the Vietnam owned ... |  |  |
-| CV6 | suite | onslaught | Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19): Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19). CT1 impact: broken; when: after NAV-MP1 / NAV-FEAT (linux.rs, KYRT-DYN); 7 tracker items; groups: ons-dlpp-slot-remap. | NAV-MP1, NAV-FEAT |  |
+| CV6 | suite | onslaught | Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19): Onslaught DLPP slots remapped through the GUID-to-slot map (validator 19/19). CT1 impact: broken; when: after NAV-MP1 / NAV-FEAT (linux.rs, KYRT-DYN); 7 tracker items; groups: ons-dlpp-slot-remap. |  |  |
 | D4 | bfo | host | FIX5's D4: the white-window live run with window_thread=dedicated, a procdump and the debug probes: FIX5 left it open (the white window's cause): a live run with window_thread=dedicated and a procdump -ma of the window, the [debug] probes on. Combine with VR3's session. | FIX6 |  |
 | VR3 | bfo | host | The next verification run: BFBC1 / BF1943 level loads after FIX6, CV1 and CV2 (an approved live run): A live run the user approves (agent_rules.md live protocol): BFBC1 MP_Beachhead_Day1 and SP_01_Greenacres, BF1943 Wake, the BFBC2 campaign and MP again; D4's white-window run folds in. Waits for FIX6. | FIX6, CV2 |  |
 | SETUP-SUITE-CLI | bfo, suite | release | Setup ships and calls a pinned suite bfbc2.exe (NavKit / stockmp / botmeasure) through a versioned contract: User ruling 2026-11-28: NavKit and the bot layer stay in the suite, and battlefield-opfor uses pinned copies of xenolith.exe AND the suite's bfbc2.exe through versioned CLI contracts (this replaces the dropped XM12). ... | SETUP-G1, SETUP-P0, SETUP-G2, SETUP-G3 |  |
@@ -185,7 +183,7 @@
 | SETUP-ONS1 | bfo | release | Setup: the Onslaught step and its preflight inputs (Update #3, Linux levels, Napisal install / backup): Onslaught step + its preflight inputs (Update #3, Linux levels, Napisal install / backup); retire enrich_onslaught_loader_ingame into it | XM6, ONS-HAND1, SETUP-G1 |  |
 | ONS-SIGN1 | xenolith | onslaught | Road signs at 0x98BD6E: a PC vertex-layout program for the sign parts instead of leaving the 40 km/h sign out: road signs at 0x98BD6E: give the sign parts a PC vertex layout program instead of leaving the 40 km/h sign out | XM6 |  |
 | ONS-SH1 | xenolith, bfo | onslaught | Translate the console Onslaught levels' shaders instead of merging donor programs (shader-100 ruling): translate the console Onslaught levels' shaders (shader-100 ruling) instead of merging donor programs; keep SHDB-MRG-1 for the base | SC1b-3, XM6 |  |
-| NAV-SETUP1 | bfo | release | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger: the NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger; SP path data as shipped | NAV-FEAT, NAV-MP1, NK-PREP-R, SETUP-G1, SETUP-SUITE-CLI |  |
+| NAV-SETUP1 | bfo | release | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger: the NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger; SP path data as shipped | NK-PREP-R, SETUP-G1, SETUP-SUITE-CLI |  |
 | BOT-SETUP1 | bfo | release | Setup's bots stage: suite stockmp generate / build / validate / install per level into the era's overlay: the bots stage: suite stockmp generate / build / validate / install per level into the era's overlay; WW2 kits only on Pacific levels; retire or delegate bfo author-stockmp-ai; one sector-offset rule | BOTS-KITS, NAV-SETUP1, SETUP-SUITE-CLI, STOCKMP-NEXT |  |
 | BOT-GATE1 | bfo | release | The BOT-MEAS1 gate per level in Setup, logged and shown: the BOT-MEAS1 gate per level in Setup, logged and shown | BOT-SETUP1, SETUP-SUITE-CLI |  |
 | WW2B3 | bfo | pacific | opfor-cli verify-module bf1943: per-entry hashes against the split install oracle with allowed deltas: opfor-cli verify-module bf1943: per-entry hashes against the split install oracle + allowed deltas; run it on today's module (expected result: the stale waves / textures) |  |  |
@@ -234,6 +232,7 @@
 | AIS-rest2-RE7 | suite | navai | The soldier interface's state bits: Bot RE item 7: name the soldier interface's state bits and input slot 16's value from the soldier's readers; static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE8 | suite | navai | The combat fire path: Bot RE item 8: who stores BehaviourFire's action object (+0x10) and what its update calls; static, with step 10 of the play test naming the site. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | AIS-rest2-RE9 | suite | navai | Award listeners and the career save: Bot RE item 9: the award listener classes, where a finished award is written, and why the career save drops the round's kills; static. Not part of AIS-rest2's own scope; filed under it as the bot item it was listed ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| BOTM-AIR | suite | navai | botmeasure: air spawns excluded from the ground routes: Round NAV-MP1: some AlternateSpawnEntityData stand 80-110 m above the ground under them (MP_012GR 9 spawns at y 147-150 over ground at 41-44; MP_008 4 at y 257-268 over 179-186): air spawns, not ground spawns. Their ... |  |  |
 | CUI1 | bfo | menus | extern.opforDevice and the live device switch of the stock PC glyph / prompt set (UI7 slice): UI7's first slice: switch the PC glyph and prompt set live by the input device in use; after SP-2's ui_state.rs. | CUI0, UI7 |  |
 | CUI2 | bfo | input | HUD key names on device change (INP2 slice): INP2's slice: HUD key names change with the device in use; after CUI1. | CUI1 |  |
 | CV12a | xenolith | pacific | BF1943 tripod pose tree from its own data (KORD window): BF1943 tripod pose tree from its own data (KORD window). CT1 impact: donor; when: after WW2B0; 2 tracker items; groups: tripod-pose-tree, remap-30cal-window-proof. |  |  |
@@ -242,7 +241,7 @@
 | CV7a | suite | onslaught | Onslaught explosives branch ported (C2), part 1: entities + slots: Onslaught explosives branch ported (C2), part 1: entities + slots. CT1 impact: broken; when: after CV6; 1 tracker items; groups: ons-explosives-branch. | CV6 |  |
 | CV7b | suite | onslaught | Onslaught explosives branch, part 2: guard hit counters (HK1) + offline checks: Onslaught explosives branch, part 2: guard hit counters (HK1) + offline checks. CT1 impact: broken; when: after CV7a; 1 tracker items; groups: ons-explosives-branch. | CV7a |  |
 | CV7c | suite | onslaught | Community-mod cull-slot remap (C6), only if the mod levels are re-imported: Community-mod cull-slot remap (C6), only if the mod levels are re-imported. CT1 impact: broken; when: later (ONS-FAITHFUL may retire it); 1 tracker items; groups: napisal-cull-remap. | CV6 |  |
-| CV8a | xenolith | bfbc1 | BFBC1 HPD: decode Kynogon InPlace Mesh vs RuntimeMesh layouts against DICE PC HPDs: BFBC1 HPD: decode Kynogon InPlace Mesh vs RuntimeMesh layouts against DICE PC HPDs. CT1 impact: broken; when: after NAV-MP1 / NAV-FEAT; 8 tracker items; groups: bc1-hpd-inplace-mesh. | NAV-MP1, NAV-FEAT |  |
+| CV8a | xenolith | bfbc1 | BFBC1 HPD: decode Kynogon InPlace Mesh vs RuntimeMesh layouts against DICE PC HPDs: BFBC1 HPD: decode Kynogon InPlace Mesh vs RuntimeMesh layouts against DICE PC HPDs. CT1 impact: broken; when: after NAV-MP1 / NAV-FEAT; 8 tracker items; groups: bc1-hpd-inplace-mesh. |  |  |
 | CV8b | xenolith | bfbc1 | BFBC1 HPD: InPlace->Runtime converter in hpd.rs: BFBC1 HPD: InPlace->Runtime converter in hpd.rs. CT1 impact: broken; when: after CV8a; 8 tracker items; groups: bc1-hpd-inplace-mesh. | CV8a |  |
 | CV8c | xenolith | bfbc1 | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck: BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck. CT1 impact: broken; when: after CV8b; 8 tracker items; groups: bc1-hpd-inplace-mesh. | CV8b |  |
 | CV8d | xenolith | bfbc1 | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle: BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle. CT1 impact: broken; when: after CV8c; 8 tracker items; groups: bc1-hpd-inplace-mesh. | CV8c |  |
@@ -253,6 +252,7 @@
 | NAP4 | xenolith | onslaught | Level partition graft + his layer: step 6 on the suite's mpconvert / dbx graft; the layer applied from the credited file. Proof: P3 + P4 on the 23 level partitions. | NAP3 |  |
 | NAP5 | xenolith | onslaught | Registration, path data, fix stage: steps 10, 12, 13; OPFOR import_onslaught.bat retired for the Napisal version. Proof: P5; the fix stage against OR13's outputs. | NAP4 |  |
 | NAP6 | xenolith | onslaught | Proof command + live run: step 14 as a Rust command, BENCHMARKS section; user-approved live load of 3 levels. Proof: P1-P7. | NAP5 |  |
+| NAV-JOINGAP | suite | navai | Spawns and objectives resolved into 3-20 node islands beside the main island (small detailed areas, since KYG-NODE-7 placement): Round NAV-MP1: a soldier spawn stands beside a small detailed (0.2 m) area of about 26-30 cells (0-1 portals) that forms its own 3-20 node route island 0.1-0.5 m from the main island at the same height, typically ... |  |  |
 | OV-SPL1 | suite | editor | Draw DICE's terrain splines, rivers, shores and lakes in the editor's views: A read-only view overlay of every spline and plane by type; SPL1's first step (REF1 idea 3); our own design, better than the reference, never its implementation (the user, 2026-11-28): the design notes record where ... |  |  |
 | QT1 | suite | editor | Level look panel: typed forms for post-processing, sun, minimap / HUD and camera: Typed fields for post-processing per channel, sun angles / size / colour, minimap and HUD placement, camera distance and FOV; each change one project-log operation, previewed in the game-accurate view; only values ... |  |  |
 | SCR4b | xenolith | shaders | SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out): SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out). CT1 impact: donor; when: after SCR4a; 3 tracker items; groups: undergrowth-translate. | SCR4a |  |
@@ -301,7 +301,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 
-## Done (419)
+## Done (421)
 
 Most recent first.
 
@@ -326,6 +326,8 @@ Most recent first.
 | REF1 | 2026-11-28 |  | suite, bfo | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours |  |
 | PHX0 | 2026-11-28 |  | suite, bfo | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe |  |
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
+| NAV-MP1 | 2026-11-28 | unreleased | suite | NavKit path data rebuilt for every multiplayer level with the current generator, SectorOffsets, and the baseline | `<suite>/rust/BENCHMARKS.md` "NAV-MP1" |
+| NAV-FEAT | 2026-11-28 | unreleased | suite | NavKit's optional OPFOR features: ladder links, floors of buildings and towers joined, interiors and doorways | `<suite>/rust/BENCHMARKS.md` "NAV-FEAT" |
 | NAP0 | 2026-11-28 | unreleased | xenolith, suite | The community mod's Onslaught install taken apart: provenance of 286,427 entries and the recipe |  |
 | KB1 | 2026-11-28 |  | bfo, suite, xenolith | The knowledge base checked against the code and the current state (battlefield-opfor, the suite, xenolith) |  |
 | HK0 | 2026-11-28 |  | bfo, suite | Every guard, hook, patch and probe audited against DC0; the host-patching trail |  |
