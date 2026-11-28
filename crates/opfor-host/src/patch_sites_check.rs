@@ -71,6 +71,12 @@ fn ident(s: &str) -> &str {
     &s[..end]
 }
 
+/// A plain identifier (no path separators).
+fn name(s: &str) -> &str {
+    let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(s.len());
+    &s[..end]
+}
+
 fn bytes_of(list: &str) -> Vec<u8> {
     list.split(',').filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
 }
@@ -80,7 +86,7 @@ fn constants() -> (HashMap<&'static str, usize>, HashMap<&'static str, Vec<u8>>)
     let (mut addrs, mut bytes) = (HashMap::new(), HashMap::new());
     for (_, src) in SOURCES {
         for part in src.split("const ").skip(1) {
-            let name = ident(part);
+            let name = name(part);
             let rest = &part[name.len()..];
             if let Some(v) = rest.strip_prefix(": usize = 0x") {
                 if let Some(a) = hex(v) {

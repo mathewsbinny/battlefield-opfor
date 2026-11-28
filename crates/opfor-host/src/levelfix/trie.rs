@@ -805,8 +805,6 @@ unsafe extern "C" fn sp_trie_ins_guard_entry() {
 }
 
 #[cfg(target_arch = "x86")]
-
-#[cfg(target_arch = "x86")]
 #[unsafe(naked)]
 unsafe extern "C" fn trie_unlink2_guard_entry() {
     std::arch::naked_asm!(

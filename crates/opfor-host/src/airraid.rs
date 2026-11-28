@@ -822,8 +822,10 @@ unsafe extern "fastcall" fn detour_minimap_selector(
         .filter(|&v| v != usize::MAX)
         .map(|v| v as i32);
         unsafe {
-            if let Some(hud_type) = hud_type {
-                if hud_type == HUD_BOMB_RAID || hud_type == HUD_BUNKER {
+            if let Some(hud_type) = hud_type
+                && (hud_type == HUD_BOMB_RAID || hud_type == HUD_BUNKER)
+            {
+                {
                     let mut friendly = 0u8;
                     let mut squad = 0u8;
                     *a4 = 0;
