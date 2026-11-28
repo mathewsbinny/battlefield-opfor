@@ -88,9 +88,9 @@ pub fn snapshot() -> Vec<(usize, u32)> {
     v
 }
 
-/// The table id of a site, when the host carries the table (round HK1c).
-fn site_name(_site: usize) -> Option<&'static str> {
-    None
+/// The table id of a site (the vendored patch-site table, round HK1c).
+fn site_name(site: usize) -> Option<&'static str> {
+    crate::patch_sites::id_at(site)
 }
 
 /// One line per guard that has hit, with its site's table id.

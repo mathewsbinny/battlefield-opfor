@@ -24,6 +24,11 @@ mod net_guard;
 mod onslaught_hud;
 mod pacific;
 mod padaimer;
+/// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
+#[allow(dead_code)]
+mod patch_sites;
+#[cfg(test)]
+mod patch_sites_check;
 mod pe_loader;
 mod persistence;
 mod probes;

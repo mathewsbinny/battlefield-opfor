@@ -30,10 +30,18 @@ verdict and a link to the site's trail section in these articles. The probe
 `python <suite>/spec/probes/patch_sites.py --check` checks the table's form (always), the bytes and import slots
 against the executable (MOD-SITE-2) and the function boundaries against DC0 (MOD-SITE-3) when they are there, and
 with `--bfo <this checkout>` that each record's code location exists here and names its address (MOD-SITE-4).
-`--rust <file>` emits the applied sites as a Rust table for the host's own tests (round HK1).
+`--rust <file>` emits the applied sites as a Rust table for the host's own tests.
+
+**The host checks itself against the table (round HK1c).** `crates/opfor-host/src/patch_sites.rs` is that Rust
+table, vendored with the suite commit in its header; `crates/opfor-host/tools/regen_patch_sites.ps1 [-Suite <dir>]`
+regenerates it. `cargo test --target i686-pc-windows-msvc -p opfor-host patch_sites_check` reads every
+`install_detour` / `patch_verified` / `bytes_match` call in the host's sources, resolves its address and byte
+constants, and fails when a detour or patch is not at an applied table site or its bytes disagree with the site's
+original bytes, or when an applied site is no longer named in the host (`patch_sites_check.rs`).
 
 **When you add, change or retire a site:** change the code, then its table record (bytes, function, gate, verdict,
-`issues`), then its trail section here (history line, risks, how it is verified); run the probe with `--bfo`.
+`issues`), then its trail section here (history line, risks, how it is verified); run the probe with `--bfo`,
+regenerate `patch_sites.rs` and run `patch_sites_check`.
 A retired site keeps its record with `status = "retired"` and its trail section with the retirement in its history.
 
 ## The articles

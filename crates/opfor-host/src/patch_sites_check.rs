@@ -1,0 +1,207 @@
+//! The host's patch constants checked against the suite's patch-site table (round HK1c; MOD-SITE-4).
+//!
+//! `patch_sites.rs` is the table, vendored by `tools/regen_patch_sites.ps1`. Every `install_detour(ADDR, &BYTES, ..)`,
+//! `patch_verified(ADDR, &BYTES, ..)` and `bytes_match(ADDR, &BYTES)` call in the host's sources is read here, its
+//! constants resolved (`const NAME: usize = 0x..;` and `const NAME: [u8; N] = [..];`, in any file), and:
+//! - a detour or byte patch must be at an applied table site, and its bytes must agree with the site's original
+//!   bytes (the same, or one a prefix of the other: a prologue is the start of the replaced range);
+//! - a `bytes_match` (a read-only signature check) that names a table site must agree with it too;
+//! - every applied table site with bytes must be named in the sources as a literal, or be one of the computed
+//!   addresses listed in [`COMPUTED`].
+//!
+//! A wrong address or prologue therefore fails `cargo test`, not the game.
+
+use crate::patch_sites::{OTHER_APPLIED, SITES};
+use std::collections::HashMap;
+
+const SOURCES: &[(&str, &str)] = &[
+    ("airraid.rs", include_str!("airraid.rs")),
+    ("ai_runtime.rs", include_str!("ai_runtime.rs")),
+    ("bf1943.rs", include_str!("bf1943.rs")),
+    ("controller.rs", include_str!("controller.rs")),
+    ("display_mode.rs", include_str!("display_mode.rs")),
+    ("dx_overlay.rs", include_str!("dx_overlay.rs")),
+    ("era_names.rs", include_str!("era_names.rs")),
+    ("era_ui.rs", include_str!("era_ui.rs")),
+    ("hooks.rs", include_str!("hooks.rs")),
+    ("imports.rs", include_str!("imports.rs")),
+    ("intro_watchdog.rs", include_str!("intro_watchdog.rs")),
+    ("main.rs", include_str!("main.rs")),
+    ("menu_canvas.rs", include_str!("menu_canvas.rs")),
+    ("net_guard.rs", include_str!("net_guard.rs")),
+    ("onslaught_hud.rs", include_str!("onslaught_hud.rs")),
+    ("pacific.rs", include_str!("pacific.rs")),
+    ("padaimer.rs", include_str!("padaimer.rs")),
+    ("persistence.rs", include_str!("persistence.rs")),
+    ("pe_loader.rs", include_str!("pe_loader.rs")),
+    ("probes.rs", include_str!("probes.rs")),
+    ("profile.rs", include_str!("profile.rs")),
+    ("prompts.rs", include_str!("prompts.rs")),
+    ("server_browser.rs", include_str!("server_browser.rs")),
+    ("start_queue.rs", include_str!("start_queue.rs")),
+    ("stats_screens.rs", include_str!("stats_screens.rs")),
+    ("ui_state.rs", include_str!("ui_state.rs")),
+    ("userdata.rs", include_str!("userdata.rs")),
+    ("voprobe.rs", include_str!("voprobe.rs")),
+    ("wndthread.rs", include_str!("wndthread.rs")),
+    ("levelfix/diag.rs", include_str!("levelfix/diag.rs")),
+    ("levelfix/havok.rs", include_str!("levelfix/havok.rs")),
+    ("levelfix/hits.rs", include_str!("levelfix/hits.rs")),
+    ("levelfix/mod.rs", include_str!("levelfix/mod.rs")),
+    ("levelfix/net.rs", include_str!("levelfix/net.rs")),
+    ("levelfix/ptr.rs", include_str!("levelfix/ptr.rs")),
+    ("levelfix/render.rs", include_str!("levelfix/render.rs")),
+    ("levelfix/seh.rs", include_str!("levelfix/seh.rs")),
+    ("levelfix/trie.rs", include_str!("levelfix/trie.rs")),
+    ("levelfix/ui.rs", include_str!("levelfix/ui.rs")),
+    ("levelfix/vo.rs", include_str!("levelfix/vo.rs")),
+];
+
+/// Table sites whose address the host computes rather than names (the tips sites: pacific.rs patches the two
+/// `push` immediates of 0x751BC2 / 0x7776EA at +7).
+const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
+
+fn hex(s: &str) -> Option<usize> {
+    let h: String = s.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').filter(|c| *c != '_').collect();
+    usize::from_str_radix(&h, 16).ok()
+}
+
+fn ident(s: &str) -> &str {
+    let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':')).unwrap_or(s.len());
+    &s[..end]
+}
+
+fn bytes_of(list: &str) -> Vec<u8> {
+    list.split(',').filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
+}
+
+/// Every `const NAME: usize = 0x..;` and `const NAME: [u8; N] = [..];` of the sources (the first definition wins).
+fn constants() -> (HashMap<&'static str, usize>, HashMap<&'static str, Vec<u8>>) {
+    let (mut addrs, mut bytes) = (HashMap::new(), HashMap::new());
+    for (_, src) in SOURCES {
+        for part in src.split("const ").skip(1) {
+            let name = ident(part);
+            let rest = &part[name.len()..];
+            if let Some(v) = rest.strip_prefix(": usize = 0x") {
+                if let Some(a) = hex(v) {
+                    addrs.entry(name).or_insert(a);
+                }
+            } else if rest.starts_with(": [u8; ")
+                && let Some(open) = rest.find("= [")
+                && let Some(close) = rest[open..].find(']')
+            {
+                bytes.entry(name).or_insert_with(|| bytes_of(&rest[open + 3..open + close]));
+            }
+        }
+    }
+    (addrs, bytes)
+}
+
+struct Call {
+    file: &'static str,
+    kind: &'static str,
+    addr_name: String,
+    address: Option<usize>,
+    bytes: Option<Vec<u8>>,
+}
+
+/// The patch calls with their arguments resolved.
+fn calls() -> Vec<Call> {
+    let (addrs, consts) = constants();
+    let mut out = Vec::new();
+    for &(file, src) in SOURCES {
+        for kind in ["install_detour(", "patch_verified(", "bytes_match("] {
+            for part in src.split(kind).skip(1) {
+                let args = part.trim_start();
+                let a = ident(args);
+                if a.is_empty() || a.chars().next().is_some_and(|c| c.is_ascii_lowercase() && !a.contains("::")) {
+                    continue; // a parameter (the function's own definition), not a constant
+                }
+                let rest = args[a.len()..].trim_start().strip_prefix(',').unwrap_or("").trim_start();
+                let Some(rest) = rest.strip_prefix('&') else { continue };
+                let rest = rest.trim_start();
+                let bytes = if let Some(l) = rest.strip_prefix('[') {
+                    l.find(']').map(|e| bytes_of(&l[..e]))
+                } else {
+                    let b = ident(rest);
+                    consts.get(b.rsplit("::").next().unwrap_or(b)).cloned()
+                };
+                let key = a.rsplit("::").next().unwrap_or(a);
+                let address = if let Some(h) = key.strip_prefix("0x") { hex(h) } else { addrs.get(key).copied() };
+                out.push(Call { file, kind, addr_name: a.to_string(), address, bytes });
+            }
+        }
+    }
+    out
+}
+
+fn table_bytes() -> HashMap<usize, Vec<&'static [u8]>> {
+    let mut m: HashMap<usize, Vec<&'static [u8]>> = HashMap::new();
+    for s in SITES {
+        m.entry(s.address).or_default().push(s.original);
+    }
+    m
+}
+
+fn agree(a: &[u8], b: &[u8]) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+#[test]
+fn every_patch_constant_is_a_table_site_with_its_bytes() {
+    let table = table_bytes();
+    let described: Vec<usize> = OTHER_APPLIED.iter().map(|&(_, a)| a).collect();
+    let all = calls();
+    assert!(all.len() > 300, "parsed {} patch calls", all.len());
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    for c in &all {
+        let (Some(a), Some(b)) = (c.address, c.bytes.as_ref()) else {
+            continue; // a computed address or byte string (a run-time value): nothing constant to compare
+        };
+        match table.get(&a) {
+            Some(origs) => {
+                checked += 1;
+                if !origs.iter().any(|o| agree(o, b)) {
+                    problems.push(format!(
+                        "{}: {}({} = 0x{a:08X}) bytes {b:02X?} differ from the table's {origs:02X?}",
+                        c.file, c.kind, c.addr_name
+                    ));
+                }
+            }
+            None if described.contains(&a) || c.kind == "bytes_match(" => {}
+            None => problems.push(format!(
+                "{}: {}({} = 0x{a:08X}) is no applied site of the table",
+                c.file, c.kind, c.addr_name
+            )),
+        }
+    }
+    assert!(checked > 250, "only {checked} calls compared");
+    assert!(problems.is_empty(), "{} problem(s):\n{}", problems.len(), problems.join("\n"));
+}
+
+#[test]
+fn every_table_site_is_named_by_the_host() {
+    let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
+    let mut named = std::collections::HashSet::new();
+    for part in text.split("0x").skip(1) {
+        if let Some(v) = hex(part) {
+            named.insert(v);
+        }
+    }
+    let missing: Vec<String> = SITES
+        .iter()
+        .filter(|s| !named.contains(&s.address) && !COMPUTED.contains(&s.address))
+        .map(|s| format!("{} 0x{:08X}", s.id, s.address))
+        .collect();
+    assert!(missing.is_empty(), "table sites the host does not name: {missing:?}");
+}
+
+#[test]
+fn the_vendored_table_is_well_formed() {
+    assert!(SITES.len() > 250);
+    for s in SITES {
+        assert!(!s.original.is_empty() && (0x0040_0000..0x01D1_3000).contains(&s.address), "{}", s.id);
+    }
+    assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
+}
