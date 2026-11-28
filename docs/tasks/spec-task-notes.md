@@ -1,7 +1,8 @@
 # Task notes from the specification (for round TK0)
 
 The reverse engineering and the playtests the suite's specification chapters listed as still to do, moved here in
-round KB2 (2026-11-28) so that round TK0 registers each as a task in [TASKS.md](TASKS.md). Each chapter keeps a
+round KB2 (2026-11-28) and registered as tasks in the suite's task registry (`<suite>/tasks/registry.toml`, KB2), from which
+[TASKS.md](TASKS.md) is generated; each task's body points here. Each chapter keeps a
 pointer here; the rules named are the chapters' (`<suite>/spec/engine/<chapter>.md`).
 
 **Status:** written (KB2, 2026-11-28). Every item is **queued**; the playtests are **on hold** while in-game tests

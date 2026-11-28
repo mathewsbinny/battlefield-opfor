@@ -3,7 +3,8 @@
 **Status:** written; checked 2026-11-28 (KB1).
 
 All **queued** unless marked; all static first, with in-game proof when tests resume. Sizes as the reports give
-them. Sources: `<suite>/ROADMAP.md` rows GM2, GM3, UI0 - UI7, XBM1 - XBM7, INP0 - INP6, HUB0 - HUB5; the reports XBM0,
+them. Sources: the suite's task registry (`<suite>/tasks/registry.toml`, each task's `scope`: GM2, GM3, UI0-UI3, UI7,
+XBM1-XBM7, INP0-INP6, HUB0-HUB5; until 2026-11-28 the ROADMAP's rows); the reports XBM0,
 MC0, XB3D0, CA0, MV0, HK0; the round branches on 2026-11-28 ([../research/README.md](../research/README.md)).
 
 ## 0. Safety and isolation first (MV0's ranked list)
@@ -50,7 +51,8 @@ bundle lifetime, frame-label case, Morph and Button layouts); UI1 formats and by
 (display list, renderer, atlas and glyph text, frame scrubber, binding inspector); UI3 edit and export (an action IR
 compiled by the graft builder, layout edits, recipes, never EA content); UI4 (= XBM2) the registries in the host;
 UI5 the in-engine hub; UI6 era switch without restart; UI7 console / PC variants by input device. UI0-UI3 are suite
-work after the OR rounds; UI4-UI7 battlefield-opfor's.
+work after the OR rounds. Since the user's decision of 2026-11-28 (TK0's review), UI4-UI7 is UI7 alone: UI4 is XBM2,
+UI5 HUB3-HUB4 and UI6 HUB1-HUB2, so each piece of work has one owner.
 
 ## XBM: the original Xbox menus
 | Round | Work | Size |

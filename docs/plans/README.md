@@ -1,55 +1,50 @@
 # Plans
 
-Round plans by family, with sizes and order. Sizes: XS, S, M, L, XL as the reports give them. The suite's
-`ROADMAP.md` is the master queue for suite rounds; this page groups the families and adds battlefield-opfor's.
+Round plans by family, with sizes and order. Sizes: XS, S, M, L, XL as the reports give them. The tasks themselves,
+their lanes and their order are the suite's task registry's ([../tasks/TASKS.md](../tasks/TASKS.md)); this page groups
+the families and points at their plans.
 
-**Status:** written; checked 2026-11-28 (KB1) against the branches and merges of the four repositories.
+**Status:** written; checked 2026-11-28 (KB1); the state of each round moved to the task registry (TK0, 2026-11-28).
 
-## The overall order (2026-11-28)
-1. **The OR rounds** (OPFOR's pipeline in Rust; suite): OR15 merged (2026-11-27, 0.37.0); OR13 (0.38.0) and OR16
-   **issued**, beside the Python exit PX1 and DP1 (goldens).
-2. **XM, the xenolith migration** (suite, xenolith, battlefield-opfor), planned by XM0 (2026-11-27) as XM1-XM11: XM1
-   (battlefield-opfor hygiene) and XM2 (xenolith CI and the MIT-only build) **issued**; XM3-XM11 after OR13, OR16,
-   PX1, DP1, DA0 and SC1's SM3 work are merged ([../architecture/README.md](../architecture/README.md)).
-3. **battlefield-opfor's phase:** safety and isolation (MV0's list, mostly done in bfo-fix3; the licence logic
-   deferred to the end), the suite's ledger and installer, content built from xenolith's pipelines, BFBC1 proven
-   against DICE's PC data, the guards triaged; then the families in [bfo-phase.md](bfo-phase.md).
+## The overall order (the user, 2026-11-27)
+1. **The OR rounds** (OPFOR's pipeline in Rust; suite), then the Python exit PX1-PX7.
+2. **XM, the xenolith migration** (suite, xenolith, battlefield-opfor), planned by XM0 (2026-11-27) as XM1-XM11; XM3
+   onward after OR13, PX1, DP1, DA0 and SC1's SM3 work are merged ([../architecture/README.md](../architecture/README.md)).
+3. **battlefield-opfor's phase:** safety and isolation (MV0's list; the licence logic deferred to the end), the suite's
+   ledger and installer, content built from xenolith's pipelines, BFBC1 proven against DICE's PC data, the guards
+   triaged; then the families in [bfo-phase.md](bfo-phase.md).
 
-In parallel, under the suite's priority order: the editor (E6, AUT, CM, RD1, VW), NavKit parity (NKS-deep, NKM),
-the spec (SPG*-rest), PX2-PX7 (PY1 and Tests in Rust among them), IN1-rest, PR1c, and the RE oracles (DC0 done; ER,
-RC, RCX).
+In parallel, under the suite's priority order: the editor (E6, AUT, CM, RD1, VW), NavKit parity (NKM), the spec
+(SPG-rests), IN1-rest, PR1c, and the RE oracles (ER, RC, RCX).
 
-Outside that order, at the coordinator's call (2026-11-28):
-- **Done:** fix rounds bfo-fix, bfo-fix2, bfo-fix3; research rounds XBM0, MC0, XB3D0, CA0, MV0, EP0, XM0; HK0 (its
-  KB trail merged; its suite half, the patch-site table, on the suite's unmerged `hk0` branch); DOC1 (OPFOR's
-  documents out, in every repository); KB0.
-- **Issued:** bfo-fix4, HK1 (HK0's fix plan), SC1 (shader coverage, battlefield-opfor `bfo-shaders` and xenolith
-  `sc1`), DA0 (the data root; suite and battlefield-opfor), TR0 (the complete task list), KB1 (this audit).
-- **Queued:** TK0 (the progress trackers, [../tasks/TASKS.md](../tasks/TASKS.md) among them, as one generated system).
+Which rounds are running, ready, queued or done is not kept here: it is each task's lane in the suite's task registry
+(`<suite>/tasks/registry.toml`), shown in [../tasks/TASKS.md](../tasks/TASKS.md) and in the suite's `ROADMAP.md`, both
+generated from it (round TK0, 2026-11-28). This page keeps the families and where their plans are.
 
 ## Families
-| Family | Rounds | Repository | Plan | State |
-|---|---|---|---|---|
-| OR | OR1-OR16 | suite, OPFOR | `<suite>/rust/BENCHMARKS.md` "OR9", "The plan" | OR1-OR12, OR14, OR15 done; OR13, OR16 issued |
-| XM | XM0-XM11 | xenolith, suite, bfo | [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md), [../architecture/README.md](../architecture/README.md) | XM0 done; XM1, XM2 issued; XM3-XM11 queued |
-| PX | PX1-PX7 | suite | ROADMAP rows PX1 - PX7 | PX1 issued; PX2-PX7 queued |
-| DA, DP, DOC | DA0, DP1, DOC1 | suite, bfo, OPFOR | ROADMAP Done row DOC1; the branches' BENCHMARKS sections | DOC1 done; DA0, DP1 issued |
-| bfo-fix | bfo-fix, bfo-fix2, bfo-fix3, bfo-fix4 | bfo | the merge commits | 1-3 done; bfo-fix4 issued |
-| KB, TR, TK | KB0, KB1, TR0, TK0 | bfo (docs), `<rounds>/tr0` | [../README.md](../README.md) | KB0 done; KB1, TR0 issued; TK0 queued |
-| GM | GM0-GM4, GM0-rest | suite (research), bfo (GM2, GM3) | `spec/engine/gamemodes.md`, `eras.md`, `eras_n.md` | GM0, GM1, GM4 done; GM0-rest, GM2, GM3 queued |
-| EP | EP0 | research | [EP0 report](../research/rounds/EP0_REPORT_2026-11-27.md) | done |
-| HK | HK0, HK1a-c, HK2-HK4, HK-R1 - R7 | suite (the table), bfo | [HK0 report section 5](../research/rounds/HK0_REPORT_2026-11-27.md#5-the-fix-plan-hk1-onward) | HK0 done (bfo merged 38085e2; the suite's `hk0` branch unmerged); HK1 issued (HK1a-2 to HK1a-4 committed); the rest queued |
-| UI | UI0-UI7 | suite (UI0-UI3), bfo (UI4-UI7) | ROADMAP row UI0 - UI7 | queued |
-| XBM | XBM1-XBM7 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| INP | INP0-INP6 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| HUB | HUB0-HUB5 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| GRK (Gunrack) | GRK0-GRK4 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| MMAP (3D minimap) | MMAP0-MMAP2 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| LS (list screens) | LS0-LS7 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| LV (Live and sign-in removal) | LV0-LV4 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
-| SC (shader coverage) | SC1 | bfo / xenolith | [bfo-phase.md](bfo-phase.md) | SC1 issued: xenolith's `x360-frostbite-shaders` crate and CLI coverage commands, SM3 samplers in the translator, opfor-cli building the shader databases in the install (work in progress) |
-| ER, RC, RCX, NKM | ER0-ERn, RC0-RC3, RCX0-RCXn, NKM0-NKMn | suite | ROADMAP rows | queued |
-| AUT, CM, RD, VW, E6, TG5 | | suite (editor) | ROADMAP rows | queued |
+| Family | Rounds | Repository | Plan |
+|---|---|---|---|
+| OR | OR1-OR16 | suite, OPFOR | `<suite>/rust/BENCHMARKS.md` "OR9", "The plan" |
+| XM | XM0-XM11 | xenolith, suite, bfo | [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md), [../architecture/README.md](../architecture/README.md) |
+| PX | PX1-PX7 | suite | the registry's PX1-PX7 (`PYTHON_STATUS.md` by file) |
+| DA, DP, DOC | DA0, DA0-apply, DP1, DP1-rest, DOC1 | suite, bfo, OPFOR | `<suite>/docs/DATA_ARCHITECTURE.md` (DA0's branch); their BENCHMARKS sections |
+| bfo-fix | bfo-fix, bfo-fix2, bfo-fix3, bfo-fix4 | bfo | the merge commits |
+| KB, TR, TK | KB0, KB1, KB2-KB4, TR0, TR1, TK0 | bfo (docs), suite (`tasks/`) | [../README.md](../README.md), `<suite>/tasks/README.md` |
+| GM | GM0-GM4, GM0-rest | suite (research), bfo (GM2, GM3) | `spec/engine/gamemodes.md`, `eras.md`, `eras_n.md` |
+| EP | EP0 | research | [EP0 report](../research/rounds/EP0_REPORT_2026-11-27.md) |
+| HK | HK0, HK1a-c, HK2-HK4, HK-R1 - R7 | suite (the table), bfo | [HK0 report section 5](../research/rounds/HK0_REPORT_2026-11-27.md#5-the-fix-plan-hk1-onward) |
+| UI | UI0-UI3, UI7 | suite (UI0-UI3), bfo (UI7; UI4-UI6 became XBM2 and HUB1-HUB4, TK0 decision) | the registry's UI0-UI3 and UI7 |
+| XBM | XBM1-XBM7 | bfo | [bfo-phase.md](bfo-phase.md) |
+| INP | INP0-INP6 | bfo | [bfo-phase.md](bfo-phase.md) |
+| HUB | HUB0-HUB5 | bfo | [bfo-phase.md](bfo-phase.md) |
+| GRK (Gunrack) | GRK0-GRK4 | bfo | [bfo-phase.md](bfo-phase.md) |
+| MMAP (3D minimap) | MMAP0-MMAP2 | bfo | [bfo-phase.md](bfo-phase.md) |
+| LS (list screens) | LS0-LS7 | bfo | [bfo-phase.md](bfo-phase.md) |
+| LV (Live and sign-in removal) | LV0-LV4 | bfo | [bfo-phase.md](bfo-phase.md) |
+| SC (shader coverage) | SC1, SC1-SM3 | bfo / xenolith, suite | [bfo-phase.md](bfo-phase.md) |
+| Bots (battlefield-opfor) | STOCKMP-NEXT with BOTS-SCOREBOARD, BOTS-KITS, BOTS-BREACH, BOTS-COMMAND | bfo | `<suite>/tasks/registry.toml` (the family, TK0 decision) |
+| ER, RC, RCX, NKM | ER0-ERn, RC0-RC3, RCX0-RCXn, NKM0-NKMn | suite | each task's scope in the registry (`python <suite>/tasks/build.py show <code>`) |
+| AUT, CM, RD, VW, E6, TG5 | | suite (editor) | each task's scope in the registry |
 
 ### Name clashes (settled)
 XB3D0 proposed **GR0-GR4** (Gunrack) and **MM0-MM2** (3D minimap), which reused codes of finished suite rounds: GR1-GR4 (the GUIs

@@ -4,18 +4,49 @@ Where two sources disagree. Each row says which one this KB follows and why. Res
 (or noting it as superseded) and moving the row to "Settled", with the evidence.
 
 **KB1 (2026-11-28)** rechecked every row against the code, DC0's database, the round reports and git: 21 rows settled,
-4 still open (one narrowed), 3 new.
+4 still open (one narrowed), 3 new. **TK0 (2026-11-28)** settled K7, K15, K16 and K26.
+
+**KB3 (2026-11-28)** settled K7, K15 and K26 (the user's answers of 2026-11-28, K7 checked in the BFBC1 data) and
+K28 (DC0's database and the executable), and listed K27's suite edits for the coordinator. K16 belongs to round TK0;
+K23 waits for an in-game probe.
 
 ## Open
 | # | Topic | Source A | Source B | KB follows | Notes |
 |---|---|---|---|---|---|
-| K7 | which BFBC1 map is "Oasis" | the behaviour spec 9.3: Oasis = MP_Ignition_Day1, Harvest Day = MP_Beachhead_Day1 | the porting spec, the unified doc, Setup's "Oasis" mode: mp_beachhead_day1 (bfo `crates/opfor-cli/src/port.rs` `--mode oasis`, the "Oasis" label in `menu_canvas.rs`) | the behaviour spec (the shipped names); bfo's label **to confirm** | needs the level descriptions' localised names from the BFBC1 data (KB1: not checked in data) |
-| K15 | bots on Vietnam's maps | OPFOR README: all base maps and modes, Vietnam included | the stock-MP AI plan (2026-10-21): Vietnam out of scope for bots | maps in scope (rulings 2026-10-24 and 2026-11-22: owned DLC, on by default, `vietnam=0` turns it off) | KB1: the scope half is settled by the rulings; the plan's line predates them. Whether bots should cover Vietnam's maps has no ruling: **to confirm** with the user |
-| K16 | the suite ROADMAP's freshness | its header: "Last updated 2026-11-22", "Version: 0.13.0" | rows dated to 2026-11-27; `VERSION` 0.37.0; "In progress" empty while or13, or16, px1, dp1, da0, xm2 and hk0 are unmerged; two duplicate "OPFOR in Rust" rows | the rows and the branches | a suite-side edit (KB1-suite or TK0); TASKS.md mirrors the stale header |
-| K23 | physics materials | PHYSICS_MATERIALS: the face material drives effects and sounds | MATERIAL_SLOTS_RE and spec MAT-PEN-3: on plain objects probably the part material | MATERIAL_SLOTS_RE (newer, static RE) | KB1 narrowed it: the hit path's last step (0xAB5430) reads either the part byte (per health state) or the subpart's face material, on one condition of the physics object; which branch a plain placed object takes needs the planned in-game probe ([../engine/materials-physics.md](../engine/materials-physics.md)) |
-| K26 | translating BF1943's hand-held weapons | the user's ruling of 2026-11-15 (OPFOR 73fe510, the gap analysis): the weapons keep their current shaders | the memory note "translate weapons and soldiers, queued" | the ruling | new in KB1. **to confirm** with the user; the note is already stale for soldiers (translated on Dx10 / 11 since 2026-11-15, OPFOR 8deebdb) ([../engine/rendering-shaders.md](../engine/rendering-shaders.md)) |
-| K27 | the suite spec's shader-scope rules | spec XSH-DX-1 ("Dx9 keeps donors") and XSH-SCOPE-1 (weapons and soldiers queued) | soldiers translated since 2026-11-15; battlefield-opfor's installed BF1943 levels carry Dx9 SM3 translations (K1) | the newer facts | new in KB1. A suite spec edit (KB1-suite or SC1) |
-| K28 | addresses that are not function starts in DC0 | WW2_THIRD_MODE: a mode getter at 0x731340; the input spec: a setter at 0x7CC840 | DC0's database has no function at either | DC0, until a reader places them | new in KB1. **to confirm**: both may sit inside a function the decompiler did not split, as 0x56A890 and 0x7764F0 do (jump-table handlers, backed by the patch-site table) |
+| K23 | physics materials | PHYSICS_MATERIALS: the face material drives effects and sounds | MATERIAL_SLOTS_RE and spec MAT-PEN-3: on plain objects probably the part material | MATERIAL_SLOTS_RE (newer, static RE) | KB1 narrowed it: the hit path's last step (0xAB5430) reads either the part byte (per health state) or the subpart's face material, on one condition of the physics object; which branch a plain placed object takes needs the planned in-game probe ([../engine/materials-physics.md](../engine/materials-physics.md)). KB3: left open; in-game tests stay paused |
+| K27 | the suite spec's shader-scope rules | spec XSH-DX-1 ("Dx9 keeps donors") and XSH-SCOPE-1 (weapons and soldiers queued) | soldiers translated since 2026-11-15; battlefield-opfor's installed BF1943 levels carry Dx9 SM3 translations (K1); the user's K26 answer (2026-11-28) | the newer facts | a suite spec edit, for the coordinator (KB3 did not edit the suite). The edits are listed [below](#k27-the-suite-edits-needed) |
+
+### K27: the suite edits needed
+Checked against `<suite>` main `f7d5afd6` (2026-11-28). The chapter is the source; the rule shard and the coverage
+table are written from it by `spec/trace.py --emit` and checked by `spec/trace.py --check`.
+
+1. **`<suite>/spec/transforms/shaders.md`, XSH-SCOPE-1** (section 1). Its last sentence ends "hand-held weapons and
+   soldiers (queued: "translate weapons and soldiers")". Replace that clause with: soldiers and both first-person arm
+   sets are translated on Dx10 / Dx11 since 2026-11-15 (35 entries on every WW2 level; OPFOR `8deebdb`,
+   `ww2_char_shaders.py`; the arms' shards were the translator's address-register timing, suite `7fc8903`); the
+   hand-held weapons keep their donor programs as the in-game default, and their translation on Dx9, Dx10 and Dx11 is
+   switchable output (the user, 2026-11-28; queued under SC1, review decision WW2-TRANSLATE). Add the evidence line
+   `[code: opfor:src/tools/ww2/ww2_char_shaders.py]` and a doc line for the ruling (this KB's
+   `docs/engine/rendering-shaders.md`). The default filter's wording ("every ported object under `Objects/` but the
+   hand-held weapons") stays true.
+2. **`<suite>/spec/transforms/shaders.md`, XSH-DX-1** (section 5). Retitle it "Dx10 and Dx11 take the same
+   translation; OPFOR's pipeline keeps Dx9 on donors" and add a paragraph: battlefield-opfor's installed BF1943 levels
+   (written 2026-11-26) carry Dx9 SM3 translations, made outside every repository by rewriting the translator's SM4
+   output as SM3 (CA0; K1); xenolith's SM3 emission mode (`0b8e1e5`, round SC1) is to make them reproducible, and the
+   hand-held weapons' Dx9 translation is wanted too (K26). Keep the status **observed** for OPFOR's pipeline; when SC1
+   merges, either a new rule (an "XSH-DX-3: Dx9 takes an SM3 translation" in the suite or in xenolith's spec) or the
+   same rule raised to the new behaviour. Its list of Dx9 differences (named constants inside `constants`, patches
+   on `MainBuffer`, one shadow transform, 16 pixel samplers, the comparison shadow map) stays.
+3. **`<suite>/spec/rules/transforms/shaders.json`**: regenerate with `spec/trace.py --emit` (XSH-DX-1's new title, the
+   new evidence on XSH-SCOPE-1), then `spec/trace.py --check`.
+4. **`<suite>/spec/COVERAGE.md`**: regenerated by the same run; its `transforms/shaders.md` row lists XSH-DX-1 among
+   the rules without a test, which stays so until SC1 adds one.
+5. **`<suite>/ROADMAP.md`**, "On hold": the line "Translating the WW2 weapons and soldiers." (the source of
+   XSH-SCOPE-1's "queued") becomes "Translating the WW2 hand-held weapons on Dx9 / Dx10 / Dx11 as switchable output
+   (donors stay the default): merged into SC1", with the soldiers struck as done 2026-11-15. The line above it,
+   "Pacific War: the air raid, then repair stations, then Air Superiority / Coral Sea", becomes the air raid alone,
+   rewritten as a battlefield-opfor host round on the rehosted engine's entity factory (BFBC-M4) (K17; review decision
+   AIRRAID). TK0's ROADMAP work (K16) may carry both.
 
 ## Settled
 | # | Topic | Was | Settled as | By |
@@ -37,6 +68,10 @@ Where two sources disagree. Each row says which one this KB follows and why. Res
 | K12 | a stale crate name | xenolith's XMA crate README: `bc2-xma` | `x360-xma` | XM0 (xenolith 4cd72ce) |
 | K13 | approach of the retired BF1943 client | its PLAN: full static recompilation; its research roadmap: selective reconstruction | moot: both repositories are retired; the PLAN stated the end state, the roadmap the method | KB1 (historical) |
 | K14 | BF1943 with bots | the archive README: battlefield-opfor runs BF1943 "with bots" | no BF1943 bots: `modules/bf1943` has no `ai` folder and no HPD file (2026-11-28); gap G1 open | KB1 |
+| K7 | which BFBC1 map is "Oasis" | the behaviour spec 9.3: Oasis = MP_Ignition_Day1; the porting spec and Setup's "Oasis" mode: mp_beachhead_day1 | Oasis exists in both BFBC1 and BFBC2, as separate versions | KB1-bfo (2026-11-28); the task registry's KB1 card |
+| K15 | bots on Vietnam's maps | the stock-MP AI plan (2026-10-21): Vietnam out of scope for bots | the user, 2026-11-28: yes, bots on every Vietnam map (NavKit builds and stock-MP AI layers), and the maps restored to playability; the task NAM-BOTS | TK0's review (the user's decision) |
+| K16 | the suite ROADMAP's freshness | its header "Last updated 2026-11-22", "Version: 0.13.0"; "In progress" empty; duplicate "OPFOR in Rust" rows | the ROADMAP is generated from the task registry (`<suite>/tasks/registry.toml`): its version is `VERSION`'s, its lanes the registry's; TASKS.md is generated from the same registry | TK0 (2026-11-28) |
+| K26 | translating BF1943's hand-held weapons | the ruling of 2026-11-15: the weapons keep their current shaders; the memory note: translate weapons and soldiers, queued | the user, 2026-11-28: translate them fully with BF1943's own shaders on Dx9, Dx10 and Dx11, as switchable output, with the working donor weapons (their own shaders, aiming down sights in first person) kept as the in-game default; in SC1's scope (WW2-TRANSLATE merged into SC1) | TK0's review (the user's decision) |
 | K17 | Pacific War on-hold list | the suite ROADMAP "On hold": the air raid, then repair stations, then Air Superiority / Coral Sea | only the air raid is on hold; repair stations (G5) and Air Superiority / Coral Sea (G4) done 2026-11-14 (PACIFIC_GAP_ANALYSIS rows S2, S5). The ROADMAP line is stale (a suite-side edit) | KB1 |
 | K18 | the WW2 rebuild oracle size | OPFOR notes and the OR0 text: 10,852 | 7,945 (WW2-ORC1 archived 2,903 relics, OPFOR 84cff72; OR15's merge cc669ec: "WW2 rebuild 7,945 / install 21,149 identical") | KB1 |
 | K19 | the install oracle size | OPFOR notes (OR1): 21,197 | 21,149 (OR15's merge cc669ec) | KB1 |
@@ -45,7 +80,13 @@ Where two sources disagree. Each row says which one this KB follows and why. Res
 | K22 | the WW2 map choice | OPFOR notes and README: Aurora as the WW2 candidate | Wake: the user's ruling of 2026-11-05 allows no Aurora reuse until a full editor exists (gap analysis 3.1); since 2026-11-19 the editor exports Aurora as a WW2 Conquest canary, not yet run in game | KB1 |
 | K24 | the VO enumeration | the loading-screen research: "none" is 123 | 124: spec SND-EVT-1, the enum table at 0x01C33688 has 125 entries, ETNone = 124 (`<suite>/spec/engine/audio.md`) | KB1 |
 | K25 | the Japanese faction's name | the BF1943 gap spec: Imperial Navy; the retired PLAN: Imperial Japan | BF1943's own texts: IMPERIAL NAVY (BF1943_WW2_ASSETS, from its loc); OPFOR's port shows IMPERIAL JAPANESE NAVY / IJN (`<opfor>/src/tools/ww2/names.py:163`, `menu_install.py:84`); the kits plan's "IJN SNLF" is the same naval side; "Imperial Japan" is historical | KB1 |
+| K7 | which BFBC1 map is "Oasis" | the behaviour spec 9.3: Oasis = MP_Ignition_Day1, Harvest Day = MP_Beachhead_Day1; the porting spec, the unified doc and Setup's "Oasis" mode: mp_beachhead_day1 | Oasis is a map of both games, as separate versions (the user, 2026-11-28). BFBC1's Oasis is **`MP_Ignition_Day1`**: its level description (`MP_Ignition_Day1_description`, in its `ui/multiplayer-00` bundle) names `LOADING_MP_OASIS_NAME`, and `MP_Beachhead_Day1_description` names `LOADING_MP_HARVEST_NAME` (Harvest Day). BFBC2's Oasis is the level **`BC1_Oasis`** (`Levels/BC1_Oasis_CQ`, `_GR`, `_SR`, `_SDM`; bfo `config/maps.ini` `[BC1_OASIS]`). The behaviour spec is right; the porting spec, the unified doc and bfo's "Oasis" labels (`crates/opfor-cli/src/port.rs:758` `--mode oasis`, `menu_canvas.rs`, `ui_state.rs`, the `BFBC1_OASIS` maps.ini entry) name Harvest Day: defect B36 ([README.md](README.md)) | KB3, from battlefield-opfor's installed `modules/bfbc1` (read-only, 2026-11-28) |
+| K15 | bots on Vietnam's maps | OPFOR README: all base maps and modes, Vietnam included; the stock-MP AI plan (2026-10-21): Vietnam out of scope for bots | Vietnam's maps get bots and restoration to playability (the user, 2026-11-28): NavKit builds and the stock-MP AI layers for every Vietnam map. The plan's line is overtaken | KB3; the user's answer (review decision K15); [../eras/vietnam.md](../eras/vietnam.md) |
+| K26 | translating BF1943's hand-held weapons | the ruling of 2026-11-15 (the weapons keep their current shaders); the memory note "translate weapons and soldiers, queued" | both, refined (the user, 2026-11-28): translate the hand-held weapons on Dx9, Dx10 and Dx11 for completeness, as switchable output, but keep the working donor weapons with their own shaders as the in-game default, because they can aim down sights in first person. The soldiers have been translated on Dx10 / 11 since 2026-11-15 (OPFOR 8deebdb). The translation work is part of SC1 (review decision WW2-TRANSLATE) | KB3; the user's answer (review decision K26); [../engine/rendering-shaders.md](../engine/rendering-shaders.md) |
+| K28 | 0x731340 and 0x7CC840, not function starts in DC0 | WW2_THIRD_MODE: a mode getter at 0x731340; the input spec: a setter at 0x7CC840 | both are **function starts that DC0's database lacks**, not code inside another function. Neither address is inside a DC0 function: 0x731340 sits in the gap after the function ending at 0x7312A1 and before the one at 0x731350, 0x7CC840 in the gap after 0x7CC830 and before 0x7CC890. In the executable each begins after int3 padding, on a 16-byte boundary, and is a complete small function: 0x731340 returns the 32-bit field at offset 0xC8C8C of its object (the getter); 0x7CC840 stores its float argument at offset 0xB8 of its object and returns, popping one argument (the setter). 0x7CC840 is a virtual function: its address is stored in a table at 0x0142F468 (`.rdata`). 0x731340 has no direct call and no stored pointer in the executable (OPFOR called it by address). A note for DC0: add both functions | KB3: `decomp.py <addr> --info` ("no function at or named"), DC0's index read-only for the neighbours, and BFBC2Game.exe build 795745 read-only |
 
 ## Sources
 The documents named in each row; see [../research/README.md](../research/README.md). KB1's evidence: the audit of
-2026-11-28 (the rows' file:line references), xenolith main a59a8b5, battlefield-opfor main 38085e2.
+2026-11-28 (the rows' file:line references), xenolith main a59a8b5, battlefield-opfor main 38085e2. KB3's:
+battlefield-opfor main 2f09351 and its installed `modules/bfbc1`, the suite main f7d5afd6, DC0's index, BFBC2Game.exe
+build 795745 (read-only), the user's answers of 2026-11-28.

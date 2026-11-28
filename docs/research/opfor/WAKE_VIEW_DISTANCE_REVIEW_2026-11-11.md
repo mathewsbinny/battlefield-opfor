@@ -2,6 +2,9 @@
 
 > **KB1 (2026-11-28):** partly stale. The 14-map value comparison stands. Wake's values changed the same day (ViewDistance 10,000, WorldViewDistance 20,000). Of its open gaps: the black coast was seen fixed (2026-11-12); the boat release is superseded (throttle release, 2026-11-15); the measured-visibility audit, the following shadow and the unsupported AA / emitter fields are still open. Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
+> **KB3 (2026-11-28):** the boat's throttle release is OPFOR DLL code, to be carried to the battlefield-opfor host
+> (review decision PAC-SYSTEMS). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_VIEW_DISTANCE_REVIEW_2026-11-11.md`, last changed in commit b774cd1 2026-11-12, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Read-only analysis of the current installed-build staging and native PC game assets. No game assets, converter source or installed settings were changed for this comparison. Raw evidence: `work/ww2/view-distance-audit-20261111`.

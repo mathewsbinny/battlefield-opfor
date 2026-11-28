@@ -101,7 +101,7 @@ ways, and battlefield-opfor's installed levels use both:
 | BF1943 sky domes (every map) | translated (Wake 2026-11-12, the others 2026-11-15) | donor |
 | BF1943 water (Wake's two ocean colour programs) | translated pixel code on native vertex and depth programs (2026-11-12) | donor |
 | BF1943 soldiers and first-person arms (35 entries) | translated since 2026-11-15 (OPFOR `8deebdb`; the arms' shards were the translator's address-register timing, suite `7fc8903`) | 42 donor entries (CA0) |
-| BF1943 hand-held weapons | donors: 82 entries per level, 6 translated (CA0). The user ruled on 2026-11-15 that the weapons keep their shaders; a later queue item ("translate the WW2 weapons and soldiers on Dx10 / 11") is **to confirm** with the user | donors |
+| BF1943 hand-held weapons | donors: 82 entries per level, 6 translated (CA0). The user, 2026-11-28 (K26): translate them on Dx9, Dx10 and Dx11 for completeness, as switchable output, but keep the working donor weapons with their own shaders as the in-game default (they can aim down sights in first person); the work is part of SC1 (review decision WW2-TRANSLATE) | donors (the default) |
 | BF1943 rifle-grenade projectiles and effects | 4 donors per level (CA0) | donors |
 | BFBC1 levels' ported meshes | about 5,800 translated shaders in the installed databases (CA0; the out-of-tree build, 2.3) | same build |
 | BFBC1 Gunrack (41 mesh sets) | no entries: mp_012gr's donor databases only, so invisible on every API (CA0 rank 1; SC1's first target) | same |
@@ -155,10 +155,12 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
 ## 5. Open
 - SC1's result: the SM3 mode, the Gunrack and mp_beachhead_day1 databases, and a reproducible build of the installed
   levels.
-- The Dx9 decisions D1 - D3, and whether hand-held weapons stay donors (both the user's).
+- The Dx9 decisions D1 - D3 (the user's). The hand-held weapons are settled (K26, 2026-11-28): donors stay the
+  default, the translations are switchable output.
 - RNDR-CRASH-1, RNDR-CRASH-2, RNDR-SKY-3, and the open questions at the end of each spec chapter.
 - The spec rule XSH-DX-1 ("Dx9 keeps donors") describes OPFOR's pipeline, not battlefield-opfor's installed content;
-  it needs revising when SC1 merges.
+  it needs revising when SC1 merges. The exact suite edits (XSH-DX-1, XSH-SCOPE-1) are listed under K27 in
+  [../issues/contradictions.md](../issues/contradictions.md).
 
 ## Sources
 - `<suite>/spec/engine/rendering.md` (RNDR-*, 45 rules), `<suite>/spec/engine/lighting.md` (LIGHT-*),

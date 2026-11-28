@@ -65,3 +65,6 @@ Onslaught procedure in [../procedures/](../procedures/README.md). Eight left out
   `<archive>/operation-rising-sun/docs`, 144 documents, to 2026-11-05): summarised in
   [../architecture/retired-and-planned.md](../architecture/retired-and-planned.md).
 - **xenolith's documents** (`<xenolith>/docs/`): [../architecture/xenolith.md](../architecture/xenolith.md).
+- **bf1943-tool-suite** (`<bf1943-suite>`, on hold, frozen since 2026-11-06): a reference to its peculiarities (the
+  big-endian NavKit, the Xenia kit, the xex tools, guestmem, rsnvtool, DbxEdit's BF1943 rules) and the unique content
+  with proposed homes, [bf1943-tool-suite.md](bf1943-tool-suite.md) (KB4, 2026-11-28).

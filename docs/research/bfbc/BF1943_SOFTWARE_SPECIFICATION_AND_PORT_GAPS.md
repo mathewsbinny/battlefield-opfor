@@ -10,6 +10,17 @@
 > BFBC1 / BF1943's standard tiles; BFBC1 also has compact `0x29` headers (K6). Current truth:
 > [../../eras/bf1943-pacific-war.md](../../eras/bf1943-pacific-war.md).
 
+> **KB3 (2026-11-28):** pointers brought to tonight's state. Its gap list G1-G22 is being split into cards and the
+> umbrella dropped (review decision BFBC-G). The air raid becomes a battlefield-opfor host round on the rehosted
+> engine's entity factory (BFBC-M4) for BF1943's entity classes (AIRRAID); the DLL-side Pacific systems (repair, gear,
+> LCVP, VO) move to bfo's HK2 / AIRRAID scope (PAC-SYSTEMS); hk1's HK1a-7 (**pending**) puts fault guards on the
+> host's WW2 handlers. Shaders: the hand-held weapons keep their donors as the in-game default, with Dx9 / Dx10 / Dx11
+> translations as switchable output (K26, the user, 2026-11-28; under SC1). Still true: no BF1943 bots (G1; WW2-NAV on
+> hold, rescoped to bfo and the suite NavKit's WW2 mode). BF1943 loads its own HUD config and icon set on bfo-fix4
+> (4f4a663, **pending**; defect B13). Current truth:
+> [../../eras/bf1943-pacific-war.md](../../eras/bf1943-pacific-war.md),
+> [../../issues/README.md](../../issues/README.md).
+
 **Document version:** 1.0 (Binary-Verified Engineering Specification & Port Gap Audit)  
 **Date:** 2026-11-24  
 **Source artifact:** `<bf1943-install>\945CD965D6B2B2584A9C06CE16F38A075A6D390558` (verified extraction: `<projects>\operation-rising-sun\work\extracted`)  

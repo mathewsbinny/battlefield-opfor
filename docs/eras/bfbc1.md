@@ -15,9 +15,11 @@ era value 3 (`BC1`, label `BFBC2Beach`) comes with GM2 ([../engine/eras-and-game
   all five in BFBC1's order (EP0). 25 named ranks plus unranked; no health regeneration (an auto-injector instead); a
   laser designator; about 70 % of vehicles and 85 % of weapons shared with BFBC2.
 - Its menus: EA APT, 7 movies, 436 Xbox textures, the Gunrack 3D scene.
-- Which map is "Oasis" is not settled: the behaviour spec says `MP_Ignition_Day1`, the porting spec and
-  `opfor-cli port-bfbc1 --mode oasis` use `mp_beachhead_day1` (**to confirm** from the levels' localised names;
-  contradiction K7).
+- Oasis is a map of both games, as separate versions (the user, 2026-11-28; contradiction K7, settled). BFBC1's is
+  `MP_Ignition_Day1`: its level description names `LOADING_MP_OASIS_NAME`, while `MP_Beachhead_Day1`'s names
+  `LOADING_MP_HARVEST_NAME` (Harvest Day). BFBC2's is the level `BC1_Oasis` (`Levels/BC1_Oasis_CQ`, `_GR`, `_SR`,
+  `_SDM`). battlefield-opfor's "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` install `mp_beachhead_day1`,
+  which is Harvest Day (defect B36 in [../issues/README.md](../issues/README.md)).
 
 ## Conversion parity (porting spec v2.1, 2026-11-26)
 FbRB identical; DBX 12,382 of 12,382 partitions parse, 526 of 529 classes exist in BFBC2Game.exe (missing
