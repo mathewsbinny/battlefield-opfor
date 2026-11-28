@@ -15,9 +15,11 @@ mod dx_overlay;
 mod era_ui;
 mod hooks;
 mod imports;
+mod ini;
 mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
+mod net_guard;
 mod onslaught_hud;
 mod pacific;
 mod padaimer;
@@ -310,6 +312,9 @@ fn main() {
         // import overrides, offline server browser, and Onslaught HUD.
         let router = VfsRouter::for_era(&root, &modules, initial_mode, skip_intro);
         imports::init(&root, router);
+        // before the import table is resolved: the guard's routes are matched against every import
+        let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
+        net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
         server_browser::init(&root);
         onslaught_hud::init(&root);
 
@@ -339,6 +344,7 @@ fn main() {
             mapped.override_count,
             mapped.entry_point
         ));
+        log_line(&format!("network guard: {} import slots routed by address", net_guard::routed_imports()));
 
         // Bind Frostbite's static `_tls_index` (`0x0187AC7C`) to slot 0 (our `.tls$AAA` block).
         unsafe {
