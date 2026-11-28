@@ -7,7 +7,8 @@ changes and cites the newer source. Each entry says where the full report lives.
 Eight rounds: XBM0, MC0, XB3D0, CA0, MV0, HK0, EP0 and XM0 (XM0's copied in KB2). Their full reports, a summary of each with its findings' later
 status, and a KB1 verdict per report are indexed in [rounds/README.md](rounds/README.md). (KB0's index said EP0 had
 no report; the coordinator's condensed copy has been in [rounds/EP0_REPORT_2026-11-27.md](rounds/EP0_REPORT_2026-11-27.md)
-since the KB0 follow-up.)
+since the KB0 follow-up.) WW2B0 (2026-11-28, the Pacific War's assets) is indexed there too:
+[rounds/WW2B0_REPORT_2026-11-28.md](rounds/WW2B0_REPORT_2026-11-28.md).
 
 ## Live runs (2026-11-27)
 The coordinator's approved verification runs of battlefield-opfor (`<rounds>/bfo-live/scratch`: logs, samples,

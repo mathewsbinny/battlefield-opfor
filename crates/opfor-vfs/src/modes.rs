@@ -169,7 +169,9 @@ impl ModeTable {
                 game_tips: "Menu/GameTips/pacific_GameTips",
                 minimap_icons: "menu/minimap/icons0",
                 minimap_icons_data: "menu/minimap/icons_data",
-                kit_count: 3,
+                // BFBC2's four classes a side (Assault, Demolition, Support, Recon), not BF1943's own three:
+                // the user's ruling (2026-10-30, restated 2026-11-28) and the installed WW2_US / WW2_JP kits
+                kit_count: 4,
                 accent_hex: "#3ba6a8",
             },
             ModeSpec {
@@ -292,5 +294,14 @@ mod tests {
         assert_eq!(table.resolve_request(ModeId::Vietnam), ModeId::Vietnam);
         assert_eq!(table.resolve_request(ModeId::Bfbc1), ModeId::Bfbc2);
         assert_eq!(table.spec(ModeId::Bfbc1).kit_count, 5);
+    }
+
+    /// The Pacific War uses BFBC2's four kit classes a side (the user, 2026-11-28; contradiction K29).
+    #[test]
+    fn kit_counts_per_era() {
+        let t = ModeTable::new(0x0F);
+        let ids = [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1];
+        let counts: Vec<u8> = ids.into_iter().map(|id| t.spec(id).kit_count).collect();
+        assert_eq!(counts, [4, 4, 4, 5]);
     }
 }

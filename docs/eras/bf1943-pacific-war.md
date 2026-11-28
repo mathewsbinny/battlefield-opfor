@@ -34,7 +34,13 @@
   `ru`. The port's texts show **US MARINES** and **IMPERIAL JAPANESE NAVY**, short US / IJN (`<opfor>/src/tools/ww2/names.py`).
   The user's kit plan calls the Japanese side the IJN Special Naval Landing Forces (SNLF), the navy's infantry.
 - **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The port uses BFBC2's four classes by the
-  user's choice ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)).
+  user's choice ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)): Assault, Demolition, Support and Recon, restated
+  2026-11-28. battlefield-opfor's mode table said 3 until WW2B2 set it to 4 (contradiction K29).
+- **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
+  NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
+  Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).
+- **Source assets.** The free models and the font the WW2 builders read are in battlefield-opfor's `assets/ww2/`
+  (WW2B1), split into parts under 1 MB with a sha256 manifest ([WW2B0 report](../research/rounds/WW2B0_REPORT_2026-11-28.md)).
 - **DBX classes:** 497 of BF1943's 515 classes exist in BFBC2. Of the 18 missing ones, the air raid's three are
   registered at run time by a type-map hook. Others are re-expressed: the car horn becomes a horn weapon, as on
   DICE's M151. Some are dropped, such as the part scores (gap analysis V16).
@@ -152,6 +158,8 @@ Ported: the menu music, the stings, the voice-over and the ambience. The hand-he
 - Awards with a separate career and BF1943's 50 ranks (2026-11-15).
 - WW2 kits only in the AI toolkit (2026-11-15).
 - Planes are single-seaters for bot routing (2026-11-16).
+- Four kit classes a side; Setup requires the Vietnam DLC; the source assets committed, the LCVP photo pending
+  (2026-11-28).
 
 See [../goals/pacific-war.md](../goals/pacific-war.md) and [../decisions/README.md](../decisions/README.md).
 
