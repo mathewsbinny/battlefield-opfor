@@ -76,6 +76,7 @@ impl Watchdog {
     }
 
     /// Whether the intro has ended (seen or forced).
+    #[cfg(test)]
     #[must_use]
     pub fn done(&self) -> bool {
         self.done
@@ -170,13 +171,15 @@ pub mod engine {
         if b == 0 && e == 0 {
             return Some((0, Vec::new()));
         }
-        if e < b || (e - b) % ENTRY_SIZE != 0 || (e - b) / ENTRY_SIZE > 64 {
+        if e < b || !(e - b).is_multiple_of(ENTRY_SIZE) || (e - b) / ENTRY_SIZE > 64 {
             return None;
         }
         let n = (e - b) / ENTRY_SIZE;
         let raw = read_bytes(b, n * ENTRY_SIZE)?;
         let entries = raw
-            .chunks_exact(ENTRY_SIZE)
+            .as_chunks::<ENTRY_SIZE>()
+            .0
+            .iter()
             .map(|c| {
                 [
                     u32::from_le_bytes([c[0], c[1], c[2], c[3]]),
