@@ -58,6 +58,9 @@ battlefield-opfor/
 
 ## Build & Test Commands
 
+`rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
+the first cargo command.
+
 ```powershell
 # Run all unit tests
 cargo test
