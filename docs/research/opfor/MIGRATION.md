@@ -112,5 +112,20 @@ file's sha256 prefix added, the hygiene scan passed). The originals are untouche
 | `<rounds>/xb3d0/REPORT.md` | [../rounds/XB3D0_REPORT_2026-11-27.md](../rounds/XB3D0_REPORT_2026-11-27.md) | copied | summary: [xb3d0-summary.md](../rounds/xb3d0-summary.md) |
 | `<rounds>/ca0/REPORT.md` | [../rounds/CA0_REPORT_2026-11-27.md](../rounds/CA0_REPORT_2026-11-27.md) | copied | summary: [ca0-summary.md](../rounds/ca0-summary.md) |
 | `<rounds>/mv0/REPORT.md` | [../rounds/MV0_REPORT_2026-11-27.md](../rounds/MV0_REPORT_2026-11-27.md) | copied | summary: [mv0-summary.md](../rounds/mv0-summary.md) |
-| `<rounds>/ep0/` | - | not found | no REPORT.md; scratch only (EA-derived dumps, private) |
+| `<rounds>/ep0/` | [../rounds/EP0_REPORT_2026-11-27.md](../rounds/EP0_REPORT_2026-11-27.md) | condensed | no REPORT.md; the round's final message, condensed by the coordinator in KB0's follow-up (cea4643); scratch only otherwise (EA-derived dumps, private) |
 | `<rounds>/bfo-live/scratch` | - | summarised | logs and screenshots; findings recorded in [../README.md](../README.md) "Live runs" from the fix rounds' commits |
+
+## KB1 (2026-11-28): moves and deletions inside the knowledge base
+Round KB1 audited every document and reorganised a few. Nothing left the knowledge base except the three loose pages
+below, whose whole content now lives in topic articles.
+
+| Was | Now | Action | Notes |
+|---|---|---|---|
+| `docs/CONTROLLER_AIM_ASSIST.md` | [../../engine/input.md](../../engine/input.md) | folded, deleted | KB0's feature page at the docs root: the controllers, the three kinds of button prompt, the console aimer |
+| `docs/PROMO_UNLOCKS.md` | [../../engine/persistence.md](../../engine/persistence.md#promotional-unlock-codes) | folded, deleted | the five public promotional codes and battlefield-opfor's behaviour (OPFOR's `README_UNLOCKS.md`, row above) |
+| `docs/STOCK_MP_AI.md` | [../../engine/ai-navkit.md](../../engine/ai-navkit.md) | folded, deleted | the stock-MP bot layer and the Onslaught AI, now sections 2 and 5 |
+| `docs/architecture/opfor-readme.md` | [OPFOR_README.md](OPFOR_README.md) | moved | a dated source (OPFOR's old README body), not architecture |
+| `docs/research/2026-11-27-<round>.md` (ca0, mc0, mv0, xb3d0, xbm0) | `docs/research/rounds/<round>-summary.md` ([index](../rounds/README.md)) | moved | the summaries beside their reports |
+| - | [../rounds/README.md](../rounds/README.md) | new | the round reports' index |
+| - | [../../engine/rendering-ported-content.md](../../engine/rendering-ported-content.md), [../../engine/materials-physics.md](../../engine/materials-physics.md), [../../procedures/dev-start-trigger.md](../../procedures/dev-start-trigger.md) | new | topic articles and a procedure written from these sources |
+

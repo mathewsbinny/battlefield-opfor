@@ -4,19 +4,10 @@ Dated research, kept as the sources of the topic articles. A report is frozen: w
 changes and cites the newer source. Each entry says where the full report lives.
 
 ## Round reports (2026-11-27, static research for battlefield-opfor)
-The reports were written outside every repository (`<rounds>/<round>/REPORT.md`) and those were the only copies, so
-KB0 copied them in full into [rounds/](rounds/) (paths rewritten, content unchanged). Their scratch folders hold
-EA-derived dumps and stay private. The summaries carry the findings with their later status (what was fixed since).
-
-| Round | Summary | Full report | Subject |
-|---|---|---|---|
-| XBM0 | [xbm0-summary.md](rounds/xbm0-summary.md) | [rounds/XBM0_REPORT_2026-11-27.md](rounds/XBM0_REPORT_2026-11-27.md) | BF1943's and BFBC1's Xbox menus in the PC engine, input per era, the in-engine 4-blade hub |
-| MC0 | [mc0-summary.md](rounds/mc0-summary.md) | [rounds/MC0_REPORT_2026-11-27.md](rounds/MC0_REPORT_2026-11-27.md) | the menu command process of BFBC2 PC, BF1943 Xbox and BFBC1 Xbox; how to author the menus |
-| XB3D0 | [xb3d0-summary.md](rounds/xb3d0-summary.md) | [rounds/XB3D0_REPORT_2026-11-27.md](rounds/XB3D0_REPORT_2026-11-27.md) | the Gunrack, BFBC1's 3D minimap, the native list screens, removing Live and sign-in |
-| CA0 | [ca0-summary.md](rounds/ca0-summary.md) | [rounds/CA0_REPORT_2026-11-27.md](rounds/CA0_REPORT_2026-11-27.md) | a shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content |
-| MV0 | [mv0-summary.md](rounds/mv0-summary.md) | [rounds/MV0_REPORT_2026-11-27.md](rounds/MV0_REPORT_2026-11-27.md) | what project-opfor-bfbc2 still has that battlefield-opfor needs |
-| HK0 | (the report is its own summary) | [rounds/HK0_REPORT_2026-11-27.md](rounds/HK0_REPORT_2026-11-27.md) | every guard, hook, patch and probe audited against DC0; the suite's patch-site table; the host-patching trail |
-| EP0 | (no report found) | era parity viability: each era's own gameplay data model through engine patching; settled BF1943's ranks at 50 (**to confirm**: its findings are not written up; scratch at `<rounds>/ep0/scratch` only) |
+Seven rounds: XBM0, MC0, XB3D0, CA0, MV0, HK0 and EP0. Their full reports, a summary of each with its findings' later
+status, and a KB1 verdict per report are indexed in [rounds/README.md](rounds/README.md). (KB0's index said EP0 had
+no report; the coordinator's condensed copy has been in [rounds/EP0_REPORT_2026-11-27.md](rounds/EP0_REPORT_2026-11-27.md)
+since the KB0 follow-up.)
 
 ## Live runs (2026-11-27)
 The coordinator's approved verification runs of battlefield-opfor (`<rounds>/bfo-live/scratch`: logs, samples,
@@ -46,8 +37,10 @@ relies on most:
 | TG0 | 2026-11-23 | terrain generator feasibility, 32 rules | `spec/transforms/terrain_gen.md` |
 
 ## project-opfor-bfbc2's research (moved here in KB0)
-65 dated investigations from October and November 2026, mostly the Pacific War port:
-[opfor/README.md](opfor/README.md). Eight left out for hygiene are summarised in
+52 dated investigations from October and November 2026, mostly the Pacific War port, each with a KB1 verdict
+(2026-11-28), and the project's old README body ([opfor/OPFOR_README.md](opfor/OPFOR_README.md)):
+[opfor/README.md](opfor/README.md). Its eight plans are in [../plans/](../plans/README.md) (`plans/opfor/`), its
+Onslaught procedure in [../procedures/](../procedures/README.md). Eight left out for hygiene are summarised in
 [opfor/left-out-summaries.md](opfor/left-out-summaries.md).
 
 ## Other document sets
@@ -56,13 +49,13 @@ relies on most:
   [../architecture/retired-and-planned.md](../architecture/retired-and-planned.md) and [../eras/bfbc1.md](../eras/bfbc1.md).
   Several of their statements are stale or disagree ([../issues/contradictions.md](../issues/contradictions.md)).
 
-  | Specification | Date |
-  |---|---|
-  | [bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md) (BFBC1 as shipped) | v1.0, 2026-11-23 |
-  | [bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) | v2.1, 2026-11-26 |
-  | [bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) | v1.0, 2026-11-24 |
-  | [bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md](bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md) | v1.0, 2026-11-24 |
-  | [bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md) | 2026-11-26 |
+  | Specification | Date | KB1 verdict (2026-11-28) |
+  |---|---|---|
+  | [bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md) (BFBC1 as shipped) | v1.0, 2026-11-23 | current: BFBC1 as shipped (K7 open) |
+  | [bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) | v2.1, 2026-11-26 | partly stale: HPD, terrain, the client, 275 guards |
+  | [bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) | v1.0, 2026-11-24 | partly stale: its counts are OPFOR's install; the client (K10) |
+  | [bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md](bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md) | v1.0, 2026-11-24 | superseded as a plan; kept as the hub-design source |
+  | [bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md) | 2026-11-26 | partly stale: Havok 5.5.0, four eras, 275 guards, opfor-dll retiring |
 - **The retired BF1943 repositories' documents** (`<archive>/project-opfor-bf1943/docs`,
   `<archive>/operation-rising-sun/docs`, 144 documents, to 2026-11-05): summarised in
   [../architecture/retired-and-planned.md](../architecture/retired-and-planned.md).
