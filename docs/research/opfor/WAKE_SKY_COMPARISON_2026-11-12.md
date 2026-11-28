@@ -1,4 +1,4 @@
-# Wake hybrid sky versus original BF1943 � 2026-11-12
+# Wake hybrid sky versus original BF1943 — 2026-11-12
 
 > Origin: project-opfor-bfbc2 `research/WAKE_SKY_COMPARISON_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -13,11 +13,11 @@ The image above shows decoded RGB inputs, not screenshots. The source shader use
 | Component | Original BF1943 Wake | Installed hybrid |
 |---|---|---|
 | Main authored sky image | `Objects/Beach_Objects/skydome/textures/sky_1`: saturated blue gradient, small white horizon clouds | Laguna Alta `MP03_Sky_01`: much greyer, with more cloud structure and a warm bright region in the complete input image |
-| Image representation | 2048 � 512, DXT5, sRGB flag, 12 mip levels | 2048 � 512, DXT5, sRGB flag, one mip level |
+| Image representation | 2048 × 512, DXT5, sRGB flag, 12 mip levels | 2048 × 512, DXT5, sRGB flag, one mip level |
 | Authored skydome | Placed original mesh; about 6.6 km wide and 3.09 km high in local bounds | Original placement explicitly removed by installer |
 | Source skydome color shader | Two inspected visible-color variants sample the sky RGB and alpha with time-dependent distortion and multiply by colorScale | Replaced by native weather/panorama rendering; these source color programs are not the current visible-sky implementation |
 | Cloud-plane enable | `VolumetricCloudsEnable=false` | Explicitly changed to true |
-| Extra cloud-plane parameters | Present in the original schema, but that rendering path is disabled for Wake | Atacama/MP_005 day cloud-plane block, with linear mask 0.3�0.6 and parallax scale 64 |
+| Extra cloud-plane parameters | Present in the original schema, but that rendering path is disabled for Wake | Atacama/MP_005 day cloud-plane block, with linear mask 0.3–0.6 and parallax scale 64 |
 | Panoramic layer | No PanoramicCloudLayer in source static/dynamic cloud data | Laguna Alta texture plus separate alpha texture and donor panoramic UV mapping |
 | Atmosphere | Source DynamicSkyData and weather settings; original lighting-model field is Lmt3Point | Source dynamic sky values mostly retained, with adapted lighting/exposure/haze and native static cloud/outdoor-light/fog setup |
 
@@ -35,7 +35,7 @@ The currently selected state is index 0, Sunny_Day, in both source and installed
 | Outdoor TopColor RGB | 0.937 / 1.359 / 1.494 | 0.624666631 / 0.905999959 / 0.996 |
 | KeyColorIntensity | 6 | 4 |
 | BottomColorIntensity | 0.8 | 0.533333361 |
-| Exposure range | 1�1.2 | 1.5�1.80000007 |
+| Exposure range | 1–1.2 | 1.5–1.80000007 |
 | Sun Gain | 1.6 | 1.06666672 |
 | Fog RGB | 1 / 1 / 1 | 0.819 / 0.819 / 0.819 |
 | MiddleGray | 0.03 | 0.03 |
@@ -45,7 +45,7 @@ The currently selected state is index 0, Sunny_Day, in both source and installed
 
 The common outdoor-light scaling preserves the key/top/bottom ratios and raises the exposure range to compensate. Haze scaling preserves its hue. Neither operation proves identical sky appearance after different cloud blending and HDR processing. The existing normalization is a compatibility heuristic based on native-map ranges, not a derived proof of equivalent renderer units; values above one are not inherently invalid HDR colors. Removing Lmt3Point from the schema also does not by itself establish an exact brightness error.
 
-The source alpha varies (1�169), and its visible-color shader uses RGB � sampled alpha � colorScale before later processing. Therefore the raw blue panorama's brightness must not be substituted for the final source output. A matched runtime or full-sky GPU comparison is required to quantify each contribution to the observed brightness difference.
+The source alpha varies (1–169), and its visible-color shader uses RGB × sampled alpha × colorScale before later processing. Therefore the raw blue panorama's brightness must not be substituted for the final source output. A matched runtime or full-sky GPU comparison is required to quantify each contribution to the observed brightness difference.
 
 Most strongly supported explanation: original blue/cloud artwork was replaced, and an additional cloud-rendering path was deliberately enabled. Lighting/exposure adaptation is another potential contributor, but this is not explained by a changed Sunny_Day saturation or MiddleGray setting. Several other weather states do have MiddleGray adaptation; that does not explain the active Sunny_Day state.
 
