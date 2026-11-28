@@ -216,7 +216,7 @@ Each entry is dated where it changed (the list began on 2026-10-31; the newest c
   `bc2loc set`; newer: the console resource converter (Xbox 360 physics, textures, meshes and mesh sets to
   PC), shader-database tools, cull trees, a mesh viewer, model tools and Granny animation tools). The whole suite
   was reviewed on 2026-10-31 and every finding fixed; 75 tests. Since then (2026-11-08 / 09): three code-quality
-  rounds and an architecture audit (`bfbc2-tool-suite\QUALITY_AUDIT.md`, `ARCHITECTURE_AUDIT.md`), one path finder
+  rounds and an architecture audit (`<suite>/docs/archive/QUALITY_AUDIT.md`, `<suite>/docs/archive/ARCHITECTURE_AUDIT.md`), one path finder
   (`bfbc2core.paths`), and the BF1943 import's dbxport rewrite.
   Planned: the bot AI debugger with OPFOR telemetry (M6), the tactical authoring tool (M7)
   (`bfbc2-tool-suite\DESIGN.md`). `testrun.bat` tests a level in one command.
