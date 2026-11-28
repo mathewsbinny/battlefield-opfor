@@ -734,6 +734,12 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     if crate::era_ui::should_shim_mainmenu_fscommand(active_mode, &cname) {
         return;
     }
+    // requestLBList / requestFLList read two strtok fields with no count check (0x77C1D2 / 0x77C271): pad them
+    let padded = pad_list_request(&cname, &cargs).and_then(|p| {
+        crate::log_line(&format!("MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"));
+        std::ffi::CString::new(p).ok()
+    });
+    let args = padded.as_ref().map_or(args, |c| c.as_ptr().cast());
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
     }
@@ -955,6 +961,22 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
 /// body at `0x00964E4A`) pass an engine mod (0 / 1), as OPFOR's `kMenuSetterReturn` tells them apart.
 pub const MENU_SETTER_RETURN: usize = 0x0077_D87F;
 
+/// `requestLBList` / `requestFLList` (cases at 0x77C16F / 0x77C20E of the dispatcher) split their argument on ","
+/// with strtok (0x5175F0: empty fields vanish, an empty argument gives no fields) and then read field 0 and field 1
+/// (`[v]`, `[v + 0xC]`) with no count check: an argument without two non-empty fields (BF1943 sends "") over-reads the
+/// vector. The shim pads it to two fields ("0" for a missing one); `None` when it already has them.
+#[must_use]
+pub fn pad_list_request(name: &str, args: &str) -> Option<String> {
+    if name != "requestLBList" && name != "requestFLList" {
+        return None;
+    }
+    let fields: Vec<&str> = args.split(',').filter(|f| !f.is_empty()).collect();
+    if fields.len() >= 2 {
+        return None;
+    }
+    Some(format!("{},0", fields.first().copied().unwrap_or("0")))
+}
+
 /// The era a setter call selects. A menu call carries a menu code (`ModeId::from_menu_code`). A replay carries the
 /// engine mod: the engine's own value for the active era keeps that era (a BF1943 / BFBC1 session rides engine mod 1,
 /// so a presence re-apply of 1 must not make it Vietnam); a different value is the engine changing base, and the
@@ -1078,6 +1100,16 @@ mod tests {
         assert_eq!(setter_request(true, 4, ModeId::Bfbc2), ModeId::Bfbc1);
         assert_eq!(setter_request(true, 0, ModeId::Bfbc1), ModeId::Bfbc2);
         assert_eq!(MENU_SETTER_RETURN, 0x0077_D87A + 5);
+    }
+
+    #[test]
+    fn list_requests_always_carry_two_fields() {
+        assert_eq!(pad_list_request("requestLBList", "").as_deref(), Some("0,0"));
+        assert_eq!(pad_list_request("requestFLList", "3").as_deref(), Some("3,0"));
+        assert_eq!(pad_list_request("requestLBList", ",7").as_deref(), Some("7,0"), "strtok drops the empty field");
+        assert_eq!(pad_list_request("requestLBList", "1,20"), None);
+        assert_eq!(pad_list_request("requestLBList", "1,20,5"), None);
+        assert_eq!(pad_list_request("changeGameMod", ""), None);
     }
 
     /// The level-era parser follows the level (ERA-NAT-3 / ERA-OPF-2), with the console eras' donor-tag exception.

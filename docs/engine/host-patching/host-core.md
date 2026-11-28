@@ -23,7 +23,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 | [`core.hooks.transport_select`](#core-hooks-transport_select) | 0x0054AF2C | call_redirect | all | **keep** | 1 |
 | [`core.hooks.min_player_checks`](#core-hooks-min_player_checks) | 0x00865F36 (+4) | byte_patch | all | **keep** | 4 |
 | [`core.hooks.ui_flags`](#core-hooks-ui_flags) | 0x0092A160 | detour | all | **fix** -> fixed (HK1a) | 3 |
-| [`core.hooks.main_menu_dispatcher`](#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | all | **keep** | 2 |
+| [`core.hooks.main_menu_dispatcher`](#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | all | **keep** -> fixed (HK1a) | 2 |
 | [`core.hooks.engine_call_stop_movies_a`](#core-hooks-engine_call_stop_movies_a) | 0x007438B0 | engine_call | console | **keep** | 1 |
 | [`core.hooks.engine_call_attraction_end`](#core-hooks-engine_call_attraction_end) | 0x00743A30 | engine_call | console | **keep** | 1 |
 | [`core.hooks.engine_call_send_menu_event`](#core-hooks-engine_call_send_menu_event) | 0x00929A70 | engine_call | console | **keep** | 0 |
@@ -137,9 +137,10 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Risks and defects found by HK0:**
   - requestLBList / requestFLList with an empty or comma-less argument over-read the split result at 0x77C16F / 0x77C20E (XB3D0 C); the detour is the place to shim them and does not yet.
   - MENU_SELF is captured here but never released (see core.hooks.ui_flags).
-- **How it is verified:** static; live: BF1943 leaderboard page with an empty request; HK1a: see core.hooks.ui_flags
+- **How it is verified:** static; live: BF1943 leaderboard page with an empty request; HK1a: see core.hooks.ui_flags; HK1a: cargo test opfor-host hooks::tests::list_requests_always_carry_two_fields; exe 0x77C1D2 / 0x77C271 read fields 0 and 1 with no count check, 0x5175F0 returns no fields for an empty string; live L1: the BF1943 leaderboard page logs 'requestLBList('') has fewer than two fields; sent as '0,0''
 - **Verdict (HK0):** **keep**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the host's own calls into the dispatcher use hooks::live_menu_self (never a freed screen).
+- **Status (HK1a):** fixed (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the host's own calls into the dispatcher use hooks::live_menu_self (never a freed screen); changed 2026-11-28 by HK1a: requestLBList / requestFLList with fewer than two non-empty fields (strtok 0x5175F0 drops empty ones; an empty argument gives none) are padded to two ('0' for a missing field) before the original reads [v] and [v + 0xC] (hooks::pad_list_request, hooks.rs:969); after BFBC1's era_ui shim, which still drops them there.
 - **Code:** `crates/opfor-host/src/hooks.rs:587`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.main_menu_dispatcher`.
 
 <a id="core-hooks-engine_call_stop_movies_a"></a>

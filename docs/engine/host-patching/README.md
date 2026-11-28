@@ -258,7 +258,7 @@ Sorted by address; sites with no exe address last.
 | [`dll.gamemode.menu_extern_getter`](opfor-dll.md#dll-gamemode-menu_extern_getter) | 0x0076EC30 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.menu_extern_getter`](era-menus.md#era-hooks-menu_extern_getter) | 0x0076EC30 | detour | era-menus | console | keep | [era-menus](era-menus.md) |
 | [`era.era_names.icons_load`](era-menus.md#era-era_names-icons_load) | 0x00775D1F | byte_patch | era-menus | console | keep | [era-menus](era-menus.md) |
-| [`core.hooks.main_menu_dispatcher`](host-core.md#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | host-core | all | keep | [host-core](host-core.md) |
+| [`core.hooks.main_menu_dispatcher`](host-core.md#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | host-core | all | keep -> fixed (HK1a) | [host-core](host-core.md) |
 | [`dll.gamemode.main_menu_dispatcher`](opfor-dll.md#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`lf.net.ent_comp14_guard`](levelfix-net.md#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.sp_78edc0_guard`](levelfix-vo.md#lf-vo-sp_78edc0_guard) | 0x0078EDC0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
