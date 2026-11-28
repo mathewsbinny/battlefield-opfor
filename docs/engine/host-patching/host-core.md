@@ -33,7 +33,8 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 | [`core.display_mode.adapter_modes`](#core-display_mode-adapter_modes) | 0x01572A60 | scanner | all | **keep** | 0 |
 | [`core.wndthread.switch_to_thread`](#core-wndthread-switch_to_thread) | 0x01405268 | iat | all | **keep** | 0 |
 | [`core.dx_overlay.present_slot`](#core-dx_overlay-present_slot) | runtime | vtable_slot | console | **keep** | 2 |
-| [`core.main.tls_index`](#core-main-tls_index) | 0x0187AC7C | data_write | all | **fix** | 2 |
+| [`core.main.tls_index`](#core-main-tls_index) | 0x0187AC7C | data_write | all | **fix** -> retired (HK1a) | 2 |
+| [`core.hooks.exe_tls_user`](#core-hooks-exe_tls_user) | 0x005185F0 | detour | all | **keep** (HK1a) | 0 |
 | [`core.pe_loader.map`](#core-pe_loader-map) | 0x00400000 | data_write | all | **keep** | 4 |
 | [`in.imports.createfilea`](#in-imports-createfilea) | 0x014052EC | iat | all | **fix** | 2 |
 | [`in.imports.createfilew`](#in-imports-createfilew) | 0x01405154 | iat | all | **keep** | 0 |
@@ -352,10 +353,31 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Risks and defects found by HK0:**
   - Slot 0 is the host's whole TLS block, whose first bytes are Rust's thread locals, not FROSTBITE_TLS_SLOT0 (the main.rs comment claims .tls$AAA; nothing places it there). The built OPFOREngine.exe template has FF FF FF FF at +8, so the exe reads "initialised" with a null pointer and gets processor 0; any host write to bytes +4..+8 makes the exe call that value as a function.
   - Latent: 0x5185F0 has no static reference, so it may be dead code; prove it before relying on that.
-- **How it is verified:** static: dump the host .tls layout; or log [fs:0x2C][0] +4 / +8 at boot
+- **How it is verified:** static: dump the host .tls layout; or log [fs:0x2C][0] +4 / +8 at boot; HK1a: the host log 'exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): true'; the HK1c table test
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/main.rs:360`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.main.tls_index`.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the write (0 over 0) and the FROSTBITE_TLS_SLOT0 thread local are removed; the index stays as mapped and the exe's one TLS reader 0x5185F0 is replaced (core.hooks.exe_tls_user), so no exe code reads the host's TLS block.
+- **Code:** `crates/opfor-host/src/main.rs:66 356`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.main.tls_index`.
+
+<a id="core-hooks-exe_tls_user"></a>
+
+### `core.hooks.exe_tls_user`: 0x005185F0 (detour)
+
+**What it is.** The exe's one static-TLS user, replaced by a host function that returns `GetCurrentProcessorNumber()`.
+
+- **Site:** in no DC0 function (bytes DC0 left unanalysed; no static references); original `A1 7C AC 87 01` (`mov eax, [0x187AC7C]`, the `_tls_index` load); patch: E9 <rel32 to exe_current_processor>.
+- **Gate:** always (era `all`).
+- **Convention:** no arguments, the processor number in eax, plain ret; the host function is `extern "C" fn() -> u32`.
+- **What it must preserve:** ebx / esi / edi / ebp; the trampoline is never called.
+- **Callers and reach:** none found statically (HK0); possibly dead code, replaced either way.
+- **Why it exists:** root cause **n/a**: the host maps the exe by hand, so the exe gets no TLS block; its `_tls_index` (0x187AC7C) stays 0, the host's own block, whose first bytes are Rust's thread locals (see `core.main.tls_index`).
+- **Evidence:** exe 0x5185F0 - 0x518642: `fs:[0x2C][_tls_index]`, +8 an "initialised" byte, +4 the cached GetProcAddress(kernel32, GetCurrentProcessorNumber), called when non-null, else 0.
+- **OPFOR:** n/a (OPFOR runs in the real exe).
+- **Risks and defects:** none known; the processor number is what the original returns once its cache is filled.
+- **How it is verified:** static: the prologue match (host log `exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): true`); the HK1c table test checks the address and prologue.
+- **Verdict (HK1a):** **keep**, confidence medium.
+- **History:** added 2026-11-28 by HK1a (it takes over the TLS index write's purpose).
+- **Code:** `crates/opfor-host/src/hooks.rs:676`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.hooks.exe_tls_user`.
 
 <a id="core-pe_loader-map"></a>
 

@@ -153,6 +153,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.vo.sp_strbuf_7fb0_guard`](levelfix-vo.md#lf-vo-sp_strbuf_7fb0_guard) | 0x00507FB0 | guard | levelfix | bfbc1 | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_strbuf_7fd0_guard`](levelfix-vo.md#lf-vo-sp_strbuf_7fd0_guard) | 0x00507FD0 | guard | levelfix | bfbc1 | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_508220_guard`](levelfix-vo.md#lf-vo-sp_508220_guard) | 0x00508220 | guard | levelfix | bfbc1 | replace | [levelfix-vo](levelfix-vo.md) |
+| [`core.hooks.exe_tls_user`](host-core.md#core-hooks-exe_tls_user) | 0x005185F0 | detour | host-core | all | keep (new, HK1a) | [host-core](host-core.md) |
 | [`lf.vo.sp_ent44_c0_guard`](levelfix-vo.md#lf-vo-sp_ent44_c0_guard) | 0x0053E37C | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_ent44_flag2_guard`](levelfix-vo.md#lf-vo-sp_ent44_flag2_guard) | 0x0053E5F7 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_ent44_c0_b_guard`](levelfix-vo.md#lf-vo-sp_ent44_c0_b_guard) | 0x0053E66C | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
@@ -536,7 +537,7 @@ Sorted by address; sites with no exe address last.
 | [`pers.profile.identity_slot`](persistence.md#pers-profile-identity_slot) | 0x01433B3C | vtable_slot | persistence | all | keep | [persistence](persistence.md) |
 | [`opfor.probes.ky_autoseed_slot7`](opfor-only.md#opfor-probes-ky_autoseed_slot7) | 0x014A83A8 | vtable_slot | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`core.display_mode.adapter_modes`](host-core.md#core-display_mode-adapter_modes) | 0x01572A60 | scanner | host-core | all | keep | [host-core](host-core.md) |
-| [`core.main.tls_index`](host-core.md#core-main-tls_index) | 0x0187AC7C | data_write | host-core | all | fix | [host-core](host-core.md) |
+| [`core.main.tls_index`](host-core.md#core-main-tls_index) | 0x0187AC7C | data_write | host-core | all | fix -> retired (HK1a) | [host-core](host-core.md) |
 | [`opfor.probes.ky_logger_global`](opfor-only.md#opfor-probes-ky_logger_global) | 0x018947D4 | data_write | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`era.intro_watchdog.intro_list`](era-menus.md#era-intro_watchdog-intro_list) | 0x019A4CA8 | scanner | era-menus | console | replace | [era-menus](era-menus.md) |
 | [`core.dx_overlay.present_slot`](host-core.md#core-dx_overlay-present_slot) | runtime | vtable_slot | host-core | console | keep | [host-core](host-core.md) |

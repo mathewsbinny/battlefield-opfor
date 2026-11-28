@@ -651,6 +651,32 @@ pub unsafe fn install_all() -> usize {
     0
 }
 
+/// The exe's one static-TLS user (`0x005185F0`, HK0's TLS finding): it caches `kernel32!GetCurrentProcessorNumber` per
+/// thread in its TLS block (+4 the pointer, +8 an "initialised" byte). The host maps the exe by hand, so the exe has no
+/// TLS block of its own: its `_tls_index` (0x0187AC7C) stays 0 and points at the host's block, whose first bytes are
+/// Rust's thread locals (the built template holds FF FF FF FF at +8: "initialised", with a null pointer; a host write
+/// to +4 would make the exe call it). The function is replaced whole, so no exe code reads TLS at all.
+pub const EXE_TLS_USER: usize = 0x0051_85F0;
+/// `mov eax, [0x0187AC7C]` (the `_tls_index` load).
+pub const EXE_TLS_USER_PROLOGUE: [u8; 5] = [0xA1, 0x7C, 0xAC, 0x87, 0x01];
+
+#[cfg(target_arch = "x86")]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentProcessorNumber() -> u32;
+}
+
+/// The replacement: what 0x5185F0 returns once its cache is filled (the processor number; 0 had the import failed).
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn exe_current_processor() -> u32 {
+    unsafe { GetCurrentProcessorNumber() }
+}
+
+#[cfg(target_arch = "x86")]
+pub unsafe fn install_tls_user_fix() -> bool {
+    unsafe { install_detour(EXE_TLS_USER, &EXE_TLS_USER_PROLOGUE, exe_current_processor as *const c_void) }.is_some()
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_main_menu_disp(
     menu_self: *mut c_void,

@@ -61,14 +61,10 @@ static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01A0_0000]> =
     std::mem::MaybeUninit::uninit();
 
-// Reserve a zero-initialized per-thread TLS block in `OPFOREngine.exe` (slot 0).
-// `BFBC2Game.exe` build 795745 uses only 9 zero-initialized static TLS bytes with
-// `_tls_index = 0` (`0x0187AC7C`) and 0 TLS callbacks, so Windows automatically
-// provisions `fs:[0x2C][0]` on every thread.
-#[cfg(target_arch = "x86")]
-thread_local! {
-    static FROSTBITE_TLS_SLOT0: std::cell::Cell<[u8; 64]> = const { std::cell::Cell::new([0u8; 64]) };
-}
+// The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the
+// manual mapping: its index stays 0, the host's block. Its one user (0x005185F0) is replaced by
+// `hooks::install_tls_user_fix`, so no exe code reads TLS (round HK1a; HK0 found the earlier "slot 0 block" was
+// never placed first in the host's TLS template).
 
 fn init_async_logger(path: PathBuf) {
     let (tx, rx) = mpsc::channel::<String>();
@@ -237,11 +233,8 @@ fn main() {
 
     #[cfg(target_arch = "x86")]
     {
-        // Keep `.0fb` arena and `.tls` slot 0 live in the linked image.
+        // Keep the `.0fb` arena live in the linked image.
         let arena_va = (&raw const FROSTBITE_ARENA) as usize;
-        FROSTBITE_TLS_SLOT0.with(|c| {
-            let _ = std::hint::black_box(c.get());
-        });
 
         let (root, engine_dir) = detect_roots();
         let _ = std::env::set_current_dir(&engine_dir);
@@ -359,10 +352,9 @@ fn main() {
             log_line("note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)");
         }
 
-        // Bind Frostbite's static `_tls_index` (`0x0187AC7C`) to slot 0 (our `.tls$AAA` block).
-        unsafe {
-            *(hooks::bc2_795745::TLS_INDEX_VA as *mut u32) = 0;
-        }
+        // The exe's static TLS: its index (0x0187AC7C) is left as mapped (0); its one reader is replaced instead.
+        let tls_fix = unsafe { hooks::install_tls_user_fix() };
+        log_line(&format!("exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): {tls_fix}"));
 
         // Enable 1 ms Windows scheduler timer resolution for smoother Frostbite frame pacing
         unsafe { win32::timeBeginPeriod(1) };
