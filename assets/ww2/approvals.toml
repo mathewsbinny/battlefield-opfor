@@ -1,0 +1,16 @@
+# The user's sign-offs on WW2 outputs, as committed data (round WW2B1, 2026-11-28).
+# Each [[approval]] replaces a hand-placed marker file that a builder checked before it would install.
+# A builder that gates on an approval reads it from here; a missing entry means "not approved".
+
+format = 1
+
+[[approval]]
+id = "weapon_icons"
+what = "the WW2 weapon icons (HUD and kill-feed frames), as drawn on the review sheet weapon_icons.png"
+approved = "2026-11-06"
+by = "the user"
+# The marker this record replaces: project-opfor-bfbc2's work/ww2/weapon_icons/confirmed (66 bytes,
+# "confirmed by the user 2026-11-06 (the sheet of weapon_icons.png)"), read by weapon_icons.py and wake_install.py.
+replaces = "work/ww2/weapon_icons/confirmed"
+gates = ["weapon_icons.py", "wake_install.py"]
+inventory = "A6"

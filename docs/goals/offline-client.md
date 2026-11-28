@@ -43,7 +43,9 @@ and passed to the engine untouched; the save is `GameSettings.bin` in `<Document
 start worked in OPFOR; weather, server voice-over and controller states are settled statically; cutscenes likely
 work; the next mission's order is open (a data question). Details: [../eras/bfbc2.md](../eras/bfbc2.md).
 
-Still missing: hiding the dog-tags tab, the Onslaught menu picture and loading text; OPFOR's licence logic (deferred to
+The same branch hides My Stats' Dog Tags tab (its own patch file) and builds the patched menu for the Vietnam era too.
+
+Still missing: the Onslaught menu picture and loading text; OPFOR's licence logic (deferred to
 the end of the project); and the live checks (no traffic in a match, which Documents folder the BFBC2 era writes, the
 campaign run in DQ7's order 3 -> 7 -> 5 -> 2 -> 4 -> 1).
 

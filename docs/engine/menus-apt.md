@@ -109,8 +109,10 @@ in KB2, 2026-11-28).
 project-opfor-bfbc2 patches main_nav, main_popups, main_root, server_browser and the Weapons & Gadgets / stats movies
 (12 patch files) to remove online gates per call site and add Offline Matches, Ad-Hoc Matches, Player Profile and
 Redeem Code. battlefield-opfor applies them since round SP-2 (branch `sp2`, 2026-11-28, **static only**):
-- `opfor-cli bfbc2-menus [--era bfbc2|vietnam]` (run by `setup-bfbc2` after staging, for the BFBC2 era) reads the stock `engine\Package\menu\main\mainmenu-00.fbrb` (never
-  changed), applies the twelve files (kept unchanged in `crates/opfor-cli/menus/bfbc2/`, built into the tool) with
+- `opfor-cli bfbc2-menus [--era bfbc2|vietnam]` (run by `setup-bfbc2` after staging, for the BFBC2 era and, when its
+  module is set up, the Vietnam era: Vietnam's menus are offline the same way) reads the stock
+  `engine\Package\menu\main\mainmenu-00.fbrb` (never changed), applies the twelve files (kept unchanged in
+  `crates/opfor-cli/menus/bfbc2/`, built into the tool) and then battlefield-opfor's own `mp_stats_dog_tags.patch` with
   `opfor_apt::patch` (the format of OPFOR's `build_menus.bat` and the suite's `bfbc2 aptpatch`, MENU-PATCH-1: every
   expected byte checked first, appended strings 4-byte aligned, all or nothing), gates each movie on `aptcheck` when
   `OPFOR_APTCHECK` is set, and writes `modules/<era>/menu/main/mainmenu-00.fbrb` (plus `modules/bfbc2/manifest.toml`
@@ -120,9 +122,13 @@ Redeem Code. battlefield-opfor applies them since round SP-2 (branch `sp2`, 2026
   03` at 0x1AB6C, 0x1AB80, 0x1AB94, 0x1ABB4, 0x1ABC8) and none is left after the patch; `sp_newgame` /
   `sp_my_campaign` were never gated.
 - Against the console-menu ruling: the EA sign-in gates go, leaderboards leave the Multiplayer dropdown, no licence,
-  ownership or promo logic is touched (Redeem Code only opens without the sign-in). Dog tags stay a My Stats tab
-  (mp_stats's `m_dogtags`): hiding it needs a new site, not in OPFOR's patches. The Onslaught mode picture and the
-  loading screen's Onslaught text (OPFOR's other two menu-build steps) are not ported.
+  ownership or promo logic is touched (Redeem Code only opens without the sign-in). **Dog tags** are hidden by
+  `mp_stats_dog_tags.patch` (the user's ruling of 2026-11-27): My Stats' tab bar builds `tab_btnArray` = [your_stats,
+  awards, vehicle_stats, dog_tags] (mp_stats.apt 0x218A8), which the pad and keyboard walk by its length; the patch
+  drops dog_tags from the array, shifts `setupTabBtn`'s anchor (0x2133C) and `positionBtns`' right-alignment
+  (0x2147C - 0x214DE) down one index, points `markLast` (0x217AB) at vehicle_stats, and moves the dog_tags button off
+  screen (its PlaceObject's y at 0x2DB4). The Onslaught mode picture and the loading screen's Onslaught text (OPFOR's
+  other two menu-build steps) are not ported.
 
 ## Sources
 - `<suite>/spec/engine/menus.md` (MENU-*, 42 rules: MENU-WPN-1, MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,

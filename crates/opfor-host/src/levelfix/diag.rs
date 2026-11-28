@@ -411,6 +411,8 @@ fn quit_flag() -> u32 {
 
 unsafe extern "system" fn hook_post_quit_message(code: i32) {
     log_callers(&format!("PostQuitMessage [quit flag {}]", quit_flag()), code as u32);
+    // every way out of the main loop passes here (WM_CLOSE, WM_DESTROY, SC_CLOSE: the window procedure 0x0056AB20)
+    crate::hooks::flush_stats_on_quit("quit (PostQuitMessage)");
     let f = ORIG_POST_QUIT.load(Ordering::Acquire);
     if f != 0 {
         unsafe { std::mem::transmute::<usize, PostQuitFn>(f)(code) };
@@ -421,6 +423,11 @@ unsafe extern "system" fn hook_post_message_a(wnd: *mut c_void, msg: u32, wparam
     // WM_DESTROY, WM_CLOSE, WM_QUIT
     if matches!(msg, 0x0002 | 0x0010 | 0x0012) {
         log_callers(&format!("PostMessageA(hwnd={wnd:p}, msg=0x{msg:04X}) [quit flag {}]", quit_flag()), msg);
+        // the native quitgame / quit raised the quit flag and the frame 0x0056F580 posts WM_CLOSE: save the stats
+        // before the window goes (fix5 D7; the custom menu's Exit Game already saved them: flushed once)
+        if msg == 0x0010 && matches!(quit_flag(), 1..=0xFF) {
+            crate::hooks::flush_stats_on_quit("quit (the engine's quit flag)");
+        }
     }
     let f = ORIG_POST_MESSAGE.load(Ordering::Acquire);
     if f == 0 {

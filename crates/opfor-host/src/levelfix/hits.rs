@@ -64,6 +64,13 @@ pub extern "C" fn note_hit(ret: usize) {
     }
 }
 
+/// The hook a host address may belong to, for the crash record (fix5 D6): the registered entry at or below it, with
+/// its exe site and the distance into it. The distance tells a hit inside a small naked entry from one in later code.
+#[must_use]
+pub fn hook_near(addr: usize) -> Option<(usize, usize)> {
+    entry_for(addr).map(|e| (e.site, addr - e.entry))
+}
+
 /// A Rust guard rejected at its exe site.
 pub fn note_site(site: usize) {
     match table().iter().find(|e| e.site == site) {

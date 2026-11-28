@@ -5,10 +5,12 @@
 //! both 32-bit (`i686-pc-windows-msvc` `dinput8.dll`) and 64-bit (`OPFOR.exe`
 //! launcher and `opfor-cli`).
 
+pub mod config;
 pub mod manifest;
 pub mod modes;
 pub mod router;
 
+pub use config::{ensure_launch_ini, launch_ini_path};
 pub use manifest::{ModuleManifest, discover_modules, merge_package_mft};
 pub use modes::{ModeId, ModeSpec, ModeTable};
 pub use router::{VfsResolution, VfsRouter};

@@ -23,6 +23,23 @@ use opfor_apt::{bigf, patch};
 
 use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
 
+/// battlefield-opfor's own patch files, applied after OPFOR's: (movie, file, text). `mp_stats_dog_tags` hides My Stats'
+/// Dog Tags tab (the user's ruling of 2026-11-27: leaderboards and dog tags hidden for now).
+pub const OWN_PATCHES: &[(&str, &str, &str)] = &[(
+    "mp_stats",
+    "mp_stats_dog_tags",
+    include_str!("../menus/bfbc2/mp_stats_dog_tags.patch"),
+)];
+
+/// Every patch file in order: OPFOR's twelve, then [`OWN_PATCHES`]: (movie, file, text).
+pub fn all_patches() -> Vec<(&'static str, &'static str, &'static str)> {
+    PATCHES
+        .iter()
+        .map(|&(m, t)| (m, m, t))
+        .chain(OWN_PATCHES.iter().copied())
+        .collect()
+}
+
 /// The twelve patch files: `Menu/<name>.res` each.
 pub const PATCHES: &[(&str, &str)] = &[
     (
@@ -171,21 +188,25 @@ pub fn cmd_bfbc2_menus(default_root: &Path, args: &[String]) -> Result<(), Strin
     let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
     let mut lines = 0usize;
     let mut appended = 0usize;
-    for (menu, text) in PATCHES {
+    let all = all_patches();
+    for &(menu, file, text) in &all {
         let i = entry_index(&names, menu)
             .ok_or_else(|| format!("{}: no Menu/{menu}.res", src.display()))?;
-        let label = format!("{menu}.patch");
+        let label = format!("{file}.patch");
         let stock = entries[i].data.clone();
         let (res, done) = patch::patch_res(&stock, text, &label)?;
-        crate::era_parity::aptcheck_gate(&res, &format!("{}:{}", src.display(), entries[i].name))?;
-        if *menu == "main_nav" {
+        crate::era_parity::aptcheck_gate(
+            &res,
+            &format!("{}:{} ({label})", src.display(), entries[i].name),
+        )?;
+        if file == "main_nav" {
             println!(
                 "[bfbc2-menus] {}",
                 check_page_gates(&apt_of(&stock)?, &apt_of(&res)?)?
             );
         }
         println!(
-            "[bfbc2-menus] {}: {} byte line(s), {} string(s) appended ({} -> {} bytes)",
+            "[bfbc2-menus] {} ({label}): {} byte line(s), {} string(s) appended ({} -> {} bytes)",
             entries[i].name,
             done.lines,
             done.appended,
@@ -218,7 +239,7 @@ pub fn cmd_bfbc2_menus(default_root: &Path, args: &[String]) -> Result<(), Strin
         "[bfbc2-menus] {} -> {} ({} patch files: {lines} byte lines, {appended} strings)",
         src.display(),
         dst.display(),
-        PATCHES.len()
+        all.len()
     );
     Ok(())
 }
@@ -231,8 +252,9 @@ mod tests {
     #[test]
     fn the_twelve_patch_files_parse() {
         assert_eq!(PATCHES.len(), 12);
+        assert_eq!(all_patches().len(), 13);
         let mut total = 0usize;
-        for (menu, text) in PATCHES {
+        for (menu, _, text) in all_patches() {
             let lines = patch::parse(text, menu).unwrap();
             assert!(!lines.is_empty(), "{menu}");
             for l in &lines {
@@ -298,6 +320,12 @@ mod tests {
         for (menu, text) in PATCHES {
             let i = entry_index(&names, menu).unwrap();
             let (res, _) = patch::patch_res(&entries[i].data, text, menu).unwrap();
+            // our own files apply on top (they are not in OPFOR's reference, so only checked to apply)
+            for &(m, file, own) in OWN_PATCHES {
+                if m == *menu {
+                    patch::patch_res(&res, own, file).unwrap();
+                }
+            }
             // `OPFOR_BFBC2_MENU_DUMP=<dir>`: the stock and patched movies, for a check with the suite's aptpatch
             if let Some(d) = std::env::var_os("OPFOR_BFBC2_MENU_DUMP") {
                 let d = Path::new(&d);

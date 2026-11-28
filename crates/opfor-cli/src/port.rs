@@ -78,38 +78,119 @@ fn copy_if_size_differs(src: &Path, dst: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-fn copy_dir_recursive(src_root: &Path, base: &Path, dst_base: &Path, copied: &mut usize, skipped: &mut usize) -> Result<(), String> {
-    if !src_root.is_dir() {
-        return Ok(());
+// ---------------------------------------------------------------------------
+// 1. `setup-bfbc2` (replaces utility/setup_bfbc2.py)
+// ---------------------------------------------------------------------------
+
+/// The stock root files the host needs in `engine\`, copied as they are. `BFBC2Game.exe` is not one of them: it is
+/// staged as `engine\frostbite.bin` (`engine_stage`), never over `engine\OPFOREngine.exe`. Everything else in the
+/// game folder's root (the updater, the uninstaller, `UpdateHistory.log`, Project Rome's files) stays out.
+pub const RUNTIME_ROOT_FILES: &[&str] = &[
+    "binkw32.dll",
+    "D3DCompiler_42.dll",
+    "D3DX9_42.dll",
+    "d3dx10_42.dll",
+    "d3dx11_42.dll",
+    "database.dbmanifest",
+    "dfe",
+    "dialoglogo128x128.jpg",
+    "InstallationData.xml",
+    "winui.dll",
+];
+
+/// The runtime folders under `Package\` (with the `.fbrb` bundles at its root).
+const PACKAGE_DIRS: &[&str] = &["async", "levels", "menu"];
+
+/// Where one file of the stock folder goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Staging {
+    /// `engine\<same path>`
+    Engine,
+    /// `modules\vietnam\levels\<this path>` (a `Package\levels\nam_*` level: the Vietnam module)
+    Vietnam(PathBuf),
+    /// not a runtime file of the base game
+    Skip,
+}
+
+/// The rule for a path relative to the stock folder (fix5: an explicit list instead of whole folders). The root's
+/// [`RUNTIME_ROOT_FILES`]; `Dist\win32\**` and `Output\win32\**` (stray folders beside `win32`, such as an audit's
+/// output, stay out); `Package\` `.fbrb` bundles and its `async`, `menu` and `levels` folders, the `nam_*` levels
+/// going to the Vietnam module. Anything else (`Support\`, an editor's folder, the updater) is skipped.
+#[must_use]
+pub fn staging_of(rel: &Path) -> Staging {
+    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase()).collect();
+    match parts.as_slice() {
+        [name] if RUNTIME_ROOT_FILES.iter().any(|f| f.eq_ignore_ascii_case(name)) => Staging::Engine,
+        [top, win, _, ..] if (top == "dist" || top == "output") && win == "win32" => Staging::Engine,
+        [pkg, name] if pkg == "package" && name.ends_with(".fbrb") => Staging::Engine,
+        [pkg, levels, lv, _, ..] if pkg == "package" && levels == "levels" && lv.starts_with("nam_") => {
+            Staging::Vietnam(rel.components().skip(2).collect())
+        }
+        [pkg, dir, _, ..] if pkg == "package" && PACKAGE_DIRS.contains(&dir.as_str()) => Staging::Engine,
+        _ => Staging::Skip,
     }
-    for ent in fs::read_dir(src_root).map_err(|e| format!("readdir {}: {e}", src_root.display()))? {
+}
+
+/// What [`stage_runtime`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct StageCounts {
+    pub copied: usize,
+    pub up_to_date: usize,
+    pub vietnam: usize,
+    /// files left out, and the root names they sat under (`BFBC2Updater.exe`, `Output`, `Support` ...)
+    pub skipped: usize,
+    pub skipped_roots: Vec<String>,
+}
+
+fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    for ent in fs::read_dir(dir).map_err(|e| format!("readdir {}: {e}", dir.display()))? {
         let ent = ent.map_err(|e| e.to_string())?;
-        let p = ent.path();
         let ft = ent.file_type().map_err(|e| e.to_string())?;
         if ft.is_dir() {
-            copy_dir_recursive(&p, base, dst_base, copied, skipped)?;
+            walk_files(&ent.path(), out)?;
         } else if ft.is_file() {
-            let rel = p.strip_prefix(base).map_err(|e| e.to_string())?;
-            if copy_if_size_differs(&p, &dst_base.join(rel))? {
-                *copied += 1;
-            } else {
-                *skipped += 1;
-            }
+            out.push(ent.path());
         }
     }
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// 1. `setup-bfbc2` (replaces utility/setup_bfbc2.py)
-// ---------------------------------------------------------------------------
-
-/// Project Rome / Nexus files in the game folder, never staged into `engine\` (as OPFOR's setup_game.bat):
-/// Rome's `dinput8.dll` proxy (the host loads the system's DINPUT8), its `xinput1_3.dll`, `Nexus.dll` and
-/// `Register.txt`.
-#[must_use]
-pub fn is_rome_file(name: &str) -> bool {
-    ["dinput8.dll", "xinput1_3.dll", "nexus.dll", "register.txt"].iter().any(|r| name.eq_ignore_ascii_case(r))
+/// Copy the stock folder's runtime files into `<opfor>\engine` (and the Vietnam levels into its module) by
+/// [`staging_of`]; a file whose size already matches is left alone. The game exe is skipped (`engine_stage`).
+pub fn stage_runtime(src: &Path, opfor: &Path) -> Result<StageCounts, String> {
+    let engine = opfor.join("engine");
+    let vietnam = opfor.join("modules").join("vietnam").join("levels");
+    let mut files = Vec::new();
+    walk_files(src, &mut files)?;
+    files.sort();
+    let mut c = StageCounts::default();
+    for p in files {
+        let rel = p.strip_prefix(src).map_err(|e| e.to_string())?;
+        if rel.as_os_str().eq_ignore_ascii_case("BFBC2Game.exe") {
+            continue;
+        }
+        let dst = match staging_of(rel) {
+            Staging::Engine => engine.join(rel),
+            Staging::Vietnam(sub) => {
+                c.vietnam += 1;
+                vietnam.join(sub)
+            }
+            Staging::Skip => {
+                c.skipped += 1;
+                let root = rel.components().next().map(|x| x.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
+                if !c.skipped_roots.contains(&root) {
+                    c.skipped_roots.push(root);
+                }
+                continue;
+            }
+        };
+        if copy_if_size_differs(&p, &dst)? {
+            c.copied += 1;
+        } else {
+            c.up_to_date += 1;
+        }
+    }
+    Ok(c)
 }
 
 pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), String> {
@@ -129,32 +210,19 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
         engine_dir.display()
     );
 
-    let mut copied = 0usize;
-    let mut skipped = 0usize;
-    for ent in fs::read_dir(&bfbc2_dir).map_err(|e| e.to_string())? {
-        let ent = ent.map_err(|e| e.to_string())?;
-        let p = ent.path();
-        if !ent.file_type().map_err(|e| e.to_string())?.is_file() {
-            continue;
-        }
-        let name = ent.file_name().to_string_lossy().to_string();
-        // the stock executable is staged as frostbite.bin below, never over the host
-        if name.eq_ignore_ascii_case("bfbc2game.exe") {
-            continue;
-        }
-        if is_rome_file(&name) {
-            println!("[BFBC2] skipped {name} (Project Rome / Nexus, not part of the base game)");
-            continue;
-        }
-        if copy_if_size_differs(&p, &engine_dir.join(name))? {
-            copied += 1;
-        } else {
-            skipped += 1;
-        }
+    // only the runtime files the host needs (fix5: a full stock folder added 154 files / 574 MiB - the updater, the
+    // uninstaller, stray folders - by copying the root and whole folders); the stock exe becomes frostbite.bin below
+    let counts = stage_runtime(&bfbc2_dir, &opfor_dir)?;
+    let (copied, skipped) = (counts.copied, counts.up_to_date);
+    if counts.vietnam > 0 {
+        println!("[BFBC2] {} Vietnam level files -> modules\\vietnam\\levels\\", counts.vietnam);
     }
-
-    for sub in ["Dist", "Output", "Package"] {
-        copy_dir_recursive(&bfbc2_dir.join(sub), &bfbc2_dir, &engine_dir, &mut copied, &mut skipped)?;
+    if counts.skipped > 0 {
+        println!(
+            "[BFBC2] left out {} files that are not the base game's runtime (under: {})",
+            counts.skipped,
+            counts.skipped_roots.join(", ")
+        );
     }
     let sources = crate::engine_stage::BinarySources::discover(
         &opfor_dir,
@@ -189,9 +257,16 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
     if let Err(e) = enrich_onslaught_loader_ingame(&bfbc2_dir, &opfor_dir) {
         println!("[Onslaught] warning: could not enrich loader/ingame bundles: {e}");
     }
-    // the BFBC2 era's menu (round SP-2): OPFOR's 12 menu patches on the staged stock bundle, into modules\bfbc2\
-    if let Err(e) = crate::bfbc2_menus::cmd_bfbc2_menus(&opfor_dir, &["--opfor".into(), opfor_dir.display().to_string()]) {
-        println!("[BFBC2] warning: the BFBC2 menu patches were not applied: {e}");
+    // the BFBC2 and Vietnam eras' menu (round SP-2): the menu patches on the staged stock bundle, into
+    // modules\bfbc2\ and, when the Vietnam module is set up, modules\vietnam\ (the same offline menu in both)
+    for era in ["bfbc2", "vietnam"] {
+        if era == "vietnam" && !opfor_dir.join("modules").join("vietnam").join("manifest.toml").is_file() {
+            continue;
+        }
+        let args = ["--opfor".to_string(), opfor_dir.display().to_string(), "--era".to_string(), era.to_string()];
+        if let Err(e) = crate::bfbc2_menus::cmd_bfbc2_menus(&opfor_dir, &args) {
+            println!("[BFBC2] warning: the menu patches were not applied for the {era} era: {e}");
+        }
     }
     Ok(())
 }
@@ -591,8 +666,115 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
         println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
     }
+    let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
+}
+
+/// The four BF1943 maps.
+const BF1943_LEVELS: [&str; 4] = ["coral_sea", "guadal_canal", "iwo_jima_s", "wake_island_s"];
+
+/// Round SC1: every installed BF1943 level's PC databases with BF1943's own shaders translated on Dx9, Dx10 and
+/// Dx11 (`xenolith bf1943-level-shaders`: objects with their hand-held weapons, soldiers, level parts, terrain
+/// strips and patches; rotors, propellers and glass kept on their BFBC2 donor). The levels themselves come from
+/// the WW2 pipeline; a level not installed is skipped.
+fn translate_bf1943_levels(
+    opfor_dir: &Path,
+    raw_dir: &Path,
+    xenolith: &Path,
+    only: &[String],
+    weapons: bool,
+) -> Result<(), String> {
+    let mod_levels = opfor_dir.join("modules").join("bf1943").join("levels");
+    let shared: Vec<String> = [
+        mod_levels.join("ww2_common").join("level-00.fbrb"),
+        opfor_dir.join("engine").join("Dist").join("win32").join("levels").join("mp_common").join("level-00.fbrb"),
+        opfor_dir.join("engine").join("Dist").join("win32").join("async").join("startup-00.fbrb"),
+    ]
+    .iter()
+    .filter(|p| p.is_file())
+    .map(|p| p.display().to_string())
+    .collect();
+    for lv in BF1943_LEVELS {
+        if !only.is_empty() && !only.iter().any(|o| o.eq_ignore_ascii_case(lv)) {
+            continue;
+        }
+        let pc = mod_levels.join(lv).join("level-00.fbrb");
+        // BF1943's Xbox levels ship as reduced-level-00.fbrb
+        let xdir = raw_dir.join("dist").join("xenon").join("levels").join(lv);
+        let xbox = ["reduced-level-00.fbrb", "level-00.fbrb"]
+            .iter()
+            .map(|n| xdir.join(n))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| xdir.join("reduced-level-00.fbrb"));
+        if !pc.is_file() || !xbox.is_file() {
+            println!("  [BF1943 shaders] {lv}: not installed or no Xbox level, skipped");
+            continue;
+        }
+        // always from the WW2 pipeline's level as it installed it (kept beside it on the first run), so a change of
+        // ww2_weapon_shaders back to donor restores the donors
+        let base = mod_levels.join(lv).join("level-00.fbrb.ww2base");
+        if !base.is_file() {
+            fs::copy(&pc, &base).map_err(|e| format!("keep {}: {e}", base.display()))?;
+        }
+        let mut a: Vec<String> =
+            vec!["bf1943-level-shaders".into(), xbox.display().to_string(), base.display().to_string(), pc.display().to_string()];
+        a.extend(shared.iter().cloned());
+        if weapons {
+            a.push("--weapons".into());
+        }
+        let out = run_xenolith(xenolith, &a)?;
+        for l in out.lines().filter(|l| l.contains(" programs | ")) {
+            println!("  [BF1943 shaders] {lv} {l}");
+        }
+        let kept = out.lines().filter(|l| l.contains("kept on donor")).count();
+        println!("  [BF1943 shaders] {lv}: {kept} entries kept on donor");
+    }
+    Ok(())
+}
+
+/// `bf1943-level-shaders [--levels a,b] [--opfor <dir>] [--ww2-weapon-shaders donor|translated]`: [`translate_bf1943_levels`] alone, over the Xbox data
+/// `port-bf1943` extracted (`work/bf1943/extracted`, or `--xenon <dir>` holding `dist/xenon/levels`).
+pub fn cmd_bf1943_level_shaders(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let raw_dir = flag_val(args, "--xenon").unwrap_or_else(|| opfor_dir.join("work").join("bf1943").join("extracted"));
+    let xenolith = opfor_dir.join("utility").join("xenolith.exe");
+    let only: Vec<String> = flag_str(args, "--levels")
+        .map(|s| s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_default();
+    let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &only, weapons)
+}
+
+/// The `ww2_weapon_shaders` setting (`config/opfor.ini` `[bf1943]`, or `--ww2-weapon-shaders donor|translated`):
+/// `donor` (the default) leaves the WW2 hand-held weapons on their DICE donor shaders exactly as installed - those
+/// can aim down sights in first person; `translated` installs BF1943's own shaders for every hand-held weapon
+/// entry, rifle-grenade projectile and scope / glass part, on Dx9, Dx10 and Dx11 (the user's KB K26 ruling,
+/// 2026-11-28). True for `translated`.
+fn ww2_weapon_shaders(opfor_dir: &Path, args: &[String]) -> Result<bool, String> {
+    let from_ini = || -> Option<String> {
+        let text = fs::read_to_string(opfor_dir.join("config").join("opfor.ini")).ok()?;
+        let mut section = String::new();
+        for line in text.lines() {
+            let l = line.trim();
+            if let Some(sec) = l.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+                section = sec.trim().to_ascii_lowercase();
+            } else if section == "bf1943"
+                && let Some((k, v)) = l.split_once('=')
+                && k.trim() == "ww2_weapon_shaders"
+            {
+                return Some(v.split('#').next().unwrap_or("").trim().trim_matches('"').to_ascii_lowercase());
+            }
+        }
+        None
+    };
+    let v = flag_str(args, "--ww2-weapon-shaders").map(|s| s.to_ascii_lowercase()).or_else(from_ini);
+    match v.as_deref() {
+        None | Some("donor") => Ok(false),
+        Some("translated") => Ok(true),
+        Some(other) => Err(format!("ww2_weapon_shaders = {other}: expected donor or translated")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -698,6 +880,7 @@ fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
 
 pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String> {
     let iso_path = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all] [--levels a,b] [--skip-streaming]")?;
     let bfbc2_dir = flag_val(args, "--bfbc2")
         .ok_or("missing --bfbc2 <dir>")?;
@@ -975,13 +1158,39 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     data: s.data.clone(),
                 });
             }
-            write_fbrb(&lv_mod_dir.join("level-00.fbrb"), ver, &out_entries, true)?;
+            // BFBC1's LevelDescription has no GameMode: the running level's description takes the registered one's
+            // (0x74EAB3 read a null GameMode at load, fix5 D2)
+            if let Some(ref dbytes) = desc_dbx {
+                let set = crate::level_gamemode::fix_entries(lv, &mut out_entries, dbytes)?;
+                println!("  level-00 GameMode: {}", if set { "set from the registered description" } else { "already set" });
+            }
+            let lv_bundle = lv_mod_dir.join("level-00.fbrb");
+            write_fbrb(&lv_bundle, ver, &out_entries, true)?;
             let _ = fs::remove_file(&tmp_port);
             let _ = fs::remove_file(&tmp_dedup);
             println!(
                 "  level-00 final: {} entries (stripped_shaders={stripped})",
                 out_entries.len()
             );
+            // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
+            // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
+            // DICE-style shaders.dbx; every console database stripped.
+            let out_sh = run_xenolith(
+                &xenolith,
+                &[
+                    "bfbc1-level-shaders".into(),
+                    raw_lvl.display().to_string(),
+                    lv_bundle.display().to_string(),
+                    bfbc2_dir.display().to_string(),
+                    work_dir.join("shader_donors").display().to_string(),
+                    lv_bundle.display().to_string(),
+                ],
+            )?;
+            for l in out_sh.lines().filter(|l| l.contains(" programs | ")) {
+                println!("  shaders {l}");
+            }
+            let kept = out_sh.lines().filter(|l| l.contains("kept on donor")).count();
+            println!("  shaders: {kept} entries kept on donor");
         }
 
         // Author native PC loader-00.fbrb (BFBC1 ported loading music + PC Bink fallback)
@@ -1275,16 +1484,112 @@ fn author_bfbc1_loader_ingame(
 }
 
 #[cfg(test)]
-mod rome_tests {
-    use super::is_rome_file;
+mod staging_tests {
+    use super::{Staging, stage_runtime, staging_of};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn s(p: &str) -> Staging {
+        staging_of(Path::new(p))
+    }
 
     #[test]
-    fn rome_and_nexus_files_are_not_staged() {
-        for n in ["dinput8.dll", "XINPUT1_3.DLL", "Nexus.dll", "Register.txt"] {
-            assert!(is_rome_file(n), "{n}");
+    fn only_the_runtime_files_are_staged() {
+        for p in [
+            "binkw32.dll",
+            "D3DX9_42.DLL",
+            "winui.dll",
+            "InstallationData.xml",
+            "dfe",
+            r"Dist\win32\package.mft",
+            r"Dist\win32\levels\mp_001\level-00.fbrb",
+            r"Output\win32\movies\intro.bik",
+            r"Package\vo-00.fbrb",
+            r"Package\async\x-00.fbrb",
+            r"Package\menu\main\mainmenu-00.fbrb",
+            r"Package\levels\mp_012gr\level-00.fbrb",
+        ] {
+            assert_eq!(s(p), Staging::Engine, "{p}");
         }
-        for n in ["binkw32.dll", "D3DX9_42.dll", "winui.dll", "InstallationData.xml", "BFBC2Game.exe"] {
-            assert!(!is_rome_file(n), "{n}");
+        assert_eq!(
+            s(r"Package\levels\nam_mp_002cq\level-00.fbrb"),
+            Staging::Vietnam(PathBuf::from(r"nam_mp_002cq\level-00.fbrb"))
+        );
+        // the updater, the uninstaller, Project Rome / Nexus, stray folders, the stock exe (staged as frostbite.bin)
+        for p in [
+            "BFBC2Updater.exe",
+            "unins000.exe",
+            "unins000.dat",
+            "UpdateHistory.log",
+            "dinput8.dll",
+            "xinput1_3.dll",
+            "Nexus.dll",
+            "Register.txt",
+            "BFBC2Game.exe",
+            r"Output\aircraft-audit-2026-11-12\report.txt",
+            r"Dist\notes.txt",
+            r"Support\EA Help\index.htm",
+            r".vscode\settings.json",
+            r"Package\readme.txt",
+            r"Package\editor\x.dbx",
+        ] {
+            assert_eq!(s(p), Staging::Skip, "{p}");
         }
+    }
+
+    #[test]
+    fn a_full_stock_folder_stages_the_list_only() {
+        let root = std::env::temp_dir().join(format!("opfor_fix5_stage_{}", std::process::id()));
+        let src = root.join("stock");
+        let opfor = root.join("opfor");
+        let files = [
+            "BFBC2Game.exe",
+            "BFBC2Updater.exe",
+            "unins000.exe",
+            "binkw32.dll",
+            "winui.dll",
+            r"Dist\win32\package.mft",
+            r"Output\win32\ai\x.hpd",
+            r"Output\wake-terrain-regression-2026-11-12\a.png",
+            r"Package\vo-00.fbrb",
+            r"Package\levels\mp_001\level-00.fbrb",
+            r"Package\levels\nam_common\level-00.fbrb",
+            r"Support\help.htm",
+        ];
+        for f in files {
+            let p = src.join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, f.as_bytes()).unwrap();
+        }
+        let c = stage_runtime(&src, &opfor).unwrap();
+        assert_eq!((c.copied, c.up_to_date, c.vietnam, c.skipped), (7, 0, 1, 4), "{c:?}");
+        let mut staged = Vec::new();
+        let mut stack = vec![opfor.clone()];
+        while let Some(d) = stack.pop() {
+            for e in fs::read_dir(&d).unwrap().flatten() {
+                if e.path().is_dir() {
+                    stack.push(e.path());
+                } else {
+                    staged.push(e.path().strip_prefix(&opfor).unwrap().display().to_string());
+                }
+            }
+        }
+        staged.sort();
+        assert_eq!(
+            staged,
+            [
+                r"engine\Dist\win32\package.mft",
+                r"engine\Output\win32\ai\x.hpd",
+                r"engine\Package\levels\mp_001\level-00.fbrb",
+                r"engine\Package\vo-00.fbrb",
+                r"engine\binkw32.dll",
+                r"engine\winui.dll",
+                r"modules\vietnam\levels\nam_common\level-00.fbrb",
+            ]
+        );
+        // a second run copies nothing
+        let again = stage_runtime(&src, &opfor).unwrap();
+        assert_eq!((again.copied, again.up_to_date), (0, 7));
+        let _ = fs::remove_dir_all(&root);
     }
 }

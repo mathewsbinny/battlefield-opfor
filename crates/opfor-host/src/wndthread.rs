@@ -28,6 +28,10 @@
 //! so DXGI's window work is serviced whatever the main thread and the render worker are doing.
 //! `[patches] window_thread = engine` in `opfor.ini` keeps the engine's mode.
 //!
+//! **Since round fix5 (D4) `engine` is the default** and `dedicated` is opt-in: VR-fix4 found the dedicated
+//! thread's window white, windowed and never presented to in BFBC2 and BFBC1 (see [`WindowThreadPolicy::parse`]).
+//! With `engine` the BFBC1 Present / InMenu deadlock above can come back; the pump below is its fallback.
+//!
 //! ## The pump in the job waits (fix 5, kept as the fallback for `window_thread = engine`)
 //!
 //! The text below assumed the window on the main thread (mode 2); in mode 3 it is a job worker.
@@ -92,12 +96,19 @@ pub enum WindowThreadPolicy {
 }
 
 impl WindowThreadPolicy {
-    /// `dedicated` (the default, also for a missing or unknown value) or `engine`.
+    /// `engine` (the default, also for a missing or unknown value) or `dedicated`.
+    ///
+    /// Round fix5 (D4, the coordinator's decision until D4 is fixed): VR-fix4 saw `dedicated` leave the BFBC2 and
+    /// BFBC1 windows white, windowed and unpainted while the engine's frames ran (menu commands, the dev trigger,
+    /// a hooked Present), and `engine` render both fullscreen. The cause is not proven offline: the window is created
+    /// on MessagePumpThread (mode 1), the swap chain and Present on the render worker; what keeps the client from
+    /// being presented to (the swap chain's OutputWindow or its fullscreen transition with the window on another
+    /// thread) needs a live dump of a white session and the [debug] probes. `dedicated` stays selectable.
     #[must_use]
     pub fn parse(value: Option<&str>) -> Self {
         match value.map(|v| v.trim().to_ascii_lowercase()) {
-            Some(v) if v == "engine" => Self::Engine,
-            _ => Self::Dedicated,
+            Some(v) if v == "dedicated" => Self::Dedicated,
+            _ => Self::Engine,
         }
     }
 }
@@ -310,7 +321,7 @@ unsafe extern "fastcall" fn detour_window_create(
     mode: i32,
     affinity: u32,
 ) {
-    let policy = WINDOW_POLICY.get().copied().unwrap_or(WindowThreadPolicy::Dedicated);
+    let policy = WINDOW_POLICY.get().copied().unwrap_or(WindowThreadPolicy::parse(None));
     let used = window_mode_for(mode, policy);
     crate::log_line(&format!(
         "wndthread: window creation mode {mode} (affinity {affinity}) on thread {} -> mode {used}{}",
@@ -481,12 +492,13 @@ mod tests {
     }
 
     #[test]
-    fn the_policy_defaults_to_the_dedicated_thread() {
-        assert_eq!(WindowThreadPolicy::parse(None), WindowThreadPolicy::Dedicated);
-        assert_eq!(WindowThreadPolicy::parse(Some("")), WindowThreadPolicy::Dedicated);
-        assert_eq!(WindowThreadPolicy::parse(Some("dedicated")), WindowThreadPolicy::Dedicated);
-        assert_eq!(WindowThreadPolicy::parse(Some(" Engine ")), WindowThreadPolicy::Engine);
-        assert_eq!(WindowThreadPolicy::parse(Some("bogus")), WindowThreadPolicy::Dedicated);
+    fn the_policy_defaults_to_the_engines_thread() {
+        // fix5 D4: `engine` until the dedicated thread's white window is fixed
+        assert_eq!(WindowThreadPolicy::parse(None), WindowThreadPolicy::Engine);
+        assert_eq!(WindowThreadPolicy::parse(Some("")), WindowThreadPolicy::Engine);
+        assert_eq!(WindowThreadPolicy::parse(Some(" Dedicated ")), WindowThreadPolicy::Dedicated);
+        assert_eq!(WindowThreadPolicy::parse(Some("engine")), WindowThreadPolicy::Engine);
+        assert_eq!(WindowThreadPolicy::parse(Some("bogus")), WindowThreadPolicy::Engine);
     }
 
     #[test]
