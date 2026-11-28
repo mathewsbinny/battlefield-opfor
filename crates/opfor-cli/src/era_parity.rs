@@ -819,6 +819,74 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// An FbRB tombstone: an entry that deletes a lower bundle's entry of the same name (no payload).
+const FBRB_DELETED: &str = "*deleted*";
+
+/// Remove duplicate names from a bundle's entries (names compare case-insensitively).
+///
+/// The ported BF1943 Xbox 360 main menu lists `Menu/images/mainNav/controllerPs3.res` and
+/// `controllerXbox.res` twice: a `*deleted*` tombstone (0 bytes) and the `ITexture` with the
+/// texture itself. The tombstone only deletes a lower bundle's copy, which the texture replaces
+/// anyway, so the entry with content is kept. Two entries that both carry content are refused:
+/// nothing says which one the game would use. Returns the names de-duplicated.
+pub(crate) fn dedupe_fbrb_entries(entries: &mut Vec<FbrbEntry>) -> Result<Vec<String>, String> {
+    let mut keep = vec![true; entries.len()];
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut deduped = Vec::new();
+    for i in 0..entries.len() {
+        let key = entries[i].name.to_ascii_lowercase();
+        let Some(&j) = seen.get(&key) else {
+            seen.insert(key, i);
+            continue;
+        };
+        let (a_del, b_del) = (entries[j].ext == FBRB_DELETED, entries[i].ext == FBRB_DELETED);
+        match (a_del, b_del) {
+            (true, false) => {
+                keep[j] = false;
+                seen.insert(key, i);
+            }
+            (false, true) | (true, true) => keep[i] = false,
+            (false, false) => {
+                if entries[i].data == entries[j].data && entries[i].ext == entries[j].ext {
+                    keep[i] = false;
+                } else {
+                    return Err(format!("{}: two different entries of this name; refusing to choose", entries[i].name));
+                }
+            }
+        }
+        deduped.push(entries[i].name.clone());
+    }
+    let mut k = keep.into_iter();
+    entries.retain(|_| k.next().unwrap_or(true));
+    Ok(deduped)
+}
+
+/// `opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>`: the ported BF1943
+/// Xbox 360 main menu, de-duplicated ([`dedupe_fbrb_entries`]), for the router's native-menu route
+/// (`opfor_vfs::router::BF1943_NATIVE_MENU_REL`). `--out` may equal `--in`.
+pub fn cmd_bf1943_native_menu(args: &[String]) -> Result<(), String> {
+    let usage = "usage: opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>";
+    let src = flag_val(args, "--in").ok_or(usage)?;
+    let dst = flag_val(args, "--out").ok_or(usage)?;
+    prepare_bf1943_native_menu(&src, &dst).map(|_| ())
+}
+
+/// De-duplicate the native menu from `src` into `dst`; returns whether anything changed.
+pub(crate) fn prepare_bf1943_native_menu(src: &Path, dst: &Path) -> Result<bool, String> {
+    let (ver, mut entries) = read_fbrb(src)?;
+    let deduped = dedupe_fbrb_entries(&mut entries)?;
+    for n in &deduped {
+        println!("[bf1943-menu] {n}: kept the entry with content, dropped its *deleted* tombstone");
+    }
+    if deduped.is_empty() && src == dst {
+        println!("[bf1943-menu] {} has no duplicate names", src.display());
+        return Ok(false);
+    }
+    write_fbrb(dst, ver, &entries, true)?;
+    println!("[bf1943-menu] Wrote {} ({} entries)", dst.display(), entries.len());
+    Ok(true)
+}
+
 pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let era = flag_val(args, "--era")
@@ -871,6 +939,16 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
         }
         "bf1943" => {
             let mod_dir = opfor.join("modules").join("bf1943");
+            // The native (ported Xbox 360) main menu the router serves for BF1943: de-duplicated in place.
+            let native_menu = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
+            if native_menu.is_file() {
+                prepare_bf1943_native_menu(&native_menu, &native_menu)?;
+            } else {
+                println!(
+                    "[era-parity] no native BF1943 menu at {} (the router falls back to mainmenu-00.fbrb)",
+                    native_menu.display()
+                );
+            }
             let hud_cq = mod_dir.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb");
             if hud_cq.is_file() {
                 for common in ["mp_common", "ww2_common"] {
@@ -914,6 +992,44 @@ mod tests {
         let packed = bigf::write(&orig);
         let unpacked = bigf::parse(&packed).unwrap();
         assert_eq!(unpacked, orig);
+    }
+
+    fn ent(name: &str, ext: &str, data: &[u8]) -> FbrbEntry {
+        FbrbEntry {
+            name: name.into(),
+            ext: ext.into(),
+            flags: 0,
+            data: data.to_vec(),
+        }
+    }
+
+    #[test]
+    fn dedupes_tombstone_and_texture_keeping_content() {
+        let mut v = vec![
+            ent("Menu/images/mainNav/controllerPs3.res", FBRB_DELETED, b""),
+            ent("Menu/images/mainNav/controllerXbox.res", FBRB_DELETED, b""),
+            ent("Textures/UI/Minimap/MinimapOverlay.dbx", FBRB_DELETED, b""),
+            ent("Menu/main_nav.res", "SwfMovie", b"nav"),
+            ent("menu/images/mainnav/controllerps3.res", "ITexture", b"ps3"),
+            ent("Menu/images/mainNav/controllerXbox.res", "ITexture", b"xbox"),
+        ];
+        let d = dedupe_fbrb_entries(&mut v).unwrap();
+        assert_eq!(d.len(), 2);
+        let names: Vec<(&str, &str)> = v.iter().map(|e| (e.name.as_str(), e.ext.as_str())).collect();
+        assert_eq!(
+            names,
+            [
+                ("Textures/UI/Minimap/MinimapOverlay.dbx", FBRB_DELETED),
+                ("Menu/main_nav.res", "SwfMovie"),
+                ("menu/images/mainnav/controllerps3.res", "ITexture"),
+                ("Menu/images/mainNav/controllerXbox.res", "ITexture"),
+            ]
+        );
+        // a second pass changes nothing
+        assert!(dedupe_fbrb_entries(&mut v).unwrap().is_empty());
+        // two different payloads under one name are refused
+        let mut bad = vec![ent("a.res", "ITexture", b"1"), ent("A.res", "ITexture", b"2")];
+        assert!(dedupe_fbrb_entries(&mut bad).is_err());
     }
 
     #[test]

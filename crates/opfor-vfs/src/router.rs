@@ -61,12 +61,30 @@ impl VfsRouter {
 
     /// Build an era-aware router that isolates per-game HUD, menu, font, and minimap overlays
     /// (`menu/hud/*`, `menu/main/*`, `menu/shared/*`, `levels/*/ui/*`) strictly to `active_mode`.
+    ///
+    /// For BF1943, `config/opfor.ini` `[bf1943] native_menu` (default `true`) routes
+    /// `Package/menu/main/mainmenu-00.fbrb` to the ported Xbox 360 menu
+    /// ([`BF1943_NATIVE_MENU_REL`]); `native_menu = false`, or a missing native bundle, falls back to
+    /// the era's `menu/main/mainmenu-00.fbrb`.
     #[must_use]
     pub fn for_era(
         opfor_root: &Path,
         modules: &[ModuleManifest],
         active_mode: ModeId,
         skip_intro_movies: bool,
+    ) -> Self {
+        let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini")).unwrap_or_default();
+        Self::for_era_with(opfor_root, modules, active_mode, skip_intro_movies, bf1943_native_menu_enabled(&ini))
+    }
+
+    /// [`Self::for_era`] with the BF1943 native-menu switch given rather than read from `opfor.ini`.
+    #[must_use]
+    pub fn for_era_with(
+        opfor_root: &Path,
+        modules: &[ModuleManifest],
+        active_mode: ModeId,
+        skip_intro_movies: bool,
+        bf1943_native_menu: bool,
     ) -> Self {
         let active_slug = match active_mode {
             ModeId::Bfbc2 => "bfbc2",
@@ -78,7 +96,14 @@ impl VfsRouter {
             .iter()
             .find(|m| m.enabled && m.id.eq_ignore_ascii_case(active_slug))
             .map(|m| m.root_dir.clone());
-        let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, None);
+        let native_menu = if active_mode == ModeId::Bf1943 && bf1943_native_menu {
+            active_mode_dir
+                .as_ref()
+                .map(|d| d.join(BF1943_NATIVE_MENU_REL.replace('/', "\\")))
+        } else {
+            None
+        };
+        let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, native_menu);
         router.active_mode_dir = active_mode_dir;
         router
     }
@@ -174,20 +199,20 @@ impl VfsRouter {
             return VfsResolution::PassThrough;
         }
         if let Some(sub) = rel.strip_prefix("package/") {
+            // The era's native main menu (BF1943's ported Xbox 360 menu) comes before the era's
+            // `menu/main/mainmenu-00.fbrb`; without it the era-isolated lookup below applies.
+            if sub == "menu/main/mainmenu-00.fbrb"
+                && let Some(ref native_menu) = self.bf1943_native_menu
+                && exists(native_menu)
+            {
+                return VfsResolution::Redirect(native_menu.clone());
+            }
             if is_era_isolated_rel(sub) {
                 if let Some(ref active_dir) = self.active_mode_dir {
                     let cand = active_dir.join(sub.replace('/', "\\"));
                     if exists(&cand) {
                         return VfsResolution::Redirect(cand);
                     }
-                }
-                return VfsResolution::PassThrough;
-            }
-            if rel == "package/menu/main/mainmenu-00.fbrb" {
-                if let Some(ref native_menu) = self.bf1943_native_menu
-                    && exists(native_menu)
-                {
-                    return VfsResolution::Redirect(native_menu.clone());
                 }
                 return VfsResolution::PassThrough;
             }
@@ -242,6 +267,31 @@ impl VfsRouter {
             stripped
         }
     }
+}
+
+/// BF1943's ported Xbox 360 main menu, relative to the `bf1943` module (`opfor-cli bf1943-native-menu`).
+pub const BF1943_NATIVE_MENU_REL: &str = "menu/main/mainmenu-bf1943-x360.fbrb";
+
+/// `[bf1943] native_menu` of `config/opfor.ini`: `false` / `0` / `no` / `off` select the fallback
+/// menu (the era's `menu/main/mainmenu-00.fbrb`); anything else, or no key, the native one.
+#[must_use]
+pub fn bf1943_native_menu_enabled(opfor_ini: &str) -> bool {
+    let mut in_section = false;
+    for raw in opfor_ini.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            in_section = line.eq_ignore_ascii_case("[bf1943]");
+            continue;
+        }
+        if in_section
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim().eq_ignore_ascii_case("native_menu")
+        {
+            let v = v.trim().trim_matches('"').to_ascii_lowercase();
+            return !matches!(v.as_str(), "false" | "0" | "no" | "off");
+        }
+    }
+    true
 }
 
 /// Returns `true` for `Dist/win32`-only full-replacement bundles that do not have a `Package/`
@@ -366,9 +416,9 @@ mod tests {
         .into_iter()
         .collect();
 
-        let r_bc1 = VfsRouter::for_era(root, &mods, ModeId::Bfbc1, true);
-        let r_43 = VfsRouter::for_era(root, &mods, ModeId::Bf1943, true);
-        let r_bc2 = VfsRouter::for_era(root, &mods, ModeId::Bfbc2, false);
+        let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
+        let r_43 = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, true);
+        let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
 
         assert_eq!(
             r_bc1.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing.contains(p)),
@@ -408,8 +458,8 @@ mod tests {
         .into_iter()
         .collect();
 
-        let r_43 = VfsRouter::for_era(root, &mods, ModeId::Bf1943, true);
-        let r_bc1 = VfsRouter::for_era(root, &mods, ModeId::Bfbc1, true);
+        let r_43 = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, true);
+        let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
 
         // Dist/win32 base bundles must pass through so base textures & SWFs remain mounted
         assert_eq!(
@@ -443,5 +493,43 @@ mod tests {
                 r"C:\Programming\Projects\battlefield-opfor\modules\bfbc1\menu\main\mainmenu-00.fbrb"
             ))
         );
+    }
+
+    #[test]
+    fn bf1943_native_menu_is_routed_and_switchable() {
+        let root = Path::new(r"C:\opfor");
+        let mods = vec![dummy_module("bf1943", r"C:\opfor\modules\bf1943"), dummy_module("bfbc1", r"C:\opfor\modules\bfbc1")];
+        let native = PathBuf::from(r"C:\opfor\modules\bf1943\menu\main\mainmenu-bf1943-x360.fbrb");
+        let fallback = PathBuf::from(r"C:\opfor\modules\bf1943\menu\main\mainmenu-00.fbrb");
+        let bc1_menu = PathBuf::from(r"C:\opfor\modules\bfbc1\menu\main\mainmenu-00.fbrb");
+        let both: HashSet<PathBuf> = [native.clone(), fallback.clone(), bc1_menu.clone()].into_iter().collect();
+        let pkg = r"Package\menu\main\mainmenu-00.fbrb";
+
+        // native on (the default): the ported Xbox 360 menu
+        let r = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, true);
+        assert_eq!(r.resolve_with(pkg, |p| both.contains(p)), VfsResolution::Redirect(native.clone()));
+        // Dist stays stock under both settings
+        assert_eq!(r.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| both.contains(p)), VfsResolution::PassThrough);
+        // native missing: the fallback menu
+        let only_fallback: HashSet<PathBuf> = [fallback.clone()].into_iter().collect();
+        assert_eq!(r.resolve_with(pkg, |p| only_fallback.contains(p)), VfsResolution::Redirect(fallback.clone()));
+        // native off: the fallback menu even when the native one exists
+        let r_off = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, false);
+        assert_eq!(r_off.resolve_with(pkg, |p| both.contains(p)), VfsResolution::Redirect(fallback));
+        // other eras never see BF1943's native menu
+        let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
+        assert_eq!(r_bc1.resolve_with(pkg, |p| both.contains(p)), VfsResolution::Redirect(bc1_menu));
+        let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
+        assert_eq!(r_bc2.resolve_with(pkg, |p| both.contains(p)), VfsResolution::PassThrough);
+    }
+
+    #[test]
+    fn parses_bf1943_native_menu_flag() {
+        assert!(bf1943_native_menu_enabled(""));
+        assert!(bf1943_native_menu_enabled("[bf1943]\nnative_menu = true\n"));
+        assert!(!bf1943_native_menu_enabled("[bf1943]\nnative_menu = false # fallback\n"));
+        assert!(!bf1943_native_menu_enabled("[BF1943]\r\nnative_menu=0\r\n"));
+        // the key belongs to [bf1943] only
+        assert!(bf1943_native_menu_enabled("[bfbc1]\nnative_menu = false\n[bf1943]\n"));
     }
 }

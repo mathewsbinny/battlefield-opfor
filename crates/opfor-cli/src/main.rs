@@ -52,13 +52,6 @@ fn main() -> ExitCode {
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
             cmd_setup_engine(&root, &src)
         }
-        "import-modules" => {
-            let src = args
-                .get(1)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(r"C:\Programming\Projects\project-opfor-bfbc2\game"));
-            cmd_import_modules(&root, &src)
-        }
         "sync-cache" => cmd_sync_cache(&root),
         "build-hub" => cmd_build_hub(&root),
         "apt-info" => match args.get(1) {
@@ -77,6 +70,7 @@ fn main() -> ExitCode {
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
+        "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
@@ -110,6 +104,7 @@ fn print_usage() {
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
+           opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
@@ -229,79 +224,6 @@ fn copy_if_changed(src: &Path, dst: &Path) -> io::Result<()> {
         return Ok(());
     }
     fs::copy(src, dst)?;
-    Ok(())
-}
-
-fn copy_tree_clean(src: &Path, dst: &Path) -> io::Result<usize> {
-    if src.is_file() {
-        let name = src.file_name().unwrap_or_default().to_string_lossy();
-        if name.contains(".opfor-") || name.ends_with("-applied") {
-            return Ok(0);
-        }
-        if let Some(p) = dst.parent() {
-            fs::create_dir_all(p)?;
-        }
-        copy_if_changed(src, dst)?;
-        return Ok(1);
-    }
-    fs::create_dir_all(dst)?;
-    let mut count = 0usize;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let sp = entry.path();
-        let dp = dst.join(entry.file_name());
-        count += copy_tree_clean(&sp, &dp)?;
-    }
-    Ok(count)
-}
-
-fn cmd_import_modules(root: &Path, src_game: &Path) -> Result<(), String> {
-    let pkg_levels = src_game.join("Package").join("levels");
-    if !pkg_levels.is_dir() {
-        return Err(format!("Package/levels not found in {}", src_game.display()));
-    }
-
-    let bf1943_dirs = ["ww2_common", "wake_island_s", "guadal_canal", "iwo_jima_s", "coral_sea"];
-    let mut c43 = 0usize;
-    for d in bf1943_dirs {
-        let s = pkg_levels.join(d);
-        if s.is_dir() {
-            let dst = root.join("modules").join("bf1943").join("levels").join(d);
-            c43 += copy_tree_clean(&s, &dst).map_err(|e| format!("{d}: {e}"))?;
-        }
-    }
-    println!("Imported {c43} BF1943 files -> modules/bf1943/levels/");
-
-    let mut c_ons = 0usize;
-    for entry in fs::read_dir(&pkg_levels).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name();
-        let lower = name.to_string_lossy().to_ascii_lowercase();
-        if lower.starts_with("ons_") && entry.path().is_dir() {
-            let dst = root.join("modules").join("onslaught").join("levels").join(&name);
-            c_ons += copy_tree_clean(&entry.path(), &dst).map_err(|e| format!("{lower}: {e}"))?;
-        }
-    }
-    let ai_levels = src_game.join("Output").join("win32").join("ai").join("levels");
-    if ai_levels.is_dir() {
-        for entry in fs::read_dir(&ai_levels).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let name = entry.file_name();
-            let lower = name.to_string_lossy().to_ascii_lowercase();
-            if lower.starts_with("ons_") && entry.path().is_dir() {
-                let dst = root
-                    .join("modules")
-                    .join("onslaught")
-                    .join("ai")
-                    .join("levels")
-                    .join(&name);
-                c_ons += copy_tree_clean(&entry.path(), &dst).map_err(|e| format!("ai/{lower}: {e}"))?;
-            }
-        }
-    }
-    println!("Imported {c_ons} Onslaught files (levels + AI .hpd) -> modules/onslaught/");
-
-    cmd_sync_cache(root)?;
     Ok(())
 }
 
