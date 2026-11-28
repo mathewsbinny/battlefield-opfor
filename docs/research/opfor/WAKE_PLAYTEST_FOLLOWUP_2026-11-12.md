@@ -1,4 +1,6 @@
-# Wake playtest follow-up ? 2026-11-12
+# Wake playtest follow-up - 2026-11-12
+
+> **KB1 (2026-11-28):** partly stale. The flags' rig was repaired here; their skinning was corrected again on 2026-11-15 (the translator's address-register timing, C11). The Kurogane is built from BF1943's data since 2026-11-13. Its "Runtime confirmations" section is the user's own check of 2026-11-12. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_PLAYTEST_FOLLOWUP_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -24,7 +26,7 @@ Evidence includes bunker-overlay-gpu-proof.json, the original source HLSL, pre-f
 
 ## Buildings: narrowed, unresolved
 
-Three objectives have the same BeachHouse_t02 model within roughly 7?10 metres. Other points include the native house_12_14x8 replacement and a military bunker. The complete nearby-asset ledger is capture-buildings.json. All nine BeachHouse_t02 material texture-slot lists and four military-bunker lists match their source. Close/base previews render textured geometry without nonfinite output. Both house LODs also render consistently from both sides after fixing a texture-cache collision in the temporary multi-LOD diagnostic script. That diagnostic collision was not a game conversion defect and caused no production texture changes.
+Three objectives have the same BeachHouse_t02 model within roughly 7-10 metres. Other points include the native house_12_14x8 replacement and a military bunker. The complete nearby-asset ledger is capture-buildings.json. All nine BeachHouse_t02 material texture-slot lists and four military-bunker lists match their source. Close/base previews render textured geometry without nonfinite output. Both house LODs also render consistently from both sides after fixing a texture-cache collision in the temporary multi-LOD diagnostic script. That diagnostic collision was not a game conversion defect and caused no production texture changes.
 
 The reported in-game building textures remain unresolved. Neither these base previews nor matching slot names establish destruction-state, runtime instance override or material-mask correctness. No speculative replacement building, texture repaint or LOD-distance change was applied. Further runtime identification should distinguish the named house from the nearby native replacement and whether the defect precedes damage.
 

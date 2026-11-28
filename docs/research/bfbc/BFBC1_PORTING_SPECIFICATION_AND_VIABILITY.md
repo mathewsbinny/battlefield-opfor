@@ -2,6 +2,30 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md`, sha256 1d279e800861..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale; v2.1 layered results over v1-era text, so its sections disagree with each
+> other. What holds: the measured parity figures of 1.2 and the boot results of 1.1. What does not:
+> - **Path data (1.2 item 10, 3.5):** the v1 HPD files are converted to v2 by `xenolith upgrade-hpd`
+>   (`<xenolith>/engines/frostbite/src/bfbc1/hpd.rs`). That BFBC2Game.exe loads v1 natively is not shown: the exe
+>   references the "Kynogon InPlace Mesh" string, nothing more, and the suite's HPD chapter documents only v2. 3.5's
+>   "do not write a converter" is superseded. The install holds 14 files: 13 SP plus `mp_beachhead_day1` infantry
+>   (2026-11-28). Live loading is untested (contradiction K4, settled).
+> - **Terrain:** 256 x 256 sub-tiles and the `0x29` / `0x2D` to `0x31` header expansion are implemented
+>   (`<xenolith>/engines/frostbite/src/bfbc1/terrain.rs`, `mod.rs`); the to-do lists in 5.3 and 6 are stale (K5, K6).
+> - **The client (5.1, 5.2):** written for project-opfor-bfbc2's `src/dll/`; the target is battlefield-opfor's
+>   host, and its `dinput8.dll` pass-through (`crates/opfor-dll`) is being removed by HK1 (K10).
+> - **Guards:** "272 / 272" was the count on 2026-11-26; HK0 counts 275 level-fix sites on main (K3).
+> - **Oasis** is `mp_beachhead_day1` here; the behaviour spec says `MP_Ignition_Day1` (K7, open).
+>
+> Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md).
+
+> **KB3 (2026-11-28):** the Oasis point is settled (K7, 2026-11-28): BFBC1's Oasis is `MP_Ignition_Day1`; the
+> `mp_beachhead_day1` this spec and Setup's Oasis mode install is Harvest Day (defect B36). BFBC1 now loads its stock
+> HUD config, icons and tips (bfo-fix3 c85202f; B13). bfo-fix4 (**pending**) drops one more nested level-fix guard
+> (c44175f) and moves the game window to the engine's message-pump thread (6d1784d, BFBC1's InMenu hang); hk1
+> (**pending**) removes `opfor-dll` (863d3ca). The Gunrack and the 3D minimap are rounds GRK0-GRK4 and MMAP0-MMAP2
+> (renamed 2026-11-27). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
+> [../../issues/README.md](../../issues/README.md).
+
 **Document version:** 2.1 (Updated with Live Porting & Runtime Implementation Results)  
 **Date:** 2026-11-26  
 **Source artifact:** `Battlefield - Bad Company (USA) (En,Fr) (Gold Edition).iso` (SHA-256: `44EDF84A558BF7C2D73C6F89B7CCA2B81D1698B183798BC7A65137CFE8354FDA`)  

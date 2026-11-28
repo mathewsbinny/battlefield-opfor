@@ -1,6 +1,6 @@
 # Goal: a static x64 recompilation of BFBC2Game.exe
 
-**Status:** the first step, DC0 (the decompiled database of build 795745), is **completed** (2026-11-27). The
+**Status:** written; checked 2026-11-28 (KB1). The first step, DC0 (the decompiled database of build 795745), is **completed** (2026-11-27). The
 recompilation rounds RCX0-RCXn and the source-side oracles RC0-RC3 are **queued**.
 
 ## What
@@ -22,7 +22,8 @@ BFBC1 recompilations made by others (x64, with the guest memory in its own arena
 DC0: a headless Ghidra database of the executable, 98,130 functions (71,051 trusted, 70.4 % of the executable's
 bytes), classes from Frostbite's reflection (1,891 vtables, 11,893 functions placed in classes), 3,323 of the spec's
 cited addresses imported. Only its build scripts and lookup tool are committed (`<suite>/tools/decomp/`); the
-database lives in a private location.
+database lives in the private repository (`<private>`, battlefield-decomp-work's `bfbc2-decomp`, since DOC1); HK0
+checked the host's 471 patch sites against it.
 
 ## Hard parts
 Function and jump-table recovery; the 32 to 64-bit boundary (D3D 9/10/11 COM, Win32, middleware).

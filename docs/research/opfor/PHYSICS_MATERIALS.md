@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc2 `research/PHYSICS_MATERIALS.md`, last changed in commit eb0195c 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as the decision record. The decisions were applied in project-opfor-bfbc2 on
+> 2026-11-10 (4f2782a: WallWooden, the antennas; 3201e3d: the planes' airframe materials) and moved to the suite's
+> Rust in OR4 (2026-11-27). Section 2's "inferred" slot reading is partly corrected by
+> [MATERIAL_SLOTS_RE.md](MATERIAL_SLOTS_RE.md) (contradiction K23). Current truth:
+> [materials-physics.md](../../engine/materials-physics.md).
+
 The user approved copying DICE's re-assignment of physics materials (DICE changed 47 of the 88 objects both games
 share) onto our BF1943-only objects, "but intelligently":
 - not a blind name-to-name table;

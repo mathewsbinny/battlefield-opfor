@@ -1,5 +1,7 @@
 # Wake's emitter atlases: the mismatch and the merged-atlas fix (2026-11-09)
 
+> **KB1 (2026-11-28):** current as a design record (C10). The code paths it names are project-opfor-bfbc2's and the suite's Python of 2026-11-09; the suite has since moved its converters to Rust (OR rounds), and the scratch pictures it cites were never kept. Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/EMITTER_ATLAS.md`, last changed in commit eb0195c 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Wake's particles drew the wrong images: wood splinters as blurry blobs, concrete sparks as glass shards. The cause is

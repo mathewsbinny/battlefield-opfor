@@ -10,7 +10,6 @@
 #![allow(dead_code, non_snake_case)]
 
 use std::ffi::c_void;
-use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -181,7 +180,8 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     let mut probe = false;
     let mut multi_cnt = 3u32;
     let mut multi_ms = 5000u32;
-    if let Ok(txt) = fs::read_to_string(opfor_root.join("config").join("opfor.ini")) {
+    {
+        let txt = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
         let mut sec = String::new();
         for raw in txt.lines() {
             let line = raw.trim();

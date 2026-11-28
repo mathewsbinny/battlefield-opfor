@@ -18,14 +18,9 @@ use crate::win32::{
 
 static ROUTER: OnceLock<VfsRouter> = OnceLock::new();
 static ICON_PATH: OnceLock<String> = OnceLock::new();
-static USER_DOCS_DIR: OnceLock<String> = OnceLock::new();
-static USER_DOCS_BFBC1: OnceLock<String> = OnceLock::new();
-static USER_DOCS_BF1943: OnceLock<String> = OnceLock::new();
 static ICON_BIG_H: OnceLock<usize> = OnceLock::new();
 static ICON_SMALL_H: OnceLock<usize> = OnceLock::new();
 
-const CSIDL_PERSONAL: i32 = 0x0005;
-const CSIDL_FLAG_MASK: i32 = 0x00FF;
 
 const WS_CHILD: DWORD = 0x4000_0000;
 const WM_SETICON: u32 = 0x0080;
@@ -37,62 +32,11 @@ const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
 const LR_DEFAULTSIZE: u32 = 0x0040;
 
-const AF_INET: u16 = 2;
-const WSAEACCES: i32 = 10013;
-const ERROR_ACCESS_DENIED: DWORD = 5;
-
-#[repr(C)]
-struct SockAddrIn {
-    sin_family: u16,
-    sin_port: u16,
-    sin_addr: [u8; 4],
-    sin_zero: [u8; 8],
-}
-
-type ConnectFn = unsafe extern "system" fn(usize, *const c_void, i32) -> i32;
-type BindFn = unsafe extern "system" fn(usize, *const c_void, i32) -> i32;
-type SendToFn = unsafe extern "system" fn(usize, *const u8, i32, i32, *const c_void, i32) -> i32;
-type WinHttpConnectFn = unsafe extern "system" fn(HANDLE, LPCWSTR, u16, DWORD) -> HANDLE;
-type ShGetFolderPathAFn = unsafe extern "system" fn(HWND, i32, HANDLE, DWORD, *mut u8) -> i32;
-type ShGetFolderPathWFn = unsafe extern "system" fn(HWND, i32, HANDLE, DWORD, *mut u16) -> i32;
 type BinkOpenFn = unsafe extern "system" fn(LPCSTR, u32) -> *mut c_void;
 type XInputGetStateFn = unsafe extern "system" fn(u32, *mut crate::controller::XInputState) -> u32;
 
-static ORIG_CONNECT: OnceLock<ConnectFn> = OnceLock::new();
-static ORIG_BIND: OnceLock<BindFn> = OnceLock::new();
-static ORIG_SENDTO: OnceLock<SendToFn> = OnceLock::new();
-static ORIG_WINHTTP_CONNECT: OnceLock<WinHttpConnectFn> = OnceLock::new();
-static ORIG_SH_GET_FOLDER_A: OnceLock<ShGetFolderPathAFn> = OnceLock::new();
-static ORIG_SH_GET_FOLDER_W: OnceLock<ShGetFolderPathWFn> = OnceLock::new();
 static ORIG_BINK_OPEN: OnceLock<BinkOpenFn> = OnceLock::new();
 static ORIG_XINPUT_GET_STATE: OnceLock<XInputGetStateFn> = OnceLock::new();
-
-#[link(name = "ws2_32")]
-unsafe extern "system" {
-    fn WSASetLastError(iError: i32);
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn SetLastError(dwErrCode: DWORD);
-}
-
-#[link(name = "shell32")]
-unsafe extern "system" {
-    fn SHGetFolderPathW(hwnd: HWND, csidl: i32, token: HANDLE, flags: DWORD, out: *mut u16) -> i32;
-}
-
-fn real_documents_dir(opfor_root: &Path) -> std::path::PathBuf {
-    let mut buf = [0u16; 260];
-    let hr = unsafe { SHGetFolderPathW(std::ptr::null_mut(), CSIDL_PERSONAL, std::ptr::null_mut(), 0, buf.as_mut_ptr()) };
-    if hr == 0 {
-        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        if len > 0 {
-            return std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
-        }
-    }
-    opfor_root.join("user").join("Documents")
-}
 
 pub fn init(opfor_root: &Path, router: VfsRouter) {
     let _ = ROUTER.set(router);
@@ -100,15 +44,9 @@ pub fn init(opfor_root: &Path, router: VfsRouter) {
     if ico.is_file() {
         let _ = ICON_PATH.set(ico.to_string_lossy().into_owned());
     }
-    let opfor_docs = real_documents_dir(opfor_root).join("Project OPFOR");
-    // BFBC2/Vietnam uses `Project OPFOR` directly (Frostbite appends `\BFBC2\`),
-    // matching existing `Project OPFOR\BFBC2\GameSettings.bin`.
-    // BFBC1 and BF1943 use their own subfolders (`Project OPFOR\BFBC1`, `Project OPFOR\BF1943`).
-    let docs = opfor_docs.clone();
-    let docs_bfbc1 = opfor_docs.join("BFBC1");
-    let docs_bf1943 = opfor_docs.join("BF1943");
     let (mut w, mut h, mut fs_flag) = (1920u32, 1080u32, true);
-    if let Ok(txt) = std::fs::read_to_string(opfor_root.join("config").join("display.ini")) {
+    {
+        let txt = crate::ini::read(&opfor_root.join("config").join("display.ini"));
         for raw in txt.lines() {
             if let Some((k, v)) = raw.trim().split_once('=') {
                 match k.trim() {
@@ -123,20 +61,31 @@ pub fn init(opfor_root: &Path, router: VfsRouter) {
     let default_settings = format!(
         "[WindowSettings]\r\nWidth={w}\r\nHeight={h}\r\nFullscreen={fs_flag}\r\nVSync=false\r\n[Graphics]\r\nDxVersion=auto\r\n"
     );
-    // Ensure each isolated Documents root has BFBC2\settings.ini so Frostbite never falls back to 800x600
-    // and BFBC1 / BF1943 saves never overwrite BFBC2's savegames.
-    for dir in [&docs, &docs_bfbc1, &docs_bf1943] {
-        let _ = std::fs::create_dir_all(dir);
-        let bfbc2_dir = dir.join("BFBC2");
-        let settings_ini = bfbc2_dir.join("settings.ini");
-        if !settings_ini.is_file() {
-            let _ = std::fs::create_dir_all(&bfbc2_dir);
-            let _ = std::fs::write(&settings_ini, &default_settings);
+    // each era's Documents folder gets this settings.ini when it has none (userdata.rs), so Frostbite never
+    // falls back to 800x600
+    let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
+    crate::userdata::init(opfor_root, &opfor_ini, default_settings);
+}
+
+/// An import by ordinal, overridden when it is one of the exports `resolve_override` hooks by name (matched by
+/// address: BFBC2Game.exe imports XInputGetState as XINPUT1_3 #2).
+pub fn resolve_ordinal_override(dll_name: &str, hmod: win32::HMODULE, real_proc: *const c_void) -> *const c_void {
+    const BY_NAME: [(&str, &str); 3] = [
+        ("xinput1_3.dll", "XInputGetState"),
+        ("xinput1_4.dll", "XInputGetState"),
+        ("xinput9_1_0.dll", "XInputGetState"),
+    ];
+    for (dll, name) in BY_NAME {
+        if !dll_name.eq_ignore_ascii_case(dll) {
+            continue;
+        }
+        let Ok(cname) = CString::new(name) else { continue };
+        let named = unsafe { win32::GetProcAddress(hmod, cname.as_ptr().cast()) };
+        if !named.is_null() && named == real_proc {
+            return resolve_override(dll_name, name, real_proc);
         }
     }
-    let _ = USER_DOCS_DIR.set(docs.to_string_lossy().into_owned());
-    let _ = USER_DOCS_BFBC1.set(docs_bfbc1.to_string_lossy().into_owned());
-    let _ = USER_DOCS_BF1943.set(docs_bf1943.to_string_lossy().into_owned());
+    real_proc
 }
 
 /// Resolve an imported Win32 function for the mapped Frostbite image, substituting
@@ -147,6 +96,13 @@ pub fn resolve_override(
     func_name: &str,
     real_proc: *const c_void,
 ) -> *const c_void {
+    if let Some(p) = crate::userdata::resolve_override(dll_name, func_name) {
+        return p;
+    }
+    #[cfg(target_arch = "x86")]
+    if let Some(p) = crate::levelfix::diag::resolve_override(dll_name, func_name, real_proc) {
+        return p;
+    }
     if dll_name.eq_ignore_ascii_case("kernel32.dll") {
         match func_name {
             "CreateFileA" => return hook_create_file_a as *const c_void,
@@ -157,23 +113,10 @@ pub fn resolve_override(
             "OutputDebugStringA" => return hook_output_debug_string_a as *const c_void,
             // the window's thread services DXGI's sent messages while it spins on the render job
             "SwitchToThread" => return crate::wndthread::hook_switch_to_thread as *const c_void,
+            // the host's crash filter stays installed and calls the engine's after it (main.rs, HK1b)
+            #[cfg(target_arch = "x86")]
+            "SetUnhandledExceptionFilter" => return crate::hook_set_unhandled_filter as *const c_void,
             _ => {}
-        }
-    } else if dll_name.eq_ignore_ascii_case("shell32.dll") {
-        unsafe {
-            match func_name {
-                "SHGetFolderPathA" => {
-                    let _ = ORIG_SH_GET_FOLDER_A
-                        .set(std::mem::transmute::<*const c_void, ShGetFolderPathAFn>(real_proc));
-                    return hook_sh_get_folder_a as *const c_void;
-                }
-                "SHGetFolderPathW" => {
-                    let _ = ORIG_SH_GET_FOLDER_W
-                        .set(std::mem::transmute::<*const c_void, ShGetFolderPathWFn>(real_proc));
-                    return hook_sh_get_folder_w as *const c_void;
-                }
-                _ => {}
-            }
         }
     } else if dll_name.eq_ignore_ascii_case("binkw32.dll") && func_name == "_BinkOpen@8" {
         unsafe {
@@ -197,30 +140,6 @@ pub fn resolve_override(
             "CreateWindowExW" => return hook_create_window_w as *const c_void,
             _ => {}
         }
-    } else if dll_name.eq_ignore_ascii_case("ws2_32.dll") {
-        unsafe {
-            match func_name {
-                "connect" => {
-                    let _ = ORIG_CONNECT.set(std::mem::transmute::<*const c_void, ConnectFn>(real_proc));
-                    return hook_connect as *const c_void;
-                }
-                "bind" => {
-                    let _ = ORIG_BIND.set(std::mem::transmute::<*const c_void, BindFn>(real_proc));
-                    return hook_bind as *const c_void;
-                }
-                "sendto" => {
-                    let _ = ORIG_SENDTO.set(std::mem::transmute::<*const c_void, SendToFn>(real_proc));
-                    return hook_sendto as *const c_void;
-                }
-                _ => {}
-            }
-        }
-    } else if dll_name.eq_ignore_ascii_case("winhttp.dll") && func_name == "WinHttpConnect" {
-        unsafe {
-            let _ = ORIG_WINHTTP_CONNECT
-                .set(std::mem::transmute::<*const c_void, WinHttpConnectFn>(real_proc));
-        }
-        return hook_winhttp_connect as *const c_void;
     }
     real_proc
 }
@@ -490,164 +409,6 @@ unsafe extern "system" fn hook_create_window_w(
         unsafe { brand_window(hwnd, style) };
     }
     hwnd
-}
-
-// --- Offline Network Guard ---
-
-fn is_loopback_v4(addr: [u8; 4]) -> bool {
-    addr[0] == 127
-}
-
-fn is_loopback_host(host: &str) -> bool {
-    let h = host.trim();
-    h.eq_ignore_ascii_case("localhost") || h == "::1" || h.starts_with("127.")
-}
-
-unsafe extern "system" fn hook_connect(s: usize, name: *const c_void, namelen: i32) -> i32 {
-    if !name.is_null() && namelen >= std::mem::size_of::<SockAddrIn>() as i32 {
-        let sin = unsafe { &*(name as *const SockAddrIn) };
-        if sin.sin_family == AF_INET && !is_loopback_v4(sin.sin_addr) {
-            unsafe { WSASetLastError(WSAEACCES) };
-            return -1;
-        }
-    }
-    if let Some(&orig) = ORIG_CONNECT.get() {
-        unsafe { orig(s, name, namelen) }
-    } else {
-        -1
-    }
-}
-
-unsafe extern "system" fn hook_bind(s: usize, name: *const c_void, namelen: i32) -> i32 {
-    if let Some(&orig) = ORIG_BIND.get() {
-        if !name.is_null() && namelen >= std::mem::size_of::<SockAddrIn>() as i32 {
-            let sin = unsafe { &*(name as *const SockAddrIn) };
-            if sin.sin_family == AF_INET && sin.sin_addr == [0, 0, 0, 0] {
-                let mut local = SockAddrIn {
-                    sin_family: sin.sin_family,
-                    sin_port: sin.sin_port,
-                    sin_addr: [127, 0, 0, 1],
-                    sin_zero: sin.sin_zero,
-                };
-                return unsafe {
-                    orig(
-                        s,
-                        (&raw mut local).cast(),
-                        std::mem::size_of::<SockAddrIn>() as i32,
-                    )
-                };
-            }
-        }
-        return unsafe { orig(s, name, namelen) };
-    }
-    -1
-}
-
-unsafe extern "system" fn hook_sendto(
-    s: usize,
-    buf: *const u8,
-    len: i32,
-    flags: i32,
-    to: *const c_void,
-    tolen: i32,
-) -> i32 {
-    if !to.is_null() && tolen >= std::mem::size_of::<SockAddrIn>() as i32 {
-        let sin = unsafe { &*(to as *const SockAddrIn) };
-        if sin.sin_family == AF_INET && !is_loopback_v4(sin.sin_addr) {
-            unsafe { WSASetLastError(WSAEACCES) };
-            return -1;
-        }
-    }
-    if let Some(&orig) = ORIG_SENDTO.get() {
-        unsafe { orig(s, buf, len, flags, to, tolen) }
-    } else {
-        -1
-    }
-}
-
-unsafe extern "system" fn hook_winhttp_connect(
-    hSession: HANDLE,
-    pswzServerName: LPCWSTR,
-    nServerPort: u16,
-    dwReserved: DWORD,
-) -> HANDLE {
-    if let Some(host) = unsafe { win32::from_wide_ptr(pswzServerName) } {
-        if !is_loopback_host(&host) {
-            unsafe { SetLastError(ERROR_ACCESS_DENIED) };
-            return std::ptr::null_mut();
-        }
-    }
-    if let Some(&orig) = ORIG_WINHTTP_CONNECT.get() {
-        unsafe { orig(hSession, pswzServerName, nServerPort, dwReserved) }
-    } else {
-        std::ptr::null_mut()
-    }
-}
-
-// --- Isolated UserData (per-era Documents isolation: BFBC2/Vietnam, BFBC1, BF1943) ---
-
-fn active_user_docs_dir() -> Option<&'static str> {
-    let active = crate::hooks::STATE
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|s| s.active))
-        .unwrap_or(opfor_vfs::ModeId::Bfbc2);
-    match active {
-        opfor_vfs::ModeId::Bfbc1 => USER_DOCS_BFBC1.get().or_else(|| USER_DOCS_DIR.get()),
-        opfor_vfs::ModeId::Bf1943 => USER_DOCS_BF1943.get().or_else(|| USER_DOCS_DIR.get()),
-        _ => USER_DOCS_DIR.get(),
-    }
-    .map(|s| s.as_str())
-}
-
-unsafe extern "system" fn hook_sh_get_folder_a(
-    hwnd: HWND,
-    csidl: i32,
-    token: HANDLE,
-    flags: DWORD,
-    out_path: *mut u8,
-) -> i32 {
-    if (csidl & CSIDL_FLAG_MASK) == CSIDL_PERSONAL && !out_path.is_null() {
-        if let Some(docs) = active_user_docs_dir() {
-            let bytes = docs.as_bytes();
-            let n = bytes.len().min(259);
-            unsafe {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_path, n);
-                *out_path.add(n) = 0;
-            }
-            return 0; // S_OK
-        }
-    }
-    if let Some(&orig) = ORIG_SH_GET_FOLDER_A.get() {
-        unsafe { orig(hwnd, csidl, token, flags, out_path) }
-    } else {
-        -2147467259 // E_FAIL
-    }
-}
-
-unsafe extern "system" fn hook_sh_get_folder_w(
-    hwnd: HWND,
-    csidl: i32,
-    token: HANDLE,
-    flags: DWORD,
-    out_path: *mut u16,
-) -> i32 {
-    if (csidl & CSIDL_FLAG_MASK) == CSIDL_PERSONAL && !out_path.is_null() {
-        if let Some(docs) = active_user_docs_dir() {
-            let wide = win32::to_wide_nul(docs);
-            let n = wide.len().min(260);
-            unsafe {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), out_path, n);
-                *out_path.add(n - 1) = 0;
-            }
-            return 0; // S_OK
-        }
-    }
-    if let Some(&orig) = ORIG_SH_GET_FOLDER_W.get() {
-        unsafe { orig(hwnd, csidl, token, flags, out_path) }
-    } else {
-        -2147467259 // E_FAIL
-    }
 }
 
 // --- Bink Intro Movie Skip (`binkw32.dll` `_BinkOpen@8`) ---

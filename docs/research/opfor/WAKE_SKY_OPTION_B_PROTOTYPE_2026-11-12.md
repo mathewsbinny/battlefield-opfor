@@ -1,4 +1,6 @@
-# Wake Option B in-engine prototype � 2026-11-12
+# Wake Option B in-engine prototype — 2026-11-12
+
+> **KB1 (2026-11-28):** current: accepted by the user in game (2026-11-12, recorded in [WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md](WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md)); every map's dome translated by 2026-11-15. Dx9 not adapted in OPFOR's pipeline. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_SKY_OPTION_B_PROTOTYPE_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -11,7 +13,7 @@ The real prototype is installed and Wake reached session state 3 (in game) 41.1 
 - Original translated sky color/animation programs remain, with authored 0x981 / 0x7f render state on both main and depth passes. These previously inherited opaque donor state 0x180.
 - Source sampler filtering/addressing is preserved for this material.
 - Original Wake static-cloud partition is referenced. Its donor panoramic textures are null, and the Sunny_Day panoramic-layer transparency is zero.
-- Native cloud-plane rendering remains enabled. Initial trial settings: linear mask 0.55�0.8, gradient 0/0/-0.5568183/0.6345881, native parallax scale 64. These are prototype coverage choices, not a measured guarantee of the concept sheet's exact cloud amount.
+- Native cloud-plane rendering remains enabled. Initial trial settings: linear mask 0.55–0.8, gradient 0/0/-0.5568183/0.6345881, native parallax scale 64. These are prototype coverage choices, not a measured guarantee of the concept sheet's exact cloud amount.
 - Existing scene lighting/exposure and other map content are retained by this profile. Native static outdoor-light/fog adapters still exist; this is not a complete original-engine atmospheric reconstruction.
 - Rebuilt source-sky programs: 10 DX10 and 6 DX11. At build time, all 27,247 unrelated DX10 and 17,295 unrelated DX11 program records were unchanged.
 

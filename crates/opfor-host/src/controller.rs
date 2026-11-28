@@ -434,9 +434,7 @@ pub fn refresh_sony_hid_presence() -> bool {
 /// Initialize controller prompt preferences from `config/opfor.ini` and scan Sony HID devices.
 pub fn init(opfor_root: &Path) {
     let ini_path = opfor_root.join("config").join("opfor.ini");
-    let pref = std::fs::read_to_string(&ini_path)
-        .map(|t| parse_prompt_pref(&t))
-        .unwrap_or(PromptPref::Auto);
+    let pref = parse_prompt_pref(&crate::ini::read(&ini_path));
     PROMPT_PREF.store(pref as u8, Ordering::Release);
     let sony = refresh_sony_hid_presence();
     crate::log_line(&format!(

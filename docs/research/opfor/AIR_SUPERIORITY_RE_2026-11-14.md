@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/AIR_SUPERIORITY_RE_2026-11-14.md`, last changed in commit d90d39e 2026-11-14, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Its design was built the same day: OPFOR's `GameModes/AirSuperiority` on NamConquest, with Coral Sea installed, loading, 100 / 100 tickets and the carrier repair pads armed ([PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md) S2, G4). Still unchecked in game: capture from the air. Missing: bots and plane AI (G2). Its paths into `operation-rising-sun` are the retired repository's (`<archive>/`, 2026-11-27). Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
+> **KB3 (2026-11-28):** the Pacific systems built in OPFOR's DLL (repair pads, gear, LCVP, VO) stay done there; a
+> battlefield-opfor card carries them to the host (HK2 / AIRRAID scope; review decision PAC-SYSTEMS). Bots and plane
+> AI (G2) wait on WW2-NAV, on hold and rescoped to bfo and the suite NavKit's WW2 mode. Current truth: [the Pacific
+> War era article](../../eras/bf1943-pacific-war.md).
+
 Read-only research. Nothing was written to game\ and the game was not launched.
 
 **Sources:**

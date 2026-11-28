@@ -1,9 +1,8 @@
-[workspace]
+﻿[workspace]
 resolver = "2"
 members = [
     "crates/opfor-vfs",
     "crates/opfor-apt",
-    "crates/opfor-dll",
     "crates/opfor-host",
     "crates/opfor-launcher",
     "crates/opfor-cli",

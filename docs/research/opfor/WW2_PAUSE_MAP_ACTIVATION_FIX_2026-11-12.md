@@ -1,4 +1,6 @@
-# Pause-map blackout: direct-launch activation fix � 2026-11-12
+# Pause-map blackout: direct-launch activation fix — 2026-11-12
+
+> **KB1 (2026-11-28):** current for OPFOR's module (the level's map context gates the skip). battlefield-opfor's host gates it on the session era instead, a known issue in its patch-site record. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [../../engine/host-patching/era-menus.md](../../engine/host-patching/era-menus.md).
 
 > Origin: project-opfor-bfbc2 `research/WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 

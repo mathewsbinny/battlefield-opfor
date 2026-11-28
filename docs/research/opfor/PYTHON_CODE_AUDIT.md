@@ -2,6 +2,12 @@
 
 > Origin: project-opfor-bfbc2 `research/PYTHON_CODE_AUDIT.md`, last changed in commit b2a7228 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded as a to-do list: C1 - C3, H1 - H7 and M1 - M17 were fixed in project-opfor-bfbc2's
+> stage05/install-safety merge (39970b9, 2026-11-09) and its follow-ups (M11 - M17, M21 - M23 and the lows to
+> 79edbeb). The Python it audits is being retired: OPFOR's pipeline moved to the suite's Rust in rounds OR0 - OR15
+> (2026-11-21 to 2026-11-27), OR13 and PX1 are **issued**, and the install ledger is the suite's `bc2_gamefs::ledger`
+> (OR15). Kept as the dated record of what each hazard was.
+
 This audit was read-only. Snippets and fixtures are in the session scratchpad `codeaudit_py\` (core\t1.py, core\t2.py, ww2a\, ww2b\, ons\). Hazards H1–H8 from PACIFIC_BOUNDARY_AUDIT.md and the WW2_*_AUDIT findings are not repeated here.
 
 **CONFIRMED** means reproduced or read with certainty. **LIKELY** means found by reading.

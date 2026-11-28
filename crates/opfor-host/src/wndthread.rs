@@ -1,7 +1,37 @@
-//! The game window's thread keeps its message queue moving while it waits on the render job.
+//! The game window's thread: a dedicated message-pump thread, and a pump in the job waits.
 //!
-//! Frostbite creates its window on the main thread (`CreateWindowExA` in `0x0056B6E0`, under the
-//! client's main loop) and renders on a job worker. Each frame the main thread waits for the
+//! ## The window's thread (round bfo-fix4, the BFBC1 `InMenu` hang)
+//!
+//! `0x0056ECC0` (the game object's window interface at `+0x90`, vtable `0x01418140` slot 11 at
+//! `0x0141816C`; `(mode, affinity)`, `thiscall`, `ret 8`) creates the window in one of three ways,
+//! the mode kept at interface `+0x398` (= game object `+0x428`, read each frame by `0x00541590`):
+//! - **1**: a thread "MessagePumpThread" (`0x00517BD0` -> `0x0056EC80`) creates the window
+//!   (`0x0056B6E0`), sets the event at `+0x3A8` the caller waits on, then runs a blocking
+//!   `GetMessageA` / `TranslateMessage` / `DispatchMessageA` loop (`0x00536040`) until WM_QUIT, which
+//!   sets `+0x3A0` (game object `+0x430`); `0x00541590` then ends the main loop;
+//! - **2**: the caller's own thread creates it; `0x00541590` pumps with `0x00535FD0` each frame;
+//! - **3**: a job "createWindow" with the given affinity creates it on a job worker, and each frame
+//!   `0x00541590` queues a job "messagePump" (`0x00541580` -> `0x00535FD0`) with the same affinity
+//!   (game object `+0x43C`) and waits for the previous one (`0x00508CC0(&0x015667C0)`).
+//!
+//! The game runs mode 3 (the BFBC1 dump of 2026-11-27: game object `0x0A7B0470`, `+0x428` = 3,
+//! `+0x43C` = 8; the "messagePump" job at `0x015667C0`; the host's recorded window thread was
+//! 15172, the render worker). So the window belongs to the worker that also runs the render job, and
+//! its queue is pumped only by a job that cannot start while that worker is inside
+//! `IDXGISwapChain::Present`. When DXGI's Present needs the window's thread (a fullscreen or
+//! display-mode transition, delivered through CoreMessaging on dxgi 10.0.26100), the worker waits
+//! on itself: Present never returns, the main thread spins in the render wait. The pump below could
+//! not help: it runs only on the window's thread, and that thread was the blocked one.
+//!
+//! The fix ([`window_mode_for`]): the host maps mode 3 to mode 1, the engine's own dedicated
+//! message-pump thread. The window then has a thread that does nothing but wait in `GetMessageA`,
+//! so DXGI's window work is serviced whatever the main thread and the render worker are doing.
+//! `[patches] window_thread = engine` in `opfor.ini` keeps the engine's mode.
+//!
+//! ## The pump in the job waits (fix 5, kept as the fallback for `window_thread = engine`)
+//!
+//! The text below assumed the window on the main thread (mode 2); in mode 3 it is a job worker.
+//! Each frame the main thread waits for the
 //! `renderDispatch` job in `0x00508CC0` (and the sibling waits `0x00508C80`, `0x00508D00`,
 //! `0x00508D40`): a spin that runs ready jobs (`0x00A30730`), yields with `SwitchToThread` and polls
 //! the job (`0x00A32070`). The game pumps its queue only between frames, in `0x00535FD0`
@@ -44,6 +74,44 @@ static IN_PUMP: AtomicBool = AtomicBool::new(false);
 static PUMPS: AtomicU64 = AtomicU64::new(0);
 static DISPATCHED: AtomicU64 = AtomicU64::new(0);
 
+/// `0x0056ECC0`'s window modes.
+pub const WINDOW_MODE_DEDICATED_THREAD: i32 = 1;
+/// The caller's thread owns the window (the host never asks for it; named for the tests and docs).
+#[allow(dead_code)]
+pub const WINDOW_MODE_CALLER_THREAD: i32 = 2;
+/// A job worker owns the window, pumped by a per-frame job.
+pub const WINDOW_MODE_JOB_WORKER: i32 = 3;
+
+/// Who owns the game window (`[patches] window_thread` in `opfor.ini`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowThreadPolicy {
+    /// The engine's dedicated message-pump thread (mode 1) instead of a job worker (mode 3).
+    Dedicated,
+    /// Whatever the engine asks for.
+    Engine,
+}
+
+impl WindowThreadPolicy {
+    /// `dedicated` (the default, also for a missing or unknown value) or `engine`.
+    #[must_use]
+    pub fn parse(value: Option<&str>) -> Self {
+        match value.map(|v| v.trim().to_ascii_lowercase()) {
+            Some(v) if v == "engine" => Self::Engine,
+            _ => Self::Dedicated,
+        }
+    }
+}
+
+/// The mode `0x0056ECC0` is given for the mode the engine asked for.
+#[must_use]
+pub fn window_mode_for(requested: i32, policy: WindowThreadPolicy) -> i32 {
+    if policy == WindowThreadPolicy::Dedicated && requested == WINDOW_MODE_JOB_WORKER {
+        WINDOW_MODE_DEDICATED_THREAD
+    } else {
+        requested
+    }
+}
+
 /// Record the thread that created (and therefore owns) the game window; the first one wins.
 pub fn note_window_thread(tid: u32) {
     let _ = WINDOW_THREAD.compare_exchange(0, tid, Ordering::AcqRel, Ordering::Acquire);
@@ -68,6 +136,22 @@ pub fn stats() -> (u64, u64) {
 #[must_use]
 pub fn should_pump(current: u32, window: u32, queue_status: u32, nested: bool) -> bool {
     window != 0 && current == window && !nested && (queue_status >> 16) & QS_ALLINPUT != 0
+}
+
+/// The messages the game's window procedure (`0x0056AB20`) ends the game on, by name: WM_CLOSE,
+/// WM_DESTROY (both PostQuitMessage), WM_SYSCOMMAND SC_CLOSE (Alt+F4, the close box), WM_COMMAND
+/// IDCANCEL (DestroyWindow), and the session-end pair.
+#[must_use]
+pub fn closing_message(msg: u32, wparam: usize) -> Option<&'static str> {
+    match msg {
+        0x0002 => Some("WM_DESTROY"),
+        0x0010 => Some("WM_CLOSE"),
+        0x0011 => Some("WM_QUERYENDSESSION"),
+        0x0016 => Some("WM_ENDSESSION"),
+        0x0111 if wparam & 0xFFFF == 2 => Some("WM_COMMAND IDCANCEL"),
+        0x0112 if wparam & 0xFFF0 == 0xF060 => Some("WM_SYSCOMMAND SC_CLOSE"),
+        _ => None,
+    }
 }
 
 /// What the pump does with one retrieved message.
@@ -147,6 +231,11 @@ pub fn pump_window_messages() -> u32 {
         return 0;
     }
     let status = unsafe { sys::GetQueueStatus(QS_ALLINPUT) };
+    WINDOW_YIELDS.fetch_add(1, Ordering::Relaxed);
+    if (status >> 16) & QS_ALLINPUT != 0 {
+        WINDOW_YIELDS_QUEUED.fetch_add(1, Ordering::Relaxed);
+    }
+    log_window_yields();
     if !should_pump(current, window, status, IN_PUMP.load(Ordering::Acquire)) {
         return 0;
     }
@@ -166,6 +255,10 @@ pub fn pump_window_messages() -> u32 {
     {
         match step_for(msg.message) {
             Step::RepostQuitAndStop => {
+                crate::log_line(&format!(
+                    "wndthread: WM_QUIT ({}) seen in a job wait; put back for the game's pump",
+                    msg.wparam as i32
+                ));
                 unsafe { sys::PostQuitMessage(msg.wparam as i32) };
                 break;
             }
@@ -195,6 +288,102 @@ pub unsafe extern "system" fn hook_switch_to_thread() -> i32 {
         log_pump(n);
     }
     unsafe { sys::SwitchToThread() }
+}
+
+/// The window interface's vtable slot of `0x0056ECC0` (vtable `0x01418140`, slot 11).
+pub const WINDOW_CREATE_SLOT: usize = 0x0141_816C;
+/// The engine's window-creation method.
+pub const WINDOW_CREATE_FN: usize = 0x0056_ECC0;
+
+#[cfg(target_arch = "x86")]
+type WindowCreateFn = unsafe extern "fastcall" fn(*mut std::ffi::c_void, usize, i32, u32);
+
+#[cfg(target_arch = "x86")]
+static WINDOW_POLICY: std::sync::OnceLock<WindowThreadPolicy> = std::sync::OnceLock::new();
+
+/// `0x0056ECC0` (`thiscall`, two stack arguments; `fastcall` with the unused `edx` has the same
+/// frame and the same `ret 8`).
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_window_create(
+    this: *mut std::ffi::c_void,
+    edx: usize,
+    mode: i32,
+    affinity: u32,
+) {
+    let policy = WINDOW_POLICY.get().copied().unwrap_or(WindowThreadPolicy::Dedicated);
+    let used = window_mode_for(mode, policy);
+    crate::log_line(&format!(
+        "wndthread: window creation mode {mode} (affinity {affinity}) on thread {} -> mode {used}{}",
+        current_thread(),
+        if used == mode { "" } else { " (the engine's dedicated MessagePumpThread)" }
+    ));
+    let orig: WindowCreateFn = unsafe { std::mem::transmute(WINDOW_CREATE_FN) };
+    unsafe { orig(this, edx, used, affinity) };
+    crate::log_line(&format!(
+        "wndthread: window created; its thread is {} (mode {used})",
+        window_thread()
+    ));
+}
+
+/// Route the window interface's slot through [`detour_window_create`]. 1 when installed.
+///
+/// # Safety
+/// The mapped Frostbite image must be in place and not yet running.
+#[cfg(target_arch = "x86")]
+pub unsafe fn install(policy: WindowThreadPolicy) -> usize {
+    let _ = WINDOW_POLICY.set(policy);
+    if policy == WindowThreadPolicy::Engine {
+        crate::log_line("wndthread: window_thread = engine (the engine's own window thread)");
+        return 0;
+    }
+    let slot = WINDOW_CREATE_SLOT as *const u32;
+    if unsafe { *slot } != WINDOW_CREATE_FN as u32 {
+        crate::log_line(&format!(
+            "wndthread: window-creation slot 0x{WINDOW_CREATE_SLOT:08X} holds 0x{:08X}, not 0x{WINDOW_CREATE_FN:08X}; not installed",
+            unsafe { *slot }
+        ));
+        return 0;
+    }
+    let detour = (detour_window_create as *const () as u32).to_le_bytes();
+    if unsafe { crate::hooks::write_code(WINDOW_CREATE_SLOT, &detour) } {
+        crate::log_line(
+            "wndthread: window creation hooked (slot 0x0141816C): job-worker window (mode 3) -> dedicated MessagePumpThread (mode 1)",
+        );
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(not(target_arch = "x86"))]
+pub unsafe fn install(_policy: WindowThreadPolicy) -> usize {
+    0
+}
+
+static WINDOW_YIELDS: AtomicU64 = AtomicU64::new(0);
+static WINDOW_YIELDS_QUEUED: AtomicU64 = AtomicU64::new(0);
+
+/// Every [`PUMP_LOG_EVERY_SECS`] while the window's thread yields: how often, and how often
+/// `GetQueueStatus` showed something queued (the 2026-11-27 runs never showed a pass, and the log
+/// could not tell "never yields here" from "never has anything queued").
+#[cfg(windows)]
+fn log_window_yields() {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    if let Ok(mut last) = LAST.try_lock() {
+        let now = Instant::now();
+        if last.is_none_or(|t| now.duration_since(t).as_secs() >= PUMP_LOG_EVERY_SECS) {
+            *last = Some(now);
+            crate::log_line(&format!(
+                "wndthread: the window's thread {} yielded {} time(s) in job waits, {} with messages queued; {} pump pass(es)",
+                window_thread(),
+                WINDOW_YIELDS.load(Ordering::Relaxed),
+                WINDOW_YIELDS_QUEUED.load(Ordering::Relaxed),
+                PUMPS.load(Ordering::Relaxed)
+            ));
+        }
+    }
 }
 
 /// The pump passes logged one by one.
@@ -258,10 +447,51 @@ mod tests {
     }
 
     #[test]
+    fn the_closing_messages_are_named() {
+        assert_eq!(closing_message(0x0010, 0), Some("WM_CLOSE"));
+        assert_eq!(closing_message(0x0002, 0), Some("WM_DESTROY"));
+        assert_eq!(closing_message(0x0112, 0xF060), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(closing_message(0x0112, 0xF063), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(closing_message(0x0112, 0xF020), None); // SC_MINIMIZE
+        assert_eq!(closing_message(0x0111, 0x0002), Some("WM_COMMAND IDCANCEL"));
+        assert_eq!(closing_message(0x0111, 0x0001), None);
+        assert_eq!(closing_message(0x0100, 0x1B), None); // a key press is not a close
+    }
+
+    #[test]
     fn the_flags_are_the_win32_values() {
         assert_eq!(QS_ALLINPUT, 0x04FF);
         assert_eq!(PM_REMOVE, 1);
         assert_eq!(WM_QUIT, 0x12);
+    }
+
+    #[test]
+    fn a_job_worker_window_becomes_the_dedicated_pump_thread() {
+        let d = WindowThreadPolicy::Dedicated;
+        assert_eq!(window_mode_for(WINDOW_MODE_JOB_WORKER, d), WINDOW_MODE_DEDICATED_THREAD);
+        // the other modes already have a thread that pumps
+        assert_eq!(window_mode_for(WINDOW_MODE_DEDICATED_THREAD, d), 1);
+        assert_eq!(window_mode_for(WINDOW_MODE_CALLER_THREAD, d), 2);
+        assert_eq!(window_mode_for(0, d), 0);
+        // `engine` passes everything through
+        let e = WindowThreadPolicy::Engine;
+        for m in 0..5 {
+            assert_eq!(window_mode_for(m, e), m);
+        }
+    }
+
+    #[test]
+    fn the_policy_defaults_to_the_dedicated_thread() {
+        assert_eq!(WindowThreadPolicy::parse(None), WindowThreadPolicy::Dedicated);
+        assert_eq!(WindowThreadPolicy::parse(Some("")), WindowThreadPolicy::Dedicated);
+        assert_eq!(WindowThreadPolicy::parse(Some("dedicated")), WindowThreadPolicy::Dedicated);
+        assert_eq!(WindowThreadPolicy::parse(Some(" Engine ")), WindowThreadPolicy::Engine);
+        assert_eq!(WindowThreadPolicy::parse(Some("bogus")), WindowThreadPolicy::Dedicated);
+    }
+
+    #[test]
+    fn the_slot_is_slot_11_of_the_window_vtable() {
+        assert_eq!(WINDOW_CREATE_SLOT, 0x0141_8140 + 11 * 4);
     }
 
     #[test]

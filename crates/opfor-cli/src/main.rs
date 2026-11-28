@@ -59,7 +59,6 @@ fn main() -> ExitCode {
             let sources = engine_stage::BinarySources::discover(
                 &root,
                 bfbc1::flag_val(&args, "--host"),
-                bfbc1::flag_val(&args, "--dinput8"),
             );
             cmd_setup_engine(&root, &src, &sources)
         }
@@ -81,6 +80,8 @@ fn main() -> ExitCode {
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
+        "rename-xenon-atlases" => era_parity::cmd_rename_xenon_atlases(&args[1..]),
+        "startup-strip-tombstones" => era_parity::cmd_strip_tombstones(&args[1..]),
         "bfbc1-menu-fix" => era_parity::cmd_bfbc1_menu_fix(&args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
@@ -105,8 +106,8 @@ fn print_usage() {
     eprintln!(
         "opfor-cli — Project OPFOR pure-Rust toolchain\n\
          usage:\n\
-           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
-           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
+           opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>]\n\
+           opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>]\n\
            opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir>\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
@@ -120,6 +121,8 @@ fn print_usage() {
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
            opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]\n\
            opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
+           opfor-cli rename-xenon-atlases <in.fbrb> <out.fbrb>\n\
+           opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>\n\
            opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
            opfor-cli bfbc1-fonts-merge --stock <Dist async/startup-00.fbrb> --bfbc1 <fonts_us-00.fbrb> --out <fbrb>\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
@@ -276,6 +279,12 @@ fn cmd_sync_cache(root: &Path) -> Result<(), String> {
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
+    }
+    // the shared startup overlay holds no tombstones (CA0 #13)
+    let startup = root.join("cache").join("startup-00.fbrb");
+    if startup.is_file() {
+        let n = era_parity::strip_tombstones_file(&startup, &startup)?;
+        println!("cache/startup-00.fbrb: {n} tombstones dropped.");
     }
     Ok(())
 }
