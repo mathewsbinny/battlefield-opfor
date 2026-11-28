@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | battlefield-opfor | the end-user client: hub, setup, the 32-bit engine host, the module VFS, the CLI | Rust | MIT | active; its own phase starts after the OR rounds and the xenolith migration |
 | xenolith | the Xbox 360 to PC porting toolkit and shared formats | Rust | MIT, plus the LGPL XMA2 crate | active; receives the shared crates and port pipelines |
-| bfbc2-tool-suite | authoring tools (map editor, NavKit), the proof harness (oracles, the specification) | Rust, some Python | MIT, plus the LGPL `bc2-xma` | active; version 0.36.0 |
+| bfbc2-tool-suite | authoring tools (map editor, NavKit), the proof harness (oracles, the specification) | Rust, some Python | MIT, plus the LGPL `bc2-xma` | active; version 0.37.0 |
 | project-opfor-bfbc2 | the original BFBC2 mod: C++ `dinput8.dll` module, Python pipelines, research | C++, Python | private | being retired into the other three (MV0) |
 | project-opfor-bfbc | the BFBC1 specifications | Markdown | private | reference |
 | frostbite-tool-suite | a game-agnostic Frostbite 1.x studio grown from the suite | Rust | MIT | planned only |

@@ -1,6 +1,6 @@
 # bfbc2-tool-suite
 
-**Current truth (2026-11-27).** Version 0.36.0. The authoring tools and proof harness for BFBC2 modding: the map editor
+**Current truth (2026-11-27).** Version 0.37.0 (main cc669ec, OR15 merged). The authoring tools and proof harness for BFBC2 modding: the map editor
 (`bfbc2-editor.exe`), the command line (`bfbc2.exe`, about every tool as a subcommand), NavKit, the converters, the
 mod manager (`bfbc2 mods`), the install engine (`bc2_install`), and the specification.
 
