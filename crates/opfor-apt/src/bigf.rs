@@ -39,19 +39,24 @@ pub fn parse(raw: &[u8]) -> Result<Vec<BigfEntry>, String> {
     Ok(out)
 }
 
-/// Pack entries back into a valid 16-byte-aligned EA `BIGF` archive.
+/// Pack entries into an EA `BIGF` archive in DICE's layout (spec APT-RES-1, as every `SwfMovie`
+/// of the game is written): the header-size word is the exact index length (16 + per member
+/// 8 + name + NUL), each member starts on the next 4-byte boundary (gaps of 0 - 3 zero bytes),
+/// the last member ends at the end of the archive, and the total-size word is the archive length.
+/// A DICE-layout archive therefore writes back byte for byte.
 #[must_use]
 pub fn write(entries: &[BigfEntry]) -> Vec<u8> {
     let mut dir_len = 16usize;
     for e in entries {
         dir_len += 8 + e.name.len() + 1;
     }
-    let hdr_size = align16(dir_len);
+    let hdr_size = dir_len;
     let mut offsets = Vec::with_capacity(entries.len());
     let mut cur = hdr_size;
     for e in entries {
+        cur = align4(cur);
         offsets.push(cur);
-        cur = align16(cur + e.data.len());
+        cur += e.data.len();
     }
     let total_size = cur;
     let mut out = vec![0u8; total_size];
@@ -74,8 +79,8 @@ pub fn write(entries: &[BigfEntry]) -> Vec<u8> {
     out
 }
 
-const fn align16(v: usize) -> usize {
-    (v + 15) & !15
+const fn align4(v: usize) -> usize {
+    (v + 3) & !3
 }
 
 #[cfg(test)]
@@ -97,5 +102,83 @@ mod tests {
         let packed = write(&entries);
         let parsed = parse(&packed).unwrap();
         assert_eq!(parsed, entries);
+    }
+
+    /// A DICE-layout archive, built byte by byte: an index of 16 + (8 + 6) + (8 + 8) + (8 + 6) = 60
+    /// bytes is the header word; members at 60, 68 (7 data bytes + 1 gap) and 76; no tail padding.
+    fn dice_layout() -> Vec<u8> {
+        let members: [(&str, &[u8]); 3] = [
+            ("m.apt", b"Apt Dat"),
+            ("m.const", b"Apt con"),
+            ("m.geo", b"geo"),
+        ];
+        let index_len = 16 + members.iter().map(|(n, _)| 8 + n.len() + 1).sum::<usize>();
+        let mut cur = index_len;
+        let mut offs = Vec::new();
+        for (_, d) in &members {
+            cur = (cur + 3) & !3;
+            offs.push(cur);
+            cur += d.len();
+        }
+        let mut out = b"BIGF".to_vec();
+        out.extend_from_slice(&u32::try_from(cur).unwrap().to_le_bytes());
+        out.extend_from_slice(&3u32.to_be_bytes());
+        out.extend_from_slice(&u32::try_from(index_len).unwrap().to_be_bytes());
+        for ((n, d), &o) in members.iter().zip(&offs) {
+            out.extend_from_slice(&u32::try_from(o).unwrap().to_be_bytes());
+            out.extend_from_slice(&u32::try_from(d.len()).unwrap().to_be_bytes());
+            out.extend_from_slice(n.as_bytes());
+            out.push(0);
+        }
+        for ((_, d), &o) in members.iter().zip(&offs) {
+            out.resize(o, 0);
+            out.extend_from_slice(d);
+        }
+        assert_eq!(index_len, 60);
+        assert_eq!(offs, [60, 68, 76]);
+        out
+    }
+
+    #[test]
+    fn dice_layout_writes_back_byte_for_byte() {
+        let raw = dice_layout();
+        assert_eq!(write(&parse(&raw).unwrap()), raw);
+        // an index whose length is not a multiple of 4: header word exact, first member aligned
+        let e = vec![BigfEntry {
+            name: "ab.apt".into(),
+            data: vec![7; 5],
+        }];
+        let w = write(&e);
+        assert_eq!(u32::from_be_bytes(w[12..16].try_into().unwrap()), 31);
+        assert_eq!(u32::from_be_bytes(w[16..20].try_into().unwrap()), 32);
+        assert_eq!(w.len(), 37);
+        assert_eq!(u32::from_le_bytes(w[4..8].try_into().unwrap()), 37);
+        assert_eq!(parse(&w).unwrap(), e);
+    }
+
+    /// `OPFOR_BIGF_CORPUS=<folder>`: every `.res` BIGF under it writes back byte for byte.
+    #[test]
+    fn corpus_writes_back_byte_for_byte() {
+        let Some(dir) = std::env::var_os("OPFOR_BIGF_CORPUS") else {
+            return;
+        };
+        let mut stack = vec![std::path::PathBuf::from(dir)];
+        let mut n = 0usize;
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("res")) {
+                    let raw = std::fs::read(&p).unwrap();
+                    if raw.starts_with(b"BIGF") {
+                        assert_eq!(write(&parse(&raw).unwrap()), raw, "{}", p.display());
+                        n += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("{n} BIGF archives written back byte for byte");
+        assert!(n > 0);
     }
 }
