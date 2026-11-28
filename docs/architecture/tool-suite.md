@@ -52,4 +52,4 @@ battlefield-opfor (XM5). The spec cites this knowledge base as `bfo:` and the pr
 ## Sources
 - `<suite>/ROADMAP.md`, `<suite>/CHANGELOG.md`, `<suite>/VERSION`, `<suite>/PYTHON_STATUS.md`,
   `<suite>/rust/BENCHMARKS.md`, `<suite>/spec/README.md`, `<suite>/tools/decomp/README.md`.
-- The suite's branches and merges on 2026-11-28; `<rounds>/xm0/REPORT.md`.
+- The suite's branches and merges on 2026-11-28; [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).

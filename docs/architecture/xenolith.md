@@ -50,4 +50,4 @@ README's stale crate name (K12) was fixed by XM0 (4cd72ce).
   `<xenolith>/docs/ARCHITECTURE.md`, `<xenolith>/docs/API_REFERENCE.md`, `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`,
   `<xenolith>/docs/ENGINE_AND_MIDDLEWARE_RESEARCH.md`, `<xenolith>/docs/QUICKSTART.md`,
   `<xenolith>/platform/x360-xma/README.md`; its `git log` and branches `xm2`, `sc1` (2026-11-28).
-- `<rounds>/xm0/REPORT.md`.
+- [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).
