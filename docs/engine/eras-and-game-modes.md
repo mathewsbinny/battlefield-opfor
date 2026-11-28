@@ -67,4 +67,4 @@ era data sets (GM3) are **queued**.
 - `<suite>/spec/probes/gamemodes.py` (the digest probe).
 - `<suite>/rust/BENCHMARKS.md` "GM0", "GM1", "GM4"; `<suite>/ROADMAP.md` rows GM0-rest, GM2, GM3.
 - [WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md) (2026-11-06), [AIR_SUPERIORITY_RE_2026-11-14.md](../research/opfor/AIR_SUPERIORITY_RE_2026-11-14.md).
-- `<rounds>/xbm0/REPORT.md` (K4, K5), `<rounds>/ca0/REPORT.md` (#1 to #4).
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) (K4, K5), [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) (#1 to #4).

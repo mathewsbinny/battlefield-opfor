@@ -43,4 +43,4 @@ Rust in the OR rounds; its client role moves to battlefield-opfor.
 
 ## Sources
 - `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md`, `<opfor>/CREDITS.md`.
-- `<rounds>/mv0/REPORT.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).

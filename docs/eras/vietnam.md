@@ -25,4 +25,4 @@ files copied; acceptable only if Setup re-stages them from the user's install).
 ## Sources
 - The rulings in [../decisions/README.md](../decisions/README.md).
 - [../research/opfor/WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md) (how the Vietnam switch works).
-- `<suite>/spec/engine/eras.md` (ERA-LIC-2), `<rounds>/mv0/REPORT.md`, `<rounds>/xb3d0/REPORT.md` section D.
+- `<suite>/spec/engine/eras.md` (ERA-LIC-2), [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.

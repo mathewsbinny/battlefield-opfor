@@ -55,5 +55,5 @@ EP0 (2026-11-27) settled 50. Note that BFBC1 has 25 named ranks, which may be th
   `<suite>/spec/engine/settings.md` (SET-*), `<suite>/spec/engine/bot_ai.md` (scoring gates).
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 4, [README_UNLOCKS.md](../PROMO_UNLOCKS.md),
   [WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md).
-- `<rounds>/mv0/REPORT.md` headline 3, `<rounds>/xb3d0/REPORT.md` section C, `<rounds>/mc0/REPORT.md` finding 9.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headline 3, [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section C, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) finding 9.
 - [../PROMO_UNLOCKS.md](../PROMO_UNLOCKS.md).

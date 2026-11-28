@@ -17,4 +17,4 @@
 - `<suite>/rust/BENCHMARKS.md` "PR1b-1c".
 - `<private>/opfor-research/research/WW2_VO_EVENTS_RE_2026-11-14.md`, [WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md](../research/opfor/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md),
   [EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md](../research/opfor/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md).
-- `<rounds>/ca0/REPORT.md` #11.
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) #11.

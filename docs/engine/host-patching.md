@@ -20,7 +20,7 @@ asks.
 - `<suite>/spec/engine/module.md` (MOD-*), `<suite>/spec/engine/crashes.md`, `<suite>/spec/engine/internals.md` (ENG-*),
   `<suite>/spec/engine/typeinfo/`.
 - `<suite>/rust/BENCHMARKS.md` "DC0"; `<suite>/tools/decomp/README.md`.
-- `<rounds>/mv0/REPORT.md` (headline 5, the patch-point counts).
-- `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) (headline 5, the patch-point counts).
+- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../research/bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md).
 - [CPP_CODE_AUDIT.md](../research/opfor/CPP_CODE_AUDIT.md), `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 2.
 - battlefield-opfor commits of 2026-11-26 (the BFBC1 SP guards).

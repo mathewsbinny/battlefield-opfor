@@ -37,4 +37,4 @@ Its documents moved here in KB0 ([../research/opfor/MIGRATION.md](../research/op
 
 ## Sources
 `README.md` and `git log` (this repository); `<suite>/ROADMAP.md`, `<suite>/CHANGELOG.md`, `<suite>/rust/BENCHMARKS.md`;
-`<xenolith>/README.md`; `<rounds>/mv0/REPORT.md`; [../architecture/opfor-readme.md](../architecture/opfor-readme.md).
+`<xenolith>/README.md`; [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); [../architecture/opfor-readme.md](../architecture/opfor-readme.md).

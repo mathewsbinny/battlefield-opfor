@@ -47,9 +47,9 @@ One scene's texture appears; all 40 cycled 10 times while memory and handles are
 captures from the BFBC1 recompilation.
 
 ## Sources
-- `<rounds>/xb3d0/REPORT.md` sections A, B, E (2026-11-27).
-- `<rounds>/ca0/REPORT.md` shader rank 1 and 6.
-- `<rounds>/xbm0/REPORT.md` 1.1 (the Gunrack inventory).
+- [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) sections A, B, E (2026-11-27).
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) shader rank 1 and 6.
+- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) 1.1 (the Gunrack inventory).
 - The ruling of 2026-11-27 that the Gunrack and 3D minimap are implemented, not dropped
   ([../decisions/README.md](../decisions/README.md)).
 - Related spec: `<suite>/spec/engine/hud.md` (the minimap), `<suite>/spec/engine/menus.md` (the callback),

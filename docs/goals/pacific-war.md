@@ -31,5 +31,5 @@ See [../eras/bf1943-pacific-war.md](../eras/bf1943-pacific-war.md).
 
 ## Sources
 - [PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) (the item-by-item state), [WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md).
-- `<bfbc>/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md` (2026-11-24).
+- [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) (2026-11-24).
 - `<suite>/spec/transforms/ww2.md` (XWW2-*), `<suite>/spec/transforms/shaders.md` (XSH-*).

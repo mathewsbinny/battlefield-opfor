@@ -36,4 +36,4 @@ registration has the defects CA0 listed, some fixed in bfo-fix2.
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (the install model), [ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md) (registration),
   [PACIFIC_BOUNDARY_AUDIT.md](../research/opfor/PACIFIC_BOUNDARY_AUDIT.md).
 - The user's note of 2026-11-06 on registering new levels on both sides.
-- `<rounds>/ca0/REPORT.md` #5, #6, #13 to #15.
+- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) #5, #6, #13 to #15.

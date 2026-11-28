@@ -37,4 +37,4 @@ A more faithful port with no dependence on the community mod (**on hold**; keep 
   [../research/opfor/left-out-summaries.md](../research/opfor/left-out-summaries.md) (the community mod research).
 - `<suite>/spec/transforms/console.md` (XCONS-*), `<suite>/spec/engine/onslaught.md` (ONS-*).
 - `<suite>/rust/BENCHMARKS.md` OR9-OR12; `<suite>/ROADMAP.md` rows OR13, ONS4-S7.
-- `<rounds>/mv0/REPORT.md`.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).
