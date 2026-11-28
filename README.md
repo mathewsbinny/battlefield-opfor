@@ -59,7 +59,8 @@ battlefield-opfor/
 ## Build & Test Commands
 
 `rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
-the first cargo command.
+the first cargo command. `.github/workflows/checks.yml` runs the checks below on GitHub: the lock without a patch,
+fmt, clippy, the tests, the `--locked` 64-bit build and the 32-bit host / dll build.
 
 ```powershell
 # Run all unit tests

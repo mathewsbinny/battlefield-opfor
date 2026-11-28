@@ -78,7 +78,7 @@ impl VfsRouter {
         let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini")).unwrap_or_default();
         // a UTF-8 byte-order mark (Notepad writes one) would hide the first section
         let ini = ini.strip_prefix('\u{FEFF}').unwrap_or(&ini);
-        Self::for_era_with(opfor_root, modules, active_mode, skip_intro_movies, bf1943_native_menu_enabled(&ini))
+        Self::for_era_with(opfor_root, modules, active_mode, skip_intro_movies, bf1943_native_menu_enabled(ini))
     }
 
     /// [`Self::for_era`] with the BF1943 native-menu switch given rather than read from `opfor.ini`.

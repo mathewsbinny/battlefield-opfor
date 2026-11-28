@@ -1,0 +1,88 @@
+# battlefield-opfor's checks on every push (any branch) and pull request, on Windows (round XM1; modelled on the
+# suite's checks.yml): the committed Cargo.lock without any local xenolith patch, cargo fmt, clippy with warnings as
+# errors, the workspace's tests, a --locked build of the workspace, and the 32-bit (i686-pc-windows-msvc) build of
+# opfor-host (OPFOREngine.exe) and opfor-dll (dinput8.dll). Nothing here needs a game copy; nothing is published.
+#
+# Gating today:
+#   - clippy -D warnings gates the crates that are clippy-clean: opfor-vfs, opfor-apt, opfor-cli, opfor-launcher,
+#     opfor-setup. opfor-host and opfor-dll still carry warnings; their clippy runs and reports without failing.
+#   - cargo fmt --check reports without failing: the workspace has not been through rustfmt yet (one formatting
+#     commit, once the open branches have merged, then remove continue-on-error).
+name: checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true                 # a newer push to the same branch replaces a running check
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: No local xenolith patch
+        # .cargo/config.toml is gitignored (README, "Building against a local xenolith checkout"); a committed one
+        # would make every build below resolve through it and hide a lock that a clean clone cannot use
+        run: |
+          if (Test-Path .cargo/config.toml) { Write-Error ".cargo/config.toml is committed"; exit 1 }
+          if (Test-Path .cargo/config) { Write-Error ".cargo/config is committed"; exit 1 }
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --component rustfmt --component clippy `
+            --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+          cargo --version
+          rustc --version
+
+      - name: Cargo cache (registry, git checkouts and target)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        with:
+          shared-key: checks
+          save-if: ${{ github.ref == 'refs/heads/main' }}   # branches read main's cache; only main writes it
+
+      - name: Cargo.lock resolves without a patch (--locked)
+        run: |
+          cargo metadata --locked --format-version 1 > $null
+          if ($LASTEXITCODE) { Write-Error "Cargo.lock is out of date or was written with a local patch"; exit $LASTEXITCODE }
+          cargo test --locked -p opfor-cli --test lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: cargo fmt --check (reported, not yet gating)
+        continue-on-error: true
+        run: cargo fmt --all --check
+
+      - name: cargo build --locked (the workspace, 64-bit)
+        run: cargo build --locked --workspace
+
+      - name: cargo build --locked (opfor-host and opfor-dll, 32-bit)
+        run: cargo build --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
+
+      - name: cargo clippy -D warnings (the clippy-clean crates)
+        run: |
+          cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: cargo clippy (opfor-host and opfor-dll, 32-bit; reported, not yet gating)
+        continue-on-error: true
+        run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
+
+      - name: cargo test (the workspace)
+        run: cargo test --locked --workspace
