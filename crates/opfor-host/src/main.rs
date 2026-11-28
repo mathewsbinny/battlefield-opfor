@@ -30,6 +30,8 @@ mod ratelog;
 mod profile;
 mod prompts;
 mod server_browser;
+#[cfg(target_arch = "x86")]
+mod start_queue;
 mod stats_screens;
 mod ui_state;
 mod userdata;
@@ -127,6 +129,11 @@ unsafe extern "system" {
 unsafe extern "system" fn veh_logger(ep: *mut ExceptionPointers) -> i32 {
     if !ep.is_null() {
         let rec = unsafe { &*(*ep).record };
+        if levelfix::seh::guarded() {
+            // inside a guarded call (its memory probes fault on purpose): the guard's frame handler decides and
+            // logs what it handles (levelfix::seh); a fault it declines is reported by the probe itself
+            return 0;
+        }
         if rec.code == 0x406D_1388 {
             // MSVC SetThreadName debugger notification — safe to ignore when no debugger is attached
             return -1; // EXCEPTION_CONTINUE_EXECUTION
@@ -369,9 +376,10 @@ fn main() {
         let vo_hooks = unsafe { voprobe::install(&root) };
         let ai_hooks = unsafe { ai_runtime::install(&root) };
         let probe_hooks = unsafe { probes::install(&root) };
+        let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, padaimer={pad_aimer_on}"
+            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/1, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)

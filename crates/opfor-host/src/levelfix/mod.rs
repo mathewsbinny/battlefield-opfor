@@ -12,6 +12,8 @@
 
 mod havok;
 mod net;
+#[cfg(target_arch = "x86")]
+pub mod seh;
 mod render;
 mod trie;
 mod ui;

@@ -313,8 +313,16 @@ pub unsafe fn fill_server_list(ui: *mut c_void) {
     }
 }
 
+/// Queue a start of `level_path` the way the menus' `hostMultiplayerLocal` does (type 1; a campaign level: 3).
 #[cfg(target_arch = "x86")]
 pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
+    unsafe { queue_start(ui, level_path, None) }
+}
+
+/// Queue a StartRequest of `start_type` (None: 1 = hostMultiplayerLocal, or 3 for a campaign level). The
+/// per-level start (the Onslaught stopwatch ...) is the start queue's, for every queued start (`start_queue`).
+#[cfg(target_arch = "x86")]
+pub unsafe fn queue_start(ui: *mut c_void, level_path: &str, start_type: Option<i32>) {
     if ui.is_null() {
         return;
     }
@@ -334,14 +342,10 @@ pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
 
     let is_sp = level_path.to_ascii_lowercase().contains("/sp_")
         || level_path.to_ascii_lowercase().starts_with("sp_");
-    let start_type = if is_sp {
-        START_TYPE_SINGLEPLAYER
-    } else {
-        START_TYPE_HOST_LOCAL
-    };
+    let start_type = start_type.unwrap_or(if is_sp { START_TYPE_SINGLEPLAYER } else { START_TYPE_HOST_LOCAL });
     // `case 3` (0x00951FEC) prepends "Levels/" automatically; passing "Levels/SP_01"
     // produces "Levels/Levels/SP_01" and breaks LevelDescriptionAsset lookup.
-    let effective_path = if is_sp {
+    let effective_path = if start_type == START_TYPE_SINGLEPLAYER {
         level_path
             .strip_prefix("Levels/")
             .or_else(|| level_path.strip_prefix("levels/"))
@@ -370,7 +374,6 @@ pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
         queue(ui, std::ptr::null_mut(), req.as_ptr());
         dtor(req.as_mut_ptr().cast(), std::ptr::null_mut());
     }
-    crate::onslaught_hud::on_level_started(level_path);
     crate::log_line(&format!(
         "server browser: queued StartRequest(type={start_type}) level='{effective_path}'"
     ));
