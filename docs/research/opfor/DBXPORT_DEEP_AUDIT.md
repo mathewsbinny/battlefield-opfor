@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/DBXPORT_DEEP_AUDIT.md`, last changed in commit f426744 2026-11-09, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. The "Proposed rewrite (Stage 1)" landed in the suite the same day (d9fcc5ca,
+> 2026-11-09: ranked templates, one reference resolver with relocated references, which answers defect 3) and the
+> porter is Rust since round E4d (2026-11-18, `rust/bc2-convert/src/dbxport/`); the parity tool is `bfbc2 dbxparity`
+> (PR1b - 1d). Line numbers below are of the retired Python. Which of the other ranked defects (BoneId remapping,
+> the recoil rule, `drop_untemplated`, kind mismatches) each later round closed was not re-traced in KB1; the WW2
+> weapon balance ruling (DICE's BFBC2 conventions) governs them.
+
 A read-only analysis of the suite's `bfbc2-bf1943-import\dbxport.py`, on top of the issues already known from WW2_SUBSTITUTION_AUDIT, WW2_FIELD_PARITY_AUDIT and WW2_WEAPON_ANIM_AUDIT. Those known issues are:
 - first-of-type templates;
 - a template's value substituted when a reference doesn't resolve;

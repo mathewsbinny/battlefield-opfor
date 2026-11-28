@@ -1,5 +1,7 @@
 # Wake Option B in-engine prototype — 2026-11-12
 
+> **KB1 (2026-11-28):** current: accepted by the user in game (2026-11-12, recorded in [WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md](WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md)); every map's dome translated by 2026-11-15. Dx9 not adapted in OPFOR's pipeline. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_SKY_OPTION_B_PROTOTYPE_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 The real prototype is installed and Wake reached session state 3 (in game) 41.1 seconds after launch. This is not the generated concept image. Live screen capture could not initialize, so the final visual result has not been observed by the assistant.

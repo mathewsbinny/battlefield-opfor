@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `STOCK_MP_AI_PLAN.md`, last changed in commit 2450330 2026-11-21, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Sections 1 - 13 stand as the design and its offline findings; the in-game
+> procedure (section 14) is still **on hold**. The tool of section 13 is the suite's Rust now (`bfbc2 stockmp`, crate
+> `rust/bc2-stockmp`; the Python command line was retired in RT3; spec `transforms/stockmp.md`, XSMP-*), and
+> battlefield-opfor has its own in-process authoring (`opfor-cli author-stockmp-ai`). Section 1's "Vietnam out of
+> scope" predates the Vietnam rulings (2026-10-24, on by default 2026-11-22); whether bots cover Vietnam's maps is not
+> ruled. Current truth: [ai-navkit.md](../../engine/ai-navkit.md).
+
 Status: design document, 2026-10-21. Since 2026-10-26: the open questions answered from the data as far as possible
 offline (section 12), the authoring tool built and checked offline (section 13), and the first in-game procedure
 written (section 14, on hold until a play test).

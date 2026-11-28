@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_KITS.md`, last changed in commit 5fbba9a 2026-11-14, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as the user's kit plan. The "built, not installed" marks of 2026-11-06 are stale: the kits are installed on all four maps with BF1943's soldiers, kit bags and melee rule ([PACIFIC_GAP_ANALYSIS.md](../../research/opfor/PACIFIC_GAP_ANALYSIS.md) sections 1.4 / 1.5, 2026-11-16). Its "IJN Special Landing Forces" is the user's name for the Japanese side; BF1943 calls it IMPERIAL NAVY, OPFOR's texts IMPERIAL JAPANESE NAVY (contradiction K25). Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 The user's hand-tailored plan for the WW2 DLC's classes and vehicles, with what each item is today. Factions:
 **US Marines** (Team 1) and **IJN Special Landing Forces** (Team 2). Kit slots as BFBC2's: primary, secondary,
 gadget 1, gadget 2, equipment 1 (melee), equipment 2 (grenade).

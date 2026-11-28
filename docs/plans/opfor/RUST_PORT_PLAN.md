@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/RUST_PORT_PLAN.md`, last changed in commit 4506b5a 2026-11-20, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded: executed. The port ran as the suite's rounds OR0 - OR15 (2026-11-21 to
+> 2026-11-27; OR13 **issued**) and the Python exit continues in PX1 (**issued**). Section 4's decision changed in
+> practice: no `src\rust\opfor-pipeline` crate was made; the OPFOR-specific steps went into the suite's crates
+> (`bc2-install`: install, level build, rebuild graph, ledger; `bc2-convert`: shaders, effects, pictures) and its
+> `bfbc2` command, which OPFOR's scripts call. Each round's record is in `<suite>/ROADMAP.md` (Done) and
+> `<suite>/rust/BENCHMARKS.md`.
+
 The user's ruling of 2026-11-17 (tool suite `bfbc2-map-editor/EDITOR_ARCHITECTURE.md` 3.8): Rust is the preferred
 language of the tool suite **and of this project's pipeline** (`src\tools`). Code moves to Rust wherever Rust is
 measurably faster, however slightly; profiles set the order, the largest gain first. A port is used only once it is

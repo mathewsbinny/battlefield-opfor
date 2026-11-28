@@ -2,6 +2,14 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_MENU.md`, last changed in commit 06b5331 2026-11-08, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. It describes project-opfor-bfbc2's PACIFIC WAR button on BFBC2's own main menu (2026-11-06 / 08), which is still how OPFOR shows the mode. Since:
+> - OPFOR's menu tools run on the suite's Rust movie API (round OR14, 2026-11-27: `pacific_main_nav` / `pacific_main_root`);
+> - the `.opfor-pacificmenu-orig` backup gave way to the install ledger (DF2, contradiction K21), with the mod manager's `pacific-menus` mod as the switch;
+> - OPFOR's team texts read IMPERIAL JAPANESE NAVY (`names.py`), not the IMPERIAL NAVY proposed here;
+> - battlefield-opfor routes BF1943's native Xbox menu instead (bfo-fix).
+>
+> Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md), section "Menus and HUD".
+
 Status (2026-11-06, evening): **installed and checked in game.** The PACIFIC WAR button shows under VIETNAM, switching
 to it shows the landing-photo background and the selector's third frame (BAD COMPANY 2 / VIETNAM), and a match
 started from it loads (the menu unload no longer crashes). The first `--apply` had crashed at 0x13046DA when the

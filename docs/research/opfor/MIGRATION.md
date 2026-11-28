@@ -21,8 +21,8 @@ line was added under the title, and the result was scanned for decompiler patter
 | `DEVELOPMENT_NOTES.md` | [docs/research/opfor/left-out-summaries.md](left-out-summaries.md) | summarised (original left out) | b2fa763 2026-11-27 | Ghidra auto-names and pointer expressions; its facts summarised there and in the engine / eras articles; DOC1: the original in `<private>/opfor-research/` |
 | `MP_APPLICATION_LOG.md` | [docs/research/opfor/MP_APPLICATION_LOG.md](MP_APPLICATION_LOG.md) | moved | 36bd019 2026-11-20 |  |
 | `ONSLAUGHT_PROCEDURE.md` | [docs/procedures/ONSLAUGHT_PROCEDURE.md](../../procedures/ONSLAUGHT_PROCEDURE.md) | moved | ec26965 2026-11-21 |  |
-| `README.md` | [docs/architecture/opfor-readme.md](../../architecture/opfor-readme.md) | moved | 987f669 2026-11-27 | the old project's overview, kept as history; current truth in architecture/project-opfor-bfbc2.md |
-| `README_UNLOCKS.md` | [docs/PROMO_UNLOCKS.md](../../PROMO_UNLOCKS.md) | merged into an article | 857487e 2026-10-19 | the OPFOR implementation note added to the existing promo-codes page |
+| `README.md` | [docs/research/opfor/OPFOR_README.md](OPFOR_README.md) | moved | 987f669 2026-11-27 | the old project's overview, kept as history (KB0 put it at `docs/architecture/opfor-readme.md`; KB1 moved it here, 2026-11-28, as a dated source); current truth in architecture/project-opfor-bfbc2.md |
+| `README_UNLOCKS.md` | [docs/engine/persistence.md](../../engine/persistence.md#promotional-unlock-codes) | merged into an article | 857487e 2026-10-19 | the OPFOR implementation note added to the promo-codes page (`docs/PROMO_UNLOCKS.md`); KB1 (2026-11-28) folded that page into engine/persistence.md and deleted it |
 | `STOCK_MP_AI_PLAN.md` | [docs/plans/opfor/STOCK_MP_AI_PLAN.md](../../plans/opfor/STOCK_MP_AI_PLAN.md) | moved | 2450330 2026-11-21 |  |
 | `research/AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md` | [docs/research/opfor/AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md](AA_EFFECTS_RECOIL_REVIEW_2026-11-11.md) | moved | 465a44f 2026-11-13 |  |
 | `research/AA_WATER_WEATHERING_REVIEW_2026-11-11.md` | [docs/research/opfor/AA_WATER_WEATHERING_REVIEW_2026-11-11.md](AA_WATER_WEATHERING_REVIEW_2026-11-11.md) | moved | 465a44f 2026-11-13 |  |
@@ -107,10 +107,25 @@ file's sha256 prefix added, the hygiene scan passed). The originals are untouche
 | `<bfbc>/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md` | [../bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](../bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) | copied | |
 | `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md` | [../bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md) | copied | one wording edit: calling-convention keywords spelled out in words |
 | `<bfbc>/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md` | [../bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md](../bfbc/OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md) | copied | |
-| `<rounds>/xbm0/REPORT.md` | [../rounds/XBM0_REPORT_2026-11-27.md](../rounds/XBM0_REPORT_2026-11-27.md) | copied | summary: [../2026-11-27-xbm0.md](../2026-11-27-xbm0.md) |
-| `<rounds>/mc0/REPORT.md` | [../rounds/MC0_REPORT_2026-11-27.md](../rounds/MC0_REPORT_2026-11-27.md) | copied | summary: [../2026-11-27-mc0.md](../2026-11-27-mc0.md) |
-| `<rounds>/xb3d0/REPORT.md` | [../rounds/XB3D0_REPORT_2026-11-27.md](../rounds/XB3D0_REPORT_2026-11-27.md) | copied | summary: [../2026-11-27-xb3d0.md](../2026-11-27-xb3d0.md) |
-| `<rounds>/ca0/REPORT.md` | [../rounds/CA0_REPORT_2026-11-27.md](../rounds/CA0_REPORT_2026-11-27.md) | copied | summary: [../2026-11-27-ca0.md](../2026-11-27-ca0.md) |
-| `<rounds>/mv0/REPORT.md` | [../rounds/MV0_REPORT_2026-11-27.md](../rounds/MV0_REPORT_2026-11-27.md) | copied | summary: [../2026-11-27-mv0.md](../2026-11-27-mv0.md) |
-| `<rounds>/ep0/` | - | not found | no REPORT.md; scratch only (EA-derived dumps, private) |
+| `<rounds>/xbm0/REPORT.md` | [../rounds/XBM0_REPORT_2026-11-27.md](../rounds/XBM0_REPORT_2026-11-27.md) | copied | summary: [xbm0-summary.md](../rounds/xbm0-summary.md) |
+| `<rounds>/mc0/REPORT.md` | [../rounds/MC0_REPORT_2026-11-27.md](../rounds/MC0_REPORT_2026-11-27.md) | copied | summary: [mc0-summary.md](../rounds/mc0-summary.md) |
+| `<rounds>/xb3d0/REPORT.md` | [../rounds/XB3D0_REPORT_2026-11-27.md](../rounds/XB3D0_REPORT_2026-11-27.md) | copied | summary: [xb3d0-summary.md](../rounds/xb3d0-summary.md) |
+| `<rounds>/ca0/REPORT.md` | [../rounds/CA0_REPORT_2026-11-27.md](../rounds/CA0_REPORT_2026-11-27.md) | copied | summary: [ca0-summary.md](../rounds/ca0-summary.md) |
+| `<rounds>/mv0/REPORT.md` | [../rounds/MV0_REPORT_2026-11-27.md](../rounds/MV0_REPORT_2026-11-27.md) | copied | summary: [mv0-summary.md](../rounds/mv0-summary.md) |
+| `<rounds>/ep0/` | [../rounds/EP0_REPORT_2026-11-27.md](../rounds/EP0_REPORT_2026-11-27.md) | condensed | no REPORT.md; the round's final message, condensed by the coordinator in KB0's follow-up (cea4643); scratch only otherwise (EA-derived dumps, private) |
 | `<rounds>/bfo-live/scratch` | - | summarised | logs and screenshots; findings recorded in [../README.md](../README.md) "Live runs" from the fix rounds' commits |
+
+## KB1 (2026-11-28): moves and deletions inside the knowledge base
+Round KB1 audited every document and reorganised a few. Nothing left the knowledge base except the three loose pages
+below, whose whole content now lives in topic articles.
+
+| Was | Now | Action | Notes |
+|---|---|---|---|
+| `docs/CONTROLLER_AIM_ASSIST.md` | [../../engine/input.md](../../engine/input.md) | folded, deleted | KB0's feature page at the docs root: the controllers, the three kinds of button prompt, the console aimer |
+| `docs/PROMO_UNLOCKS.md` | [../../engine/persistence.md](../../engine/persistence.md#promotional-unlock-codes) | folded, deleted | the five public promotional codes and battlefield-opfor's behaviour (OPFOR's `README_UNLOCKS.md`, row above) |
+| `docs/STOCK_MP_AI.md` | [../../engine/ai-navkit.md](../../engine/ai-navkit.md) | folded, deleted | the stock-MP bot layer and the Onslaught AI, now sections 2 and 5 |
+| `docs/architecture/opfor-readme.md` | [OPFOR_README.md](OPFOR_README.md) | moved | a dated source (OPFOR's old README body), not architecture |
+| `docs/research/2026-11-27-<round>.md` (ca0, mc0, mv0, xb3d0, xbm0) | `docs/research/rounds/<round>-summary.md` ([index](../rounds/README.md)) | moved | the summaries beside their reports |
+| - | [../rounds/README.md](../rounds/README.md) | new | the round reports' index |
+| - | [../../engine/rendering-ported-content.md](../../engine/rendering-ported-content.md), [../../engine/materials-physics.md](../../engine/materials-physics.md), [../../procedures/dev-start-trigger.md](../../procedures/dev-start-trigger.md) | new | topic articles and a procedure written from these sources |
+

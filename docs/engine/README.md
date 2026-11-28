@@ -7,19 +7,36 @@ suite's specification rules as its sources; the rules hold the evidence and the 
 Almost all of this is **static only**: read from the executable or the data. In-game tests have been paused since
 2026-11-20.
 
+Every article was checked against the code, DC0's database and the later rounds in KB1 (2026-11-28).
+
+### Eras, menus and the front end
 | Article | Status | Spec chapters |
 |---|---|---|
 | [eras-and-game-modes.md](eras-and-game-modes.md) | **written** | `engine/gamemodes.md`, `engine/eras.md`, `engine/eras_n.md`, `engine/levels.md` |
 | [menus-apt.md](menus-apt.md) | **written** | `engine/menus.md`, `formats/apt.md`, `engine/hud.md`, `engine/loading.md` |
 | [ui-3d-scenes.md](ui-3d-scenes.md) | **written** | (no chapter yet; XB3D0's findings) |
-| [persistence.md](persistence.md) | **written** | `engine/persistence.md`, `engine/settings.md` |
+| [persistence.md](persistence.md) | **written** (the promotional unlock codes folded in, KB1) | `engine/persistence.md`, `engine/settings.md` |
 | [network-offline.md](network-offline.md) | **written** | `engine/network.md`, `engine/network_feasibility.md`, `engine/loading.md` |
-| [input.md](input.md) | **written** | `engine/input.md`, `engine/soldier.md` |
+| [input.md](input.md) | **written** (the controller and aimer page folded in, KB1) | `engine/input.md`, `engine/soldier.md` |
+
+### Data and loading
+| Article | Status | Spec chapters |
+|---|---|---|
 | [bundles-registration.md](bundles-registration.md) | **written** | `model/bundles.md`, `model/registration.md`, `formats/fbrb.md`, `engine/streaming.md` |
-| [ai-navkit.md](ai-navkit.md) | **stub** | `engine/ai.md`, `engine/bot_ai.md`, `engine/kynapse_runtime.md`, `model/ai_orders.md`, `formats/hpd.md`, `formats/kynapse.md` |
-| [rendering-shaders.md](rendering-shaders.md) | **stub** | `engine/rendering.md`, `engine/lighting.md`, `formats/shaderdb.md`, `transforms/shaders.md` |
-| [audio.md](audio.md) | **stub** | `engine/audio.md`, `engine/sound_graph.md`, `formats/audio.md` |
-| [host-patching.md](host-patching.md) and [host-patching/](host-patching/README.md) | **written** (HK0) | `engine/module.md` (MOD-SITE-*, `engine/patch_sites/*.toml`), `engine/crashes.md`, `engine/internals.md` |
+| [materials-physics.md](materials-physics.md) | **written** (new, KB1) | `engine/materials.md`, `formats/havok.md`, `formats/collision.md` |
+
+### AI, rendering and sound
+| Article | Status | Spec chapters |
+|---|---|---|
+| [ai-navkit.md](ai-navkit.md) | **written** (KB1; the stock-MP AI page folded in) | `engine/ai.md`, `engine/bot_ai.md`, `engine/kynapse_runtime.md`, `model/ai_orders.md`, `formats/hpd.md`, `formats/kynapse.md`, `transforms/navkit.md`, `transforms/kynapse_generation.md` |
+| [rendering-shaders.md](rendering-shaders.md) | **written** (KB1) | `engine/rendering.md`, `engine/lighting.md`, `engine/weather.md`, `engine/crashes.md`, `formats/shaderdb.md`, `transforms/shaders.md` |
+| [rendering-ported-content.md](rendering-ported-content.md) | **written** (new, KB1): the Wake defect ledger, classes C1-C13 | `transforms/shaders.md` |
+| [audio.md](audio.md) | **written** (KB1) | `engine/audio.md`, `engine/sound_graph.md`, `formats/audio.md`, `transforms/console.md` |
+
+### The host
+| Article | Status | Spec chapters |
+|---|---|---|
+| [host-patching.md](host-patching.md) and [host-patching/](host-patching/README.md) | **written** (HK0); HK1 and bfo-fix4 are changing sites (2026-11-28) | `engine/module.md` (MOD-SITE-*), `engine/patch_sites/*.toml` (on the suite's `hk0` branch only, not yet on its main), `engine/crashes.md`, `engine/internals.md` |
 
 ## The specification's chapters
 The specification has four layers (see [../goals/specification.md](../goals/specification.md)):
@@ -39,6 +56,7 @@ Coverage by system: `<suite>/spec/COVERAGE.md`. Everything in DICE's files and t
 `<suite>/spec/CENSUS.md`. Terms: `<suite>/spec/glossary.md`.
 
 ## Topics not yet given an article
-Gameplay (modes, Conquest, Rush, spawns), weapons, vehicles, materials and destruction, terrain and water,
-vegetation, weather and lighting, animation, campaign, text and localisation, settings. A later KB round can add
+Gameplay (modes, Conquest, Rush, spawns), weapons, vehicles, destruction, terrain and water,
+vegetation, animation, campaign, text and localisation, settings (weather and lighting are covered as far as the
+renderer needs them in [rendering-shaders.md](rendering-shaders.md)), and the crash index. A later KB round can add
 them; until then the spec chapters above are the reference.

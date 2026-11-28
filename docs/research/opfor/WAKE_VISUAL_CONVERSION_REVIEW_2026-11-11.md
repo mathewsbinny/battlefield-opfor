@@ -1,5 +1,7 @@
 # Wake conversion review: vehicles, boats, aircraft, weapons
 
+> **KB1 (2026-11-28):** current as a record (C1, C2). The shoreline black was seen fixed on 2026-11-12; the carrier-shaped following shadow (C2) has not been re-checked in game. "Dx9 uses native donor shaders" still holds for OPFOR's pipeline, not for battlefield-opfor's install ([rendering-shaders.md](../../engine/rendering-shaders.md)). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_VISUAL_CONVERSION_REVIEW_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Reviewed 2026-11-11 against the staged install. The reviewed shader, billboard and destruction repairs were subsequently rebuilt and installed with user authorization. The game was not launched or controlled.

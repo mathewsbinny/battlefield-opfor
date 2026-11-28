@@ -1,8 +1,8 @@
 # Goal: controllers and aim assist
 
-**Status:** partly done. The pad read and console layout work in project-opfor-bfbc2; aim assist was never seen
-working. battlefield-opfor has Sony pad support, prompts and an aimer swap, but not the pad read. The INP rounds are
-**queued**.
+**Status:** partly done; checked 2026-11-28 (KB1). The pad read and console layout work in project-opfor-bfbc2; aim
+assist was never seen working. battlefield-opfor has Sony pad support, prompts and an aimer swap, but not the pad
+read. The INP rounds are **queued**.
 
 ## What
 - XInput controllers with the console layout, and an optional aim assist, in the offline client.
@@ -34,5 +34,4 @@ INP0 to INP6 ([../plans/bfo-phase.md](../plans/bfo-phase.md)); MV0's move list r
 - The user's outline, 2026-10-12 (goal 2); the input ruling in `<suite>/ROADMAP.md` row INP0 - INP6 (2026-11-27).
 - [CONTROLLER_PLAN.md](../plans/opfor/CONTROLLER_PLAN.md) (state 2026-10-26).
 - [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 2 (2026-11-27).
-- [../CONTROLLER_AIM_ASSIST.md](../CONTROLLER_AIM_ASSIST.md).
 - `<suite>/spec/engine/input.md` (INP-*), `<suite>/spec/engine/soldier.md` (SOLD-*).

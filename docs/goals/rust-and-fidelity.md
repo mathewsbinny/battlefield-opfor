@@ -1,9 +1,12 @@
 # Goal: the tools in Rust, faithful to DICE
 
-**Status:** the suite is mostly Rust: every `bfbc2.exe` command parses its arguments in Rust; no C# is left (GR4);
-OPFOR's pipeline is in Rust except the leftovers of OR13 (**issued**), OR15 (**issued**) and OR16 (**to confirm**).
-393 Python files remain (17 live, 19 partly ported, 57 twins kept for parity, 81 that stay, 193 tests). PY1 (DICE
-fidelity instead of Python's) and Tests in Rust are **queued**.
+**Status:** written; checked 2026-11-28 (KB1). The suite is mostly Rust: every `bfbc2.exe` command parses its
+arguments in Rust; no C# is left (GR4). OPFOR's pipeline is in Rust except the leftovers of OR13 and OR16 (both
+**issued**; OR15, one install ledger, merged 2026-11-27 as 0.37.0). 393 Python files remain (17 live, 19 partly
+ported, 56 twins kept for parity, 24 ported thin callers, 3 retired-pending, 81 that stay, 193 tests;
+`PYTHON_STATUS.md`). The Python exit PX1-PX7 (the user, 2026-11-27: delete every Python leftover and set
+functionality, performance and parity baselines for the Rust suite) takes in PY1 (PX4) and Tests in Rust (PX5); PX1
+is **issued**, the rest **queued**.
 
 ## What
 - Rust is the suite's preferred language (2026-11-17): new code defaults to Rust, and anything Rust makes even
@@ -20,6 +23,6 @@ fidelity instead of Python's) and Tests in Rust are **queued**.
 - OPFOR's code is held to the suite's lint and type rules (2026-11-18; mypy 0 reached).
 
 ## Sources
-- `<suite>/ROADMAP.md` (priority order, "Python left"), `<suite>/PYTHON_STATUS.md`, `<suite>/CHANGELOG.md`
-  (version 0.36.0 on 2026-11-27).
+- `<suite>/ROADMAP.md` (priority order, "Python left", rows PX1-PX7), `<suite>/PYTHON_STATUS.md`,
+  `<suite>/CHANGELOG.md` (version 0.37.0 on 2026-11-27, OR15).
 - The rulings in [../decisions/README.md](../decisions/README.md).

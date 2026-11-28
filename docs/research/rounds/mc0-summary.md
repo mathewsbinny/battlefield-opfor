@@ -1,6 +1,10 @@
 # MC0: the menu command process and how to author the menus (2026-11-27)
 
-> Summary of [MC0 report](rounds/MC0_REPORT_2026-11-27.md) (static research). Its derived dumps are EA bytecode and stay private.
+> Summary of [MC0 report](MC0_REPORT_2026-11-27.md) (static research). Its derived dumps are EA bytecode and stay private.
+>
+> **KB1 (2026-11-28), later status:** finding 1's watchdog and the first console handshake answers landed in bfo-fix2
+> (2c46139); finding 2's NaN-safe loops in bfo-fix2 (5575f3a); finding 9 settled at 50 ranks (EP0; PERS-WW2-2). Of
+> the staged plan, nothing has started; XBM1 + UI0 are first.
 
 ## Findings (with corrections to XBM0)
 1. After `legalDone` all three games wait for `exitIntroState`, sent only when the screen's intro list has played;
@@ -21,7 +25,7 @@
 Pass at run time (logged); rename at conversion; remove at conversion (Xbox Live, per the ruling); constant externs;
 the EA sign-in gate answered in the host without touching ownership; emulate the list, award, dog-tag and Gunrack
 commands; events the host sends; new host commands `opforEnterMode` and `opforHub`. Detail:
-[../engine/menus-apt.md](../engine/menus-apt.md).
+[../engine/menus-apt.md](../../engine/menus-apt.md).
 
 ## Options
 1. Faithful Xbox menus plus host emulation and the rewrite pass: the highest fidelity for the least work.
