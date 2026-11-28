@@ -63,7 +63,7 @@ modules/<era>/ routed by the Win32 VFS (opfor-vfs)
 
 ## Dependency direction
 xenolith at the bottom (platform, middleware, engines), the suite and battlefield-opfor above it. battlefield-opfor's
-runtime crates (`opfor-host`, `opfor-dll`, `opfor-launcher`, `opfor-setup`, `opfor-vfs`) stay free of xenolith;
+runtime crates (`opfor-host`, `opfor-launcher`, `opfor-setup`, `opfor-vfs`; `opfor-dll` was retired in HK1a) stay free of xenolith;
 `opfor-cli` links xenolith's MIT crates. MIT and LGPL code meet only across a process boundary.
 
 ## Sources

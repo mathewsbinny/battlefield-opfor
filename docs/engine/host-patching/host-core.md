@@ -375,9 +375,9 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
   - The header page stays PAGE_READWRITE.
   - The exe's TLS template and directory are not applied (see core.main.tls_index).
   - hInstance / GetModuleHandle(NULL) is the host image, so the exe's resource lookups (LoadIconA 0x56B825, FindResourceA 0x732FA6, LoadImageA 0x767015) search the host's .rsrc, not the exe's 0x1849000: intended for the icon, unverified for the rest.
-- **How it is verified:** static: add an arena-range assert; check what 0x732FA6 loads
+- **How it is verified:** static: add an arena-range assert; check what 0x732FA6 loads; HK1a: opfor-host pe_loader::tests::dinput8_always_comes_from_the_system; live L1: 'note: engine\dinput8.dll is ignored' when a stale copy is present, and no proxy lines
 - **Verdict (HK0):** **keep**, confidence medium.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the exe's DINPUT8 import is loaded with LOAD_LIBRARY_SEARCH_SYSTEM32 (pe_loader::loads_from_system32), so a dinput8.dll beside the host (the retired opfor-dll proxy, a wrapper) never loads; main.rs logs a note when one is present.
 - **Code:** `crates/opfor-host/src/pe_loader.rs:61`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.pe_loader.map`.
 
 <a id="in-imports-createfilea"></a>

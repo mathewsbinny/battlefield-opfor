@@ -50,6 +50,7 @@ unsafe extern "system" {
     ) -> BOOL;
     pub fn GetCurrentProcess() -> HANDLE;
     pub fn LoadLibraryA(lpLibFileName: LPCSTR) -> HMODULE;
+    pub fn LoadLibraryExA(lpLibFileName: LPCSTR, hFile: HANDLE, dwFlags: DWORD) -> HMODULE;
     pub fn GetProcAddress(hModule: HMODULE, lpProcName: LPCSTR) -> *const c_void;
     pub fn GetModuleHandleW(lpModuleName: LPCWSTR) -> HMODULE;
     pub fn GetModuleFileNameW(hModule: HMODULE, lpFilename: *mut u16, nSize: DWORD) -> DWORD;

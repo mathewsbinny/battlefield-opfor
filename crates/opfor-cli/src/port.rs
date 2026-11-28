@@ -105,7 +105,8 @@ fn copy_dir_recursive(src_root: &Path, base: &Path, dst_base: &Path, copied: &mu
 // ---------------------------------------------------------------------------
 
 /// Project Rome / Nexus files in the game folder, never staged into `engine\` (as OPFOR's setup_game.bat):
-/// Rome's `dinput8.dll` proxy (the engine gets OPFOR's own), its `xinput1_3.dll`, `Nexus.dll` and `Register.txt`.
+/// Rome's `dinput8.dll` proxy (the host loads the system's DINPUT8), its `xinput1_3.dll`, `Nexus.dll` and
+/// `Register.txt`.
 #[must_use]
 pub fn is_rome_file(name: &str) -> bool {
     ["dinput8.dll", "xinput1_3.dll", "nexus.dll", "register.txt"].iter().any(|r| name.eq_ignore_ascii_case(r))
@@ -158,7 +159,6 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
     let sources = crate::engine_stage::BinarySources::discover(
         &opfor_dir,
         flag_val(args, "--host"),
-        flag_val(args, "--dinput8"),
     );
     let report = crate::engine_stage::stage_engine_binaries(&bfbc2_dir, &engine_dir, &sources)?;
     crate::engine_stage::print_report(&report, &engine_dir, &sources);

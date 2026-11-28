@@ -9,7 +9,7 @@ because in-game tests have been paused since 2026-11-20.
 | `OPFOR.exe` (opfor-launcher) | the 4-blade hub launcher | runs; `cargo test` | the hub drives no in-engine hub (XBM0 K4); BF1943 logo and three key arts missing |
 | `Setup.exe` (opfor-setup) | stages BFBC2 read-only; ports BFBC1 (Oasis, MpAll, SpAll, Full) and BF1943; deploys the host (bfo-fix) | the live runs of 2026-11-27 | copies OPFOR's WW2 and Onslaught content instead of building it (MV0 #7) |
 | `OPFOREngine.exe` (opfor-host) | the 32-bit host mapping the user's BFBC2Game.exe | BFBC1's 8 MP maps and 7 SP missions boot into gameplay; BF1943 boots to its native menu (live runs) | the gaps in MV0's list; the crash investigation **on hold** |
-| `dinput8.dll` (opfor-dll) | the proxy with the import VFS | built | a pass-through under the host; to retire (MV0 #14) |
+| `dinput8.dll` (opfor-dll) | the proxy with the import VFS | **retired** (HK1a, 2026-11-28) | no longer built or deployed; Setup removes a stale copy (MV0 #14) |
 | `opfor-cli.exe` | staging, porting, UI / input parity, cache, hub, stock-MP AI authoring, console aimer extraction | unit tests | |
 | `opfor-vfs`, `opfor-apt` | the per-era router; the APT BIGF reader / writer on DICE's layout | unit tests; DICE's BIGF layout (bfo-fix) | router leaks partly fixed (CA0 #6) |
 | Docs | this knowledge base; the three feature references | KB0's hygiene checks | stubs listed in [../engine/README.md](../engine/README.md) |

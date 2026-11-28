@@ -17,7 +17,6 @@ battlefield-opfor/
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
-│   ├── dinput8.dll           # 32-bit Rust proxy & Win32 IAT VFS (`opfor-dll`)
 │   └── Dist/ Output/ Package/# Clean stock BFBC2 PC data (untouched)
 ├── modules/                  # Self-contained per-era modules routed via Win32 IAT VFS
 │   ├── hub/                  # 4-Blade Hub art & extracted transparent logos (`logo_bfbc2.png`, `logo_vietnam.png`)
@@ -31,7 +30,6 @@ battlefield-opfor/
 └── crates/                   # Pure-Rust workspace
     ├── opfor-vfs/            # Option B VFS path router (era-isolated HUD/APT menus, `menu/shared/`, `streaming_sounds-00.fbrb`, `output/win32/`), 4-mode table, `package.mft` merger
     ├── opfor-apt/            # EA APT BIGF reader/writer (shared by `opfor-cli`), BE->LE `.const` converter, Hub generator
-    ├── opfor-dll/            # 32-bit `i686-pc-windows-msvc` `dinput8.dll` proxy + Win32 IAT VFS + 4-mode core
     ├── opfor-host/           # 32-bit `OPFOREngine.exe` (native APT main menus + FSCommand/XBL blade shims, 3-way KBM/Xbox/PS3 prompts & HID bridge, BF1943 Air Raid, Type 3 SP launcher, per-era save isolation, modular era-gated `levelfix/` guards)
     ├── opfor-launcher/       # 64-bit `OPFOR.exe` 4-Blade Hub
     ├── opfor-setup/          # 64-bit `Setup.exe` GUI wizard (pure-Rust native Win32 dialogs; stages BFBC2 read-only, ports BFBC1 MP/SP/UI/Movies/Navmeshes & BF1943)
@@ -65,6 +63,7 @@ cargo test
 # Build 64-bit Hub launcher, Setup wizard, and CLI
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 
-# Build 32-bit engine host and VFS proxy DLL
-cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-dll
+# Build the 32-bit engine host (the old dinput8.dll proxy, opfor-dll, was retired in round HK1a;
+# Setup removes a deployed copy, and the host loads the system's DINPUT8)
+cargo build --release --target i686-pc-windows-msvc -p opfor-host
 ```

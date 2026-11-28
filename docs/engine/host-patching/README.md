@@ -55,7 +55,7 @@ A retired site keeps its record with `status = "retired"` and its trail section 
 | [Level-fix guards: network, ghosts, entities and components (net.rs)](levelfix-net.md) | 32 | 28 retire, 4 fix |
 | [Level-fix guards: the name trie, pools and the allocator (trie.rs)](levelfix-trie.md) | 28 | 16 retire, 12 fix |
 | [Level-fix guards: texture binding, shaders, mesh LOD, string compare, the fault helpers](levelfix-render-ui.md) | 14 | 6 retire, 5 fix, 2 replace, 1 keep |
-| [The legacy proxy opfor-dll: still deployed, inert code patches, live import patches](opfor-dll.md) | 25 | 25 retire |
+| [The legacy proxy opfor-dll: retired (HK1a)](opfor-dll.md) | 25 | 25 retired (HK1a) |
 | [OPFOR's sites battlefield-opfor lacks](opfor-only.md) | 55 | 46 dev-only, 8 port, 1 superseded |
 
 All 471 records: 239 retire, 93 keep, 63 fix, 46 dev-only, 20 replace, 8 port, 1 move, 1 superseded.
@@ -70,7 +70,7 @@ All 471 records: 239 retire, 93 keep, 63 fix, 46 dev-only, 20 replace, 8 port, 1
   relative instruction.
 - **The correctness bugs that matter most** (the HK1 list in the
   [HK0 report](../../research/rounds/HK0_REPORT_2026-11-27.md)):
-  - `opfor-dll` is still deployed as `engine\dinput8.dll` and loaded into every host session; its code patches fail
+  - (**Done in HK1a**, 2026-11-28: the crate is retired, Setup removes the deployed copy.) `opfor-dll` is still deployed as `engine\dinput8.dll` and loaded into every host session; its code patches fail
     their signature gate, but it re-patches the host's own file and window imports with a router frozen at the
     launch era ([opfor-dll.md](opfor-dll.md)).
   - The licence detour on 0x8527D0 grants every licensed item in every era, against the Vietnam and WW2 licence
@@ -158,7 +158,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.vo.sp_ent44_c0_b_guard`](levelfix-vo.md#lf-vo-sp_ent44_c0_b_guard) | 0x0053E66C | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`opfor.probes.quit_flag_writer_a`](opfor-only.md#opfor-probes-quit_flag_writer_a) | 0x005418B0 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`core.hooks.transport_select`](host-core.md#core-hooks-transport_select) | 0x0054AF2C | call_redirect | host-core | all | keep | [host-core](host-core.md) |
-| [`dll.gamemode.transport_select`](opfor-dll.md#dll-gamemode-transport_select) | 0x0054AF2C | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.transport_select`](opfor-dll.md#dll-gamemode-transport_select) | 0x0054AF2C | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`lf.vo.sp_ent44_flag_guard`](levelfix-vo.md#lf-vo-sp_ent44_flag_guard) | 0x00554A85 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`opfor.probes.session_setstate_arg1_new_state`](opfor-only.md#opfor-probes-session_setstate_arg1_new_state) | 0x00557150 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`pers.profile.client_send_join`](persistence.md#pers-profile-client_send_join) | 0x0055DFB0 | detour | persistence | all | keep | [persistence](persistence.md) |
@@ -244,21 +244,21 @@ Sorted by address; sites with no exe address last.
 | [`opfor.probes.ui_cmd_generic`](opfor-only.md#opfor-probes-ui_cmd_generic) | 0x00753540 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`era.era_names.hud_push`](era-menus.md#era-era_names-hud_push) | 0x007584AD | byte_patch | era-menus | console | keep | [era-menus](era-menus.md) |
 | [`opfor.input.bindings_key_name`](opfor-only.md#opfor-input-bindings_key_name) | 0x00758800 | detour | input | all | port | [opfor-only](opfor-only.md) |
-| [`dll.gamemode.menu_config_pick`](opfor-dll.md#dll-gamemode-menu_config_pick) | 0x0075AEA1 | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.menu_config_pick`](opfor-dll.md#dll-gamemode-menu_config_pick) | 0x0075AEA1 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.menu_config_pick`](era-menus.md#era-hooks-menu_config_pick) | 0x0075AEA1 | byte_patch | era-menus | all | keep | [era-menus](era-menus.md) |
-| [`dll.gamemode.set_game_mod`](opfor-dll.md#dll-gamemode-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.set_game_mod`](opfor-dll.md#dll-gamemode-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.set_game_mod`](era-menus.md#era-hooks-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | fix | [era-menus](era-menus.md) |
-| [`dll.gamemode.mod_switch_gate`](opfor-dll.md#dll-gamemode-mod_switch_gate) | 0x0075FCC9 | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.mod_switch_gate`](opfor-dll.md#dll-gamemode-mod_switch_gate) | 0x0075FCC9 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.mod_switch_gate`](era-menus.md#era-hooks-mod_switch_gate) | 0x0075FCC9 | byte_patch | era-menus | all | fix | [era-menus](era-menus.md) |
-| [`dll.gamemode.nam_label_pushes`](opfor-dll.md#dll-gamemode-nam_label_pushes) | 0x0075FDB7 | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.nam_label_pushes`](opfor-dll.md#dll-gamemode-nam_label_pushes) | 0x0075FDB7 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.nam_label_pushes`](era-menus.md#era-hooks-nam_label_pushes) | 0x0075FDB7 | byte_patch | era-menus | all | keep | [era-menus](era-menus.md) |
-| [`dll.gamemode.nam_redeem_event`](opfor-dll.md#dll-gamemode-nam_redeem_event) | 0x0075FE35 | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.nam_redeem_event`](opfor-dll.md#dll-gamemode-nam_redeem_event) | 0x0075FE35 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.nam_redeem_event`](era-menus.md#era-hooks-nam_redeem_event) | 0x0075FE35 | byte_patch | era-menus | all | fix | [era-menus](era-menus.md) |
-| [`dll.gamemode.menu_extern_getter`](opfor-dll.md#dll-gamemode-menu_extern_getter) | 0x0076EC30 | detour | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.menu_extern_getter`](opfor-dll.md#dll-gamemode-menu_extern_getter) | 0x0076EC30 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.menu_extern_getter`](era-menus.md#era-hooks-menu_extern_getter) | 0x0076EC30 | detour | era-menus | console | keep | [era-menus](era-menus.md) |
 | [`era.era_names.icons_load`](era-menus.md#era-era_names-icons_load) | 0x00775D1F | byte_patch | era-menus | console | keep | [era-menus](era-menus.md) |
 | [`core.hooks.main_menu_dispatcher`](host-core.md#core-hooks-main_menu_dispatcher) | 0x0077BC10 | detour | host-core | all | keep | [host-core](host-core.md) |
-| [`dll.gamemode.main_menu_dispatcher`](opfor-dll.md#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.main_menu_dispatcher`](opfor-dll.md#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`lf.net.ent_comp14_guard`](levelfix-net.md#lf-net-ent_comp14_guard) | 0x0078EDA0 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.sp_78edc0_guard`](levelfix-vo.md#lf-vo-sp_78edc0_guard) | 0x0078EDC0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.net.ent_comp08_guard`](levelfix-net.md#lf-net-ent_comp08_guard) | 0x0078F3C1 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
@@ -294,7 +294,7 @@ Sorted by address; sites with no exe address last.
 | [`pers.persistence.apply_licenses`](persistence.md#pers-persistence-apply_licenses) | 0x008527D0 | detour | persistence | all | fix | [persistence](persistence.md) |
 | [`pers.persistence.unlocks_compute`](persistence.md#pers-persistence-unlocks_compute) | 0x008639D0 | detour | persistence | all | keep | [persistence](persistence.md) |
 | [`core.hooks.min_player_checks`](host-core.md#core-hooks-min_player_checks) | 0x00865F36, 0x0086FD12, 0x00842E6A, 0x00842E9A, 0x0083B591 | byte_patch | host-core | all | keep | [host-core](host-core.md) |
-| [`dll.gamemode.min_player_checks`](opfor-dll.md#dll-gamemode-min_player_checks) | 0x00865F36, 0x0086FD12, 0x00842E6A, 0x00842E9A, 0x0083B591 | byte_patch | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.min_player_checks`](opfor-dll.md#dll-gamemode-min_player_checks) | 0x00865F36, 0x0086FD12, 0x00842E6A, 0x00842E9A, 0x0083B591 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`probe.probes.kp_award`](probes.md#probe-probes-kp_award) | 0x0086BE20 | probe | probes | dev | keep | [probes](probes.md) |
 | [`probe.probes.kp_score_kill`](probes.md#probe-probes-kp_score_kill) | 0x0086C070 | probe | probes | dev | keep | [probes](probes.md) |
 | [`probe.probes.kp_killed`](probes.md#probe-probes-kp_killed) | 0x0086DC90 | probe | probes | dev | keep | [probes](probes.md) |
@@ -317,7 +317,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.havok.havok.smg_mesh_guard`](levelfix-havok.md#lf-havok-havok-smg_mesh_guard) | 0x008F9357 | guard | levelfix | bfbc1 | fix | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_occluder_guard`](levelfix-havok.md#lf-havok-havok-smg_occluder_guard) | 0x008FC0CC | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.smg_render_member_guard`](levelfix-havok.md#lf-havok-havok-smg_render_member_guard) | 0x008FC381 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
-| [`dll.gamemode.parse_game_mod`](opfor-dll.md#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.parse_game_mod`](opfor-dll.md#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.parse_game_mod`](era-menus.md#era-hooks-parse_game_mod) | 0x008FF330 | detour | era-menus | all | fix | [era-menus](era-menus.md) |
 | [`ww2.airraid.minimap_selector`](ww2.md#ww2-airraid-minimap_selector) | 0x0090A920 | detour | ww2 | all | keep | [ww2](ww2.md) |
 | [`opfor.probes.hostgamemessage_ctor_consumer_posted_host_msg_0x13`](opfor-only.md#opfor-probes-hostgamemessage_ctor_consumer_posted_host_msg_0x13) | 0x00918D70 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
@@ -326,7 +326,7 @@ Sorted by address; sites with no exe address last.
 | [`core.hooks.engine_call_send_menu_event`](host-core.md#core-hooks-engine_call_send_menu_event) | 0x00929A70 | engine_call | host-core | console | keep | [host-core](host-core.md) |
 | [`opfor.probes.ui_cmd_lookup`](opfor-only.md#opfor-probes-ui_cmd_lookup) | 0x00929C40 | probe | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`core.hooks.ui_flags`](host-core.md#core-hooks-ui_flags) | 0x0092A160 | detour | host-core | all | fix | [host-core](host-core.md) |
-| [`dll.gamemode.ui_flags`](opfor-dll.md#dll-gamemode-ui_flags) | 0x0092A160 | detour | era-menus | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.gamemode.ui_flags`](opfor-dll.md#dll-gamemode-ui_flags) | 0x0092A160 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`ons.onslaught_hud.mode_owner`](onslaught.md#ons-onslaught_hud-mode_owner) | 0x0092AB10 | engine_call | onslaught | all | keep | [onslaught](onslaught.md) |
 | [`opfor.era-menus.build_mp_maps`](opfor-only.md#opfor-era-menus-build_mp_maps) | 0x009421F0 | detour | era-menus | all | port | [opfor-only](opfor-only.md) |
 | [`opfor.era-menus.catalog_base_call`](opfor-only.md#opfor-era-menus-catalog_base_call) | 0x0095178F | call_redirect | era-menus | all | port | [opfor-only](opfor-only.md) |
@@ -540,20 +540,20 @@ Sorted by address; sites with no exe address last.
 | [`opfor.probes.ky_logger_global`](opfor-only.md#opfor-probes-ky_logger_global) | 0x018947D4 | data_write | probes | dev | dev-only | [opfor-only](opfor-only.md) |
 | [`era.intro_watchdog.intro_list`](era-menus.md#era-intro_watchdog-intro_list) | 0x019A4CA8 | scanner | era-menus | console | replace | [era-menus](era-menus.md) |
 | [`core.dx_overlay.present_slot`](host-core.md#core-dx_overlay-present_slot) | runtime | vtable_slot | host-core | console | keep | [host-core](host-core.md) |
-| [`dll.iat_vfs.createfilea`](opfor-dll.md#dll-iat_vfs-createfilea) | host IAT (OPFOREngine.exe) KERNEL32!Crea | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.iat_vfs.createfilew`](opfor-dll.md#dll-iat_vfs-createfilew) | host IAT KERNEL32!CreateFileW | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.iat_vfs.getfileattributesa`](opfor-dll.md#dll-iat_vfs-getfileattributesa) | host IAT KERNEL32!GetFileAttributesA | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.iat_vfs.getfileattributesexw`](opfor-dll.md#dll-iat_vfs-getfileattributesexw) | host IAT KERNEL32!GetFileAttributesExW | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.iat_vfs.getfileattributesw`](opfor-dll.md#dll-iat_vfs-getfileattributesw) | host IAT KERNEL32!GetFileAttributesW | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.bind`](opfor-dll.md#dll-net_guard-bind) | WS2_32!bind | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.connect`](opfor-dll.md#dll-net_guard-connect) | WS2_32!connect (by name) | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.getaddrinfo`](opfor-dll.md#dll-net_guard-getaddrinfo) | WS2_32!getaddrinfo | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.gethostbyname`](opfor-dll.md#dll-net_guard-gethostbyname) | WS2_32!gethostbyname | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.sendto`](opfor-dll.md#dll-net_guard-sendto) | WS2_32!sendto | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.winhttpconnect`](opfor-dll.md#dll-net_guard-winhttpconnect) | WINHTTP!WinHttpConnect | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.net_guard.winhttpsendrequest`](opfor-dll.md#dll-net_guard-winhttpsendrequest) | WINHTTP!WinHttpSendRequest | iat | network | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.window_brand.createwindowexa`](opfor-dll.md#dll-window_brand-createwindowexa) | host IAT USER32!CreateWindowExA | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
-| [`dll.window_brand.createwindowexw`](opfor-dll.md#dll-window_brand-createwindowexw) | host IAT USER32!CreateWindowExW | iat | host-core | all | retire | [opfor-dll](opfor-dll.md) |
+| [`dll.iat_vfs.createfilea`](opfor-dll.md#dll-iat_vfs-createfilea) | host IAT (OPFOREngine.exe) KERNEL32!Crea | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.iat_vfs.createfilew`](opfor-dll.md#dll-iat_vfs-createfilew) | host IAT KERNEL32!CreateFileW | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.iat_vfs.getfileattributesa`](opfor-dll.md#dll-iat_vfs-getfileattributesa) | host IAT KERNEL32!GetFileAttributesA | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.iat_vfs.getfileattributesexw`](opfor-dll.md#dll-iat_vfs-getfileattributesexw) | host IAT KERNEL32!GetFileAttributesExW | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.iat_vfs.getfileattributesw`](opfor-dll.md#dll-iat_vfs-getfileattributesw) | host IAT KERNEL32!GetFileAttributesW | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.bind`](opfor-dll.md#dll-net_guard-bind) | WS2_32!bind | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.connect`](opfor-dll.md#dll-net_guard-connect) | WS2_32!connect (by name) | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.getaddrinfo`](opfor-dll.md#dll-net_guard-getaddrinfo) | WS2_32!getaddrinfo | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.gethostbyname`](opfor-dll.md#dll-net_guard-gethostbyname) | WS2_32!gethostbyname | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.sendto`](opfor-dll.md#dll-net_guard-sendto) | WS2_32!sendto | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.winhttpconnect`](opfor-dll.md#dll-net_guard-winhttpconnect) | WINHTTP!WinHttpConnect | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.net_guard.winhttpsendrequest`](opfor-dll.md#dll-net_guard-winhttpsendrequest) | WINHTTP!WinHttpSendRequest | iat | network | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.window_brand.createwindowexa`](opfor-dll.md#dll-window_brand-createwindowexa) | host IAT USER32!CreateWindowExA | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
+| [`dll.window_brand.createwindowexw`](opfor-dll.md#dll-window_brand-createwindowexw) | host IAT USER32!CreateWindowExW | iat | host-core | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`in.controller.raw_input`](input.md#in-controller-raw_input) | host code (no exe address) | probe | input | all | fix | [input](input.md) |
 | [`in.imports.createwindowexw`](host-core.md#in-imports-createwindowexw) | not imported | iat | host-core | all | retire | [host-core](host-core.md) |
 | [`in.imports.getfileattributesexw`](host-core.md#in-imports-getfileattributesexw) | not imported | iat | host-core | all | retire | [host-core](host-core.md) |

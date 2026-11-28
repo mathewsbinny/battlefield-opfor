@@ -354,6 +354,10 @@ fn main() {
             mapped.entry_point
         ));
         log_line(&format!("network guard: {} import slots routed by address", net_guard::routed_imports()));
+        if engine_dir.join("dinput8.dll").is_file() {
+            // the retired opfor-dll proxy (setups before round HK1a) or a wrapper: never loaded (pe_loader)
+            log_line("note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)");
+        }
 
         // Bind Frostbite's static `_tls_index` (`0x0187AC7C`) to slot 0 (our `.tls$AAA` block).
         unsafe {

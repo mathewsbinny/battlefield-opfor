@@ -1,6 +1,19 @@
-# The legacy proxy opfor-dll: still deployed, inert code patches, live import patches
+# The legacy proxy opfor-dll: retired (HK1a)
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 25 sites: 25 retire.
+**Status:** **retired** (round HK1a, 2026-11-28). Written by HK0 (2026-11-27; static audit). 25 sites: 25 retired.
+
+**HK1a (2026-11-28).** The crate is gone: removed from the workspace (`Cargo.toml`) and from `engine_stage`, so
+`setup-engine`, `setup-bfbc2` and Setup no longer deploy it (the `--dinput8` flag is gone). Setup **removes** an
+`engine\dinput8.dll` that is ours: one of the four builds' SHA-256 that were deployed or staged, or a PE carrying the
+crate's build identity (its source path `crates\opfor-dll\src`, the `[OPFOR] ` log prefix and the
+`DirectInput8Create` export); any other `dinput8.dll` stays (`opfor-cli` `engine_stage::remove_stale_proxy`). The host
+now loads the exe's DINPUT8 import with `LOAD_LIBRARY_SEARCH_SYSTEM32` (`pe_loader::loads_from_system32`), so even a
+stale copy never loads, and it logs a note when one is present. Nothing the host needs lived only here: the VFS
+(`imports.rs`), the network guard (`net_guard.rs`), the window title and icon (`imports.rs` CreateWindowExA) and every
+code patch (`hooks.rs`) are the host's own; `DirectInput8Create` forwarding is the system DLL itself.
+Tests: `opfor-cli` `engine_stage::tests` (`removes_the_retired_proxy_and_keeps_a_foreign_dinput8`,
+`sha256_matches_the_standard_vectors`), `opfor-host` `pe_loader::tests::dinput8_always_comes_from_the_system`.
+Live (L1): the host log has none of the proxy's lines (`IAT VFS hooks installed`, `Window branding`).
 
 `crates/opfor-dll` is the old `dinput8.dll` proxy, from before the host mapped the exe itself. **It is still a
 workspace member, still built, and `opfor-cli setup-engine` still copies it to `engine\dinput8.dll`**
@@ -16,38 +29,38 @@ proxy from the application folder, so its `DllMain` runs in every host session (
   windows are branded twice. Its network patches find nothing to patch (the host imports only WSAGetLastError /
   WSASetLastError from WS2_32; the live log says "0 IAT slots").
 
-**Verdict: retire the crate wholesale** (HK1): remove it from the workspace, stop `engine_stage` deploying it, and
+**Verdict: retire the crate wholesale** (HK1; done in HK1a): remove it from the workspace, stop `engine_stage` deploying it, and
 delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves to the system's).
 
 ## The sites
 
 | Site | Address | Kind | Era | Verdict | Defects |
 |---|---|---|---|---|---|
-| [`dll.gamemode.set_game_mod`](#dll-gamemode-set_game_mod) | 0x0075FCB0 | detour | all | **retire** | 1 |
-| [`dll.gamemode.mod_switch_gate`](#dll-gamemode-mod_switch_gate) | 0x0075FCC9 | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.nam_redeem_event`](#dll-gamemode-nam_redeem_event) | 0x0075FE35 | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.nam_label_pushes`](#dll-gamemode-nam_label_pushes) | 0x0075FDB7 | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.transport_select`](#dll-gamemode-transport_select) | 0x0054AF2C | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.menu_extern_getter`](#dll-gamemode-menu_extern_getter) | 0x0076EC30 | detour | all | **retire** | 1 |
-| [`dll.gamemode.min_player_checks`](#dll-gamemode-min_player_checks) | 0x00865F36 (+4) | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.parse_game_mod`](#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | all | **retire** | 1 |
-| [`dll.gamemode.menu_config_pick`](#dll-gamemode-menu_config_pick) | 0x0075AEA1 | byte_patch | all | **retire** | 1 |
-| [`dll.gamemode.ui_flags`](#dll-gamemode-ui_flags) | 0x0092A160 | detour | all | **retire** | 1 |
-| [`dll.gamemode.main_menu_dispatcher`](#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | all | **retire** | 1 |
-| [`dll.iat_vfs.createfilea`](#dll-iat_vfs-createfilea) | host IAT (OPFOREngine.exe) KERNEL32!Crea | iat | all | **retire** | 1 |
-| [`dll.iat_vfs.createfilew`](#dll-iat_vfs-createfilew) | host IAT KERNEL32!CreateFileW | iat | all | **retire** | 1 |
-| [`dll.iat_vfs.getfileattributesa`](#dll-iat_vfs-getfileattributesa) | host IAT KERNEL32!GetFileAttributesA | iat | all | **retire** | 1 |
-| [`dll.iat_vfs.getfileattributesw`](#dll-iat_vfs-getfileattributesw) | host IAT KERNEL32!GetFileAttributesW | iat | all | **retire** | 1 |
-| [`dll.iat_vfs.getfileattributesexw`](#dll-iat_vfs-getfileattributesexw) | host IAT KERNEL32!GetFileAttributesExW | iat | all | **retire** | 1 |
-| [`dll.net_guard.connect`](#dll-net_guard-connect) | WS2_32!connect (by name) | iat | all | **retire** | 1 |
-| [`dll.net_guard.sendto`](#dll-net_guard-sendto) | WS2_32!sendto | iat | all | **retire** | 1 |
-| [`dll.net_guard.bind`](#dll-net_guard-bind) | WS2_32!bind | iat | all | **retire** | 1 |
-| [`dll.net_guard.gethostbyname`](#dll-net_guard-gethostbyname) | WS2_32!gethostbyname | iat | all | **retire** | 1 |
-| [`dll.net_guard.getaddrinfo`](#dll-net_guard-getaddrinfo) | WS2_32!getaddrinfo | iat | all | **retire** | 1 |
-| [`dll.net_guard.winhttpconnect`](#dll-net_guard-winhttpconnect) | WINHTTP!WinHttpConnect | iat | all | **retire** | 1 |
-| [`dll.net_guard.winhttpsendrequest`](#dll-net_guard-winhttpsendrequest) | WINHTTP!WinHttpSendRequest | iat | all | **retire** | 1 |
-| [`dll.window_brand.createwindowexa`](#dll-window_brand-createwindowexa) | host IAT USER32!CreateWindowExA | iat | all | **retire** | 1 |
-| [`dll.window_brand.createwindowexw`](#dll-window_brand-createwindowexw) | host IAT USER32!CreateWindowExW | iat | all | **retire** | 1 |
+| [`dll.gamemode.set_game_mod`](#dll-gamemode-set_game_mod) | 0x0075FCB0 | detour | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.mod_switch_gate`](#dll-gamemode-mod_switch_gate) | 0x0075FCC9 | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.nam_redeem_event`](#dll-gamemode-nam_redeem_event) | 0x0075FE35 | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.nam_label_pushes`](#dll-gamemode-nam_label_pushes) | 0x0075FDB7 | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.transport_select`](#dll-gamemode-transport_select) | 0x0054AF2C | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.menu_extern_getter`](#dll-gamemode-menu_extern_getter) | 0x0076EC30 | detour | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.min_player_checks`](#dll-gamemode-min_player_checks) | 0x00865F36 (+4) | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.parse_game_mod`](#dll-gamemode-parse_game_mod) | 0x008FF330 | detour | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.menu_config_pick`](#dll-gamemode-menu_config_pick) | 0x0075AEA1 | byte_patch | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.ui_flags`](#dll-gamemode-ui_flags) | 0x0092A160 | detour | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.gamemode.main_menu_dispatcher`](#dll-gamemode-main_menu_dispatcher) | 0x0077BC10 | detour | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.iat_vfs.createfilea`](#dll-iat_vfs-createfilea) | host IAT (OPFOREngine.exe) KERNEL32!Crea | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.iat_vfs.createfilew`](#dll-iat_vfs-createfilew) | host IAT KERNEL32!CreateFileW | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.iat_vfs.getfileattributesa`](#dll-iat_vfs-getfileattributesa) | host IAT KERNEL32!GetFileAttributesA | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.iat_vfs.getfileattributesw`](#dll-iat_vfs-getfileattributesw) | host IAT KERNEL32!GetFileAttributesW | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.iat_vfs.getfileattributesexw`](#dll-iat_vfs-getfileattributesexw) | host IAT KERNEL32!GetFileAttributesExW | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.connect`](#dll-net_guard-connect) | WS2_32!connect (by name) | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.sendto`](#dll-net_guard-sendto) | WS2_32!sendto | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.bind`](#dll-net_guard-bind) | WS2_32!bind | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.gethostbyname`](#dll-net_guard-gethostbyname) | WS2_32!gethostbyname | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.getaddrinfo`](#dll-net_guard-getaddrinfo) | WS2_32!getaddrinfo | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.winhttpconnect`](#dll-net_guard-winhttpconnect) | WINHTTP!WinHttpConnect | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.net_guard.winhttpsendrequest`](#dll-net_guard-winhttpsendrequest) | WINHTTP!WinHttpSendRequest | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.window_brand.createwindowexa`](#dll-window_brand-createwindowexa) | host IAT USER32!CreateWindowExA | iat | all | **retire** -> retired (HK1a) | 1 |
+| [`dll.window_brand.createwindowexw`](#dll-window_brand-createwindowexw) | host IAT USER32!CreateWindowExW | iat | all | **retire** -> retired (HK1a) | 1 |
 
 ## Trail, site by site
 
@@ -67,9 +80,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:333`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.set_game_mod`.
 
 <a id="dll-gamemode-mod_switch_gate"></a>
@@ -88,9 +102,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:305`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.mod_switch_gate`.
 
 <a id="dll-gamemode-nam_redeem_event"></a>
@@ -109,9 +124,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:306`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.nam_redeem_event`.
 
 <a id="dll-gamemode-nam_label_pushes"></a>
@@ -130,9 +146,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:321`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.nam_label_pushes`.
 
 <a id="dll-gamemode-transport_select"></a>
@@ -151,9 +168,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:295`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.transport_select`.
 
 <a id="dll-gamemode-menu_extern_getter"></a>
@@ -172,9 +190,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:346`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.menu_extern_getter`.
 
 <a id="dll-gamemode-min_player_checks"></a>
@@ -193,9 +212,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:365`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.min_player_checks`.
 
 <a id="dll-gamemode-parse_game_mod"></a>
@@ -214,9 +234,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:373`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.parse_game_mod`.
 
 <a id="dll-gamemode-menu_config_pick"></a>
@@ -235,9 +256,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:388`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.menu_config_pick`.
 
 <a id="dll-gamemode-ui_flags"></a>
@@ -256,9 +278,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:400`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.ui_flags`.
 
 <a id="dll-gamemode-main_menu_dispatcher"></a>
@@ -277,9 +300,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** gamemode.cpp equivalents
 - **Risks and defects found by HK0:**
   - Duplicate of the host's hooks.rs site; dead under the host (gate false) - but would double-hook and make the host's install_detour byte check fail if the gate ever passed.
-- **How it is verified:** live log 'signature match: false'
+- **How it is verified:** live log 'signature match: false'; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/gamemode.rs:413`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.gamemode.main_menu_dispatcher`.
 
 <a id="dll-iat_vfs-createfilea"></a>
@@ -298,9 +322,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own import slot, so every host file call (the host's own VFS hooks forward through win32::CreateFile*/GetFileAttributes*, std::fs, the log, stats.txt) is routed a second time by a VfsRouter frozen at the launch.ini era; after an in-host era switch, paths the host passes through can be redirected to the launch era's files.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/iat_vfs.rs:51`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.iat_vfs.createfilea`.
 
 <a id="dll-iat_vfs-createfilew"></a>
@@ -319,9 +344,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own import slot, so every host file call (the host's own VFS hooks forward through win32::CreateFile*/GetFileAttributes*, std::fs, the log, stats.txt) is routed a second time by a VfsRouter frozen at the launch.ini era; after an in-host era switch, paths the host passes through can be redirected to the launch era's files.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/iat_vfs.rs:55`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.iat_vfs.createfilew`.
 
 <a id="dll-iat_vfs-getfileattributesa"></a>
@@ -340,9 +366,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own import slot, so every host file call (the host's own VFS hooks forward through win32::CreateFile*/GetFileAttributes*, std::fs, the log, stats.txt) is routed a second time by a VfsRouter frozen at the launch.ini era; after an in-host era switch, paths the host passes through can be redirected to the launch era's files.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/iat_vfs.rs:59`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.iat_vfs.getfileattributesa`.
 
 <a id="dll-iat_vfs-getfileattributesw"></a>
@@ -361,9 +388,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own import slot, so every host file call (the host's own VFS hooks forward through win32::CreateFile*/GetFileAttributes*, std::fs, the log, stats.txt) is routed a second time by a VfsRouter frozen at the launch.ini era; after an in-host era switch, paths the host passes through can be redirected to the launch era's files.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/iat_vfs.rs:63`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.iat_vfs.getfileattributesw`.
 
 <a id="dll-iat_vfs-getfileattributesexw"></a>
@@ -382,9 +410,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own import slot, so every host file call (the host's own VFS hooks forward through win32::CreateFile*/GetFileAttributes*, std::fs, the log, stats.txt) is routed a second time by a VfsRouter frozen at the launch.ini era; after an in-host era switch, paths the host passes through can be redirected to the launch era's files.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/iat_vfs.rs:67`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.iat_vfs.getfileattributesexw`.
 
 <a id="dll-net_guard-connect"></a>
@@ -403,9 +432,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:112`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.connect`.
 
 <a id="dll-net_guard-sendto"></a>
@@ -424,9 +454,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:116`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.sendto`.
 
 <a id="dll-net_guard-bind"></a>
@@ -445,9 +476,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:120`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.bind`.
 
 <a id="dll-net_guard-gethostbyname"></a>
@@ -466,9 +498,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:124`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.gethostbyname`.
 
 <a id="dll-net_guard-getaddrinfo"></a>
@@ -487,9 +520,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:128`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.getaddrinfo`.
 
 <a id="dll-net_guard-winhttpconnect"></a>
@@ -508,9 +542,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:132`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.winhttpconnect`.
 
 <a id="dll-net_guard-winhttpsendrequest"></a>
@@ -529,9 +564,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - Inert under the host: the host imports only WSAGetLastError / WSASetLastError from WS2_32 ('0 IAT slots' in the live log); the exe's own slots are guarded by the host's net_guard.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/net_guard.rs:135`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.net_guard.winhttpsendrequest`.
 
 <a id="dll-window_brand-createwindowexa"></a>
@@ -550,9 +586,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own CreateWindowEx import, so the host's branding hook (which calls win32::CreateWindowExA) is branded twice, and any host-created top-level window (overlay, dialogs) gets the proxy's title/icon.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/window_brand.rs:71`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.window_brand.createwindowexa`.
 
 <a id="dll-window_brand-createwindowexw"></a>
@@ -571,9 +608,10 @@ delete the deployed `engine\dinput8.dll` (the exe's DINPUT8 import then resolves
 - **OPFOR:** the C++ proxy patched the game exe (the proxy WAS the game's dinput8)
 - **Risks and defects found by HK0:**
   - LIVE BUG: patches OPFOREngine.exe's own CreateWindowEx import, so the host's branding hook (which calls win32::CreateWindowExA) is branded twice, and any host-created top-level window (overlay, dialogs) gets the proxy's title/icon.
-- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged
+- **How it is verified:** live: delete engine/dinput8.dll (the host then loads System32's) - opfor.log stops getting '[OPFOR] initialized' lines; host behaviour unchanged; HK1a: cargo test -p opfor-cli engine_stage (removes_the_retired_proxy_and_keeps_a_foreign_dinput8), opfor-host pe_loader::dinput8_always_comes_from_the_system; live L1: the host log has no 'IAT VFS hooks installed' / 'Window branding' lines from the proxy
 - **Verdict (HK0):** **retire**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
+- **Status (HK1a):** retired (HK1a).
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: retired with the crate (removed from the workspace and from engine_stage / setup-bfbc2 / setup-engine; Setup deletes a deployed engine\dinput8.dll that is ours by SHA-256 or build identity; the host loads DINPUT8 from System32 only, pe_loader::loads_from_system32).
 - **Code:** `crates/opfor-dll/src/window_brand.rs:75`. **Table record:** `<suite>/spec/engine/patch_sites/opfor_dll.toml`, id `dll.window_brand.createwindowexw`.
 
 ## Sources

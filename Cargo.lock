@@ -2004,13 +2004,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "opfor-dll"
-version = "0.1.0"
-dependencies = [
- "opfor-vfs",
-]
-
-[[package]]
 name = "opfor-host"
 version = "0.1.0"
 dependencies = [
