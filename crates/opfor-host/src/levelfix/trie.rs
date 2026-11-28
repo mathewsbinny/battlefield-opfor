@@ -367,10 +367,10 @@ unsafe extern "fastcall" fn detour_trie_compact_lock(this: usize, edx: *mut c_vo
 #[cfg(target_arch = "x86")]
 #[inline]
 unsafe fn trie_node_valid(p: usize) -> bool {
-    if p < 0x10000 || p >= 0x7fff_0000 || (p & 3) != 0 {
+    if !super::ptr::plausible(p, 16, 4) {
         return false;
     }
-    if p >= 0x6000_0000 && unsafe { opfor_is_bad_write_ptr(p) } != 0 {
+    if unsafe { opfor_is_bad_write_ptr(p) } != 0 {
         return false;
     }
     true
@@ -402,9 +402,7 @@ unsafe fn trie_append_key_bounded(node: usize, out: *mut u8, end: *mut u8) -> *m
             }
         } else {
             let s = unsafe { *(node as *const usize) };
-            let s_ok = s >= 0x10000
-                && s < 0x7fff_0000
-                && (s < 0x6000_0000 || unsafe { opfor_is_bad_ptr(s) } == 0);
+            let s_ok = super::ptr::in_user_range(s, 1) && unsafe { opfor_is_bad_ptr(s) } == 0;
             if s_ok {
                 let mut i = 0usize;
                 while cur < limit && i < 512 {
@@ -482,13 +480,13 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
     std::arch::naked_asm!(
         "pushfd",
         "mov edi, dword ptr [esi + 0x20]",
-        "cmp edi, 0x02000000",
+        "cmp edi, {ptr_min}",
         "jb 4f",
-        "cmp edi, 0x7fff0000",
+        "cmp edi, {ptr_end}",
         "ja 4f",
         "test edi, 3",
         "jnz 4f",
-        "cmp edi, 0x60000000",
+        "cmp edi, {ptr_min}",
         "jb 5f",
         "push eax",
         "push ecx",
@@ -505,13 +503,13 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
         "mov eax, dword ptr [edi]",
         "test eax, eax",
         "jz 2f",
-        "cmp eax, 0x02000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "ja 3f",
         "test eax, 3",
         "jnz 3f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
         "push eax",
         "push ecx",
@@ -544,6 +542,8 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
         cont = const POOL_POP1_CONT,
         refill = const POOL_POP1_REFILL,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -553,13 +553,13 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
     std::arch::naked_asm!(
         "pushfd",
         "mov eax, dword ptr [esi + 0x20]",
-        "cmp eax, 0x02000000",
+        "cmp eax, {ptr_min}",
         "jb 4f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "ja 4f",
         "test eax, 3",
         "jnz 4f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 6f",
         "push eax",
         "push ecx",
@@ -576,13 +576,13 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
         "mov ecx, dword ptr [eax]",
         "test ecx, ecx",
         "jz 2f",
-        "cmp ecx, 0x02000000",
+        "cmp ecx, {ptr_min}",
         "jb 3f",
-        "cmp ecx, 0x7fff0000",
+        "cmp ecx, {ptr_end}",
         "ja 3f",
         "test ecx, 3",
         "jnz 3f",
-        "cmp ecx, 0x60000000",
+        "cmp ecx, {ptr_min}",
         "jb 7f",
         "push eax",
         "push ecx",
@@ -630,6 +630,8 @@ unsafe extern "C" fn pool_pop2_guard_entry() {
         cont = const POOL_POP2_CONT,
         refill = const POOL_POP2_REFILL,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -639,9 +641,9 @@ unsafe extern "C" fn pool_count_guard_entry() {
     std::arch::naked_asm!(
         "test eax, eax",
         "jz 81f",
-        "cmp eax, 0x02000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "ja 2f",
         "test eax, 3",
         "jnz 2f",
@@ -649,7 +651,7 @@ unsafe extern "C" fn pool_count_guard_entry() {
         "je 2f",
         "cmp eax, 0x61746164",
         "je 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jae 4f",
         "push edx",
         "mov edx, eax",
@@ -686,6 +688,8 @@ unsafe extern "C" fn pool_count_guard_entry() {
         cont = const POOL_COUNT_CONT,
         done = const POOL_COUNT_DONE,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -695,9 +699,9 @@ unsafe extern "C" fn pool_collect_guard_entry() {
     std::arch::naked_asm!(
         "test eax, eax",
         "jz 81f",
-        "cmp eax, 0x02000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x7fff0000",
+        "cmp eax, {ptr_end}",
         "ja 2f",
         "test eax, 3",
         "jnz 2f",
@@ -705,7 +709,7 @@ unsafe extern "C" fn pool_collect_guard_entry() {
         "je 2f",
         "cmp eax, 0x61746164",
         "je 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jae 4f",
         "push edx",
         "mov edx, eax",
@@ -743,6 +747,8 @@ unsafe extern "C" fn pool_collect_guard_entry() {
         cont = const POOL_COLLECT_CONT,
         done = const POOL_COLLECT_DONE,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -793,8 +799,13 @@ unsafe extern "C" fn sp_trie_ins_guard_entry() {
     std::arch::naked_asm!(
         "cmp ebx, 0x10000",
         "jb 2f",
-        "cmp ebx, 0x7fff0000",
+        "cmp ebx, {ptr_end}",
         "jae 2f",
+        "push ebx",
+        "call {chk}",
+        "cmp dword ptr [esp], 0",
+        "lea esp, [esp + 4]",
+        "jne 2f",
         "mov ecx, ebx",
         "mov dword ptr [esp + 0x10], ebx",
         "push {cont}",
@@ -806,6 +817,8 @@ unsafe extern "C" fn sp_trie_ins_guard_entry() {
         cont = const SP_TRIE_INS_CONT,
         skip = const SP_TRIE_INS_SKIP,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        chk = sym super::ptr::opfor_ptr_bad_slot,
     );
 }
 
@@ -834,7 +847,7 @@ unsafe extern "C" fn trie_unlink2_guard_entry() {
     std::arch::naked_asm!(
         "test al, 3",
         "jnz 2f",
-        "cmp eax, 0x02000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
         "cmp eax, 0x50000000",
         "jae 2f",
@@ -849,6 +862,7 @@ unsafe extern "C" fn trie_unlink2_guard_entry() {
         cont = const TRIE_UNLINK2_CONT,
         skip = const TRIE_UNLINK2_SKIP,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -860,9 +874,9 @@ unsafe extern "C" fn trie_find_ptr_guard_entry() {
         "je 2f",
         "test esi, 3",
         "jnz 2f",
-        "cmp esi, 0x01000000",
+        "cmp esi, {ptr_min}",
         "jb 2f",
-        "cmp esi, 0x60000000",
+        "cmp esi, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -888,6 +902,7 @@ unsafe extern "C" fn trie_find_ptr_guard_entry() {
         cont = const TRIE_FIND_PTR_CONT,
         notfound = const TRIE_FIND_PTR_NOTFOUND,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -897,9 +912,9 @@ unsafe extern "C" fn trie_leaf_guard_entry() {
     std::arch::naked_asm!(
         "mov eax, ecx",
         "and eax, -4",
-        "cmp eax, 0x01000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -924,6 +939,7 @@ unsafe extern "C" fn trie_leaf_guard_entry() {
         bad = sym opfor_is_bad_write_ptr,
         cont = const TRIE_LEAF_CONT,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -957,11 +973,11 @@ unsafe extern "C" fn trie_ins_ptr_guard_entry() {
     std::arch::naked_asm!(
         "test ebp, 3",
         "jnz 2f",
-        "cmp ebp, 0x01000000",
+        "cmp ebp, {ptr_min}",
         "jb 2f",
-        "cmp ebp, 0x7fff0000",
+        "cmp ebp, {ptr_end}",
         "jae 2f",
-        "cmp ebp, 0x60000000",
+        "cmp ebp, {ptr_min}",
         "jb 4f",
         "push eax",
         "push ecx",
@@ -993,6 +1009,8 @@ unsafe extern "C" fn trie_ins_ptr_guard_entry() {
         one = const TRIE_INS_PTR_ONE,
         end = const TRIE_INS_PTR_END,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -1003,9 +1021,9 @@ unsafe extern "C" fn trie_key_4bcb5d_guard_entry() {
         "mov edx, dword ptr [ecx]",
         "cmp edx, 0x10000",
         "jb 2f",
-        "cmp edx, 0x7fff0000",
+        "cmp edx, {ptr_end}",
         "jae 2f",
-        "cmp edx, 0x60000000",
+        "cmp edx, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -1032,6 +1050,8 @@ unsafe extern "C" fn trie_key_4bcb5d_guard_entry() {
         bad = sym opfor_is_bad_ptr,
         cont = const TRIE_KEY_4BCB5D_CONT,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -1041,9 +1061,9 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
     std::arch::naked_asm!(
         "test esi, 3",
         "jnz 2f",
-        "cmp esi, 0x01000000",
+        "cmp esi, {ptr_min}",
         "jb 2f",
-        "cmp esi, 0x60000000",
+        "cmp esi, {ptr_min}",
         "jb 3f",
         "push ecx",
         "push edx",
@@ -1058,9 +1078,9 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
         "mov eax, dword ptr [esi + 0x08]",
         "test eax, 3",
         "jnz 2f",
-        "cmp eax, 0x01000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 4f",
         "push eax",
         "push ecx",
@@ -1078,9 +1098,9 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
         "mov eax, dword ptr [eax + 0x1c]",
         "test eax, 3",
         "jnz 2f",
-        "cmp eax, 0x01000000",
+        "cmp eax, {ptr_min}",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 5f",
         "push ecx",
         "push edx",
@@ -1104,6 +1124,7 @@ unsafe extern "C" fn sp_list_4968_guard_entry() {
         cont = const SP_LIST_4968_CONT,
         exit = const SP_LIST_4968_EXIT,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -1115,9 +1136,9 @@ unsafe extern "C" fn sp_pool_4cf9_guard_entry() {
         "jz 82f",
         "test eax, 3",
         "jnz 4f",
-        "cmp eax, 0x01000000",
+        "cmp eax, {ptr_min}",
         "jb 4f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -1150,6 +1171,7 @@ unsafe extern "C" fn sp_pool_4cf9_guard_entry() {
         bad = sym opfor_is_bad_write_ptr,
         after = const SP_POOL_4CF9_AFTER,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 
@@ -1276,7 +1298,7 @@ unsafe extern "C" fn sp_4cf9a6_guard_entry() {
     std::arch::naked_asm!(
         "cmp eax, 0x10000",
         "jb 2f",
-        "cmp eax, 0x60000000",
+        "cmp eax, {ptr_min}",
         "jb 3f",
         "push eax",
         "push ecx",
@@ -1302,6 +1324,7 @@ unsafe extern "C" fn sp_4cf9a6_guard_entry() {
         cont = const SP_4CF9A6_CONT,
         skip = const SP_4CF9A6_SKIP,
         hit = sym super::hits::opfor_guard_hit,
+        ptr_min = const super::ptr::PTR_MIN,
     );
 }
 

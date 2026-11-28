@@ -644,9 +644,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - The pointer range check (0x02000000 to 0x7FFF0000) rejects valid pointers: the host is /LARGEADDRESSAWARE (heaps above 2 GB) and low heaps below 32 MB exist; such meshes are silently not drawn.
   - Misnamed PHYS_*: this is the render-side mesh LOD path, not physics.
-- **How it is verified:** static; live: count skips with memory above 2 GB; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static; live: count skips with memory above 2 GB; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1738`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.phys_slot_null_guard`.
 
 <a id="lf-havok-havok-ent_bbox_merge_guard"></a>
@@ -1157,9 +1157,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The range checks (0x01000000 to 0x7FFF0000 on esi and [esi]) reject valid pointers under the /LARGEADDRESSAWARE host (heap above 2 GB) and low heaps: valid bodies are silently skipped.
-- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:1991`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_bd80_guard`.
 
 <a id="lf-havok-havok-sp_phys_bd0a_guard"></a>
@@ -1181,9 +1181,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Risks and defects found by HK0:**
   - Same false range checks as SP_PHYS_BD80 on esi and [esp+0x18].
   - When esi is "out of range" the new body is not stored to [esi] at all: the slot keeps a stale value and the body leaks.
-- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace (BFBC1 SP guards; no round named); changed 2026-11-27 911dea4 modularize levelfix (levelfix.rs split; moved into levelfix/havok.rs); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/havok.rs:2002`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_havok.toml`, id `lf.havok.havok.sp_phys_bd0a_guard`.
 
 <a id="lf-havok-havok-sp_phys_190_guard"></a>

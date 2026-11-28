@@ -314,9 +314,9 @@ bad, and that memory is later freed through another allocator.
   - The alignment argument is ignored.
   - Any allocator object above 0x7FFF0000 (LAA host) or below 16 MB is called invalid and silently rerouted.
   - Blanket guard on a shared helper with 46 call sites.
-- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/ui.rs:100`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_render_ui.toml`, id `lf.ui.sp_alloc_guard`.
 
 <a id="lf-seh-seh"></a>
@@ -366,9 +366,9 @@ bad, and that memory is later freed through another allocator.
   - Each probe that faults is logged as a CRASH by the first-registered VEH (lf.seh.seh).
   - The callers' own range tests disagree (0x01000000, 0x02000000, 0x50000000, 0x60000000, 0x7FFF0000) and several reject the LAA host's upper 2 GB outright.
   - view_looks_live: fast path trusts any vtable in the first cached module and skips OPFOR's QueryInterface-in-module check; only one module range is kept.
-- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence high.
-- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace; changed 2026-11-27 911dea4 modularize levelfix; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - the helpers count nothing themselves: each guard counts its own reject.
+- **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace; changed 2026-11-27 911dea4 modularize levelfix; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - the helpers count nothing themselves: each guard counts its own reject; changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/mod.rs:45-155`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_render_ui.toml`, id `lf.mod.opfor_is_bad_ptrs`.
 
 ## Sources

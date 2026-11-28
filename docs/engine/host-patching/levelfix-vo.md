@@ -1893,9 +1893,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - eax is always a stack address (the local filled by 0x013F24F0), so `cmp eax, 0x01000000; jb` takes the fallback on any thread whose stack lies below 16 MB (the main thread usually does): [esi+0xC6] and [esi+0x98] are zeroed for every emitter, not only broken ones.
   - [eax] = arg1+0xC is also rejected below 0x01000000, which includes valid low heap addresses.
-- **How it is verified:** Static: disassembly of 0x00FDA2A0-0x00FDA3C0 and 0x013F24F0. Live: log esp and arg1 on the fallback in a BFBC1 run; expect the fallback every call today.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Static: disassembly of 0x00FDA2A0-0x00FDA3C0 and 0x013F24F0. Live: log esp and arg1 on the fallback in a BFBC1 run; expect the fallback every call today.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5167`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_fda3_guard`.
 
 <a id="lf-vo-sp_6b697b_guard"></a>
@@ -2049,9 +2049,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked, not freed.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging: a skipped free is invisible.
-- **How it is verified:** Live: one BFBC1 map with caller logging; count distinct return addresses.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: one BFBC1 map with caller logging; count distinct return addresses.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5244`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_free_41b8b0_guard`.
 
 <a id="lf-vo-sp_f36b80_guard"></a>
@@ -2370,9 +2370,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging of the rejected pointer.
-- **How it is verified:** Live: log arg5 and the return address on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: log arg5 and the return address on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5409`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b2ed3_guard`.
 
 <a id="lf-vo-sp_f68d8c_guard"></a>
@@ -2524,9 +2524,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Blanket guard on a shared free wrapper.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
-- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5486`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_free_41b7f0_guard`.
 
 <a id="lf-vo-sp_1016679_guard"></a>
@@ -2569,9 +2569,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - Returns an EaString with a null buffer; the engine's own empty string has a reserved buffer (0x00401280 then a terminator), so consumers that write or read [out+4] fault later.
-- **How it is verified:** Live: caller logging; check consumers of the returned string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: caller logging; check consumers of the returned string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5508`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_45ae5d_guard`.
 
 <a id="lf-vo-sp_465311_guard"></a>
@@ -2593,9 +2593,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Here it runs per node while the list lock is held.
   - Treating a corrupt list as "not found" inserts a duplicate entry (0x00465331 path).
   - No logging.
-- **How it is verified:** Static: je target 0x0046531C. Live: log the first corrupt node.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Static: je target 0x0046531C. Live: log the first corrupt node.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 3f79ebe 2026-11-26 fix(bfbc1): resolve SP_01_GreenAcres post-ingame freeze and live spawn crashes (levelfix 231/231); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5519`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_465311_guard`.
 
 <a id="lf-vo-sp_8745d6_guard"></a>
@@ -2659,9 +2659,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
   - No logging.
-- **How it is verified:** Live: log esi on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: log esi on a hit.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5552`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4b8341_guard`.
 
 <a id="lf-vo-sp_490ab0_guard"></a>
@@ -2684,9 +2684,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. A suffix on the main-thread stack is skipped, so the path is built wrong and the lookup fails silently.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - No logging.
-- **How it is verified:** Live: log arg1 on a hit and whether it was a valid string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: log arg1 on a hit and whether it was a valid string.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5563`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_490ab0_guard`.
 
 <a id="lf-vo-sp_8be75d_guard"></a>
@@ -3152,9 +3152,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 146-caller string compare.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. This is a hot path.
-- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: caller logging.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added b69dc20 2026-11-26 Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp (0x00508220) against bad pointers; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added b69dc20 2026-11-26 Guard hkpWorld::removeEntity (0x00CB22B0) and stricmp (0x00508220) against bad pointers; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5805`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_508220_guard`.
 
 <a id="lf-vo-sp_6ca0b0_guard"></a>
@@ -3218,9 +3218,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Risks and defects found by HK0:**
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Runs on every pool free of such pointers.
   - No logging.
-- **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence medium.
-- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 9b5e489 2026-11-26 Fix SvSoldier NULL-weapon ghost bitstream desync + post-snapshot guards (268/268); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5838`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_40a3c0_guard`.
 
 <a id="lf-vo-sp_f67ad6_guard"></a>
@@ -3396,9 +3396,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - A valid resource rejected here is never resolved (0x00448F30 skipped).
-- **How it is verified:** Live: log rejected values.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
+- **How it is verified:** Live: log rejected values.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **fix**, confidence medium.
-- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:5926`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_4495e0_guard`.
 
 <a id="lf-vo-sp_9c4055_guard"></a>

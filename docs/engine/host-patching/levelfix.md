@@ -61,8 +61,13 @@ The L2 run reads these lines: a guard retires when an L3 run of the same levels 
 
 ## What is wrong with them today
 - **None counted its hits** (until HK1b, above).
-- **They reject valid memory.** The host is large-address-aware, yet many guards treat pointers at or above
-  0x7FFF0000, and some below 0x01000000 or 0x400000, as bad. HK1b replaces these tests with one shared helper.
+- **They rejected valid memory** (fixed in HK1b). The host is large-address-aware, yet many guards treated pointers at
+  or above 0x7FFF0000, and some below 0x01000000 or 0x400000, as bad. Now one rule, `levelfix/ptr.rs`: a pointer is
+  plausible in `PTR_MIN` 0x10000 .. `PTR_END` 0xFFFE0000 (the asm guards use the two constants as operands, the Rust
+  guards `ptr::plausible` / `in_user_range`), and every plausible pointer is then asked whether it is readable: the
+  old "below 0x60000000 is trusted" fast path is gone, and the 7 guards that had only a range test call
+  `ptr::opfor_ptr_bad_slot` (registers and flags kept). 28 asm guards and 3 Rust ones changed; test
+  `levelfix::ptr::tests`.
 - **Some break the engine's bookkeeping:** wrong skip labels, leaks, a skipped load-depth decrement, a skipped
   resolved flag, an undefined return register. Each is listed in its site's section.
 - **Blanket guards on shared helpers.** These sit on the null-this array getter 0x13FC1F0, the resource-proxy load
