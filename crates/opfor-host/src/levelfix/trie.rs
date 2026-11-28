@@ -211,14 +211,11 @@ const SP_TRIE_4C8C80_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xF4, 0x00, 0x00, 0x00];
 
 const SP_TRIE_4C8C80_CONT: usize = 0x004C_8C86;
 
-// Trie/allocator ASCII pointer guard (`0x004CF9A6`: `mov ecx, [eax-8]; mov [eax], ecx`)
-const SP_4CF9A6_GUARD: usize = 0x004C_F9A6;
-
-const SP_4CF9A6_PROLOGUE: [u8; 5] = [0x8B, 0x48, 0xF8, 0x89, 0x08];
-
-const SP_4CF9A6_CONT: usize = 0x004C_F9AB;
-
-const SP_4CF9A6_SKIP: usize = 0x004C_F9B1;
+// There was a second guard at `0x004CF9A6` (`mov ecx, [eax-8]; mov [eax], ecx`, 5 bytes). It lies inside
+// the 7 bytes the `0x004CF9A2` guard above rewrites (`jmp` + 2 `nop`, through `0x004CF9A8`), so its
+// prologue never matched once that one was in: every console-port run installed one guard less than it
+// counted (BF1943 39/40; BFBC1's 278 was the count without it). The `0x004CF9A2` guard already does its
+// work: it checks the same pointer, replays both stores and continues at `0x004CF9B1` (round bfo-fix4).
 
 #[cfg(target_arch = "x86")]
 type TrieInsertFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
@@ -1213,39 +1210,6 @@ unsafe extern "C" fn sp_trie_4c8c80_guard_entry() {
     );
 }
 
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn sp_4cf9a6_guard_entry() {
-    std::arch::naked_asm!(
-        "cmp eax, 0x10000",
-        "jb 2f",
-        "cmp eax, 0x60000000",
-        "jb 3f",
-        "push eax",
-        "push ecx",
-        "push edx",
-        "push eax",
-        "call {bad}",
-        "add esp, 4",
-        "test eax, eax",
-        "pop edx",
-        "pop ecx",
-        "pop eax",
-        "jnz 2f",
-        "3:",
-        "mov ecx, dword ptr [eax - 8]",
-        "mov dword ptr [eax], ecx",
-        "push {cont}",
-        "ret",
-        "2:",
-        "push {skip}",
-        "ret",
-        bad = sym opfor_is_bad_write_ptr,
-        cont = const SP_4CF9A6_CONT,
-        skip = const SP_4CF9A6_SKIP,
-    );
-}
-
 pub(super) unsafe fn install(mode: ModeId) -> usize {
     let mut installed = 0usize;
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
@@ -1554,17 +1518,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         } {
             let _ = ORIG_TRIE_COMPACT_LOCK
                 .set(unsafe { std::mem::transmute::<*const c_void, TrieCompactFn>(tramp) });
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                SP_4CF9A6_GUARD,
-                &SP_4CF9A6_PROLOGUE,
-                sp_4cf9a6_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
             installed += 1;
         }
     }

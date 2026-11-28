@@ -157,7 +157,7 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     let expected = if is_bfbc1 {
         278
     } else if is_console_port {
-        40
+        39
     } else {
         11
     };
@@ -173,4 +173,77 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     installed += unsafe { trie::install(mode) };
     installed += unsafe { net::install(mode) };
     (installed, expected)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    const SOURCES: [(&str, &str); 7] = [
+        ("diag", include_str!("diag.rs")),
+        ("havok", include_str!("havok.rs")),
+        ("net", include_str!("net.rs")),
+        ("render", include_str!("render.rs")),
+        ("trie", include_str!("trie.rs")),
+        ("ui", include_str!("ui.rs")),
+        ("vo", include_str!("vo.rs")),
+    ];
+
+    fn ident_after<'a>(s: &'a str, prefix: &str) -> Option<(&'a str, &'a str)> {
+        let rest = s.trim_start().strip_prefix(prefix)?;
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))?;
+        Some((&rest[..end], &rest[end..]))
+    }
+
+    /// `const NAME: usize = 0x...;` and `const NAME: [u8; N]` of one source.
+    fn consts(src: &str) -> (HashMap<&str, usize>, HashMap<&str, usize>) {
+        let (mut addrs, mut lens) = (HashMap::new(), HashMap::new());
+        for line in src.lines() {
+            let Some((name, rest)) = ident_after(line, "const ") else { continue };
+            if let Some(v) = rest.strip_prefix(": usize = 0x") {
+                let hex: String = v.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').collect();
+                if let Ok(a) = usize::from_str_radix(&hex.replace('_', ""), 16) {
+                    addrs.insert(name, a);
+                }
+            } else if let Some(v) = rest.strip_prefix(": [u8; ") {
+                let n: String = v.chars().take_while(char::is_ascii_digit).collect();
+                if let Ok(n) = n.parse() {
+                    lens.insert(name, n);
+                }
+            }
+        }
+        (addrs, lens)
+    }
+
+    /// Every detour's patched range: `install_detour(ADDR, &PROLOGUE, ..)` and diag's `hook!(ADDR, PROLOGUE, ..)`.
+    fn patched_ranges() -> Vec<(String, usize, usize)> {
+        let mut out = Vec::new();
+        for (file, src) in SOURCES {
+            let (addrs, lens) = consts(src);
+            for (marker, amp) in [("install_detour(", "&"), ("hook!(", "")] {
+                for call in src.split(marker).skip(1) {
+                    let Some((addr, rest)) = ident_after(call, "") else { continue };
+                    let rest = rest.trim_start().strip_prefix(',').unwrap_or(rest);
+                    let Some((pro, _)) = ident_after(rest, amp) else { continue };
+                    if let (Some(&a), Some(&n)) = (addrs.get(addr), lens.get(pro)) {
+                        out.push((format!("{file}::{addr}"), a, n));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Two detours over the same bytes: the second one's prologue can never match (the 0x004CF9A6 guard
+    /// sat inside the 0x004CF9A2 one's patch; BF1943 logged levelfix 39/40).
+    #[test]
+    fn no_two_detours_patch_the_same_bytes() {
+        let mut r = patched_ranges();
+        assert!(r.len() > 250, "parsed {} detours", r.len());
+        r.sort_by_key(|x| x.1);
+        for w in r.windows(2) {
+            let (a, b) = (&w[0], &w[1]);
+            assert!(a.1 + a.2 <= b.1, "{} (0x{:08X}+{}) overlaps {} (0x{:08X})", a.0, a.1, a.2, b.0, b.1);
+        }
+    }
 }

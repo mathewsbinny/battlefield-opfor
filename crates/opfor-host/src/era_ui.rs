@@ -226,6 +226,11 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         "pauseGame" | "enterMenu" => INGAME_MENU_OPEN.store(true, Ordering::Release),
         "unpauseGame" | "enableGameInput" | "doContinueMission" | "selectSpawnPoint"
         | "doSpawn" => INGAME_MENU_OPEN.store(false, Ordering::Release),
+        // the shared dispatcher's `quit` (id 0xDB) and `quitgame` set the quit flag 0x0155CFEC: the frame then
+        // posts WM_CLOSE and the game ends (round bfo-fix4, the BF1943 native menu's unexplained exit)
+        "quit" | "quitgame" | "quitGame" => crate::log_line(&format!(
+            "era_ui({mode:?}): FSCommand:{name}('{args}') through the generic dispatcher - this ends the game"
+        )),
         _ => {}
     }
 

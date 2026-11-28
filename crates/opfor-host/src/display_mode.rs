@@ -11,8 +11,15 @@
 //!   `{begin, end}` of 32-byte entries: width u32 at 0, height u32 at 4, refresh f32 at 8);
 //! - counts only the modes of at least 1024 x 720, and takes the `arg`-th;
 //! - writes it to the display settings `[0x01570EA0]` (`0x007BC0A0`: width at `+0xA0`, height at
-//!   `+0xA4`; `0x007BC080`: refresh f32 at `+0xA8`; dirty byte `+0xC0`), then applies it
+//!   `+0xA4`; `0x007BC080`: refresh at `+0xA8`; dirty byte `+0xC0`), then applies it
 //!   (`0x007DD1F0`).
+//!
+//! The settings hold all three as **f32**, unlike the adapter's entries: the case converts the
+//! entry's u32 width / height with `fild` / `fstp dword` (`0x00960FAA` - `0x00960FD6`) and copies
+//! the refresh f32 with `fld` / `fstp` (`0x00960FE5` - `0x00960FEF`); the window code reads them
+//! back as floats too (`(int)*(float *)(settings + 0xA0)` in `0x0056B6E0`). Reading them as
+//! integers gave 1920.0f = `0x44F00000` = 1156579328 (the 2026-11-27 BF1943 run), so "the mode
+//! already set" never matched ([`settings_mode_from_raw`]).
 //!
 //! The host's rule ([`decide`]):
 //! - a call that asks for the mode already set is acknowledged and dropped;
@@ -105,6 +112,23 @@ pub fn parse_index(arg: &str) -> Option<usize> {
     if neg && v != 0 { None } else { Some(v) }
 }
 
+/// The mode in the display settings from its three raw dwords (`+0xA0`, `+0xA4`, `+0xA8`), all
+/// f32 bit patterns. `None` when a size is not a positive whole number of pixels below 65536 (not
+/// set yet, or not a mode), or the refresh is not finite.
+#[must_use]
+pub fn settings_mode_from_raw(width_bits: u32, height_bits: u32, refresh_bits: u32) -> Option<Mode> {
+    let px = |bits: u32| {
+        let v = f32::from_bits(bits);
+        ((1.0..65536.0).contains(&v) && v.fract() == 0.0).then_some(v as u32)
+    };
+    let refresh = f32::from_bits(refresh_bits);
+    Some(Mode {
+        width: px(width_bits)?,
+        height: px(height_bits)?,
+        refresh: if refresh.is_finite() { refresh } else { return None },
+    })
+}
+
 #[cfg(target_arch = "x86")]
 mod engine {
     use super::Mode;
@@ -146,13 +170,14 @@ mod engine {
             .collect()
     }
 
-    /// The mode in the display settings (`[0x01570EA0]` `+0xA0` / `+0xA4` / `+0xA8`).
+    /// The mode in the display settings (`[0x01570EA0]` `+0xA0` / `+0xA4` / `+0xA8`, all f32).
     pub unsafe fn current_mode() -> Option<Mode> {
         let s = unsafe { *(DISPLAY_SETTINGS as *const *const u8) };
         if s.is_null() {
             return None;
         }
-        Some(unsafe { read_mode(s.add(0xA0)) })
+        let raw = |o: usize| unsafe { *(s.add(o) as *const u32) };
+        super::settings_mode_from_raw(raw(0xA0), raw(0xA4), raw(0xA8))
     }
 }
 
@@ -201,6 +226,29 @@ mod tests {
         assert!(!boot_settled(true, None, 30.0));
         assert!(!boot_settled(true, Some(4.0), 3.0));
         assert!(!boot_settled(true, Some(60.0), 0.5));
+    }
+
+    #[test]
+    fn the_settings_hold_floats() {
+        // the BF1943 run's log: width 1156579328 = 0x44F00000 = 1920.0f
+        assert_eq!(0x44F0_0000u32, 1_156_579_328);
+        let cur = settings_mode_from_raw(0x44F0_0000, 0x4487_0000, 0x4270_0000);
+        assert_eq!(cur, Some(m(1920, 1080, 60.0)));
+        // 59.94 Hz as the engine copies it
+        let ntsc = settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), 59.94f32.to_bits());
+        assert_eq!(decide(Some(m(1920, 1080, 60.0)), ntsc, true), Action::IgnoreCurrent);
+        // now the same-mode check fires for the boot's request of the mode in force
+        assert_eq!(decide(Some(m(1920, 1080, 60.0)), cur, true), Action::IgnoreCurrent);
+        assert_eq!(decide(Some(m(1280, 720, 60.0)), cur, true), Action::Defer);
+        // not set yet / not a mode: unknown, never "the same"
+        assert_eq!(settings_mode_from_raw(0, 0, 0), None);
+        assert_eq!(settings_mode_from_raw(1920, 1080, 0x4270_0000), None); // integers are denormals
+        assert_eq!(settings_mode_from_raw(1920.5f32.to_bits(), 1080.0f32.to_bits(), 0), None);
+        assert_eq!(settings_mode_from_raw(f32::NAN.to_bits(), 1080.0f32.to_bits(), 0), None);
+        assert_eq!(
+            settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), f32::INFINITY.to_bits()),
+            None
+        );
     }
 
     #[test]
