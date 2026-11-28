@@ -1,26 +1,23 @@
 # Host patching: patch points, guards and crashes
 
-**Status:** **stub**. Scope and sources only. The OPFOREngine.exe crash investigation is **on hold** until the user
-asks.
+**Status:** **written** (round HK0, 2026-11-27). The articles live in [host-patching/](host-patching/README.md).
 
-## Scope
-- How `OPFOREngine.exe` maps the user's BFBC2Game.exe (fixed base 0x00400000, no relocations, a small TLS block, no
-  SafeSEH) and overrides its imports; why ordinal imports matter (MV0 #1).
-- The OPFOR module's patch points: the spec lists 221 addresses; MV0 found 122 of OPFOR's 225 in battlefield-opfor
-  (56 patch-point rows: 24 equivalent, 10 differ, 20 not applied, 2 superseded).
-- The era-gated `levelfix/` guards (2 / 2 on BFBC2 and Vietnam, 6 / 6 on BF1943, 272 / 272 on BFBC1) and the
-  three-repo plan's triage of the 272; the BFBC2-era Onslaught ports losing guards gated to BF1943 / BFBC1.
-- Rules for patching: digests checked before writing (the GM probe), whole patches with every expected byte checked,
-  hooks batched and committed with threads suspended.
-- The crash index: fault addresses and what each means.
-- The decompiled database (DC0): how a rule's cited address is checked, and the rule that no decompiled code is
-  committed.
+- [host-patching/README.md](host-patching/README.md): how the host patches the engine, the single source of truth (the
+  suite's patch-site table), what HK0 found, and every site with a link to its trail section.
+- One article per family: [host core](host-patching/host-core.md), [network guard](host-patching/network.md),
+  [user data](host-patching/userdata.md), [eras and menus](host-patching/era-menus.md),
+  [Onslaught](host-patching/onslaught.md), [persistence](host-patching/persistence.md),
+  [input](host-patching/input.md), [WW2](host-patching/ww2.md), [probes](host-patching/probes.md), the
+  [level-fix guards](host-patching/levelfix.md) (with their five site lists), the legacy proxy
+  [opfor-dll](host-patching/opfor-dll.md), and [OPFOR's sites the host lacks](host-patching/opfor-only.md).
+
+Still to write here: the crash index (fault addresses and what each means, `<suite>/spec/engine/crashes.md`), and the
+OPFOREngine.exe crash investigation, **on hold** until the user asks.
 
 ## Sources
-- `<suite>/spec/engine/module.md` (MOD-*), `<suite>/spec/engine/crashes.md`, `<suite>/spec/engine/internals.md` (ENG-*),
-  `<suite>/spec/engine/typeinfo/`.
-- `<suite>/rust/BENCHMARKS.md` "DC0"; `<suite>/tools/decomp/README.md`.
-- `<rounds>/mv0/REPORT.md` (headline 5, the patch-point counts).
-- `<bfbc>/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md`.
-- `<opfor>/research/CPP_CODE_AUDIT.md`, `<opfor>/DEVELOPMENT_NOTES.md` section 2.
-- battlefield-opfor commits of 2026-11-26 (the BFBC1 SP guards).
+- `<suite>/spec/engine/module.md` (MOD-*, the patch-site table rules MOD-SITE-1 - MOD-SITE-4),
+  `<suite>/spec/engine/patch_sites/*.toml`, `<suite>/spec/engine/crashes.md`, `<suite>/spec/engine/internals.md`
+  (ENG-*), `<suite>/spec/engine/typeinfo/`.
+- `<suite>/tools/decomp/README.md` (DC0).
+- [../research/rounds/HK0_REPORT_2026-11-27.md](../research/rounds/HK0_REPORT_2026-11-27.md),
+  [../research/rounds/MV0_REPORT_2026-11-27.md](../research/rounds/MV0_REPORT_2026-11-27.md).

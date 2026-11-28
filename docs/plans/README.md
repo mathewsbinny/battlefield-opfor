@@ -25,6 +25,7 @@ CA0, MV0, EP0 done; SC1 **issued**) run outside that order at the coordinator's 
 | XM | (xenolith migration) | xenolith, suite | [../architecture/README.md](../architecture/README.md) | queued |
 | GM | GM0-GM4, GM0-rest | suite (research), bfo (GM2, GM3) | `spec/engine/gamemodes.md`, `eras.md`, `eras_n.md` | GM0, GM1, GM4 done; GM0-rest, GM2, GM3 queued |
 | EP | EP0 | research | (no report found) | done (to confirm) |
+| HK | HK0, HK1a-c, HK2-HK4, HK-R1 - R7 | suite (the table), bfo | [HK0 report section 5](../research/rounds/HK0_REPORT_2026-11-27.md#5-the-fix-plan-hk1-onward) | HK0 done (branch `hk0`, unmerged); the rest queued |
 | UI | UI0-UI7 | suite (UI0-UI3), bfo (UI4-UI7) | ROADMAP row UI0 - UI7 | queued |
 | XBM | XBM1-XBM7 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
 | INP | INP0-INP6 | bfo | [bfo-phase.md](bfo-phase.md) | queued |
