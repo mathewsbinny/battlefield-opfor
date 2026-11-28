@@ -1,0 +1,30 @@
+# Patches for Menu/main_root, members main_root.apt / main_root.const.
+# Format: see main_nav.patch.
+#
+# The account dialog opened by the presenceLoginAccount menu event is OPFOR's Player Profile
+# (src\dll\profile.cpp raises that event with the local name and clan tag).
+append main_root.const PROFILE_TITLE "PLAYER PROFILE"
+main_root.const 864 98 50 01 00 -> @PROFILE_TITLE   # constant 264 PC_DIALOG_TITLE_LOGIN_ACCOUNT (dialog caption)
+
+# Clan tag in clear text. dice.Dialog is defined in main_root, main_nav and main_popups (each only
+# if not yet defined), so the copy that runs depends on load order - all three are patched the same
+# way. See main_popups.patch for the details (updateLoginAccount, +0x114 / +0x127 from 0x18D06).
+main_root.apt 18E1A A2 32 87 00 00 00 04 00 00 00 17 59 87 00 02 00 00 00 17 -> 96 00 01 00 00 00 54 04 03 00 AF 29 87 00 04 00 00 00 17
+main_root.apt 18E2D 96 00 00 01 00 00 00 54 04 03 00 -> B5 7F 59 17 59 17 59 17 59 4A 17
+main_root.apt 30454 67 17 00 00 -> 68 17 00 00   # PushData list: reg2 -> reg1 (one PushData per list)
+
+# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+main_root.apt 13B6C AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
+# Controller menus: the Player Profile dialog (account dialog, see above) navigates menuTexts then menuCheckboxes
+# with the pad; its checkboxes are off screen (see above), so the list becomes empty. The removed PushData lists
+# stay unreferenced (as in server_browser.patch). checkboxValues (sent on submit) is unchanged.
+main_root.apt 15662 96 00 01 00 00 00 50 F7 02 00 AF 1C AF 3F 96 00 00 00 01 00 00 00 54 F7 02 00 AF 1C AF 2D B5 02 -> 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 59 17 B5 00   # Player Profile dialog: menuCheckboxes = new Array() - pad navigation skips the off-screen Remember me / Auto login boxes
+
+# Weapons & Gadgets / My Stats offline (stats_screens.cpp, DEVELOPMENT_NOTES (private research notes) section 4): this movie's copy of
+# se.river.rome.backend.Engine gives its own mock data from getWeaponUnlockGrid / getWeaponData while extern.isLive is
+# false. In both methods
+#     push 0 / PushData this / push "isLive" / CallMethod / Not / Not / BranchIfTrue -> extern.unlockGrid (unlockWeaponData$id)
+# the two Not (12 12) become Pop / push true (17 73), so the branch always takes the extern path; OPFOR answers
+# extern.unlockGrid, the game answers unlockWeaponData$id (static weapon data). Same length, no 00 byte.
+main_root.apt 22993 12 12 -> 17 73   # Engine.getWeaponData: isLive() result popped, true pushed -> the extern branch (BranchIfTrue +28 -> 0x229b8), not the mock data; extern.isLive untouched
+main_root.apt 2304F 12 12 -> 17 73   # Engine.getWeaponUnlockGrid: isLive() result popped, true pushed -> the extern branch (BranchIfTrue +28 -> 0x23074), not the mock data; extern.isLive untouched

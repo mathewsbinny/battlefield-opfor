@@ -189,6 +189,10 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
     if let Err(e) = enrich_onslaught_loader_ingame(&bfbc2_dir, &opfor_dir) {
         println!("[Onslaught] warning: could not enrich loader/ingame bundles: {e}");
     }
+    // the BFBC2 era's menu (round SP-2): OPFOR's 12 menu patches on the staged stock bundle, into modules\bfbc2\
+    if let Err(e) = crate::bfbc2_menus::cmd_bfbc2_menus(&opfor_dir, &["--opfor".into(), opfor_dir.display().to_string()]) {
+        println!("[BFBC2] warning: the BFBC2 menu patches were not applied: {e}");
+    }
     Ok(())
 }
 
