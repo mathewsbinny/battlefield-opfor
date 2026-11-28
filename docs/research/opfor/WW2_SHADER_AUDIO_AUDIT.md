@@ -4,6 +4,10 @@
 
 > **KB1 (2026-11-28):** partly stale. Its A.4 fixes were applied (OPFOR 896945d, a4c14b1, 2026-11-09). Shader coverage was re-checked on 2026-11-16: no drawn surface shader lacks an entry on any WW2 level ([PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md) O9). Its audio findings became spec rules SND-WAVE-1 / SND-WAVE-2. Current truth: [audio](../../engine/audio.md), [rendering and shaders](../../engine/rendering-shaders.md).
 
+> **KB3 (2026-11-28):** the hand-held weapons keep donors as the in-game default; their translations on Dx9 / Dx10 /
+> Dx11 are switchable output, under SC1 (K26, the user, 2026-11-28). The Dx9 port is kept and re-estimated after SC1
+> (review decision DX9-PORT). Current truth: [rendering and shaders](../../engine/rendering-shaders.md).
+
 This audit was read-only. Its scripts are in the session scratchpad `shaudio\` (s1–s7: shaders, b1–b7: audio).
 
 Sources:

@@ -18,6 +18,14 @@
 >
 > Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md).
 
+> **KB3 (2026-11-28):** the Oasis point is settled (K7, 2026-11-28): BFBC1's Oasis is `MP_Ignition_Day1`; the
+> `mp_beachhead_day1` this spec and Setup's Oasis mode install is Harvest Day (defect B36). BFBC1 now loads its stock
+> HUD config, icons and tips (bfo-fix3 c85202f; B13). bfo-fix4 (**pending**) drops one more nested level-fix guard
+> (c44175f) and moves the game window to the engine's message-pump thread (6d1784d, BFBC1's InMenu hang); hk1
+> (**pending**) removes `opfor-dll` (863d3ca). The Gunrack and the 3D minimap are rounds GRK0-GRK4 and MMAP0-MMAP2
+> (renamed 2026-11-27). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
+> [../../issues/README.md](../../issues/README.md).
+
 **Document version:** 2.1 (Updated with Live Porting & Runtime Implementation Results)  
 **Date:** 2026-11-26  
 **Source artifact:** `Battlefield - Bad Company (USA) (En,Fr) (Gold Edition).iso` (SHA-256: `44EDF84A558BF7C2D73C6F89B7CCA2B81D1698B183798BC7A65137CFE8354FDA`)  
