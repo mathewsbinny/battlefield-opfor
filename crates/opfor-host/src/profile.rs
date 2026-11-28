@@ -75,7 +75,7 @@ fn clean_name(raw: &str) -> String {
     }
 }
 
-/// Clan tag: ASCII letters and digits only, up to 4 (the game's own rule, FUN_00743A70; OPFOR's
+/// Clan tag: ASCII letters and digits only, up to 4 (the game's own rule at 0x00743A70; OPFOR's
 /// `profile_rules.h` CleanTag). "-1" is the dialog's empty tag.
 fn clean_tag(raw: &str) -> String {
     let t = raw.trim();

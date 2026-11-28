@@ -19,7 +19,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | B6 | missing engine guards; BFBC2-era Onslaught ports lose guards gated to BF1943 / BFBC1 | crash risk | **fixed** 70e84e2 (bfo-fix3): OPFOR's 0x577390 / 0x4EB4B0 / 0x5DEB30 guards and probes, the VO and texture-binding guards in every era. Follow-ups **pending**: hk1 (HK1b-1 to HK1b-5: hit counters, one pointer rule, four guards that broke the engine's bookkeeping, dead guards removed) and bfo-fix4 c44175f (a nested guard dropped) | MV0 #5 |
 | B7 | no LICENSE file | release | **fixed** 29f5bcf (bfo-fix3): MIT `LICENSE`, `CREDITS.md` | MV0 #6 |
 | B8 | content copied from OPFOR's game copy (BF1943 690 MB, Onslaught 430 MB, Vietnam 31 files) | provenance | **open** (XM9-XM11: bfo builds from the xenolith ports) | MV0 #7 |
-| B9 | OPFOR's 12 BFBC2 menu patches not applied: the BFBC2 blade shows the online login | high | **open** (no menu-patch step on main or the pending branches; the console-menu ruling of 2026-11-27 governs the fix) | MV0 #8 |
+| B9 | OPFOR's 12 BFBC2 menu patches not applied: the BFBC2 blade shows the online login | high | **pending** sp2 (SP-2, 2026-11-28): `opfor-cli bfbc2-menus` applies them into `modules/bfbc2/menu/main/mainmenu-00.fbrb` (and the Vietnam module's), with the catalogue hooks 0x95178F / 0x956C2F / 0x9421F0 and the Dog Tags tab hidden (`mp_stats_dog_tags.patch`); the Onslaught menu picture and loading text not ported; no live run | MV0 #8 |
 | B10 | the era parser detour forces the active era on every level (ERA-OPF-2) | wrong era data | **pending** hk1 fb30823 (HK1a-3): the parser at 0x8FF330 reads each level's own tag; the console eras' converted levels still carry the donor's BC2 tag, so they read as the session's era until the conversions tag them (GM2) | XBM0 K4, GM0 |
 | B11 | era numbers disagree (ModeId, `menu_code()`, hub layout) | confusion | **open** (XBM1 / GM2) | XBM0 K5 |
 | B12 | era_ui hooks the loading screen's handler, not the HUD's | HUD shims never run | **open** (XBM2): main still detours 0x753540 | XBM0 K6 |
@@ -43,7 +43,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | B30 | BF1943's black screen (stalled intro list) | hang | **fixed** 2c46139 (a watchdog) | MC0 #1 |
 | B31 | BFBC1's NaN hang in EventManager loops | hang | **fixed** 5575f3a | MC0 #2 |
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
-| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | keep it out of commits (ignored); d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9 |
+| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher and host create it from; d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9, XM0 |
 | B34 | opfor.ini keys read by no code | low | **open** (bfo-fix3 reads `[patches] offline_network_guard`, 5c978fd; the rest not re-traced) | MV0 #9 |
 | B35 | `stats.txt` not atomic and shared by every era | data loss risk | atomic write **fixed** d4b6e51 (bfo-fix3: a temporary file renamed over it); still one `user/stats.txt` for every era (`persistence.rs`): **open** | MV0 |
 | B36 | the "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` name `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` | wrong name | **open** (new in KB3, from K7: `crates/opfor-cli/src/port.rs:758`, `crates/opfor-host/src/menu_canvas.rs`, `ui_state.rs`, `config/maps.ini` `[BFBC1_OASIS]`) | [contradictions.md](contradictions.md) K7 |
@@ -53,6 +53,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | B40 | the exe's TLS: the host wrote a TLS index at 0x187AC7C and left a slot-0 thread local unplaced | crash risk | **pending** hk1 df19d0e (HK1a-5) | HK0 audit |
 | B41 | the WW2 handlers (input frame, LCVP spawner, repair, landing gear's ground probe, the air raid's minimap selector) read game memory unguarded | crash risk | **pending** hk1 cd022bd (HK1a-7) | HK0 audit |
 | B42 | `opfor-dll` (`dinput8.dll`) still built and deployed beside the host | dead path | **pending** hk1 863d3ca (HK1a-1: removed; Setup removes a deployed one only when it is ours) | K10 |
+| B43 | the stats commit detour (`persistence.rs`) ignored the hand-over argument (0 = the 300 s checkpoint, 1 = the finalize): every campaign save rewrote `stats.txt` from the campaign player's stats, and the first checkpoint ended the Onslaught clock | high (career data loss) | **pending** sp2 (SP-2, 2026-11-28): only a finalize writes; a multiplayer round's end writes `stats.txt` and ends the Onslaught clock, a campaign save writes `user\stats_campaign.txt`; the session from the engine's single-player byte (UI manager +0x82CC0); offline tests; no live run yet | DQ7 |
 
 ## Content defects carried from project-opfor-bfbc2
 | # | Defect | Status | Source |
@@ -76,7 +77,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | Q3 | is the main-menu bundle reloaded on each return to the front end, and can a front-end reload run with no level? | HUB0 / UI0, live runs L11-L12 | XBM0 |
 | Q4 | do `userLogin` / `settingsLoaded` fire at boot on PC, and in what order? | live runs L3, L-MC3 | XBM0, MC0 |
 | Q5 | does the 3D minimap's mode 1 still draw, update and zoom? | MMAP1 | XB3D0 |
-| Q6 | do stats from a full round reach the stats object before the commit? | a full-round test | OPFOR notes |
+| Q6 | do stats from a full round reach the stats object before the commit? | **answered statically** (DQ7, 2026-11-28; PERS-SAVE-2 / PERS-SCORE-2): the round's results are in the scoring record and, through its stats pointer, in the stats object, which the hand-overs pass on; a full-round test with the kill probe still confirms it (bot kills: C10) | OPFOR notes, DQ7 |
 | Q7 | which Documents folder does the BFBC2 era write in battlefield-opfor? | a live check | MV0 |
 | Q8 | where did battlefield-opfor's installed BF1943 Dx9 translations and BFBC1's translated shaders come from? | SC1 | CA0 |
 | Q9 | the loaders' tolerance of null menu / HUD / icon assets; a package.mft block's targets; a big-endian database typed Dx9; whether the atlas lookup is platform-suffixed | ER0 | CA0 |

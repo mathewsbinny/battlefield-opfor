@@ -61,6 +61,19 @@ const SOURCES: &[(&str, &str)] = &[
 /// `push` immediates of 0x751BC2 / 0x7776EA at +7).
 const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 
+/// Sites the host applies whose table entries the suite has not recorded yet (the suite's spec/engine/module.md lists
+/// them as OPFOR's): round SP-2's level-catalogue hooks, the multiplayerMaps builder 0x9421F0 and the call redirects
+/// 0x95178F / 0x956C2F (their bytes checked by `bytes_match` before the write). A suite round adds them to the table
+/// and `tools/regen_patch_sites.ps1` vendors it; then they leave this list (the test below fails until they do).
+const PENDING_SUITE: &[usize] = &[0x0094_21F0, 0x0095_178F, 0x0095_6C2F];
+
+#[test]
+fn pending_sites_are_not_in_the_table_yet() {
+    let table = table_bytes();
+    let stale: Vec<String> = PENDING_SUITE.iter().filter(|a| table.contains_key(a)).map(|a| format!("0x{a:08X}")).collect();
+    assert!(stale.is_empty(), "now in the vendored table, drop them from PENDING_SUITE: {stale:?}");
+}
+
 fn hex(s: &str) -> Option<usize> {
     let h: String = s.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').filter(|c| *c != '_').collect();
     usize::from_str_radix(&h, 16).ok()
@@ -175,7 +188,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a) || c.kind == "bytes_match(" => {}
+            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name
