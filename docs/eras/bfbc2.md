@@ -24,7 +24,8 @@ all-progression, the network guard, separate user data. Bots: two stock maps aut
   `opfor-cli bfbc2-menus` (the stock bundle from `engine\` patched into `modules/bfbc2/menu/main/mainmenu-00.fbrb`, which
   the VFS serves in the BFBC2 era only), and the catalogue hooks (0x95178F digitless names, 0x956C2F row mode name,
   0x9421F0 the Offline Matches panel's Onslaught records). Not ported: the Onslaught mode picture and loading-screen
-  text; dog tags are still a tab of My Stats (hiding it needs a new APT site in mp_stats).
+  text. My Stats' Dog Tags tab is hidden by battlefield-opfor's own `mp_stats_dog_tags.patch`; the same patched menu
+  is built for the Vietnam era (`--era vietnam`).
 - **Still open:** input (MOD-IN-1, curves, HUD key names, bindings), the PERS-SCORE-2 kill fix,
   `[unlocks] all_progression`, the 51 diagnostic probes (to become `[dev]` features).
 
