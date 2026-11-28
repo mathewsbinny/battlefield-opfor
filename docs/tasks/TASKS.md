@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-596 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 4, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 50, On hold 26, Done 395, Dropped or merged 54.
+595 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 4, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 50, On hold 26, Done 394, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -29,7 +29,7 @@
 |---|---|---|---|---|---|
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
-| DA0 | suite, OPFOR, bfo | repos | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply: One data root (BFBC2_DATA, else the settings' data_root, else <projects>\_data), the registry of 22 data sets, data_path(kind, name) in Rust and Python, bfbc2 data where / doctor / plan / apply (apply guarded ... | da0 (suite, bfo) | `<suite>/rust/BENCHMARKS.md` "DA0" |
+| DA0 | suite, OPFOR, bfo | repos | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply: Suite da0 2 ahead / 4 behind (OR15 merged in), bfo da0 1 ahead / 20 behind, worktrees clean; Done row written on the branch. The migration itself is the DA0-apply card. | da0 (suite, bfo) |  |
 | XM1 | bfo | repos | bfo hygiene: the lock without the local patch, rust-toolchain / rust-version, launch.ini as a template, CI workflow: Branch xm1: 5 commits (lock from xenolith rev e2bd23c, Rust 1.100 + i686, launch.ini.example, synthetic router test root, GitHub Actions checks), worktree clean, 8 behind main. bfo is never pushed without the user's ... | xm1 (bfo) |  |
 
 ## Queued next (26)
@@ -185,7 +185,7 @@
 | PT-VEGETATION | suite, bfo | tooling | Pending playtests: vegetation: vegetation.md: a settings dump for the engine's default UndergrowthWindSpeed and UndergrowthMaxHeight, and a test start setting the engine settings from the command line (SET-CLI-1, VEG-UG-8). On hold with the ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 
-## Done (395)
+## Done (394)
 
 Most recent first.
 
@@ -197,7 +197,6 @@ Most recent first.
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
 | KB1 | 2026-11-28 |  | bfo, suite, xenolith | The knowledge base checked against the code and the current state (battlefield-opfor, the suite, xenolith) |  |
 | HK0 | 2026-11-28 |  | bfo, suite | Every guard, hook, patch and probe audited against DC0; the host-patching trail |  |
-| HARN1 | 2026-11-28 | unreleased | suite | Agent-harness scheduling in the task registry: needs_slot / est_h / actual_h / tokens / worktrees / agent_state, build.py next / stale / budget, merge --actual-h --tokens |  |
 | DQ7 | 2026-11-28 |  | suite, bfo | The BFBC2 single-player campaign in battlefield-opfor's host, statically |  |
 | DQ5 | 2026-11-28 |  | suite | DICE's AI start and the Kynapse runtime, statically |  |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
