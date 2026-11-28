@@ -76,6 +76,7 @@ fn main() -> ExitCode {
         "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(&root),
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
+        "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
@@ -108,6 +109,7 @@ fn print_usage() {
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
+           opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
