@@ -19,7 +19,7 @@ Almost all of this is **static only**: read from the executable or the data. In-
 | [ai-navkit.md](ai-navkit.md) | **stub** | `engine/ai.md`, `engine/bot_ai.md`, `engine/kynapse_runtime.md`, `model/ai_orders.md`, `formats/hpd.md`, `formats/kynapse.md` |
 | [rendering-shaders.md](rendering-shaders.md) | **stub** | `engine/rendering.md`, `engine/lighting.md`, `formats/shaderdb.md`, `transforms/shaders.md` |
 | [audio.md](audio.md) | **stub** | `engine/audio.md`, `engine/sound_graph.md`, `formats/audio.md` |
-| [host-patching.md](host-patching.md) | **stub** | `engine/module.md`, `engine/crashes.md`, `engine/internals.md` |
+| [host-patching.md](host-patching.md) and [host-patching/](host-patching/README.md) | **written** (HK0) | `engine/module.md` (MOD-SITE-*, `engine/patch_sites/*.toml`), `engine/crashes.md`, `engine/internals.md` |
 
 ## The specification's chapters
 The specification has four layers (see [../goals/specification.md](../goals/specification.md)):

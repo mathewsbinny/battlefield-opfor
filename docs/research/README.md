@@ -15,6 +15,7 @@ EA-derived dumps and stay private. The summaries carry the findings with their l
 | XB3D0 | [2026-11-27-xb3d0.md](2026-11-27-xb3d0.md) | [rounds/XB3D0_REPORT_2026-11-27.md](rounds/XB3D0_REPORT_2026-11-27.md) | the Gunrack, BFBC1's 3D minimap, the native list screens, removing Live and sign-in |
 | CA0 | [2026-11-27-ca0.md](2026-11-27-ca0.md) | [rounds/CA0_REPORT_2026-11-27.md](rounds/CA0_REPORT_2026-11-27.md) | a shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content |
 | MV0 | [2026-11-27-mv0.md](2026-11-27-mv0.md) | [rounds/MV0_REPORT_2026-11-27.md](rounds/MV0_REPORT_2026-11-27.md) | what project-opfor-bfbc2 still has that battlefield-opfor needs |
+| HK0 | (the report is its own summary) | [rounds/HK0_REPORT_2026-11-27.md](rounds/HK0_REPORT_2026-11-27.md) | every guard, hook, patch and probe audited against DC0; the suite's patch-site table; the host-patching trail |
 | EP0 | (no report found) | era parity viability: each era's own gameplay data model through engine patching; settled BF1943's ranks at 50 (**to confirm**: its findings are not written up; scratch at `<rounds>/ep0/scratch` only) |
 
 ## Live runs (2026-11-27)
