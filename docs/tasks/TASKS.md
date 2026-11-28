@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-595 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 4, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 50, On hold 26, Done 394, Dropped or merged 54.
+599 tasks; the suite at version 0.38.0. Lanes: In progress 10, Ready to merge 3, Queued next 27, Queued: battlefield-opfor's phase 32, Queued later 50, On hold 26, Done 397, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -23,16 +23,15 @@
 | REF1 | suite, bfo | tooling | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours: File Porter's console-to-PC rules diffed against the console-converter spec; the spline-plane lake method for TGEN-WATER-1 and RD1; the Mod Loader's flow for MM1-rest and Setup; a scored UI comparison with ours. ... |  |  |
 | TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
-## Ready to merge (4)
+## Ready to merge (3)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
-| DA0 | suite, OPFOR, bfo | repos | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply: Suite da0 2 ahead / 4 behind (OR15 merged in), bfo da0 1 ahead / 20 behind, worktrees clean; Done row written on the branch. The migration itself is the DA0-apply card. | da0 (suite, bfo) |  |
 | XM1 | bfo | repos | bfo hygiene: the lock without the local patch, rust-toolchain / rust-version, launch.ini as a template, CI workflow: Branch xm1: 5 commits (lock from xenolith rev e2bd23c, Rust 1.100 + i686, launch.ini.example, synthetic router test root, GitHub Actions checks), worktree clean, 8 behind main. bfo is never pushed without the user's ... | xm1 (bfo) |  |
 
-## Queued next (26)
+## Queued next (27)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -46,11 +45,12 @@
 | PX5 | suite | tooling | The Python exit, part 5: tests in Rust with the synthetic corpus: Duplicate of the ROADMAP's 'Tests in Rust' row (merged here): 193 test files (53,204 lines), corpus generated from the spec so CI runs without the game. |  |  |
 | PX6 | suite, OPFOR | tooling | The Python exit, part 6: the plumbing, then every .py deleted: suite_paths, bfbc2core, bc2-py / maturin, run_tests.py, the stays scripts as Rust benches; OPFOR's callers switched to bfbc2.exe; test_repo refuses new .py. |  |  |
 | PX7 | suite | tooling | The baselines: functionality, performance, accuracy / parity; bfbc2 baseline: Feature matrix with golden runs, idle-PC timings and peak memory, the WW2 / Onslaught oracles and NavKit's DICE rows; run in CI where no game data is needed. |  |  |
-| XM1-FMT | bfo | repos | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge: XM1's checks need the workspace formatted; formatting now would conflict with every open battlefield-opfor branch (bfo-fix4, hk1, bfo-shaders, da0), so it is one formatting-only commit after they merge | XM1, bfo-fix4, HK1a-c, SC1, DA0 |  |
+| XM1-FMT | bfo | repos | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge: XM1's checks need the workspace formatted; formatting now would conflict with every open battlefield-opfor branch (bfo-fix4, hk1, bfo-shaders, da0), so it is one formatting-only commit after they merge | XM1, bfo-fix4, HK1a-c, SC1 |  |
 | SC1-SM3 | suite, xenolith | shaders | Port SC1's SM3 emission back into the suite's bc2-shader: XM0 prerequisite before XM4: the shader translator has forked (XM0 high #3). | SC1 |  |
-| DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DA0, DP1, PX1, SC1 |  |
+| DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DP1, PX1, SC1 |  |
 | DP1-rest | suite | repos | Remove the old BF1943 path fallback (operation-rising-sun): Once the data sits in _data/extracted/bf1943: BF1943_OLD_XENON / BF1943_WORKSPACE, bf1943src::OLD_XENON and their test go; spec B43-SRC-1. | DA0-apply, DP1 |  |
-| XM3 | suite, xenolith | repos | bc2-formats into xenolith's frostbite-core, family by family, deleting xenolith's rewrites: Fixes xenolith's FbRB / DBX rewrites that corrupt data (XM0 high #4), which bfo inherits through xenolith.exe. Proof: suite tests and the spec corpus identical each step. Size L. |  |  |
+| XM3B | suite, xenolith | repos | The suite on xenolith's frostbite-core by tag: bc2-formats' fbrb / dbx / dbxedit / xmlinst / apt / bigf modules become re-exports: After XM3 is merged and pushed and xenolith is tagged: bc2-formats depends on frostbite-core (git tag, no local patch in the lock) and re-exports its modules; culltree / shaderdb keep using them ... |  |  |
+| XM3C | suite, xenolith | repos | The other copied format families into xenolith (XM0's 97-100% copies: PE, wave, audioframe, aimanim, meshdata in x360-frostbite; STFS / XISO, Havok, Granny in platform / middleware): Diff each copy against bc2-formats, keep the suite's code, delete xenolith's, one family per commit; the APT BE-to-LE movie converter (apt::convert_bigf_be_to_le) checked against aptmodel's little-endian write on the ... |  |  |
 | XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
 | XM5-XM8 | suite, xenolith, bfo | repos | Ledger / atomic writes / stages, the Onslaught port, the WW2 port, the BFBC1 upgraders into xenolith: XM5 ledger (bfo adopts it), XM6 onslaught -> ports/bfbc2-console (OR9-OR13 byte for byte), XM7 levelbuild / WW2 -> ports/bf1943 (XL; rebuild 7,945 / install 21,149 / qa 8 of 8), XM8 BFBC1 upgraders + versioned CLI ... |  |  |
 | XM9-XM11 | suite, bfo, OPFOR, xenolith | repos | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired: XM9 data-root installs replace OPFOR_ROOT; XM10 bfo builds its modules from the ports, drops opfor-dll's duplicates (covers MV0 rank 7); XM11 tag, archive bundle, RETIRED record. The opfor-dll item is struck once hk1 ... | HK1a-c |  |
@@ -63,7 +63,7 @@
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 | TAG-BACKFILL | suite | release | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits: RELEASING.md tags every released version; v0.9.0 to v0.24.0 are tagged, 0.25.0 to 0.37.0 (2026-11-23 to 2026-11-27) were merged without the tag step. Each tag on the merge that wrote its VERSION; pushing them is the ... |  |  |
 
-## Queued: battlefield-opfor's phase (31)
+## Queued: battlefield-opfor's phase (32)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -71,6 +71,7 @@
 | MV0-11 | bfo | persistence | Persistence hardening: all_progression, the PERS-SCORE-2 kills fix (C10), the stats screens' ini keys, stats per era; atomic stats.txt and save_ini's [unlocks] / [redeemed] done in bfo-fix3. Licence grants excluded (deferred). |  |  |
 | STOCKMP-NEXT | bfo | navai | The battlefield-opfor bot family: the stock-MP AI's next layers, with BOTS-SCOREBOARD, BOTS-KITS, BOTS-BREACH and BOTS-COMMAND: Conquest re-targeting on capture, squads, vehicles, patrols; bfo tracks it now | AIS-rest2 |  |
 | INP0-INP6 | bfo, OPFOR | input | Controller and keyboard / mouse input for every era: Standard scheme first, then each game's own as default with a switch; data from the user's discs, never shipped; supersedes OPFOR's CONTROLLER_PLAN (aim assist, rumble, presets, PS pads). Also covers OPFOR's rumble ... |  |  |
+| XM3D | bfo | repos | battlefield-opfor's BFBC1 install re-run on the fixed writers: The installed modules/bfbc1 and cache bundles were written by xenolith's old writers (corruption.json: the 8 MP descriptions' [00 00] scalars, build_overlay zipped, SectorOffsets as texts, a duplicated shaders ... |  |  |
 | BOTS-COMMAND | bfo | navai | Squad / tactical / strategic command layer: Issue native AI orders at runtime; first experiment: inject one order | AIS-rest2 |  |
 | BOTS-SCOREBOARD | bfo | navai | Every bot named and on the scoreboard: Both teams listed like players; bfo tracks it now | AIS-rest2 |  |
 | BOTS-KITS | bfo | navai | Randomised MP kits for bots: All four classes with varied loadouts; bfo tracks it now | AIS-rest2 |  |
@@ -185,20 +186,23 @@
 | PT-VEGETATION | suite, bfo | tooling | Pending playtests: vegetation: vegetation.md: a settings dump for the engine's default UndergrowthWindSpeed and UndergrowthMaxHeight, and a test start setting the engine settings from the command line (SET-CLI-1, VEG-UG-8). On hold with the ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 
-## Done (394)
+## Done (397)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| XM3 | 2026-11-28 | unreleased | suite, xenolith, bfo | bc2-formats into xenolith's frostbite-core, family by family, deleting xenolith's rewrites |  |
 | XM2 | 2026-11-28 | unreleased | suite, xenolith | xenolith CI, an MIT-only build, an xma feature in the suite's bc2-convert |  |
 | TR1 | 2026-11-28 |  | all | The whole-history task list (this round) |  |
 | TR0 | 2026-11-28 |  | all | One complete task list, reconciled (this round) |  |
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
 | KB1 | 2026-11-28 |  | bfo, suite, xenolith | The knowledge base checked against the code and the current state (battlefield-opfor, the suite, xenolith) |  |
 | HK0 | 2026-11-28 |  | bfo, suite | Every guard, hook, patch and probe audited against DC0; the host-patching trail |  |
+| HARN1 | 2026-11-28 | unreleased | suite | Agent-harness scheduling in the task registry: needs_slot / est_h / actual_h / tokens / worktrees / agent_state, build.py next / stale / budget, merge --actual-h --tokens |  |
 | DQ7 | 2026-11-28 |  | suite, bfo | The BFBC2 single-player campaign in battlefield-opfor's host, statically |  |
 | DQ5 | 2026-11-28 |  | suite | DICE's AI start and the Kynapse runtime, statically |  |
+| DA0 | 2026-11-28 | unreleased | suite, OPFOR, bfo | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply | `<suite>/rust/BENCHMARKS.md` "DA0" |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
 | bfo-fix2 | 2026-11-27 |  | bfo | battlefield-opfor fix round 2 |  |
 | bfo-fix1 | 2026-11-27 |  | bfo | battlefield-opfor fix round 1 |  |
