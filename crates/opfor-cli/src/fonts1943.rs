@@ -90,12 +90,7 @@ pub fn build_overlay(
         }
         parts.insert(
             l,
-            FbrbEntry {
-                name,
-                ext: e.ext.clone(),
-                flags: e.flags,
-                data: e.data.clone(),
-            },
+            FbrbEntry::new(name, e.type_name.clone(), e.data.clone()).with_flags(e.flags),
         );
     }
     for e in bf_fonts {
@@ -122,12 +117,12 @@ pub fn build_overlay(
             .get(key)
             .ok_or_else(|| format!("BF1943 font part {key} is missing"))?;
         let mut e = e.clone();
-        if e.ext == "XenonTexture" {
+        if e.type_name == "XenonTexture" {
             e.data = convert(&e.data).map_err(|m| format!("{key}: {m}"))?;
-            e.ext = "ITexture".into();
+            e.type_name = "ITexture".into();
             textures += 1;
-        } else if key.ends_with(".res") && e.ext != "ITexture" {
-            return Err(format!("{key}: expected a texture, found {}", e.ext));
+        } else if key.ends_with(".res") && e.type_name != "ITexture" {
+            return Err(format!("{key}: expected a texture, found {}", e.type_name));
         }
         added.insert(key.to_string(), e);
         Ok(())
@@ -197,7 +192,7 @@ pub fn check_overlay(entries: &[FbrbEntry]) -> Result<(), String> {
             let res = format!("{stem}_texture.res");
             if !names
                 .get(&res)
-                .is_some_and(|t| t.ext == "ITexture" && !t.data.is_empty())
+                .is_some_and(|t| t.type_name == "ITexture" && !t.data.is_empty())
             {
                 return Err(format!("{}: no ITexture {res}", e.name));
             }
@@ -236,7 +231,7 @@ pub(crate) fn build_overlay_file(
         || back
             .iter()
             .zip(&entries)
-            .any(|(a, b)| a.name != b.name || a.ext != b.ext || a.data != b.data)
+            .any(|(a, b)| a.name != b.name || a.type_name != b.type_name || a.data != b.data)
     {
         return Err(format!(
             "{}: the written bundle does not read back as written",
@@ -265,12 +260,7 @@ mod tests {
     use super::*;
 
     fn e(name: &str, ext: &str, data: &[u8]) -> FbrbEntry {
-        FbrbEntry {
-            name: name.into(),
-            ext: ext.into(),
-            flags: 0,
-            data: data.to_vec(),
-        }
+        FbrbEntry::new(name, ext, data.to_vec()).with_flags(0)
     }
 
     fn fake_convert(b: &[u8]) -> Result<Vec<u8>, String> {
@@ -369,7 +359,7 @@ mod tests {
             .iter()
             .find(|x| lower(&x.name) == "fonts/us/normal_medium_texture.res")
             .unwrap();
-        assert_eq!(tex.ext, "ITexture");
+        assert_eq!(tex.type_name, "ITexture");
         assert_eq!(tex.data, b"PC:x-nm");
         assert_eq!(r.dropped, ["fonts/us_fonts.dbx", "localization/us_loc.dbx"]);
     }
