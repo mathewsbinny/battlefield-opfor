@@ -10,11 +10,11 @@ EA-derived dumps and stay private. The summaries carry the findings with their l
 
 | Round | Summary | Full report | Subject |
 |---|---|---|---|
-| XBM0 | [2026-11-27-xbm0.md](2026-11-27-xbm0.md) | [rounds/XBM0_REPORT_2026-11-27.md](rounds/XBM0_REPORT_2026-11-27.md) | BF1943's and BFBC1's Xbox menus in the PC engine, input per era, the in-engine 4-blade hub |
-| MC0 | [2026-11-27-mc0.md](2026-11-27-mc0.md) | [rounds/MC0_REPORT_2026-11-27.md](rounds/MC0_REPORT_2026-11-27.md) | the menu command process of BFBC2 PC, BF1943 Xbox and BFBC1 Xbox; how to author the menus |
-| XB3D0 | [2026-11-27-xb3d0.md](2026-11-27-xb3d0.md) | [rounds/XB3D0_REPORT_2026-11-27.md](rounds/XB3D0_REPORT_2026-11-27.md) | the Gunrack, BFBC1's 3D minimap, the native list screens, removing Live and sign-in |
-| CA0 | [2026-11-27-ca0.md](2026-11-27-ca0.md) | [rounds/CA0_REPORT_2026-11-27.md](rounds/CA0_REPORT_2026-11-27.md) | a shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content |
-| MV0 | [2026-11-27-mv0.md](2026-11-27-mv0.md) | [rounds/MV0_REPORT_2026-11-27.md](rounds/MV0_REPORT_2026-11-27.md) | what project-opfor-bfbc2 still has that battlefield-opfor needs |
+| XBM0 | [xbm0-summary.md](rounds/xbm0-summary.md) | [rounds/XBM0_REPORT_2026-11-27.md](rounds/XBM0_REPORT_2026-11-27.md) | BF1943's and BFBC1's Xbox menus in the PC engine, input per era, the in-engine 4-blade hub |
+| MC0 | [mc0-summary.md](rounds/mc0-summary.md) | [rounds/MC0_REPORT_2026-11-27.md](rounds/MC0_REPORT_2026-11-27.md) | the menu command process of BFBC2 PC, BF1943 Xbox and BFBC1 Xbox; how to author the menus |
+| XB3D0 | [xb3d0-summary.md](rounds/xb3d0-summary.md) | [rounds/XB3D0_REPORT_2026-11-27.md](rounds/XB3D0_REPORT_2026-11-27.md) | the Gunrack, BFBC1's 3D minimap, the native list screens, removing Live and sign-in |
+| CA0 | [ca0-summary.md](rounds/ca0-summary.md) | [rounds/CA0_REPORT_2026-11-27.md](rounds/CA0_REPORT_2026-11-27.md) | a shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content |
+| MV0 | [mv0-summary.md](rounds/mv0-summary.md) | [rounds/MV0_REPORT_2026-11-27.md](rounds/MV0_REPORT_2026-11-27.md) | what project-opfor-bfbc2 still has that battlefield-opfor needs |
 | HK0 | (the report is its own summary) | [rounds/HK0_REPORT_2026-11-27.md](rounds/HK0_REPORT_2026-11-27.md) | every guard, hook, patch and probe audited against DC0; the suite's patch-site table; the host-patching trail |
 | EP0 | (no report found) | era parity viability: each era's own gameplay data model through engine patching; settled BF1943's ranks at 50 (**to confirm**: its findings are not written up; scratch at `<rounds>/ep0/scratch` only) |
 

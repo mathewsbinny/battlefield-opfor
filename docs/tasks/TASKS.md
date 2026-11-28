@@ -15,8 +15,8 @@ Every task, by status: **issued** (in progress), **queued**, **on hold** and **c
 | OR13 | suite, `<rounds>/or13` | OPFOR in Rust, the leftovers: the rest of the Onslaught console port (stage 14 `console_icons`, `console_shader_audit`, the community-mod level fixes, `console_port.py`'s driver, `console_common`'s leftovers), proven byte for byte against the Python's work files; its branch also carries an ONS4-S7 fix (the shader merger leaving out a base's programs no entry group owns) | 2026-11-27 | ROADMAP OR13, ONS4-S7; [../eras/onslaught.md](../eras/onslaught.md) |
 | OR15 | suite, `<rounds>/or15` | one install ledger in Rust instead of three; the WW2 install's stage operations on `bc2_install::stages`; the install plan's porting as a rebuild step; step times re-derived; `bfbc2 doctor` touched | 2026-11-27 | ROADMAP OR15 |
 | OR16 | suite, `<rounds>/or16` | (**to confirm** as issued: a work-in-progress commit exists) the remaining Python orchestration; so far NavKit's DICE-parity row in Rust (15 of 15 regression rows identical) | 2026-11-27 | three-repo plan step 1 |
-| bfo-fix3 | battlefield-opfor, `<rounds>/bfo-fix3` | the battlefield-opfor fix round 3: uncommitted changes to the PE loader, the host's import overrides and a new ini module (scope **to confirm**; likely MV0 rank 1, the network guard by resolved address) | 2026-11-27 | [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md) |
-| SC1 | battlefield-opfor / xenolith, `<rounds>/bfo-shaders` | shader coverage round 1, from CA0's ranking (scope **to confirm**: the worktree has only a provenance stage) | 2026-11-27 | [../research/2026-11-27-ca0.md](../research/2026-11-27-ca0.md) |
+| bfo-fix3 | battlefield-opfor, `<rounds>/bfo-fix3` | the battlefield-opfor fix round 3: uncommitted changes to the PE loader, the host's import overrides and a new ini module (scope **to confirm**; likely MV0 rank 1, the network guard by resolved address) | 2026-11-27 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
+| SC1 | battlefield-opfor / xenolith, `<rounds>/bfo-shaders` | shader coverage round 1, from CA0's ranking (scope **to confirm**: the worktree has only a provenance stage) | 2026-11-27 | [ca0-summary.md](../research/rounds/ca0-summary.md) |
 | KB0 | battlefield-opfor, `<rounds>/kb0` | this knowledge base: skeleton, index, tasks, goals, decisions, architecture, eras, issues, the main engine articles, and the move of project-opfor-bfbc2's documentation | 2026-11-27 | [../README.md](../README.md) |
 
 ## Queued
@@ -30,8 +30,8 @@ Every task, by status: **issued** (in progress), **queued**, **on hold** and **c
 | Triage the 272 BFBC1 guards | battlefield-opfor | which guards fix a real Frostbite 1.0 to 1.5 boundary and which hide a conversion fault | three-repo plan step 3 |
 | GR0-GR4 (Gunrack; name to confirm) | battlefield-opfor | the Gunrack on the engine's UI 3D scene path | [../engine/ui-3d-scenes.md](../engine/ui-3d-scenes.md) |
 | MM0-MM2 (3D minimap; name to confirm) | battlefield-opfor | BFBC1's 3D minimap through the HUD minimap's mode 1 | [../engine/ui-3d-scenes.md](../engine/ui-3d-scenes.md) |
-| LS0-LS7 | battlefield-opfor | the native list screens | [../research/2026-11-27-xb3d0.md](../research/2026-11-27-xb3d0.md) |
-| LV0-LV4 | battlefield-opfor | removing Live and the EA sign-in gates | [../research/2026-11-27-xb3d0.md](../research/2026-11-27-xb3d0.md) |
+| LS0-LS7 | battlefield-opfor | the native list screens | [xb3d0-summary.md](../research/rounds/xb3d0-summary.md) |
+| LV0-LV4 | battlefield-opfor | removing Live and the EA sign-in gates | [xb3d0-summary.md](../research/rounds/xb3d0-summary.md) |
 | LICENSE file | battlefield-opfor | the repository has no LICENSE (MV0 #6); CREDITS added in KB0 | [../goals/releases.md](../goals/releases.md) |
 | Spec chapter for UI 3D scenes | suite | a rule family for XB3D0's scene findings | [../engine/ui-3d-scenes.md](../engine/ui-3d-scenes.md) |
 | KB1 and later | battlefield-opfor | the KB stubs and the remaining topic articles | [../README.md](../README.md) |
@@ -118,11 +118,11 @@ Two "OPFOR in Rust" family rows are duplicates in the ROADMAP itself.
 | GM0, GM1, GM4 | game modes and eras, native eras 2 / 3, N eras (static) | spec `gamemodes.md`, `eras.md`, `eras_n.md`; BENCHMARKS |
 | OR9, OR10, OR11, OR12 | the Onslaught console port's stages 2-13 in Rust, byte-identical to the retired Python | BENCHMARKS OR9-OR12; versions 0.32.0-0.36.0 |
 | OR14 | the picture and menu leftovers in Rust | BENCHMARKS "OR14"; version 0.33.0 |
-| XBM0 | research: Xbox menus, input, the hub | [../research/2026-11-27-xbm0.md](../research/2026-11-27-xbm0.md) |
-| MC0 | research: the menu command process and authoring | [../research/2026-11-27-mc0.md](../research/2026-11-27-mc0.md) |
-| XB3D0 | research: Gunrack, 3D minimap, list screens, Live removal | [../research/2026-11-27-xb3d0.md](../research/2026-11-27-xb3d0.md) |
-| CA0 | research: the shader and asset audit | [../research/2026-11-27-ca0.md](../research/2026-11-27-ca0.md) |
-| MV0 | research: what must move from project-opfor-bfbc2 | [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md) |
+| XBM0 | research: Xbox menus, input, the hub | [xbm0-summary.md](../research/rounds/xbm0-summary.md) |
+| MC0 | research: the menu command process and authoring | [mc0-summary.md](../research/rounds/mc0-summary.md) |
+| XB3D0 | research: Gunrack, 3D minimap, list screens, Live removal | [xb3d0-summary.md](../research/rounds/xb3d0-summary.md) |
+| CA0 | research: the shader and asset audit | [ca0-summary.md](../research/rounds/ca0-summary.md) |
+| MV0 | research: what must move from project-opfor-bfbc2 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
 | EP0 | research: era parity viability; BF1943's ranks settled at 50 | (no report found; **to confirm**) |
 | bfo-fix | battlefield-opfor: the mouse hit-test rebuilt, BF1943's native Xbox menu routed, BF1943 fonts, Setup deploys the host, DICE's BIGF layout, the BF1943 resolution deadlock | merge 56599de |
 | bfo-fix2 | battlefield-opfor: boot resolution deferral and window-thread pump, BFBC1's NaN guard, the intro watchdog and console handshake, dispatcher logging, CA0's fixes | merge a44eb3c |

@@ -1,6 +1,6 @@
 # XB3D0: the Gunrack, the 3D minimap, the list screens, removing Live and sign-in (2026-11-27)
 
-> Summary of [XB3D0 report](rounds/XB3D0_REPORT_2026-11-27.md) (static research; extracted EA files deleted).
+> Summary of [XB3D0 report](XB3D0_REPORT_2026-11-27.md) (static research; extracted EA files deleted).
 >
 > **KB1 (2026-11-28), later status:** the round codes GR0-GR4 and MM0-MM2 were renamed **GRK0-GRK4** and
 > **MMAP0-MMAP2** by the user (2026-11-27; the suite already used GR and MM), and are used below. The decisions this
@@ -10,7 +10,7 @@
 
 ## Headline
 - The PC engine still contains the console's UI 3D scene system, fully compiled; only the movie glue is missing.
-  The Gunrack and the 3D minimap can use the engine's own renderer ([../engine/ui-3d-scenes.md](../engine/ui-3d-scenes.md)).
+  The Gunrack and the 3D minimap can use the engine's own renderer ([../engine/ui-3d-scenes.md](../../engine/ui-3d-scenes.md)).
 - BFBC1's 3D minimap path still runs as the HUD minimap's mode 1.
 - The list screens need no engine patch: arrays are made by 0xF7C610 and the callback runs inline, so answers are
   synchronous.

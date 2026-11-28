@@ -23,7 +23,7 @@ Per-repository articles:
 - [tool-suite.md](tool-suite.md)
 - [project-opfor-bfbc2.md](project-opfor-bfbc2.md)
 - [retired-and-planned.md](retired-and-planned.md)
-- [opfor-readme.md](opfor-readme.md): project-opfor-bfbc2's README body of 2026-11-27, a dated source (not current
+- [OPFOR_README.md](../research/opfor/OPFOR_README.md): project-opfor-bfbc2's README body of 2026-11-27, a dated source (not current
   truth).
 
 ## The three-repo plan

@@ -36,7 +36,7 @@ rank 9); OPFOR's licence logic (deferred to the end of the project); and the liv
 which Documents folder the BFBC2 era writes).
 
 ## Where it is tracked
-- MV0's ranked move list, with each item's later status: [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md).
+- MV0's ranked move list, with each item's later status: [mv0-summary.md](../research/rounds/mv0-summary.md).
 - The battlefield-opfor phase of the three-repo plan: [../plans/README.md](../plans/README.md).
 - Tasks: [../tasks/TASKS.md](../tasks/TASKS.md).
 

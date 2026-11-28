@@ -24,10 +24,10 @@ all-progression, the network guard, separate user data. Bots: two stock maps aut
   and catalogue hooks, input (MOD-IN-1, curves, HUD key names, bindings), the PERS-SCORE-2 kill fix,
   `[unlocks] all_progression`, the 51 diagnostic probes (to become `[dev]` features).
 
-Ranked list: [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md).
+Ranked list: [mv0-summary.md](../research/rounds/mv0-summary.md).
 
 ## Sources
-- `<opfor>/README.md` (now [../architecture/opfor-readme.md](../architecture/opfor-readme.md)),
+- `<opfor>/README.md` (now [OPFOR_README.md](../research/opfor/OPFOR_README.md)),
   [../plans/opfor/STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md).
 - [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); battlefield-opfor's bfo-fix3 commits (merge 4036e32).
 - `<suite>/spec/engine/gameplay.md` (GAME-*), `<suite>/spec/engine/campaign.md` (CAMP-*).

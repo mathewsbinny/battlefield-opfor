@@ -1,6 +1,6 @@
 # MV0: what project-opfor-bfbc2 still has that battlefield-opfor needs (2026-11-27)
 
-> Summary of [MV0 report](rounds/MV0_REPORT_2026-11-27.md) (read-only). Every finding and ranking is kept.
+> Summary of [MV0 report](MV0_REPORT_2026-11-27.md) (read-only). Every finding and ranking is kept.
 >
 > **KB1 (2026-11-28):** the later status of each ranked item is in the move list's last column, from
 > battlefield-opfor's main (bfo-fix3, merged 2026-11-27 as 4036e32) and the rounds still open (HK1, fix round 4).
@@ -20,7 +20,7 @@
    level start to every queued start; the developer trigger is gone too.
 5. **Engine guards:** several missing (and log-and-continue hooks, exit logs); some gated to BF1943 / BFBC1 so the
    BFBC2-era Onslaught ports lose them.
-6. **Credits:** no CREDITS or LICENSE file (both added since: [../../CREDITS.md](../../CREDITS.md), `LICENSE`, bfo-fix3).
+6. **Credits:** no CREDITS or LICENSE file (both added since: [../../CREDITS.md](../../../CREDITS.md), `LICENSE`, bfo-fix3).
 7. **Content copied from OPFOR's game copy:** BF1943 20 bundles (690 MB) with stale install markers; Onslaught 20 files
    (430 MB); Vietnam 31 stock DLC files (acceptable only if Setup re-stages them).
 8. **OPFOR's 12 BFBC2 menu patches are applied nowhere:** the BFBC2 blade shows the stock menu with its online login.

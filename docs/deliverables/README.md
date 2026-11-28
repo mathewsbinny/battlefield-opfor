@@ -42,4 +42,4 @@ Its documents moved here in KB0 and were deleted there in DOC1 ([../research/opf
 
 ## Sources
 `README.md` and `git log` (this repository); `<suite>/ROADMAP.md`, `<suite>/CHANGELOG.md`, `<suite>/rust/BENCHMARKS.md`;
-`<xenolith>/README.md`; `<rounds>/xm0/REPORT.md`; [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); [../architecture/opfor-readme.md](../architecture/opfor-readme.md).
+`<xenolith>/README.md`; `<rounds>/xm0/REPORT.md`; [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); [OPFOR_README.md](../research/opfor/OPFOR_README.md).

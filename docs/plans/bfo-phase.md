@@ -25,7 +25,7 @@ MC0, XB3D0, CA0, MV0, HK0; the round branches on 2026-11-28 ([../research/README
 | retire the proxy DLL's duplicates | S | **issued** (HK1's branch deletes `opfor-dll`; XM10) |
 | port the C++ tests and move private notes | M | private notes moved (DOC1); the tests queued |
 
-Full table: [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md). bfo-fix4 (**issued**) follows the
+Full table: [mv0-summary.md](../research/rounds/mv0-summary.md). bfo-fix4 (**issued**) follows the
 2026-11-27 live runs (the window thread on the engine's own message pump, the display mode, exit diagnostics,
 BF1943's own HUD config and icons).
 

@@ -20,7 +20,7 @@ has no remote.
   `<private>/opfor-research/DEVELOPMENT_NOTES.md`; on 2026-11-28 the two copies differ). Every other document moved into this
   knowledge base in KB0 and was deleted there in DOC1 (62 files); the table:
   [../research/opfor/MIGRATION.md](../research/opfor/MIGRATION.md). The old README body is kept as
-  [opfor-readme.md](opfor-readme.md).
+  [OPFOR_README.md](../research/opfor/OPFOR_README.md).
 - The decompiler-derived research (`research/notes`, the Ghidra scripts, the RE references) left the repository in
   DOC1 for `<private>/opfor-research/` (266 files). An untracked `research/` folder (models, the Ghidra project)
   remains on disk.

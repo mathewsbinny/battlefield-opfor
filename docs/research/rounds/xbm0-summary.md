@@ -1,6 +1,6 @@
 # XBM0: Xbox menus, input and the in-engine hub (2026-11-27)
 
-> Summary of [XBM0 report](rounds/XBM0_REPORT_2026-11-27.md) (static research; nothing launched). Its scratch dumps stay private.
+> Summary of [XBM0 report](XBM0_REPORT_2026-11-27.md) (static research; nothing launched). Its scratch dumps stay private.
 >
 > **KB1 (2026-11-28), later status of the known-state items:** K1 fixed (bfo-fix, 4e201a2: the mouse hit-test
 > rebuilt). K2 / K2b: BF1943's own Xbox main menu is routed, switchable and de-duplicated (bfo-fix, ffb7490), with
@@ -28,12 +28,12 @@ Each gap was classed against the PC engine as E (the engine does it), E* (answer
 (rename), H (host emulates), P (patch), D (drop). Design: one command registry at the menu callback, one value
 registry over the three getters, one event-sender module, console services per era, each game's menu bundle under
 its own name with name thunks at the two sites that write the bundle name, BF1943's font textures found and
-converted, DICE's BIGF layout. Rounds XBM1-XBM7 ([../plans/bfo-phase.md](../plans/bfo-phase.md)). Live runs L1-L6
+converted, DICE's BIGF layout. Rounds XBM1-XBM7 ([../plans/bfo-phase.md](../../plans/bfo-phase.md)). Live runs L1-L6
 needed.
 
 ## Question 2: input
 The PC engine's one DirectInput pad, the dead XInput device, tuning as data; battlefield-opfor's Sony pad bridge,
-prompts and aimer swap; the games' aimers decoded ([../engine/input.md](../engine/input.md)). Recommendation: the
+prompts and aimer swap; the games' aimers decoded ([../engine/input.md](../../engine/input.md)). Recommendation: the
 standard scheme (B) first, then each game's own (A) as the per-era default with a switch. Rounds IN0-IN6, renamed
 INP0-INP6 because IN1 is the installer. Live runs L7-L10.
 

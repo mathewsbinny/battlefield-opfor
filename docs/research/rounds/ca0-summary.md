@@ -1,13 +1,13 @@
 # CA0: shader and asset audit of battlefield-opfor's BFBC1 and BF1943 content (2026-11-27)
 
-> Summary of [CA0 report](rounds/CA0_REPORT_2026-11-27.md) (read-only). Method: each shader classified by its compiler string (DICE's PC
+> Summary of [CA0 report](CA0_REPORT_2026-11-27.md) (read-only). Method: each shader classified by its compiler string (DICE's PC
 > shaders HLSL 9.27.952.3022, our pipeline's 10.1).
 
 **Caveat:** battlefield-opfor's installed BF1943 levels (2026-11-26) are newer than OPFOR's game copy and contain Dx9
 translations and translated soldiers on Dx10 / 11; the BFBC1 shader databases hold about 5,800 translated shaders
 from a tool not in battlefield-opfor's HEAD. Provenance settled by SC1 (2026-11-27): out-of-tree scripts run from
 a session scratch folder patched the installed bundles; no repository reproduces them yet
-([../engine/rendering-shaders.md](../engine/rendering-shaders.md#23-who-built-the-installed-databases)).
+([../engine/rendering-shaders.md](../../engine/rendering-shaders.md#23-who-built-the-installed-databases)).
 
 **Status checked 2026-11-28 (KB1).** The shader ranking is round SC1's work list (**issued**); the table's State
 column below is current to battlefield-opfor main `38085e2`.

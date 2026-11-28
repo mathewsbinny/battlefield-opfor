@@ -169,7 +169,7 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
   (`<suite>/spec/engine/patch_sites/era_menus.toml`, suite branch hk0): 0x98BD6E lies in the draw-record builder
   0x98BCE0; 0x921CF7, 0x921CDB and 0x921E29 in the minimap draw 0x921680; 0x921420 is a function start.
 - [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) (2026-11-27) and its
-  [summary](../research/2026-11-27-ca0.md).
+  [summary](../research/rounds/ca0-summary.md).
 - SC1's branch (xenolith `a1c0aab`, `0b8e1e5`, `3935701`, `f0e6609`, `5a23ded`; battlefield-opfor `fece73e`) and its
   stage folder (2026-11-27 / 28), read only.
 - project-opfor-bfbc2 commits `c45fcb4` (terrain patches, 2026-11-12), `73fe510` and `8deebdb` (soldiers, 2026-11-15),
