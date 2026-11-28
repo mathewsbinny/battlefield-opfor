@@ -6,6 +6,7 @@
 //!   `bfbc1-mp-loaders` / `bfbc1-navmeshes` : Pure-Rust BFBC1 parity pipeline
 //! - `era-ui-input-parity`          : Era-isolated APT menus, minimaps, icons & KBM/gamepad parity
 //! - `sync-cache` / `build-hub` / `apt-info` : Cache manifest merger, Hub chrome builder, APT inspector
+//! - `ww2-assets`                   : Reassembles and verifies `assets/ww2` against its manifest
 
 mod bfbc1;
 mod bfbc1_fonts;
@@ -16,6 +17,7 @@ mod era_parity;
 mod fonts1943;
 mod port;
 mod stockmp_ai;
+mod ww2_assets;
 
 use std::env;
 use std::fs;
@@ -91,6 +93,7 @@ fn main() -> ExitCode {
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(&root, &args[1..]),
+        "ww2-assets" => ww2_assets::cmd_ww2_assets(&root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     };
 
@@ -131,6 +134,7 @@ fn print_usage() {
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
+           opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
            opfor-cli apt-info <SwfMovie.res>"

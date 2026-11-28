@@ -43,7 +43,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | B30 | BF1943's black screen (stalled intro list) | hang | **fixed** 2c46139 (a watchdog) | MC0 #1 |
 | B31 | BFBC1's NaN hang in EventManager loops | hang | **fixed** 5575f3a | MC0 #2 |
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
-| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | keep it out of commits (ignored); d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9 |
+| B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher and host create it from; d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9, XM0 |
 | B34 | opfor.ini keys read by no code | low | **open** (bfo-fix3 reads `[patches] offline_network_guard`, 5c978fd; the rest not re-traced) | MV0 #9 |
 | B35 | `stats.txt` not atomic and shared by every era | data loss risk | atomic write **fixed** d4b6e51 (bfo-fix3: a temporary file renamed over it); still one `user/stats.txt` for every era (`persistence.rs`): **open** | MV0 |
 | B36 | the "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` name `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` | wrong name | **open** (new in KB3, from K7: `crates/opfor-cli/src/port.rs:758`, `crates/opfor-host/src/menu_canvas.rs`, `ui_state.rs`, `config/maps.ini` `[BFBC1_OASIS]`) | [contradictions.md](contradictions.md) K7 |
