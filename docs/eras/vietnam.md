@@ -1,0 +1,28 @@
+# BFBC2 Vietnam (era 1)
+
+**Status:** owned DLC content in the user's PC install; offline in project-opfor-bfbc2 behind `[patches] vietnam`,
+on by default since 2026-11-22. In battlefield-opfor the Vietnam data is a module (`modules/vietnam/`, 31 stock DLC
+files copied; acceptable only if Setup re-stages them from the user's install).
+
+## Content
+5 multiplayer maps (`levels/nam_*`), the `nam` licence weapons, Vietnam's own HUD config, icons, tips and menu config
+(`nam_*` assets), its announcer voice-over.
+
+## Rulings
+- 2026-10-24: making the Vietnam menu and mode reachable offline is fine; the user owns it; it is not the same as
+  unlocking SPECACT kits. Same day: the `nam` weapons are unlocked too.
+- 2026-11-22: on by default; `vietnam=0` turns it off; the mod manager has a switch.
+- 2026-11-27: Vietnam's licence checks stay byte for byte (ERA-LIC-2); the era setter's sign-in gate and the redeem
+  popup are ownership flows behind the opt-in.
+
+## Gaps
+- battlefield-opfor patches the era setter's sign-in gate (0x75FCC9) and the redeem popup (0x75FE35) unconditionally,
+  and grants Vietnam in every era: both break the opt-in ruling (MV0 rank 2, XB3D0 D). GM2's cave for eras 2 / 3
+  removes the need for the unconditional gate patch.
+- Vietnam bots are out of scope in the stock-MP AI plan; the project scope includes Vietnam's maps (a scope
+  contradiction listed in [../issues/contradictions.md](../issues/contradictions.md)).
+
+## Sources
+- The rulings in [../decisions/README.md](../decisions/README.md).
+- [../research/opfor/WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md) (how the Vietnam switch works).
+- `<suite>/spec/engine/eras.md` (ERA-LIC-2), `<rounds>/mv0/REPORT.md`, `<rounds>/xb3d0/REPORT.md` section D.

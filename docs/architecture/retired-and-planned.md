@@ -1,0 +1,39 @@
+# Retired, reference and planned repositories
+
+## Retired: project-opfor-bf1943 and operation-rising-sun (2026-11-27)
+- **What they were:** a standalone offline PC client for BF1943 (XBLA) by static recompilation to x64 with new
+  platform back ends, and with our own navigation and bots (`rsnav`, a C99 runtime; `rsbot`, a bot core; `navhost`,
+  an emulator adapter); and its research workspace.
+- **Why retired:** a third-party x64 static recompilation (BF1943 Reborn) now covers the native client, and
+  battlefield-opfor runs BF1943's content in the BFBC2 engine, whose AI is to provide the bots.
+- **State at retirement:** only navigation and bot code existed (no engine or rendering). Off-game tests: soldiers
+  followed 168 of 168 standard routes, vehicles all simulated routes, planes 374 of 374 simulated runs (plane values
+  estimated). rsbot and navhost never ran in game. Research found BF1943 has no runtime navigation, map builder or bot
+  controller: its 18 AI order entities have no creators.
+- **What is kept:** a git bundle per repository and their documents, outside every repo (`<archive>`). The BF1943
+  decompilation stays in the archive's private folder and is never a source. bf1943-tool-suite (public) stays alive.
+- **Its lessons for battlefield-opfor:** navigation built for all four BF1943 maps from Havok 4.6.1 collision with
+  soldier parameters (radius 0.35 m, step 0.37 m, height 1.8 m, 45 degrees, water 1.4 m); Coral Sea's South Base flag
+  is on walkable rock; Iwo Jima's beach pocket is an AI no-go zone; destruction edges are not exported. Measured BF1943
+  movement: run 4.33 m/s, sprint 5.9 m/s, crouch 2.0 m/s, jump 1.26 m, 30 server ticks per second.
+
+## Reference: project-opfor-bfbc
+Five specifications (2026-11-23 to 2026-11-26), no code that ships:
+- the BFBC1 behaviour specification (as shipped: modes, kits, ranks, maps);
+- the BFBC1 porting specification and viability (v2.1: "ported and booting");
+- the BF1943 software specification and port gaps (the 147-item status, gaps G1 to G22);
+- the unified architecture and hub design (four modes, the hub, the module layout);
+- the rehosted engine architecture (`OPFOREngine.exe` replacing the proxy DLL, milestones 1 to 4).
+
+Several statements in them disagree with each other or with newer findings
+([../issues/contradictions.md](../issues/contradictions.md)).
+
+## Planned: frostbite-tool-suite
+A game-agnostic Frostbite 1.0 to 1.5 studio (map editor, DBX / FbRB / navmesh studio) with game profiles for bfbc1,
+bf1943, bfbc2 and moh2010, grown from bfbc2-tool-suite, bf1943-tool-suite and the MOH research; it exports
+`modules/<mod>/` packages into battlefield-opfor. Not started; MG0 plans it.
+
+## Sources
+- `<archive>/README.md`, `<archive>/project-opfor-bf1943/docs/`, `<archive>/operation-rising-sun/docs/`.
+- `<bfbc>/*.md` (five specifications).
+- `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`.
