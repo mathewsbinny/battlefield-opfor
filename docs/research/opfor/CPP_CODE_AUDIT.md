@@ -10,6 +10,11 @@
 > patch-site table's (HK0) and [host-patching/](../../engine/host-patching/README.md). battlefield-opfor's
 > `padaimer.rs` carries the M5 fix (it checks an instance before writing).
 
+> **KB3 (2026-11-28):** the C++ module's tests are not ported to battlefield-opfor; behaviour tests are written
+> against the Rust host instead (review decision MV0-15). The hk1 branch (**pending**) retires `opfor-dll`, gives
+> every level-fix guard a hit counter and one pointer rule, and removes dead guards. Current truth:
+> [host-patching/](../../engine/host-patching/README.md), [../../issues/README.md](../../issues/README.md).
+
 This was a read-only audit of `src\dll`, `src\dll\tests`, `src\launcher`, `src\common` and the `build.bat` flags. Its scratch files are in the session scratchpad `codeaudit_cpp\`: w4.bat, w4.txt, lstest.cpp and edge.cpp.
 
 **Compile and test:**

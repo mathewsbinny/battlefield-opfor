@@ -47,5 +47,5 @@ has no remote.
 ## Sources
 - `<opfor>/README.md`, `<opfor>/CREDITS.md`, `<opfor>/DEVELOPMENT_NOTES.md`, `git log` (DOC1: 8cb152d, 476500a,
   merge b588d81).
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); `<rounds>/xm0/REPORT.md` (XM11).
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md) (XM11).
 - `<suite>/ROADMAP.md` Done row DOC1.

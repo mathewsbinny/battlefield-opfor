@@ -4,7 +4,7 @@ Dated research, kept as the sources of the topic articles. A report is frozen: w
 changes and cites the newer source. Each entry says where the full report lives.
 
 ## Round reports (2026-11-27, static research for battlefield-opfor)
-Seven rounds: XBM0, MC0, XB3D0, CA0, MV0, HK0 and EP0. Their full reports, a summary of each with its findings' later
+Eight rounds: XBM0, MC0, XB3D0, CA0, MV0, HK0, EP0 and XM0 (XM0's copied in KB2). Their full reports, a summary of each with its findings' later
 status, and a KB1 verdict per report are indexed in [rounds/README.md](rounds/README.md). (KB0's index said EP0 had
 no report; the coordinator's condensed copy has been in [rounds/EP0_REPORT_2026-11-27.md](rounds/EP0_REPORT_2026-11-27.md)
 since the KB0 follow-up.)
@@ -36,6 +36,11 @@ relies on most:
 | NKS, NKS-deep A-E | 2026-11-22 to 2026-11-27 | the Kynapse generator measured and read | `spec/transforms/kynapse_generation.md` |
 | TG0 | 2026-11-23 | terrain generator feasibility, 32 rules | `spec/transforms/terrain_gen.md` |
 
+## The suite's research narratives (moved here in KB2)
+Dated write-ups that lived in the suite beside its tools and specification (2026-10-26 to 2026-11-28), with the spec
+rules that cited them re-pointed here: [suite/README.md](suite/README.md). The navigation research among them is in
+[navigation/README.md](navigation/README.md).
+
 ## project-opfor-bfbc2's research (moved here in KB0)
 52 dated investigations from October and November 2026, mostly the Pacific War port, each with a KB1 verdict
 (2026-11-28), and the project's old README body ([opfor/OPFOR_README.md](opfor/OPFOR_README.md)):
@@ -60,3 +65,6 @@ Onslaught procedure in [../procedures/](../procedures/README.md). Eight left out
   `<archive>/operation-rising-sun/docs`, 144 documents, to 2026-11-05): summarised in
   [../architecture/retired-and-planned.md](../architecture/retired-and-planned.md).
 - **xenolith's documents** (`<xenolith>/docs/`): [../architecture/xenolith.md](../architecture/xenolith.md).
+- **bf1943-tool-suite** (`<bf1943-suite>`, on hold, frozen since 2026-11-06): a reference to its peculiarities (the
+  big-endian NavKit, the Xenia kit, the xex tools, guestmem, rsnvtool, DbxEdit's BF1943 rules) and the unique content
+  with proposed homes, [bf1943-tool-suite.md](bf1943-tool-suite.md) (KB4, 2026-11-28).

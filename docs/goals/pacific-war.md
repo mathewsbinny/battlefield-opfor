@@ -54,6 +54,8 @@ All in [../decisions/README.md](../decisions/README.md).
 See [../eras/bf1943-pacific-war.md](../eras/bf1943-pacific-war.md).
 
 ## Sources
+- [../decisions/pacific-war-career.md](../decisions/pacific-war-career.md) (the Pacific War career's plan and the user's
+  decisions of 2026-11-15, moved from the suite's persistence chapter in KB2).
 - [PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) (the item-by-item state, 2026-11-20),
   [WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md), [WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md)
   (section 6.3, the award decisions), [PACIFIC_BOUNDARY_AUDIT.md](../research/opfor/PACIFIC_BOUNDARY_AUDIT.md) (the

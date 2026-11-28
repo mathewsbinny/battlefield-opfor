@@ -10,6 +10,12 @@
 >
 > Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md), section "Menus and HUD".
 
+> **KB3 (2026-11-28):** battlefield-opfor's menus follow the console-menu ruling (2026-11-27: Xbox Live buttons
+> removed at conversion, EA sign-in gates removed but never ownership checks, the native list screens fed) and the
+> online-features ruling (2026-11-28). BF1943 loads its own HUD config and icons on bfo-fix4 (4f4a663, **pending**).
+> Current truth: [menus and APT](../../engine/menus-apt.md), [the Pacific War era
+> article](../../eras/bf1943-pacific-war.md).
+
 Status (2026-11-06, evening): **installed and checked in game.** The PACIFIC WAR button shows under VIETNAM, switching
 to it shows the landing-photo background and the selector's third frame (BAD COMPANY 2 / VIETNAM), and a match
 started from it loads (the menu unload no longer crashes). The first `--apply` had crashed at 0x13046DA when the

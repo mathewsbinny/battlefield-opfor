@@ -10,6 +10,13 @@
 > the native eras and the Xbox menus are the battlefield-opfor phase's rounds (HUB, GM2 / GM3, XBM). Current truth:
 > [../../goals/four-era-client.md](../../goals/four-era-client.md), [../../plans/bfo-phase.md](../../plans/bfo-phase.md).
 
+> **KB3 (2026-11-28):** its Oasis is `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` in
+> BFBC1 and `BC1_Oasis` in BFBC2 (K7, settled 2026-11-28). The hub's menus follow the console-menu ruling (2026-11-27:
+> Xbox Live buttons removed, EA sign-in gates removed but never ownership checks, the native list screens fed, the
+> Gunrack and BFBC1's 3D minimap implemented, rounds GRK and MMAP) and the online-features ruling of 2026-11-28. The
+> UI rounds UI4-UI7 shrink to UI7 (review decision). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
+> [../../engine/menus-apt.md](../../engine/menus-apt.md).
+
 **Document version:** 1.0  
 **Date:** 2026-11-24  
 **Scope:** Architectural synthesis for unifying **Battlefield 1943**, **Battlefield: Bad Company 2 – Vietnam**, **Battlefield: Bad Company 1**, and **Battlefield: Bad Company 2** inside a single modular `project-opfor-bfbc2` PC client (`BFBC2Game.exe`, Frostbite 1.5, build 795745).  

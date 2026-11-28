@@ -8,6 +8,12 @@
 > `opfor-cli port-bfbc1 --mode oasis` (`crates/opfor-cli/src/port.rs`) call `mp_beachhead_day1` "Oasis"; settling it
 > needs the level descriptions' localised names (contradiction K7). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md).
 
+> **KB3 (2026-11-28):** current. The open point is settled (K7, 2026-11-28): its 9.3 table is right. The BFBC1 data
+> names `MP_Ignition_Day1` Oasis (`LOADING_MP_OASIS_NAME`) and `MP_Beachhead_Day1` Harvest Day
+> (`LOADING_MP_HARVEST_NAME`); BFBC2 has its own version of Oasis, the level `BC1_Oasis`. The port's "Oasis" labels
+> are wrong (defect B36). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
+> [../../issues/contradictions.md](../../issues/contradictions.md).
+
 ## Reverse-engineered software and gameplay specification
 
 **Document version:** 1.0  

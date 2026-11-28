@@ -89,7 +89,7 @@ boundary. The `opfor-dll` proxy crate is retired (round HK1a, 2026-11-28).
 
 ## Sources
 - The user's three-repo decision of 2026-11-27 and the push ruling of 2026-11-28 ([../decisions/README.md](../decisions/README.md)).
-- `<rounds>/xm0/REPORT.md` (XM0, 2026-11-27: coupling scores, the target structure, XM1-XM11).
+- [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md) (XM0, 2026-11-27: coupling scores, the target structure, XM1-XM11).
 - `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`, `<xenolith>/docs/ARCHITECTURE.md`.
 - `README.md`, `Cargo.toml`, `crates/opfor-cli/Cargo.toml` (this repository's); the four repositories' branches
   and merges on 2026-11-28.

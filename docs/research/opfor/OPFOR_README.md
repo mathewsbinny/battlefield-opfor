@@ -6,6 +6,11 @@
 > and OR15 retired `opforcore\ledger.py` for the suite's Rust ledger. Current truth:
 > [project-opfor-bfbc2.md](../../architecture/project-opfor-bfbc2.md); the goals and status: [../goals/README.md](../../goals/README.md).
 
+> **KB3 (2026-11-28):** project-opfor-bfbc2's DOC1 is merged (b588d81); the eight decompiler-derived documents it left
+> out of the KB now have cleaned public versions in [clean/](clean/README.md) (KB4). hk1 (**pending**) removes
+> battlefield-opfor's `dinput8.dll` pass-through. Current truth:
+> [project-opfor-bfbc2.md](../../architecture/project-opfor-bfbc2.md).
+
 > Origin: project-opfor-bfbc2 `README.md`, last changed in commit 987f669 2026-11-27, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 Mod project for Battlefield: Bad Company 2 (PC client build 795745): a standalone client with the
@@ -216,7 +221,7 @@ Each entry is dated where it changed (the list began on 2026-10-31; the newest c
   `bc2loc set`; newer: the console resource converter (Xbox 360 physics, textures, meshes and mesh sets to
   PC), shader-database tools, cull trees, a mesh viewer, model tools and Granny animation tools). The whole suite
   was reviewed on 2026-10-31 and every finding fixed; 75 tests. Since then (2026-11-08 / 09): three code-quality
-  rounds and an architecture audit (`bfbc2-tool-suite\QUALITY_AUDIT.md`, `ARCHITECTURE_AUDIT.md`), one path finder
+  rounds and an architecture audit (`<suite>/docs/archive/QUALITY_AUDIT.md`, `<suite>/docs/archive/ARCHITECTURE_AUDIT.md`), one path finder
   (`bfbc2core.paths`), and the BF1943 import's dbxport rewrite.
   Planned: the bot AI debugger with OPFOR telemetry (M6), the tactical authoring tool (M7)
   (`bfbc2-tool-suite\DESIGN.md`). `testrun.bat` tests a level in one command.

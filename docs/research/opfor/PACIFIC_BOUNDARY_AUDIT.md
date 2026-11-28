@@ -23,7 +23,7 @@ script under `src\tools` was run. This file is the only write in the repo. The s
 - Paths are relative to the OPFOR root unless they start with `suite\` (`<suite>`).
 - "ww2/x.py" means `src\tools\ww2\x.py`.
 - "Measured" means read from code or files. "Inferred" means my reading, not run.
-- "ARCH" is the suite's `ARCHITECTURE_AUDIT.md`.
+- "ARCH" is the suite's `ARCHITECTURE_AUDIT.md` (since 2026-11-28 `<suite>/docs/archive/ARCHITECTURE_AUDIT.md`).
 
 ---
 

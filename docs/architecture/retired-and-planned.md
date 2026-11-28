@@ -40,6 +40,6 @@ xenolith's `engines/frostbite-core`, so whether frostbite-tool-suite stays a sep
 
 ## Sources
 - `<archive>/README.md`, `<archive>/project-opfor-bf1943/docs/`, `<archive>/operation-rising-sun/docs/`.
-- `<rounds>/xm0/REPORT.md` (the target structure).
+- [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md) (the target structure).
 - The five specifications, copied in full from `<bfbc>/*.md` into [../research/bfbc/](../research/README.md#other-document-sets).
 - `<xenolith>/docs/ECOSYSTEM_ROADMAP.md`.

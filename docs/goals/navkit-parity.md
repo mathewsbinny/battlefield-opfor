@@ -22,6 +22,9 @@ end to end on the decompiled database (DC0).
 Bots need path data, and stock multiplayer maps ship with none.
 
 ## Sources
+- [../plans/navkit-gaps.md](../plans/navkit-gaps.md) (the gap list in priority order) and
+  [../research/navigation/README.md](../research/navigation/README.md) (NavKit's research narratives), moved from the
+  suite in KB2 (2026-11-28).
 - The ruling of 2026-10-16 and its update of 2026-11-27 ([../decisions/README.md](../decisions/README.md)).
 - `<suite>/spec/formats/hpd.md` (HPD-*, KYM-*), `<suite>/spec/formats/kynapse.md` (KYN-*),
   `<suite>/spec/transforms/kynapse_generation.md` (KYG-*), `<suite>/spec/transforms/navkit.md` (XNAV-*),
