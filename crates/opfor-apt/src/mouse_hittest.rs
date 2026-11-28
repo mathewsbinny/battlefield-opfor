@@ -385,6 +385,95 @@ fn find_existing(
     None
 }
 
+/// Take an injection out again, leaving no injected byte in `.apt`: Frame 0 gets its original
+/// item list back (the one the injection copied: its first items, found earlier in `.apt`), and
+/// `.apt` is cut back to where the injection began (its item list was appended at the end). The
+/// constants the injection interned stay in `.const` (unreferenced). `Ok(None)`: no injection.
+pub fn remove(res_bytes: &[u8]) -> Result<Option<Vec<u8>>, InjectError> {
+    let mut members = bigf::parse(res_bytes).map_err(na)?;
+    let apt_idx = members
+        .iter()
+        .position(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
+        .ok_or_else(|| na("no .apt"))?;
+    let const_idx = members
+        .iter()
+        .position(|e| e.name.to_ascii_lowercase().ends_with(".const"))
+        .ok_or_else(|| na("no .const"))?;
+    let cst = members[const_idx].data.clone();
+    let mv_off = rd(&cst, 20).ok_or_else(|| na("truncated .const"))? as usize;
+    let c_cnt = rd(&cst, 24).ok_or_else(|| na("truncated .const"))? as usize;
+    let tbl_off = rd(&cst, 28).ok_or_else(|| na("truncated .const"))? as usize;
+    let string_of = |c: &[u8], g: u32| -> Option<Vec<u8>> {
+        let o = tbl_off + g as usize * 8;
+        if g as usize >= c_cnt || rd(c, o)? != 1 {
+            return None;
+        }
+        cstr(c, rd(c, o + 4)? as usize).map(<[u8]>::to_vec)
+    };
+    let apt = &mut members[apt_idx].data;
+    let fp = rd(apt, mv_off + 12).ok_or_else(|| na("no frames"))? as usize;
+    let ic = rd(apt, fp).ok_or_else(|| na("bad Frame 0"))? as usize;
+    let ip = rd(apt, fp + 4).ok_or_else(|| na("bad Frame 0"))? as usize;
+    let items: Vec<u32> = (0..ic).map(|i| rd(apt, ip + i * 4).unwrap_or(0)).collect();
+    let Some(ex) = find_existing(apt, &cst, &items, string_of) else {
+        return Ok(None);
+    };
+    // the injection's layout: [item list: old items + ours][our item {1, code}][code ...] at the end
+    if ic == 0
+        || items[ic - 1] as usize != ex.item
+        || ex.item != ip + ic * 4
+        || ex.code != ex.item + 8
+    {
+        return Err(InjectError::Invalid(
+            "the injection is not the appended Frame-0 item; not removed".into(),
+        ));
+    }
+    let old: Vec<u8> = items[..ic - 1]
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let hits: Vec<usize> = if old.is_empty() {
+        Vec::new()
+    } else {
+        (0..ip.saturating_sub(old.len()))
+            .step_by(4)
+            .filter(|&p| apt[p..p + old.len()] == old[..])
+            .collect()
+    };
+    let at_end = ex.end >= apt.len() || apt[ex.end..].iter().all(|&b| b == 0);
+    put(
+        apt,
+        fp,
+        u32::try_from(ic - 1).map_err(|e| na(e.to_string()))?,
+    );
+    // where the kept part of `.apt` ends
+    let keep = match (old.is_empty(), hits.as_slice()) {
+        // the original list is still in the movie: Frame 0 points back at it
+        (false, [p]) => {
+            put(
+                apt,
+                fp + 4,
+                u32::try_from(*p).map_err(|e| na(e.to_string()))?,
+            );
+            ip
+        }
+        // no original items: an empty Frame 0
+        (true, _) => {
+            put(apt, fp + 4, 0);
+            ip
+        }
+        // the original list is gone (a writer that re-laid the movie out kept only the copy):
+        // the copy's first items stay where they are; our item and everything after it go
+        _ => ip + (ic - 1) * 4,
+    };
+    if at_end {
+        apt.truncate(keep);
+    } else {
+        apt[keep..ex.end].fill(0);
+    }
+    Ok(Some(bigf::write(&members)))
+}
+
 /// Inject (or repair) the Frame-0 mouse hit-test in a little-endian (PC) `SwfMovie` `.res`.
 ///
 /// A movie without an injection gets a new Frame-0 action item; a movie with an earlier one has
@@ -594,6 +683,55 @@ mod tests {
         assert_eq!(rd(&apt, last), Some(1));
         let code = rd(&apt, last + 4).unwrap() as usize;
         (apt, code, rd(cst, 24).unwrap() as usize)
+    }
+
+    #[test]
+    fn remove_gives_the_original_apt_back() {
+        let movie = tiny_movie();
+        let (once, _) = inject(&movie).unwrap();
+        let back = remove(&once).unwrap().unwrap();
+        let a = bigf::parse(&movie).unwrap();
+        let b = bigf::parse(&back).unwrap();
+        assert_eq!(b[0].data, a[0].data, ".apt is the original again");
+        assert_eq!(remove(&back).unwrap(), None, "nothing left to remove");
+        // the 34dd233 injection comes out the same way
+        let old = old_inject(&movie);
+        let back_old = remove(&old).unwrap().unwrap();
+        assert_eq!(bigf::parse(&back_old).unwrap()[0].data, a[0].data);
+    }
+
+    /// A movie re-laid out after the injection keeps only the copied item list (BFBC1's settings,
+    /// main_root): the copy stays, our item and code go.
+    #[test]
+    fn remove_keeps_the_copied_list_when_the_original_is_gone() {
+        let movie = tiny_movie();
+        let (once, _) = inject(&movie).unwrap();
+        let mut m = bigf::parse(&once).unwrap();
+        let (apt, code, _) = frame0_code(&once);
+        let mv = rd(&m[1].data, 20).unwrap() as usize;
+        let fp = rd(&apt, mv + 12).unwrap() as usize;
+        let ip = rd(&apt, fp + 4).unwrap() as usize;
+        let first = rd(&apt, ip).unwrap();
+        // wipe the original list (the one word that equals the copy's first item)
+        let orig_list = (0..ip)
+            .step_by(4)
+            .find(|&p| rd(&apt, p) == Some(first))
+            .unwrap();
+        m[0].data[orig_list..orig_list + 4].copy_from_slice(&0u32.to_le_bytes());
+        let relaid = bigf::write(&m);
+        let back = remove(&relaid).unwrap().unwrap();
+        let b = bigf::parse(&back).unwrap();
+        let bapt = &b[0].data;
+        assert_eq!(rd(bapt, fp), Some(1), "one item left");
+        assert_eq!(
+            rd(bapt, fp + 4),
+            Some(u32::try_from(ip).unwrap()),
+            "the copy stays"
+        );
+        assert_eq!(rd(bapt, ip), Some(first));
+        assert_eq!(bapt.len(), ip + 4, "our item and code are cut");
+        assert!(code > bapt.len());
+        assert_eq!(remove(&back).unwrap(), None);
     }
 
     #[test]

@@ -295,6 +295,107 @@ pub(crate) fn aptcheck_run(exe: &Path, res_bytes: &[u8], label: &str) -> Result<
     }
 }
 
+/// `opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]`
+///
+/// - Guards every count-down loop of DICE's `dice.EventManager` (`opfor_apt::loop_guard`) in each
+///   movie, so a NaN listener count exits instead of spinning (the BFBC1 menu hang).
+/// - `--no-mouse`: takes the Frame-0 mouse hit-test out of every movie (`mouse_hittest::remove`).
+/// - `--pristine`: checks each changed movie against DICE's Xbox 360 original (byte order swapped
+///   by xenolith's converter): every guarded site holds DICE's `59 48 12 12 9D` there, and with
+///   `--no-mouse` no injection is left; the `.apt` sizes and differing bytes are reported.
+///
+/// Every changed movie passes the aptcheck gate ([`aptcheck_gate`]).
+pub fn cmd_bfbc1_menu_fix(args: &[String]) -> Result<(), String> {
+    let usage = "usage: opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]";
+    let src = flag_val(args, "--in").ok_or(usage)?;
+    let dst = flag_val(args, "--out").ok_or(usage)?;
+    if src == dst {
+        return Err("bfbc1-menu-fix writes a new bundle: --out must differ from --in".into());
+    }
+    let no_mouse = args.iter().any(|a| a == "--no-mouse");
+    let pristine: Option<Vec<FbrbEntry>> = match flag_val(args, "--pristine") {
+        Some(p) => Some(read_fbrb(&p)?.1),
+        None => None,
+    };
+    let (ver, mut entries) = read_fbrb(&src)?;
+    let mut changed = 0usize;
+    for e in &mut entries {
+        if e.ext != "SwfMovie" {
+            continue;
+        }
+        let label = format!("{}:{}", src.display(), e.name);
+        let mut data = e.data.clone();
+        let mut removed = false;
+        if no_mouse {
+            match mouse_hittest::remove(&data) {
+                Ok(Some(d)) => {
+                    data = d;
+                    removed = true;
+                }
+                Ok(None) | Err(mouse_hittest::InjectError::NotApplicable(_)) => {}
+                Err(err) => return Err(format!("{label}: {err}")),
+            }
+        }
+        let (guarded, sites) = opfor_apt::loop_guard::patch(&data)?;
+        data = guarded;
+        if data == e.data {
+            continue;
+        }
+        if let Some(pr) = &pristine {
+            check_against_pristine(pr, &e.name, &data, &sites, removed)?;
+        }
+        aptcheck_gate(&data, &label)?;
+        println!(
+            "[bfbc1-menu-fix] {}: {} loop(s) guarded at .apt {}{}",
+            e.name,
+            sites.len(),
+            sites.iter().map(|s| format!("{s:#X}")).collect::<Vec<_>>().join(", "),
+            if removed { "; mouse hit-test removed" } else { "" }
+        );
+        e.data = data;
+        changed += 1;
+    }
+    write_fbrb(&dst, ver, &entries, true)?;
+    println!("[bfbc1-menu-fix] {} -> {} ({changed} movies changed)", src.display(), dst.display());
+    Ok(())
+}
+
+fn apt_member(res: &[u8]) -> Result<Vec<u8>, String> {
+    bigf::parse(res)?
+        .into_iter()
+        .find(|m| m.name.to_ascii_lowercase().ends_with(".apt"))
+        .map(|m| m.data)
+        .ok_or_else(|| "no .apt".to_string())
+}
+
+/// The changed movie against DICE's pristine Xbox 360 movie of the same name, byte order swapped.
+fn check_against_pristine(pristine: &[FbrbEntry], name: &str, ours: &[u8], sites: &[usize], removed: bool) -> Result<(), String> {
+    let Some(p) = pristine.iter().find(|p| p.name.eq_ignore_ascii_case(name) && p.ext == "SwfMovie") else {
+        println!("[bfbc1-menu-fix] {name}: not in the pristine bundle, not compared");
+        return Ok(());
+    };
+    let le = x360_frostbite::apt::convert_bigf_be_to_le(&p.data).map_err(|e| format!("{name}: pristine conversion: {e}"))?;
+    let pa = apt_member(&le)?;
+    let oa = apt_member(ours)?;
+    for &at in sites {
+        if pa.get(at..at + 5) != Some([0x59u8, 0x48, 0x12, 0x12, 0x9D].as_slice()) {
+            return Err(format!("{name}: .apt {at:#X} is not DICE's count-down loop in the pristine movie"));
+        }
+    }
+    if removed && matches!(mouse_hittest::remove(ours), Ok(Some(_))) {
+        return Err(format!("{name}: a mouse hit-test injection is still in the movie"));
+    }
+    let common = oa.len().min(pa.len());
+    let differ = (0..common).filter(|&k| oa[k] != pa[k]).count();
+    println!(
+        "[bfbc1-menu-fix] {name}: against DICE's movie: {} guarded site(s) are DICE's loops; .apt {} vs {} bytes, {differ} differing bytes in the common part",
+        sites.len(),
+        oa.len(),
+        pa.len()
+    );
+    Ok(())
+}
+
 /// `opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>`: rewrite every earlier Frame-0 mouse hit-test
 /// injection of a bundle's movies (`__opforMouseInit` in their `.const`) with the checked one, and
 /// write the bundle to `out` (never in place). Every rewritten movie passes the gate.
