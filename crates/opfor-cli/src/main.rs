@@ -108,8 +108,8 @@ fn print_usage() {
            opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
            opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>] [--dinput8 <dinput8.dll>]\n\
            opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
-           opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir> [--translate-weapons]\n\
-           opfor-cli bf1943-level-shaders [--opfor <dir>] [--xenon <dir>] [--levels a,b] [--translate-weapons]\n\
+           opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir> [--ww2-weapon-shaders donor|translated]\n\
+           opfor-cli bf1943-level-shaders [--opfor <dir>] [--xenon <dir>] [--levels a,b] [--ww2-weapon-shaders donor|translated]\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
            opfor-cli bfbc1-ui-parity --opfor <dir> --bfbc2 <dir> [--iso <bfbc1.iso>]\n\
            opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --opfor <dir>\n\
