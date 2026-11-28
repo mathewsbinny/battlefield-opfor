@@ -1,0 +1,7 @@
+# The toolchain the workspace is built and tested with: the xenolith crates it depends on declare rust-version 1.100
+# (and pin 1.100.0 in their own rust-toolchain.toml). opfor-host and opfor-dll are 32-bit (i686-pc-windows-msvc).
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc"]
+profile = "minimal"

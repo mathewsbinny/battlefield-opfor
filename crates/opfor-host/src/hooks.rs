@@ -775,6 +775,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::server_browser::on_ui_frame(ui);
         crate::onslaught_hud::on_ui_frame(ui);
         crate::stats_screens::on_ui_frame(ui);
+        crate::persistence::ensure_commit_hook();
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
         apply_held_resolution();

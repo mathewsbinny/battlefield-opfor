@@ -1,0 +1,11 @@
+Model Information:
+* title:	Late WWII Arisaka Type 30
+* source:	https://sketchfab.com/3d-models/late-wwii-arisaka-type-30-d9ec4138a9a14c8fa9e35d0d89639094
+* author:	swordmanck (https://sketchfab.com/Swordmanck)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Late WWII Arisaka Type 30" (https://sketchfab.com/3d-models/late-wwii-arisaka-type-30-d9ec4138a9a14c8fa9e35d0d89639094) by swordmanck (https://sketchfab.com/Swordmanck) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

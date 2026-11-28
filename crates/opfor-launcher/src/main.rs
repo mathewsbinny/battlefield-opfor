@@ -114,6 +114,8 @@ impl OpforApp {
                 mask |= mid.bit();
             }
         }
+        // config/launch.ini is gitignored; a fresh checkout or install gets it from config/launch.ini.example
+        opfor_vfs::ensure_launch_ini(&root);
         let (player_name, clan_tag) = load_profile(&root.join("user").join("profile.ini"));
         let ui_state = GlobalUiState::new(&root);
         let mut app = Self {
@@ -197,7 +199,7 @@ impl OpforApp {
         self.refresh_cache();
 
         let level = self.selected_level.clone().unwrap_or_default();
-        let launch_ini = self.root.join("config").join("launch.ini");
+        let launch_ini = opfor_vfs::launch_ini_path(&self.root);
         let _ = fs::create_dir_all(self.root.join("config"));
         let payload = format!(
             "mode={}\nlevel={}\nprofile_name={}\nclan_tag={}\nwidth={}\nheight={}\nfullscreen={}\n",

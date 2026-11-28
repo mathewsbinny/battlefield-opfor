@@ -14,7 +14,7 @@
 //!   runs that main-menu command instead of queueing a request (e.g. `continueSP`, or `changeGameMod` / `3`).
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// The queue (a vector of 0x110-byte StartRequests at UiManager+0x82CD0) and its rules.
@@ -90,6 +90,15 @@ static DEV: OnceLock<rules::DevTrigger> = OnceLock::new();
 static NOTED: Mutex<Option<rules::Noted>> = Mutex::new(None);
 static FIRED: AtomicBool = AtomicBool::new(false);
 static FIRST_UI_TICK: AtomicU32 = AtomicU32::new(0);
+/// The type of the last start noted ([`NO_START`]: none yet): the persistence's fallback when the engine's
+/// single-player byte cannot be read (`persistence::rules::session`).
+static LAST_START_TYPE: AtomicI32 = AtomicI32::new(NO_START);
+const NO_START: i32 = i32::MIN;
+
+/// The type of the last start the queue saw (1 = hostMultiplayerLocal, 3 = a campaign level, 4 = continueSP ...).
+pub fn last_start_type() -> Option<i32> {
+    Some(LAST_START_TYPE.load(Ordering::Acquire)).filter(|&t| t != NO_START)
+}
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -143,6 +152,7 @@ fn note_queued_starts(ui: usize) {
         Err(_) => return,
     };
     for (kind, level) in fresh {
+        LAST_START_TYPE.store(kind, Ordering::Release);
         crate::onslaught_hud::on_level_started(&level);
         // TODO(licensing, deferred): the per-level licence decision (OPFOR's PersistenceLevelStarted) goes here.
         crate::log_line(&format!("start queue: start type {kind} of '{level}' queued - level start noted"));

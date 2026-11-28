@@ -1,0 +1,13 @@
+# leaderboards.res - OPFOR menu patch (applied by build_menus.bat to the pristine bundle)
+
+# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+leaderboards.apt 21DE4 AF 06 -> AF 04   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
+
+# Weapons & Gadgets / My Stats offline (stats_screens.cpp, DEVELOPMENT_NOTES (private research notes) section 4): this movie's copy of
+# se.river.rome.backend.Engine gives its own mock data from getWeaponUnlockGrid / getWeaponData while extern.isLive is
+# false. In both methods
+#     push 0 / PushData this / push "isLive" / CallMethod / Not / Not / BranchIfTrue -> extern.unlockGrid (unlockWeaponData$id)
+# the two Not (12 12) become Pop / push true (17 73), so the branch always takes the extern path; OPFOR answers
+# extern.unlockGrid, the game answers unlockWeaponData$id (static weapon data). Same length, no 00 byte.
+leaderboards.apt 23F0B 12 12 -> 17 73   # Engine.getWeaponData: isLive() result popped, true pushed -> the extern branch (BranchIfTrue +28 -> 0x23f30), not the mock data; extern.isLive untouched
+leaderboards.apt 2458B 12 12 -> 17 73   # Engine.getWeaponUnlockGrid: isLive() result popped, true pushed -> the extern branch (BranchIfTrue +28 -> 0x245b0), not the mock data; extern.isLive untouched

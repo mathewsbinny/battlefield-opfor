@@ -257,6 +257,17 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
     if let Err(e) = enrich_onslaught_loader_ingame(&bfbc2_dir, &opfor_dir) {
         println!("[Onslaught] warning: could not enrich loader/ingame bundles: {e}");
     }
+    // the BFBC2 and Vietnam eras' menu (round SP-2): the menu patches on the staged stock bundle, into
+    // modules\bfbc2\ and, when the Vietnam module is set up, modules\vietnam\ (the same offline menu in both)
+    for era in ["bfbc2", "vietnam"] {
+        if era == "vietnam" && !opfor_dir.join("modules").join("vietnam").join("manifest.toml").is_file() {
+            continue;
+        }
+        let args = ["--opfor".to_string(), opfor_dir.display().to_string(), "--era".to_string(), era.to_string()];
+        if let Err(e) = crate::bfbc2_menus::cmd_bfbc2_menus(&opfor_dir, &args) {
+            println!("[BFBC2] warning: the menu patches were not applied for the {era} era: {e}");
+        }
+    }
     Ok(())
 }
 
@@ -762,6 +773,7 @@ fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
 
 pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String> {
     let iso_path = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all] [--levels a,b] [--skip-streaming]")?;
     let bfbc2_dir = flag_val(args, "--bfbc2")
         .ok_or("missing --bfbc2 <dir>")?;
