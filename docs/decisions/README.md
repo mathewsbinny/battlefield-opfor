@@ -1,0 +1,71 @@
+# Rulings and decisions
+
+The user's rulings and the project's standing decisions, newest first within each group. Each row: date, decision,
+reason, source. "The user" made the ruling unless the row says otherwise. Sources named "user ruling" are the user's
+own words to the coordinator, recorded in the coordinator's notes (not in a repository); the KB restates them here.
+
+## Scope and fidelity
+| Date | Decision | Reason | Source |
+|---|---|---|---|
+| 2026-11-27 | Authoring scope: level logic, minimap / overview and loading pictures, destruction on new or imported models, prefabs, the strings editor and server presets are authored; vehicles, weapons, kits and progression, effects, materials, sound and animation are only chosen between the games' versions and modified; factions pick a character model per kit class; SP missions and cutscenes out of scope | the user's own scope call after the REDkit comparison | user ruling; `<suite>/ROADMAP.md` AUT0-AUT7 |
+| 2026-11-27 | Console menus offline: every Xbox Live button, screen and popup removed at conversion; EA sign-in prompts and gates removed (never ownership checks: FLEXnet, copy protection, content checks untouched; Vietnam stays on its opt-in); native list screens rebuilt in each game's own UI and fed by the host; the Gunrack 3D showroom and BFBC1's 3D minimaps implemented, not dropped | the user wants the ported menus whole and working offline | user ruling; XBM0, MC0, XB3D0 |
+| 2026-11-27 | The modular goal: seamless switching between each era's menus, UI, HUD and visuals; each era keeps its own gameplay data model through engine patching | each game faithful, not a reskin | user ruling; EP0 launched |
+| 2026-11-27 | Native eras the thorough way, not a mapping onto 0 / 1: GM1 decides per read site; GM2 patches eras 2 (BF1943) and 3 (BFBC1) in battlefield-opfor's host, built on GM4's host era table; labels for eras 0 / 1 stay DICE's `BFBC2` / `BFBC2Nam`, new eras' labels are free | a further era should be a table row plus data | user ruling; `spec/engine/eras.md`, `eras_n.md` |
+| 2026-11-27 | Input per era: standardised first (BFBC2's Xbox layout and aimer everywhere), then each game's own scheme as the per-era default with a switch; the games' data imported from the user's discs, never shipped; keyboard and mouse always BFBC2 PC's aimer with no assist. Round names INP0-INP6 (IN1 is the installer) | faithful controls without shipping EA data | user ruling; ROADMAP INP0-INP6 |
+| 2026-11-27 | MC0's option 1 (faithful Xbox menus plus host emulation and a rewrite pass) as the base; option 2 (stripped PC menu) rejected; option 3 (own script) only for new screens | highest fidelity for the least work | MC0 recommendation, adopted in the ROADMAP rows |
+| 2026-11-23 | Classic BF1942 / BF Vietnam maps rebuilt by hand in the editor with BFBC2 and BF1943 assets only; no Refractor assets (they look too different); feasibility round CM0 first, end of the queue, awaits the user's go-ahead | fill the WW2 and Vietnam rosters | user ruling; ROADMAP CM0 |
+| 2026-11-23 | A terrain generator of our own from the game's assets; a feasibility and spec round (TG0) first | extend E7 and E5 into procedural generation | user ruling; TG0 |
+| 2026-11-22 | Multi-game later: MOH 2010, MOH WF, BFBC1, BF3, BF4; keep a game layer now; MG0 plans it after the BFBC2 editor is complete | a full Frostbite-family modding environment | user ruling; ROADMAP MG0 |
+| 2026-11-22 | Vietnam offline **on by default** when installing OPFOR; `vietnam=0` turns it off; the mod manager gets a switch | owned content | user ruling |
+| 2026-11-21 | Fidelity is to BFBC2 / DICE, not to Python: ports prove parity with the Python twin first, then each Python-ism is kept with DICE evidence, made a spec rule, or decided against DICE's data (round PY1) | Python's accidents are not DICE's behaviour | user ruling; ROADMAP PY1 |
+| 2026-11-19 | Onslaught: keep the community mod's install for now; later a more faithful Xbox Onslaught port that needs none of its work | faithful to the console mode | user ruling; ROADMAP On hold |
+| 2026-11-16 | The map editor grows out of the Map Inspector; edits existing maps first; public modders are an audience; an explicit WW2 mode; edited stock maps never overwrite the original | a guided, validated editor | user ruling; `<suite>/bfbc2-map-editor/EDITOR_ARCHITECTURE.md` |
+| 2026-11-16 | Planes are single-seaters for bot routing: bot pilots dogfight and attack, never ferry soldiers; a damaged bot plane bails out or flies back to repair | WW2 bot behaviour | user ruling; [../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| 2026-11-15 | Pacific War awards: a separate career, BF1943's ranks (50, its point scale), BF1943's 12 hidden Xbox achievements as trophies, our own stars system, awards needing missing content shown | BF1943 fidelity plus BFBC2-style depth | user ruling; [../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md) option C |
+| 2026-11-15 | BF1943's tutorial left out completely, not even optional | scope | user ruling |
+| 2026-11-15 | WW2 navmesh planning: still planning, don't start; a WW2 mode in the AI toolkit so WW2 levels never get modern kits | a silent wrong kit would be a bad AI layer | user ruling; ROADMAP On hold |
+| 2026-11-13 | Pacific War queue order: air raid, then repair stations, then Air Superiority / Coral Sea (the last two done 2026-11-14) | | user ruling |
+| 2026-11-13 | Translate the WW2 hand-held weapons and soldiers on Dx10 / 11 later; queued, not now | BF1943-first fidelity | user request |
+| 2026-11-12 | The air raid must look and work exactly as BF1943's: its own bunker, bombers, path, timing, damage, HUD and audio; implemented through DLL / RE work over substitute mechanics; bots allowed to use the bunker (a deliberate change) | BF1943 parity, not an adaptation | user ruling |
+| 2026-11-12 | The Dx9 shader port kept for later | | user request; [../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md) |
+| 2026-11-09 | The WW2 pipeline is a standalone subproject, not part of the OPFOR core; installers must allow opting out | Pacific War as an optional add-on | user ruling |
+| 2026-11-09 | Ported WW2 weapons follow DICE's BFBC2 conventions (damage and falloff, sway, zoom, ammo, gravity, animation sets) | they must fit beside stock weapons | user ruling |
+| 2026-11-08 | Conversion depth: every import compared with DICE's own version, decoded to the root cause, fixed in the suite's converter, proven over every file of the type | depth found real converter faults | user ruling |
+| 2026-11-06 | WW2 maps grant licence items offline (WW2 kits reuse BFBC2's licensed entries); the stock game still does not | the WW2 defaults were locked | user ruling |
+| 2026-11-06 | A new level must be registered in bundleManifest and package.mft on server and client | the server checksums every registered level | user note |
+| 2026-10-30 | A side goal: collate WW2 assets for a custom WW2 map (grew into the Pacific War port) | | user ruling |
+| 2026-10-24 | Vietnam mode and `nam` weapons reachable offline behind an opt-in; never SPECACT, Veteran, Limited Edition or kit packs; never touch `extern.isLive` | owned DLC is not premium items | user ruling |
+| 2026-10-16 | NavKit's goal is 100 % content match with DICE's path data, not byte identity | judged by what the AI gets | user ruling |
+| 2026-10-12 | The project outline: a standalone client (SP, offline MP in one process, Rome possible), the original install untouched; controllers and aim assist; bots; vehicle AI; all base maps and modes | | user outline |
+
+## Engineering process
+| Date | Decision | Reason | Source |
+|---|---|---|---|
+| 2026-11-27 | The three-repo plan: finish all OR rounds, migrate shared crates and port pipelines into xenolith, then battlefield-opfor's phase; no xenolith / battlefield-opfor rounds before the OR rounds; never push either without the user's say-so | xenolith's copies drifting; battlefield-opfor without parity proof | user ruling; [../architecture/README.md](../architecture/README.md) |
+| 2026-11-27 | The OPFOREngine.exe crash investigation is on hold until the user asks | | user ruling |
+| 2026-11-27 | Kynapse's clean-room rule removed: NKM0 reads Kynapse's map builder in the executable on DC0's database | accuracy | user ruling |
+| 2026-11-27 | A static x64 recompilation of BFBC2Game.exe, readable, private, with a replay tool for end users; EA-derived code never distributed; FLEXnet and copy protection untouched | escape 32-bit patching limits; a unified 64-bit host | user ruling |
+| 2026-11-27 | Round worktrees under `<projects>/_rounds/<round>/` | keep the projects folder tidy | user ruling |
+| 2026-11-27 | The two BF1943 repositories retired (bundled and archived); bf1943-tool-suite stays | a third-party recompilation covers the native client; battlefield-opfor covers BF1943 with bots | user agreement |
+| 2026-11-27 | KB0 scope addition: move and reorganise all of project-opfor-bfbc2's documentation into this knowledge base; nothing deleted there until the user reviews the migration table | one knowledge base | user, through the coordinator |
+| 2026-11-22 | The full suite release is the final suite task; ask the user before starting it | | user ruling |
+| 2026-11-22 | The XMA2 decoder (FFmpeg-derived) is LGPL-2.1-or-later; the rest stays MIT | removes the ffmpeg dependency | user ruling |
+| 2026-11-22 | Sound files in the WW2 oracle re-recorded from ffmpeg's C path; non-sound files must stay identical (regenerated cleanly 2026-11-23) | CPU-independent output | coordinator ruling told to the user; user update |
+| 2026-11-21 | The release ships without tests; users get diagnostics (`doctor`, crash reader, verify, a bug-report bundle) | tests matter in development only | user ruling |
+| 2026-11-20 | In-game tests and playthroughs paused; work continues offline (approved verification runs excepted) | | user ruling |
+| 2026-11-20 | Retired tools: the folder deleted, one RETIRED.md record, no placeholder folders; the editor in its own `bfbc2-map-editor` folder | | user ruling |
+| 2026-11-20 | The wiki-style docs restructure of the suite's docs put on hold (proposed 2026-11-13, shelved) | after all other objectives | user ruling |
+| 2026-11-19 | Priority order: the editor's start and export; Rust porting; R5d; post-Rust improvements; tests to Rust; OPFOR quality 2; then E4-E7 and the RenderDoc rendering; the release last | | user ruling; ROADMAP |
+| 2026-11-19 | Process formalisation: ROADMAP.md, versions and CHANGELOG, CI checks before merge, a synthetic test corpus, one RE reference | the process was informal | user approval |
+| 2026-11-19 | GUIs: per GUI, list what the editor lacks, add it, then retire the GUI | one editor | user ruling |
+| 2026-11-18 | OPFOR held to the suite's lint and type rules | consistency | user ruling |
+| 2026-11-18 | The disk budget: one shared Rust build root per worktree, scratch deleted per step, hashes not copies, one cache budget, streaming | disk-full failures | user approval (round D1) |
+| 2026-11-17 | Rust is the suite's preferred language; anything Rust makes even slightly faster is ported, measured and proven identical first | performance first-class | user ruling |
+| 2026-11-17 | Post-Rust improvements (caches, fewer processes, a step graph, determinism, one native registry, packaging, ...) after the Rust porting | | user ruling |
+| 2026-11-16 | One design language across the suite's GUIs: engine-editor greys, light and dark, a blue accent, orange viewport selection, IBM Plex fonts, tokens as data | a modern, consistent UI | user ruling |
+| 2026-11-16 | Tools first (switched from OPFOR's goals to the suite on 2026-10-16); beginner quick-start and GUIs for every tool after the suite | cut token use, speed up, let others replicate | user ruling |
+| 2026-10-14 | Commits in the user's repositories carry no AI attribution; the user is the sole author | | user ruling |
+
+## Sources
+The coordinator's notes of the user's rulings (summarised in the KB's own words; no personal details), `<suite>/ROADMAP.md`,
+the round reports in [../research/README.md](../research/README.md).
