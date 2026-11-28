@@ -32,6 +32,7 @@ mod prompts;
 mod server_browser;
 mod stats_screens;
 mod ui_state;
+mod userdata;
 mod voprobe;
 mod win32;
 mod wndthread;

@@ -18,14 +18,9 @@ use crate::win32::{
 
 static ROUTER: OnceLock<VfsRouter> = OnceLock::new();
 static ICON_PATH: OnceLock<String> = OnceLock::new();
-static USER_DOCS_DIR: OnceLock<String> = OnceLock::new();
-static USER_DOCS_BFBC1: OnceLock<String> = OnceLock::new();
-static USER_DOCS_BF1943: OnceLock<String> = OnceLock::new();
 static ICON_BIG_H: OnceLock<usize> = OnceLock::new();
 static ICON_SMALL_H: OnceLock<usize> = OnceLock::new();
 
-const CSIDL_PERSONAL: i32 = 0x0005;
-const CSIDL_FLAG_MASK: i32 = 0x00FF;
 
 const WS_CHILD: DWORD = 0x4000_0000;
 const WM_SETICON: u32 = 0x0080;
@@ -37,32 +32,11 @@ const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
 const LR_DEFAULTSIZE: u32 = 0x0040;
 
-type ShGetFolderPathAFn = unsafe extern "system" fn(HWND, i32, HANDLE, DWORD, *mut u8) -> i32;
-type ShGetFolderPathWFn = unsafe extern "system" fn(HWND, i32, HANDLE, DWORD, *mut u16) -> i32;
 type BinkOpenFn = unsafe extern "system" fn(LPCSTR, u32) -> *mut c_void;
 type XInputGetStateFn = unsafe extern "system" fn(u32, *mut crate::controller::XInputState) -> u32;
 
-static ORIG_SH_GET_FOLDER_A: OnceLock<ShGetFolderPathAFn> = OnceLock::new();
-static ORIG_SH_GET_FOLDER_W: OnceLock<ShGetFolderPathWFn> = OnceLock::new();
 static ORIG_BINK_OPEN: OnceLock<BinkOpenFn> = OnceLock::new();
 static ORIG_XINPUT_GET_STATE: OnceLock<XInputGetStateFn> = OnceLock::new();
-
-#[link(name = "shell32")]
-unsafe extern "system" {
-    fn SHGetFolderPathW(hwnd: HWND, csidl: i32, token: HANDLE, flags: DWORD, out: *mut u16) -> i32;
-}
-
-fn real_documents_dir(opfor_root: &Path) -> std::path::PathBuf {
-    let mut buf = [0u16; 260];
-    let hr = unsafe { SHGetFolderPathW(std::ptr::null_mut(), CSIDL_PERSONAL, std::ptr::null_mut(), 0, buf.as_mut_ptr()) };
-    if hr == 0 {
-        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        if len > 0 {
-            return std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
-        }
-    }
-    opfor_root.join("user").join("Documents")
-}
 
 pub fn init(opfor_root: &Path, router: VfsRouter) {
     let _ = ROUTER.set(router);
@@ -70,15 +44,9 @@ pub fn init(opfor_root: &Path, router: VfsRouter) {
     if ico.is_file() {
         let _ = ICON_PATH.set(ico.to_string_lossy().into_owned());
     }
-    let opfor_docs = real_documents_dir(opfor_root).join("Project OPFOR");
-    // BFBC2/Vietnam uses `Project OPFOR` directly (Frostbite appends `\BFBC2\`),
-    // matching existing `Project OPFOR\BFBC2\GameSettings.bin`.
-    // BFBC1 and BF1943 use their own subfolders (`Project OPFOR\BFBC1`, `Project OPFOR\BF1943`).
-    let docs = opfor_docs.clone();
-    let docs_bfbc1 = opfor_docs.join("BFBC1");
-    let docs_bf1943 = opfor_docs.join("BF1943");
     let (mut w, mut h, mut fs_flag) = (1920u32, 1080u32, true);
-    if let Ok(txt) = std::fs::read_to_string(opfor_root.join("config").join("display.ini")) {
+    {
+        let txt = crate::ini::read(&opfor_root.join("config").join("display.ini"));
         for raw in txt.lines() {
             if let Some((k, v)) = raw.trim().split_once('=') {
                 match k.trim() {
@@ -93,20 +61,10 @@ pub fn init(opfor_root: &Path, router: VfsRouter) {
     let default_settings = format!(
         "[WindowSettings]\r\nWidth={w}\r\nHeight={h}\r\nFullscreen={fs_flag}\r\nVSync=false\r\n[Graphics]\r\nDxVersion=auto\r\n"
     );
-    // Ensure each isolated Documents root has BFBC2\settings.ini so Frostbite never falls back to 800x600
-    // and BFBC1 / BF1943 saves never overwrite BFBC2's savegames.
-    for dir in [&docs, &docs_bfbc1, &docs_bf1943] {
-        let _ = std::fs::create_dir_all(dir);
-        let bfbc2_dir = dir.join("BFBC2");
-        let settings_ini = bfbc2_dir.join("settings.ini");
-        if !settings_ini.is_file() {
-            let _ = std::fs::create_dir_all(&bfbc2_dir);
-            let _ = std::fs::write(&settings_ini, &default_settings);
-        }
-    }
-    let _ = USER_DOCS_DIR.set(docs.to_string_lossy().into_owned());
-    let _ = USER_DOCS_BFBC1.set(docs_bfbc1.to_string_lossy().into_owned());
-    let _ = USER_DOCS_BF1943.set(docs_bf1943.to_string_lossy().into_owned());
+    // each era's Documents folder gets this settings.ini when it has none (userdata.rs), so Frostbite never
+    // falls back to 800x600
+    let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
+    crate::userdata::init(opfor_root, &opfor_ini, default_settings);
 }
 
 /// An import by ordinal, overridden when it is one of the exports `resolve_override` hooks by name (matched by
@@ -138,6 +96,9 @@ pub fn resolve_override(
     func_name: &str,
     real_proc: *const c_void,
 ) -> *const c_void {
+    if let Some(p) = crate::userdata::resolve_override(dll_name, func_name) {
+        return p;
+    }
     if dll_name.eq_ignore_ascii_case("kernel32.dll") {
         match func_name {
             "CreateFileA" => return hook_create_file_a as *const c_void,
@@ -149,22 +110,6 @@ pub fn resolve_override(
             // the window's thread services DXGI's sent messages while it spins on the render job
             "SwitchToThread" => return crate::wndthread::hook_switch_to_thread as *const c_void,
             _ => {}
-        }
-    } else if dll_name.eq_ignore_ascii_case("shell32.dll") {
-        unsafe {
-            match func_name {
-                "SHGetFolderPathA" => {
-                    let _ = ORIG_SH_GET_FOLDER_A
-                        .set(std::mem::transmute::<*const c_void, ShGetFolderPathAFn>(real_proc));
-                    return hook_sh_get_folder_a as *const c_void;
-                }
-                "SHGetFolderPathW" => {
-                    let _ = ORIG_SH_GET_FOLDER_W
-                        .set(std::mem::transmute::<*const c_void, ShGetFolderPathWFn>(real_proc));
-                    return hook_sh_get_folder_w as *const c_void;
-                }
-                _ => {}
-            }
         }
     } else if dll_name.eq_ignore_ascii_case("binkw32.dll") && func_name == "_BinkOpen@8" {
         unsafe {
@@ -457,72 +402,6 @@ unsafe extern "system" fn hook_create_window_w(
         unsafe { brand_window(hwnd, style) };
     }
     hwnd
-}
-
-// --- Isolated UserData (per-era Documents isolation: BFBC2/Vietnam, BFBC1, BF1943) ---
-
-fn active_user_docs_dir() -> Option<&'static str> {
-    let active = crate::hooks::STATE
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|s| s.active))
-        .unwrap_or(opfor_vfs::ModeId::Bfbc2);
-    match active {
-        opfor_vfs::ModeId::Bfbc1 => USER_DOCS_BFBC1.get().or_else(|| USER_DOCS_DIR.get()),
-        opfor_vfs::ModeId::Bf1943 => USER_DOCS_BF1943.get().or_else(|| USER_DOCS_DIR.get()),
-        _ => USER_DOCS_DIR.get(),
-    }
-    .map(|s| s.as_str())
-}
-
-unsafe extern "system" fn hook_sh_get_folder_a(
-    hwnd: HWND,
-    csidl: i32,
-    token: HANDLE,
-    flags: DWORD,
-    out_path: *mut u8,
-) -> i32 {
-    if (csidl & CSIDL_FLAG_MASK) == CSIDL_PERSONAL && !out_path.is_null() {
-        if let Some(docs) = active_user_docs_dir() {
-            let bytes = docs.as_bytes();
-            let n = bytes.len().min(259);
-            unsafe {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_path, n);
-                *out_path.add(n) = 0;
-            }
-            return 0; // S_OK
-        }
-    }
-    if let Some(&orig) = ORIG_SH_GET_FOLDER_A.get() {
-        unsafe { orig(hwnd, csidl, token, flags, out_path) }
-    } else {
-        -2147467259 // E_FAIL
-    }
-}
-
-unsafe extern "system" fn hook_sh_get_folder_w(
-    hwnd: HWND,
-    csidl: i32,
-    token: HANDLE,
-    flags: DWORD,
-    out_path: *mut u16,
-) -> i32 {
-    if (csidl & CSIDL_FLAG_MASK) == CSIDL_PERSONAL && !out_path.is_null() {
-        if let Some(docs) = active_user_docs_dir() {
-            let wide = win32::to_wide_nul(docs);
-            let n = wide.len().min(260);
-            unsafe {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), out_path, n);
-                *out_path.add(n - 1) = 0;
-            }
-            return 0; // S_OK
-        }
-    }
-    if let Some(&orig) = ORIG_SH_GET_FOLDER_W.get() {
-        unsafe { orig(hwnd, csidl, token, flags, out_path) }
-    } else {
-        -2147467259 // E_FAIL
-    }
 }
 
 // --- Bink Intro Movie Skip (`binkw32.dll` `_BinkOpen@8`) ---
