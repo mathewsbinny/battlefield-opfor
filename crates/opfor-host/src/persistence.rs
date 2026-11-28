@@ -163,11 +163,22 @@ pub fn flush_stats(why: &str) {
         if kind == Session::Campaign && stats.is_empty() && !path.exists() {
             continue;
         }
+        // a file that already holds these values is left byte for byte as it is (VR2's V8: a campaign-only session's
+        // quit rewrote stats.txt's header comment)
+        if unchanged_on_disk(path, stats) {
+            crate::log_line(&format!("persist: {} already holds the {} stats on {why}: not rewritten", path.display(), stats.len()));
+            continue;
+        }
         match write_stats(path, stats, kind) {
             Ok(()) => crate::log_line(&format!("persist: saved {} stats to {} on {why}", stats.len(), path.display())),
             Err(e) => crate::log_line(&format!("persist: saving {} on {why} failed ({e})", path.display())),
         }
     }
+}
+
+/// Whether `path` exists and its values (comments and blank lines aside) are exactly `stats`.
+fn unchanged_on_disk(path: &Path, stats: &BTreeMap<String, f32>) -> bool {
+    fs::read(path).is_ok_and(|b| parse_stats_txt(&String::from_utf8_lossy(&b)) == *stats)
 }
 
 fn stats_text(stats: &BTreeMap<String, f32>, kind: Session) -> String {
@@ -770,6 +781,30 @@ mod tests {
         assert_eq!(parse_stats_txt(&crate::ini::read(&career)), mp);
         assert_eq!(parse_stats_txt(&crate::ini::read(&campaign)), sp);
         assert!(!campaign.with_extension("txt.tmp").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The quit flush leaves a file that already holds the values byte for byte as it is (VR2's V8), whatever its
+    /// header comment; a changed or missing value, or no file, is written.
+    #[test]
+    fn an_unchanged_stats_file_is_not_rewritten() {
+        let dir = std::env::temp_dir().join(format!("bfo-stats-same-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("stats.txt");
+        let mut mp = BTreeMap::new();
+        mp.insert("score".to_string(), 900.0);
+        mp.insert("time".to_string(), 6.67);
+        assert!(!unchanged_on_disk(&path, &mp), "no file yet");
+        let old = "; an older header\r\nscore=900\r\n\r\ntime=6.67\r\n";
+        fs::write(&path, old).unwrap();
+        assert!(unchanged_on_disk(&path, &mp), "the same values under another header");
+        let mut more = mp.clone();
+        more.insert("time".to_string(), 40.0);
+        assert!(!unchanged_on_disk(&path, &more), "a changed value");
+        more.remove("time");
+        assert!(!unchanged_on_disk(&path, &more), "a value gone");
+        write_stats(&path, &mp, Session::Multiplayer).unwrap();
+        assert!(unchanged_on_disk(&path, &mp), "our own text round-trips");
         let _ = fs::remove_dir_all(&dir);
     }
 }

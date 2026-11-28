@@ -673,6 +673,7 @@ fn build_era_ingame(
     aliases: &[(&str, &str)],
     bfbc1_minimap: bool,
     remap_bf43: bool,
+    dice_icons: Option<&std::collections::HashMap<String, (Vec<u32>, u32)>>,
 ) -> Result<(), String> {
     let (ver, mut entries) = read_fbrb(base_fbrb)?;
     let (_, hud_entries) = read_fbrb(hud_fbrb)?;
@@ -751,6 +752,19 @@ fn build_era_ingame(
             xml = remap_bf43_icons_xml(&xml);
         }
         ic.data = xml_to_dbx(xenolith, &xml)?;
+        // BF1943's icon classes, which BFBC2Game.exe does not have, as DICE's PC ones (VR2's V3: a null group)
+        if let Some(dice) = dice_icons {
+            let mut d = x360_frostbite::dbx::parse(&ic.data).map_err(|e| format!("icons_data: {e}"))?;
+            let r = crate::icons1943::translate(&mut d, dice)?;
+            if crate::icons1943::leftover_bf43_classes(&d) != 0 {
+                return Err(format!("{}: icons_data still holds BF1943 icon classes", dst_fbrb.display()));
+            }
+            println!(
+                "[era-parity] icons_data: {} BF1943 groups and {} infos as DICE's UIAnimatedTextureGroup / Frame ({} with DICE's IconColor / RotationSpeed for the icon, {} fields with no PC field dropped)",
+                r.groups, r.frames, r.from_dice, r.dropped
+            );
+            ic.data = d.to_bytes();
+        }
     }
     if remap_bf43
         && let Some(hr) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case("menu/hud_root.dbx"))
@@ -1218,6 +1232,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     &[],
                     true,
                     false,
+                    None,
                 )?;
             }
             if hud_mp.is_file() {
@@ -1231,6 +1246,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     &[],
                     true,
                     false,
+                    None,
                 )?;
             }
             patch_bfbc1_mainmenu(&mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"))?;
@@ -1264,6 +1280,16 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                 let ww2_out = flag_val(args, "--ww2-common-out")
                     .unwrap_or_else(|| mod_dir.join("levels").join("ww2_common").join("ingame-00.fbrb"));
                 let stock_mp = bc2_dist.join("levels").join("mp_common").join("ingame-00.fbrb");
+                // DICE's own icons_data: the IconColor / RotationSpeed of each icon BF1943's groups share
+                let dice_icons = {
+                    let (_, stock) = read_fbrb(&stock_mp)?;
+                    let e = stock
+                        .iter()
+                        .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
+                        .ok_or_else(|| format!("{}: no Menu/minimap/icons_data.dbx", stock_mp.display()))?;
+                    let d = x360_frostbite::dbx::parse(&e.data).map_err(|e| format!("stock icons_data: {e}"))?;
+                    crate::icons1943::dice_icon_extras(&d)
+                };
                 let mut targets = Vec::new();
                 if !ww2_only {
                     targets.push((stock_mp, mod_dir.join("levels").join("mp_common").join("ingame-00.fbrb"), "mp_common"));
@@ -1285,6 +1311,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                         &[("Menu/hud_root_cq", "Menu/hud_root"), ("Menu/igm_mp_cq", "Menu/igm_mp")],
                         false,
                         true,
+                        Some(&dice_icons),
                     )?;
                     if common == "ww2_common" {
                         check_ww2_common_ingame(&out)?;

@@ -1,0 +1,12 @@
+# battlefield-opfor's own patch for Menu/main_nav, member main_nav.apt (round FIX6, VR2's V5), applied after OPFOR's
+# main_nav.patch. Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment
+#
+# Offline Matches (the Play Now panel): its buttonPressed (0x39014) runs join() for join_game_btn through
+# mainRoot.goOnlineAnd(join) whenever engineInterface.isLive() is true, which it always is in the engine. goOnlineAnd
+# (main_root 0x3E75) then waits for isPresenceConnected and sends presenceRequestOnline, which offline opens the Player
+# Profile dialog, so JOIN GAME only reopened that dialog (VR2 session b). OPFOR's main_nav.patch removes the page
+# router's gates but not this one. The call becomes the direct call server_browser.patch uses (the same 12-byte shape:
+# push 1 / PushData reg1 / CallNamedMethodPop goOnlineAnd):
+#     59 4D 76 5D        push 0 (argument count) / swap -> [0, join] / push undefined / call
+# padded with "push 0 / pop" (59 17). The PushData list 0x5EEA0 is left unused, never shared.
+main_nav.apt 39066 5A 96 01 00 00 00 A0 EE 05 00 B2 38 -> 59 4D 76 5D 59 17 59 17 59 17 59 17   # join_game_btn: goOnlineAnd(join) -> join()

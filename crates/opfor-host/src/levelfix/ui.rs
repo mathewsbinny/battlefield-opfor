@@ -20,6 +20,45 @@ const SP_ALLOC_GUARD: usize = 0x0040_A410;
 
 const SP_ALLOC_PROLOGUE: [u8; 6] = [0x8B, 0x01, 0x8B, 0x00, 0xFF, 0xE0];
 
+// The HUD icon-set load's null group (`0x00F9CAA0`: `mov ecx, [edi+esi*4]; mov edx, [ecx+0x60]`, in 0x00F9C9E0, the
+// loop over icons_data's Groups): a group the engine could not create (BF1943's Xbox icon classes, which
+// BFBC2Game.exe does not have: VR2's V3, fixed in opfor-cli's era-ui-input-parity / bf1943-icons-fix) is skipped
+// instead of read through null at 0x00F9CAA3. A stopgap until every install's icons_data is translated.
+const SP_F9CAA0_GUARD: usize = 0x00F9_CAA0;
+
+const SP_F9CAA0_PROLOGUE: [u8; 6] = [0x8B, 0x0C, 0xB7, 0x8B, 0x51, 0x60];
+
+/// After the patched bytes (`lea eax, [esp+0x20]` ...).
+const SP_F9CAA0_CONT: usize = 0x00F9_CAA6;
+
+/// The loop's exit (`pop edi` ... `mov al, 1`, as after the last group).
+const SP_F9CAA0_EXIT: usize = 0x00F9_CAC2;
+
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn sp_f9caa0_guard_entry() {
+    std::arch::naked_asm!(
+        "2:",
+        "mov ecx, dword ptr [edi + esi*4]",
+        "test ecx, ecx",
+        "jz 3f",
+        "mov edx, dword ptr [ecx + 0x60]",
+        "push {cont}",
+        "ret",
+        "3:",
+        "call {hit}",
+        // the next group (add esi, 1; cmp esi, ebx; jb), else the loop's exit
+        "add esi, 1",
+        "cmp esi, ebx",
+        "jb 2b",
+        "push {exit}",
+        "ret",
+        cont = const SP_F9CAA0_CONT,
+        exit = const SP_F9CAA0_EXIT,
+        hit = sym super::hits::opfor_guard_hit,
+    );
+}
+
 #[cfg(target_arch = "x86")]
 type StrEqFn = unsafe extern "cdecl" fn(*const EaString, *const u8) -> bool;
 
@@ -102,6 +141,17 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         if !is_console_port {
             return installed;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_F9CAA0_GUARD,
+                &SP_F9CAA0_PROLOGUE,
+                sp_f9caa0_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
         }
         if !is_bfbc1 {
             return installed;

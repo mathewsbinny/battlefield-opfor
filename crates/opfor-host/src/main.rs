@@ -52,7 +52,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use opfor_vfs::{ModeId, VfsRouter, discover_modules};
 
@@ -95,9 +95,23 @@ pub(crate) fn first_chance_count() -> u32 {
     FIRST_CHANCE.load(Ordering::Relaxed)
 }
 
-/// At exit (every `exit`, the engine's own and the host's): the guards' hit counts.
-extern "C" fn at_exit_report() {
+static EXIT_REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// The exit report, once per process: the guards' hit counts and the exit code, written before the process ends.
+/// The engine leaves through MSVCR80's `exit` (its own atexit list, then ExitProcess), never through the host's CRT,
+/// so `levelfix::diag`'s `exit` / `ExitProcess` hooks call this (VR2's V4); the host's own atexit entry and the
+/// return from the engine's entry point are the fallbacks.
+pub(crate) fn exit_report(how: &str, code: i32) {
+    if EXIT_REPORTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
     levelfix::hits::report("exit", true);
+    log_line_sync(&format!("Frostbite exited with code {code} ({how})"));
+}
+
+/// At the host's own exit: the report, if no engine exit path wrote it.
+extern "C" fn at_exit_report() {
+    exit_report("the host's exit", 0);
 }
 
 unsafe extern "C" {
@@ -465,6 +479,15 @@ fn main() {
             log_line("note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)");
         }
 
+        // the game's SEH frames validate only when the host's headers name the game's read-only sections (VR2's V7)
+        match &mapped.sections_presented {
+            Ok(n) => log_line(&format!(
+                "sections: the host's section table names the game's {} sections ({n} entries): its __except frames validate",
+                mapped.section_count
+            )),
+            Err(e) => log_line(&format!("sections: the game's sections not presented ({e}): its __except frames will not run")),
+        }
+
         // The exe's static TLS: its index (0x0187AC7C) is left as mapped (0); its one reader is replaced instead.
         let tls_fix = unsafe { hooks::install_tls_user_fix() };
         log_line(&format!("exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): {tls_fix}"));
@@ -511,7 +534,7 @@ fn main() {
             unsafe { std::mem::transmute(mapped.entry_point) };
         let exit_code = unsafe { entry() };
         ai_runtime::dump_unit_counters("exit");
-        log_line(&format!("Frostbite exited with code {exit_code}"));
+        exit_report("the engine's entry point returned", exit_code);
         std::process::exit(exit_code);
     }
 }

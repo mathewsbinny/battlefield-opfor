@@ -668,6 +668,11 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
     let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
     translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
+    // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
+    let mut bundles = Vec::new();
+    walk_files(&mod_dir, &mut bundles)?;
+    bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
+    crate::fn2_fix::fix_bundles(&bundles, false)?;
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
 }
@@ -1278,6 +1283,11 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         println!("  streaming_sounds-00: {out_ss}");
     }
 
+    // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
+    let mut bundles = Vec::new();
+    walk_files(&mod_dir, &mut bundles)?;
+    bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
+    crate::fn2_fix::fix_bundles(&bundles, false)?;
     println!("\n[Stage 3/3] BFBC1 ({mode}) installed cleanly into {}", mod_dir.display());
     Ok(())
 }

@@ -46,6 +46,15 @@ pub mod rules {
         args.split(',').next().unwrap_or("").trim()
     }
 
+    /// The level an Offline Matches JOIN GAME starts as an offline match (round FIX6, VR2's V5): the panel's level when
+    /// it names one (`Levels/...`). `None` for All maps (`any`) or no level: that stays the engine's own search.
+    #[must_use]
+    pub fn panel_host_level(args: &str) -> Option<&str> {
+        let level = panel_level(args);
+        let named = level.len() > 7 && level.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("Levels/"));
+        named.then_some(level)
+    }
+
     /// The Onslaught level (of `levels`, case-insensitive) the panel's arguments name.
     #[must_use]
     pub fn onslaught_for_panel<'a>(levels: &'a [String], args: &str) -> Option<&'a str> {
@@ -583,6 +592,17 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         }
     }
 
+    // any other level the panel names (VR2's V5): there is no server to find offline, so it is hosted locally, the
+    // way the Ad-Hoc Matches rows start (`join_offline_match`); All maps (`any`) stays the engine's own search
+    if matches!(active_mode, ModeId::Bfbc2 | ModeId::Vietnam)
+        && name == "startFindServer"
+        && let Some(level) = rules::panel_host_level(args)
+    {
+        crate::log_line(&format!("offline matches: JOIN GAME '{args}' -> offline match '{level}'"));
+        unsafe { queue_host_local(ui, level) };
+        return true;
+    }
+
     match name {
         "serverFilterSettings" => {
             if let Ok(mut t) = TIMERS.lock() {
@@ -905,6 +925,12 @@ mod tests {
         assert_eq!(onslaught_for_panel(&levels, "Levels/MP_002,0,0"), None, "a stock level stays the engine's");
         assert_eq!(onslaught_for_panel(&levels, "any"), None);
         assert_eq!(onslaught_for_panel(&levels, ""), None);
+        // JOIN GAME on a map: hosted locally; All maps stays the engine's (VR2's V5)
+        assert_eq!(panel_host_level("Levels/MP_001,0,0"), Some("Levels/MP_001"));
+        assert_eq!(panel_host_level(" levels/nam_mp_002 ,0,0"), Some("levels/nam_mp_002"));
+        assert_eq!(panel_host_level("any,0,0"), None);
+        assert_eq!(panel_host_level("Levels/,0,0"), None);
+        assert_eq!(panel_host_level(""), None);
         assert_eq!(
             onslaught_record("MP_002", "Levels/ONS_MP_002"),
             ["ONSLAUGHT", "MP_002_NAME", "Levels/ONS_MP_002", "mp_002", "BC2"].map(String::from)

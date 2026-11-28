@@ -92,6 +92,15 @@ pub fn run_movie(name: &str, res: &[u8], t: &Table) -> Result<MovieResult, Strin
     } else {
         res.to_vec()
     };
+    // the swap exchanges each DefineFunction2's register count and flags (u16s swapped as one u32): put them back,
+    // in a movie converted earlier too (opfor_apt::fn2; VR2's V1 / V2 / V6)
+    let le = match opfor_apt::fn2::repair_res(&le).map_err(|e| format!("{name}: DefineFunction2 headers: {e}"))? {
+        (Some(fixed), r) => {
+            println!("[console-menus] {name}: {} DefineFunction2 header(s) swapped back", r.functions);
+            fixed
+        }
+        (None, _) => le,
+    };
     let pristine = bigf::parse(&le)?;
     let (ai, ci) = console::members(&pristine)?;
     let before = console::scan(

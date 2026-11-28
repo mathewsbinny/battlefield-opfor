@@ -159,11 +159,11 @@ pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
     // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1);
     // bfo-fix4 dropped BF1943's 0x004CF9A6 guard, which sat inside the 0x004CF9A2 one; fix5 added BFBC1's
-    // loading-root guard 0x0074EAB3 (D2)
+    // loading-root guard 0x0074EAB3 (D2); fix6 the HUD icon-set null-group guard 0x00F9CAA0 (both console eras)
     let expected = if is_bfbc1 {
-        275
+        276
     } else if is_console_port {
-        36
+        37
     } else {
         11
     };

@@ -5,6 +5,7 @@
 pub mod avm;
 pub mod bigf;
 pub mod console;
+pub mod fn2;
 pub mod hub;
 pub mod loop_guard;
 pub mod movie;

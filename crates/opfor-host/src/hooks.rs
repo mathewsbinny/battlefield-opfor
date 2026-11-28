@@ -464,7 +464,10 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
         LABEL_BUF[8] = 0;
         // the name the era's main-menu stack holds (opfor_vfs::modes; BFBC1: stock menuConfig, as
         // there is no bc1_menuConfig and nam_menuConfig lives only in the stock Package mainmenu
-        // that BFBC1's replaces). Engine mode 0 (BFBC2) never reads this buffer.
+        // that BFBC1's replaces). Engine mode 0 (BFBC2) never reads this buffer: the picker's
+        // `cmp eax,1; jne` skips the push and takes the engine's own BFBC2 branch (menuConfig), so
+        // the BFBC2 era leaves the push as DICE's (nam_menuConfig). VR2's V9 read the old log line
+        // as the BFBC2 era getting the Vietnam config; the line now says which branch runs.
         let name = match mode {
             ModeId::Bfbc2 => "nam_menuConfig",
             m => ModeTable::default().spec(m).menu_config,
@@ -473,7 +476,14 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
         for i in 0..32 {
             MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() { bytes[i] } else { 0 };
         }
-        crate::log_line(&format!("mode: main-menu config name for {mode:?} -> '{name}'"));
+        if mode.engine_mode() == 0 {
+            crate::log_line(&format!(
+                "mode: main-menu config for {mode:?}: engine mode 0 takes the engine's own '{}' branch (the mode-1 push stays DICE's '{name}')",
+                ModeTable::default().spec(mode).menu_config
+            ));
+        } else {
+            crate::log_line(&format!("mode: main-menu config name for {mode:?} (engine mode 1) -> '{name}'"));
+        }
     }
 }
 

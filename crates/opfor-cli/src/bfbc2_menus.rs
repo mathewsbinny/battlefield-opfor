@@ -24,12 +24,20 @@ use opfor_apt::{bigf, patch};
 use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
 
 /// battlefield-opfor's own patch files, applied after OPFOR's: (movie, file, text). `mp_stats_dog_tags` hides My Stats'
-/// Dog Tags tab (the user's ruling of 2026-11-27: leaderboards and dog tags hidden for now).
-pub const OWN_PATCHES: &[(&str, &str, &str)] = &[(
-    "mp_stats",
-    "mp_stats_dog_tags",
-    include_str!("../menus/bfbc2/mp_stats_dog_tags.patch"),
-)];
+/// Dog Tags tab (the user's ruling of 2026-11-27: leaderboards and dog tags hidden for now); `main_nav_offline_join`
+/// removes the Offline Matches panel's JOIN GAME sign-in gate (round FIX6, VR2's V5).
+pub const OWN_PATCHES: &[(&str, &str, &str)] = &[
+    (
+        "mp_stats",
+        "mp_stats_dog_tags",
+        include_str!("../menus/bfbc2/mp_stats_dog_tags.patch"),
+    ),
+    (
+        "main_nav",
+        "main_nav_offline_join",
+        include_str!("../menus/bfbc2/main_nav_offline_join.patch"),
+    ),
+];
 
 /// Every patch file in order: OPFOR's twelve, then [`OWN_PATCHES`]: (movie, file, text).
 pub fn all_patches() -> Vec<(&'static str, &'static str, &'static str)> {
@@ -252,7 +260,7 @@ mod tests {
     #[test]
     fn the_twelve_patch_files_parse() {
         assert_eq!(PATCHES.len(), 12);
-        assert_eq!(all_patches().len(), 13);
+        assert_eq!(all_patches().len(), 14);
         let mut total = 0usize;
         for (menu, _, text) in all_patches() {
             let lines = patch::parse(text, menu).unwrap();
