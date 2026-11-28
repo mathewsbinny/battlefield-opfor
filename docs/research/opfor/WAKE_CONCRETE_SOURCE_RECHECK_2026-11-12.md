@@ -1,5 +1,7 @@
 # BF1943 hut concrete source recheck — 2026-11-12
 
+> **KB1 (2026-11-28):** current: the t02 StoneGround target is referenced but defined in no shipped bundle. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_CONCRETE_SOURCE_RECHECK_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 The requested BeachHouse_t02 StoneGround target is not present in the available original BF1943 XBLA release. This is an unresolved shipped reference; it is not evidence that extraction lost the asset, and its relationship to the reported floor gap remains unproven.

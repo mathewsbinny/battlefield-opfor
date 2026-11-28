@@ -1,5 +1,7 @@
 # WW2 effects, edge models and minimap objects: status and plan (2026-11-14)
 
+> **KB1 (2026-11-28):** partly executed. Gap 1 (the out-of-bounds shelling) was ported on 2026-11-15 (OPFOR c5e442c, BF1943's `aoo_projectile` on DICE's `aoo_bullet`); the gap analysis rows it corrects were updated the same day. The remaining section 1.2 items are not recorded as done. Current truth: [../../research/opfor/PACIFIC_GAP_ANALYSIS.md](../../research/opfor/PACIFIC_GAP_ANALYSIS.md).
+
 > Origin: project-opfor-bfbc2 `research/WW2_EFFECTS_EDGEMODELS_MINIMAP_PLAN_2026-11-14.md`, last changed in commit d90d39e 2026-11-14, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 This is read-only research. Nothing was written to `game\`, the game was not launched, and no project file was edited. The helper scripts and their outputs are in the session scratchpad (`scratchpad\fxplan\`, listed at the end).

@@ -1,5 +1,7 @@
 # Wake hybrid sky versus original BF1943 — 2026-11-12
 
+> **KB1 (2026-11-28):** superseded by [WAKE_SKY_OPTION_B_PROTOTYPE_2026-11-12.md](WAKE_SKY_OPTION_B_PROTOTYPE_2026-11-12.md): the hybrid it measures was replaced by BF1943's own dome the same day. Kept for its BF1943 / hybrid value tables. Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_SKY_COMPARISON_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 The source artwork and render path differ substantially from the installed hybrid. The user's flatter, brighter-blue description is consistent with these differences. This is an asset/configuration/shader comparison, not a matched-camera full-frame comparison or GPU performance benchmark. No game assets or conversion code were changed.
