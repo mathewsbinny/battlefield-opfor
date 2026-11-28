@@ -1,4 +1,6 @@
-# WW2 map combat-area shading � 2026-11-12
+# WW2 map combat-area shading — 2026-11-12
+
+> **KB1 (2026-11-28):** current (C13). 0x921420, 0x921680, 0x921E01, 0x921CF7 and 0x921E29 rechecked against DC0 and the patch-site table on 2026-11-28; battlefield-opfor's host carries the same skip, gated on the session era ([../../engine/host-patching/era-menus.md](../../engine/host-patching/era-menus.md)). The activation fix followed the same day ([WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md](WW2_PAUSE_MAP_ACTIVATION_FIX_2026-11-12.md)). Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23).
 
 > Origin: project-opfor-bfbc2 `research/WW2_MAP_VISIBILITY_REVIEW_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -6,7 +8,7 @@ The user wants the full map visible on the pause and loading screens, without bl
 
 ## Findings
 
-The actual installed Wake minimap texture is the filled 1024 � 1024 image, with the island, carriers and surrounding sea visible. The installed WW2 MinimapCombatAreaDetail texture is white DXT5 with alpha zero at every pixel; stock mp_common's is black with alpha 255. The old transparent-texture approach was already installed and cannot by itself account for disabling the observed engine overlay.
+The actual installed Wake minimap texture is the filled 1024 × 1024 image, with the island, carriers and surrounding sea visible. The installed WW2 MinimapCombatAreaDetail texture is white DXT5 with alpha zero at every pixel; stock mp_common's is black with alpha 255. The old transparent-texture approach was already installed and cannot by itself account for disabling the observed engine overlay.
 
 Native inspection identifies a separate static-map draw pass using `Systems/UI/Shaders/CombatAreaShader`. Function 0x921420 obtains that shader and stores the compiled rendering state at renderer+0x264C4. In 0x921680, the base map is drawn first; the following pass binds that shader at 0x921E01 and submits a second quad. It has independent renderer state. The code identifies an overlay distinct from the underlying map image; it does not establish full-frame appearance without an in-game check.
 

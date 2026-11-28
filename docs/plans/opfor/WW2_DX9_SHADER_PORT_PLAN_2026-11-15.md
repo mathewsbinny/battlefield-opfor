@@ -1,5 +1,7 @@
 # WW2 Dx9 shader port: plan (2026-11-15)
 
+> **KB1 (2026-11-28):** still deferred, and overtaken in practice: battlefield-opfor's installed BF1943 levels carry an out-of-tree Dx9 SM3 translation (2026-11-26), and round SC1 is adding an SM3 mode to xenolith's translator. The measurements in sections 1, 2 and 8 stand; decisions D1 - D3 have no recorded ruling. Current truth: [../../engine/rendering-shaders.md](../../engine/rendering-shaders.md#24-the-dx9-port).
+
 > Origin: project-opfor-bfbc2 `research/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md`, last changed in commit 4a0b259 2026-11-15, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 > **Status: deferred (the user, 2026-11-15: "DX9 can wait for now").** Nothing here is built. The findings (DICE's

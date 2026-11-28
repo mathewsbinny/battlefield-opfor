@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/BFBC2_CONSOLE_RESEARCH.md`, last changed in commit 8a66088 2026-10-31, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as data findings (2026-10-14 to 2026-10-31); the tooling is stale. The disc reader is
+> the suite's Rust now (`rust/bc2-formats/src/xiso.rs`, `bc2-cli` readers; the Python `xiso.py` remains as a library),
+> `<Toolkit>` means the folder that holds the suite (`<projects>`), and the related `BFBC2_DECOMP_RESEARCH.md` and
+> `BFBC2_NAPISAL_RESEARCH.md` are private research now (`<private>/opfor-research/research/`, summarised in
+> [left-out-summaries.md](left-out-summaries.md)). The console aimer values of section 5 are in
+> [input.md](../../engine/input.md); the AI data of section 4 in [ai-navkit.md](../../engine/ai-navkit.md).
+
 Analysis of the user's own Xbox 360 copy of Battlefield: Bad Company 2 Limited Edition
 (status 2026-10-14), compared with the PC client. The disc image was read read-only; only data files
 were extracted, the console executables were not touched. Extracts: `work\xbox\` (files),

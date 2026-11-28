@@ -1,5 +1,7 @@
 # Wake terrain colour investigation - 2026-11-11
 
+> **KB1 (2026-11-28):** current as a record (C7, C8); the remaining coastal black patches were seen fixed on 2026-11-12 (C1 + C6, [WAKE_PLAYTEST_FOLLOWUP_2026-11-12.md](WAKE_PLAYTEST_FOLLOWUP_2026-11-12.md)). Full BF1943 terrain shading equivalence is still not claimed: Wake's 34 patch entries are translated on Dx10 / 11 since 2026-11-12 (OPFOR c45fcb4), which postdates this review's "BFBC2 adapters". Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the ledger](../../engine/rendering-ported-content.md).
+
 > Origin: project-opfor-bfbc2 `research/WAKE_TERRAIN_COLOUR_REVIEW_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
 ## Outcome

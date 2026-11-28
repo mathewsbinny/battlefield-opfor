@@ -2,6 +2,13 @@
 
 > Origin: project-opfor-bfbc2 `research/PACIFIC_GAP_ANALYSIS.md`, last changed in commit b869f4a 2026-11-20, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** current as of 2026-11-20, and no row has moved since: the Pacific War queue has been on hold since 2026-11-19, and in-game tests have been paused since 2026-11-20. Later changes outside its rows:
+> - the pipeline moved onto the suite's Rust (OR1 to OR15; `install_index.pkl` retired in OR2);
+> - WW2-ORC1 regenerated the oracles: 7,945 rebuild files and 21,149 install files (2026-11-23);
+> - battlefield-opfor's host carries the WW2 mechanics and the air raid's class registration (HK0, 2026-11-27).
+>
+> Current truth, summarised: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 First written 2026-11-09. Updated 2026-11-13, 2026-11-14, 2026-11-15, 2026-11-16 and 2026-11-20 (status only: no
 row changed): each row says what is true now, with the date of the change. The change log at the end lists what
 moved in each update.

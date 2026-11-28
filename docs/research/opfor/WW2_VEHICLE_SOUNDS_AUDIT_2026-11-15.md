@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md`, last changed in commit c5e442c 2026-11-15, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded as a to-do, current as a map of the fields. Every gap it lists was built later on 2026-11-15: horns (driver horn weapons, tanks on H), BF1943's Chi-Ha engine set, the planes' warning, the .30 cal report; the bombers' sounds are on the air-raid branch. None has been heard in game yet ([PACIFIC_GAP_ANALYSIS.md](PACIFIC_GAP_ANALYSIS.md) A9, G20). Its field map is spec rule SND-VEH-1. Current truth: [audio](../../engine/audio.md).
+
 Question: which vehicle sounds are missing from the Pacific War port, why, and how each could be implemented.
 
 Method: every sound reference (fields named `*Sound*`, horn and radio components, and any `sound/...` reference) in BF1943's vehicle and firing partitions was compared with our built partitions (`work\ww2\bf1943_vehicles\`) and the staged install (`work\ww2\install\level\fbrb.manifest`, staged 2026-11-15 02:17). Each target was then resolved against three places: BFBC2's stock index, the `bf1943_fx` port (`fx.json`) and the install stage. I also checked the death-explosion and damage-smoke effects for the sounds inside them. For the vehicles we install from DICE without porting them (the Chi-Ha, and the `30cal_Firing` that every mounted .30 cal uses), the installed DICE copy was compared with BF1943's. Scratch scripts: `%TEMP%\vehsound_research\` (diff.py, chiha.py, det.py, dmg.py).

@@ -2,6 +2,21 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `OPFOR_UNIFIED_ARCHITECTURE_AND_HUB_DESIGN.md`, sha256 c830d4c4b3d5..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** superseded as a plan; kept as the source of the hub's design. It unifies the eras inside
+> project-opfor-bfbc2's `BFBC2Game.exe` with `dinput8.dll`; the three-repo plan moved that to battlefield-opfor's
+> host (K10). Done since: the 256 x 256 sub-tiles and the header expansion (`<xenolith>/engines/frostbite/src/bfbc1/terrain.rs`;
+> its sections 2 and 6 list them as to do, K5); the HPD v1 to v2 converter (`xenolith upgrade-hpd`; its "incompatible
+> header" is answered by conversion, K4); all 8 BFBC1 Gold Rush maps and 7 SP missions boot (2026-11-26). The hub,
+> the native eras and the Xbox menus are the battlefield-opfor phase's rounds (HUB, GM2 / GM3, XBM). Current truth:
+> [../../goals/four-era-client.md](../../goals/four-era-client.md), [../../plans/bfo-phase.md](../../plans/bfo-phase.md).
+
+> **KB3 (2026-11-28):** its Oasis is `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` in
+> BFBC1 and `BC1_Oasis` in BFBC2 (K7, settled 2026-11-28). The hub's menus follow the console-menu ruling (2026-11-27:
+> Xbox Live buttons removed, EA sign-in gates removed but never ownership checks, the native list screens fed, the
+> Gunrack and BFBC1's 3D minimap implemented, rounds GRK and MMAP) and the online-features ruling of 2026-11-28. The
+> UI rounds UI4-UI7 shrink to UI7 (review decision). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
+> [../../engine/menus-apt.md](../../engine/menus-apt.md).
+
 **Document version:** 1.0  
 **Date:** 2026-11-24  
 **Scope:** Architectural synthesis for unifying **Battlefield 1943**, **Battlefield: Bad Company 2 – Vietnam**, **Battlefield: Bad Company 1**, and **Battlefield: Bad Company 2** inside a single modular `project-opfor-bfbc2` PC client (`BFBC2Game.exe`, Frostbite 1.5, build 795745).  
@@ -33,13 +48,13 @@ Empirical probing of the BFBC1 Xbox 360 ISO, the BF1943 XBLA STFS package, and `
 
 Before scaling to BFBC1, fixing the confirmed pipeline mistakes audited in Pacific War (BF1943) ensures both games reach near-100% DICE parity:
 
-1. **`dbxport` Stage 1 Rewrite** ([DBXPORT_DEEP_AUDIT.md](file:///<opfor>/research/DBXPORT_DEEP_AUDIT.md)):
+1. **`dbxport` Stage 1 Rewrite** ([DBXPORT_DEEP_AUDIT.md](../opfor/DBXPORT_DEEP_AUDIT.md)):
    - Skeleton-aware `BoneId` remapping (`BoneFakePhysicsData`, `SoldierIKData`, `WeaponBoneIndex`) — fixes 16 wrong bone IDs on BF1943 rifles and prevents the same bug in BFBC1.
    - Global `(partition, guid)` reference resolver — follows relocated GUIDs (fixes `defaulthaloaimer` controller aim assist on 6 ported handhelds).
    - Strict schema conformance gate against `BFBC2Game.exe` TypeInfo — eliminates silent shape/kind mismatches, `drop_untemplated` false drops (`MeshShaderSetAsset`), `ONE_TO_ARRAY` drops, and `bool → int32` float-bit corruption (`1065353216`).
    - Write empty arrays as `TEXT` (matching DICE) rather than `CONTAINER`.
    - Add BFBC1-specific `Audio.ValueRef` lowering/donor pass (4,931 instances).
-2. **`havokport` Precision Fixes** ([WW2_FIELD_PARITY_AUDIT.md](file:///<opfor>/research/WW2_FIELD_PARITY_AUDIT.md)):
+2. **`havokport` Precision Fixes** ([WW2_FIELD_PARITY_AUDIT.md](../opfor/WW2_FIELD_PARITY_AUDIT.md)):
    - Set `ShapesSubpart.translation.w = 1.0` and add `hkExtendedMeshShape` to `AABB_W`.
    - Provide a multi-shape 5.5.0 template (`hkpListShape`, `hkpBoxShape`, `hkpSphereShape`, `hkpConvexTranslateShape`, `hkpConvexTransformShape`) and resolve the 5/226 BFBC1 Oasis edge-case packfiles.
    - Raycast-verify 4.6.1 MOPP BVH codes against rebuilt 5.5.0 MOPP.

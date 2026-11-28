@@ -1,8 +1,13 @@
-# Wake follow-up: visibility, PC bindings and carrier release ? 2026-11-11
+# Wake follow-up: visibility, PC bindings and carrier release - 2026-11-11
+
+> **KB1 (2026-11-28):** partly stale. The visibility-palette fix (C3) and the view distances stand. The cradle release on entry is superseded: the LCVP launches on the throttle as in BF1943 since 2026-11-15 (OPFOR's DLL). The Willys wheel follow-up is C12. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23). Current truth: [the Wake defect ledger](../../engine/rendering-ported-content.md).
+
+> **KB3 (2026-11-28):** the throttle release is OPFOR DLL code; a battlefield-opfor card carries it to the host
+> (review decision PAC-SYSTEMS). Current truth: [the Wake defect ledger](../../engine/rendering-ported-content.md).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_FOLLOWUP_FIXES_2026-11-11.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
-Rebuilt and installed into this project?s `game` copy. Final values and hashes were read back from the installed bundles. The game was not launched. Artifacts: `work/ww2/wake-followup-20261111`.
+Rebuilt and installed into this project's `game` copy. Final values and hashes were read back from the installed bundles. The game was not launched. Artifacts: `work/ww2/wake-followup-20261111`.
 
 ## Requested view distances
 

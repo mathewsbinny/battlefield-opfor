@@ -2,6 +2,8 @@
 
 > Origin: project-opfor-bfbc2 `research/WW2_PORT_PLAN.md`, last changed in commit b869f4a 2026-11-20, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** its status is current to 2026-11-20. No WW2 feature has been added since; see the gap analysis's KB1 note. Its 10,852-file rebuild oracle is superseded by WW2-ORC1's 7,945 (2026-11-23, contradiction K18). Current truth: [the Pacific War era article](../../eras/bf1943-pacific-war.md).
+
 The user's list for the WW2 side project, from Battlefield 1943 (the user's XBLA copy, read through the Project
 Rising Sun workspace; ruling: like the console Onslaught data - imported from the user's own copy, never shipped) and
 from free models the user added (`research\ww2 models\`, all CC-BY-4.0: credit required, `CREDITS.md`).

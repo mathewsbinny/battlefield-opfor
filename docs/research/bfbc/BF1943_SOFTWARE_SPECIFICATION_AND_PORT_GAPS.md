@@ -2,12 +2,31 @@
 
 > Origin: project-opfor-bfbc (not a git repository; the only copy): `BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md`, sha256 6a71ccf89f43..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
 
+> **KB1 (2026-11-28):** partly stale. Its BF1943 description (sections 2 to 4) holds. Stale: the target client is
+> battlefield-opfor's host, not project-opfor-bfbc2's `dinput8.dll` (K10); its port-status counts (147 items) and
+> gap table describe project-opfor-bfbc2's Pacific War on 2026-11-24, not battlefield-opfor's install (CA0 found
+> that install newer, with Dx9 translations; K1). Still true: gap G1, no path data and no bots on any BF1943 map
+> (the installed `modules/bf1943` has no `ai` folder, 2026-11-28; K14). Its height-field header `0x2D` is right for
+> BFBC1 / BF1943's standard tiles; BFBC1 also has compact `0x29` headers (K6). Current truth:
+> [../../eras/bf1943-pacific-war.md](../../eras/bf1943-pacific-war.md).
+
+> **KB3 (2026-11-28):** pointers brought to tonight's state. Its gap list G1-G22 is being split into cards and the
+> umbrella dropped (review decision BFBC-G). The air raid becomes a battlefield-opfor host round on the rehosted
+> engine's entity factory (BFBC-M4) for BF1943's entity classes (AIRRAID); the DLL-side Pacific systems (repair, gear,
+> LCVP, VO) move to bfo's HK2 / AIRRAID scope (PAC-SYSTEMS); hk1's HK1a-7 (**pending**) puts fault guards on the
+> host's WW2 handlers. Shaders: the hand-held weapons keep their donors as the in-game default, with Dx9 / Dx10 / Dx11
+> translations as switchable output (K26, the user, 2026-11-28; under SC1). Still true: no BF1943 bots (G1; WW2-NAV on
+> hold, rescoped to bfo and the suite NavKit's WW2 mode). BF1943 loads its own HUD config and icon set on bfo-fix4
+> (4f4a663, **pending**; defect B13). Current truth:
+> [../../eras/bf1943-pacific-war.md](../../eras/bf1943-pacific-war.md),
+> [../../issues/README.md](../../issues/README.md).
+
 **Document version:** 1.0 (Binary-Verified Engineering Specification & Port Gap Audit)  
 **Date:** 2026-11-24  
 **Source artifact:** `<bf1943-install>\945CD965D6B2B2584A9C06CE16F38A075A6D390558` (verified extraction: `<projects>\operation-rising-sun\work\extracted`)  
 **Target client:** `<opfor>` (Project OPFOR BFBC2 — PC Frostbite 1.5, build 795745, "Pacific War" mode)  
 **Conversion stack:** `<xenolith>` & `<suite>`  
-**Companion documents:** [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) and OPFOR's [PACIFIC_GAP_ANALYSIS.md](file:///<opfor>/research/PACIFIC_GAP_ANALYSIS.md)
+**Companion documents:** [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) and OPFOR's [PACIFIC_GAP_ANALYSIS.md](../opfor/PACIFIC_GAP_ANALYSIS.md)
 
 ---
 
@@ -105,7 +124,7 @@
 
 ## 5. Comprehensive Gap Analysis: BF1943 → OPFOR BFBC2 ("Pacific War")
 
-Cross-referencing our binary audit with OPFOR's [PACIFIC_GAP_ANALYSIS.md](file:///<opfor>/research/PACIFIC_GAP_ANALYSIS.md) (147 items tracked as of 2026-11-20: **85 Ported, 26 Stand-in, 19 Partial, 6 Missing, 11 N/A**) reveals five distinct categories of remaining gaps:
+Cross-referencing our binary audit with OPFOR's [PACIFIC_GAP_ANALYSIS.md](../opfor/PACIFIC_GAP_ANALYSIS.md) (147 items tracked as of 2026-11-20: **85 Ported, 26 Stand-in, 19 Partial, 6 Missing, 11 N/A**) reveals five distinct categories of remaining gaps:
 
 ### 5.1 Major Open Feature & Engine Gaps (Blocking Full Parity)
 
@@ -136,15 +155,15 @@ Because in-game testing was paused on 2026-11-20, several **already-built** syst
 - **Translated DX10/11 shaders (`M14`, `G12`)**: Guadalcanal/Iwo Jima sky domes, waving flags, moving Sherman tracks, and 3P BF1943 soldiers (after the `MAXA`/`MAXAS` `a0` timing fix).
 - **Undetermined engine behaviors:** Whether BFBC2 draws a pickup mesh on BF1943's kit-bag death drops (`UseWeaponMesh=false`), and whether outline point `Height` enforces BF1943's 1,300 m combat-area ceiling.
 - **Open crash fault:** One unreproduced crash after a plane death on Coral Sea (`0x00F30005`, render path, 2026-11-14; enhanced stack return-address logging added 2026-11-15 to catch recurrence).
-- **Known `dbxport` technical debt (from [DBXPORT_DEEP_AUDIT.md](file:///<opfor>/research/DBXPORT_DEEP_AUDIT.md)):** `BoneFakePhysicsData.BoneId` remapping (16 wrong bone IDs on K98/Springfield/Type 38), nested recoil hoisting, relocated `defaulthaloaimer` GUID resolution (affecting controller aim assist on 6 ported handhelds), and `Empty CONTAINER` arrays.
+- **Known `dbxport` technical debt (from [DBXPORT_DEEP_AUDIT.md](../opfor/DBXPORT_DEEP_AUDIT.md)):** `BoneFakePhysicsData.BoneId` remapping (16 wrong bone IDs on K98/Springfield/Type 38), nested recoil hoisting, relocated `defaulthaloaimer` GUID resolution (affecting controller aim assist on 6 ported handhelds), and `Empty CONTAINER` arrays.
 
 ### 5.4 Porting Accuracy Assessment: Confirmed Pipeline Mistakes vs. Oracle-Verified Strengths
 
 - **Oracle-Verified Binary Accuracy:** The low-level conversion stack (`xenolith` + `bfbc2-tool-suite`) is near bit-exact: `2,654/2,654` shared Granny animations match DICE byte-for-byte, `62/62` Kurogane Havok objects pair at `0.0 m` vertex error, shared models match DICE's files, and the `MAXA`/`MAXAS` `a0` shader translator fix resolved skinning/flag/track distortion offline.
 - **Confirmed Mistakes & Accuracy Debt (Fixable):**
-  1. **`dbxport` (11 defects, [DBXPORT_DEEP_AUDIT.md](file:///<opfor>/research/DBXPORT_DEEP_AUDIT.md)):** `BoneFakePhysicsData.BoneId` never remapped (16 wrong bone IDs on K98/Springfield/Type 38); relocated `defaulthaloaimer` GUIDs dropped on 6 handhelds (degrading controller aim assist); recoil hoisting preserved nonzero recoil DICE zeroed on 13 firings; `drop_untemplated` dropped valid classes (`MeshShaderSetAsset`); `ONE_TO_ARRAY` silent drop; `bool → int32` float-bit bug (`1065353216`); 21 empty `CONTAINER` arrays instead of `TEXT`.
-  2. **`havokport` ([WW2_FIELD_PARITY_AUDIT.md](file:///<opfor>/research/WW2_FIELD_PARITY_AUDIT.md)):** `ShapesSubpart.translation.w` and `hkExtendedMeshShape` AABB `w` left at `0` on Wake's 3,003 subparts (DICE writes `1.0` / non-zero); 4.6.1 MOPP codes unverified by raycast parity (104/273 byte-equal); 47/88 shared objects have DICE-reauthored physics materials.
-  3. **Visual/Audio Polish ([WW2_VISUAL_PARITY.md](file:///<opfor>/research/WW2_VISUAL_PARITY.md)):** Ported props/vehicles have detail/dirt/mask layers on only 6% / 4% of entries vs. DICE's 66–77% / 23–29%; handheld weapon sounds mixed between BF1943 and BFBC2 recordings; 6 front-end UI waves unported.
+  1. **`dbxport` (11 defects, [DBXPORT_DEEP_AUDIT.md](../opfor/DBXPORT_DEEP_AUDIT.md)):** `BoneFakePhysicsData.BoneId` never remapped (16 wrong bone IDs on K98/Springfield/Type 38); relocated `defaulthaloaimer` GUIDs dropped on 6 handhelds (degrading controller aim assist); recoil hoisting preserved nonzero recoil DICE zeroed on 13 firings; `drop_untemplated` dropped valid classes (`MeshShaderSetAsset`); `ONE_TO_ARRAY` silent drop; `bool → int32` float-bit bug (`1065353216`); 21 empty `CONTAINER` arrays instead of `TEXT`.
+  2. **`havokport` ([WW2_FIELD_PARITY_AUDIT.md](../opfor/WW2_FIELD_PARITY_AUDIT.md)):** `ShapesSubpart.translation.w` and `hkExtendedMeshShape` AABB `w` left at `0` on Wake's 3,003 subparts (DICE writes `1.0` / non-zero); 4.6.1 MOPP codes unverified by raycast parity (104/273 byte-equal); 47/88 shared objects have DICE-reauthored physics materials.
+  3. **Visual/Audio Polish ([WW2_VISUAL_PARITY.md](../opfor/WW2_VISUAL_PARITY.md)):** Ported props/vehicles have detail/dirt/mask layers on only 6% / 4% of entries vs. DICE's 66–77% / 23–29%; handheld weapon sounds mixed between BF1943 and BFBC2 recordings; 6 front-end UI waves unported.
 - **Eliminating UI Stand-Ins via the 4-Mode Modular APT Hub:** Adopting a top-level 4-mode APT Hub (BFBC1, BFBC2, BF1943, Vietnam) with a BE→LE APT movie converter and per-mode `FSCommand`/`extern.*` DLL bridge would allow BF1943 to run its own original menus, HUD, fonts, movies, and front-end UI sounds (`U1`, `U6`, `U7`, `U9`, `A11`) instead of relying on Vietnam stand-ins, alongside normalized KB+M and DICE-intended controller support.
 
 ---

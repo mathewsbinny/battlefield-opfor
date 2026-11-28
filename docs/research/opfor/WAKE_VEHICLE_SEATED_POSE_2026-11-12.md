@@ -1,4 +1,6 @@
-# Wake vehicle occupant pose investigation ? 2026-11-12
+# Wake vehicle occupant pose investigation - 2026-11-12
+
+> **KB1 (2026-11-28):** current as a record (the eye joints and eye mask repaired, built); the symptom was clarified the same day as seated but misaligned ([WAKE_SEAT_ALIGNMENT_REANALYSIS_2026-11-12.md](WAKE_SEAT_ALIGNMENT_REANALYSIS_2026-11-12.md)), still open. The Kurogane is built from BF1943's data since 2026-11-13. Its hashes, test counts and `work/ww2/...` evidence are historical (folders deleted 2026-11-13; the levels rebuilt since, WW2-ORC1 2026-11-23).
 
 > Origin: project-opfor-bfbc2 `research/WAKE_VEHICLE_SEATED_POSE_2026-11-12.md`, last changed in commit 465a44f 2026-11-13, taken from main f3a70ec. Moved into the knowledge base in round KB0 (2026-11-27): links and absolute paths rewritten (placeholders as in `docs/README.md`), the content otherwise unchanged.
 
@@ -12,14 +14,14 @@ Three landing-craft infantry passenger entries have null animation trees in BF19
 
 Two shared soldier setup problems were found:
 
-* `kits.body_parts` searched the campaign XML from the first KitJoints reference. On the actual campaign donor, that first reference is null in the first-person tree. The following regex therefore captured its empty StaticJoints list, discarding the third-person tree?s seven eye-related joint translations. This is a confirmed producer defect affecting all eight generated kits.
-* The kits retain a StaticPoseInfluenceMap reference to `Characters/InfluenceMaps/EyePose`, absent from both inspected source inventories. DICE?s campaign and Vietnam kits also contain this dangling reference, so its presence alone is not evidence that conversion causes the reported standing pose. The engine?s behavior for a missing mask has not been established.
+* `kits.body_parts` searched the campaign XML from the first KitJoints reference. On the actual campaign donor, that first reference is null in the first-person tree. The following regex therefore captured its empty StaticJoints list, discarding the third-person tree's seven eye-related joint translations. This is a confirmed producer defect affecting all eight generated kits.
+* The kits retain a StaticPoseInfluenceMap reference to `Characters/InfluenceMaps/EyePose`, absent from both inspected source inventories. DICE's campaign and Vietnam kits also contain this dangling reference, so its presence alone is not evidence that conversion causes the reported standing pose. The engine's behavior for a missing mask has not been established.
 
-The custom kit-joint tree?s influence map is restricted to kit joints; the inspected tree does not deliberately apply its standing skeleton pose to hips or legs. The shared third-person soldier tree uses the same native Ske01 skeleton as the seat trees.
+The custom kit-joint tree's influence map is restricted to kit joints; the inspected tree does not deliberately apply its standing skeleton pose to hips or legs. The shared third-person soldier tree uses the same native Ske01 skeleton as the seat trees.
 
 ## Producer corrections
 
-The producer now selects the third-person SoldierAnimationTreeData explicitly and preserves that donor?s eye-joint list. It resolves the shipped native `Characters/InfluenceMaps/Eyes` map by its actual GUID and verifies the native Ske01 rig plus exactly six active eyelid/eyeball bones. This is an available eye-only mask, not a reconstruction of the missing EyePose asset; equivalent behavior of the missing original is not claimed. The full-body static pose remains the converted source pose, with its original kit-joint tree. First-person static-pose fields remain null.
+The producer now selects the third-person SoldierAnimationTreeData explicitly and preserves that donor's eye-joint list. It resolves the shipped native `Characters/InfluenceMaps/Eyes` map by its actual GUID and verifies the native Ske01 rig plus exactly six active eyelid/eyeball bones. This is an available eye-only mask, not a reconstruction of the missing EyePose asset; equivalent behavior of the missing original is not claimed. The full-body static pose remains the converted source pose, with its original kit-joint tree. First-person static-pose fields remain null.
 
 The producer validates the emitted mask and donor joint list, and the mandatory final fidelity gate checks all eight kits against their campaign donors. Tests cover first/third-person selection, ambiguous/missing tree rejection, preserving actual third-person joints, rejecting masks affecting the hips, and refusing a dangling mask or changed joint list. The original generated kits and preceding installed bundle/record are backed up under `work/ww2/seat-pose-review-20261112`.
 

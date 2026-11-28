@@ -1,7 +1,7 @@
 # Goal: a standalone offline BFBC2 client
 
 **Status:** **completed** in project-opfor-bfbc2 (the C++ `dinput8.dll` module); battlefield-opfor's host has part of
-it, and the rest is listed for the move (MV0). In-game tests paused since 2026-11-20.
+it, and the rest is listed for the move (MV0). In-game tests paused since 2026-11-20. Checked 2026-11-28 (KB1).
 
 ## What
 A client built from reverse-engineered knowledge of the user's own BFBC2 PC copy (build 795745):
@@ -24,21 +24,25 @@ In project-opfor-bfbc2 (all tested in game before the pause unless noted):
 - unlocks from local stats, promo codes, stats recording (built; a full-round test is still pending);
 - the user-data separation (Documents, registry, mutex).
 
-In battlefield-opfor's host (`OPFOREngine.exe`), per MV0 (2026-11-27):
-- 21 of 83 features equivalent, 26 partly there, 18 missing and to move;
-- the Winsock part of the network guard never applies (ordinal imports bypass the override) - the top fix, being
-  worked on in the fix round 3 (**issued**, to confirm the scope);
-- the Documents redirect probably misses the game's real lookup, and the registry, mutex and window-name
-  redirects are missing;
-- OPFOR's 12 BFBC2 menu patches are not applied, so the BFBC2 blade shows the stock menu with its online login.
+In battlefield-opfor's host (`OPFOREngine.exe`): MV0 (2026-11-27) counted 21 of 83 features equivalent, 26 partly
+there, 18 missing and to move. Since then (bfo-fix3, merged 2026-11-27):
+- the network guard matches imports by resolved address, ordinals included, so the Winsock hooks apply (5c978fd);
+- the user-data redirect hooks the game's real lookup, with per-era folders under `<Documents>\Battlefield OPFOR\`,
+  the registry key in the user hive and `-OPFOR` object names (7de94c9);
+- the start-queue hook and the `[dev]` trigger are back (18058ba), and Rome's DLLs are no longer staged (d4b6e51).
+
+Still missing: OPFOR's 12 BFBC2 menu patches, so the BFBC2 blade shows the stock menu with its online login (MV0
+rank 9); OPFOR's licence logic (deferred to the end of the project); and the live checks (no traffic in a match,
+which Documents folder the BFBC2 era writes).
 
 ## Where it is tracked
-- MV0's ranked move list: [../research/2026-11-27-mv0.md](../research/2026-11-27-mv0.md).
+- MV0's ranked move list, with each item's later status: [mv0-summary.md](../research/rounds/mv0-summary.md).
 - The battlefield-opfor phase of the three-repo plan: [../plans/README.md](../plans/README.md).
 - Tasks: [../tasks/TASKS.md](../tasks/TASKS.md).
 
 ## Sources
 - The user's outline, 2026-10-12 (goal 1).
-- `<opfor>/README.md`, `<opfor>/DEVELOPMENT_NOTES.md` sections 2 and 4.
-- `<rounds>/mv0/REPORT.md` (2026-11-27).
+- `<opfor>/README.md`, `<private>/opfor-research/DEVELOPMENT_NOTES.md` sections 2 and 4.
+- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) (2026-11-27).
+- battlefield-opfor commits 5c978fd, 7de94c9, 18058ba, d4b6e51 (bfo-fix3, merged 2026-11-27 as 4036e32).
 - `<suite>/spec/engine/network.md` (NET-*), `<suite>/spec/engine/module.md` (MOD-*).
