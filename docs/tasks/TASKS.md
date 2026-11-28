@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-563 tasks; the suite at version 0.37.0. Lanes: In progress 7, Ready to merge 5, Queued next 25, Queued: battlefield-opfor's phase 31, Queued later 35, On hold 16, Done 390, Dropped or merged 54.
+564 tasks; the suite at version 0.37.0. Lanes: In progress 7, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 35, On hold 16, Done 390, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -30,7 +30,7 @@
 | DA0 | suite, OPFOR, bfo | repos | The data architecture: one data root, its registry, bfbc2 data where / doctor / plan / apply: Suite da0 2 ahead / 4 behind (OR15 merged in), bfo da0 1 ahead / 20 behind, worktrees clean; Done row written on the branch. The migration itself is the DA0-apply card. | da0 (suite, bfo) |  |
 | XM1 | bfo | repos | bfo hygiene: the lock without the local patch, rust-toolchain / rust-version, launch.ini as a template, CI workflow: Branch xm1: 5 commits (lock from xenolith rev e2bd23c, Rust 1.100 + i686, launch.ini.example, synthetic router test root, GitHub Actions checks), worktree clean, 8 behind main. bfo is never pushed without the user's ... | xm1 (bfo) |  |
 
-## Queued next (25)
+## Queued next (26)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -58,6 +58,7 @@
 | CL-ROUNDS | all | repos | Delete the round report copies and merged worktrees under _rounds: xbm0, mc0, xb3d0, ca0, mv0 reports have KB copies; xm0's REPORT.md has no KB copy yet (copy first). Merged worktrees still present: or15, doc1, kb0, xm0, hk0, bfo-fix3, bfo-live; airraid stays (parked). |  |  |
 | JS0-actions | all | repos | JS0's clean-up actions: 74 rows: tier A deletes (stale cargo targets ~4 GB, merged round folders, research scratch, retired C# binaries, merged branches, pycaches); tier B/C reviews (OPFOR work scratch, navsample_offline 11.4 GB, bfo engine ... |  |  |
 | DC0-cite | suite | docs | Fix DC0's two wrong spec citations: ERA-LIC-1 (0x652380 / 0x6524C0) and spec formats/animtree.md (0xF69140). |  |  |
+| DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 | TAG-BACKFILL | suite | release | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits: RELEASING.md tags every released version; v0.9.0 to v0.24.0 are tagged, 0.25.0 to 0.37.0 (2026-11-23 to 2026-11-27) were merged without the tag step. Each tag on the merge that wrote its VERSION; pushing them is the ... |  |  |
 
 ## Queued: battlefield-opfor's phase (31)
