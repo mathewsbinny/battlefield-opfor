@@ -247,7 +247,7 @@ Sorted by address; sites with no exe address last.
 | [`dll.gamemode.menu_config_pick`](opfor-dll.md#dll-gamemode-menu_config_pick) | 0x0075AEA1 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.menu_config_pick`](era-menus.md#era-hooks-menu_config_pick) | 0x0075AEA1 | byte_patch | era-menus | all | keep | [era-menus](era-menus.md) |
 | [`dll.gamemode.set_game_mod`](opfor-dll.md#dll-gamemode-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
-| [`era.hooks.set_game_mod`](era-menus.md#era-hooks-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | fix | [era-menus](era-menus.md) |
+| [`era.hooks.set_game_mod`](era-menus.md#era-hooks-set_game_mod) | 0x0075FCB0 | detour | era-menus | all | fix -> fixed (HK1a) | [era-menus](era-menus.md) |
 | [`dll.gamemode.mod_switch_gate`](opfor-dll.md#dll-gamemode-mod_switch_gate) | 0x0075FCC9 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |
 | [`era.hooks.mod_switch_gate`](era-menus.md#era-hooks-mod_switch_gate) | 0x0075FCC9 | byte_patch | era-menus | all | fix | [era-menus](era-menus.md) |
 | [`dll.gamemode.nam_label_pushes`](opfor-dll.md#dll-gamemode-nam_label_pushes) | 0x0075FDB7 | byte_patch | era-menus | all | retire -> retired (HK1a) | [opfor-dll](opfor-dll.md) |

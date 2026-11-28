@@ -513,7 +513,7 @@ pub unsafe fn install_all() -> usize {
         install_detour(
             bc2_795745::SET_GAME_MOD,
             &bc2_795745::SET_GAME_MOD_PROLOGUE,
-            detour_set_game_mod as *const c_void,
+            set_game_mod_entry as *const c_void,
         )
     } {
         let _ = ORIG_SET_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
@@ -831,26 +831,68 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
     }
 }
 
+/// The return address of the main menu's `changeGameMod` call to the setter (the call at `0x0077D87A`): only this
+/// caller passes a menu code. The setter's other callers (the presence re-apply at `0x0094EB3F`, the UI message
+/// body at `0x00964E4A`) pass an engine mod (0 / 1), as OPFOR's `kMenuSetterReturn` tells them apart.
+pub const MENU_SETTER_RETURN: usize = 0x0077_D87F;
+
+/// The era a setter call selects. A menu call carries a menu code (`ModeId::from_menu_code`). A replay carries the
+/// engine mod: the engine's own value for the active era keeps that era (a BF1943 / BFBC1 session rides engine mod 1,
+/// so a presence re-apply of 1 must not make it Vietnam); a different value is the engine changing base, and the
+/// era follows it (0 BFBC2, 1 Vietnam), as OPFOR's `MapRequest` does.
+#[must_use]
+pub fn setter_request(from_menu: bool, arg: i32, active: ModeId) -> ModeId {
+    if from_menu {
+        return ModeId::from_menu_code(arg);
+    }
+    if arg == active.engine_mode() {
+        return active;
+    }
+    match arg {
+        1 => ModeId::Vietnam,
+        _ => ModeId::Bfbc2,
+    }
+}
+
+/// The setter's entry: hands the caller's return address to [`set_game_mod_impl`] (thiscall(ecx = UI, mode),
+/// `ret 4`).
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_set_game_mod(ui: *mut c_void, edx: *mut c_void, mode: i32) {
-    let requested = ModeId::from_menu_code(mode);
-    let mut engine_mode = requested.engine_mode();
+#[unsafe(naked)]
+unsafe extern "C" fn set_game_mod_entry() {
+    std::arch::naked_asm!(
+        "push dword ptr [esp]",     // the caller's return address
+        "push dword ptr [esp + 8]", // the argument
+        "push ecx",                 // the UI manager
+        "call {imp}",
+        "add esp, 12",
+        "ret 4",
+        imp = sym set_game_mod_impl,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
+    let from_menu = ret == MENU_SETTER_RETURN;
+    let mut engine_mode = if from_menu { ModeId::from_menu_code(mode).engine_mode() } else { mode.clamp(0, 1) };
     if let Ok(mut guard) = STATE.lock() {
         if let Some(st) = guard.as_mut() {
+            let before = st.active;
+            let requested = setter_request(from_menu, mode, before);
             let resolved = st.select_mode(requested);
             engine_mode = resolved.engine_mode();
             let spec = st.table.spec(resolved);
             unsafe { sync_mode_buffers(resolved, &spec.label_8) };
             crate::log_line(&format!(
-                "SetGameMod: request={mode} -> mode={} (engine={engine_mode}, label={})",
+                "SetGameMod: {} request={mode} (from 0x{ret:08X}) -> mode={} (engine={engine_mode}, label={}){}",
+                if from_menu { "menu" } else { "replay" },
                 spec.slug,
-                std::str::from_utf8(&spec.label_8).unwrap_or("?")
+                std::str::from_utf8(&spec.label_8).unwrap_or("?"),
+                if before == resolved { "" } else { " [era changed]" }
             ));
         }
     }
     if let Some(&orig) = ORIG_SET_GAME_MOD.get() {
-        unsafe { orig(ui, edx, engine_mode) };
-        crate::log_line("SetGameMod: orig returned cleanly");
+        unsafe { orig(ui, std::ptr::null_mut(), engine_mode) };
     }
 }
 
@@ -893,5 +935,29 @@ unsafe extern "fastcall" fn detour_extern_getter(
         unsafe { orig(menu, edx, name_ptr) }
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only the menu's changeGameMod carries a menu code; a replay's engine mod keeps an era that rides it
+    /// (HK0's bug 3: the presence re-apply at 0x94EB3F switched a BF1943 / BFBC1 session to Vietnam).
+    #[test]
+    fn setter_replays_keep_the_era_that_rides_the_engine_mod() {
+        for era in [ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+            assert_eq!(setter_request(false, 1, era), era, "{era:?} after a presence re-apply of 1");
+            assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2, "{era:?}: the engine went to base 0");
+        }
+        assert_eq!(setter_request(false, 0, ModeId::Bfbc2), ModeId::Bfbc2);
+        assert_eq!(setter_request(false, 1, ModeId::Bfbc2), ModeId::Vietnam);
+        assert_eq!(setter_request(false, 7, ModeId::Bf1943), ModeId::Bfbc2, "out of range: base 0");
+        // the menu's codes (ModeId::from_menu_code)
+        assert_eq!(setter_request(true, 1, ModeId::Bf1943), ModeId::Vietnam);
+        assert_eq!(setter_request(true, 3, ModeId::Bfbc2), ModeId::Bf1943);
+        assert_eq!(setter_request(true, 4, ModeId::Bfbc2), ModeId::Bfbc1);
+        assert_eq!(setter_request(true, 0, ModeId::Bfbc1), ModeId::Bfbc2);
+        assert_eq!(MENU_SETTER_RETURN, 0x0077_D87A + 5);
     }
 }
