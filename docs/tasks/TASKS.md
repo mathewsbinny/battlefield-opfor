@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-566 tasks; the suite at version 0.37.0. Lanes: In progress 9, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 35, On hold 16, Done 390, Dropped or merged 54.
+582 tasks; the suite at version 0.37.0. Lanes: In progress 9, Ready to merge 5, Queued next 26, Queued: battlefield-opfor's phase 31, Queued later 42, On hold 25, Done 390, Dropped or merged 54.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -99,7 +99,7 @@
 | HK4 | bfo | menus | The UI 3D scene glue: loadScene 0xFA8D80, bind body 0xFA4BF0, createView 0xFA4550, 0xFA7EB0; with the GRK rounds. Size M. |  |  |
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 
-## Queued later (35)
+## Queued later (42)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -138,8 +138,15 @@
 | KB2-KB4 | bfo, suite, xenolith | docs | Knowledge base follow-ups after KB1: KB2-KB3 named only in the session so far; KB4 cleaned copies of DOC1's moved documents. KB1 itself merged on 2026-11-28 (its own card). |  |  |
 | TG-rest | suite | terrain | The terrain generator's leftovers: Shores and partial water bodies (TGEN-WATER-1), the bright shallow sea floor, temperate's ridged / terraced option, jungle's slope percentile, multi-ring terrains, generated terrain shown in the views before export ... |  |  |
 | UI3D-SPEC | suite | docs | A spec chapter for the UI 3D scenes: A rule family for XB3D0's scene findings (Gunrack, 3D minimap). |  |  |
+| AIS-rest2-RE3 | suite | navai | The M-COM's armed and destroyed state: Bot RE item 3: the M-COM's arming interaction (BOT-GS-9), its armed state and timer, and the event graph from OnInteraction to onDestroyed; static first, step 9 of the play test as the check. Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE4 | suite | navai | The bot's unnamed parts: Bot RE item 4: the roles of the bot object's +0x80, +0x94 and +0xA0 - +0xB0 and the senses' target record layout (BOT-PER-4); static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE5 | suite | navai | The order and squad runtime beyond IssueOrder: Bot RE item 5: the order issue (0x5A5490), how a goal list takes the order's urgency modifiers, the urgency sum and arg-max, the squad update; static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE6 | suite | navai | Who sets the seat-entry request: Bot RE item 6: a scan for writes of the proxy's +0x24 from DICE's AI code (BOT-CTL-8); static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE7 | suite | navai | The soldier interface's state bits: Bot RE item 7: name the soldier interface's state bits and input slot 16's value from the soldier's readers; static. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE8 | suite | navai | The combat fire path: Bot RE item 8: who stores BehaviourFire's action object (+0x10) and what its update calls; static, with step 10 of the play test naming the site. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE9 | suite | navai | Award listeners and the career save: Bot RE item 9: the award listener classes, where a finished award is written, and why the career save drops the round's kills; static. Not part of AIS-rest2's own scope; filed under it as the bot item it was listed ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 
-## On hold (16)
+## On hold (25)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -159,6 +166,15 @@
 | B43TS-DOCS | bf1943 | bf1943-native | bf1943-tool-suite: anything unique moved to the suite / xenolith, then a reference page of its peculiarities: Kept on hold. First move anything unique in bf1943-tool-suite to the suite or xenolith; afterwards write one document describing its peculiarities, as a reference for later. (Was: the README still describes the ... |  |  |
 | CRASH-INV | bfo | host | The OPFOREngine.exe crash investigation: Until the user asks. Re-checked after VR-fix4; closed (dropped) if the crash does not reproduce | VR-fix4 |  |
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
+| AIS-rest2-RE1 | suite | navai | The AI input object in a running game: Bot RE item 1: the play test (steps 1 - 7 of the plan) that proves BOT-CTL-2, BOT-CTL-3 and BOT-CTL-7 and decides between the two ways of BOT-CTL-4. Waits for in-game tests. Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE2 | suite | navai | Bots in captures and tickets: the play-test confirmation: Bot RE item 2: settled statically (captures BOT-GS-5; tickets and Rush lives BOT-GS-6 - 8); steps 8 and 9 of the play-test plan confirm it in game. Details: bfo:docs/tasks/spec-task-notes.md, "Bot AI". |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-ERAS | suite, bfo | tooling | Pending playtests: eras: eras.md's eight playtests: each era loading in its own era in one session, switching to eras 2 and 3 offline, the gameModChange labels, each era's table entries, the era asset's pages, the offline level list's ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-ERAS-N | suite, bfo | tooling | Pending playtests: N eras: eras_n.md's four playtests: a page above 3 in GameSettings.bin, gotoAndStop with an unknown label, a fifth era's frames, the server's level list with an era tag. On hold with the in-game tests (paused 2026-11-20). ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-GAMEMODES | suite, bfo | tooling | Pending playtests: game modes: gamemodes.md's six playtests: the menu era after a Vietnam match, a level of another era in an era session, a Pacific level's stings, a new ModeID's squad behaviour, the mode names of Air Superiority and Onslaught, a ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-SCRIPTING | suite, bfo | tooling | Pending playtests: scripting: scripting.md: a playtest of ChangeSetting (a level with a game setting entity) and a test start with IsMenuDevOptsEnabled forced (what DICE's debug-menu entities do). On hold with the in-game tests (paused ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-SETTINGS | suite, bfo | tooling | Pending test start: settings files: settings.md: a test start with copies of the files: what the renderer does with SelectedRenderer_None, and what a damaged GameSettings.bin does. On hold with the in-game tests (paused 2026-11-20). Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-SQUADS | suite, bfo | tooling | Pending playtest: squad spawning: squads.md: spawning on a mate prone on a ledge, in a full vehicle, outside the combat area, and twice in a row. On hold with the in-game tests (paused 2026-11-20). Details: bfo:docs/tasks/spec-task-notes.md. |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| PT-VEGETATION | suite, bfo | tooling | Pending playtests: vegetation: vegetation.md: a settings dump for the engine's default UndergrowthWindSpeed and UndergrowthMaxHeight, and a test start setting the engine settings from the command line (SET-CLI-1, VEG-UG-8). On hold with the ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 
 ## Done (390)
 
