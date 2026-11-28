@@ -395,11 +395,18 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
     unsafe {
         LABEL_BUF[0..8].copy_from_slice(label_8);
         LABEL_BUF[8] = 0;
-        let cfg: &[u8] = match mode {
-            ModeId::Bf1943 => b"pacific_menuConfig\0",
-            _ => b"nam_menuConfig\0",
+        // the name the era's main-menu stack holds (opfor_vfs::modes; BFBC1: stock menuConfig, as
+        // there is no bc1_menuConfig and nam_menuConfig lives only in the stock Package mainmenu
+        // that BFBC1's replaces). Engine mode 0 (BFBC2) never reads this buffer.
+        let name = match mode {
+            ModeId::Bfbc2 => "nam_menuConfig",
+            m => ModeTable::default().spec(m).menu_config,
         };
-        MENU_CONFIG_BUF[..cfg.len()].copy_from_slice(cfg);
+        let bytes = name.as_bytes();
+        for i in 0..32 {
+            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() { bytes[i] } else { 0 };
+        }
+        crate::log_line(&format!("mode: main-menu config name for {mode:?} -> '{name}'"));
     }
 }
 

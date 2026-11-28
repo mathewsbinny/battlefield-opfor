@@ -144,7 +144,11 @@ impl ModeTable {
                 display_name: "Battlefield: Bad Company",
                 matchmaking_mod_id: "BFBC1",
                 label_8: *b"BFBC2BC1",
-                menu_config: "bc1_menuConfig",
+                // BFBC1 rides engine mode 1, whose picker (0x0075AEA1) resolves the config by name
+                // (0x0075AE80). BFBC1's mainmenu-00 replaces stock Package mainmenu, the only
+                // bundle with nam_menuConfig, and no bc1_menuConfig exists: the name it resolves is
+                // stock BFBC2's menuConfig (in its own bundle, and in stock Dist mainmenu-00)
+                menu_config: "menuConfig",
                 hud_config: "bc1_hudConfig",
                 game_tips: "Menu/GameTips/bc1_GameTips",
                 kit_count: 5,
@@ -193,6 +197,21 @@ mod tests {
         assert_eq!(&table.spec(ModeId::Vietnam).label_8, b"BFBC2Nam");
         assert_eq!(&table.spec(ModeId::Bf1943).label_8, b"BFBC2143");
         assert_eq!(&table.spec(ModeId::Bfbc1).label_8, b"BFBC2BC1");
+    }
+
+    /// The menu config each era's engine-mode-1 picker is pointed at must be a partition its main
+    /// menu stack holds: Vietnam stock Package's nam_menuConfig, BF1943 its pacific_menuConfig,
+    /// BFBC1 stock menuConfig (there is no bc1_menuConfig).
+    #[test]
+    fn menu_configs_are_names_the_stacks_hold() {
+        let t = ModeTable::new(0x0F);
+        assert_eq!(t.spec(ModeId::Bfbc2).menu_config, "menuConfig");
+        assert_eq!(t.spec(ModeId::Vietnam).menu_config, "nam_menuConfig");
+        assert_eq!(t.spec(ModeId::Bf1943).menu_config, "pacific_menuConfig");
+        assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "menuConfig");
+        for id in ModeId::HUB_ORDER {
+            assert!(t.spec(id).menu_config.len() < 31, "fits the host's 32-byte name buffer");
+        }
     }
 
     #[test]
