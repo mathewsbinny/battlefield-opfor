@@ -576,8 +576,68 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
         println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
     }
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[])?;
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
+}
+
+/// The four BF1943 maps.
+const BF1943_LEVELS: [&str; 4] = ["coral_sea", "guadal_canal", "iwo_jima_s", "wake_island_s"];
+
+/// Round SC1: every installed BF1943 level's PC databases with BF1943's own shaders translated on Dx9, Dx10 and
+/// Dx11 (`xenolith bf1943-level-shaders`: objects with their hand-held weapons, soldiers, level parts, terrain
+/// strips and patches; rotors, propellers and glass kept on their BFBC2 donor). The levels themselves come from
+/// the WW2 pipeline; a level not installed is skipped.
+fn translate_bf1943_levels(opfor_dir: &Path, raw_dir: &Path, xenolith: &Path, only: &[String]) -> Result<(), String> {
+    let mod_levels = opfor_dir.join("modules").join("bf1943").join("levels");
+    let shared: Vec<String> = [
+        mod_levels.join("ww2_common").join("level-00.fbrb"),
+        opfor_dir.join("engine").join("Dist").join("win32").join("levels").join("mp_common").join("level-00.fbrb"),
+        opfor_dir.join("engine").join("Dist").join("win32").join("async").join("startup-00.fbrb"),
+    ]
+    .iter()
+    .filter(|p| p.is_file())
+    .map(|p| p.display().to_string())
+    .collect();
+    for lv in BF1943_LEVELS {
+        if !only.is_empty() && !only.iter().any(|o| o.eq_ignore_ascii_case(lv)) {
+            continue;
+        }
+        let pc = mod_levels.join(lv).join("level-00.fbrb");
+        // BF1943's Xbox levels ship as reduced-level-00.fbrb
+        let xdir = raw_dir.join("dist").join("xenon").join("levels").join(lv);
+        let xbox = ["reduced-level-00.fbrb", "level-00.fbrb"]
+            .iter()
+            .map(|n| xdir.join(n))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| xdir.join("reduced-level-00.fbrb"));
+        if !pc.is_file() || !xbox.is_file() {
+            println!("  [BF1943 shaders] {lv}: not installed or no Xbox level, skipped");
+            continue;
+        }
+        let mut a: Vec<String> =
+            vec!["bf1943-level-shaders".into(), xbox.display().to_string(), pc.display().to_string(), pc.display().to_string()];
+        a.extend(shared.iter().cloned());
+        let out = run_xenolith(xenolith, &a)?;
+        for l in out.lines().filter(|l| l.contains(" programs | ")) {
+            println!("  [BF1943 shaders] {lv} {l}");
+        }
+        let kept = out.lines().filter(|l| l.contains("kept on donor")).count();
+        println!("  [BF1943 shaders] {lv}: {kept} entries kept on donor");
+    }
+    Ok(())
+}
+
+/// `bf1943-level-shaders [--levels a,b] [--opfor <dir>]`: [`translate_bf1943_levels`] alone, over the Xbox data
+/// `port-bf1943` extracted (`work/bf1943/extracted`, or `--xenon <dir>` holding `dist/xenon/levels`).
+pub fn cmd_bf1943_level_shaders(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let raw_dir = flag_val(args, "--xenon").unwrap_or_else(|| opfor_dir.join("work").join("bf1943").join("extracted"));
+    let xenolith = opfor_dir.join("utility").join("xenolith.exe");
+    let only: Vec<String> = flag_str(args, "--levels")
+        .map(|s| s.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_default();
+    translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &only)
 }
 
 // ---------------------------------------------------------------------------
@@ -960,13 +1020,33 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     data: s.data.clone(),
                 });
             }
-            write_fbrb(&lv_mod_dir.join("level-00.fbrb"), ver, &out_entries, true)?;
+            let lv_bundle = lv_mod_dir.join("level-00.fbrb");
+            write_fbrb(&lv_bundle, ver, &out_entries, true)?;
             let _ = fs::remove_file(&tmp_port);
             let _ = fs::remove_file(&tmp_dedup);
             println!(
                 "  level-00 final: {} entries (stripped_shaders={stripped})",
                 out_entries.len()
             );
+            // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
+            // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
+            // DICE-style shaders.dbx; every console database stripped.
+            let out_sh = run_xenolith(
+                &xenolith,
+                &[
+                    "bfbc1-level-shaders".into(),
+                    raw_lvl.display().to_string(),
+                    lv_bundle.display().to_string(),
+                    bfbc2_dir.display().to_string(),
+                    work_dir.join("shader_donors").display().to_string(),
+                    lv_bundle.display().to_string(),
+                ],
+            )?;
+            for l in out_sh.lines().filter(|l| l.contains(" programs | ")) {
+                println!("  shaders {l}");
+            }
+            let kept = out_sh.lines().filter(|l| l.contains("kept on donor")).count();
+            println!("  shaders: {kept} entries kept on donor");
         }
 
         // Author native PC loader-00.fbrb (BFBC1 ported loading music + PC Bink fallback)

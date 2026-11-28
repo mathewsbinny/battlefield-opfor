@@ -715,40 +715,6 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
 // Command 4: `bfbc1-mainmenu` (Native BFBC1 mainmenu-00.fbrb + PC 3D Gunrack)
 // ---------------------------------------------------------------------------
 
-fn rewrite_gunrack_shaders_xml(xml: &str) -> Option<String> {
-    let part_guid = xml.split("partition guid=\"").nth(1)?.split('"').next()?;
-    let primary = xml.split("primaryInstance=\"").nth(1)?.split('"').next()?;
-    let inst_guid = xml.split("<instance guid=\"").nth(1)?.split('"').next()?;
-    let name_val = xml
-        .split("<field name=\"Name\">")
-        .nth(1)?
-        .split("</field>")
-        .next()?;
-    Some(format!(
-        "<?xml version=\"1.0\"?>\n\
-         <partition guid=\"{part_guid}\" primaryInstance=\"{primary}\" exportMode=\"All\">\n\
-         \t<instance guid=\"{inst_guid}\" type=\"Render.ShaderDatabaseCollection\" id=\"Shaders\">\n\
-         \t\t<field name=\"Name\">{name_val}</field>\n\
-         \t\t<field name=\"MemoryReportGroup\">MemoryReportGroup_default</field>\n\
-         \t\t<array name=\"Groups\">\n\
-         \t\t\t<complex>\n\
-         \t\t\t\t<field name=\"Name\">Scenes/UI/Gunrack/Shaders/Dx9_Single</field>\n\
-         \t\t\t\t<field name=\"Path\">ShaderRenderPath_Dx9</field>\n\
-         \t\t\t</complex>\n\
-         \t\t\t<complex>\n\
-         \t\t\t\t<field name=\"Name\">Scenes/UI/Gunrack/Shaders/Dx10_Single</field>\n\
-         \t\t\t\t<field name=\"Path\">ShaderRenderPath_Dx10</field>\n\
-         \t\t\t</complex>\n\
-         \t\t\t<complex>\n\
-         \t\t\t\t<field name=\"Name\">Scenes/UI/Gunrack/Shaders/Dx11_Single</field>\n\
-         \t\t\t\t<field name=\"Path\">ShaderRenderPath_Dx11</field>\n\
-         \t\t\t</complex>\n\
-         \t\t</array>\n\
-         \t</instance>\n\
-         </partition>\n"
-    ))
-}
-
 pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
@@ -785,8 +751,8 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
         ])
         .output()
         .map_err(|e| format!("run xenolith port-fbrb: {e}"))?;
-    let _ = fs::remove_file(&tmp_raw);
     if !out_port.status.success() {
+        let _ = fs::remove_file(&tmp_raw);
         let _ = fs::remove_file(&tmp_port);
         return Err(format!(
             "xenolith port-fbrb mainmenu failed: {}",
@@ -794,78 +760,21 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
         ));
     }
 
-    // Load PC Dx9/Dx10/Dx11 shader databases from BFBC2 donor level (mp_012gr)
-    let donor_lvl = bfbc2
-        .join("Dist")
-        .join("win32")
-        .join("levels")
-        .join("mp_012gr")
-        .join("level-00.fbrb");
-    let (_, donor_entries) = read_fbrb(&donor_lvl)?;
-    let mut pc_shaders: Vec<FbrbEntry> = Vec::new();
-    for (ext, target_name) in [
-        ("Dx9ShaderDatabase", "Scenes/UI/Gunrack/Shaders/Dx9_Single.res"),
-        ("Dx10ShaderDatabase", "Scenes/UI/Gunrack/Shaders/Dx10_Single.res"),
-        ("Dx11ShaderDatabase", "Scenes/UI/Gunrack/Shaders/Dx11_Single.res"),
-    ] {
-        if let Some(s) = donor_entries.iter().find(|e| e.ext == ext) {
-            pc_shaders.push(FbrbEntry {
-                name: target_name.to_owned(),
-                ext: s.ext.clone(),
-                flags: 0x0001_0000,
-                data: s.data.clone(),
-            });
-        }
-    }
-    if pc_shaders.len() != 3 {
-        let _ = fs::remove_file(&tmp_port);
-        return Err(format!(
-            "expected 3 PC shader databases in {}, found {}",
-            donor_lvl.display(),
-            pc_shaders.len()
-        ));
-    }
-
+    // The ported bundle without the console's loose Xenos shaders; the Gunrack scenes' shader databases are built
+    // next, per scene, by `xenolith gunrack-shaders` (round SC1: each scene's own Dx9 / Dx10 / Dx11 databases for
+    // exactly its meshes, translated from its Xbox database, replacing the copy of mp_012gr's whole-level ones).
     let (ver, entries) = read_fbrb(&tmp_port)?;
-    let _ = fs::remove_file(&tmp_port);
-
-    let mut out_entries = Vec::with_capacity(entries.len() + 3);
+    let mut out_entries = Vec::with_capacity(entries.len());
     let mut stripped = 0usize;
-    let mut gunrack_rewritten = 0usize;
-
     for e in entries {
-        if matches!(
-            e.ext.as_str(),
-            "XenonVertexShader"
-                | "XenonPixelShader"
-                | "ShaderDatabase"
-                | "Dx9ShaderDatabase"
-                | "Dx10ShaderDatabase"
-                | "Dx11ShaderDatabase"
-        ) {
+        if matches!(e.ext.as_str(), "XenonVertexShader" | "XenonPixelShader") {
             stripped += 1;
-            continue;
-        }
-        let nl = e.name.to_ascii_lowercase();
-        if nl.starts_with("scenes/ui/gunrack/")
-            && nl.ends_with("/shaders.dbx")
-            && let Ok(parsed) = dbx::parse(&e.data)
-            && let Some(new_xml) = rewrite_gunrack_shaders_xml(&parsed.to_xml())
-            && let Ok(rebuilt) = dbx::from_xml(&new_xml)
-        {
-            out_entries.push(FbrbEntry {
-                name: e.name,
-                ext: e.ext,
-                flags: e.flags,
-                data: rebuilt.to_bytes(),
-            });
-            gunrack_rewritten += 1;
             continue;
         }
         out_entries.push(e);
     }
+    write_fbrb(&tmp_port, ver, &out_entries, true)?;
 
-    out_entries.extend(pc_shaders);
     let dest = opfor
         .join("modules")
         .join("bfbc1")
@@ -875,13 +784,33 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     if let Some(p) = dest.parent() {
         fs::create_dir_all(p).map_err(|e| e.to_string())?;
     }
-    write_fbrb(&dest, ver, &out_entries, true)?;
+    let cache = opfor.join("work").join("shader_donors");
+    let out_sh = Command::new(&xenolith)
+        .args([
+            "gunrack-shaders".to_owned(),
+            tmp_raw.display().to_string(),
+            tmp_port.display().to_string(),
+            bfbc2.display().to_string(),
+            cache.display().to_string(),
+            dest.display().to_string(),
+        ])
+        .output()
+        .map_err(|e| format!("run xenolith gunrack-shaders: {e}"))?;
+    let _ = fs::remove_file(&tmp_raw);
+    let _ = fs::remove_file(&tmp_port);
+    if !out_sh.status.success() {
+        return Err(format!(
+            "xenolith gunrack-shaders failed: {}",
+            String::from_utf8_lossy(&out_sh.stderr)
+        ));
+    }
+    let log = String::from_utf8_lossy(&out_sh.stdout);
+    let kept = log.lines().filter(|l| l.contains("kept on donor")).count();
     println!(
-        "[mainmenu] Wrote {} ({} entries, {} Gunrack scenes -> PC Dx9/10/11, stripped {} Xenon shaders)",
+        "[mainmenu] Wrote {} ({} entries before the Gunrack databases, stripped {stripped} Xenon shaders; Gunrack: {} lines, {kept} entries kept on donor)",
         dest.display(),
         out_entries.len(),
-        gunrack_rewritten,
-        stripped
+        log.lines().count()
     );
     Ok(())
 }
