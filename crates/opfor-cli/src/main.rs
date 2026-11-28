@@ -12,6 +12,7 @@ mod bfbc1;
 mod bfbc1_fonts;
 mod bfbc2_menus;
 mod console_aimer;
+mod datapath;
 mod engine_stage;
 mod era_parity;
 mod fonts1943;

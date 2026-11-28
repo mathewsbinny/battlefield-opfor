@@ -705,6 +705,7 @@ fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
 
 pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String> {
     let iso_path = flag_val(args, "--iso")
+        .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all] [--levels a,b] [--skip-streaming]")?;
     let bfbc2_dir = flag_val(args, "--bfbc2")
         .ok_or("missing --bfbc2 <dir>")?;
