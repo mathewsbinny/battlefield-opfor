@@ -269,7 +269,7 @@ pub fn cmd_console_menus(args: &[String]) -> Result<(), String> {
     let (ver, mut entries) = read_fbrb(&src)?;
     let mut results = Vec::new();
     for e in &mut entries {
-        if e.ext != "SwfMovie" {
+        if e.type_name != "SwfMovie" {
             continue;
         }
         let r = run_movie(&e.name, &e.data, &t)?;
@@ -370,7 +370,7 @@ mod tests {
             let t = table(g).unwrap();
             for p in list.split(';').filter(|s| !s.is_empty()) {
                 let (_, entries) = read_fbrb(Path::new(p)).unwrap();
-                for e in entries.iter().filter(|e| e.ext == "SwfMovie") {
+                for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                     let r = run_movie(&e.name, &e.data, &t).unwrap();
                     assert!(r.findings.is_empty(), "{p}: {}: {:?}", e.name, r.findings);
                 }

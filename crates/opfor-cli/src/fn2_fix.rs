@@ -15,7 +15,7 @@ use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 /// Repair the movies of one bundle's entries in place: (movies repaired, functions repaired, movies read).
 pub(crate) fn repair_entries(entries: &mut [FbrbEntry], label: &str) -> (usize, usize, usize) {
     let (mut movies, mut functions, mut read) = (0, 0, 0);
-    for e in entries.iter_mut().filter(|e| e.ext == "SwfMovie") {
+    for e in entries.iter_mut().filter(|e| e.type_name == "SwfMovie") {
         read += 1;
         match opfor_apt::fn2::repair_res(&e.data) {
             Ok((Some(res), r)) => {
@@ -129,7 +129,7 @@ mod tests {
         let (mut repaired, mut left) = (0, 0);
         for p in v.to_string_lossy().split(';').filter(|p| !p.is_empty()) {
             let (_, entries) = read_fbrb(Path::new(p)).unwrap();
-            for e in entries.iter().filter(|e| e.ext == "SwfMovie") {
+            for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();
                 eprintln!("{p}:{}: {r:?}", e.name);
                 if let Some(out) = out {
@@ -153,7 +153,7 @@ mod tests {
         eprintln!("converted bundles: {repaired} movie(s) repaired, {left} left");
         if let Some(pc) = std::env::var_os("OPFOR_FN2_PC") {
             let (_, entries) = read_fbrb(Path::new(&pc)).unwrap();
-            for e in entries.iter().filter(|e| e.ext == "SwfMovie") {
+            for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();
                 assert!(out.is_none(), "{}: DICE's PC movie touched: {r:?}", e.name);
             }

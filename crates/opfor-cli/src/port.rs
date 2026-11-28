@@ -337,7 +337,7 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
                 if let Ok((_, src_ents)) = read_fbrb(&src_ingame) {
                     for e in src_ents {
                         let nl = e.name.to_ascii_lowercase();
-                        if e.ext == "ITexture" && nl.ends_with("/ui/minimaptexture.res") && seen.insert(nl) {
+                        if e.type_name == "ITexture" && nl.ends_with("/ui/minimaptexture.res") && seen.insert(nl) {
                             ents.push(e);
                             changed = true;
                         }
@@ -425,7 +425,7 @@ pub fn build_havok_template(bfbc2_dir: &Path, out_path: &Path) -> Result<usize, 
         if let Ok((_, entries)) = read_fbrb(fbrb) {
             scanned += 1;
             for e in entries {
-                if (e.ext == "HavokPhysicsData" || e.ext == "RagdollResource")
+                if (e.type_name == "HavokPhysicsData" || e.type_name == "RagdollResource")
                     && e.data.len() >= 64
                     && find_bytes(&e.data, b"Havok-5.5.0").is_some()
                 {
@@ -826,7 +826,7 @@ fn replace_bytes_all(data: &mut [u8], from: &[u8], to: &[u8]) {
 }
 
 fn extract_two_guids_via_xenolith(_xenolith: &Path, dbx_bytes: &[u8]) -> Option<(String, String)> {
-    let xml = x360_frostbite::dbx::parse(dbx_bytes).ok()?.to_xml();
+    let xml = crate::dbxio::to_xml(dbx_bytes).ok()?;
     let mut found = Vec::new();
     let mut rest = xml.as_str();
     while let Some(pos) = rest.find("guid=\"") {
@@ -848,7 +848,7 @@ fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
             continue;
         };
         for e in entries {
-            if e.ext != "Wave" || e.data.len() < 40 {
+            if e.type_name != "Wave" || e.data.len() < 40 {
                 continue;
             }
             let nl = e.name.replace('\\', "/").to_ascii_lowercase();
@@ -911,13 +911,8 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     let (_, donor_entries) = read_fbrb(&donor_fbrb)?;
     let donor_shaders: Vec<FbrbEntry> = donor_entries
         .iter()
-        .filter(|e| matches!(e.ext.as_str(), "Dx9ShaderDatabase" | "Dx10ShaderDatabase" | "Dx11ShaderDatabase"))
-        .map(|e| FbrbEntry {
-            name: e.name.clone(),
-            ext: e.ext.clone(),
-            flags: e.flags,
-            data: e.data.clone(),
-        })
+        .filter(|e| matches!(e.type_name.as_str(), "Dx9ShaderDatabase" | "Dx10ShaderDatabase" | "Dx11ShaderDatabase"))
+        .map(|e| FbrbEntry::new(e.name.clone(), e.type_name.clone(), e.data.clone()).with_flags(e.flags))
         .collect();
     let donor_shaders_key = format!("levels/{DONOR_LEVEL}/shaders.dbx");
     let donor_shaders_dbx = donor_entries
@@ -1103,7 +1098,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
             let mut stripped = 0usize;
             for e in entries {
                 if matches!(
-                    e.ext.as_str(),
+                    e.type_name.as_str(),
                     "XenonVertexShader"
                         | "XenonPixelShader"
                         | "ShaderDatabase"
@@ -1134,34 +1129,19 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     if let (Some(di), Some(ti_b)) = (guid_to_bytes_le(DONOR_INST_GUID), guid_to_bytes_le(&ti)) {
                         replace_bytes_all(&mut patched, &di, &ti_b);
                     }
-                    out_entries.push(FbrbEntry {
-                        name: e.name,
-                        ext: e.ext,
-                        flags: e.flags,
-                        data: patched,
-                    });
+                    out_entries.push(FbrbEntry::new(e.name, e.type_name, patched).with_flags(e.flags));
                     continue;
                 }
                 if e.name.eq_ignore_ascii_case(&target_desc_key)
                     && let Some(ref dbytes) = desc_dbx
                 {
-                    out_entries.push(FbrbEntry {
-                        name: e.name,
-                        ext: e.ext,
-                        flags: e.flags,
-                        data: dbytes.clone(),
-                    });
+                    out_entries.push(FbrbEntry::new(e.name, e.type_name, dbytes.clone()).with_flags(e.flags));
                     continue;
                 }
                 out_entries.push(e);
             }
             for s in &donor_shaders {
-                out_entries.push(FbrbEntry {
-                    name: s.name.clone(),
-                    ext: s.ext.clone(),
-                    flags: s.flags,
-                    data: s.data.clone(),
-                });
+                out_entries.push(FbrbEntry::new(s.name.clone(), s.type_name.clone(), s.data.clone()).with_flags(s.flags));
             }
             // BFBC1's LevelDescription has no GameMode: the running level's description takes the registered one's
             // (0x74EAB3 read a null GameMode at load, fix5 D2)
@@ -1247,40 +1227,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     }
 
     if !skip_streaming && streaming_path.is_file() {
-        let mut all_raw_lvls = Vec::new();
-        let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
-        if let Ok(rd) = fs::read_dir(&lvls_dir) {
-            for ent in rd.flatten() {
-                let p = ent.path().join("level-00.fbrb");
-                if p.is_file() {
-                    all_raw_lvls.push(p);
-                }
-            }
-        }
-        all_raw_lvls.sort();
-        let wanted = collect_referenced_sns_keys(&all_raw_lvls);
-        println!(
-            "\n[Stage 2/3] Filtering {} referenced streaming_sounds entries across {} levels...",
-            wanted.len(),
-            all_raw_lvls.len()
-        );
-        let (ver_s, ss_entries) = read_fbrb(&streaming_path)?;
-        let filtered: Vec<FbrbEntry> = ss_entries
-            .into_iter()
-            .filter(|e| wanted.contains(&e.name.replace('\\', "/").to_ascii_lowercase()))
-            .collect();
-        let sub_sns = std::env::temp_dir().join(format!("opfor_filtered_sns_{pid}.fbrb"));
-        write_fbrb(&sub_sns, ver_s, &filtered, false)?;
-        let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
-        for lp in &all_raw_lvls {
-            cmd.push("--waves".into());
-            cmd.push(lp.display().to_string());
-        }
-        cmd.push(sub_sns.display().to_string());
-        cmd.push(mod_dir.join("streaming_sounds-00.fbrb").display().to_string());
-        let out_ss = run_xenolith(&xenolith, &cmd)?;
-        let _ = fs::remove_file(&sub_sns);
-        println!("  streaming_sounds-00: {out_ss}");
+        port_bfbc1_streaming(&xenolith, &raw_dir, &streaming_path, &mod_dir.join("streaming_sounds-00.fbrb"))?;
     }
 
     // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
@@ -1292,11 +1239,125 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     Ok(())
 }
 
+/// Every extracted Xbox bundle of every BFBC1 level that can hold `Wave` resources: `level-00.fbrb` plus each
+/// bundle under the level's `vo\` (the voice-over, `vo\en-00.fbrb`) and `ui\` folders. Terrain bundles hold none.
+///
+/// Round CV2 (bfo B21): the streaming filter and the SNR headers were read from `level-00` only, while every VO
+/// `Wave` lives in `vo\en-00`, so none of the 19,607 `sound/vo` streams was ported and the VO played silent.
+fn bfbc1_wave_bundles(lvls_dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir(lvls_dir) else {
+        return out;
+    };
+    for ent in rd.flatten() {
+        let lv = ent.path();
+        let main = lv.join("level-00.fbrb");
+        if main.is_file() {
+            out.push(main);
+        }
+        for sub in ["vo", "ui"] {
+            let Ok(sd) = fs::read_dir(lv.join(sub)) else {
+                continue;
+            };
+            for f in sd.flatten() {
+                let p = f.path();
+                if p.is_file()
+                    && p.extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Stage 2b: the PC `streaming_sounds-00.fbrb` from the Xbox one, keeping every stream a level's `Wave` points at
+/// (level, VO and UI bundles) and transcoding EA-XMA to PC EA-XAS through `xenolith port-streaming-sounds` (the
+/// LGPL `x360-xma` decoder behind xenolith's `xma` feature).
+fn port_bfbc1_streaming(
+    xenolith: &Path,
+    raw_dir: &Path,
+    streaming_path: &Path,
+    out: &Path,
+) -> Result<(), String> {
+    let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
+    let wave_bundles = bfbc1_wave_bundles(&lvls_dir);
+    let wanted = collect_referenced_sns_keys(&wave_bundles);
+    let (ver_s, ss_entries) = read_fbrb(streaming_path)?;
+    let filtered: Vec<FbrbEntry> = ss_entries
+        .into_iter()
+        .filter(|e| wanted.contains(&e.name.replace('\\', "/").to_ascii_lowercase()))
+        .collect();
+    let vo = filtered
+        .iter()
+        .filter(|e| {
+            e.name
+                .replace('\\', "/")
+                .to_ascii_lowercase()
+                .starts_with("sound/vo/")
+        })
+        .count();
+    println!(
+        "\n[Stage 2/3] Filtering streaming_sounds: {} keys referenced by {} level / VO / UI bundles, {} entries kept ({} sound/vo)...",
+        wanted.len(),
+        wave_bundles.len(),
+        filtered.len(),
+        vo
+    );
+    let sub_sns =
+        std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
+    write_fbrb(&sub_sns, ver_s, &filtered, false)?;
+    let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
+    for lp in &wave_bundles {
+        cmd.push("--waves".into());
+        cmd.push(lp.display().to_string());
+    }
+    cmd.push(sub_sns.display().to_string());
+    cmd.push(out.display().to_string());
+    let res = run_xenolith(xenolith, &cmd);
+    let _ = fs::remove_file(&sub_sns);
+    let out_ss = res?;
+    println!("  streaming_sounds-00: {out_ss}");
+    Ok(())
+}
+
+/// `opfor-cli port-bfbc1-streaming [--opfor <dir>] [--out <file>]`: rerun only stage 2b of `port-bfbc1` on the
+/// already extracted Xbox bundles (`work\bfbc1\extracted`), into `modules\bfbc1\streaming_sounds-00.fbrb` or `--out`.
+pub fn cmd_port_bfbc1_streaming(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let xenolith = flag_val(args, "--xenolith")
+        .unwrap_or_else(|| opfor_dir.join("utility").join("xenolith.exe"));
+    if !xenolith.is_file() {
+        return Err(format!("Missing {}", xenolith.display()));
+    }
+    let raw_dir = opfor_dir.join("work").join("bfbc1").join("extracted");
+    let streaming_path = raw_dir
+        .join("dist")
+        .join("xenon")
+        .join("streaming_sounds-00.fbrb");
+    if !streaming_path.is_file() {
+        return Err(format!(
+            "Missing {} (run port-bfbc1 first)",
+            streaming_path.display()
+        ));
+    }
+    let out = flag_val(args, "--out").unwrap_or_else(|| {
+        opfor_dir
+            .join("modules")
+            .join("bfbc1")
+            .join("streaming_sounds-00.fbrb")
+    });
+    port_bfbc1_streaming(&xenolith, &raw_dir, &streaming_path, &out)
+}
+
 fn extract_primary_guid_via_xenolith(_xenolith: &Path, dbx_bytes: &[u8]) -> Option<String> {
     let parsed = x360_frostbite::dbx::parse(dbx_bytes).ok()?;
     parsed
         .partition()
-        .and_then(|p| p.attr("primaryInstance"))
+        .and_then(|p| parsed.attr(p, "primaryInstance"))
         .map(str::to_ascii_lowercase)
 }
 
@@ -1340,47 +1401,34 @@ fn author_bfbc1_loader_ingame(
         let (_, ui_ents) = read_fbrb(&ui_bundle)?;
         let wave_opt = ui_ents
             .iter()
-            .find(|e| e.ext == "Wave" && e.name.to_ascii_lowercase().contains("load"))
-            .or_else(|| ui_ents.iter().find(|e| e.ext == "Wave" && e.name.to_ascii_lowercase().contains("music")));
+            .find(|e| e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("load"))
+            .or_else(|| ui_ents.iter().find(|e| e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("music")));
         if let Some(w) = wave_opt {
             let stem = w.name[..w.name.len().saturating_sub(4)].to_ascii_lowercase();
             let dbx_want = format!("{stem}.dbx");
-            loader_entries.push(FbrbEntry {
-                name: w.name.clone(),
-                ext: w.ext.clone(),
-                flags: 0x0001_0000,
-                data: w.data.clone(),
-            });
+            loader_entries.push(FbrbEntry::new(w.name.clone(), w.type_name.clone(), w.data.clone()));
             if let Some(wd) = ui_ents.iter().find(|e| e.name.eq_ignore_ascii_case(&dbx_want)) {
                 if let Some(g) = extract_primary_guid_via_xenolith(xenolith, &wd.data) {
                     music_ref = Some(format!("{stem}/{g}"));
                 }
-                loader_entries.push(FbrbEntry {
-                    name: wd.name.clone(),
-                    ext: wd.ext.clone(),
-                    flags: 0x0001_0000,
-                    data: wd.data.clone(),
-                });
+                loader_entries.push(FbrbEntry::new(wd.name.clone(), wd.type_name.clone(), wd.data.clone()));
             }
         }
         if !is_sp {
             let ui_prefix = format!("levels/{lv}/ui/");
             for e in &ui_ents {
                 let nl = e.name.to_ascii_lowercase();
-                if nl.starts_with(&ui_prefix) && (e.ext == "ITexture" || nl.ends_with(".dbx")) {
+                if nl.starts_with(&ui_prefix) && (e.type_name == "ITexture" || nl.ends_with(".dbx")) {
                     loader_entries.push(e.clone());
                 }
             }
             let desc_want = format!("levels/{lv}_description.dbx");
             if let Some(d_ent) = ui_ents.iter().find(|e| e.name.eq_ignore_ascii_case(&desc_want))
-                && let Ok(parsed) = x360_frostbite::dbx::parse(&d_ent.data)
+                && let Ok(xml) = crate::dbxio::to_xml(&d_ent.data)
+                && let Some(s) = xml.find("<array name=\"LoadingScreens\">")
+                && let Some(e_rel) = xml[s..].find("</array>")
             {
-                let xml = parsed.to_xml();
-                if let Some(s) = xml.find("<array name=\"LoadingScreens\">")
-                    && let Some(e_rel) = xml[s..].find("</array>")
-                {
-                    mp_screens_block = Some(xml[s..s + e_rel + "</array>".len()].to_owned());
-                }
+                mp_screens_block = Some(xml[s..s + e_rel + "</array>".len()].to_owned());
             }
         }
     }
@@ -1393,7 +1441,7 @@ fn author_bfbc1_loader_ingame(
             .join("loader-00.fbrb");
         if donor_loader.is_file() {
             let (_, d_ents) = read_fbrb(&donor_loader)?;
-            if let Some(bink) = d_ents.into_iter().find(|e| e.ext == "BinkMemory") {
+            if let Some(bink) = d_ents.into_iter().find(|e| e.type_name == "BinkMemory") {
                 loader_entries.push(bink);
             }
         }
@@ -1409,16 +1457,11 @@ fn author_bfbc1_loader_ingame(
         let (_, lv_ents) = read_fbrb(&level_bundle)?;
         if let Some(mm) = lv_ents.iter().find(|e| {
             let nl = e.name.to_ascii_lowercase();
-            e.ext == "ITexture" && nl.contains("minimap") && !nl.contains("tile")
+            e.type_name == "ITexture" && nl.contains("minimap") && !nl.contains("tile")
         }) {
             let stem = mm.name[..mm.name.len().saturating_sub(4)].to_ascii_lowercase();
             let dbx_want = format!("{stem}.dbx");
-            ingame_entries.push(FbrbEntry {
-                name: mm.name.clone(),
-                ext: mm.ext.clone(),
-                flags: 0x0001_0000,
-                data: mm.data.clone(),
-            });
+            ingame_entries.push(FbrbEntry::new(mm.name.clone(), mm.type_name.clone(), mm.data.clone()));
             let mm_dbx = lv_ents.iter().find(|e| e.name.eq_ignore_ascii_case(&dbx_want)).or_else(|| {
                 lv_ents.iter().find(|e| {
                     let nl = e.name.to_ascii_lowercase();
@@ -1430,12 +1473,7 @@ fn author_bfbc1_loader_ingame(
                 if let Some(g) = extract_primary_guid_via_xenolith(xenolith, &md.data) {
                     minimap_ref = Some(format!("{mstem}/{g}"));
                 }
-                ingame_entries.push(FbrbEntry {
-                    name: md.name.clone(),
-                    ext: md.ext.clone(),
-                    flags: 0x0001_0000,
-                    data: md.data.clone(),
-                });
+                ingame_entries.push(FbrbEntry::new(md.name.clone(), md.type_name.clone(), md.data.clone()));
             }
         }
     }
@@ -1452,8 +1490,7 @@ fn author_bfbc1_loader_ingame(
             if !e.name.eq_ignore_ascii_case(&desc_key) {
                 continue;
             }
-            if let Ok(parsed) = x360_frostbite::dbx::parse(&e.data) {
-                let orig = parsed.to_xml();
+            if let Ok(orig) = crate::dbxio::to_xml(&e.data) {
                 let mut xml = orig.clone();
                 if let Some(ref mr) = music_ref {
                     xml = replace_xml_field_ref(&xml, "Music", mr);
@@ -1474,9 +1511,9 @@ fn author_bfbc1_loader_ingame(
                     xml = replace_xml_field_ref(&xml, "LoadingMovie", "null");
                 }
                 if xml != orig
-                    && let Ok(rebuilt) = x360_frostbite::dbx::from_xml(&xml)
+                    && let Ok(rebuilt) = crate::dbxio::reimport(&xml, &e.data)
                 {
-                    e.data = rebuilt.to_bytes();
+                    e.data = rebuilt;
                     patched = true;
                 }
             }
@@ -1600,6 +1637,52 @@ mod staging_tests {
         // a second run copies nothing
         let again = stage_runtime(&src, &opfor).unwrap();
         assert_eq!((again.copied, again.up_to_date), (0, 7));
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod bfbc1_streaming_tests {
+    use super::bfbc1_wave_bundles;
+    use std::fs;
+
+    #[test]
+    fn the_wave_bundles_take_the_vo_and_ui_bundles_with_level_00() {
+        let root = std::env::temp_dir().join(format!("opfor_cv2_waves_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let files = [
+            "sp_01/level-00.fbrb",
+            "sp_01/terrain-00.fbrb",
+            "sp_01/vo/en-00.fbrb",
+            "sp_01/ui/singleplayer-00.fbrb",
+            "sp_01/ui/notes.txt",
+            "mp_01/level-00.fbrb",
+            "mp_01/vo/en-00.fbrb",
+        ];
+        for f in files {
+            let p = root.join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        let got: Vec<String> = bfbc1_wave_bundles(&root)
+            .iter()
+            .map(|p| {
+                p.strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "mp_01/level-00.fbrb",
+                "mp_01/vo/en-00.fbrb",
+                "sp_01/level-00.fbrb",
+                "sp_01/ui/singleplayer-00.fbrb",
+                "sp_01/vo/en-00.fbrb",
+            ]
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

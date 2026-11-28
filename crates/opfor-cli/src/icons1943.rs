@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use x360_frostbite::dbx::{DbxFile, Element, KIND_NUMBERS, KIND_TEXT};
+use x360_frostbite::dbx::{self, Body, DbxFile, Element, NUMBERS};
 
 pub const BF43_GROUP: &str = "UI.UIAnimatedTextureDataGroup";
 pub const BF43_INFO: &str = "UI.UIAnimatedTextureDataInfo";
@@ -63,49 +63,54 @@ pub fn frame_times(n: usize, frame_rate: i32) -> (Vec<u32>, u32) {
     (times, t.to_bits())
 }
 
-fn numbers(words: &[u32]) -> Vec<u8> {
-    // count and size are below 128: one varint byte each
-    let mut raw = vec![u8::try_from(words.len()).unwrap_or(0), 4];
-    for w in words {
-        raw.extend_from_slice(&w.to_be_bytes());
-    }
-    raw
+/// A 4-byte numbers field of these words.
+fn num_field(d: &mut DbxFile, tag: &str, name: &str, words: &[u32]) -> Element {
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).collect();
+    Element::numbers(d, tag, &[("name", name)], 4, &bytes)
 }
 
-fn num_field(tag: &str, name: &str, words: &[u32]) -> Element {
-    Element {
-        tag: tag.to_owned(),
-        kind: KIND_NUMBERS,
-        attributes: vec![("name".to_owned(), name.to_owned())],
-        text: String::new(),
-        raw: numbers(words),
-        children: Vec::new(),
+/// The words of a 4-byte numbers element.
+fn words(e: &Element) -> Option<Vec<u32>> {
+    if e.kind != NUMBERS {
+        return None;
     }
+    let (size, vals) = dbx::numbers(e.raw()).ok()?;
+    (size == 4)
+        .then(|| {
+            vals.iter()
+                .map(|b| <[u8; 4]>::try_from(*b).map(u32::from_be_bytes))
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+        })
+        .flatten()
 }
 
 fn word(e: &Element) -> Option<u32> {
-    let (size, vals) = e.number_slices()?;
-    (size == 4 && vals.len() == 1).then(|| u32::from_be_bytes(vals[0].try_into().unwrap_or([0; 4])))
+    words(e).filter(|w| w.len() == 1).map(|w| w[0])
 }
 
-fn child<'a>(i: &'a Element, name: &str) -> Option<&'a Element> {
-    i.children.iter().find(|c| c.attr("name") == Some(name))
-}
-
-fn refs(i: &Element, name: &str) -> Vec<String> {
-    child(i, name)
+fn refs(d: &DbxFile, i: &Element, name: &str) -> Vec<String> {
+    d.child(i, name)
         .map(|a| {
-            a.children
+            a.children()
                 .iter()
-                .filter_map(|c| c.attr("ref").map(str::to_ascii_lowercase))
+                .filter_map(|c| d.attr(c, "ref").map(str::to_ascii_lowercase))
                 .collect()
         })
         .unwrap_or_default()
 }
 
-fn set_type(i: &mut Element, ty: &str) {
-    if let Some(t) = i.attributes.iter_mut().find(|(k, _)| k == "type") {
-        t.1 = ty.to_owned();
+/// Set the value of the attribute `key` of `e` to `value` (an id of `d`'s table).
+fn set_attr(d: &DbxFile, e: &mut Element, key: &str, value: u32) {
+    if let Some(a) = e.attributes.iter_mut().find(|(k, _)| d.str(*k) == key) {
+        a.1 = value;
+    }
+}
+
+fn children_mut(e: &mut Element) -> Option<&mut Vec<Element>> {
+    match &mut e.body {
+        Body::Container(c) => Some(c),
+        _ => None,
     }
 }
 
@@ -115,20 +120,16 @@ pub fn dice_icon_extras(stock: &DbxFile) -> HashMap<String, (Vec<u32>, u32)> {
     let mut out = HashMap::new();
     for g in stock
         .instances()
-        .filter(|i| i.attr("type") == Some(PC_GROUP))
+        .filter(|i| stock.attr(i, "type") == Some(PC_GROUP))
     {
-        let Some(icon) = child(g, "Icon").map(|e| e.text.clone()) else {
+        let Some(icon) = stock.child(g, "Icon").map(|e| stock.text(e).to_owned()) else {
             continue;
         };
-        let color = child(g, "IconColor")
-            .and_then(Element::number_slices)
-            .filter(|(s, v)| *s == 4 && v.len() == 4)
-            .map(|(_, v)| {
-                v.iter()
-                    .map(|b| u32::from_be_bytes((*b).try_into().unwrap_or([0; 4])))
-                    .collect::<Vec<_>>()
-            });
-        let speed = child(g, "RotationSpeed").and_then(word);
+        let color = stock
+            .child(g, "IconColor")
+            .and_then(words)
+            .filter(|w| w.len() == 4);
+        let speed = stock.child(g, "RotationSpeed").and_then(word);
         if let (Some(c), Some(s)) = (color, speed) {
             out.entry(icon).or_insert((c, s));
         }
@@ -144,20 +145,34 @@ pub fn translate(
     d: &mut DbxFile,
     dice: &HashMap<String, (Vec<u32>, u32)>,
 ) -> Result<Translated, String> {
+    // the tree is taken out so its strings can grow while it is edited
+    let mut roots = std::mem::take(&mut d.roots);
+    let r = translate_roots(d, &mut roots, dice);
+    d.roots = roots;
+    r
+}
+
+fn translate_roots(
+    d: &mut DbxFile,
+    roots: &mut [Element],
+    dice: &HashMap<String, (Vec<u32>, u32)>,
+) -> Result<Translated, String> {
     let mut done = Translated::default();
-    let Some(part) = d.roots.first_mut() else {
+    let Some(part) = roots.first_mut() else {
+        return Ok(done);
+    };
+    let Some(kids) = children_mut(part) else {
         return Ok(done);
     };
     // each info's clock, from the group lists that hold it
     let mut times: HashMap<String, u32> = HashMap::new();
-    for g in part
-        .children
+    for g in kids
         .iter()
-        .filter(|i| i.tag == "instance" && i.attr("type") == Some(BF43_GROUP))
+        .filter(|i| d.tag(i) == "instance" && d.attr(i, "type") == Some(BF43_GROUP))
     {
-        let rate = child(g, "FrameRate").and_then(word).unwrap_or(0) as i32;
+        let rate = d.child(g, "FrameRate").and_then(word).unwrap_or(0) as i32;
         for list in ["Infos", "BlinkInfos"] {
-            let r = refs(g, list);
+            let r = refs(d, g, list);
             let (t, _) = frame_times(r.len(), rate);
             for (guid, bits) in r.into_iter().zip(t) {
                 if let Some(old) = times.insert(guid.clone(), bits)
@@ -170,14 +185,23 @@ pub fn translate(
             }
         }
     }
-    for inst in part.children.iter_mut().filter(|i| i.tag == "instance") {
-        match inst.attr("type") {
+    let instances: Vec<usize> = kids
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| d.tag(i) == "instance")
+        .map(|(k, _)| k)
+        .collect();
+    for k in instances {
+        let inst = &mut kids[k];
+        let ty = d.attr(inst, "type").map(str::to_owned);
+        match ty.as_deref() {
             Some(BF43_GROUP) => {
-                let rate = child(inst, "FrameRate").and_then(word).unwrap_or(0) as i32;
-                let (_, max_time) = frame_times(refs(inst, "Infos").len(), rate);
-                let (_, max_blink) = frame_times(refs(inst, "BlinkInfos").len(), rate);
-                let icon = child(inst, "Icon")
-                    .map(|e| e.text.clone())
+                let rate = d.child(inst, "FrameRate").and_then(word).unwrap_or(0) as i32;
+                let (_, max_time) = frame_times(refs(d, inst, "Infos").len(), rate);
+                let (_, max_blink) = frame_times(refs(d, inst, "BlinkInfos").len(), rate);
+                let icon = d
+                    .child(inst, "Icon")
+                    .map(|e| d.text(e).to_owned())
                     .unwrap_or_default();
                 let (icon_color, speed) = match dice.get(&icon) {
                     Some((c, s)) => {
@@ -186,13 +210,9 @@ pub fn translate(
                     }
                     None => (vec![ONE; 4], 0),
                 };
-                let mut old: Vec<Element> = std::mem::take(&mut inst.children);
-                let mut take = |name: &str| -> Option<Element> {
-                    old.iter()
-                        .position(|c| c.attr("name") == Some(name))
-                        .map(|k| old.remove(k))
-                };
-                let mut kids = Vec::new();
+                let mut old: Vec<Element> =
+                    children_mut(inst).map(std::mem::take).unwrap_or_default();
+                let mut new_kids = Vec::new();
                 for (from, to) in [
                     ("Color", "Color"),
                     ("Infos", "Frames"),
@@ -206,49 +226,45 @@ pub fn translate(
                     ("VerticalTextAnchor", "VerticalTextAnchor"),
                     ("HorizontalTextAnchor", "HorizontalTextAnchor"),
                 ] {
-                    let mut e = take(from)
+                    let k = old
+                        .iter()
+                        .position(|c| d.attr(c, "name") == Some(from))
                         .ok_or_else(|| format!("icons_data: a {BF43_GROUP} has no {from}"))?;
-                    if let Some(n) = e.attributes.iter_mut().find(|(k, _)| k == "name") {
-                        n.1 = to.to_owned();
-                    }
-                    kids.push(e);
+                    let mut e = old.remove(k);
+                    let to_id = d.intern(to);
+                    set_attr(d, &mut e, "name", to_id);
+                    new_kids.push(e);
                 }
-                kids.push(num_field("complex", "IconColor", &icon_color));
-                kids.push(num_field("field", "MaxTime", &[max_time]));
-                kids.push(num_field("field", "MaxTimeBlink", &[max_blink]));
-                kids.push(num_field("field", "RotationSpeed", &[speed]));
+                new_kids.push(num_field(d, "complex", "IconColor", &icon_color));
+                new_kids.push(num_field(d, "field", "MaxTime", &[max_time]));
+                new_kids.push(num_field(d, "field", "MaxTimeBlink", &[max_blink]));
+                new_kids.push(num_field(d, "field", "RotationSpeed", &[speed]));
                 done.dropped += old.len();
-                inst.children = kids;
-                set_type(inst, PC_GROUP);
+                inst.body = Body::Container(new_kids);
+                let t = d.intern(PC_GROUP);
+                set_attr(d, inst, "type", t);
                 done.groups += 1;
             }
             Some(BF43_INFO) => {
-                let guid = inst.attr("guid").unwrap_or("").to_ascii_lowercase();
+                let guid = d.attr(inst, "guid").unwrap_or("").to_ascii_lowercase();
                 let w = |name: &str| {
-                    child(inst, name)
+                    d.child(inst, name)
                         .and_then(word)
                         .ok_or_else(|| format!("icons_data: info {guid} has no {name}"))
                 };
                 let uv = [w("MinU")?, w("MinV")?, w("MaxU")?, w("MaxV")?];
-                let delay = child(inst, "Delay")
+                let delay = d
+                    .child(inst, "Delay")
                     .cloned()
                     .ok_or_else(|| format!("icons_data: info {guid} has no Delay"))?;
                 let time = times.get(&guid).copied().unwrap_or(0);
-                done.dropped += inst.children.len().saturating_sub(6);
-                inst.children = vec![
-                    Element {
-                        tag: "field".to_owned(),
-                        kind: KIND_TEXT,
-                        attributes: vec![("name".to_owned(), "Texture".to_owned())],
-                        text: String::new(),
-                        raw: Vec::new(),
-                        children: Vec::new(),
-                    },
-                    delay,
-                    num_field("complex", "UVRect", &uv),
-                    num_field("field", "Time", &[time]),
-                ];
-                set_type(inst, PC_FRAME);
+                done.dropped += inst.children().len().saturating_sub(6);
+                let texture = Element::text(d, "field", &[("name", "Texture")], "");
+                let uv_rect = num_field(d, "complex", "UVRect", &uv);
+                let time_field = num_field(d, "field", "Time", &[time]);
+                inst.body = Body::Container(vec![texture, delay, uv_rect, time_field]);
+                let t = d.intern(PC_FRAME);
+                set_attr(d, inst, "type", t);
                 done.frames += 1;
             }
             _ => {}
@@ -261,23 +277,24 @@ pub fn translate(
 #[must_use]
 pub fn leftover_bf43_classes(d: &DbxFile) -> usize {
     d.instances()
-        .filter(|i| matches!(i.attr("type"), Some(BF43_GROUP | BF43_INFO)))
+        .filter(|i| matches!(d.attr(i, "type"), Some(BF43_GROUP | BF43_INFO)))
         .count()
 }
 
 /// `(field name, kind)` of each child of an instance, the shape DICE's class has in the data.
 #[cfg(test)]
 #[must_use]
-pub fn shape(i: &Element) -> Vec<(String, u8)> {
-    i.children
+pub fn shape(d: &DbxFile, i: &Element) -> Vec<(String, u8)> {
+    use dbx::{CONTAINER, TEXT};
+    i.children()
         .iter()
         .map(|c| {
-            let kind = if c.kind == x360_frostbite::dbx::KIND_CONTAINER && c.children.is_empty() {
-                KIND_TEXT
+            let kind = if c.kind == CONTAINER && c.children().is_empty() {
+                TEXT
             } else {
                 c.kind
             };
-            (c.attr("name").unwrap_or("").to_owned(), kind)
+            (d.attr(c, "name").unwrap_or("").to_owned(), kind)
         })
         .collect()
 }
@@ -302,9 +319,7 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
         .iter()
         .find(|e| e.name.eq_ignore_ascii_case(name))
         .ok_or_else(|| format!("{}: no {name}", stock_path.display()))
-        .and_then(|e| {
-            x360_frostbite::dbx::parse(&e.data).map_err(|e| format!("stock icons_data: {e}"))
-        })?;
+        .and_then(|e| dbx::parse(&e.data).map_err(|e| format!("stock icons_data: {e}")))?;
     let extras = dice_icon_extras(&dice);
     for common in ["mp_common", "ww2_common"] {
         let path = opfor
@@ -325,8 +340,7 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             println!("[bf1943-icons-fix] {}: no {name}", path.display());
             continue;
         };
-        let mut d = x360_frostbite::dbx::parse(&e.data)
-            .map_err(|err| format!("{}: {err}", path.display()))?;
+        let mut d = dbx::parse(&e.data).map_err(|err| format!("{}: {err}", path.display()))?;
         let r = translate(&mut d, &extras)?;
         if r.groups + r.frames == 0 {
             println!(
@@ -345,7 +359,7 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             if check { " - --check: not written" } else { "" }
         );
         if !check {
-            e.data = d.to_bytes();
+            e.data = dbx::write(&d).map_err(|err| format!("{}: {err}", path.display()))?;
             write_fbrb(&path, ver, &entries, true)?;
         }
     }
@@ -355,7 +369,6 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use x360_frostbite::dbx::KIND_CONTAINER;
 
     /// DICE's clock (the stock data's bits): 1/30 is 0x3D088889; ten frames at 20 run to 0.50000006 (0x3F000001)
     /// and the eighth starts at 0.350000024; ten at 24 run to 0.416666627 and the tenth starts at 0.37499997.
@@ -371,118 +384,81 @@ mod tests {
         assert_eq!(frame_times(0, 30), (vec![], 0));
     }
 
-    fn group(guid: &str, icon: &str, rate: u32, infos: &[&str], blink: &[&str]) -> Element {
-        let arr = |name: &str, r: &[&str]| Element {
-            tag: "array".into(),
-            kind: if r.is_empty() {
-                KIND_TEXT
-            } else {
-                KIND_CONTAINER
-            },
-            attributes: vec![("name".into(), name.into())],
-            text: String::new(),
-            raw: Vec::new(),
-            children: r
-                .iter()
-                .map(|g| Element {
-                    tag: "item".into(),
-                    kind: KIND_TEXT,
-                    attributes: vec![("ref".into(), (*g).into())],
-                    text: String::new(),
-                    raw: Vec::new(),
-                    children: Vec::new(),
-                })
-                .collect(),
-        };
-        let text = |name: &str, v: &str| Element {
-            tag: "field".into(),
-            kind: KIND_TEXT,
-            attributes: vec![("name".into(), name.into())],
-            text: v.into(),
-            raw: Vec::new(),
-            children: Vec::new(),
-        };
-        let boolean = |name: &str| Element {
-            tag: "field".into(),
-            kind: 6,
-            attributes: vec![("name".into(), name.into())],
-            text: String::new(),
-            raw: vec![1, 0],
-            children: Vec::new(),
-        };
-        Element {
-            tag: "instance".into(),
-            kind: KIND_CONTAINER,
-            attributes: vec![
-                ("guid".into(), guid.into()),
-                ("type".into(), BF43_GROUP.into()),
-            ],
-            text: String::new(),
-            raw: Vec::new(),
-            children: vec![
-                arr("Infos", infos),
-                arr("BlinkInfos", blink),
-                num_field("complex", "Color", &[ONE, ONE, ONE, 0xCDCD_CDCD]),
-                text("Icon", icon),
-                num_field("field", "Width", &[32]),
-                num_field("field", "Height", &[32]),
-                num_field("field", "FrameRate", &[rate]),
-                boolean("Rotation"),
-                boolean("StickOnBorder"),
-                text("VerticalTextAnchor", "UITextAnchor_None"),
-                text("HorizontalTextAnchor", "UITextAnchor_None"),
-                boolean("ScaleIconSizeDist"),
-            ],
-        }
+    fn text(d: &mut DbxFile, name: &str, v: &str) -> Element {
+        Element::text(d, "field", &[("name", name)], v)
     }
 
-    fn info(guid: &str, uv: [f32; 4]) -> Element {
-        let text = Element {
-            tag: "field".into(),
-            kind: KIND_TEXT,
-            attributes: vec![("name".into(), "Name".into())],
-            text: "playerSmall".into(),
-            raw: Vec::new(),
-            children: Vec::new(),
-        };
-        Element {
-            tag: "instance".into(),
-            kind: KIND_CONTAINER,
-            attributes: vec![
-                ("guid".into(), guid.into()),
-                ("type".into(), BF43_INFO.into()),
-            ],
-            text: String::new(),
-            raw: Vec::new(),
-            children: vec![
-                text,
-                num_field("field", "MinU", &[uv[0].to_bits()]),
-                num_field("field", "MaxU", &[uv[1].to_bits()]),
-                num_field("field", "MinV", &[uv[2].to_bits()]),
-                num_field("field", "MaxV", &[uv[3].to_bits()]),
-                num_field("field", "Delay", &[0]),
-            ],
+    fn boolean(d: &mut DbxFile, name: &str) -> Element {
+        Element::scalar(d, "field", 6, &[("name", name)], [1, 0])
+    }
+
+    fn array(d: &mut DbxFile, name: &str, r: &[&str]) -> Element {
+        if r.is_empty() {
+            return text(d, name, "");
         }
+        let items = r
+            .iter()
+            .map(|g| Element::text(d, "item", &[("ref", g)], ""))
+            .collect();
+        Element::container(d, "array", &[("name", name)], items)
+    }
+
+    fn group(
+        d: &mut DbxFile,
+        guid: &str,
+        icon: &str,
+        rate: u32,
+        infos: &[&str],
+        blink: &[&str],
+    ) -> Element {
+        let kids = vec![
+            array(d, "Infos", infos),
+            array(d, "BlinkInfos", blink),
+            num_field(d, "complex", "Color", &[ONE, ONE, ONE, 0xCDCD_CDCD]),
+            text(d, "Icon", icon),
+            num_field(d, "field", "Width", &[32]),
+            num_field(d, "field", "Height", &[32]),
+            num_field(d, "field", "FrameRate", &[rate]),
+            boolean(d, "Rotation"),
+            boolean(d, "StickOnBorder"),
+            text(d, "VerticalTextAnchor", "UITextAnchor_None"),
+            text(d, "HorizontalTextAnchor", "UITextAnchor_None"),
+            boolean(d, "ScaleIconSizeDist"),
+        ];
+        Element::container(d, "instance", &[("guid", guid), ("type", BF43_GROUP)], kids)
+    }
+
+    fn info(d: &mut DbxFile, guid: &str, uv: [f32; 4]) -> Element {
+        let kids = vec![
+            text(d, "Name", "playerSmall"),
+            num_field(d, "field", "MinU", &[uv[0].to_bits()]),
+            num_field(d, "field", "MaxU", &[uv[1].to_bits()]),
+            num_field(d, "field", "MinV", &[uv[2].to_bits()]),
+            num_field(d, "field", "MaxV", &[uv[3].to_bits()]),
+            num_field(d, "field", "Delay", &[0]),
+        ];
+        Element::container(d, "instance", &[("guid", guid), ("type", BF43_INFO)], kids)
     }
 
     #[test]
     fn groups_and_infos_become_dice_s_classes() {
-        let mut d = DbxFile {
-            roots: vec![Element {
-                tag: "partition".into(),
-                kind: KIND_CONTAINER,
-                attributes: vec![("guid".into(), "P".into())],
-                text: String::new(),
-                raw: Vec::new(),
-                children: vec![
-                    group("G1", "UIHudIcon_LocalPlayer", 4, &["i1"], &["i2", "i3"]),
-                    info("I1", [0.5, 0.75, 0.0, 0.125]),
-                    info("I2", [0.0, 0.25, 0.5, 1.0]),
-                    info("I3", [0.0, 0.25, 0.5, 1.0]),
-                    group("G2", "UIHudIcon_Unknown", 0, &[], &[]),
-                ],
-            }],
-        };
+        let mut d = DbxFile::default();
+        let kids = vec![
+            group(
+                &mut d,
+                "G1",
+                "UIHudIcon_LocalPlayer",
+                4,
+                &["i1"],
+                &["i2", "i3"],
+            ),
+            info(&mut d, "I1", [0.5, 0.75, 0.0, 0.125]),
+            info(&mut d, "I2", [0.0, 0.25, 0.5, 1.0]),
+            info(&mut d, "I3", [0.0, 0.25, 0.5, 1.0]),
+            group(&mut d, "G2", "UIHudIcon_Unknown", 0, &[], &[]),
+        ];
+        let part = Element::container(&mut d, "partition", &[("guid", "P")], kids);
+        d.roots.push(part);
         let mut dice = HashMap::new();
         dice.insert(
             "UIHudIcon_LocalPlayer".to_string(),
@@ -500,7 +476,7 @@ mod tests {
         );
         assert_eq!(leftover_bf43_classes(&d), 0);
         let inst: Vec<&Element> = d.instances().collect();
-        let names: Vec<String> = shape(inst[0]).into_iter().map(|(n, _)| n).collect();
+        let names: Vec<String> = shape(&d, inst[0]).into_iter().map(|(n, _)| n).collect();
         assert_eq!(
             names,
             [
@@ -521,85 +497,87 @@ mod tests {
                 "RotationSpeed"
             ]
         );
-        assert_eq!(inst[0].attr("type"), Some(PC_GROUP));
+        let field = |i: &Element, n: &str| d.child(i, n).and_then(word);
+        assert_eq!(d.attr(inst[0], "type"), Some(PC_GROUP));
+        assert_eq!(field(inst[0], "MaxTime"), Some(0.25f32.to_bits()));
+        assert_eq!(field(inst[0], "MaxTimeBlink"), Some(0.5f32.to_bits()));
         assert_eq!(
-            child(inst[0], "MaxTime").and_then(word),
-            Some(0.25f32.to_bits())
-        );
-        assert_eq!(
-            child(inst[0], "MaxTimeBlink").and_then(word),
-            Some(0.5f32.to_bits())
-        );
-        assert_eq!(
-            child(inst[0], "RotationSpeed").and_then(word),
+            field(inst[0], "RotationSpeed"),
             Some(0x4040_0000),
             "DICE's value for the icon"
         );
         // the frame: Texture, Delay, UVRect (MinU, MinV, MaxU, MaxV), Time
-        assert_eq!(inst[1].attr("type"), Some(PC_FRAME));
-        let uv = child(inst[1], "UVRect").and_then(Element::as_f32s).unwrap();
+        assert_eq!(d.attr(inst[1], "type"), Some(PC_FRAME));
+        let uv = d.child(inst[1], "UVRect").and_then(dbx::floats).unwrap();
         assert_eq!(uv, [0.5, 0.0, 0.75, 0.125]);
         assert_eq!(
-            child(inst[3], "Time").and_then(word),
+            field(inst[3], "Time"),
             Some(0.25f32.to_bits()),
             "the second blink frame"
         );
         assert_eq!(
-            child(inst[2], "Time").and_then(word),
+            field(inst[2], "Time"),
             Some(0),
             "blink frames start their own clock"
         );
         // a group of frame rate 0 and no frames; no DICE group for its icon: DICE's common values
-        assert_eq!(child(inst[4], "MaxTime").and_then(word), Some(0));
+        assert_eq!(field(inst[4], "MaxTime"), Some(0));
         assert_eq!(
-            child(inst[4], "IconColor")
-                .and_then(Element::as_f32s)
-                .unwrap(),
+            d.child(inst[4], "IconColor").and_then(dbx::floats).unwrap(),
             [1.0; 4]
         );
         // the bytes round-trip through the writer and the reader
-        let back = x360_frostbite::dbx::parse(&d.to_bytes()).unwrap();
-        assert_eq!(back, d);
+        let bytes = dbx::write(&d).unwrap();
+        let back = dbx::parse(&bytes).unwrap();
+        assert_eq!(dbx::write(&back).unwrap(), bytes);
+        assert_eq!(
+            dbx::to_xml(&bytes).unwrap(),
+            dbx::to_xml(&dbx::write(&back).unwrap()).unwrap()
+        );
     }
 
     /// `OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb>`: DICE's own lists follow [`frame_times`] (every
     /// MaxTime / MaxTimeBlink and frame Time); with `OPFOR_ICONS_BF1943=<a BF1943 ingame-00.fbrb>` too, its
-    /// icons_data translates to classes whose shape is DICE's, every group ref resolving to a group.
+    /// icons_data translates to classes whose shape is DICE's, every group ref resolving to a group; with
+    /// `OPFOR_ICONS_BASELINE=<that bundle translated by FIX6's original tree writer>` the XML of the translation
+    /// is identical to the baseline's, field for field.
     #[test]
     fn real_data_matches_dice() {
         let Some(stock) = std::env::var_os("OPFOR_ICONS_STOCK") else {
             return;
         };
-        let load = |p: &std::ffi::OsStr| -> DbxFile {
-            let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap();
-            let e = entries
+        let load_bytes = |p: &std::ffi::OsStr| -> Vec<u8> {
+            let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p))
+                .unwrap_or_else(|e| panic!("{p:?}: {e}"));
+            entries
                 .into_iter()
                 .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
-                .unwrap();
-            x360_frostbite::dbx::parse(&e.data).unwrap()
+                .unwrap()
+                .data
         };
+        let load = |p: &std::ffi::OsStr| -> DbxFile { dbx::parse(&load_bytes(p)).unwrap() };
         let dice = load(&stock);
         let by: HashMap<String, &Element> = dice
             .instances()
-            .map(|i| (i.attr("guid").unwrap().to_ascii_lowercase(), i))
+            .map(|i| (dice.attr(i, "guid").unwrap().to_ascii_lowercase(), i))
             .collect();
         let (mut lists, mut frames) = (0, 0);
         for g in dice
             .instances()
-            .filter(|i| i.attr("type") == Some(PC_GROUP))
+            .filter(|i| dice.attr(i, "type") == Some(PC_GROUP))
         {
-            let rate = child(g, "FrameRate").and_then(word).unwrap() as i32;
+            let rate = dice.child(g, "FrameRate").and_then(word).unwrap() as i32;
             for (list, max) in [("Frames", "MaxTime"), ("BlinkFrames", "MaxTimeBlink")] {
-                let r = refs(g, list);
+                let r = refs(&dice, g, list);
                 let (t, m) = frame_times(r.len(), rate);
                 assert_eq!(
-                    child(g, max).and_then(word),
+                    dice.child(g, max).and_then(word),
                     Some(m),
                     "{:?} {list}",
-                    child(g, "Icon").map(|e| &e.text)
+                    dice.child(g, "Icon").map(|e| dice.text(e))
                 );
                 for (guid, bits) in r.iter().zip(t) {
-                    assert_eq!(child(by[guid], "Time").and_then(word), Some(bits));
+                    assert_eq!(dice.child(by[guid], "Time").and_then(word), Some(bits));
                     frames += 1;
                 }
                 lists += 1;
@@ -607,13 +585,15 @@ mod tests {
         }
         eprintln!("DICE's icons_data: {lists} lists and {frames} frames follow the clock");
         let group_shape = shape(
+            &dice,
             dice.instances()
-                .find(|i| i.attr("type") == Some(PC_GROUP))
+                .find(|i| dice.attr(i, "type") == Some(PC_GROUP))
                 .unwrap(),
         );
         let frame_shape = shape(
+            &dice,
             dice.instances()
-                .find(|i| i.attr("type") == Some(PC_FRAME))
+                .find(|i| dice.attr(i, "type") == Some(PC_FRAME))
                 .unwrap(),
         );
         let Some(ww2) = std::env::var_os("OPFOR_ICONS_BF1943") else {
@@ -628,26 +608,26 @@ mod tests {
             .instances()
             .map(|i| {
                 (
-                    i.attr("guid").unwrap().to_ascii_lowercase(),
-                    i.attr("type").unwrap().to_owned(),
+                    d.attr(i, "guid").unwrap().to_ascii_lowercase(),
+                    d.attr(i, "type").unwrap().to_owned(),
                 )
             })
             .collect();
         for i in d.instances() {
-            match i.attr("type") {
+            match d.attr(i, "type") {
                 Some(PC_GROUP) => {
                     let names =
                         |s: Vec<(String, u8)>| s.into_iter().map(|(n, _)| n).collect::<Vec<_>>();
-                    assert_eq!(names(shape(i)), names(group_shape.clone()));
+                    assert_eq!(names(shape(&d, i)), names(group_shape.clone()));
                     for list in ["Frames", "BlinkFrames"] {
-                        for g in refs(i, list) {
+                        for g in refs(&d, i, list) {
                             assert_eq!(types.get(&g).map(String::as_str), Some(PC_FRAME));
                         }
                     }
                 }
-                Some(PC_FRAME) => assert_eq!(shape(i), frame_shape),
+                Some(PC_FRAME) => assert_eq!(shape(&d, i), frame_shape),
                 Some("UI.UIAnimatedTextureData") => {
-                    for g in refs(i, "Groups") {
+                    for g in refs(&d, i, "Groups") {
                         assert_eq!(
                             types.get(&g).map(String::as_str),
                             Some(PC_GROUP),
@@ -657,6 +637,21 @@ mod tests {
                 }
                 other => panic!("unexpected class {other:?}"),
             }
+        }
+        if let Some(base) = std::env::var_os("OPFOR_ICONS_BASELINE") {
+            let new_bytes = dbx::write(&d).unwrap();
+            let base_bytes = load_bytes(&base);
+            let new_xml = dbx::to_xml(&new_bytes).unwrap();
+            let base_xml = dbx::to_xml(&base_bytes).unwrap();
+            assert!(new_xml == base_xml, "XML differs from the baseline");
+            let same_bytes = new_bytes == base_bytes;
+            eprintln!(
+                "baseline: XML identical ({} bytes of text, {} instances); bytes identical: {same_bytes} ({} vs {})",
+                new_xml.len(),
+                d.instances().count(),
+                new_bytes.len(),
+                base_bytes.len()
+            );
         }
     }
 }

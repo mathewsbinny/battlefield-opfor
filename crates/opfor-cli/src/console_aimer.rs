@@ -9,8 +9,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use x360_frostbite::dbx;
-
 use crate::bfbc1::read_fbrb;
 
 const HALO_AIMER_DBX_SUFFIX: &str = "objects/soldiers/common/defaulthaloaimer.dbx";
@@ -108,8 +106,7 @@ fn load_halo_aimer_xml(path: &Path) -> Result<String, String> {
     match ext.as_str() {
         "xml" => Ok(String::from_utf8_lossy(&raw).into_owned()),
         "dbx" => {
-            let doc = dbx::parse(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))?;
-            Ok(doc.to_xml())
+            crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))
         }
         "fbrb" => load_halo_aimer_from_fbrb(path),
         _ => {
@@ -119,9 +116,7 @@ fn load_halo_aimer_xml(path: &Path) -> Result<String, String> {
             } else if raw.starts_with(b"FbRB") {
                 load_halo_aimer_from_fbrb(path)
             } else {
-                let doc =
-                    dbx::parse(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))?;
-                Ok(doc.to_xml())
+                crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))
             }
         }
     }
@@ -138,8 +133,7 @@ fn load_halo_aimer_from_fbrb(path: &Path) -> Result<String, String> {
                 .ends_with(HALO_AIMER_DBX_SUFFIX)
         })
         .ok_or_else(|| format!("{HALO_AIMER_DBX_SUFFIX} not found inside {}", path.display()))?;
-    let doc = dbx::parse(&entry.data).map_err(|e| format!("dbx parse {}: {e}", entry.name))?;
-    Ok(doc.to_xml())
+    crate::dbxio::to_xml(&entry.data).map_err(|e| format!("dbx parse {}: {e}", entry.name))
 }
 
 fn parse_halo_aimer_instances(xml: &str) -> Vec<HaloAimerInstance> {

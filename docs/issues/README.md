@@ -31,7 +31,7 @@ and HK0's docs) and the two pending branches: **bfo-fix4** (`c44175f`, 6 commits
 | B18 | BF1943 native bundle without `pacific_menuConfig`, with a stock BFBC2 main_root | hang | config **fixed** 5293621; root **to confirm** | CA0 #7 |
 | B19 | BFBC1 font map with 4 of 13 proxies | missing text | **fixed** a2710b4 | CA0 #9 |
 | B20 | APT atlases with Xbox texture names | missing images | **fixed** c85202f (bfo-fix3: `opfor-cli rename-xenon-atlases`, `_textures_xenon` to `_textures_Win32` in place); applies to an install on its next sync | CA0 #10 |
-| B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **open** | CA0 #11 |
+| B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **pending** cv2 (CV2: `port-bfbc1`'s streaming stage reads the `vo\` and `ui\` bundles with `level-00`, so the `sound/vo` streams are kept and transcoded; `opfor-cli port-bfbc1-streaming` reruns that stage alone); live listening check open | CA0 #11, CT1 |
 | B22 | a startup tombstone hides the stock minimap overlay in every era | wrong overlay | **fixed** c85202f (bfo-fix3: `sync-cache` drops the tombstones) | CA0 #13 |
 | B23 | registration hygiene (bundleManifest gaps, LF-only lines, a non-`-00` name) | low | LF-only lines and the non-`-00` name **fixed** c85202f (bfo-fix3); the bundleManifest gaps **open** | CA0 #14 |
 | B24 | the BFBC1 Gunrack draws nothing (donor shaders, Xbox meshes, no scene glue) | feature missing | **open** (GRK0-GRK4; SC1 builds the Gunrack's databases) | CA0 rank 1, XB3D0 A |
