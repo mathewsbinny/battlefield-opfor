@@ -10,6 +10,7 @@
 mod bfbc1;
 mod console_aimer;
 mod era_parity;
+mod fonts1943;
 mod port;
 mod stockmp_ai;
 
@@ -71,6 +72,7 @@ fn main() -> ExitCode {
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
+        "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
@@ -105,6 +107,7 @@ fn print_usage() {
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
            opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
+           opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\

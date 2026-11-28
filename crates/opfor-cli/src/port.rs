@@ -521,9 +521,21 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         println!("  [{}/{}] {}: {out}", idx + 1, fbrbs.len(), rel.display());
     }
 
-    // Stage ported BF1943 fonts & HUD bundles into modules/bf1943/menu/{shared,hud}/
+    // BF1943's US fonts: a Package-only overlay on the stock Package fonts bundle, with the font
+    // textures from build_overlay-00 and never BF1943's own us_fonts.dbx (crate::fonts1943).
+    let fonts_out = mod_dir.join("menu").join("shared").join("fonts_us-00.fbrb");
+    match crate::fonts1943::build_overlay_file(
+        &bfbc2_dir.join("Package").join("menu").join("shared").join("fonts_us-00.fbrb"),
+        &raw_dir.join("dist").join("xenon").join("menu").join("shared").join("fonts_us-00.fbrb"),
+        &raw_dir.join("dist").join("xenon").join("build_overlay-00.fbrb"),
+        &fonts_out,
+    ) {
+        Ok(r) => println!("  [BF1943] Built {} ({} fonts)", fonts_out.display(), r.fonts.len()),
+        Err(e) => println!("  [BF1943] warning: BF1943 fonts not built ({e}); BF1943 uses the stock fonts"),
+    }
+
+    // Stage ported BF1943 HUD bundles into modules/bf1943/menu/hud/
     for (src_rel, dst_rel) in [
-        ("dist/xenon/menu/shared/fonts_us-00.fbrb", "menu/shared/fonts_us-00.fbrb"),
         ("dist/xenon/menu/hud/hud_multiplayer_cq-00.fbrb", "menu/hud/hud_multiplayer_cq-00.fbrb"),
         ("dist/xenon/menu/hud/hud_multiplayer-00.fbrb", "menu/hud/hud_multiplayer-00.fbrb"),
         ("dist/xenon/menu/hud/hud_singleplayer-00.fbrb", "menu/hud/hud_singleplayer-00.fbrb"),
