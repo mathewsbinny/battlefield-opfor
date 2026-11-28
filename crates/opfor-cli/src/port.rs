@@ -1222,44 +1222,125 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     }
 
     if !skip_streaming && streaming_path.is_file() {
-        let mut all_raw_lvls = Vec::new();
-        let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
-        if let Ok(rd) = fs::read_dir(&lvls_dir) {
-            for ent in rd.flatten() {
-                let p = ent.path().join("level-00.fbrb");
-                if p.is_file() {
-                    all_raw_lvls.push(p);
-                }
-            }
-        }
-        all_raw_lvls.sort();
-        let wanted = collect_referenced_sns_keys(&all_raw_lvls);
-        println!(
-            "\n[Stage 2/3] Filtering {} referenced streaming_sounds entries across {} levels...",
-            wanted.len(),
-            all_raw_lvls.len()
-        );
-        let (ver_s, ss_entries) = read_fbrb(&streaming_path)?;
-        let filtered: Vec<FbrbEntry> = ss_entries
-            .into_iter()
-            .filter(|e| wanted.contains(&e.name.replace('\\', "/").to_ascii_lowercase()))
-            .collect();
-        let sub_sns = std::env::temp_dir().join(format!("opfor_filtered_sns_{pid}.fbrb"));
-        write_fbrb(&sub_sns, ver_s, &filtered, false)?;
-        let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
-        for lp in &all_raw_lvls {
-            cmd.push("--waves".into());
-            cmd.push(lp.display().to_string());
-        }
-        cmd.push(sub_sns.display().to_string());
-        cmd.push(mod_dir.join("streaming_sounds-00.fbrb").display().to_string());
-        let out_ss = run_xenolith(&xenolith, &cmd)?;
-        let _ = fs::remove_file(&sub_sns);
-        println!("  streaming_sounds-00: {out_ss}");
+        port_bfbc1_streaming(&xenolith, &raw_dir, &streaming_path, &mod_dir.join("streaming_sounds-00.fbrb"))?;
     }
 
     println!("\n[Stage 3/3] BFBC1 ({mode}) installed cleanly into {}", mod_dir.display());
     Ok(())
+}
+
+/// Every extracted Xbox bundle of every BFBC1 level that can hold `Wave` resources: `level-00.fbrb` plus each
+/// bundle under the level's `vo\` (the voice-over, `vo\en-00.fbrb`) and `ui\` folders. Terrain bundles hold none.
+///
+/// Round CV2 (bfo B21): the streaming filter and the SNR headers were read from `level-00` only, while every VO
+/// `Wave` lives in `vo\en-00`, so none of the 19,607 `sound/vo` streams was ported and the VO played silent.
+fn bfbc1_wave_bundles(lvls_dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir(lvls_dir) else {
+        return out;
+    };
+    for ent in rd.flatten() {
+        let lv = ent.path();
+        let main = lv.join("level-00.fbrb");
+        if main.is_file() {
+            out.push(main);
+        }
+        for sub in ["vo", "ui"] {
+            let Ok(sd) = fs::read_dir(lv.join(sub)) else {
+                continue;
+            };
+            for f in sd.flatten() {
+                let p = f.path();
+                if p.is_file()
+                    && p.extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Stage 2b: the PC `streaming_sounds-00.fbrb` from the Xbox one, keeping every stream a level's `Wave` points at
+/// (level, VO and UI bundles) and transcoding EA-XMA to PC EA-XAS through `xenolith port-streaming-sounds` (the
+/// LGPL `x360-xma` decoder behind xenolith's `xma` feature).
+fn port_bfbc1_streaming(
+    xenolith: &Path,
+    raw_dir: &Path,
+    streaming_path: &Path,
+    out: &Path,
+) -> Result<(), String> {
+    let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
+    let wave_bundles = bfbc1_wave_bundles(&lvls_dir);
+    let wanted = collect_referenced_sns_keys(&wave_bundles);
+    let (ver_s, ss_entries) = read_fbrb(streaming_path)?;
+    let filtered: Vec<FbrbEntry> = ss_entries
+        .into_iter()
+        .filter(|e| wanted.contains(&e.name.replace('\\', "/").to_ascii_lowercase()))
+        .collect();
+    let vo = filtered
+        .iter()
+        .filter(|e| {
+            e.name
+                .replace('\\', "/")
+                .to_ascii_lowercase()
+                .starts_with("sound/vo/")
+        })
+        .count();
+    println!(
+        "\n[Stage 2/3] Filtering streaming_sounds: {} keys referenced by {} level / VO / UI bundles, {} entries kept ({} sound/vo)...",
+        wanted.len(),
+        wave_bundles.len(),
+        filtered.len(),
+        vo
+    );
+    let sub_sns =
+        std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
+    write_fbrb(&sub_sns, ver_s, &filtered, false)?;
+    let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
+    for lp in &wave_bundles {
+        cmd.push("--waves".into());
+        cmd.push(lp.display().to_string());
+    }
+    cmd.push(sub_sns.display().to_string());
+    cmd.push(out.display().to_string());
+    let res = run_xenolith(xenolith, &cmd);
+    let _ = fs::remove_file(&sub_sns);
+    let out_ss = res?;
+    println!("  streaming_sounds-00: {out_ss}");
+    Ok(())
+}
+
+/// `opfor-cli port-bfbc1-streaming [--opfor <dir>] [--out <file>]`: rerun only stage 2b of `port-bfbc1` on the
+/// already extracted Xbox bundles (`work\bfbc1\extracted`), into `modules\bfbc1\streaming_sounds-00.fbrb` or `--out`.
+pub fn cmd_port_bfbc1_streaming(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let xenolith = flag_val(args, "--xenolith")
+        .unwrap_or_else(|| opfor_dir.join("utility").join("xenolith.exe"));
+    if !xenolith.is_file() {
+        return Err(format!("Missing {}", xenolith.display()));
+    }
+    let raw_dir = opfor_dir.join("work").join("bfbc1").join("extracted");
+    let streaming_path = raw_dir
+        .join("dist")
+        .join("xenon")
+        .join("streaming_sounds-00.fbrb");
+    if !streaming_path.is_file() {
+        return Err(format!(
+            "Missing {} (run port-bfbc1 first)",
+            streaming_path.display()
+        ));
+    }
+    let out = flag_val(args, "--out").unwrap_or_else(|| {
+        opfor_dir
+            .join("modules")
+            .join("bfbc1")
+            .join("streaming_sounds-00.fbrb")
+    });
+    port_bfbc1_streaming(&xenolith, &raw_dir, &streaming_path, &out)
 }
 
 fn extract_primary_guid_via_xenolith(_xenolith: &Path, dbx_bytes: &[u8]) -> Option<String> {
@@ -1546,6 +1627,52 @@ mod staging_tests {
         // a second run copies nothing
         let again = stage_runtime(&src, &opfor).unwrap();
         assert_eq!((again.copied, again.up_to_date), (0, 7));
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod bfbc1_streaming_tests {
+    use super::bfbc1_wave_bundles;
+    use std::fs;
+
+    #[test]
+    fn the_wave_bundles_take_the_vo_and_ui_bundles_with_level_00() {
+        let root = std::env::temp_dir().join(format!("opfor_cv2_waves_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let files = [
+            "sp_01/level-00.fbrb",
+            "sp_01/terrain-00.fbrb",
+            "sp_01/vo/en-00.fbrb",
+            "sp_01/ui/singleplayer-00.fbrb",
+            "sp_01/ui/notes.txt",
+            "mp_01/level-00.fbrb",
+            "mp_01/vo/en-00.fbrb",
+        ];
+        for f in files {
+            let p = root.join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        let got: Vec<String> = bfbc1_wave_bundles(&root)
+            .iter()
+            .map(|p| {
+                p.strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "mp_01/level-00.fbrb",
+                "mp_01/vo/en-00.fbrb",
+                "sp_01/level-00.fbrb",
+                "sp_01/ui/singleplayer-00.fbrb",
+                "sp_01/vo/en-00.fbrb",
+            ]
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }
