@@ -427,6 +427,60 @@ pub fn cmd_apt_mouse_fix(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Rename an era bundle's Xbox atlases to the PC names (CA0 #10): the APT atlas lookup is platform-suffixed, so a
+/// PC build looks `menu/<movie>_textures_Win32/...` up, while the ported bundles carry
+/// `menu/<movie>_textures_xenon/...`. Every entry name is renamed, and the names inside the atlases' `.dbx`
+/// partitions are patched in place (the two suffixes have the same length, so no offset moves). An entry whose
+/// PC name is in the bundle already keeps the PC one. Returns (renamed, dropped duplicates).
+pub fn rename_xenon_atlases(entries: &mut Vec<FbrbEntry>) -> (usize, usize) {
+    let mut renamed = 0usize;
+    let pc_names: std::collections::HashSet<String> = entries
+        .iter()
+        .filter(|e| !e.name.to_ascii_lowercase().contains("_textures_xenon"))
+        .map(|e| e.name.to_ascii_lowercase())
+        .collect();
+    let before = entries.len();
+    entries.retain(|e| {
+        let n = rename_xenon_to_win32_str(&e.name);
+        n == e.name || !pc_names.contains(&n.to_ascii_lowercase())
+    });
+    let dropped = before - entries.len();
+    for e in entries.iter_mut() {
+        let n = rename_xenon_to_win32_str(&e.name);
+        if n != e.name {
+            e.name = n;
+            renamed += 1;
+        }
+        if e.name.to_ascii_lowercase().ends_with(".dbx") {
+            patch_xenon_to_win32_bytes(&mut e.data);
+        }
+    }
+    (renamed, dropped)
+}
+
+/// `opfor-cli rename-xenon-atlases <in.fbrb> <out.fbrb>`
+pub fn cmd_rename_xenon_atlases(args: &[String]) -> Result<(), String> {
+    let (Some(src), Some(dst)) = (args.first(), args.get(1)) else {
+        return Err("usage: opfor-cli rename-xenon-atlases <in.fbrb> <out.fbrb>".into());
+    };
+    let (src, dst) = (PathBuf::from(src), PathBuf::from(dst));
+    if src == dst {
+        return Err("rename-xenon-atlases writes a new bundle: <out> must differ from <in>".into());
+    }
+    let (ver, mut entries) = read_fbrb(&src)?;
+    let (renamed, dropped) = rename_xenon_atlases(&mut entries);
+    if let Some(p) = dst.parent() {
+        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+    }
+    write_fbrb(&dst, ver, &entries, true)?;
+    println!(
+        "[rename-xenon-atlases] {} -> {} ({renamed} entries renamed to _textures_Win32, {dropped} Xbox duplicates of PC entries dropped)",
+        src.display(),
+        dst.display()
+    );
+    Ok(())
+}
+
 // --- XML/DBX Parity Transformations ---
 
 fn map_bc1_input_ref(ref_lower: &str) -> (&'static str, &'static str) {
@@ -759,6 +813,48 @@ fn disable_soldier_regen_xml(xml: &str) -> (String, usize) {
     (out, changes)
 }
 
+/// A level description's `MinimapTexture` reference pointed at `ref_s` (the level's own
+/// `Levels/<lv>/UI/minimapTexture`); `None` when it is already, or the description has none.
+fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
+    if xml.to_ascii_lowercase().contains(ref_s) {
+        return None;
+    }
+    let pos = xml.find("name=\"MinimapTexture\"")?;
+    let rs = xml[..pos].rfind("ref=\"")?;
+    let re_end = rs + 5 + xml[rs + 5..].find('"')?;
+    let mut out = xml.to_string();
+    out.replace_range(rs + 5..re_end, ref_s);
+    Some(out)
+}
+
+/// The BFBC1 level descriptions in `cache/startup-00.fbrb` (the copies the menus read) get the same
+/// `MinimapTexture` as their level-00's (CA0 #15: they still named BFBC2's donor `minimap_final`).
+fn patch_bfbc1_startup_descriptions(xenolith: &Path, opfor: &Path, levels: &[String]) -> Result<usize, String> {
+    let startup = opfor.join("cache").join("startup-00.fbrb");
+    if !startup.is_file() {
+        return Ok(0);
+    }
+    let (ver, mut entries) = read_fbrb(&startup)?;
+    let mut n = 0usize;
+    for lv in levels {
+        let inst_g = deterministic_guid(&format!("{}:minimapTexture:inst", lv.to_ascii_lowercase()));
+        let ref_s = format!("levels/{}/ui/minimaptexture/{}", lv.to_ascii_lowercase(), inst_g.to_ascii_lowercase());
+        let desc_key = format!("levels/{}_description.dbx", lv.to_ascii_lowercase());
+        for e in entries.iter_mut().filter(|e| e.name.eq_ignore_ascii_case(&desc_key)) {
+            let xml = dbx_to_xml(xenolith, &e.data)?;
+            if let Some(patched) = point_description_minimap(&xml, &ref_s) {
+                e.data = xml_to_dbx(xenolith, &patched)?;
+                n += 1;
+            }
+        }
+    }
+    if n > 0 {
+        write_fbrb(&startup, ver, &entries, true)?;
+        println!("[era-parity] {}: {n} BFBC1 level descriptions point at their own minimapTexture", startup.display());
+    }
+    Ok(n)
+}
+
 fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
     let lv_root = opfor.join("modules").join("bfbc1").join("levels");
     let Ok(rd) = fs::read_dir(&lv_root) else {
@@ -766,6 +862,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
     };
     let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     dirs.sort();
+    let mut patched_levels = Vec::new();
     for lvdir in dirs {
         let lv = lvdir.file_name().unwrap_or_default().to_string_lossy().to_string();
         if lv.eq_ignore_ascii_case("sp_common") || lv.eq_ignore_ascii_case("mp_common") {
@@ -817,12 +914,9 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
             if nl == desc_key || nl == lv_key || has_input || is_soldier {
                 let mut xml = dbx_to_xml(xenolith, &e.data)?;
                 let mut e_mod = false;
-                if nl == desc_key && !xml.to_ascii_lowercase().contains(&ref_s) {
-                    if let Some(pos) = xml.find("name=\"MinimapTexture\"")
-                        && let Some(rs) = xml[..pos].rfind("ref=\"")
-                    {
-                        let re_end = rs + 5 + xml[rs + 5..].find('"').unwrap_or(0);
-                        xml.replace_range(rs + 5..re_end, &ref_s);
+                if nl == desc_key {
+                    if let Some(patched) = point_description_minimap(&xml, &ref_s) {
+                        xml = patched;
                         e_mod = true;
                     }
                 } else if nl == lv_key
@@ -863,7 +957,9 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
         } else {
             println!("[era-parity] {lv} already up to date");
         }
+        patched_levels.push(lv);
     }
+    patch_bfbc1_startup_descriptions(xenolith, opfor, &patched_levels)?;
     Ok(())
 }
 
@@ -922,6 +1018,42 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
 
 /// An FbRB tombstone: an entry that deletes a lower bundle's entry of the same name (no payload).
 const FBRB_DELETED: &str = "*deleted*";
+
+/// Drop the `*deleted*` tombstones from a bundle that every era loads (`cache/startup-00.fbrb`, the
+/// Package startup overlay): a tombstone there deletes the stock entry of that name in every era (CA0 #13: one hid
+/// the stock MinimapOverlay everywhere). An era that needs an entry gone does it in its own routed bundles.
+/// Returns the names dropped.
+pub fn strip_tombstones(entries: &mut Vec<FbrbEntry>) -> Vec<String> {
+    let dropped: Vec<String> = entries.iter().filter(|e| e.ext == FBRB_DELETED).map(|e| e.name.clone()).collect();
+    entries.retain(|e| e.ext != FBRB_DELETED);
+    dropped
+}
+
+/// `opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>` (`sync-cache` runs it on `cache/startup-00.fbrb`).
+pub fn cmd_strip_tombstones(args: &[String]) -> Result<(), String> {
+    let (Some(src), Some(dst)) = (args.first(), args.get(1)) else {
+        return Err("usage: opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>".into());
+    };
+    let n = strip_tombstones_file(&PathBuf::from(src), &PathBuf::from(dst))?;
+    println!("[startup] {src} -> {dst}: {n} tombstones dropped");
+    Ok(())
+}
+
+/// [`strip_tombstones`] on a file (`src` may be `dst`; nothing is written when there is no tombstone).
+pub fn strip_tombstones_file(src: &Path, dst: &Path) -> Result<usize, String> {
+    let (ver, mut entries) = read_fbrb(src)?;
+    let dropped = strip_tombstones(&mut entries);
+    for d in &dropped {
+        println!("[startup] dropped the tombstone of {d}");
+    }
+    if !dropped.is_empty() || src != dst {
+        if let Some(p) = dst.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        write_fbrb(dst, ver, &entries, true)?;
+    }
+    Ok(dropped.len())
+}
 
 /// Remove duplicate names from a bundle's entries (names compare case-insensitively).
 ///
@@ -1023,11 +1155,42 @@ pub(crate) fn prepare_bf1943_native_menu(src: &Path, dst: &Path, config_from: Op
     Ok(true)
 }
 
+/// Refuse a rebuilt ww2_common ingame that lost the WW2 HUD entries.
+fn check_ww2_common_ingame(path: &Path) -> Result<(), String> {
+    let (_, entries) = read_fbrb(path)?;
+    let names: Vec<String> = entries.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+    let missing = ww2_common_missing(&names);
+    if missing.is_empty() {
+        println!("[era-parity] {}: the WW2 HUD config, tips and icon sets are present", path.display());
+        Ok(())
+    } else {
+        Err(format!("{} lacks {missing:?} - not a WW2 ingame base", path.display()))
+    }
+}
+
+/// The required ww2_common entries a bundle's (lower-case) names lack: `nam_hudConfig`, the Pacific tips and
+/// the nam icon sets (any entry under each prefix counts).
+#[must_use]
+pub fn ww2_common_missing(names: &[String]) -> Vec<&'static str> {
+    let has = |p: &str| names.iter().any(|n| n.starts_with(p) || n.contains(p));
+    let mut out = Vec::new();
+    if !has("nam_hudconfig") {
+        out.push("nam_hudConfig");
+    }
+    if !has("menu/gametips/pacific_gametips") {
+        out.push("Menu/GameTips/pacific_GameTips");
+    }
+    if !has("menu/minimap/icons_nam") {
+        out.push("menu/minimap/icons_nam*");
+    }
+    out
+}
+
 pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let era = flag_val(args, "--era")
         .map(|p| p.to_string_lossy().to_ascii_lowercase())
-        .ok_or("usage: opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir> [--check-only]")?;
+        .ok_or("usage: opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir> [--check-only] [--ww2-common-base <fbrb>] [--ww2-common-out <fbrb>]")?;
     let check_only = args.iter().any(|a| a == "--check-only");
     let xenolith = opfor.join("utility").join("xenolith.exe");
     if !xenolith.is_file() {
@@ -1075,9 +1238,12 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
         }
         "bf1943" => {
             let mod_dir = opfor.join("modules").join("bf1943");
+            // `--ww2-common-out`: only ww2_common's ingame is built (to that file; nothing else is written)
+            let ww2_only = flag_val(args, "--ww2-common-out").is_some();
             // The native (ported Xbox 360) main menu the router serves for BF1943: de-duplicated in place.
             let native_menu = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
-            if native_menu.is_file() {
+            if ww2_only {
+            } else if native_menu.is_file() {
                 let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
                 let from = fallback.is_file().then_some(fallback.as_path());
                 prepare_bf1943_native_menu(&native_menu, &native_menu, from)?;
@@ -1089,18 +1255,40 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
             }
             let hud_cq = mod_dir.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb");
             if hud_cq.is_file() {
-                for common in ["mp_common", "ww2_common"] {
+                // mp_common's ingame is stock BFBC2's with the BF1943 HUD laid over it; ww2_common's is the WW2
+                // conversion's own (its HUD config, icon sets, compass, tips and tdm atlas under engine mode 1's
+                // nam_* names), with the HUD laid over that. Built from stock mp_common, ww2_common lost them
+                // (CA0 #4), so it is rebuilt only from its own base: `--ww2-common-base` (the conversion's
+                // ww2_common/ingame-00.fbrb), written to `--ww2-common-out` (default: the module's).
+                let ww2_base = flag_val(args, "--ww2-common-base");
+                let ww2_out = flag_val(args, "--ww2-common-out")
+                    .unwrap_or_else(|| mod_dir.join("levels").join("ww2_common").join("ingame-00.fbrb"));
+                let stock_mp = bc2_dist.join("levels").join("mp_common").join("ingame-00.fbrb");
+                let mut targets = Vec::new();
+                if !ww2_only {
+                    targets.push((stock_mp, mod_dir.join("levels").join("mp_common").join("ingame-00.fbrb"), "mp_common"));
+                }
+                match ww2_base {
+                    Some(base) if base.is_file() => targets.push((base, ww2_out, "ww2_common")),
+                    _ => println!(
+                        "[era-parity] ww2_common/ingame-00 not rebuilt: no --ww2-common-base (stock mp_common would drop its WW2 entries)"
+                    ),
+                }
+                for (base, out, common) in targets {
                     build_era_ingame(
                         &xenolith,
-                        &bc2_dist.join("levels").join("mp_common").join("ingame-00.fbrb"),
+                        &base,
                         &hud_cq,
-                        &mod_dir.join("levels").join(common).join("ingame-00.fbrb"),
+                        &out,
                         &format!("bf1943_{common}"),
                         0xFFF2_E6C8,
                         &[("Menu/hud_root_cq", "Menu/hud_root"), ("Menu/igm_mp_cq", "Menu/igm_mp")],
                         false,
                         true,
                     )?;
+                    if common == "ww2_common" {
+                        check_ww2_common_ingame(&out)?;
+                    }
                 }
             }
         }
@@ -1113,6 +1301,64 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ww2_common_keeps_its_hud_entries() {
+        let stock: Vec<String> = ["menu/hud_root.dbx", "menu/minimap/icons/compass_n.png"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(ww2_common_missing(&stock), ["nam_hudConfig", "Menu/GameTips/pacific_GameTips", "menu/minimap/icons_nam*"]);
+        let ww2: Vec<String> = ["menu/nam_hudconfig.dbx", "menu/gametips/pacific_gametips.dbx", "menu/minimap/icons_nam/mepda/me_pda_01.png"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(ww2_common_missing(&ww2).is_empty());
+    }
+
+    #[test]
+    fn tombstones_stay_out_of_the_shared_startup() {
+        let e = |n: &str, x: &str| FbrbEntry { name: n.into(), ext: x.into(), flags: 0, data: Vec::new() };
+        let mut v = vec![e("UI/MinimapOverlay.dbx", FBRB_DELETED), e("levels/mp_001_description.dbx", "<non-resource>")];
+        assert_eq!(strip_tombstones(&mut v), ["UI/MinimapOverlay.dbx"]);
+        assert_eq!(v.len(), 1);
+        assert!(strip_tombstones(&mut v).is_empty());
+    }
+
+    #[test]
+    fn descriptions_point_at_the_levels_minimap() {
+        let xml = "<instance>\n\t<field ref=\"levels/mp_005/ui/minimap_final/abc\" name=\"MinimapTexture\" />\n</instance>\n";
+        let r = "levels/mp_harbour_day1/ui/minimaptexture/0123";
+        let out = point_description_minimap(xml, r).expect("patched");
+        assert!(out.contains("ref=\"levels/mp_harbour_day1/ui/minimaptexture/0123\" name=\"MinimapTexture\""));
+        assert!(!out.contains("minimap_final"));
+        assert_eq!(point_description_minimap(&out, r), None, "already pointed");
+        assert_eq!(point_description_minimap("<instance />", r), None, "no MinimapTexture");
+    }
+
+    #[test]
+    fn xenon_atlases_get_the_pc_names() {
+        let e = |n: &str, d: &[u8]| FbrbEntry { name: n.into(), ext: "x".into(), flags: 0, data: d.to_vec() };
+        let mut v = vec![
+            e("menu/hud_root_textures_xenon/atlas0.dbx", b"..menu/hud_root_textures_xenon/atlas0.."),
+            e("menu/hud_root_textures_xenon/atlas0.res", b"pixels"),
+            e("menu/igm_mp_textures_xenon/atlas_meta.dbx", b"x"),
+            e("menu/igm_mp_textures_Win32/atlas_meta.dbx", b"pc"),
+            e("menu/hud_root.res", b"movie"),
+        ];
+        let (renamed, dropped) = rename_xenon_atlases(&mut v);
+        assert_eq!((renamed, dropped), (2, 1));
+        let names: Vec<&str> = v.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "menu/hud_root_textures_Win32/atlas0.dbx",
+                "menu/hud_root_textures_Win32/atlas0.res",
+                "menu/igm_mp_textures_Win32/atlas_meta.dbx",
+                "menu/hud_root.res"
+            ]
+        );
+        assert_eq!(v[0].data, b"..menu/hud_root_textures_Win32/atlas0..".to_vec(), "patched in place, same length");
+        assert_eq!(v[1].data, b"pixels".to_vec(), "textures are not patched");
+        assert_eq!(v[2].data, b"pc".to_vec(), "the PC entry kept");
+    }
     use opfor_apt::bigf::BigfEntry;
 
     #[test]

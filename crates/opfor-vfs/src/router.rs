@@ -40,6 +40,8 @@ pub struct VfsRouter {
     module_dirs: Vec<PathBuf>,
     skip_intro_movies: bool,
     bf1943_native_menu: Option<PathBuf>,
+    /// The active era (`for_era`): its own `cache/package-<era>.mft` is served first.
+    active_mode: Option<ModeId>,
 }
 
 impl VfsRouter {
@@ -105,6 +107,7 @@ impl VfsRouter {
         };
         let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, native_menu);
         router.active_mode_dir = active_mode_dir;
+        router.active_mode = Some(active_mode);
         // no cross-era fall-through: a `Package\` or `Output\` path that is not era-isolated may come
         // from the active era's module or an era-neutral one (hub, onslaught, stockmp ...), never
         // from another era's (bfbc1's build_overlay, bf1943's ondemand_awards and ww2_common
@@ -135,6 +138,7 @@ impl VfsRouter {
             module_dirs,
             skip_intro_movies,
             bf1943_native_menu,
+            active_mode: None,
         }
     }
 
@@ -163,6 +167,13 @@ impl VfsRouter {
 
         // 1. Merged cache manifests (keeps engine/Dist/win32 100% pure stock)
         if rel == "dist/win32/package.mft" {
+            // the active era's own manifest (CA0 #6), else the one with every module
+            if let Some(era) = self.active_mode {
+                let cand = self.cache_dir.join(crate::manifest::era_mft_name(era));
+                if exists(&cand) {
+                    return VfsResolution::Redirect(cand);
+                }
+            }
             let cand = self.cache_dir.join("package.mft");
             if exists(&cand) {
                 return VfsResolution::Redirect(cand);
@@ -360,6 +371,23 @@ mod tests {
             PathBuf::from(root),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn the_active_eras_package_mft_is_served() {
+        let root = Path::new(r"C:\opfor");
+        let mods = vec![dummy_module("bf1943", r"C:\opfor\modules\bf1943")];
+        let ww2 = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, false, true);
+        let all = PathBuf::from(r"C:\opfor\cache\package.mft");
+        let era = PathBuf::from(r"C:\opfor\cache\package-bf1943.mft");
+        let both: HashSet<PathBuf> = [all.clone(), era.clone()].into_iter().collect();
+        assert_eq!(ww2.resolve_with(r"Dist\win32\package.mft", |p| both.contains(p)), VfsResolution::Redirect(era));
+        let only_all: HashSet<PathBuf> = [all.clone()].into_iter().collect();
+        assert_eq!(
+            ww2.resolve_with(r"Dist\win32\package.mft", |p| only_all.contains(p)),
+            VfsResolution::Redirect(all),
+            "an install not synced since keeps working"
+        );
     }
 
     #[test]
