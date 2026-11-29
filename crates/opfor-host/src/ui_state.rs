@@ -613,6 +613,14 @@ pub fn set_era(era: ModeId) {
     }
 }
 
+pub fn current_era() -> ModeId {
+    UI_STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active_era))
+        .unwrap_or(ModeId::Bfbc2)
+}
+
 pub fn note_kbm_input() {
     if let Ok(mut g) = UI_STATE.lock() {
         if let Some(st) = g.as_mut() {
