@@ -382,7 +382,23 @@ unsafe extern "system" fn engine_frame_filter(ep: *const [usize; 2]) -> i32 {
     };
     let f: unsafe extern "system" fn(*const [usize; 2]) -> i32 =
         unsafe { std::mem::transmute(ENGINE_CRASH_FILTER) };
-    unsafe { f(ep) }
+    let verdict = unsafe { f(ep) };
+    // EXCEPTION_EXECUTE_HANDLER: the main loop's handler ends the game through exit(0); the process exit code
+    // becomes the exception's (VR3's A2)
+    if verdict == 1 {
+        let code = if ep.is_null() {
+            None
+        } else {
+            let rec = unsafe { (*ep)[0] };
+            crate::levelfix::seh::read_u32(rec)
+        };
+        let code = code.unwrap_or(0xC000_0005);
+        crate::note_crash_exit(code);
+        crate::log_line_sync(&format!(
+            "crash record: the engine's main-loop handler ends the game; exit code 0x{code:08X} (not 0)"
+        ));
+    }
+    verdict
 }
 
 /// Route the main loop's `__except` filter call through [`engine_frame_filter`].

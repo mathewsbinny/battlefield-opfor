@@ -1,0 +1,24 @@
+# battlefield-opfor's patch for BF1943's converted Xbox 360 main menu, Menu/main_nav (round FIX7a, VR3's V6), applied
+# by opfor-cli bf1943-menu-fix / bf1943-native-menu to the movie after the console-menus pass and the DefineFunction2
+# repair. Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment (opfor_apt::patch).
+#
+# The front-end rows (getMenuTxt 0x1FD36) are labelled with BF1943's string keys; the PC engine's text table (BFBC2's)
+# has no MENU_TITLE_PRIVATEMATCH, _ACHIEVE, _BUY_FULL or _ARCADE, so the rows showed the keys. A key without a
+# translation is displayed as written, so each constant becomes its text (the bfbc2 patches' way, main_nav.patch
+# OFFLINE_CONST): BF1943's own English text where its table has it (MENU_TITLE_PRIVATEMATCH "CREATE PRIVATE MATCH";
+# the achievements row: BF1943's "ACHIEVEMENTS", the row that sends showAchivementBlade, the host's trophies by the
+# user's ruling); MENU_TITLE_ARCADE (the row's "quit" event, Xbox Live Arcade's way out; no text in BF1943's table)
+# says what it does on the PC: EXIT GAME (quit -> quitgame).
+append main_nav.const PRIVATE_CONST "CREATE PRIVATE MATCH"
+append main_nav.const ACHIEVE_CONST "ACHIEVEMENTS"
+append main_nav.const ARCADE_CONST "EXIT GAME"
+main_nav.const B274 E0 44 01 00 -> @PRIVATE_CONST   # constant MENU_TITLE_PRIVATEMATCH (string 0x144E0)
+main_nav.const B28C 20 45 01 00 -> @ACHIEVE_CONST   # constant MENU_TITLE_ACHIEVE (string 0x14520)
+main_nav.const B2A4 60 45 01 00 -> @ARCADE_CONST    # constant MENU_TITLE_ARCADE (string 0x14560)
+#
+# MENU_TITLE_BUY_FULL (item13, event "market" -> showMarketPlace, an Xbox Live Marketplace purchase): removed by the
+# console-menu ruling (Live buttons out of the UI). updateAllMenuItems (0x1F523) splices item13 out of menuItems when
+# !showBuyFullGame() and extern.platform == "Xenon"; the PC engine's platform is not "Xenon", so the row stayed. The
+# platform test's Not / BranchIfTrue (0x1F8E7) becomes Pop + no-ops: the row is removed whenever showBuyFullGame() is
+# false (it is only true on an Xbox trial).
+main_nav.apt 1F8E7 12 9D 00 00 00 78 00 00 00 -> 17 59 17 59 17 59 17 59 17   # BUY FULL GAME row: always removed

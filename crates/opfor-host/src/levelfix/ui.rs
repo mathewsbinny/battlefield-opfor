@@ -47,6 +47,10 @@ unsafe extern "C" fn sp_f9caa0_guard_entry() {
         "ret",
         "3:",
         "call {hit}",
+        "push ebx",
+        "push esi",
+        "call {note}",
+        "add esp, 8",
         // the next group (add esi, 1; cmp esi, ebx; jb), else the loop's exit
         "add esi, 1",
         "cmp esi, ebx",
@@ -56,7 +60,53 @@ unsafe extern "C" fn sp_f9caa0_guard_entry() {
         cont = const SP_F9CAA0_CONT,
         exit = const SP_F9CAA0_EXIT,
         hit = sym super::hits::opfor_guard_hit,
+        note = sym sp_f9caa0_note,
     );
+}
+
+/// Which groups were null (round FIX7a, VR3's C1: 108 of 109 with the translated icons_data): the first few
+/// indices of the process, with the Groups count, so a load tells a whole-partition failure from single groups.
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn sp_f9caa0_note(index: u32, count: u32) {
+    static SEEN: AtomicUsize = AtomicUsize::new(0);
+    let n = SEEN.fetch_add(1, Ordering::Relaxed);
+    if n < 12 || index + 1 == count {
+        crate::log_line(&format!("levelfix: icons_data group {index} of {count} is null (0x00F9CAA0; null #{})", n + 1));
+    }
+}
+
+// The movie loader's part lookup (`0x00F90CE0`, stdcall(name String*, part*), ret 8; called by the APT movie load
+// 0x00FA2AE0): it finds the movie part resource `name` and stores its data at part+8, null when no loaded bundle has
+// it; the caller then compares that data with the part's header at 0x00F90DD4 - VR3's C1 crash after the BF1943
+// HUD's icon guard. Diagnostic only (round FIX7a): a part not found is logged by name, the engine's code runs as is.
+const MOVIE_PART: usize = 0x00F9_0CE0;
+
+const MOVIE_PART_PROLOGUE: [u8; 7] = [0x8B, 0x44, 0x24, 0x04, 0x83, 0xEC, 0x18];
+
+#[cfg(target_arch = "x86")]
+type MoviePartFn = unsafe extern "stdcall" fn(*const EaString, *mut u8);
+
+#[cfg(target_arch = "x86")]
+static ORIG_MOVIE_PART: OnceLock<MoviePartFn> = OnceLock::new();
+
+#[cfg(target_arch = "x86")]
+unsafe extern "stdcall" fn detour_movie_part(name: *const EaString, part: *mut u8) {
+    static SEEN: AtomicUsize = AtomicUsize::new(0);
+    let Some(&orig) = ORIG_MOVIE_PART.get() else { return };
+    let text = super::seh::read_u32(name as usize)
+        .zip(super::seh::read_u32(name as usize + 4))
+        .filter(|&(b, e)| b != 0 && e > b && e - b < 512)
+        .and_then(|(b, e)| super::seh::read_cstr(b as usize, (e - b) as usize))
+        .unwrap_or_default();
+    // the engine compares the part's data inside this call, so a missing part crashes before it returns: the name is
+    // logged first (the last line before a crash at 0x00F90DD4 names it)
+    if SEEN.fetch_add(1, Ordering::Relaxed) < 400 {
+        crate::log_line_sync(&format!("levelfix: movie part '{text}' (0x00F90CE0)"));
+    }
+    unsafe { orig(name, part) };
+    if super::seh::read_u32(part as usize + 8) == Some(0) {
+        crate::log_line(&format!("levelfix: movie part '{text}' not found in the loaded bundles (0x00F90CE0)"));
+    }
 }
 
 #[cfg(target_arch = "x86")]
@@ -152,6 +202,12 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         .is_some()
         {
             installed += 1;
+        }
+        // the movie part probe (diagnostic, not a guard: not counted)
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(MOVIE_PART, &MOVIE_PART_PROLOGUE, detour_movie_part as *const c_void)
+        } {
+            let _ = ORIG_MOVIE_PART.set(unsafe { std::mem::transmute::<*const c_void, MoviePartFn>(t) });
         }
         if !is_bfbc1 {
             return installed;

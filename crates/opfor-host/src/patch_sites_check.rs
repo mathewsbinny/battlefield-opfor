@@ -66,7 +66,8 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// them as OPFOR's). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave
 /// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
-const PENDING_SUITE: &[usize] = &[0x00F9_CAA0];
+/// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
+const PENDING_SUITE: &[usize] = &[0x00F9_CAA0, 0x00F9_0CE0];
 
 #[test]
 fn pending_sites_are_not_in_the_table_yet() {

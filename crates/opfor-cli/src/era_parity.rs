@@ -708,7 +708,9 @@ fn build_era_ingame(
         for ext in [".res", ".dbx"] {
             let s_key = format!("{src}{ext}").to_ascii_lowercase();
             if let Some(found) = entries.iter().find(|e| e.name.to_ascii_lowercase() == s_key).cloned() {
-                upsert_fbrb(&mut entries, format!("{dst}{ext}"), found.type_name, found.flags, found.data);
+                // a movie's members carry its name: the engine looks up `<name>.geo` in the archive (0xF90CE0)
+                let data = if ext == ".res" { renamed_movie_members(&found.data, dst)?.unwrap_or(found.data) } else { found.data };
+                upsert_fbrb(&mut entries, format!("{dst}{ext}"), found.type_name, found.flags, data);
             }
         }
     }
@@ -1159,13 +1161,74 @@ pub(crate) fn prepare_bf1943_native_menu(src: &Path, dst: &Path, config_from: Op
     } else if !entries.iter().any(|e| e.name.eq_ignore_ascii_case(PACIFIC_MENU_CONFIG)) {
         println!("[bf1943-menu] warning: no {PACIFIC_MENU_CONFIG} (pass --config-from <mainmenu-00.fbrb>)");
     }
-    if deduped.is_empty() && !carried && src == dst {
+    // battlefield-opfor's own patches of the native menu's movies (row texts, purchase row, sub-heading; FIX7a)
+    // (a movie this build has not converted yet keeps its bytes: reported, then bf1943-menu-fix after the conversion)
+    let patched = match crate::bf1943_menu::patch_entries(&mut entries, &src.display().to_string()) {
+        Ok(n) => n > 0,
+        Err(e) => {
+            println!("[bf1943-menu] warning: menu patches not applied ({e}); run opfor-cli bf1943-menu-fix after the conversion");
+            false
+        }
+    };
+    if deduped.is_empty() && !carried && !patched && src == dst {
         println!("[bf1943-menu] {} needs no change", src.display());
         return Ok(false);
     }
     write_fbrb(dst, ver, &entries, true)?;
     println!("[bf1943-menu] Wrote {} ({} entries)", dst.display(), entries.len());
     Ok(true)
+}
+
+/// A movie `.res` (BIGF) whose `.apt` / `.const` / `.geo` members are named for another movie, with them renamed to
+/// `entry`'s movie name (`Menu/hud_root` -> `hud_root.*`); `None` when the names already fit or it is no movie
+/// archive. Round FIX7a (VR3's C1, live session e4): the BF1943 HUD's `Menu/hud_root_cq` copied to `Menu/hud_root`
+/// kept its `hud_root_cq.*` members, so the movie part lookup (0xF90CE0, `<name>.geo`) found nothing and the loader
+/// read its header through null at 0xF90DD4. DICE's movies name their members after their own entry.
+pub fn renamed_movie_members(res: &[u8], entry: &str) -> Result<Option<Vec<u8>>, String> {
+    let Ok(mut members) = opfor_apt::bigf::parse(res) else { return Ok(None) };
+    let base = entry.rsplit(['/', '\\']).next().unwrap_or(entry);
+    let mut changed = false;
+    for m in &mut members {
+        let Some((stem, ext)) = m.name.rsplit_once('.') else { continue };
+        if matches!(ext.to_ascii_lowercase().as_str(), "apt" | "const" | "geo") && !stem.eq_ignore_ascii_case(base) {
+            m.name = format!("{base}.{ext}");
+            changed = true;
+        }
+    }
+    Ok(changed.then(|| opfor_apt::bigf::write(&members)))
+}
+
+/// `opfor-cli bf1943-hud-fix [--check] [--opfor <dir>]`: the BF1943 ingame bundles' aliased HUD movies
+/// (`Menu/hud_root`, `Menu/igm_mp`, copies of the `_cq` movies) with their members renamed to their entry
+/// ([`renamed_movie_members`]), for installs built before FIX7a. Idempotent.
+pub fn cmd_bf1943_hud_fix(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let check = args.iter().any(|a| a == "--check");
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    for common in ["mp_common", "ww2_common"] {
+        let path = opfor.join("modules").join("bf1943").join("levels").join(common).join("ingame-00.fbrb");
+        if !path.is_file() {
+            println!("[bf1943-hud-fix] {}: not installed", path.display());
+            continue;
+        }
+        let (ver, mut entries) = read_fbrb(&path)?;
+        let mut n = 0;
+        for e in entries.iter_mut().filter(|e| e.type_name == "SwfMovie") {
+            let entry = e.name.strip_suffix(".res").unwrap_or(&e.name).to_string();
+            if let Some(res) = renamed_movie_members(&e.data, &entry)? {
+                println!("[bf1943-hud-fix] {}:{}: members renamed to {}.*", path.display(), e.name, entry.rsplit('/').next().unwrap_or(&entry));
+                e.data = res;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            println!("[bf1943-hud-fix] {}: every movie's members fit its name", path.display());
+        } else if check {
+            println!("[bf1943-hud-fix] {}: {n} movie(s) - --check: not written", path.display());
+        } else {
+            write_fbrb(&path, ver, &entries, true)?;
+        }
+    }
+    Ok(())
 }
 
 /// Refuse a rebuilt ww2_common ingame that lost the WW2 HUD entries.
@@ -1313,6 +1376,13 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                         Some(&dice_icons),
                     )?;
                     if common == "ww2_common" {
+                        // one icon set per session: mp_common's (crate::icons1943::ERA_COMMON_DUPLICATES; FIX7a)
+                        let (ver, mut entries) = read_fbrb(&out)?;
+                        let gone = crate::icons1943::drop_era_common_icon_set(&mut entries);
+                        if !gone.is_empty() {
+                            write_fbrb(&out, ver, &entries, true)?;
+                            println!("[era-parity] {}: {gone:?} left to mp_common", out.display());
+                        }
                         check_ww2_common_ingame(&out)?;
                     }
                 }
@@ -1327,6 +1397,19 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FIX7a: an aliased movie's members take the entry's name; a fitting movie and a non-archive are left.
+    #[test]
+    fn aliased_movie_members_take_the_entry_name() {
+        let m = |n: &str| opfor_apt::bigf::BigfEntry { name: n.to_string(), data: vec![1, 2, 3] };
+        let res = opfor_apt::bigf::write(&[m("hud_root_cq.apt"), m("hud_root_cq.const"), m("hud_root_cq.geo")]);
+        let out = renamed_movie_members(&res, "Menu/hud_root").unwrap().unwrap();
+        let names: Vec<String> = opfor_apt::bigf::parse(&out).unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["hud_root.apt", "hud_root.const", "hud_root.geo"]);
+        assert!(renamed_movie_members(&out, "Menu/hud_root").unwrap().is_none(), "idempotent");
+        assert!(renamed_movie_members(&out, "menu\\HUD_ROOT").unwrap().is_none(), "names match without case");
+        assert!(renamed_movie_members(b"not a bigf", "Menu/x").unwrap().is_none());
+    }
 
     #[test]
     fn ww2_common_keeps_its_hud_entries() {
