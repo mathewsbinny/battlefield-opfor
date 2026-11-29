@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-805 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 4, Queued next 54, Queued: battlefield-opfor's phase 70, Queued later 150, On hold 30, Done 425, Dropped or merged 61.
+807 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 7, Queued next 53, Queued: battlefield-opfor's phase 70, Queued later 147, On hold 30, Done 428, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -24,24 +24,25 @@
 | DOC1-check | all | docs | The coordinator's DOC1 merge checks: DOC1 is merged in the suite, OPFOR and bfo; the coordinator's post-merge checks (references, private: and bfo: prefixes, the junction) are open. | the coordinator |  |
 | TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
-## Ready to merge (4)
+## Ready to merge (7)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
+| NAV-PARITY-RETAKE | suite | navai | Re-take the editor's game-tier nav_parity answers: Done on branch light1: the MP_005 overlay test (view_toggles mp_005_overlays_walk_and_modes) asserts per whatever path data the game copy holds (MP_005 has NavKit data in work/navkit_offline). The game-tier ... |  |  |
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
+| CL-JUNC | private | repos | Remove the bfbc2-decomp-private junction: No bfbc2-decomp-private junction exists any more (none in Projects, battlefield-decomp-work holds only bfbc2-decomp and bf1943-decomp, no reparse points); the remaining mentions in the four repos are history and the ... | light1 (suite) |  |
+| DC0-cite | suite | docs | Fix DC0's two wrong spec citations: ERA-LIC-1 now cites the two persistent-item checks at their function entries 0x652290 / 0x652420 (0x652380 / 0x6524C0 were mid-function), and spec/formats/animtree.md the run-time tree constructor 0xF69030 (0xF69140 ... | light1 (suite) |  |
 | SKIN-REMAP | suite | pacific | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1): 21 LOD meshes (K98, M18, Springfield, long knife, wrench): 133 of 133 palette slots name the same bone in BF1943's Xbox ske01 (147 bones) and BFBC2's PC ske01 (147); not a defect. _rounds/aud-fix1/skinremap.json. |  |  |
 | UG-LAYOUT | xenolith | bfbc1 | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3): xenolith bfbc1::build_pc_layout_body: stream-0 stride by DICE's rule (span <= 64: up to a multiple of 16; 190 of 190 DICE mesh layouts), the Xbox-only stream-2 format-0x20 element dropped, the stream table rebuilt ... | aud-fix1 (xenolith) |  |
 
-## Queued next (54)
+## Queued next (53)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | LEVELFIX-COUNTS | bfo | host | Merge bfo-fix4's and HK1's level-fix counts (274 / 36): bfo-fix4 counts 274 level fixes and HK1's guard hit counters 36; one counting scheme (one table of fixes, each with its hit counter) when both branches merge | bfo-fix4, HK1a-c |  |
 | ERA-TAGS | xenolith, suite, bfo | eras | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2: HK1 measured it on 15 BFBC1 and 4 BF1943 levels: their level descriptions carry the donor's BC2 tag, so the host's per-level era parser (HK1a) cannot tell the era from the level. The WW2 port, the Onslaught port and ... | GM2 |  |
-| NAV-PARITY-RETAKE | suite | navai | Re-take the editor's game-tier nav_parity answers: The editor's game-tier nav_parity test compares against recorded answers taken before NavKit's regress file ons_mp_002.hpd was rebuilt (2026-11-27), so they are stale; re-record them from the rebuilt file and check ... |  |  |
 | CV3 | xenolith | pacific | BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed: BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed. CT1 impact: broken; when: now (bundle_port.rs, not SC1 files; tell WW2B0); 2 tracker ... |  |  |
-| NRM-BC3 | suite | formats | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa: The suite's converters and texqa still treat texture formats 19 and 20 as BC5, but the game creates them as BC3 (0x9D7850 on Dx10 / 11, 0x9D6A30 on Dx9; found by RQ-DX9). Audit every converter and writer that maps or ... |  |  |
 | XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
 | XM6 | xenolith, suite | repos | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles: Split out of the XM5-XM8 family (2026-11-28 TK1); the user ranked it in the decoupling group. move the suite's bc2-install onslaught (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with ... |  |  |
 | XM7 | xenolith, suite | repos | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943: XM7 core (the L round of the XM5-XM8 family; split out 2026-11-28): the suite's 46-function ww2build Rust and the remaining WW2 Python (shader tools, console-convert terrain / texture, havokport); proof against the ... |  |  |
@@ -68,17 +69,18 @@
 | PX6 | suite, OPFOR | tooling | The Python exit, part 6: the plumbing, then every .py deleted: suite_paths, bfbc2core, bc2-py / maturin, run_tests.py, the stays scripts as Rust benches; OPFOR's callers switched to bfbc2.exe; test_repo refuses new .py. |  |  |
 | PX7 | suite | tooling | The baselines: functionality, performance, accuracy / parity; bfbc2 baseline: Feature matrix with golden runs, idle-PC timings and peak memory, the WW2 / Onslaught oracles and NavKit's DICE rows; run in CI where no game data is needed. |  |  |
 | CL-DEVNOTES | OPFOR, private | repos | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13: DOC1 left it in OPFOR because OR13's branch edits it; it is one of the 8 decompiler-tainted documents. |  |  |
-| CL-JUNC | private | repos | Remove the bfbc2-decomp-private junction: It points at battlefield-decomp-work/bfbc2-decomp; DOC1 moved the suite's defaults. Remove the link only (rmdir), never delete through it. |  |  |
-| CL-OPFOR-WORK | OPFOR | repos | Delete OPFOR's stale stage scratch (~27 GB) and the levels cache (~15 GB) after OR13: JS0 rows: console_* / combat_a/b / sectoroff scratch (tier B), work/levels 15.9 GB regenerable (tier C). OR13's byte-for-byte proofs read them, so only after OR13 merges. |  |  |
-| CL-ROUNDS | all | repos | Delete the round report copies and merged worktrees under _rounds: xbm0, mc0, xb3d0, ca0, mv0 reports have KB copies; xm0's REPORT.md has no KB copy yet (copy first). Merged worktrees still present: or15, doc1, kb0, xm0, hk0, bfo-fix3, bfo-live; airraid stays (parked). |  |  |
-| JS0-actions | all | repos | JS0's clean-up actions: 74 rows: tier A deletes (stale cargo targets ~4 GB, merged round folders, research scratch, retired C# binaries, merged branches, pycaches); tier B/C reviews (OPFOR work scratch, navsample_offline 11.4 GB, bfo engine ... |  |  |
+| CL-OPFOR-WORK | OPFOR | repos | Delete OPFOR's stale stage scratch (~27 GB) and the levels cache (~15 GB) after OR13: Deferred by the user 2026-11-28 (not now): OPFOR work/ stays untouched. The plan (folders and sizes: combat_a/b, console_deps and the other console_* scratch except console_cull, menus, sectoroff = 24.4 GB ... |  |  |
+| CL-ROUNDS | all | repos | Delete the round report copies and merged worktrees under _rounds: Part done 2026-11-28 (round light1): 56 merged worktrees removed (suite 24, battlefield-opfor 21, xenolith 7, OPFOR 4), 17 rust-targets folders deleted. Left: cv2, fix6, xm3-bfo (registry shows them running), ww2b3 ... |  |  |
+| JS0-actions | all | repos | JS0's clean-up actions: Round light1 did the worktree and stale-target part (CL-ROUNDS) and found CL-JUNC already done. Not done: the other tier A rows (round scratch ca0 / mc0 / xbm0 / bfo-live, retired C# binaries, shaderview ... |  |  |
+| AV-P1 | suite | editor | Asset viewer P1: Geometry & LODs: Shows: parts, LOD chain, vertex declaration + stride, topology (strip / list), bounds, index buffer; compare: part table, stride, indices, decoded streams vs the Xbox source / DICE twin / the stock asset a mod ... | AV-P13 |  |
+| AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
+| AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
 | CLI-RENAME | suite, OPFOR, bfo, xenolith | tooling | The suite's CLI binary bfbc2.exe renamed to bc2tools.exe, with a forwarding bfbc2.exe shim for one release: User ruling 2026-11-28, part of the PR1c naming work. Scope: the binary name in bc2-cli and every reference to it in the suite (docs, run_tests, CI workflows, scripts, include_str! keyed help text, environment ... |  |  |
 | CUI0 | bfo | menus | BFBC2 Xbox controller-look inventory and field compare against the PC (platform_buttons, settings controller pages, HUD layers, safe area): Read-only (CT1's console-only UI items, back in scope by the 2026-11-28 console-menu ruling): the reference for every era's controller look. Tracker mapping: XBM5 (BF1943 fonts, collectibles, credits), XBM6 (BFBC1) ... |  |  |
 | CV4 | xenolith | tooling | Coverage counts hash-identical DICE twins as native (xenolith coverage.rs) and the tracker reads the same rule; drop the two sourceless boat rows: Coverage counts hash-identical DICE twins as native (xenolith coverage.rs) and the tracker reads the same rule; drop the two sourceless boat rows. CT1 impact: classification; when: tracker side now (coordinator) ... |  |  |
 | CV5a | xenolith | bfbc1 | BFBC1 dedup content proof: every removed vehicle/weapon partition field-compared with PC mp_common (BC1-DICE): BFBC1 dedup content proof: every removed vehicle/weapon partition field-compared with PC mp_common (BC1-DICE). CT1 impact: unverified; when: now; 3 tracker items; groups: bc1-dedup-content. |  |  |
 | CV5b | xenolith | bfbc1 | BFBC1 animation-tree oracle on a BFBC2 Xbox tree whose PC twin DICE ships: BFBC1 animation-tree oracle on a BFBC2 Xbox tree whose PC twin DICE ships. CT1 impact: unverified; when: now; 1 tracker items; groups: bc1-animtree-oracle. |  |  |
 | CV5c | xenolith | bfbc1 | BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter: BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter. CT1 impact: broken; when: now; 1 tracker items; groups: bc1-havok-guard. |  |  |
-| DC0-cite | suite | docs | Fix DC0's two wrong spec citations: ERA-LIC-1 (0x652380 / 0x6524C0) and spec formats/animtree.md (0xF69140). |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 | NAV-ROWGAP | suite | navai | levelobjects reads placement transforms from the binary .dbx (the DBX denormal trap): Root cause of nam_mp_006's map-wide straight gaps: positive denormal singles in StaticModelGroupEntity transforms misprinted by the XML. Fix: levelobjects (Python and the Rust port ... |  |  |
 | SCR1 | xenolith | shaders | SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows): SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows). CT1 impact: donor; when: inside SC1 or right after; 29 tracker items; groups ... |  |  |
@@ -167,7 +169,7 @@
 | XBM9 | bfo | menus | (new, both eras) menu and HUD data classes converted at port time: first a static read of how the PC DBX reader treats unknown members; then the converter maps MenuConfigAsset (BF1943: empty IntroMovies, BackgroundMusic, AwardGrid; BFBC1: credits into CreditsData, music; Gunrack / ... | GM3 |  |
 | XBM9-EXT | bfo | menus | XBM9 extension from the XBM34-0 trace: The XBM9 data-class extension found by the XBM34-0 trace. | XBM9, XBM4B |  |
 
-## Queued later (150)
+## Queued later (147)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -224,7 +226,7 @@
 | RC0-RC3 | suite | re | Third-party recompilations as source-side oracles: RC0 BF1943 Reborn's source (facts only), RC1 a BFBC1 trace harness, RC2 a render oracle (needs the user's go-ahead to run Reborn), RC3 a bot cross-check. |  |  |
 | SPG-rests | suite | docs | SPG2-rest7, SPG3-rest2, SPG4-rest2: the spec's static leftovers: Undergrowth sway, particle shaders, menu message ids, anim-tree elements; renderer fallbacks, event factories; sound graph, Jump / InAir, squad readers, kill cam, save body. Playtest items wait. |  |  |
 | GM0-rest | suite, bfo | eras | What GM0 left: bundle-ref readers, mode-kind virtuals, server mod strings; OPFOR's era HUD / icons; bfo's parser fix: Static first; plus GM1 / GM4's open questions (0x9381F0's Vietnam keys, the Store writer). |  |  |
-| UI0-UI3 | suite | menus | APT menu viewer and editor: static RE, formats, viewer, edit + export: Suite half of the UI family, after the OR rounds with the xenolith migration; UI3 is MC0's option 3 back end. |  |  |
+| UI0-UI3 | suite | menus | APT menu viewer and editor: static RE, formats, viewer, edit + export: Suite half of the UI family, after the OR rounds with the xenolith migration; UI3 is MC0's option 3 back end. The read-only part (UI2's viewer without the wgpu renderer and glyph text: the display list, frame ... |  |  |
 | NK5-rest2 | suite | navai | NavKit build memory if a level outgrows the budget: Conditional round: stage a reduced, stage b traced in sector chunks. |  |  |
 | MG0 | suite, bf1943, all | repos | The multi-game plan around the GameProfile design (MOH 2010, BFBC1, BF3, MOH WF, BF4), and the suite's rename decided: After the BFBC2 editor is complete; keep a game layer meanwhile. bf1943-tool-suite and xenolith's ECOSYSTEM_ROADMAP plan to fold the tool suites into one frostbite-tool-suite with per-game profiles. MOH 2010 ... |  |  |
 | RCX0-RCXn | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. |  |  |
@@ -247,15 +249,12 @@
 | AIS-rest2-RE9 | suite | navai | Award listeners and the career save: Bot RE item 9: the award listener classes, where a finished award is written, and why the career save drops the round's kills; static. Not part of AIS-rest2's own scope; filed under it as the bot item it was listed ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
 | ASSET-VIEWER | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): AUD-CV1's missing audit tools as panels of one asset viewer on the editor's Asset preview, beside AE1's resource workbench: geometry, textures by channel, materials, skeleton, collision, destruction, render per API ... |  |  |
 | AUD-CV2 | suite | tooling | The full conversion audit sweep through the asset viewer's headless batch: Every AUD-CV1 check on every one of the 985 tracker items (MESH / TEX / DBX first with P1, P2, P13; then the other panels' checks), renders on two build slots, results merged into the tracker as proofs. | AV-P13 |  |
-| AV-P1 | suite | editor | Asset viewer P1: Geometry & LODs: Shows: parts, LOD chain, vertex declaration + stride, topology (strip / list), bounds, index buffer; compare: part table, stride, indices, decoded streams vs the Xbox source / DICE twin / the stock asset a mod ... | AV-P13 |  |
 | AV-P10 | suite | editor | Asset viewer P10: Sky / weather fields: Shows: side-by-side DBX field table, colour swatches, sky dome render. Reader: dbx. Checks made visible: SKY-1. Gap today: field table missing (XML diff exists). 8 h core + 4 h user-facing polish (plain labels, help ... | AV-P13 |  |
 | AV-P11 | suite | editor | Asset viewer P11: Vegetation: Shows: tree mesh sets, billboard atlases, undergrowth layers, instance counts per level. Reader: meshset, terrain undergrowth, level DBX placements. Checks made visible: VEG-1. Gap today: instance counts per level ... | AV-P13 |  |
 | AV-P12 | suite | editor | Asset viewer P12: Terrain heights / masks / decals: Shows: heightfield view + diff, mask tile atlas, material map, spline / quad decals. Reader: bc2-formats terrain. Checks made visible: TER-1, TER-2, DEC-1. Gap today: heightfield diff / mask atlas view missing. 18 h ... | AV-P13 |  |
-| AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
 | AV-P14 | suite | editor | Asset viewer P14: Effects: Shows: emitter fields, emitter atlas frames. Reader: dbx + emitteratlas. Checks made visible: FX-1. Gap today: emitter atlas view missing (prove exists). 8 h core + 3 h user-facing polish (plain labels, help text per ... | AV-P13 |  |
 | AV-P15 | suite | editor | Asset viewer P15: Water: Shows: water mesh, VisualWater fields. Reader: water readers. Checks made visible: WAT-1. Gap today: water view missing. 6 h core + 2 h user-facing polish (plain labels, help text per field, clear errors for ... | AV-P13 |  |
 | AV-P16 | suite | editor | Asset viewer P16: UI 3D scenes: Shows: scene graph (Gunrack, BFBC1 3D minimap): meshes, entries, glue. Reader: scene_load + meshset. Checks made visible: UI3D-1. Gap today: scene graph view missing. 8 h core + 3 h user-facing polish (plain labels ... | AV-P13 |  |
-| AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
 | AV-P3 | suite | editor | Asset viewer P3: Material overlays: Shows: per part / per face: part material (damage), hit material (penetration, impact fx), shader entry per API. Reader: physmat / havokport material tables, shaderdb. Checks made visible: MAT-1, SHD-1. Gap today: no ... | AV-P13 |  |
 | AV-P4 | suite | editor | Asset viewer P4: Skeleton & skin weights: Shows: bones, bind pose, weight heat map, weight sums, palette per part, bone-name remap vs the target skeleton. Reader: granny + skin_decode. Checks made visible: SKIN-1, SKIN-2. Gap today: weights / bind pose / ... | AV-P13 |  |
 | AV-P5 | suite | editor | Asset viewer P5: Collision: Shows: Havok shapes, MOPP ray probe, per-face materials; compare vs the console packfile. Reader: havok / mopp readers. Checks made visible: COL-1. Gap today: collision view missing (verify exists headless). 18 h ... | AV-P13 |  |
@@ -357,7 +356,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (425)
+## Done (428)
 
 Most recent first.
 
@@ -384,6 +383,7 @@ Most recent first.
 | REF1 | 2026-11-28 |  | suite, bfo | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours |  |
 | PHX0 | 2026-11-28 |  | suite, bfo | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe |  |
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
+| NRM-BC3 | 2026-11-28 | unreleased | suite | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa |  |
 | NAV-MP1 | 2026-11-28 | unreleased | suite | NavKit path data rebuilt for every multiplayer level with the current generator, SectorOffsets, and the baseline | `<suite>/rust/BENCHMARKS.md` "NAV-MP1" |
 | NAV-FEAT | 2026-11-28 | unreleased | suite | NavKit's optional OPFOR features: ladder links, floors of buildings and towers joined, interiors and doorways | `<suite>/rust/BENCHMARKS.md` "NAV-FEAT" |
 | NAP0 | 2026-11-28 | unreleased | xenolith, suite | The community mod's Onslaught install taken apart: provenance of 286,427 entries and the recipe |  |
@@ -400,6 +400,8 @@ Most recent first.
 | BOTM-PTS2 | 2026-11-28 | unreleased | suite | botmeasure: Vietnam M-COMs and BFBC1 Gold Rush crates read as objectives, with their stages (BOTM-PTS-4) | `<suite>/rust/BENCHMARKS.md` "BOTM-PTS2" |
 | BOT0 | 2026-11-28 |  | suite, bfo | The bot baseline: the BF1943 bot work and Project Phoenix against ours, measured |  |
 | BOT-MEAS1 | 2026-11-28 | unreleased | suite | The bot navigation measurement gate in Rust (bfbc2 botmeasure) | `<suite>/rust/BENCHMARKS.md` "BOT-MEAS1" |
+| AV-P17 | 2026-11-28 | unreleased | suite | Asset viewer P17: Menus & HUD (APT) - timeline, display list, byte code, engine names, strings, compare |  |
+| AV-CORE | 2026-11-28 | unreleased | suite | Asset viewer core: panel framework in the Asset preview, compare mode, bfbc2 assetview --json, P1 Geometry and P2 Textures | `<suite>/rust/BENCHMARKS.md` "AV-CORE" |
 | AUD-FIX1 | 2026-11-28 | unreleased | suite, xenolith | AUD-CV1's small fixes: undergrowth / vertex strides, Wake's L8 tails, the WW2 weapon palettes, TEX-FMT-1 |  |
 | APT-FN2 | 2026-11-28 | unreleased | xenolith, suite | xenolith's AptSwapper swaps DefineFunction2's register count and flags as two u16s (FIX6 V1 at the source); patch site lf.ui.sp_f9caa0_guard registered |  |
 | bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
