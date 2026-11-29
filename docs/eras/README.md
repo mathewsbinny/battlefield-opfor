@@ -5,11 +5,13 @@ battlefield-opfor runs five bodies of content in the BFBC2 PC engine. "Era" is t
 
 | Era | Source of content | Content | State (checked 2026-11-28, KB1) | Article |
 |---|---|---|---|---|
-| BFBC2 (era 0) | the user's PC install | 13 SP missions, 14 MP maps (Rome-era maps included) | stock; OPFOR's offline layer partly moved (MV0); bfo-fix3 closed four more groups (network guard, per-era user data, start queue, Rome DLLs no longer staged) | [bfbc2.md](bfbc2.md) |
-| Vietnam (era 1) | the user's PC install (DLC) | 5 MP maps | offline on by default (2026-11-22); battlefield-opfor's gate is unconditional, a breach left alone under the licensing-deferred ruling (2026-11-27) | [vietnam.md](vietnam.md) |
-| BF1943 / Pacific War (era 2) | the user's XBLA copy | 4 maps: Wake Island, Guadalcanal, Iwo Jima, Coral Sea (Air Superiority) | plays in OPFOR; boots in battlefield-opfor (mode 2 rides on engine mode 1 until GM2); bots, plane AI, the air raid (on hold), Dx9 shaders and the award engine open | [bf1943-pacific-war.md](bf1943-pacific-war.md) |
-| BFBC1 (era 3 planned; era value 1 today) | the user's Xbox 360 disc | 8 Gold Rush MP maps, 7 SP missions | boots into gameplay; menus' console services, the Gunrack (GRK) and 3D minimap (MMAP), one map's shaders (SC1), VO and bots open | [bfbc1.md](bfbc1.md) |
-| Onslaught (BFBC2 era) | the user's Xbox 360 files, plus a community mod for one map | 4 console maps, 1 mod map | ported; not played since the ports; OR13 (the last Rust stage) **issued**, its branch complete | [onslaught.md](onslaught.md) |
+| BFBC2 (era 0) | the user's PC install | 13 SP missions, 14 MP maps (Rome-era maps included) | stock; OPFOR's offline layer partly moved (MV0); bfo-fix3 closed four more groups. **VR3 live run (2026-11-28): the campaign (SP_01 to the pause menu and back) and the dev-triggered multiplayer round pass with clean exits**; Offline Matches' JOIN GAME still crashes (A1) | [bfbc2.md](bfbc2.md) |
+| Vietnam (era 1) | the user's PC install (DLC) | 5 MP maps | offline on by default (2026-11-22); battlefield-opfor's gate is unconditional, a breach left alone under the licensing-deferred ruling (2026-11-27). **VR3 live run (2026-11-28): Vantage Point (dev trigger) deploys, spawns and exits cleanly** | [vietnam.md](vietnam.md) |
+| BF1943 / Pacific War (era 2) | the user's XBLA copy | 4 maps: Wake Island, Guadalcanal, Iwo Jima, Coral Sea (Air Superiority) | plays in OPFOR; boots in battlefield-opfor (mode 2 rides on engine mode 1 until GM2). **VR3 (2026-11-28): the native menu rows have text, but Wake still crashes in the load** (FIX7a in progress); bots, plane AI, the air raid (on hold), Dx9 shaders and the award engine open | [bf1943-pacific-war.md](bf1943-pacific-war.md) |
+| BFBC1 (era 3 planned; era value 1 today) | the user's Xbox 360 disc | 8 Gold Rush MP maps, 7 SP missions | **VR3 (2026-11-28): the title draws, but the menu stops after `startPressed` and both levels crash in the load**; causes found and fixed in code by FIX7b (not yet proven live); the console services, the Gunrack (GRK) and 3D minimap (MMAP), one map's shaders (SC1), VO and bots open | [bfbc1.md](bfbc1.md) |
+| Onslaught (BFBC2 era) | the user's Xbox 360 files, plus a community mod for one map | 4 console maps, 1 mod map | ported; **VR3 (2026-11-28): ONS_MP_002 hangs in the level load**, cause found and fixed in code by FIX7b (the levels' base bundles were not copied; not yet proven live); OR13 (the last Rust stage) **issued**, its branch complete | [onslaught.md](onslaught.md) |
+
+Open work per era, with its task codes, is in the generated task list [../tasks/TASKS.md](../tasks/TASKS.md).
 
 ## Shared rules
 - Never ship EA content; every era is built from the user's own copies.

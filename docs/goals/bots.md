@@ -29,12 +29,16 @@ Offline play is the project's reason to exist, and without bots offline multipla
   make our own decisions and write DICE's input object before its per-frame push. Which one waits on the AI input
   object's play test (AIS-rest2).
 
+- Since 2026-11-28 the architecture is a hybrid ([../decisions/README.md](../decisions/README.md)), and the vehicle
+  research is in: parachute spawns, the helicopter seat flags, WW2's boat and air design, Napisal's vehicle AI as a
+  baseline (the section "Vehicle bots" of the article below).
+
 Details: [../engine/ai-navkit.md](../engine/ai-navkit.md).
 
 ## Where it is tracked
 In the suite queue: AIS-rest2, A2-rest, A3, NKG-rest, NKM0 - NKMn (**queued**); PX1 (**issued**: NavKit's parity and
 regression tools in Rust); OR13 (**issued**: OPFOR's Onslaught AI tools in Rust). Pacific War bots under WW2 navmesh
-planning (**on hold**). See [../tasks/TASKS.md](../tasks/TASKS.md).
+planning (WW2-BOT0's rounds moved to a later lane behind the bots core, 2026-11-28). See [../tasks/TASKS.md](../tasks/TASKS.md).
 
 ## Sources
 - The user's outline, 2026-10-12 (goal 3); the Vietnam rulings of 2026-10-24 and 2026-11-22

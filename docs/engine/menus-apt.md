@@ -71,6 +71,30 @@ handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-tab
 split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
 records them.
 
+### The console services and start routes (XBM34-0, XBM6-0; 2026-11-28, static only)
+- **Census.** XBM34-0 traced 135 console service rows (BFBC1 40, BF1943 75, Onslaught 20): 41 the host must feed, 60
+  removals, 17 level-start paths. The services are planned as XBM3 (per-era profile handshake, saves, per-era profile
+  folder, progress values, trophies overlay, the platform string per pad family) and XBM4B (the list pages' start
+  routes). Findings that change earlier text:
+  - the PC never sends `userLogin` (sender 0x94F490, no caller); `settingsLoaded` has a PC sender (0x94C1D0) gated
+    on a UI byte; the host must send both, once per era, after `readyToLogin` / `startPressed`;
+  - BFBC1's `startPressed` waits on that handshake (a stall seen live in VR3; [../issues/README.md](../issues/README.md) B45);
+  - the PC APT runtime lacks `addProperty` (script getters and setters never run), `getTextWidth`, `setNewTextFormat`,
+    `XMLSocket` and `ASSetPropFlags`; an `.length` or `[0]` on an undefined extern is the menu-editor crash class
+    (B51);
+  - Onslaught's Xbox menu reads 169 externs answered / 14 not, 90 FSCommands / 14, 97 events / 22 never sent; real
+    gaps are `startPeerHostedGame` / `startFindPeerHostedGame`, `mod` / `changeMod`, the Onslaught level list and the
+    co-op best-time values;
+  - the DBX census of console classes against the PC's: BFBC1 5 missing / 9 instanced as PC value types / 59 differing
+    / 60 identical, BF1943 7 / 8 / 46 / 60, Onslaught 0 / 7 / 6 / 70; the console persistence and award partitions
+    would fault at 0x49EA77 if loaded (only the PC startup copies are used today).
+- **Onslaught front end (ruled 2026-11-28):** DICE's PC main menu plus a host-fed Onslaught page now; the Xbox DLC
+  front end later (reasons in [../eras/onslaught.md](../eras/onslaught.md)).
+- **BFBC1's campaign (XBM6-0):** the menu's start routes are traced; the blockers are listed in
+  [../eras/bfbc1.md](../eras/bfbc1.md) and B52.
+- **Decisions the trace left:** BF1943 ranks 26 to 50 (open since XBM1); keyboard and mouse in console-era menus show
+  Xbox art until UI7 adds PC prompts.
+
 ### The console-call rewrite pass (XBM1)
 Since round XBM1 (branch `xbm1`, 2026-11-28, **static only**), `opfor-cli console-menus --game bfbc1|bf1943 --in
 <Xbox menu or HUD .fbrb> [--out] [--report] [--dump]` converts each movie to the PC byte order (xenolith's swap) and
@@ -131,6 +155,7 @@ Redeem Code. battlefield-opfor applies them since round SP-2 (branch `sp2`, 2026
   other two menu-build steps) are not ported.
 
 ## Sources
+- Round results of 2026-11-28, by round name: XBM34-0, XBM6-0, VR3, CUI0.
 - `<suite>/spec/engine/menus.md` (MENU-*, 42 rules: MENU-WPN-1, MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
   MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
   `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).

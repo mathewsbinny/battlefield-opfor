@@ -31,6 +31,19 @@ all-progression, the network guard, separate user data. Bots: two stock maps aut
 
 Ranked list: [mv0-summary.md](../research/rounds/mv0-summary.md).
 
+## The first live run of the toolchain (round VR3, 2026-11-28)
+- **Passed:** the campaign (New Campaign, SP_01 Operation Aurora's intro, first-person play, the pause menu, EXIT GAME
+  back to the main menu, exit 0 after 446 s, `stats.txt` byte-identical before and after); a multiplayer round started
+  through the dev trigger (Levels/MP_001: deploy, about 60 s of movement, exit through the game menu, exit 0,
+  `stats.txt` written at the round end and not rewritten on quit). The crash report, the stats rule, the exit
+  report and the menu-config log checks (V4, V7, V8, V9) are confirmed fixed.
+- **Fails:** Offline Matches' JOIN GAME (V5, half-fixed). The profile dialog is gone, but the panel sends
+  `startFindServer` with the level field `any` and the mode in the third field (`any,0,CONQUEST`), so the request goes
+  to the engine's own matchmaking, which reads a null server list at 0x5FD30A (inside 0x5FD2C0) and crashes, 2 of 2.
+  FIX7a is routing the join to a hosted local level. A crash through the engine's main-loop handler also ends with exit
+  code 0, so a launcher cannot tell it from a quit (A2).
+- The network guard blocked the crash reporter's DNS lookup. Source: VR3's results; FIX7b's results (V4, V7, V8, V9).
+
 ## The single-player campaign in battlefield-opfor (DQ7, SP-2; 2026-11-28, static only)
 - **Menu path:** the campaign pages `sp_newgame` / `sp_my_campaign` are not gated: DICE's main_nav page router gates
   exactly five multiplayer pages (`PushTrue; SetRegister 3` at main_nav.apt 0x1AB6C, 0x1AB80, 0x1AB94, 0x1ABB4,

@@ -7,6 +7,24 @@ levels); OR13 (stage 14, the shader audit, the mod-level fixes, the driver) is *
 (suite version 0.38.0, every work and game file identical to the retired Python's) and waits to merge (2026-11-28).
 None of the four has been played since the ports. Checked 2026-11-28 (KB1).
 
+## The live run and the front end (2026-11-28)
+- **VR3:** ONS_MP_002 (dev trigger) reaches the loading screen and then hangs in the level load, 2 of 2 (the window
+  stops responding after the terrain bundle opens).
+- **Cause (FIX7b, fixed in code, not yet proven live):** the loader thread holds a lock inside the server level load
+  (0x567DF0, down to the terrain set-up 0xA2A7C0) and waits for an undergrowth mesh of the level's terrain that never
+  loads, while the main thread waits on the same lock (0x47A690). The terrain refers to undergrowth meshes that only
+  the level's base (Dist) bundle holds: OPFOR's Onslaught levels are base plus patch pairs, and battlefield-opfor had
+  copied only the patch halves. The virtual file system now serves a module base layer (`modules/<id>/dist/`) for the
+  Dist paths, the manifest registers a level's base with a self target, and 19 base files (340 MB) were staged. FIX7a
+  or a later run has to prove it.
+- **The front end (XBM34-0, static; the user's ruling):** keep DICE's PC main menu for Onslaught, with a host-fed
+  Onslaught page that follows the Xbox page's flow, rows, texts and command string; the Xbox front end follows later.
+  The Xbox DLC menu is a full BFBC2 and Vietnam main menu, not an add-on, so switching to it now would replace the PC
+  front end and every host feature built on it. The Onslaught page's data is three calls (`levelList$onslaught`, the
+  `svSetKey` / `svSetValue` / `svValue` family, `startPeerHostedGame`), two of which the PC already answers; four text
+  keys are missing from DICE's table and come from the Xbox table. Open: the difficulty-to-profile index, the licence
+  filter on the level list, the lobby.
+
 ## The console port's 14 stages (XCONS-STG-1, order load-bearing)
 1 the level from the console level and the PC map; 2 Linux server gameplay; 3 the Onslaught mode; 4 the `mp2_common`
 load set; 5 vehicles (console-only spawns dropped); 6 console soldiers and kits; 7 shader databases (DICE's compiled
@@ -49,3 +67,4 @@ A more faithful port with no dependence on the community mod (**on hold**; keep 
   Done row and commit 13f467a2, 2026-11-27 / 28).
 - battlefield-opfor commit 70e84e2 (bfo-fix3, 2026-11-27).
 - [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).
+- Round results (by round name, 2026-11-28): VR3, FIX7b, XBM34-0.

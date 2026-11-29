@@ -141,6 +141,34 @@ Atacama Conquest (MP_005) and Valparaiso Rush were built and validated offline (
   distance to `user/logs/opfor_host.log`. HK0 marked the two `force_ai` sites **retire** (a data patch of the level
   does the same) in the patch-site table; see [host-patching/probes.md](host-patching/probes.md).
 
+### Vehicle bots and the 2026-11-28 research (WW2-BOT0, BOTM-AIR0, NAP-AI0)
+- **DICE's runtime builds one path database per path-finding type** (the setup 0xF2EFF0 sizes its memory by the list's
+  count; the world set-up 0xF1B980 loops over the whole list). DICE ships two worlds, infantry and vehicle, on 12 of
+  13 campaign levels and every Onslaught level; no level ships a boat or air world. DICE has no fixed-wing AI: the
+  navigation types are ground, helicopter and none. Design (WW2-BOT0): ground vehicles use DICE's driver on NavKit
+  vehicle worlds; boats and planes use our own world builders and controllers in a side file (the traversal format at
+  v3), with transfers (board a boat at its spawn or cradle, alight at a landing); rounds listed in the registry
+  (WW2-NAV1, WW2-SEA1, WW2-AIR1, the cradle-release defect WW2-CRADLE1). Risks it names: bot landing craft never leave
+  their cradles until a server-side release exists, the ported planes' input mapping is unknown, vehicle path data
+  parity is weak (39 to 92 percent connectivity).
+- **Air spawns are parachute drops (BOTM-AIR0):** the 80 to 110 m high alternate spawns on four levels (`mp_008`,
+  `mp_008cq`, `mp_012gr`, `mp_sp_002gr`) belong to a soldier spawner whose spawn event ends at a parachute trigger,
+  so they are paratrooper deployments, not aircraft; no multiplayer spawn point seats a soldier in a vehicle (929 of
+  929 have an empty vehicle list); unused alternate spawns exist (counted per level) and are never spawned at. In the
+  15 Squad Deathmatch levels the team capture points are spawn anchors (radius 0, invisible), not objectives.
+- **Helicopter bots:** every playable stock helicopter (AH-60, AH-64, Mi-28, the Huey) has helicopter AI data but its
+  driver seat is flagged invalid for AI and forbidden, so DICE never let AI fly them in multiplayer. A helicopter bot
+  needs the seat flags cleared (a data patch), the level flag for flying AI set (every stock multiplayer level has it
+  false), and an aerial height map per level; the helicopter behaviour itself needs no path data (waypoints every
+  75 m, at least 20 m up). Static aircraft and the UAV station are scenery, never route endpoints.
+- **Napisal's vehicle AI (NAP-AI0):** no jet bots and no code-side AI exist in his pack; it is DICE's own AI put in
+  vehicle seats by level data (an AI soldier spawner naming a vehicle spawner and seat), plus patrol loops on one
+  polygon (DICE's campaign pattern). Tanks and helicopters make real DICE decisions; his "jets" are DICE's baked
+  cutscene fly-bys and an airframe given helicopter AI. What he shows works: the seat binding, raising the mobile
+  vehicle cap above 16, the armed helicopter data. His values are a measured starting point only (ruling). One of his
+  levels has no AI flag set, so its tanks get no AI at all. Reuse is credited; DICE content stays recipes.
+- **NavKit causes:** [../plans/navkit-gaps.md](../plans/navkit-gaps.md) (NAV-GAPS0).
+
 ### Not yet
 Combat squads and scoreboard rows for bots, bots that board vehicles, team play (revive, resupply, objective
 assignment): all OPFOR's to build, through one of the two ways of BOT-CTL-4 (drive DICE's AI through orders, or write
@@ -154,6 +182,7 @@ a running game (decides between the two ways of BOT-CTL-4; needs the game), the 
 parts, the order and squad runtime beyond `IssueOrder`, who sets the seat-entry request, and the combat fire path.
 
 ## Sources
+- Round results of 2026-11-28, by round name: WW2-BOT0, BOTM-AIR0, NAP-AI0, NAV-GAPS0.
 - Spec: `<suite>/spec/engine/ai.md` (AI-*, 17 rules), `<suite>/spec/engine/bot_ai.md` (BOT-*, 58 rules; its play-test
   plan and "Reverse engineering still needed"), `<suite>/spec/engine/kynapse_runtime.md` (KYRT-*),
   `<suite>/spec/model/ai_orders.md` (AIO-*), `<suite>/spec/formats/hpd.md`, `<suite>/spec/formats/kynapse.md`,

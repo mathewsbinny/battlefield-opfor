@@ -27,6 +27,21 @@
   into xenolith, and battlefield-opfor is rebuilt on it. The two BF1943 repositories (project-opfor-bf1943,
   operation-rising-sun) were retired the same day ([../architecture/retired-and-planned.md](../architecture/retired-and-planned.md)).
 
+## The live run (round VR3, 2026-11-28)
+- **Menu:** the native Xbox menu shows with text on PLAY NOW, SQUADS, STATS, OPTIONS and LEADERBOARD (V6); four rows
+  still show raw keys (`MENU_TITLE_PRIVATEMATCH`, `_ACHIEVE`, `_BUY_FULL`, `_ARCADE`), a "Test" sticker covers the logo,
+  and an X prompt has no label.
+- **Wake Island fails in the load:** the null-group guard at 0xF9CAA0 still fires 108 times even with the translated
+  icon data installed (109 groups, 160 infos in `mp_common` and `ww2_common`), then the game crashes at 0xF90DD4.
+  FIX7a is investigating (its hypothesis, an upper-case reference defect like BFBC1's, does not apply: the Wake level
+  references are already lower case, FIX7b).
+- **Stale install (AUD-FIX1):** the installed Wake `level-00` still holds the older converter's output for 17 L8
+  textures (wrong small mips); the current WW2 pipeline's staged copy is clean, so the fix is to reinstall Wake and
+  re-run the shader step. The audit's other BF1943 counts: 116 items defect-found, 82 proven, 37 texture names with
+  more than one content (17 of them this).
+- **Console services (XBM34-0):** 75 of the 135 console service rows are BF1943's; the profile handshake, saves,
+  trophies and platform strings are planned as XBM3.
+
 ## Content (BF1943, XBLA)
 - **Bundles and levels:** 85 bundles and five levels: Wake Island, Guadalcanal, Iwo Jima, Coral Sea (Air
   Superiority) and a tutorial, left out completely by ruling (2026-11-15).
@@ -164,6 +179,7 @@ Ported: the menu music, the stings, the voice-over and the ambience. The hand-he
 See [../goals/pacific-war.md](../goals/pacific-war.md) and [../decisions/README.md](../decisions/README.md).
 
 ## Sources
+- Round results of 2026-11-28, by round name: VR3, FIX7b, XBM34-0, AUD-CV1, AUD-FIX1.
 - [../research/opfor/PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) (current as of 2026-11-20),
   [../plans/opfor/WW2_PORT_PLAN.md](../plans/opfor/WW2_PORT_PLAN.md) (status to 2026-11-20),
   [../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md),

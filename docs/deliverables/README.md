@@ -23,6 +23,7 @@ because in-game tests have been paused since 2026-11-20.
 | `bfbc2.exe`: every command's arguments in Rust; FbrbTool, DbxEdit and the GUIs folded in; no C# left | recorded answers replayed identical (O1-O5, RT1-RT3, GR4, EX1) |
 | `bfbc2-editor.exe`: edit and export existing maps to any era and mode; gameplay tools; terrain sculpt and paint; Create Level from a height map or the generator; a game-accurate D3D11 view | BENCHMARKS sections E2-E7, R5-R5e, TG1-TG4; export rules (108) in `bc2_levelwrite::rules`; in-game proof pending |
 | NavKit: path data built fully in Rust | NK1-NK6 identical to the old Python on recorded calls; parity measured over DICE's 35 files (NKS-deep) |
+| The Asset Viewer and the level inspector (`bfbc2 assetview`, `aptview`, `levelcheck`; suite branches av-core, av-p17, av-p18) | unit tests; DICE's own meshes and textures pass P1 / P2 (AV-CORE); not merged (2026-11-28) |
 | `bfbc2 mods` (the mod manager), `bc2_install` (install / revert, one install ledger since OR15), `bfbc2 doctor` / `settings` / `project share` | MM1, OR1, OR6, OR15; proven on scratch copies, not a real install |
 | OPFOR's pipeline in Rust: the WW2 install and level build, the shader glue, material grid and pictures, menus, Onslaught stages 2-13, the rebuild step graph | the WW2 rebuild oracle (7,945 of 7,945 identical) and the install oracle (21,149 of 21,149), qa 8 / 8, last proven by OR15 (2026-11-27); Onslaught stages byte-identical on all four levels (OR9-OR12; OR13 adds stage 14) |
 | The specification: 1,675 rules, 1,007 verified (main); the patch-site table (471 records) on the `hk0` branch | `spec/trace.py --check` in CI; `spec/probes/patch_sites.py` on the branch |
@@ -41,5 +42,6 @@ Its documents moved here in KB0 and were deleted there in DOC1 ([../research/opf
 `DEVELOPMENT_NOTES.md` stays until OR13 merges.
 
 ## Sources
+- Round results of 2026-11-28, by round name: VR3 (the first live run of the toolchain), AV-CORE, AV-P17, AV-P18.
 `README.md` and `git log` (this repository); `<suite>/ROADMAP.md`, `<suite>/CHANGELOG.md`, `<suite>/rust/BENCHMARKS.md`;
 `<xenolith>/README.md`; [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md); [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); [OPFOR_README.md](../research/opfor/OPFOR_README.md).

@@ -8,6 +8,37 @@ bots. Checked 2026-11-28 (KB1).
 BFBC1 runs today under the engine's era value 1 (Vietnam's), with the host redirecting the names it needs; its own
 era value 3 (`BC1`, label `BFBC2Beach`) comes with GM2 ([../engine/eras-and-game-modes.md](../engine/eras-and-game-modes.md)).
 
+## Live run and the fixes that followed (rounds VR3, FIX7b, XBM6-0, AUD-CV1; 2026-11-28)
+- **VR3 (live):** the title screen draws (no black screen) and answers `readyToLogin`, but after `startPressed` no menu
+  page appears (2 of 2, input has no effect); Harbour Day 1 and SP_01 crash in the level load at 0x547FFB (the earlier
+  APT faults at 0x130CE33 / 0x131AECE are gone after the DefineFunction2 fix: 144 bundles checked, 41 rewritten).
+- **Cause of the menu stall (FIX7b B1, fixed in code, not yet proven live):** BFBC1's main page waits for the event
+  `userLogin` (then `settingsLoaded`) after `startPressed`, and the PC executable never sends it (its sender, 0x94F490,
+  has no caller). The host's handshake was BF1943-only; `profile.rs` now sends both for BFBC1, once per era.
+- **Cause of the level crash (FIX7b B2, fixed in code, not yet proven live):** 0x547FD0, called from the AI server
+  level load 0x574FB0, scans the level's object list for the terrain entity and finds every entry null. The Xbox
+  partitions write reference values in upper case; DICE's PC data is all lower case and the PC loader resolves none of
+  the upper-case ones. New `opfor-cli console-refs-case` lowers every reference (instance GUIDs and texts kept);
+  `port-bfbc1` runs it after the function-header fix; applied to the install's 80 bundles (28,219 partitions,
+  1,474,960 references, re-check 0). New faults may appear once objects resolve: the 239 BFBC1-only level guards were
+  added while every object was null.
+- **The campaign flow (XBM6-0, static):** level order, next-level change, checkpoints, fail / restart / continue and
+  gold pickups are native PC and the data converted intact (`NextLevelToRun` chain SP_01, 02, 03, 05, 06, 07, 08; no
+  SP_04). What blocks a playable campaign: the host intercepts `newSP` and `continueSP` (the difficulty is lost, the
+  save ignored) and answers `querySavedGames` itself (the list stays empty); a failed continue never answers the
+  menu; the mission-select rows (`mapCompletionName`, BFBC1's own `mapCompletion` layout) are not served; the 85
+  cutscene bundles are not ported; BFBC1's per-mission movies and persistence template are not staged. Plan: XBM6
+  (core), LS3, XBM6-CUT, XBM6-PERS, then a user-approved live run.
+- **Conversion audit (AUD-CV1, AUD-FIX1):** of BFBC1's items, 414 are defect-found, 129 unchecked, 20 not applicable,
+  2 proven correct. Textures: 1,618 installed, 0 header problems, 120 of 120 sampled byte-identical to the converter's
+  output of their Xbox source; meshes 1,545 of 1,596 identical part tables and index buffers (51 strips equal by
+  triangle set). **The BC1-DICE finding:** 902 BFBC1 assets (266 textures, 636 meshes) were dropped because DICE's PC
+  game has a same-named copy, and the copies often differ: of 200 sampled meshes 182 have different geometry, of 150
+  sampled textures 68 show a different picture (the PC copies are often twice the size). Whether to keep DICE's later
+  versions or port BFBC1's own under an era path is the user's call (AUD-D1; round BC1-DICE). UG-LAYOUT (xenolith
+  e8abaca) puts BFBC1 vertex layouts in DICE's form (stride rule, instanced undergrowth), so BFBC1 meshes and their
+  shader databases must be re-ported together.
+
 ## Content
 - 7 SP missions (SP_01 to SP_08, no SP_04), 30 gold bars, 29 collectible weapons.
 - 8 Gold Rush maps (`mp_beachhead_day1` to `mp_monastery_day2`); Conquest was post-launch.
@@ -63,6 +94,7 @@ implemented in xenolith (`engines/frostbite/src/bfbc1/terrain.rs`).
   of the authoring scope; their guards are not. **MP bots:** none yet.
 
 ## Sources
+- Round results of 2026-11-28, by round name: VR3, FIX7b, XBM6-0, XBM34-0, AUD-CV1, AUD-FIX1.
 - [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](../research/bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) (v2.1, 2026-11-26), [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](../research/bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md) (v1.0, 2026-11-23).
 - `README.md` (this repository's); battlefield-opfor commits of 2026-11-26 and 2026-11-27 (bfo-fix, bfo-fix2, bfo-fix3:
   c85202f, 7de94c9); fix round 4's branch (6d1784d).
