@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-807 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 7, Queued next 54, Queued: battlefield-opfor's phase 70, Queued later 147, On hold 30, Done 427, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 7, Queued next 54, Queued: battlefield-opfor's phase 70, Queued later 147, On hold 30, Done 430, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -357,7 +357,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (427)
+## Done (430)
 
 Most recent first.
 
@@ -390,6 +390,8 @@ Most recent first.
 | KB1 | 2026-11-28 |  | bfo, suite, xenolith | The knowledge base checked against the code and the current state (battlefield-opfor, the suite, xenolith) |  |
 | HK0 | 2026-11-28 |  | bfo, suite | Every guard, hook, patch and probe audited against DC0; the host-patching trail |  |
 | HARN1 | 2026-11-28 | unreleased | suite | Agent-harness scheduling in the task registry: needs_slot / est_h / actual_h / tokens / worktrees / agent_state, build.py next / stale / budget, merge --actual-h --tokens |  |
+| FIX7B | 2026-11-28 | unreleased | bfo | Fixes for VR3's findings, part b: BFBC1 profile handshake, BFBC1 reference case (console-refs-case), Onslaught Dist base layer |  |
+| FIX7A | 2026-11-28 | unreleased | bfo | Fixes for VR3's findings, part a: offline JOIN GAME / quick match, crash exit codes, BF1943 HUD icon set and hud_root parts, BF1943 menu rows |  |
 | FIX5 | 2026-11-28 | unreleased | bfo | The crash fixes from VR-fix4: BFBC1 / BF1943 level game modes, the engine-frame filter and the host crash report |  |
 | DQ7 | 2026-11-28 |  | suite, bfo | The BFBC2 single-player campaign in battlefield-opfor's host, statically |  |
 | DQ5 | 2026-11-28 |  | suite | DICE's AI start and the Kynapse runtime, statically |  |
@@ -400,6 +402,7 @@ Most recent first.
 | BOTM-PTS2 | 2026-11-28 | unreleased | suite | botmeasure: Vietnam M-COMs and BFBC1 Gold Rush crates read as objectives, with their stages (BOTM-PTS-4) | `<suite>/rust/BENCHMARKS.md` "BOTM-PTS2" |
 | BOT0 | 2026-11-28 |  | suite, bfo | The bot baseline: the BF1943 bot work and Project Phoenix against ours, measured |  |
 | BOT-MEAS1 | 2026-11-28 | unreleased | suite | The bot navigation measurement gate in Rust (bfbc2 botmeasure) | `<suite>/rust/BENCHMARKS.md` "BOT-MEAS1" |
+| AV-P18 | 2026-11-28 | unreleased | suite | Asset viewer P18: Level & bundle inspector (a built or installed level's wiring into the game copy) | `<suite>/rust/BENCHMARKS.md` "AV-P18" |
 | AV-P17 | 2026-11-28 | unreleased | suite | Asset viewer P17: Menus & HUD (APT) - timeline, display list, byte code, engine names, strings, compare |  |
 | AV-CORE | 2026-11-28 | unreleased | suite | Asset viewer core: panel framework in the Asset preview, compare mode, bfbc2 assetview --json, P1 Geometry and P2 Textures | `<suite>/rust/BENCHMARKS.md` "AV-CORE" |
 | AUD-FIX1 | 2026-11-28 | unreleased | suite, xenolith | AUD-CV1's small fixes: undergrowth / vertex strides, Wake's L8 tails, the WW2 weapon palettes, TEX-FMT-1 |  |
