@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-807 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 7, Queued next 53, Queued: battlefield-opfor's phase 70, Queued later 147, On hold 30, Done 428, Dropped or merged 61.
+807 tasks; the suite at version 0.38.0. Lanes: In progress 11, Ready to merge 7, Queued next 54, Queued: battlefield-opfor's phase 70, Queued later 147, On hold 30, Done 427, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -36,13 +36,14 @@
 | SKIN-REMAP | suite | pacific | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1): 21 LOD meshes (K98, M18, Springfield, long knife, wrench): 133 of 133 palette slots name the same bone in BF1943's Xbox ske01 (147 bones) and BFBC2's PC ske01 (147); not a defect. _rounds/aud-fix1/skinremap.json. |  |  |
 | UG-LAYOUT | xenolith | bfbc1 | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3): xenolith bfbc1::build_pc_layout_body: stream-0 stride by DICE's rule (span <= 64: up to a multiple of 16; 190 of 190 DICE mesh layouts), the Xbox-only stream-2 format-0x20 element dropped, the stream table rebuilt ... | aud-fix1 (xenolith) |  |
 
-## Queued next (53)
+## Queued next (54)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | LEVELFIX-COUNTS | bfo | host | Merge bfo-fix4's and HK1's level-fix counts (274 / 36): bfo-fix4 counts 274 level fixes and HK1's guard hit counters 36; one counting scheme (one table of fixes, each with its hit counter) when both branches merge | bfo-fix4, HK1a-c |  |
 | ERA-TAGS | xenolith, suite, bfo | eras | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2: HK1 measured it on 15 BFBC1 and 4 BF1943 levels: their level descriptions carry the donor's BC2 tag, so the host's per-level era parser (HK1a) cannot tell the era from the level. The WW2 port, the Onslaught port and ... | GM2 |  |
 | CV3 | xenolith | pacific | BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed: BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed. CT1 impact: broken; when: now (bundle_port.rs, not SC1 files; tell WW2B0); 2 tracker ... |  |  |
+| NRM-BC3 | suite | formats | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa: The suite's converters and texqa still treat texture formats 19 and 20 as BC5, but the game creates them as BC3 (0x9D7850 on Dx10 / 11, 0x9D6A30 on Dx9; found by RQ-DX9). Audit every converter and writer that maps or ... |  |  |
 | XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
 | XM6 | xenolith, suite | repos | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles: Split out of the XM5-XM8 family (2026-11-28 TK1); the user ranked it in the decoupling group. move the suite's bc2-install onslaught (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with ... |  |  |
 | XM7 | xenolith, suite | repos | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943: XM7 core (the L round of the XM5-XM8 family; split out 2026-11-28): the suite's 46-function ww2build Rust and the remaining WW2 Python (shader tools, console-convert terrain / texture, havokport); proof against the ... |  |  |
@@ -356,7 +357,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. | SC1b-1 |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (428)
+## Done (427)
 
 Most recent first.
 
@@ -383,7 +384,6 @@ Most recent first.
 | REF1 | 2026-11-28 |  | suite, bfo | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours |  |
 | PHX0 | 2026-11-28 |  | suite, bfo | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe |  |
 | OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
-| NRM-BC3 | 2026-11-28 | unreleased | suite | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa |  |
 | NAV-MP1 | 2026-11-28 | unreleased | suite | NavKit path data rebuilt for every multiplayer level with the current generator, SectorOffsets, and the baseline | `<suite>/rust/BENCHMARKS.md` "NAV-MP1" |
 | NAV-FEAT | 2026-11-28 | unreleased | suite | NavKit's optional OPFOR features: ladder links, floors of buildings and towers joined, interiors and doorways | `<suite>/rust/BENCHMARKS.md` "NAV-FEAT" |
 | NAP0 | 2026-11-28 | unreleased | xenolith, suite | The community mod's Onslaught install taken apart: provenance of 286,427 entries and the recipe |  |
