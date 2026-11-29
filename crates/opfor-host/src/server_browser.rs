@@ -55,6 +55,74 @@ pub mod rules {
         named.then_some(level)
     }
 
+    /// The panel's `startFindServer "<level>,0,<MODE>"` third field: the game-mode key of the mode list (`CONQUEST`,
+    /// `RUSH`, `SQRUSH`, `SQDM`, `ONSLAUGHT`; `ANY` for All game modes), upper-cased; empty when missing. main_root's
+    /// startFindServer (0x21F92) writes its first, second and fourth argument; join() passes (level, 0, 0, mode).
+    #[must_use]
+    pub fn panel_mode(args: &str) -> String {
+        args.split(',').nth(2).unwrap_or("").trim().to_ascii_uppercase()
+    }
+
+    /// The engine's base name of a level (0x6E8650 for a name without the catalogue's marker): trailing non-digits
+    /// cut, so `Levels/MP_009CQ` -> `Levels/MP_009`; a name with no digit is kept whole (as `catalog_level` does).
+    #[must_use]
+    pub fn base_level(level: &str) -> &str {
+        let cut = level.trim_end_matches(|c: char| !c.is_ascii_digit());
+        if cut.is_empty() { level } else { cut }
+    }
+
+    /// One offline level the panel's JOIN GAME can start: its level path, its mode key (`mode_key_and_players`) and
+    /// whether it is an Onslaught level.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct PanelLevel<'a> {
+        pub level: &'a str,
+        pub mode_key: &'a str,
+        pub onslaught: bool,
+    }
+
+    fn mode_fits(l: &PanelLevel<'_>, mode: &str) -> bool {
+        match mode {
+            "" | "ANY" => !l.onslaught,
+            "ONSLAUGHT" => l.onslaught,
+            m => !l.onslaught && l.mode_key.eq_ignore_ascii_case(m),
+        }
+    }
+
+    /// The level an Offline Matches JOIN GAME starts (round FIX7a, VR3's A1), never the engine's online matchmaking:
+    /// - a map (the catalogue's base level, `Levels/MP_009`) with a mode: the level of that map and mode
+    ///   (`Levels/MP_009CQ` for CONQUEST); with All game modes the map's first level; a level no entry names is
+    ///   started as written;
+    /// - All maps (`any`): one of the era's levels of that mode, `pick(n)` choosing the index (random in the host).
+    ///
+    /// `None` only when nothing fits (no level of that mode).
+    #[must_use]
+    pub fn panel_join_level<'a>(
+        levels: &[PanelLevel<'a>],
+        args: &'a str,
+        pick: impl FnOnce(usize) -> usize,
+    ) -> Option<&'a str> {
+        let level = panel_level(args);
+        let mode = panel_mode(args);
+        if level.is_empty() || level.eq_ignore_ascii_case("any") {
+            let fit: Vec<&PanelLevel<'a>> = levels.iter().filter(|l| mode_fits(l, &mode)).collect();
+            if fit.is_empty() {
+                return None;
+            }
+            let i = pick(fit.len()).min(fit.len() - 1);
+            return Some(fit[i].level);
+        }
+        let of_map = |l: &&PanelLevel<'a>| {
+            l.level.eq_ignore_ascii_case(level) || base_level(l.level).eq_ignore_ascii_case(level)
+        };
+        let fit: Vec<&PanelLevel<'a>> =
+            levels.iter().filter(of_map).filter(|l| mode_fits(l, &mode)).collect();
+        fit.iter()
+            .find(|l| l.level.eq_ignore_ascii_case(level))
+            .or_else(|| fit.first())
+            .map(|l| l.level)
+            .or_else(|| panel_host_level(args))
+    }
+
     /// The Onslaught level (of `levels`, case-insensitive) the panel's arguments name.
     #[must_use]
     pub fn onslaught_for_panel<'a>(levels: &'a [String], args: &str) -> Option<&'a str> {
@@ -283,6 +351,32 @@ pub fn init(opfor_root: &Path) {
 
 /// The installed Onslaught maps of `maps.ini`: (section, level).
 static ONSLAUGHT_PANEL: OnceLock<Vec<(String, String)>> = OnceLock::new();
+
+/// The levels the Offline Matches panel can start in `era`: every `maps.ini` level of the era but campaign entries,
+/// Onslaught only when installed.
+fn panel_levels(era: ModeId) -> Vec<rules::PanelLevel<'static>> {
+    let installed_ons = ONSLAUGHT_PANEL.get().map(Vec::as_slice).unwrap_or_default();
+    MATCHES
+        .get()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter(|m| m.era == era && !m.mode_name.eq_ignore_ascii_case("Campaign"))
+        .filter_map(|m| {
+            let onslaught = m.mode_name.eq_ignore_ascii_case("Onslaught");
+            let ok = !onslaught || installed_ons.iter().any(|(_, l)| l.eq_ignore_ascii_case(&m.level_path));
+            ok.then_some(rules::PanelLevel { level: &m.level_path, mode_key: &m.mode_key, onslaught })
+        })
+        .collect()
+}
+
+/// A random index below `n` (All maps), from the process's hash seed and the clock.
+fn random_index(n: usize) -> usize {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    (h.finish() % n.max(1) as u64) as usize
+}
 
 #[cfg(target_arch = "x86")]
 unsafe fn ui_manager() -> *mut c_void {
@@ -592,14 +686,38 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         }
     }
 
-    // any other level the panel names (VR2's V5): there is no server to find offline, so it is hosted locally, the
-    // way the Ad-Hoc Matches rows start (`join_offline_match`); All maps (`any`) stays the engine's own search
-    if matches!(active_mode, ModeId::Bfbc2 | ModeId::Vietnam)
-        && name == "startFindServer"
-        && let Some(level) = rules::panel_host_level(args)
-    {
-        crate::log_line(&format!("offline matches: JOIN GAME '{args}' -> offline match '{level}'"));
-        unsafe { queue_host_local(ui, level) };
+    // any other JOIN GAME of the panel (VR2's V5, VR3's A1): there is no server to find offline, and the engine's own
+    // matchmaking crashes on its empty server list (0x5FD30A), so the request never reaches it: the chosen map and
+    // mode are hosted locally, the way the Ad-Hoc Matches rows start (`join_offline_match`); All maps picks one of
+    // the era's levels of that mode at random
+    // Play Now / quick match (BF1943's PLAY NOW row sends startQuickMatch "1"; FIX7a session e2): the engine's case
+    // starts the same online matchmaking and crashes at 0x5FD30A offline; until the authored mode / map picker (QM),
+    // one of the era's levels starts, as All maps does
+    if matches!(active_mode, ModeId::Bfbc2 | ModeId::Vietnam | ModeId::Bf1943) && name == "startQuickMatch" {
+        let levels = panel_levels(active_mode);
+        match rules::panel_join_level(&levels, "any,0,ANY", random_index) {
+            Some(level) => {
+                crate::log_line(&format!("offline matches: quick match '{args}' -> offline match '{level}'"));
+                unsafe { queue_host_local(ui, level) };
+            }
+            None => crate::log_line(&format!(
+                "offline matches: quick match '{args}': no offline level for {active_mode:?} - nothing started"
+            )),
+        }
+        return true;
+    }
+
+    if matches!(active_mode, ModeId::Bfbc2 | ModeId::Vietnam) && name == "startFindServer" {
+        let levels = panel_levels(active_mode);
+        match rules::panel_join_level(&levels, args, random_index) {
+            Some(level) => {
+                crate::log_line(&format!("offline matches: JOIN GAME '{args}' -> offline match '{level}'"));
+                unsafe { queue_host_local(ui, level) };
+            }
+            None => crate::log_line(&format!(
+                "offline matches: JOIN GAME '{args}': no offline level of that map and mode - nothing started (the engine's online search is never used offline)"
+            )),
+        }
         return true;
     }
 
@@ -936,6 +1054,48 @@ mod tests {
             ["ONSLAUGHT", "MP_002_NAME", "Levels/ONS_MP_002", "mp_002", "BC2"].map(String::from)
         );
         assert_eq!(level_folder("Levels/ONS_MP_005GR"), "ons_mp_005gr");
+    }
+
+    /// VR3's A1: what the panel's JOIN GAME starts (main_root writes `<level>,0,<MODE>`; the catalogue's level is the
+    /// base level); never the engine's matchmaking.
+    #[test]
+    fn panel_join_rules() {
+        use super::rules::*;
+        let l = |level, mode_key, onslaught| PanelLevel { level, mode_key, onslaught };
+        let levels = [
+            l("Levels/MP_001", "CONQUEST", false),
+            l("Levels/MP_001SR", "SQRUSH", false),
+            l("Levels/MP_005", "CONQUEST", false),
+            l("Levels/MP_005GR", "RUSH", false),
+            l("Levels/ONS_MP_005", "RUSH", true),
+            l("Levels/MP_009CQ", "CONQUEST", false),
+            l("Levels/MP_009GR", "RUSH", false),
+        ];
+        assert_eq!(panel_mode("any,0,CONQUEST"), "CONQUEST");
+        assert_eq!(panel_mode("Levels/MP_001,0,0"), "0");
+        assert_eq!(panel_mode("Levels/MP_001"), "");
+        assert_eq!(base_level("Levels/MP_009CQ"), "Levels/MP_009");
+        assert_eq!(base_level("Levels/MP_001"), "Levels/MP_001");
+        assert_eq!(base_level("Levels/WAKE_ISLAND_S"), "Levels/WAKE_ISLAND_S");
+        let first = |_: usize| 0;
+        // a map + mode: that map's level of the mode, the base level resolved
+        assert_eq!(panel_join_level(&levels, "Levels/MP_001,0,CONQUEST", first), Some("Levels/MP_001"));
+        assert_eq!(panel_join_level(&levels, "Levels/MP_005,0,RUSH", first), Some("Levels/MP_005GR"));
+        assert_eq!(panel_join_level(&levels, "Levels/MP_009,0,CONQUEST", first), Some("Levels/MP_009CQ"));
+        assert_eq!(panel_join_level(&levels, "levels/mp_009,0,rush", first), Some("Levels/MP_009GR"));
+        // All game modes: the map's first level; never its Onslaught level
+        assert_eq!(panel_join_level(&levels, "Levels/MP_005,0,ANY", first), Some("Levels/MP_005"));
+        // a level nothing names: started as written (FIX6's rule)
+        assert_eq!(panel_join_level(&levels, "Levels/MP_099,0,CONQUEST", first), Some("Levels/MP_099"));
+        // All maps: one of the era's levels of the mode
+        assert_eq!(panel_join_level(&levels, "any,0,RUSH", first), Some("Levels/MP_005GR"));
+        assert_eq!(panel_join_level(&levels, "any,0,RUSH", |n| n - 1), Some("Levels/MP_009GR"));
+        assert_eq!(panel_join_level(&levels, "any,0,RUSH", |_| 99), Some("Levels/MP_009GR"), "index clamped");
+        assert_eq!(panel_join_level(&levels, "any,0,ONSLAUGHT", first), Some("Levels/ONS_MP_005"));
+        let any: Vec<_> = (0..6).map(|i| panel_join_level(&levels, "any,0,ANY", |_| i).unwrap()).collect();
+        assert!(!any.contains(&"Levels/ONS_MP_005"), "All game modes never picks an Onslaught level");
+        assert_eq!(panel_join_level(&levels, "any,0,SQDM", first), None, "no level of that mode");
+        assert_eq!(panel_join_level(&[], "any,0,ANY", first), None);
     }
 
     /// The redirects' original bytes are `call rel32` to the functions they wrap.

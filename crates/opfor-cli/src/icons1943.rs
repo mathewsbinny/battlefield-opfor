@@ -299,6 +299,28 @@ pub fn shape(d: &DbxFile, i: &Element) -> Vec<(String, u8)> {
         .collect()
 }
 
+/// The BF1943 icon set (`menu/minimap/icons0` + `icons_data`) as entries of the era common bundle (round FIX7a, VR3's
+/// C1). A Wake session loads ww2_common's and mp_common's ingame bundles, and both held that set: two `icons_data`
+/// partitions with the same partition GUID and the same instance GUIDs. With both loaded only the first group of the
+/// HUD's icons_data resolved (live: groups 1-108 of 109 null at 0x00F9CAA0). DICE never loads two: Vietnam's
+/// nam_common carries only its own `icons_nam*` set, the `icons0` / `icons_data` set is mp_common's alone. So the era
+/// common bundle drops these entries; mp_common (the BF1943 module's) keeps the one set.
+pub const ERA_COMMON_DUPLICATES: &[&str] =
+    &["menu/minimap/icons_data.dbx", "menu/minimap/icons0.dbx", "menu/minimap/icons0.res"];
+
+/// Remove [`ERA_COMMON_DUPLICATES`] from an era common bundle's entries; returns the names removed.
+pub fn drop_era_common_icon_set(entries: &mut Vec<crate::bfbc1::FbrbEntry>) -> Vec<String> {
+    let mut gone = Vec::new();
+    entries.retain(|e| {
+        let dup = ERA_COMMON_DUPLICATES.iter().any(|d| e.name.eq_ignore_ascii_case(d));
+        if dup {
+            gone.push(e.name.clone());
+        }
+        !dup
+    });
+    gone
+}
+
 /// `opfor-cli bf1943-icons-fix [--check] [--opfor <dir>]`: the translation on an install's built BF1943 ingame
 /// bundles (`modules/bf1943/levels/{mp_common,ww2_common}/ingame-00.fbrb`), for installs built before it was part of
 /// `era-ui-input-parity`. Idempotent: a bundle whose icons_data holds no BF1943 class is left as it is.
@@ -333,33 +355,42 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             continue;
         }
         let (ver, mut entries) = read_fbrb(&path)?;
-        let Some(e) = entries
-            .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(name))
-        else {
+        let mut changed = false;
+        if common == "ww2_common" {
+            // the era common bundle: no second icon set beside mp_common's (FIX7a, VR3's C1)
+            let gone = drop_era_common_icon_set(&mut entries);
+            if gone.is_empty() {
+                println!("[bf1943-icons-fix] {}: no second icon set", path.display());
+            } else {
+                println!(
+                    "[bf1943-icons-fix] {}: {gone:?} removed (mp_common holds the BF1943 icon set; two loaded icons_data partitions of one GUID left every group but the first null)",
+                    path.display()
+                );
+                changed = true;
+            }
+        } else if let Some(e) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(name)) {
+            let mut d = dbx::parse(&e.data).map_err(|err| format!("{}: {err}", path.display()))?;
+            let r = translate(&mut d, &extras)?;
+            if r.groups + r.frames == 0 {
+                println!("[bf1943-icons-fix] {}: icons_data already in DICE's PC classes", path.display());
+            } else {
+                println!(
+                    "[bf1943-icons-fix] {}: {} groups / {} infos as UIAnimatedTextureGroup / Frame ({} with DICE's IconColor / RotationSpeed, {} fields dropped)",
+                    path.display(),
+                    r.groups,
+                    r.frames,
+                    r.from_dice,
+                    r.dropped
+                );
+                e.data = dbx::write(&d).map_err(|err| format!("{}: {err}", path.display()))?;
+                changed = true;
+            }
+        } else {
             println!("[bf1943-icons-fix] {}: no {name}", path.display());
-            continue;
-        };
-        let mut d = dbx::parse(&e.data).map_err(|err| format!("{}: {err}", path.display()))?;
-        let r = translate(&mut d, &extras)?;
-        if r.groups + r.frames == 0 {
-            println!(
-                "[bf1943-icons-fix] {}: icons_data already in DICE's PC classes",
-                path.display()
-            );
-            continue;
         }
-        println!(
-            "[bf1943-icons-fix] {}: {} groups / {} infos as UIAnimatedTextureGroup / Frame ({} with DICE's IconColor / RotationSpeed, {} fields dropped){}",
-            path.display(),
-            r.groups,
-            r.frames,
-            r.from_dice,
-            r.dropped,
-            if check { " - --check: not written" } else { "" }
-        );
-        if !check {
-            e.data = dbx::write(&d).map_err(|err| format!("{}: {err}", path.display()))?;
+        if changed && check {
+            println!("[bf1943-icons-fix] {}: --check: not written", path.display());
+        } else if changed {
             write_fbrb(&path, ver, &entries, true)?;
         }
     }
@@ -534,6 +565,36 @@ mod tests {
             dbx::to_xml(&bytes).unwrap(),
             dbx::to_xml(&dbx::write(&back).unwrap()).unwrap()
         );
+    }
+
+    /// `OPFOR_ICONS_DUMP=<dir>` with `OPFOR_ICONS_DUMP_IN=<bundle>[;<bundle>...]` and `OPFOR_ICONS_DUMP_MATCH=<part
+    /// of an entry name>` (default icons_data): each bundle's matching entries as `<n>_<name>` (and `.xml` for a
+    /// `.dbx`), for the field-for-field comparison of round FIX7a.
+    #[test]
+    fn dump_icons_data() {
+        let (Some(dir), Some(inputs)) = (
+            std::env::var_os("OPFOR_ICONS_DUMP"),
+            std::env::var("OPFOR_ICONS_DUMP_IN").ok(),
+        ) else {
+            return;
+        };
+        let want = std::env::var("OPFOR_ICONS_DUMP_MATCH")
+            .unwrap_or_else(|_| "menu/minimap/icons_data".into())
+            .to_ascii_lowercase();
+        let dir = std::path::Path::new(&dir);
+        std::fs::create_dir_all(dir).unwrap();
+        for (n, p) in inputs.split(';').filter(|p| !p.is_empty()).enumerate() {
+            let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap();
+            for e in entries.into_iter().filter(|e| e.name.to_ascii_lowercase().contains(&want)) {
+                let file = format!("{n}_{}", e.name.replace(['/', '\\'], "_"));
+                std::fs::write(dir.join(&file), &e.data).unwrap();
+                if e.name.to_ascii_lowercase().ends_with(".dbx")
+                    && let Ok(x) = dbx::to_xml(&e.data)
+                {
+                    std::fs::write(dir.join(format!("{file}.xml")), x).unwrap();
+                }
+            }
+        }
     }
 
     /// `OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb>`: DICE's own lists follow [`frame_times`] (every

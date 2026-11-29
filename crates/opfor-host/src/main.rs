@@ -109,6 +109,35 @@ pub(crate) fn exit_report(how: &str, code: i32) {
     log_line_sync(&format!("Frostbite exited with code {code} ({how})"));
 }
 
+/// The exception code of a crash the engine's main-loop `__except` handled (its handler ends the game through
+/// `exit(0)`), 0 while there was none (round FIX7a, VR3's A2).
+static CRASH_EXIT: AtomicU32 = AtomicU32::new(0);
+
+/// `crash_record::engine_frame_filter`: the engine's filter chose its handler for `exception_code`, which ends the
+/// game; the process must end with a crash code, not the handler's 0.
+pub(crate) fn note_crash_exit(exception_code: u32) {
+    let _ = CRASH_EXIT.compare_exchange(0, exception_code.max(1), Ordering::AcqRel, Ordering::Acquire);
+}
+
+/// The exit code a process ends with: the engine's, unless it says 0 after a handled crash - then the crash's
+/// exception code (0xC0000005 ...), so launchers and the watchdog tell a crash from a quit.
+#[must_use]
+pub(crate) fn crash_exit_code(engine_code: i32, crash: u32) -> i32 {
+    if engine_code == 0 && crash != 0 { crash as i32 } else { engine_code }
+}
+
+/// [`crash_exit_code`] for this process, logged when it changes the code.
+pub(crate) fn process_exit_code(engine_code: i32) -> i32 {
+    let code = crash_exit_code(engine_code, CRASH_EXIT.load(Ordering::Acquire));
+    if code != engine_code {
+        log_line_sync(&format!(
+            "exit code {engine_code} after a crash the engine's main-loop __except handled -> 0x{:08X}",
+            code as u32
+        ));
+    }
+    code
+}
+
 /// At the host's own exit: the report, if no engine exit path wrote it.
 extern "C" fn at_exit_report() {
     exit_report("the host's exit", 0);
@@ -532,9 +561,22 @@ fn main() {
         unsafe { AddVectoredExceptionHandler(0, veh_capture) };
         let entry: unsafe extern "system" fn() -> i32 =
             unsafe { std::mem::transmute(mapped.entry_point) };
-        let exit_code = unsafe { entry() };
+        let exit_code = process_exit_code(unsafe { entry() });
         ai_runtime::dump_unit_counters("exit");
         exit_report("the engine's entry point returned", exit_code);
         std::process::exit(exit_code);
+    }
+}
+
+#[cfg(test)]
+mod exit_code_tests {
+    /// VR3's A2: a crash the main loop's `__except` handled ends with its exception code, not exit(0); a quit keeps 0
+    /// and an engine's own non-zero code is kept.
+    #[test]
+    fn a_handled_crash_exits_with_its_code() {
+        assert_eq!(super::crash_exit_code(0, 0), 0);
+        assert_eq!(super::crash_exit_code(0, 0xC000_0005) as u32, 0xC000_0005);
+        assert_eq!(super::crash_exit_code(3, 0xC000_0005), 3);
+        assert_eq!(super::crash_exit_code(7, 0), 7);
     }
 }

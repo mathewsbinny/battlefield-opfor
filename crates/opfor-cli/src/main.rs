@@ -8,6 +8,7 @@
 //! - `sync-cache` / `build-hub` / `apt-info` : Cache manifest merger, Hub chrome builder, APT inspector
 //! - `ww2-assets`                   : Reassembles and verifies `assets/ww2` against its manifest
 
+mod bf1943_menu;
 mod bfbc1;
 mod bfbc1_fonts;
 mod bfbc2_menus;
@@ -82,6 +83,8 @@ fn main() -> ExitCode {
         "console-menus" => console_menus::cmd_console_menus(&args[1..]),
         "apt-fn2-fix" => fn2_fix::cmd_apt_fn2_fix(&root, &args[1..]),
         "bf1943-icons-fix" => icons1943::cmd_bf1943_icons_fix(&root, &args[1..]),
+        "bf1943-menu-fix" => bf1943_menu::cmd_bf1943_menu_fix(&root, &args[1..]),
+        "bf1943-hud-fix" => era_parity::cmd_bf1943_hud_fix(&root, &args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
         "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
@@ -104,7 +107,7 @@ fn main() -> ExitCode {
 
 fn print_usage() {
     eprintln!(
-        "opfor-cli — Project OPFOR pure-Rust toolchain\n\
+        "opfor-cli â€” Project OPFOR pure-Rust toolchain\n\
          usage:\n\
            opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>]\n\
            opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>]\n\
@@ -128,6 +131,8 @@ fn print_usage() {
            opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
            opfor-cli apt-fn2-fix [--check] [--opfor <dir>] [<bundle.fbrb>...]   (converted movies' DefineFunction2 headers)\n\
            opfor-cli bf1943-icons-fix [--check] [--opfor <dir>]   (BF1943's minimap icon classes as DICE's PC ones)\n\
+           opfor-cli bf1943-menu-fix [--check] [--opfor <dir>] [<mainmenu-bf1943-x360.fbrb>]   (row texts, purchase row)\n\
+           opfor-cli bf1943-hud-fix [--check] [--opfor <dir>]   (aliased HUD movies' members named for their entry)\n\
            opfor-cli rename-xenon-atlases <in.fbrb> <out.fbrb>\n\
            opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>\n\
            opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
@@ -175,7 +180,7 @@ fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySourc
 fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     let modules = discover_modules(&root.join("modules")).map_err(|e| e.to_string())?;
     println!("Discovered {} modules:", modules.len());
-    let mut ledger = String::from("# Project OPFOR — Module Ledger State\n\n");
+    let mut ledger = String::from("# Project OPFOR â€” Module Ledger State\n\n");
     for m in &modules {
         let has_bundles = m.has_content_bundles();
         println!(

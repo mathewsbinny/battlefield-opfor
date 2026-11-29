@@ -374,6 +374,8 @@ fn log_callers(what: &str, code: u32) {
 unsafe extern "C" fn hook_exit(code: i32) {
     crate::ai_runtime::dump_unit_counters("exit");
     log_callers("exit", code as u32);
+    // a crash the main loop's __except handled ends here with exit(0): the process gets the crash code (VR3's A2)
+    let code = crate::process_exit_code(code);
     crate::exit_report("the engine's exit", code);
     let f = ORIG_EXIT.load(Ordering::Acquire);
     if f != 0 {
@@ -384,6 +386,7 @@ unsafe extern "C" fn hook_exit(code: i32) {
 
 unsafe extern "system" fn hook_exit_process(code: u32) {
     log_callers("ExitProcess", code);
+    let code = crate::process_exit_code(code as i32) as u32;
     crate::exit_report("ExitProcess", code as i32);
     let f = ORIG_EXIT_PROCESS.load(Ordering::Acquire);
     if f != 0 {
