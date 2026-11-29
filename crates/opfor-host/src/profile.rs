@@ -296,12 +296,33 @@ pub fn presence_answered() -> bool {
     PRESENCE_ANSWERED.load(std::sync::atomic::Ordering::Acquire)
 }
 
-/// The profile handshake BF1943's menu waits for: after `startPressed`, `userLogin`, then
-/// `settingsLoaded` (XBM0 REPORT 1.3; the order confirmed by round MC0). Sent once, after the
+/// The console eras whose title screen waits for the profile handshake after `startPressed`, with the log label.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn handshake_era(mode: opfor_vfs::ModeId) -> Option<(usize, &'static str)> {
+    match mode {
+        opfor_vfs::ModeId::Bf1943 => Some((0, "BF1943")),
+        opfor_vfs::ModeId::Bfbc1 => Some((1, "BFBC1")),
+        _ => None,
+    }
+}
+
+/// The profile handshake the console menus wait for: after `startPressed`, `userLogin`, then
+/// `settingsLoaded` (XBM0 REPORT 1.3; the order confirmed by round MC0). Sent once per era, after the
 /// engine has run `startPressed`.
+///
+/// BF1943's and BFBC1's `main_root` are the same flow (XBM34-0): the title's start listener hides the
+/// prompt and sends `startPressed` (BFBC1 0xA49C), then waits for the event `userLogin` (handler 0xA6C8:
+/// `hasProfile` true, `catchNextSettingsLoaded(onProfileLoaded)`, `enableAttraction 0`); the next
+/// `settingsLoaded` runs `onProfileLoaded` -> `onProfileLoadingSavingDone` (0x8822), which reads
+/// `displayAutoSaveWarning` and goes on to `startIntroCredits` and the main page. The PC exe has no
+/// caller of its `userLogin` sender (0x94F490), so without the host the BFBC1 title stops after
+/// `startPressed` (VR3 B2, FIX7b).
 #[cfg(target_arch = "x86")]
 pub unsafe fn after_menu_command(name: &str) {
-    static SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static SENT: [std::sync::atomic::AtomicBool; 2] = [
+        std::sync::atomic::AtomicBool::new(false),
+        std::sync::atomic::AtomicBool::new(false),
+    ];
     if name != "startPressed" {
         return;
     }
@@ -310,19 +331,24 @@ pub unsafe fn after_menu_command(name: &str) {
         .ok()
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(opfor_vfs::ModeId::Bfbc2);
-    if active_mode != opfor_vfs::ModeId::Bf1943 || SENT.swap(true, std::sync::atomic::Ordering::AcqRel) {
+    let Some((slot, label)) = handshake_era(active_mode) else {
+        return;
+    };
+    if SENT[slot].swap(true, std::sync::atomic::Ordering::AcqRel) {
         return;
     }
     let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
     if ui.is_null() {
-        SENT.store(false, std::sync::atomic::Ordering::Release);
+        SENT[slot].store(false, std::sync::atomic::Ordering::Release);
         return;
     }
     unsafe {
         send_simple_menu_event(ui, b"userLogin\0");
         send_simple_menu_event(ui, b"settingsLoaded\0");
     }
-    crate::log_line(&format!("profile(BF1943): after '{name}' -> sent 'userLogin', then 'settingsLoaded'"));
+    crate::log_line(&format!(
+        "profile({label}): after '{name}' -> sent 'userLogin', then 'settingsLoaded'"
+    ));
 }
 
 #[cfg(target_arch = "x86")]
@@ -453,6 +479,22 @@ mod tests {
         assert_eq!(clean_tag(" a_b-c1 "), "abc1", "letters and digits only");
         assert_eq!(clean_tag("-1"), "", "the dialog's empty tag");
         assert_eq!(clean_tag("Tä12"), "T12", "ASCII only");
+    }
+
+    #[test]
+    fn both_console_title_screens_get_the_handshake_once_each() {
+        use opfor_vfs::ModeId;
+        assert_eq!(handshake_era(ModeId::Bf1943), Some((0, "BF1943")));
+        assert_eq!(
+            handshake_era(ModeId::Bfbc1),
+            Some((1, "BFBC1")),
+            "BFBC1's title waits for userLogin too"
+        );
+        assert_eq!(
+            handshake_era(ModeId::Bfbc2),
+            None,
+            "BFBC2's PC menus have no console handshake"
+        );
     }
 
     #[test]

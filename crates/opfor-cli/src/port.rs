@@ -1235,6 +1235,9 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     walk_files(&mod_dir, &mut bundles)?;
     bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
     crate::fn2_fix::fix_bundles(&bundles, false)?;
+    // the Xbox partitions' upper-case references in DICE's PC form, lower case (FIX7b: the PC loader resolved none
+    // of them, so every LevelData.Objects entry read null and the AI level load faulted at 0x547FFB)
+    crate::refs_case::fix_bundles(&bundles, false)?;
     println!("\n[Stage 3/3] BFBC1 ({mode}) installed cleanly into {}", mod_dir.display());
     Ok(())
 }
