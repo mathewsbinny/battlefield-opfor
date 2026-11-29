@@ -63,6 +63,20 @@ control type, PlayStation pads. State and next steps: [CONTROLLER_PLAN.md](../pl
   at install (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cli/src/era_parity.rs`).
 - **Missing:** the MOD-IN-1 pad read, the bindings writer, the HUD key names.
 
+## The controller look in the menus (CUI0 and the rulings, 2026-11-28)
+- **What the PC already has:** the whole Xbox and PlayStation button-art library (`platform_buttons`, frame labels
+  `Xenon` and `Ps3`; `Win32` has no label and plays on into the `Ps3` frame), so the art switch is a string
+  (`extern.platform`), not an asset swap. PlayStation art needs exactly `Ps3` (the host wrote `PS3`: CUI-PS3FIX).
+- **What the PC lacks:** a controller settings page (the Xbox settings movie's controls tab, schemes, vibration and
+  stick presets have no PC twin; PC controls live in the main and HUD movies).
+- **Design (CUI0):** one host-owned device state (`ui_state.rs`) drives three small switches: art and prompt text, the
+  controls page variant, and the console-only strings; menus supply only variant content, no bundle is swapped at
+  run time. Rounds CUI1 (platform string and refresh), CUI2 (key names), CUI3 (console-look strings), CUI-ART.
+- **Rulings (the user, 2026-11-28):** BFBC1 and BF1943 show BFBC2's key-cap art for keyboard and mouse; a controls
+  page per device (pad and keyboard / mouse); the reconnect dialog is ported; Achievements appear as trophies;
+  PlayStation pads show the PS3 art; the Hub gets a "Controller button art" setting (Automatic, Xbox, PlayStation,
+  Keyboard / mouse), read by the host.
+
 ## The plan (ruled 2026-11-27)
 Standard scheme first (BFBC2's Xbox layout and aimer in every era, on the MOD-IN-1 pad read), then each game's own
 scheme as the per-era default with a `scheme = faithful | standard` switch; keyboard and mouse always BFBC2 PC's aimer
@@ -71,6 +85,7 @@ aimer code applies `Suck*` at all (INP0). Rounds INP0 to INP6 in [../plans/bfo-p
 Keyboard and mouse in the console menus: XBM7, by translating mouse and keys to pad events (0xF82020).
 
 ## Sources
+- Round results of 2026-11-28, by round name: CUI0, XBM34-0.
 - `<suite>/spec/engine/input.md` (INP-*, 13 rules), `<suite>/spec/engine/soldier.md` (SOLD-*: aim assistance),
   `<suite>/spec/engine/menus.md` (MENU-RT-5: key events 0xF82020).
 - `<suite>/ROADMAP.md` row INP0 - INP6 (the ruling of 2026-11-27).

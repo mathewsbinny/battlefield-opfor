@@ -132,13 +132,23 @@ This repository has a public remote and may be published.
   user is "the user" (they / them).
 - No generated binaries. Plain Markdown only (the checker lives outside `docs/`, in `tools/`).
 
+### What changed on 2026-11-28 (round DOC2)
+Brought up to date from the day's rounds, cited by round name: [eras/](eras/README.md) (VR3's first live run: BFBC2
+campaign and multiplayer and Vietnam pass; BFBC1, BF1943 and Onslaught diagnosed, FIX7b's fixes pending live proof;
+the conversion audit and the BC1-DICE finding), [issues/](issues/README.md) (rows B44-B52, C11-C12, Q4 answered; B13,
+B26, B28, B37 updated), [engine/menus-apt.md](engine/menus-apt.md) (XBM34-0, XBM6-0), [engine/input.md](engine/input.md)
+(CUI0 and the controller-look rulings), [engine/ai-navkit.md](engine/ai-navkit.md) and
+[plans/navkit-gaps.md](plans/navkit-gaps.md) (WW2-BOT0, BOTM-AIR0, NAP-AI0, NAV-GAPS0),
+[goals/map-editor.md](goals/map-editor.md) (Asset Viewer, level inspector, the Sandtable rename),
+[decisions/](decisions/README.md) (five new rows). Task status stays in [tasks/TASKS.md](tasks/TASKS.md).
+
 ### Keeping it current
 - A round that changes a fact updates the article that states it and adds its report or record to the article's
   sources. Old reports are not edited; they are dated sources, and a later audit adds a dated note.
 - A new document gets a row in its folder's `README.md`; a moved or deleted one gets a row in MIGRATION.md and every
   link to it is repointed (the checker finds the ones missed).
 - A round that starts, finishes or stops changes its task's lane in the suite's task registry
-  (`<suite>/tasks/registry.toml`; `<suite>/tasks/README.md`) and runs `python <suite>	asksuild.py`, which
+  (`<suite>/tasks/registry.toml`; `<suite>/tasks/README.md`) and runs `python <suite>/tasks/build.py`, which
   writes [tasks/TASKS.md](tasks/TASKS.md) here. Nothing in this repository keeps a status of its own: other pages
   cite a task by its code.
 - A new ruling gets a row in [decisions/README.md](decisions/README.md) and, if it changes a goal, an edit to the

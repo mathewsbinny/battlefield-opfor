@@ -99,6 +99,24 @@ movement detail, then bytes):
    coordinate; with NavKit's own positions this matters only once placement matches DICE's. **Round NKG2**: a named
    exception (KYG-NODE-3: no rule on the stored values gives DICE's order).
 
+## Causes found on 2026-11-28 (round NAV-GAPS0, research only)
+- **Straight gaps in the Vietnam 006 maps (NAV-ROWGAP): found.** Two trench pieces in `nam_mp_006*` hold positive
+  denormal floats in their rotation slots (really 0). The DBX XML printer writes a four-byte number whose top byte is
+  0 as its integer bits (kept on purpose, round trips need it), and NavKit's object reader parses that text, so the
+  trench's collision becomes a slab millions of metres wide and the sampler finds no ground across the map at z 14.4
+  (276 m on `nam_mp_006cq`). About 20 more misprinted placements sit on seven levels. Fix: read placement transforms
+  from the binary values (both the Python reader and its Rust port); a whole-number fallback for XML-only input.
+  Issue C11.
+- **Lost routes in the measurement (NAV-JOINGAP): two parts.** The measurement's join (nearest node within 4 m of
+  height) is not the runtime's resolver (nodes within 15 m, first one that passes the straight-line test, KYRT-NODE-1
+  / KYRT-NODE-2), and it accounts for every route NAV-MP1 listed as lost; DICE's own file shows the same splits on the
+  same spots, so the game most likely resolves those spawns to main nodes. Separately, NavKit makes about five times
+  DICE's small same-height islands (366 against 71 on 15 levels) because the 0.2 m detailed pass is seeded with every
+  kept 0.8 m surface, so ground the coarse flood reached across thin fences is kept as sealed pockets. Decisions the
+  round left to the user: change the measurement's join to the runtime's rule (raises the gate's baseline, for
+  example `mp_005gr` 707 to 832 against DICE's 768), and read transforms from the binary values.
+
 ## Sources
 - `<suite>/spec/transforms/kynapse_generation.md` at f7d5afd6.
+- Round results of 2026-11-28: NAV-GAPS0 (`findings.json`).
 - `<suite>/rust/BENCHMARKS.md` sections "NKG1", "NKG2", "NKS-deep A" to "NKS-deep E".

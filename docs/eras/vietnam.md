@@ -16,6 +16,12 @@ files copied; acceptable only if Setup re-stages them from the user's install).
   popup are ownership flows behind the opt-in.
 - 2026-11-27: licensing is deferred to the end, so the gaps below stay for now.
 
+## Live (round VR3, 2026-11-28)
+Vantage Point (`NAM_MP_002CQ`) through the dev trigger: deploy screen (M60, M1911, syringe), spawn and walk, the game
+menu with Vietnam branding, back to the Vietnam main menu, exit 0 ("level tag VIETNAM in a Vietnam session -> engine
+mod 1"). With `mode=vietnam` the first menu at boot is still the BFBC2 menu with a VIETNAM button; the Vietnam menu
+appears only after a round.
+
 ## Gaps
 - battlefield-opfor patches the era setter's sign-in gate (0x75FCC9) and the redeem popup (0x75FE35) unconditionally
   (`crates/opfor-host/src/hooks.rs`, checked 2026-11-28), and grants Vietnam in every era: both break the opt-in
