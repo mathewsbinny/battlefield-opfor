@@ -186,10 +186,24 @@ pub const fn era_mft_name(era: ModeId) -> &'static str {
 }
 
 /// A module bundle that is registered. A bundle the router serves under another name is not one: BF1943's ported
-/// menu `menu/main/mainmenu-bf1943-x360.fbrb`, served as `menu/main/mainmenu-00.fbrb` (CA0 #14).
+/// menu `menu/main/mainmenu-bf1943-x360.fbrb`, served as `menu/main/mainmenu-00.fbrb` (CA0 #14), and a module's
+/// base layer under [`DIST_LAYER_DIR`] (served as `Dist/win32/<rel>`, registered with its `Package` bundle).
 #[must_use]
 pub fn is_registered_bundle(rel: &str) -> bool {
-    !rel.eq_ignore_ascii_case(crate::router::BF1943_NATIVE_MENU_REL)
+    !rel.eq_ignore_ascii_case(crate::router::BF1943_NATIVE_MENU_REL) && !is_dist_layer_rel(rel)
+}
+
+/// A module's `Dist/win32` layer: `modules/<id>/dist/<rel>` is the `game:<rel>` bundle the router serves for
+/// `Dist\win32\<rel>`, below the module's own `<rel>` (the `package:<rel>` bundle). A level built as DICE's are,
+/// a base bundle plus a patch bundle, keeps its base here so `engine\Dist\win32` stays stock (FIX7b: OPFOR's
+/// Onslaught levels are such pairs; battlefield-opfor had copied only the `Package` half, so ONS_MP_002's terrain
+/// waited forever for undergrowth meshes only the base holds, VR3 D1).
+pub const DIST_LAYER_DIR: &str = "dist";
+
+fn is_dist_layer_rel(rel: &str) -> bool {
+    rel.len() > DIST_LAYER_DIR.len()
+        && rel[..DIST_LAYER_DIR.len()].eq_ignore_ascii_case(DIST_LAYER_DIR)
+        && rel.as_bytes()[DIST_LAYER_DIR.len()] == b'/'
 }
 
 /// Text lines joined with CRLF (a lone LF or CR becomes CRLF).
@@ -217,9 +231,16 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
 
     let mut module_bundles: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
+    // the bundles that have a base layer in their module (`dist/<rel>`)
+    let mut dist_layer: BTreeSet<String> = BTreeSet::new();
     for mf in modules {
         let mut found = Vec::new();
         collect_fbrb_relpaths(&mf.root_dir, &mf.root_dir, &mut found);
+        for rel in &found {
+            if is_dist_layer_rel(rel) {
+                dist_layer.insert(rel[DIST_LAYER_DIR.len() + 1..].to_ascii_lowercase());
+            }
+        }
         for rel in found.into_iter().filter(|r| is_registered_bundle(r)) {
             module_bundles.entry(rel).or_insert_with(|| mf.id.clone());
         }
@@ -277,8 +298,17 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
             }
         } else if mod_id == "onslaught" && rel_lower.starts_with("levels/") {
             merged.push_str(&format!("BundleTarget package:{rel}\n"));
+            // the level's base layer (OPFOR's Dist\win32 half of the pair) under its patch bundle, and the level
+            // bundle's load set as OPFOR's install registered it: mp_common, then sp_common (FIX7b)
+            let has_base = dist_layer.contains(&rel_lower);
+            if has_base {
+                merged.push_str(&format!("BundleTarget game:{rel}\n"));
+            }
             if rel_lower.ends_with("/level-00.fbrb") {
                 merged.push_str("BundleTarget game:levels/mp_common/level-00.fbrb\n");
+                if has_base {
+                    merged.push_str("BundleTarget game:levels/sp_common/level-00.fbrb\n");
+                }
             } else if rel_lower.ends_with("/ingame-00.fbrb") {
                 merged.push_str("BundleTarget game:levels/mp_common/ingame-00.fbrb\n");
             } else if rel_lower.ends_with("/loader-00.fbrb") {
@@ -344,6 +374,69 @@ mod tests {
         );
         // the common bundles themselves keep one target
         assert_eq!(block("levels/mp_common/ingame-00.fbrb"), ["BundleTarget package:levels/mp_common/ingame-00.fbrb"]);
+    }
+
+    #[test]
+    fn an_onslaught_level_with_a_base_layer_stacks_as_opfors_install() {
+        let dir = std::env::temp_dir().join(format!("opfor-mft-ons-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let module = dir.join("modules").join("onslaught");
+        for rel in [
+            "levels/ons_mp_002/level-00.fbrb",
+            "levels/ons_mp_002/terrain-00.fbrb",
+            "dist/levels/ons_mp_002/level-00.fbrb",
+            "dist/levels/ons_mp_002/terrain-00.fbrb",
+            "levels/ons_mp_008/level-00.fbrb",
+        ] {
+            let p = module.join(rel.replace('/', "\\"));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        let stock = dir.join("package.mft");
+        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
+        let mf = ModuleManifest::parse_str("id = \"onslaught\"\nenabled = true\n", module).unwrap();
+        let out = dir.join("cache.mft");
+        merge_package_mft(&stock, &[mf], &out).unwrap();
+        let txt = fs::read_to_string(&out).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let block = |src: &str| -> Vec<String> {
+            let mut lines = txt
+                .lines()
+                .skip_while(|l| *l != format!("BundleSource game:{src}"));
+            lines.next();
+            lines
+                .take_while(|l| l.starts_with("BundleTarget"))
+                .map(str::to_string)
+                .collect()
+        };
+        assert_eq!(
+            block("levels/ons_mp_002/level-00.fbrb"),
+            [
+                "BundleTarget package:levels/ons_mp_002/level-00.fbrb",
+                "BundleTarget game:levels/ons_mp_002/level-00.fbrb",
+                "BundleTarget game:levels/mp_common/level-00.fbrb",
+                "BundleTarget game:levels/sp_common/level-00.fbrb",
+            ]
+        );
+        assert_eq!(
+            block("levels/ons_mp_002/terrain-00.fbrb"),
+            [
+                "BundleTarget package:levels/ons_mp_002/terrain-00.fbrb",
+                "BundleTarget game:levels/ons_mp_002/terrain-00.fbrb"
+            ]
+        );
+        // without a base layer: as before
+        assert_eq!(
+            block("levels/ons_mp_008/level-00.fbrb"),
+            [
+                "BundleTarget package:levels/ons_mp_008/level-00.fbrb",
+                "BundleTarget game:levels/mp_common/level-00.fbrb"
+            ]
+        );
+        assert!(
+            !txt.contains("game:dist/"),
+            "the base layer is not a bundle of its own"
+        );
     }
 
     #[test]

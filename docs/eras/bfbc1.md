@@ -57,6 +57,10 @@ implemented in xenolith (`engines/frostbite/src/bfbc1/terrain.rs`).
   are unreferenced, and two big-endian Xbox databases are typed Dx9 (CA0 rank 2).
 - **Bundles:** `package.mft` blocks stack on the common bundles (bfo-fix2); cross-era leaks fixed by the router
   (bfo-fix2) and per-era `package-<era>.mft` (bfo-fix3).
+- **References:** BFBC1's Xbox partitions write their `ref` values upper case; DICE's PC data writes them lower case
+  (suite REF-FORM-2), and the PC loader resolved none of the port's: all 7,577 `LevelData.Objects` of SP_01 read null
+  (the `lf.vo.*` level-walk guards skipped each one) and the AI level load's terrain search faulted at 0x547FFB
+  (VR3). FIX7b: `port-bfbc1` lowers every reference; `opfor-cli console-refs-case` repairs an installed module.
 - **VO:** 6,449 of 6,570 Waves are 44-byte stubs.
 - **Input:** BFBC1's own aimer and pad layouts dropped; BFBC2's are used (INP rounds).
 - **SP:** inject the path data's sector offsets so the HPDs load live, then playtest. SP missions themselves are out

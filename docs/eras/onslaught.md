@@ -26,7 +26,13 @@ unconverted data crashed the PC game: console vehicles, console action maps, and
 - ONS_MP_002 with DICE's path data: units walk to the map edge, attackers shuffle after the first M-COM, one route
   failure parked; no test reached a second Rush stage.
 - battlefield-opfor copies 20 pre-staged Onslaught files (430 MB) from OPFOR instead of building them (MV0 rank 7,
-  open). MV0's other finding, that the BFBC2-era ports lost guards gated to BF1943 / BFBC1, is fixed: the VO walk
+  open). Each OPFOR level is a pair, as DICE's are: a base bundle in `game\Dist\win32\levels\ons_*` and the ported
+  patch bundle in `game\Package\levels\ons_*`. Only the patch halves had been copied, so ONS_MP_002's terrain set-up
+  (0xA2A7C0) waited forever, holding the resource lock 0x154C490, for undergrowth meshes only the base holds
+  (`Terrains/MP_002/Undergrowth/*`; VR3 D1, the load hang). Since FIX7b the bases are the module's base layer,
+  `modules\onslaught\dist\levels\ons_*` (19 files, 340 MB), which the router serves for `Dist\win32\levels\ons_*` and
+  `sync-cache` registers as OPFOR's install did (the `game:` self target, then `mp_common`, `sp_common`).
+  MV0's other finding, that the BFBC2-era ports lost guards gated to BF1943 / BFBC1, is fixed: the VO walk
   (0x6EA340) and texture-binding (0x9BC68E / 0x9BC661) guards run in every era since bfo-fix3 (70e84e2). Whether the
   ports load without the rest is a live check still to do.
 

@@ -216,6 +216,27 @@ impl VfsRouter {
             }
             return VfsResolution::PassThrough;
         }
+        // 1c. A module's base layer: `Dist/win32/<rel>` -> `modules/<id>/dist/<rel>` (active era first, then the
+        // era-neutral modules). Stock bundles have none, so they pass through (FIX7b: the Onslaught levels' bases).
+        if let Some(sub) = rel.strip_prefix("dist/win32/") {
+            let sub_win = format!(
+                "{}\\{}",
+                crate::manifest::DIST_LAYER_DIR,
+                sub.replace('/', "\\")
+            );
+            if let Some(ref active_dir) = self.active_mode_dir {
+                let cand = active_dir.join(&sub_win);
+                if exists(&cand) {
+                    return VfsResolution::Redirect(cand);
+                }
+            }
+            for mdir in &self.module_dirs {
+                let cand = mdir.join(&sub_win);
+                if exists(&cand) {
+                    return VfsResolution::Redirect(cand);
+                }
+            }
+        }
         if let Some(sub) = rel.strip_prefix("package/") {
             // The era's native main menu (BF1943's ported Xbox 360 menu) comes before the era's
             // `menu/main/mainmenu-00.fbrb`; without it the era-isolated lookup below applies.
@@ -585,6 +606,32 @@ mod tests {
         assert_eq!(r_43.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::PassThrough);
         let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
         assert_eq!(r_bc1.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)), VfsResolution::Redirect(bc1_overlay));
+    }
+
+    #[test]
+    fn a_modules_base_layer_serves_dist_and_stock_passes_through() {
+        let root = &test_root();
+        let mods = vec![
+            dummy_module("bfbc1", root.join(r"modules\bfbc1")),
+            dummy_module("onslaught", root.join(r"modules\onslaught")),
+        ];
+        let pkg = root.join(r"modules\onslaught\levels\ons_mp_002\level-00.fbrb");
+        let base = root.join(r"modules\onslaught\dist\levels\ons_mp_002\level-00.fbrb");
+        let ex: HashSet<PathBuf> = [pkg.clone(), base.clone()].into_iter().collect();
+        let r = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
+        let go = |p: &str, ex: &HashSet<PathBuf>| r.resolve_with(p, |c| ex.contains(c));
+        let dist = r"Dist\win32\levels\ons_mp_002\level-00.fbrb";
+        assert_eq!(go(dist, &ex), VfsResolution::Redirect(base));
+        let package = r"Package\levels\ons_mp_002\level-00.fbrb";
+        assert_eq!(go(package, &ex), VfsResolution::Redirect(pkg));
+        // stock Dist bundles have no module base layer
+        let stock = r"Dist\win32\levels\mp_002\level-00.fbrb";
+        assert_eq!(go(stock, &ex), VfsResolution::PassThrough);
+        // another era's module base layer is not visible
+        let bc1_base = root.join(r"modules\bfbc1\dist\levels\mp_harbour_day1\level-00.fbrb");
+        let ex2: HashSet<PathBuf> = [bc1_base].into_iter().collect();
+        let harbour = r"Dist\win32\levels\mp_harbour_day1\level-00.fbrb";
+        assert_eq!(go(harbour, &ex2), VfsResolution::PassThrough);
     }
 
     #[test]

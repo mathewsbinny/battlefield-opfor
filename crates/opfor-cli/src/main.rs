@@ -22,6 +22,7 @@ mod fonts1943;
 mod icons1943;
 mod level_gamemode;
 mod port;
+mod refs_case;
 mod stockmp_ai;
 mod ww2_assets;
 
@@ -81,6 +82,7 @@ fn main() -> ExitCode {
         "bfbc2-menus" => bfbc2_menus::cmd_bfbc2_menus(&root, &args[1..]),
         "console-menus" => console_menus::cmd_console_menus(&args[1..]),
         "apt-fn2-fix" => fn2_fix::cmd_apt_fn2_fix(&root, &args[1..]),
+        "console-refs-case" => refs_case::cmd_console_refs_case(&root, &args[1..]),
         "bf1943-icons-fix" => icons1943::cmd_bf1943_icons_fix(&root, &args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
@@ -127,6 +129,7 @@ fn print_usage() {
            opfor-cli console-menus --game bfbc1|bf1943 --in <xbox menu .fbrb> [--out <file>] [--report <json>]\n\
            opfor-cli bf1943-native-menu --in <mainmenu-bf1943-x360.fbrb> --out <file>\n\
            opfor-cli apt-fn2-fix [--check] [--opfor <dir>] [<bundle.fbrb>...]   (converted movies' DefineFunction2 headers)\n\
+           opfor-cli console-refs-case [--check] [--opfor <dir>] [--era bfbc1[,bf1943]] [<bundle.fbrb>...]   (converted partitions' references lower case, DICE's form)\n\
            opfor-cli bf1943-icons-fix [--check] [--opfor <dir>]   (BF1943's minimap icon classes as DICE's PC ones)\n\
            opfor-cli rename-xenon-atlases <in.fbrb> <out.fbrb>\n\
            opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>\n\
