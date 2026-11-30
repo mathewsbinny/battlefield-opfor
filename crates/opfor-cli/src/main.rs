@@ -21,6 +21,7 @@ mod era_parity;
 mod fn2_fix;
 mod fonts1943;
 mod icons1943;
+mod install;
 mod level_gamemode;
 mod port;
 mod preflight;
@@ -103,6 +104,7 @@ fn main() -> ExitCode {
         "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(&root, &args[1..]),
         "write-manifests" => setup_bootstrap::cmd_write_manifests(&root, &args[1..]),
         "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(&root, &args[1..]),
+        "install" => install::cmd_install(&root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     };
 
@@ -159,6 +161,8 @@ fn print_usage() {
            opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\
            opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
            opfor-cli apt-info <SwfMovie.res>"
@@ -202,7 +206,7 @@ fn cmd_setup_engine(
     Ok(())
 }
 
-fn cmd_sync_cache(root: &Path) -> Result<(), String> {
+pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     let modules = discover_modules(&root.join("modules")).map_err(|e| e.to_string())?;
     println!("Discovered {} modules:", modules.len());
     let mut ledger = String::from("# Project OPFOR â€” Module Ledger State\n\n");
@@ -246,7 +250,7 @@ fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_build_hub(root: &Path) -> Result<(), String> {
+pub(crate) fn cmd_build_hub(root: &Path) -> Result<(), String> {
     let hub_dir = root.join("modules").join("hub");
     let pal = HubPalette::default();
     let tga = hub_dir.join("hub_chrome.tga");

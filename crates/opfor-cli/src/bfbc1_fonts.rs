@@ -129,7 +129,7 @@ fn us_fonts(entries: &[FbrbEntry], what: &Path) -> Result<Vec<u8>, String> {
         .ok_or_else(|| format!("{}: no {US_FONTS}", what.display()))
 }
 
-fn merge_file(stock: &Path, bfbc1: &Path, out: &Path) -> Result<(), String> {
+pub(crate) fn merge_file(stock: &Path, bfbc1: &Path, out: &Path) -> Result<(), String> {
     let (_, se) = read_fbrb(stock)?;
     let (ver, mut be) = read_fbrb(bfbc1)?;
     let to_xml = crate::dbxio::to_xml;

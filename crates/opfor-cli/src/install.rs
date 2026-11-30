@@ -1,0 +1,1106 @@
+//! Headless Project OPFOR step-graph installer (`SETUP-G1`):
+//! - Explicit DAG of install steps with topological execution and dependency validation.
+//! - Per-step SHA-256 input-hash cache (`ledger/step-cache.json`, written atomically via `xenolith-ledger`).
+//! - `xenolith-ledger` (`opfor-ledger/1`) ownership for repair, per-era opt-out, crash recovery, and uninstall.
+//! - Headless CLI entrypoint: `opfor-cli install [...]` (called directly or by `Setup.exe`).
+#![deny(unsafe_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use opfor_vfs::ModeId;
+use xenolith_ledger::ledger::Ledger;
+
+use crate::bfbc1::flag_val;
+use crate::preflight::{Level, PreflightOpts, run_preflight};
+use crate::setup_bootstrap::render_mode_manifest;
+
+const CACHE_SCHEMA: &str = "opfor-step-cache/1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EraScope {
+    Core,
+    Vietnam,
+    Bfbc1,
+    Bf1943,
+}
+
+impl EraScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Core => "core",
+            Self::Vietnam => "vietnam",
+            Self::Bfbc1 => "bfbc1",
+            Self::Bf1943 => "bf1943",
+        }
+    }
+
+    pub fn ledger_owner(self) -> &'static str {
+        match self {
+            Self::Core => "opfor:core",
+            Self::Vietnam => "opfor:vietnam",
+            Self::Bfbc1 => "opfor:bfbc1",
+            Self::Bf1943 => "opfor:bf1943",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepAction {
+    Run,
+    SkipCached,
+    SkipOptOut,
+    SkipNoSource,
+}
+
+impl StepAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Run => "RUN",
+            Self::SkipCached => "SKIP (cached)",
+            Self::SkipOptOut => "OPT-OUT",
+            Self::SkipNoSource => "SKIP (no source)",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct StepSpec {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub era: EraScope,
+    pub deps: &'static [&'static str],
+}
+
+/// Canonical ordered install DAG (every dependency appears strictly before its dependents).
+pub const INSTALL_GRAPH: &[StepSpec] = &[
+    StepSpec {
+        id: "preflight",
+        label: "Preflight validation (BFBC2, tools, sources, disk/RAM)",
+        era: EraScope::Core,
+        deps: &[],
+    },
+    StepSpec {
+        id: "stage-engine",
+        label: "Stage stock BFBC2 runtime & OPFOREngine.exe",
+        era: EraScope::Core,
+        deps: &["preflight"],
+    },
+    StepSpec {
+        id: "write-manifests",
+        label: "Write per-era module manifests (via install ledger)",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
+    StepSpec {
+        id: "bootstrap-cache",
+        label: "Seed cache/ overlay files from engine/",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
+    StepSpec {
+        id: "build-hub",
+        label: "Build Hub chrome & layout",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
+    StepSpec {
+        id: "bfbc1-port",
+        label: "Port BFBC1 levels & streaming sounds",
+        era: EraScope::Bfbc1,
+        deps: &["bootstrap-cache", "write-manifests"],
+    },
+    StepSpec {
+        id: "bfbc1-ui-parity",
+        label: "Build BFBC1 fonts, localization & HUD bundles",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
+        id: "bfbc1-mainmenu",
+        label: "Port BFBC1 mainmenu & Gunrack shaders",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
+        id: "bfbc1-movies",
+        label: "Extract BFBC1 campaign movies & wire SP loaders",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
+        id: "bfbc1-mp-loaders",
+        label: "Wire BFBC1 MP loading screens",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
+        id: "bfbc1-navmeshes",
+        label: "Upgrade BFBC1 navmeshes & inject SectorOffsets",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
+        id: "bfbc1-era-parity",
+        label: "Apply BFBC1 UI/input parity & loop guards",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-ui-parity", "bfbc1-mainmenu"],
+    },
+    StepSpec {
+        id: "bf1943-port",
+        label: "Port BF1943 XBLA bundles, fonts, native menu & shaders",
+        era: EraScope::Bf1943,
+        deps: &["bootstrap-cache", "write-manifests"],
+    },
+    StepSpec {
+        id: "bf1943-era-parity",
+        label: "Apply BF1943 UI/input parity & ww2_common overlay",
+        era: EraScope::Bf1943,
+        deps: &["bf1943-port"],
+    },
+    StepSpec {
+        id: "sync-cache",
+        label: "Merge cache/package.mft & strip shared tombstones",
+        era: EraScope::Core,
+        deps: &[
+            "write-manifests",
+            "bootstrap-cache",
+            "build-hub",
+            "bfbc1-era-parity",
+            "bf1943-era-parity",
+        ],
+    },
+];
+
+#[derive(Debug, Clone)]
+pub struct InstallOpts {
+    pub bfbc2: PathBuf,
+    pub opfor: PathBuf,
+    pub host: Option<PathBuf>,
+    pub bfbc1_iso: Option<PathBuf>,
+    pub bf1943_xbla: Option<PathBuf>,
+    pub bfbc1_mode: String,
+    pub ww2_weapon_shaders: String,
+    pub enable_vietnam: bool,
+    pub enable_bfbc1: bool,
+    pub enable_bf1943: bool,
+    pub repair: bool,
+    pub dry_run: bool,
+    pub json: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlannedStep {
+    pub spec: StepSpec,
+    pub action: StepAction,
+    pub input_hash: String,
+}
+
+/// Persistent per-step input-hash cache (`ledger/step-cache.json`).
+#[derive(Debug, Clone, Default)]
+pub struct StepCache {
+    pub entries: BTreeMap<String, String>,
+}
+
+impl StepCache {
+    pub fn path(opfor: &Path) -> PathBuf {
+        opfor.join("ledger").join("step-cache.json")
+    }
+
+    pub fn load(opfor: &Path) -> Self {
+        let p = Self::path(opfor);
+        let Ok(text) = fs::read_to_string(&p) else {
+            return Self::default();
+        };
+        let mut entries = BTreeMap::new();
+        for line in text.lines() {
+            let trimmed = line.trim().trim_end_matches(',');
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = unquote_json(k.trim());
+                let val = unquote_json(v.trim());
+                if !key.is_empty() && key != "schema" && !val.is_empty() {
+                    entries.insert(key, val);
+                }
+            }
+        }
+        Self { entries }
+    }
+
+    pub fn save(&self, opfor: &Path) -> Result<(), String> {
+        let p = Self::path(opfor);
+        if let Some(dir) = p.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+        }
+        let mut out = String::from("{\n");
+        out.push_str(&format!("  \"schema\": \"{CACHE_SCHEMA}\""));
+        for (k, v) in &self.entries {
+            out.push_str(&format!(
+                ",\n  \"{}\": \"{}\"",
+                escape_json(k),
+                escape_json(v)
+            ));
+        }
+        out.push_str("\n}\n");
+        xenolith_ledger::atomic::write(&p, &[out.as_bytes()])
+            .map_err(|e| format!("write {}: {e}", p.display()))
+    }
+
+    pub fn clear_era(&mut self, era: EraScope) {
+        for spec in INSTALL_GRAPH {
+            if spec.era == era {
+                self.entries.remove(spec.id);
+            }
+        }
+        self.entries.remove("sync-cache");
+    }
+}
+
+fn escape_json(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn unquote_json(s: &str) -> String {
+    let Some(inner) = s.strip_prefix('"').and_then(|r| r.strip_suffix('"')) else {
+        return String::new();
+    };
+    inner.replace("\\\"", "\"").replace("\\\\", "\\")
+}
+
+/// Fast file fingerprint (`path|len|mtime_secs`) for input-hash caching without hashing multi-GB ISOs.
+fn fingerprint_path(p: &Path) -> String {
+    match fs::metadata(p) {
+        Ok(m) => {
+            let secs = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            format!("{}|{}|{}", p.display(), m.len(), secs)
+        }
+        Err(_) => format!("{}|missing", p.display()),
+    }
+}
+
+/// Validate that [`INSTALL_GRAPH`] is a valid topological DAG (every dep exists and precedes its dependent).
+pub fn validate_graph() -> Result<(), String> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for step in INSTALL_GRAPH {
+        for &dep in step.deps {
+            if !seen.contains(dep) {
+                return Err(format!(
+                    "step `{}` depends on `{dep}` which is not earlier in INSTALL_GRAPH",
+                    step.id
+                ));
+            }
+        }
+        if !seen.insert(step.id) {
+            return Err(format!("duplicate step `{}` in INSTALL_GRAPH", step.id));
+        }
+    }
+    Ok(())
+}
+
+/// Compute the deterministic input hash and expected output paths for a step.
+fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<PathBuf>) {
+    let xenolith = opts.opfor.join("utility").join("xenolith.exe");
+    let mut material = format!("{CACHE_SCHEMA}|step={}|", step.id);
+    material.push_str(&fingerprint_path(&xenolith));
+    material.push('|');
+
+    let mut outputs: Vec<PathBuf> = Vec::new();
+    match step.id {
+        "preflight" => {
+            material.push_str(&fingerprint_path(&opts.bfbc2.join("BFBC2Game.exe")));
+        }
+        "stage-engine" => {
+            material.push_str(&fingerprint_path(&opts.bfbc2.join("BFBC2Game.exe")));
+            if let Some(ref h) = opts.host {
+                material.push('|');
+                material.push_str(&fingerprint_path(h));
+            }
+            outputs.push(opts.opfor.join("engine").join("frostbite.bin"));
+            outputs.push(
+                opts.opfor
+                    .join("engine")
+                    .join("Dist")
+                    .join("win32")
+                    .join("package.mft"),
+            );
+        }
+        "write-manifests" => {
+            material.push_str(&format!(
+                "vietnam={}|bfbc1={}|bf1943={}",
+                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943
+            ));
+            for m in ModeId::HUB_ORDER {
+                let slug = opfor_vfs::ModeTable::new(0x0F).spec(m).slug;
+                outputs.push(opts.opfor.join("modules").join(slug).join("manifest.toml"));
+            }
+        }
+        "bootstrap-cache" => {
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("engine")
+                    .join("Package")
+                    .join("async")
+                    .join("startup-00.fbrb"),
+            ));
+            outputs.push(opts.opfor.join("cache").join("startup-00.fbrb"));
+            outputs.push(opts.opfor.join("cache").join("build_overlay-00.fbrb"));
+            outputs.push(opts.opfor.join("cache").join("bundleManifest"));
+        }
+        "build-hub" => {
+            outputs.push(opts.opfor.join("modules").join("hub").join("layout.toml"));
+        }
+        "bfbc1-port" => {
+            material.push_str(&format!("mode={}|", opts.bfbc1_mode));
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            for lv in crate::port::bfbc1_levels_for_mode(&opts.bfbc1_mode, "") {
+                outputs.push(
+                    opts.opfor
+                        .join("modules")
+                        .join("bfbc1")
+                        .join("levels")
+                        .join(lv)
+                        .join("level-00.fbrb"),
+                );
+            }
+        }
+        "bfbc1-ui-parity" => {
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("menu")
+                    .join("shared")
+                    .join("fonts_us-00.fbrb"),
+            );
+        }
+        "bfbc1-mainmenu" => {
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("menu")
+                    .join("main")
+                    .join("mainmenu-00.fbrb"),
+            );
+        }
+        "bfbc1-movies" => {
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("movies")
+                    .join("intro.res"),
+            );
+        }
+        "bfbc1-mp-loaders" => {
+            material.push_str(&format!("mode={}", opts.bfbc1_mode));
+            outputs.push(opts.opfor.join("cache").join("startup-00.fbrb"));
+        }
+        "bfbc1-navmeshes" => {
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            outputs.push(opts.opfor.join("modules").join("bfbc1").join("ai"));
+        }
+        "bfbc1-era-parity" => {
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("menu")
+                    .join("main")
+                    .join("mainmenu-00.fbrb"),
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("menu")
+                    .join("main")
+                    .join("mainmenu-00.fbrb"),
+            );
+        }
+        "bf1943-port" => {
+            material.push_str(&format!("weapons={}|", opts.ww2_weapon_shaders));
+            if let Some(ref xbla) = opts.bf1943_xbla {
+                material.push_str(&fingerprint_path(xbla));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("menu")
+                    .join("shared")
+                    .join("fonts_us-00.fbrb"),
+            );
+        }
+        "bf1943-era-parity" => {
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("menu")
+                    .join("hud")
+                    .join("hud_multiplayer_cq-00.fbrb"),
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("levels")
+                    .join("mp_common")
+                    .join("ingame-00.fbrb"),
+            );
+        }
+        "sync-cache" => {
+            material.push_str(&format!(
+                "vietnam={}|bfbc1={}|bf1943={}",
+                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943
+            ));
+            outputs.push(opts.opfor.join("cache").join("package.mft"));
+            outputs.push(opts.opfor.join("ledger").join("state.toml"));
+        }
+        _ => {}
+    }
+
+    (xenolith_ledger::sha256::hex(material.as_bytes()), outputs)
+}
+
+/// Build the execution plan for all steps in [`INSTALL_GRAPH`].
+pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<PlannedStep>, String> {
+    validate_graph()?;
+    let mut plan = Vec::with_capacity(INSTALL_GRAPH.len());
+    let mut will_run: BTreeSet<&str> = BTreeSet::new();
+
+    for spec in INSTALL_GRAPH {
+        let (input_hash, outputs) = step_hash_and_outputs(spec, opts);
+        let action = match spec.era {
+            EraScope::Bfbc1 if !opts.enable_bfbc1 => StepAction::SkipOptOut,
+            EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
+            EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
+            EraScope::Bf1943 if opts.bf1943_xbla.is_none() => StepAction::SkipNoSource,
+            _ => {
+                let dep_rerunning = spec.deps.iter().any(|d| will_run.contains(d));
+                let outputs_present = !outputs.is_empty() && outputs.iter().all(|p| p.exists());
+                let cached_ok = !opts.repair
+                    && !dep_rerunning
+                    && spec.id != "preflight"
+                    && cache.entries.get(spec.id) == Some(&input_hash)
+                    && outputs_present;
+                if cached_ok {
+                    StepAction::SkipCached
+                } else {
+                    StepAction::Run
+                }
+            }
+        };
+        if action == StepAction::Run && spec.id != "preflight" {
+            will_run.insert(spec.id);
+        }
+        plan.push(PlannedStep {
+            spec: spec.clone(),
+            action,
+            input_hash,
+        });
+    }
+    Ok(plan)
+}
+
+fn open_ledger(opfor: &Path) -> Result<Ledger, String> {
+    let mut led = Ledger::with_root(opfor, &opfor.join("ledger").join("opfor"));
+    let recovered = led
+        .recover(false)
+        .map_err(|e| format!("ledger recovery failed: {e}"))?;
+    for msg in recovered {
+        println!("[ledger] recovered interrupted transaction: {msg}");
+    }
+    Ok(led)
+}
+
+/// Commit per-era `modules/<slug>/manifest.toml` files through `xenolith-ledger` so each era's
+/// manifest is owned, repairable, and cleanly revertible via `--uninstall`.
+fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
+    let mut led = open_ledger(&opts.opfor)?;
+    let table = opfor_vfs::ModeTable::new(0x0F);
+    let era_modes: [(EraScope, ModeId, bool); 4] = [
+        (EraScope::Core, ModeId::Bfbc2, true),
+        (EraScope::Vietnam, ModeId::Vietnam, opts.enable_vietnam),
+        (EraScope::Bfbc1, ModeId::Bfbc1, opts.enable_bfbc1),
+        (EraScope::Bf1943, ModeId::Bf1943, opts.enable_bf1943),
+    ];
+    for (scope, mode, enabled) in era_modes {
+        let slug = table.spec(mode).slug;
+        let rel = format!("modules/{slug}/manifest.toml");
+        let bytes = render_mode_manifest(mode, enabled).into_bytes();
+        led.install(
+            scope.ledger_owner(),
+            &[(rel, bytes)],
+            false,
+            &format!("SETUP-G1 manifest ({slug}, enabled={enabled})"),
+            false,
+        )
+        .map_err(|e| format!("ledger install {}: {e}", scope.ledger_owner()))?;
+    }
+    Ok(())
+}
+
+fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
+    let opfor_s = opts.opfor.display().to_string();
+    let bfbc2_s = opts.bfbc2.display().to_string();
+    match step_id {
+        "preflight" => {
+            let rep = run_preflight(&PreflightOpts {
+                bfbc2: opts.bfbc2.clone(),
+                opfor: opts.opfor.clone(),
+                xenolith: None,
+                bfbc1_iso: opts.bfbc1_iso.clone(),
+                bf1943_xbla: opts.bf1943_xbla.clone(),
+                min_disk_bytes: None,
+            });
+            for item in &rep.items {
+                if item.level != Level::Pass {
+                    println!(
+                        "  [preflight:{}] {}: {}",
+                        item.level.as_str(),
+                        item.id,
+                        item.detail
+                    );
+                }
+            }
+            if rep.has_failures() {
+                return Err("preflight failed; fix errors above before installing".to_string());
+            }
+            Ok(())
+        }
+        "stage-engine" => {
+            let mut a = vec!["--bfbc2".into(), bfbc2_s, "--opfor".into(), opfor_s];
+            if let Some(ref h) = opts.host {
+                a.push("--host".into());
+                a.push(h.display().to_string());
+            }
+            crate::port::cmd_setup_bfbc2(&opts.opfor, &a)
+        }
+        "write-manifests" => commit_manifests_via_ledger(opts),
+        "bootstrap-cache" => {
+            let _ = crate::setup_bootstrap::bootstrap_cache(&opts.opfor, opts.repair)?;
+            Ok(())
+        }
+        "build-hub" => crate::cmd_build_hub(&opts.opfor),
+        "bfbc1-port" => {
+            let iso = opts
+                .bfbc1_iso
+                .as_ref()
+                .ok_or("bfbc1-port requires --bfbc1-iso")?;
+            let a = vec![
+                "--iso".into(),
+                iso.display().to_string(),
+                "--bfbc2".into(),
+                bfbc2_s,
+                "--opfor".into(),
+                opfor_s,
+                "--mode".into(),
+                opts.bfbc1_mode.clone(),
+            ];
+            crate::port::cmd_port_bfbc1(&opts.opfor, &a)
+        }
+        "bfbc1-ui-parity" => {
+            let mut a = vec!["--opfor".into(), opfor_s, "--bfbc2".into(), bfbc2_s];
+            if let Some(ref iso) = opts.bfbc1_iso {
+                a.push("--iso".into());
+                a.push(iso.display().to_string());
+            }
+            crate::bfbc1::cmd_bfbc1_ui_parity(&opts.opfor, &a)
+        }
+        "bfbc1-mainmenu" => {
+            let iso = opts
+                .bfbc1_iso
+                .as_ref()
+                .ok_or("bfbc1-mainmenu requires --bfbc1-iso")?;
+            let a = vec![
+                "--iso".into(),
+                iso.display().to_string(),
+                "--bfbc2".into(),
+                bfbc2_s,
+                "--opfor".into(),
+                opfor_s,
+            ];
+            crate::bfbc1::cmd_bfbc1_mainmenu(&opts.opfor, &a)
+        }
+        "bfbc1-movies" => {
+            let iso = opts
+                .bfbc1_iso
+                .as_ref()
+                .ok_or("bfbc1-movies requires --bfbc1-iso")?;
+            let a = vec![
+                "--iso".into(),
+                iso.display().to_string(),
+                "--opfor".into(),
+                opfor_s,
+            ];
+            crate::bfbc1::cmd_bfbc1_movies(&opts.opfor, &a)
+        }
+        "bfbc1-mp-loaders" => crate::bfbc1::wire_bfbc1_mp_loader_screens(&opts.opfor),
+        "bfbc1-navmeshes" => {
+            let iso = opts
+                .bfbc1_iso
+                .as_ref()
+                .ok_or("bfbc1-navmeshes requires --bfbc1-iso")?;
+            let a = vec![
+                "--iso".into(),
+                iso.display().to_string(),
+                "--opfor".into(),
+                opfor_s,
+            ];
+            crate::bfbc1::cmd_bfbc1_navmeshes(&opts.opfor, &a)
+        }
+        "bfbc1-era-parity" => {
+            let a = vec!["--era".into(), "bfbc1".into(), "--opfor".into(), opfor_s];
+            crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
+        }
+        "bf1943-port" => {
+            let xbla = opts
+                .bf1943_xbla
+                .as_ref()
+                .ok_or("bf1943-port requires --bf1943-xbla")?;
+            let a = vec![
+                "--xbla".into(),
+                xbla.display().to_string(),
+                "--bfbc2".into(),
+                bfbc2_s,
+                "--opfor".into(),
+                opfor_s,
+                "--ww2-weapon-shaders".into(),
+                opts.ww2_weapon_shaders.clone(),
+            ];
+            crate::port::cmd_port_bf1943(&opts.opfor, &a)
+        }
+        "bf1943-era-parity" => {
+            let a = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
+            crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
+        }
+        "sync-cache" => crate::cmd_sync_cache(&opts.opfor),
+        other => Err(format!("unknown install step `{other}`")),
+    }
+}
+
+/// Uninstall one or all eras through `xenolith-ledger`, clearing their step-cache entries and
+/// refreshing `cache/package.mft`.
+pub fn uninstall_eras(
+    opfor: &Path,
+    era_filter: &str,
+    dry_run: bool,
+) -> Result<Vec<String>, String> {
+    let scopes: Vec<EraScope> = match era_filter.to_ascii_lowercase().as_str() {
+        "all" => vec![
+            EraScope::Bf1943,
+            EraScope::Bfbc1,
+            EraScope::Vietnam,
+            EraScope::Core,
+        ],
+        "vietnam" => vec![EraScope::Vietnam],
+        "bfbc1" => vec![EraScope::Bfbc1],
+        "bf1943" => vec![EraScope::Bf1943],
+        "core" => vec![EraScope::Core],
+        other => {
+            return Err(format!(
+                "unknown --era `{other}` (expected vietnam|bfbc1|bf1943|core|all)"
+            ));
+        }
+    };
+
+    let mut led = open_ledger(opfor)?;
+    let mut cache = StepCache::load(opfor);
+    let mut actions = Vec::new();
+
+    for scope in scopes {
+        let owner = scope.ledger_owner();
+        let plan = led
+            .uninstall(owner, dry_run)
+            .map_err(|e| format!("ledger uninstall {owner}: {e}"))?;
+        let summary = if plan.writes.is_empty() {
+            format!("{owner}: nothing recorded in ledger")
+        } else {
+            format!(
+                "{owner}: {} file(s) {}",
+                plan.writes.len(),
+                if dry_run {
+                    "would be reverted"
+                } else {
+                    "reverted"
+                }
+            )
+        };
+        actions.push(summary);
+        if !dry_run {
+            cache.clear_era(scope);
+        }
+    }
+
+    if !dry_run {
+        cache.save(opfor)?;
+        if opfor
+            .join("engine")
+            .join("Dist")
+            .join("win32")
+            .join("package.mft")
+            .is_file()
+        {
+            let _ = crate::cmd_sync_cache(opfor);
+        }
+    }
+    Ok(actions)
+}
+
+/// Print install status (cached steps + ledger owners).
+pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
+    let led = open_ledger(opfor)?;
+    let cache = StepCache::load(opfor);
+    let owners = [
+        EraScope::Core,
+        EraScope::Vietnam,
+        EraScope::Bfbc1,
+        EraScope::Bf1943,
+    ];
+    if json {
+        let mut out = String::from("{\n  \"owners\": {\n");
+        for (i, scope) in owners.iter().enumerate() {
+            let files = led
+                .owner_files(scope.ledger_owner())
+                .map_err(|e| e.to_string())?;
+            if i > 0 {
+                out.push_str(",\n");
+            }
+            out.push_str(&format!(
+                "    \"{}\": {}",
+                scope.ledger_owner(),
+                files.len()
+            ));
+        }
+        out.push_str("\n  },\n  \"cached_steps\": [\n");
+        for (i, k) in cache.entries.keys().enumerate() {
+            if i > 0 {
+                out.push_str(",\n");
+            }
+            out.push_str(&format!("    \"{}\"", escape_json(k)));
+        }
+        out.push_str("\n  ]\n}");
+        println!("{out}");
+    } else {
+        println!("[install:status] opfor={}", opfor.display());
+        for scope in owners {
+            let files = led
+                .owner_files(scope.ledger_owner())
+                .map_err(|e| e.to_string())?;
+            println!(
+                "  ledger {:14} {} file(s)",
+                scope.ledger_owner(),
+                files.len()
+            );
+        }
+        println!("  cached steps: {}", cache.entries.len());
+        for (k, v) in &cache.entries {
+            let short = &v[..v.len().min(12)];
+            println!("    {k:20} {short}..");
+        }
+    }
+    Ok(())
+}
+
+/// CLI entrypoint:
+/// `opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--host <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>]`
+/// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated]`
+/// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]`
+/// `opfor-cli install --status [--opfor <dir>] [--json]`
+/// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run]`
+pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let json = args.iter().any(|a| a == "--json");
+
+    if args.iter().any(|a| a == "--status") {
+        return cmd_install_status(&opfor, json);
+    }
+
+    if args.iter().any(|a| a == "--uninstall") {
+        let era = flag_val(args, "--era")
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "all".to_string());
+        let actions = uninstall_eras(&opfor, &era, dry_run)?;
+        for a in actions {
+            println!("[install:uninstall] {a}");
+        }
+        return Ok(());
+    }
+
+    let bfbc2 = flag_val(args, "--bfbc2")
+        .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
+    let host = flag_val(args, "--host");
+    let bfbc1_iso = flag_val(args, "--bfbc1-iso");
+    let bf1943_xbla = flag_val(args, "--bf1943-xbla");
+    let bfbc1_mode = flag_val(args, "--bfbc1-mode")
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "all".to_string());
+    let ww2_weapon_shaders = flag_val(args, "--ww2-weapon-shaders")
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "donor".to_string());
+
+    let opts = InstallOpts {
+        bfbc2,
+        opfor: opfor.clone(),
+        host,
+        bfbc1_iso,
+        bf1943_xbla,
+        bfbc1_mode,
+        ww2_weapon_shaders,
+        enable_vietnam: !args.iter().any(|a| a == "--no-vietnam"),
+        enable_bfbc1: !args.iter().any(|a| a == "--no-bfbc1"),
+        enable_bf1943: !args.iter().any(|a| a == "--no-bf1943"),
+        repair: args.iter().any(|a| a == "--repair"),
+        dry_run,
+        json,
+    };
+
+    let mut cache = StepCache::load(&opfor);
+    let plan = plan_install(&opts, &cache)?;
+
+    if opts.dry_run {
+        if opts.json {
+            let mut out = String::from("{\n  \"dry_run\": true,\n  \"steps\": [\n");
+            for (i, s) in plan.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(",\n");
+                }
+                out.push_str(&format!(
+                    "    {{\"id\": \"{}\", \"era\": \"{}\", \"action\": \"{}\", \"hash\": \"{}\"}}",
+                    s.spec.id,
+                    s.spec.era.as_str(),
+                    s.action.as_str(),
+                    &s.input_hash[..12]
+                ));
+            }
+            out.push_str("\n  ]\n}");
+            println!("{out}");
+        } else {
+            println!("[install:dry-run] {} steps planned:", plan.len());
+            for s in &plan {
+                println!(
+                    "  {:18} [{:7}] {:16} {}",
+                    s.spec.id,
+                    s.spec.era.as_str(),
+                    s.action.as_str(),
+                    s.spec.label
+                );
+            }
+        }
+        return Ok(());
+    }
+
+    let total = plan.len();
+    for (idx, step) in plan.iter().enumerate() {
+        let num = idx + 1;
+        if step.action != StepAction::Run {
+            println!(
+                "[{num}/{total}] {:18} {} ({})",
+                step.spec.id,
+                step.action.as_str(),
+                step.spec.label
+            );
+            continue;
+        }
+        println!(
+            "[{num}/{total}] {:18} RUN - {}",
+            step.spec.id, step.spec.label
+        );
+        execute_step(step.spec.id, &opts)?;
+        if step.spec.id != "preflight" {
+            cache
+                .entries
+                .insert(step.spec.id.to_string(), step.input_hash.clone());
+            cache.save(&opfor)?;
+        }
+    }
+    println!("[install] Complete.");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Tmp(PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fn tmp(tag: &str) -> Tmp {
+        let p = std::env::temp_dir().join(format!("opfor-g1-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        fs::create_dir_all(&p).unwrap();
+        Tmp(p)
+    }
+
+    fn base_opts(root: &Path) -> InstallOpts {
+        InstallOpts {
+            bfbc2: root.join("bfbc2"),
+            opfor: root.join("opfor"),
+            host: None,
+            bfbc1_iso: None,
+            bf1943_xbla: None,
+            bfbc1_mode: "all".into(),
+            ww2_weapon_shaders: "donor".into(),
+            enable_vietnam: true,
+            enable_bfbc1: true,
+            enable_bf1943: true,
+            repair: false,
+            dry_run: true,
+            json: false,
+        }
+    }
+
+    #[test]
+    fn step_graph_is_valid_dag_and_respects_opt_outs() {
+        validate_graph().unwrap();
+        let t = tmp("dag");
+        let mut opts = base_opts(&t.0);
+        opts.enable_bfbc1 = false;
+        opts.bf1943_xbla = Some(t.0.join("bf1943.xbla"));
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+
+        let bfbc1_port = plan.iter().find(|s| s.spec.id == "bfbc1-port").unwrap();
+        assert_eq!(bfbc1_port.action, StepAction::SkipOptOut);
+
+        let bf1943_port = plan.iter().find(|s| s.spec.id == "bf1943-port").unwrap();
+        assert_eq!(bf1943_port.action, StepAction::Run);
+    }
+
+    #[test]
+    fn step_cache_skips_when_hash_matches_and_reruns_on_repair_or_missing_output() {
+        let t = tmp("cache");
+        let opts = base_opts(&t.0);
+        fs::create_dir_all(opts.opfor.join("modules/hub")).unwrap();
+        fs::write(opts.opfor.join("modules/hub/layout.toml"), b"ok").unwrap();
+        // Also satisfy stage-engine outputs so build-hub's dependency doesn't force a rerun
+        fs::create_dir_all(opts.opfor.join("engine/Dist/win32")).unwrap();
+        fs::write(opts.opfor.join("engine/frostbite.bin"), b"pe").unwrap();
+        fs::write(opts.opfor.join("engine/Dist/win32/package.mft"), b"mft").unwrap();
+
+        let mut cache = StepCache::default();
+        let p0 = plan_install(&opts, &cache).unwrap();
+        for s in &p0 {
+            if matches!(s.spec.id, "stage-engine" | "build-hub") {
+                cache
+                    .entries
+                    .insert(s.spec.id.to_string(), s.input_hash.clone());
+            }
+        }
+        cache.save(&opts.opfor).unwrap();
+
+        let reloaded = StepCache::load(&opts.opfor);
+        assert_eq!(
+            reloaded.entries.get("build-hub"),
+            cache.entries.get("build-hub")
+        );
+
+        // Cached steps whose outputs exist must be skipped (preflight is read-only and does not cascade)
+        let p1 = plan_install(&opts, &reloaded).unwrap();
+        assert_eq!(
+            p1.iter()
+                .find(|s| s.spec.id == "stage-engine")
+                .unwrap()
+                .action,
+            StepAction::SkipCached
+        );
+        assert_eq!(
+            p1.iter().find(|s| s.spec.id == "build-hub").unwrap().action,
+            StepAction::SkipCached
+        );
+
+        // --repair must force cached steps to re-run
+        let mut repair_opts = opts.clone();
+        repair_opts.repair = true;
+        let p_rep = plan_install(&repair_opts, &reloaded).unwrap();
+        assert_eq!(
+            p_rep
+                .iter()
+                .find(|s| s.spec.id == "build-hub")
+                .unwrap()
+                .action,
+            StepAction::Run
+        );
+
+        // Deleting an output must invalidate that step's cache hit
+        fs::remove_file(opts.opfor.join("modules/hub/layout.toml")).unwrap();
+        let p_miss = plan_install(&opts, &reloaded).unwrap();
+        assert_eq!(
+            p_miss
+                .iter()
+                .find(|s| s.spec.id == "build-hub")
+                .unwrap()
+                .action,
+            StepAction::Run
+        );
+
+        // Clear era should drop sync-cache + era steps only
+        let mut c2 = reloaded.clone();
+        c2.entries.insert("bfbc1-port".into(), "abc".into());
+        c2.entries.insert("sync-cache".into(), "def".into());
+        c2.clear_era(EraScope::Bfbc1);
+        assert!(!c2.entries.contains_key("bfbc1-port"));
+        assert!(!c2.entries.contains_key("sync-cache"));
+        assert!(c2.entries.contains_key("build-hub"));
+    }
+
+    #[test]
+    fn ledger_install_status_and_uninstall_round_trip() {
+        let t = tmp("ledger");
+        let opts = base_opts(&t.0);
+        fs::create_dir_all(&opts.opfor).unwrap();
+
+        commit_manifests_via_ledger(&opts).unwrap();
+        assert!(opts.opfor.join("modules/vietnam/manifest.toml").is_file());
+        assert!(opts.opfor.join("modules/bfbc1/manifest.toml").is_file());
+
+        let led = open_ledger(&opts.opfor).unwrap();
+        assert_eq!(
+            led.owner_files(EraScope::Vietnam.ledger_owner()).unwrap(),
+            vec!["modules/vietnam/manifest.toml"]
+        );
+
+        // Uninstall Vietnam only via ledger
+        let msgs = uninstall_eras(&opts.opfor, "vietnam", false).unwrap();
+        assert!(msgs[0].contains("1 file(s) reverted"), "{msgs:?}");
+        assert!(!opts.opfor.join("modules/vietnam/manifest.toml").exists());
+        assert!(opts.opfor.join("modules/bfbc1/manifest.toml").is_file());
+    }
+}

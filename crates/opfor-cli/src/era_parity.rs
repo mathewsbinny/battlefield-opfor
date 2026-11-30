@@ -1206,7 +1206,8 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
         )
     });
     let stripped_xenon = before_len - entries.len();
-    let mut modified = stripped_xenon;
+    let (renamed_entries, patched_refs) = rename_xenon_atlases(&mut entries);
+    let mut modified = stripped_xenon + renamed_entries + patched_refs;
     for e in &mut entries {
         let nl = e.name.to_ascii_lowercase();
         if matches!(
@@ -1231,6 +1232,16 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
                 if e.data != orig {
                     modified += 1;
                 }
+            }
+        }
+        // SETUP-G3: fold `bfbc1-menu-fix` NaN countdown loop guard into BFBC1 mainmenu movies
+        if e.type_name == "SwfMovie" {
+            let label = format!("{}:{}", mainmenu_fbrb.display(), e.name);
+            let (guarded, sites) = opfor_apt::loop_guard::patch(&e.data)?;
+            if !sites.is_empty() && guarded != e.data {
+                aptcheck_gate(&guarded, &label)?;
+                e.data = guarded;
+                modified += 1;
             }
         }
     }
@@ -1392,6 +1403,14 @@ pub(crate) fn prepare_bf1943_native_menu(
     for n in &deduped {
         println!("[bf1943-menu] {n}: kept the entry with content, dropped its *deleted* tombstone");
     }
+    // SETUP-G3: fold `rename-xenon-atlases` into BF1943 native menu preparation
+    let (renamed_atlases, patched_atlas_refs) = rename_xenon_atlases(&mut entries);
+    let atlases_changed = renamed_atlases > 0 || patched_atlas_refs > 0;
+    if atlases_changed {
+        println!(
+            "[bf1943-menu] renamed {renamed_atlases} Xenon atlas(es), patched {patched_atlas_refs} ref(s)"
+        );
+    }
     let mut carried = false;
     if let Some(from) = config_from {
         let (_, fe) = read_fbrb(from)?;
@@ -1422,7 +1441,7 @@ pub(crate) fn prepare_bf1943_native_menu(
             false
         }
     };
-    if deduped.is_empty() && !carried && !patched && src == dst {
+    if deduped.is_empty() && !atlases_changed && !carried && !patched && src == dst {
         println!("[bf1943-menu] {} needs no change", src.display());
         return Ok(false);
     }
@@ -1650,12 +1669,28 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                 // nam_* names), with the HUD laid over that. Built from stock mp_common, ww2_common lost them
                 // (CA0 #4), so it is rebuilt only from its own base: `--ww2-common-base` (the conversion's
                 // ww2_common/ingame-00.fbrb), written to `--ww2-common-out` (default: the module's).
-                let ww2_base = flag_val(args, "--ww2-common-base");
                 let ww2_out = flag_val(args, "--ww2-common-out").unwrap_or_else(|| {
                     mod_dir
                         .join("levels")
                         .join("ww2_common")
                         .join("ingame-00.fbrb")
+                });
+                // SETUP-G3: if `--ww2-common-base` is not explicitly passed, auto-detect an existing
+                // WW2 `ww2_common/ingame-00.fbrb` and preserve a `.ww2base` copy beside it so reruns
+                // are idempotent and never rebuild from stock `mp_common`.
+                let ww2_base = flag_val(args, "--ww2-common-base").or_else(|| {
+                    let saved_base = ww2_out.with_extension("fbrb.ww2base");
+                    if saved_base.is_file() && check_ww2_common_ingame(&saved_base).is_ok() {
+                        Some(saved_base)
+                    } else if ww2_out.is_file() && check_ww2_common_ingame(&ww2_out).is_ok() {
+                        if fs::copy(&ww2_out, &saved_base).is_ok() {
+                            Some(saved_base)
+                        } else {
+                            Some(ww2_out.clone())
+                        }
+                    } else {
+                        None
+                    }
                 });
                 let stock_mp = bc2_dist
                     .join("levels")

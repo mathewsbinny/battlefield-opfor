@@ -761,6 +761,28 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         }
     }
 
+    // Stage ported BF1943 native main menu (`menu/main/mainmenu-bf1943-x360.fbrb`) and prepare it in-place
+    // (SETUP-G3: dedup tombstones, carry Pacific MenuConfig, rename Xenon atlases, apply row patches).
+    let ported_native_menu = mod_dir
+        .join("ported")
+        .join("dist")
+        .join("xenon")
+        .join("menu")
+        .join("main")
+        .join("mainmenu-00.fbrb");
+    if ported_native_menu.is_file() {
+        let native_dst = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
+        if let Some(p) = native_dst.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        fs::copy(&ported_native_menu, &native_dst)
+            .map_err(|e| format!("stage {}: {e}", native_dst.display()))?;
+        let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
+        let from = fallback.is_file().then_some(fallback.as_path());
+        crate::era_parity::prepare_bf1943_native_menu(&native_dst, &native_dst, from)?;
+        println!("  [BF1943] Staged native menu -> {}", native_dst.display());
+    }
+
     println!("[Stage 3/3] Exporting BF1943 Hub logo, menu art, fonts, and UI SFX...");
     let msg = run_xenolith(
         &xenolith,
@@ -1038,6 +1060,30 @@ fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
     keys
 }
 
+/// Resolve the BFBC1 level list for `--mode` / `--levels`.
+///
+/// B36 / CV9: BFBC1's Oasis is `mp_ignition_day1` (`MP_Ignition_Day1`), not `mp_beachhead_day1`.
+pub(crate) fn bfbc1_levels_for_mode(mode: &str, levels_arg: &str) -> Vec<String> {
+    if !levels_arg.trim().is_empty() {
+        levels_arg
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect()
+    } else {
+        match mode.to_ascii_lowercase().as_str() {
+            "oasis" => vec!["mp_ignition_day1".into()],
+            "mp" => MP_LEVELS.iter().map(|&s| s.to_owned()).collect(),
+            "sp" => SP_LEVELS.iter().map(|&s| s.to_owned()).collect(),
+            _ => MP_LEVELS
+                .iter()
+                .chain(SP_LEVELS.iter())
+                .map(|&s| s.to_owned())
+                .collect(),
+        }
+    }
+}
+
 pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String> {
     let iso_path = flag_val(args, "--iso")
         .or_else(|| crate::datapath::bfbc1_iso(default_root))
@@ -1113,24 +1159,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     let iso_idx = index_iso(&iso_path)?;
     println!("  Indexed {} files on Xbox 360 disc.", iso_idx.files.len());
 
-    let levels: Vec<String> = if !levels_arg.trim().is_empty() {
-        levels_arg
-            .split(',')
-            .map(|s| s.trim().to_ascii_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect()
-    } else {
-        match mode.as_str() {
-            "oasis" => vec!["mp_beachhead_day1".into()],
-            "mp" => MP_LEVELS.iter().map(|&s| s.to_owned()).collect(),
-            "sp" => SP_LEVELS.iter().map(|&s| s.to_owned()).collect(),
-            _ => MP_LEVELS
-                .iter()
-                .chain(SP_LEVELS.iter())
-                .map(|&s| s.to_owned())
-                .collect(),
-        }
-    };
+    let levels = bfbc1_levels_for_mode(&mode, &levels_arg);
 
     let streaming_rel = "dist/xenon/streaming_sounds-00.fbrb";
     let streaming_path = raw_dir.join(streaming_rel.replace('/', "\\"));
@@ -1991,5 +2020,21 @@ mod bfbc1_streaming_tests {
             ]
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bfbc1_oasis_mode_selects_mp_ignition_day1() {
+        // B36 / CV9: Oasis in BFBC1 is MP_Ignition_Day1, not MP_Beachhead_Day1.
+        assert_eq!(
+            super::bfbc1_levels_for_mode("oasis", ""),
+            vec!["mp_ignition_day1".to_string()]
+        );
+        assert_eq!(super::bfbc1_levels_for_mode("mp", "").len(), 8);
+        assert_eq!(super::bfbc1_levels_for_mode("sp", "").len(), 7);
+        assert_eq!(super::bfbc1_levels_for_mode("all", "").len(), 15);
+        assert_eq!(
+            super::bfbc1_levels_for_mode("oasis", "MP_Harbour_Day1, sp_01_greenacres"),
+            vec!["mp_harbour_day1", "sp_01_greenacres"]
+        );
     }
 }

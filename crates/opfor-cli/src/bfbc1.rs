@@ -398,6 +398,31 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
         added_fonts
     );
 
+    // SETUP-G3: fold `bfbc1-fonts-merge` so BFBC1's `Fonts/us_fonts.dbx` keeps all 13 stock proxies
+    // plus BFBC1's 4 proxies and `MemoryReportGroup`.
+    let stock_startup = [
+        bfbc2
+            .join("Dist")
+            .join("win32")
+            .join("async")
+            .join("startup-00.fbrb"),
+        opfor
+            .join("engine")
+            .join("Dist")
+            .join("win32")
+            .join("async")
+            .join("startup-00.fbrb"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file());
+    if let Some(stock_st) = stock_startup {
+        crate::bfbc1_fonts::merge_file(&stock_st, &out_bfbc1_fonts, &out_bfbc1_fonts)?;
+    } else {
+        println!(
+            "[fonts] warning: stock Dist/win32/async/startup-00.fbrb not found; skipped bfbc1-fonts-merge"
+        );
+    }
+
     // 3. Additive merge of BFBC1 English localization strings into cache/overlay-00.fbrb
     let bfbc1_loc = bfbc1_loc_bin.ok_or("BFBC1 language_english_normal.bin not found")?;
     let (_, bfbc1_strings) = parse_loc_bin(&bfbc1_loc)?;
@@ -900,33 +925,18 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
         hpd_rels.len()
     );
 
-    // Bridge each SP level's level-00.fbrb: replace legacy 8-byte FB 1.0 `PathDataDefinition.res`
-    // with Frostbite 1.5 `Levels/<lvl>/Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx`
-    // (`GameSharedResources.PathdataSectorOffsets`) so `0x00F20A33` opens `/PathData.hpd`.
+    // Bridge every BFBC1 level (SP and MP) that has a converted HPD: replace legacy 8-byte FB 1.0
+    // `PathDataDefinition.res` with Frostbite 1.5 `Levels/<lvl>/Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx`
+    // (`GameSharedResources.PathdataSectorOffsets`) so `0x00F20A33` opens `/PathData.hpd` (SETUP-G3).
     let tmp_dbx =
         std::env::temp_dir().join(format!("opfor_sector_offsets_{}.dbx", std::process::id()));
+    let hpd_levels = bfbc1_levels_with_hpd(&out_base);
     let mut patched_levels = 0usize;
-    for lvl in BFBC1_SP_LEVELS {
-        let level_fbrb = out_base.join("levels").join(lvl).join("level-00.fbrb");
-        if !level_fbrb.is_file() {
-            continue;
-        }
-        let mut layers_to_add: Vec<(&str, PathBuf)> = Vec::new();
-        for layer in ["Infantry", "Vehicle"] {
-            let hpd = out_base
-                .join("ai")
-                .join("levels")
-                .join(lvl)
-                .join(layer.to_ascii_lowercase())
-                .join("pathdata.hpd");
-            if hpd.is_file() {
-                layers_to_add.push((layer, hpd));
-            }
-        }
-        if layers_to_add.is_empty() {
-            continue;
-        }
-        let (ver, mut entries) = read_fbrb(&level_fbrb)?;
+    for target in &hpd_levels {
+        let lvl = &target.level;
+        let level_fbrb = &target.level_fbrb;
+        let layers_to_add = &target.layers;
+        let (ver, mut entries) = read_fbrb(level_fbrb)?;
         let before = entries.len();
         entries.retain(|e| {
             e.type_name != "PathDataDefinition"
@@ -934,15 +944,15 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
         });
         let removed = before - entries.len();
 
-        for (layer, hpd_path) in &layers_to_add {
+        for (layer, hpd_path) in layers_to_add {
             let (xoff, zoff) = compute_hpd_sector_offsets(hpd_path).unwrap_or((0, 0));
             let xoff_s = xoff.to_string();
             let zoff_s = zoff.to_string();
             let out = Command::new(&xenolith)
                 .args([
                     "make-sector-offsets",
-                    lvl,
-                    layer,
+                    lvl.as_str(),
+                    *layer,
                     &xoff_s,
                     &zoff_s,
                     &tmp_dbx.display().to_string(),
@@ -962,7 +972,7 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
             entries.push(FbrbEntry::new(entry_path, "<non-resource>", dbx_data));
             println!("  [sectoroffsets] {lvl}/{layer}: XOffset={xoff}, ZOffset={zoff}");
         }
-        write_fbrb(&level_fbrb, ver, &entries, true)?;
+        write_fbrb(level_fbrb, ver, &entries, true)?;
         patched_levels += 1;
         println!(
             "[hpd] {lvl}/level-00.fbrb: removed {removed} legacy PathDataDefinition, injected {} SectorOffsets.dbx",
@@ -970,10 +980,66 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
         );
     }
     println!(
-        "[hpd] Patched {patched_levels}/{} BFBC1 SP level-00.fbrb bundles with PathdataSectorOffsets.",
-        BFBC1_SP_LEVELS.len()
+        "[hpd] Patched {patched_levels}/{} BFBC1 level-00.fbrb bundles with PathdataSectorOffsets.",
+        hpd_levels.len()
     );
     Ok(())
+}
+
+struct HpdLevelTarget {
+    level: String,
+    level_fbrb: PathBuf,
+    layers: Vec<(&'static str, PathBuf)>,
+}
+
+/// Discover every installed BFBC1 level (SP and MP) that has both `levels/<lvl>/level-00.fbrb`
+/// and at least one converted HPD under `ai/levels/<lvl>/{infantry,vehicle}/pathdata.hpd`.
+fn bfbc1_levels_with_hpd(out_base: &Path) -> Vec<HpdLevelTarget> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut candidates: Vec<String> = Vec::new();
+    for &lvl in BFBC1_SP_LEVELS.iter().chain(BFBC1_MP_LEVELS.iter()) {
+        if seen.insert(lvl.to_ascii_lowercase()) {
+            candidates.push(lvl.to_owned());
+        }
+    }
+    if let Ok(rd) = fs::read_dir(out_base.join("levels")) {
+        let mut extra: Vec<String> = rd
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+            .filter(|n| seen.insert(n.clone()))
+            .collect();
+        extra.sort();
+        candidates.extend(extra);
+    }
+
+    let mut out = Vec::new();
+    for lvl in candidates {
+        let level_fbrb = out_base.join("levels").join(&lvl).join("level-00.fbrb");
+        if !level_fbrb.is_file() {
+            continue;
+        }
+        let mut layers: Vec<(&'static str, PathBuf)> = Vec::new();
+        for layer in ["Infantry", "Vehicle"] {
+            let hpd = out_base
+                .join("ai")
+                .join("levels")
+                .join(&lvl)
+                .join(layer.to_ascii_lowercase())
+                .join("pathdata.hpd");
+            if hpd.is_file() {
+                layers.push((layer, hpd));
+            }
+        }
+        if !layers.is_empty() {
+            out.push(HpdLevelTarget {
+                level: lvl,
+                level_fbrb,
+                layers,
+            });
+        }
+    }
+    out
 }
 
 /// Computes `(XOffset, ZOffset)` on Frostbite's 100 m sector grid from a Kynogon HPD v2 file's
@@ -1012,5 +1078,43 @@ fn compute_hpd_sector_offsets(hpd_path: &Path) -> Result<(i32, i32), String> {
         Ok((0, 0))
     } else {
         Ok((min_x, min_z))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bfbc1_levels_with_hpd_discovers_sp_and_mp_levels() {
+        let root = std::env::temp_dir().join(format!("opfor_g3_hpd_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (lvl, layers) in [
+            ("sp_01_greenacres", &["infantry", "vehicle"][..]),
+            ("mp_ignition_day1", &["infantry"][..]),
+            ("mp_beachhead_day1", &[][..]),
+        ] {
+            let lv_dir = root.join("levels").join(lvl);
+            fs::create_dir_all(&lv_dir).unwrap();
+            fs::write(lv_dir.join("level-00.fbrb"), b"stub").unwrap();
+            for l in layers {
+                let hpd_dir = root.join("ai").join("levels").join(lvl).join(l);
+                fs::create_dir_all(&hpd_dir).unwrap();
+                fs::write(hpd_dir.join("pathdata.hpd"), b"stub").unwrap();
+            }
+        }
+        let got = bfbc1_levels_with_hpd(&root);
+        let summary: Vec<(String, Vec<&str>)> = got
+            .into_iter()
+            .map(|t| (t.level, t.layers.into_iter().map(|(n, _)| n).collect()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("sp_01_greenacres".to_string(), vec!["Infantry", "Vehicle"]),
+                ("mp_ignition_day1".to_string(), vec!["Infantry"]),
+            ]
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }
