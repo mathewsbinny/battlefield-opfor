@@ -15,8 +15,9 @@
 //!     `startTutorial` -> cleanly handled/acknowledged so BF1943 `igm_mp_cq.res` / `common_screens.res`
 //!     never stall on unhandled `FSCommand`s.
 //!
-//! Hooks `IngameFSCommandDispatcher` (`0x00753540`, vtable `0x0142B228` slot +0x18,
-//! `thiscall(hud_self, name, args)`, `ret 8`). Active when `initial_mode` is `Bfbc1` or `Bf1943`.
+//! Hooks the HUD `FSCommand` dispatcher (`0x007764F0`, `thiscall(hud_self, name, args)`).
+//! Moved off `0x00753540` (the loading screen's handler, `XBM0` K6 / `XBM2`).
+//! Active when `initial_mode` is `Bfbc1` or `Bf1943`.
 
 #![allow(dead_code, non_snake_case)]
 
@@ -95,12 +96,11 @@ pub fn should_shim_mainmenu_fscommand(mode: ModeId, name: &str) -> bool {
     }
 }
 
-/// Verified `frostbite.bin` (BFBC2 build 795745) ingame HUD/menu `FSCommand` dispatcher.
-/// Vtable `0x0142B228`, slot `+0x18` (`thiscall(this, const char* name, const char* args)`, `ret 8`).
-pub const INGAME_FSCOMMAND_DISPATCHER: usize = 0x0075_3540;
-/// First 9 bytes: `sub esp, 0x0C; push ebx; push ebp; mov ebp, [esp+0x18]` (position-independent).
-pub const INGAME_FSCOMMAND_PROLOGUE: [u8; 9] =
-    [0x83, 0xEC, 0x0C, 0x53, 0x55, 0x8B, 0x6C, 0x24, 0x18];
+/// Verified `frostbite.bin` (BFBC2 build 795745) ingame HUD `FSCommand` dispatcher (`XBM2`, moved
+/// off the loading-screen handler `0x00753540` per `XBM0` K6).
+pub const INGAME_FSCOMMAND_DISPATCHER: usize = 0x0077_64F0;
+/// First 6 bytes: `sub esp, 0xB4` (position-independent, verified against `engine/frostbite.bin`).
+pub const INGAME_FSCOMMAND_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xB4, 0x00, 0x00, 0x00];
 
 /// Classification of an era-specific ingame `FSCommand`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,12 +312,12 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
         let _ = ORIG_INGAME_FSCMD
             .set(unsafe { std::mem::transmute::<*const c_void, IngameFsCmdFn>(tramp) });
         crate::log_line(&format!(
-            "era_ui({initial_mode:?}): detour IngameFSCommandDispatcher @ 0x00753540 installed"
+            "era_ui({initial_mode:?}): detour HudFSCommandDispatcher @ 0x007764F0 installed"
         ));
         return (1, 1);
     }
     crate::log_line(&format!(
-        "era_ui({initial_mode:?}): WARNING failed to detour IngameFSCommandDispatcher @ 0x00753540"
+        "era_ui({initial_mode:?}): WARNING failed to detour HudFSCommandDispatcher @ 0x007764F0"
     ));
     (0, 1)
 }

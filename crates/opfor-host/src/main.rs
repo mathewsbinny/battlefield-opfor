@@ -9,7 +9,9 @@
 mod ai_runtime;
 mod airraid;
 mod bf1943;
+mod console_menu;
 mod console_menu_hooks;
+mod console_services;
 mod controller;
 mod crash_record;
 mod display_mode;
@@ -528,6 +530,7 @@ fn main() {
             true,
         ));
         server_browser::init(&root);
+        console_services::init(&root);
         onslaught_hud::init(&root);
 
         let Some(payload) = find_payload(&engine_dir) else {

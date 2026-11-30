@@ -863,17 +863,40 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .ok()
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(ModeId::Bfbc2);
-    if crate::era_ui::should_shim_mainmenu_fscommand(active_mode, &cname) {
-        return;
+    // Unified console-menu command registry (XBM2 + LV1 + XBM3) for BF1943 & BFBC1
+    let mut remapped_name: Option<std::ffi::CString> = None;
+    let mut remapped_args: Option<std::ffi::CString> = None;
+    match unsafe { crate::console_menu::handle_mainmenu_command(active_mode, &cname, &cargs) } {
+        Ok(None) => {
+            unsafe { crate::profile::after_menu_command(&cname) };
+            return;
+        }
+        Ok(Some((new_name, new_args))) => {
+            remapped_name = std::ffi::CString::new(new_name).ok();
+            remapped_args = new_args.and_then(|a| std::ffi::CString::new(a).ok());
+        }
+        Err(()) => {
+            if crate::era_ui::should_shim_mainmenu_fscommand(active_mode, &cname) {
+                return;
+            }
+        }
     }
     // requestLBList / requestFLList read two strtok fields with no count check (0x77C1D2 / 0x77C271): pad them
-    let padded = pad_list_request(&cname, &cargs).and_then(|p| {
-        crate::log_line(&format!(
-            "MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"
-        ));
-        std::ffi::CString::new(p).ok()
-    });
-    let args = padded.as_ref().map_or(args, |c| c.as_ptr().cast());
+    let padded = if remapped_args.is_none() {
+        pad_list_request(&cname, &cargs).and_then(|p| {
+            crate::log_line(&format!(
+                "MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"
+            ));
+            std::ffi::CString::new(p).ok()
+        })
+    } else {
+        None
+    };
+    let name = remapped_name.as_ref().map_or(name, |c| c.as_ptr().cast());
+    let args = remapped_args
+        .as_ref()
+        .or(padded.as_ref())
+        .map_or(args, |c| c.as_ptr().cast());
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
     }
@@ -1223,11 +1246,17 @@ unsafe extern "fastcall" fn detour_extern_getter(
                     // the console menus' presence state, once the host answered their presence request
                     "isPresenceConnected"
                         if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
-                            && crate::profile::presence_answered() =>
+                            && (crate::profile::presence_answered()
+                                || crate::console_menu::is_presence_connected(st.active)) =>
                     {
                         return unsafe { make_int(1) };
                     }
-                    _ => {}
+                    _ => {
+                        if let Some(val) = crate::console_menu::lookup_extern_live(st.active, &name)
+                        {
+                            return unsafe { crate::console_menu::extern_to_apt(&val) };
+                        }
+                    }
                 }
             }
         }

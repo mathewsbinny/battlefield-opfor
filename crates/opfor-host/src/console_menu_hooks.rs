@@ -78,12 +78,18 @@ pub fn filter_event(mode: ModeId, event_name: &str) -> EventFilterDecision {
         return EventFilterDecision::Pass;
     }
     match event_name {
-        // Dead Xbox Live / marketplace / trial notifications that stall offline console menus
+        // Dead Xbox Live / marketplace / trial / presence / couch / invite notifications
+        // that stall or reset offline console menus (HK3 + LV1)
         "showMarketplace"
         | "trialExpired"
         | "liveDisconnected"
         | "storageDeviceRemoved"
-        | "signInChanged" => EventFilterDecision::Drop,
+        | "signInChanged"
+        | "presenceDisconnected"
+        | "userDisconnected"
+        | "inviteReceived"
+        | "couchInvite"
+        | "partyInvite" => EventFilterDecision::Drop,
         // Console presence event remapped to offline-ready equivalent
         "presenceOffline" => EventFilterDecision::Remap("presenceConnected"),
         _ => EventFilterDecision::Pass,

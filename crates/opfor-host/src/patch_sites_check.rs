@@ -18,10 +18,12 @@ const SOURCES: &[(&str, &str)] = &[
     ("airraid.rs", include_str!("airraid.rs")),
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
+    ("console_menu.rs", include_str!("console_menu.rs")),
     (
         "console_menu_hooks.rs",
         include_str!("console_menu_hooks.rs"),
     ),
+    ("console_services.rs", include_str!("console_services.rs")),
     ("controller.rs", include_str!("controller.rs")),
     ("crash_record.rs", include_str!("crash_record.rs")),
     ("display_mode.rs", include_str!("display_mode.rs")),
@@ -72,12 +74,14 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
 /// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
+/// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 const PENDING_SUITE: &[usize] = &[
     0x00F9_CAA0,
     0x00F9_0CE0,
     0x0077_7B30,
     0x0095_A1B0,
     0x0091_8E50,
+    0x0077_64F0,
 ];
 
 #[test]
