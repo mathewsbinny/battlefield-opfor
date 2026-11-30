@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 34, Queued: battlefield-opfor's phase 68, Queued later 142, On hold 30, Done 471, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 31, Queued: battlefield-opfor's phase 68, Queued later 142, On hold 30, Done 474, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -22,7 +22,7 @@
 |---|---|---|---|---|---|
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 
-## Queued next (34)
+## Queued next (31)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -51,10 +51,7 @@
 | CV5b | xenolith | bfbc1 | BFBC1 animation-tree oracle on a BFBC2 Xbox tree whose PC twin DICE ships: BFBC1 animation-tree oracle on a BFBC2 Xbox tree whose PC twin DICE ships. CT1 impact: unverified; when: now; 1 tracker items; groups: bc1-animtree-oracle. |  |  |
 | CV5c | xenolith | bfbc1 | BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter: BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter. CT1 impact: broken; when: now; 1 tracker items; groups: bc1-havok-guard. |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
-| SCR1 | xenolith | shaders | SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows): SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows). CT1 impact: donor; when: inside SC1 or right after; 29 tracker items; groups ... |  |  |
 | SCR10 | xenolith | shaders | SC1-rest: the Mark V's own Xbox programs translated: SC1-rest: the Mark V's own Xbox programs translated. CT1 impact: donor; when: after SC1; 1 tracker items; groups: sc1-markv-translation. |  |  |
-| SCR2 | xenolith | shaders | SC1-rest: SM3 sampler map from live tfetch samplers (X4509): SC1-rest: SM3 sampler map from live tfetch samplers (X4509). CT1 impact: donor; when: inside SC1 or right after; 7 tracker items; groups: sm3-x4509-sampler-map. |  |  |
-| SCR3 | xenolith | shaders | SC1-rest: meshless billboard entries get DICE's billboard layout: SC1-rest: meshless billboard entries get DICE's billboard layout. CT1 impact: donor; when: after SC1; 22 tracker items; groups: billboard-meshless-layout, billboard-no-parts. |  |  |
 | SCR4a | xenolith | shaders | SC1-rest: undergrowth instancing-kind key compare (plan.rs byte 4) + validator: SC1-rest: undergrowth instancing-kind key compare (plan.rs byte 4) + validator. CT1 impact: donor; when: after SC1; 46 tracker items; groups: undergrowth-instanced-layouts. |  |  |
 | SCR5a | xenolith | shaders | SC1-rest: entry matching by material map for ported meshes named after DICE materials: SC1-rest: entry matching by material map for ported meshes named after DICE materials. CT1 impact: donor; when: after SC1; 2 tracker items; groups: ported-mesh-dice-material-names. |  |  |
 | SCR6a | xenolith | shaders | SC1-rest: KEEP_DONOR limited to hash-identical DICE parts; BF1943-only glass translated, part 1: SC1-rest: KEEP_DONOR limited to hash-identical DICE parts; BF1943-only glass translated, part 1. CT1 impact: donor; when: after SC1; 4 tracker items; groups: keep-donor-glass. |  |  |
@@ -316,7 +313,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (471)
+## Done (474)
 
 Most recent first.
 
@@ -335,6 +332,9 @@ Most recent first.
 | SETUP-G3 | 2026-11-30 |  | bfo | Setup: fold the loose fix-up commands into the steps; B36 (Oasis = MP_Ignition_Day1); SectorOffsets for every BFBC1 level |  |
 | SETUP-G2 | 2026-11-30 |  | bfo | Setup: manifest writer, cache bootstrap before any port, the Vietnam split and toggle |  |
 | SETUP-G1 | 2026-11-30 |  | bfo | Setup: the step-graph runner, the ledger (repair / uninstall / opt-out) and headless `opfor-cli install` |  |
+| SCR3 | 2026-11-30 |  | xenolith | SC1-rest: meshless billboard entries get DICE's billboard layout |  |
+| SCR2 | 2026-11-30 |  | xenolith | SC1-rest: SM3 sampler map from live tfetch samplers (X4509) |  |
+| SCR1 | 2026-11-30 |  | xenolith | SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows) |  |
 | NRM-BC3 | 2026-11-30 |  | suite | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa |  |
 | NK-PREP-R | 2026-11-30 |  | suite | `navkit prepare` in Rust (NAV-MP1 still runs the Python prepare) |  |
 | NAV-ROWGAP | 2026-11-30 |  | suite | levelobjects reads placement transforms from the binary .dbx (the DBX denormal trap) |  |
