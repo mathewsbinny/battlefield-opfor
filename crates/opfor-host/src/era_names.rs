@@ -149,4 +149,22 @@ mod tests {
         let set = unsafe { &(*(&raw const ICON_SET)).0 };
         assert_eq!(&set[..20], b"menu/minimap/icons0\0");
     }
+
+    #[test]
+    fn cv10a_bfbc1_era1_lookups_never_use_vietnam_or_pacific_assets() {
+        let t = ModeTable::default();
+        let bc1 = t.spec(ModeId::Bfbc1);
+        assert_eq!(bc1.hud_config, "hudConfig");
+        assert_eq!(bc1.minimap_icons, "menu/minimap/icons0");
+        assert_eq!(bc1.minimap_icons_data, "menu/minimap/icons_data");
+        assert_eq!(bc1.game_tips, "Menu/GameTips/GameTips");
+        for s in [
+            bc1.hud_config,
+            bc1.minimap_icons,
+            bc1.minimap_icons_data,
+            bc1.game_tips,
+        ] {
+            assert!(!s.contains("nam_") && !s.contains("pacific_"), "{s}");
+        }
+    }
 }

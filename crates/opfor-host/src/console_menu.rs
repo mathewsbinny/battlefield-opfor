@@ -410,6 +410,17 @@ pub fn resolve_command(
                 toast: None,
             };
         }
+        // HK4: BFBC1 UI 3D scene / Gunrack commands
+        "load3D" | "bind3D" | "pop3D" | "unload3D" | "enableSceneManager" | "setGunrackWeapon"
+        | "zoomGunrackCamera"
+            if mode == ModeId::Bfbc1 =>
+        {
+            let _ = crate::ui_3d_scene::handle_command(mode, cmd, args);
+            return CommandDisposition::Handled {
+                events: Vec::new(),
+                toast: None,
+            };
+        }
         // XBM3: achievements blade -> host trophies overlay
         "showAchivementBlade" => {
             return CommandDisposition::OpenAchievementsOverlay;

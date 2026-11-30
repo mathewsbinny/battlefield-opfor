@@ -49,6 +49,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("server_browser.rs", include_str!("server_browser.rs")),
     ("start_queue.rs", include_str!("start_queue.rs")),
     ("stats_screens.rs", include_str!("stats_screens.rs")),
+    ("ui_3d_scene.rs", include_str!("ui_3d_scene.rs")),
     ("ui_state.rs", include_str!("ui_state.rs")),
     ("userdata.rs", include_str!("userdata.rs")),
     ("voprobe.rs", include_str!("voprobe.rs")),
@@ -77,6 +78,7 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
+/// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
 const PENDING_SUITE: &[usize] = &[
     0x00F9_CAA0,
     0x00F9_0CE0,
@@ -84,6 +86,10 @@ const PENDING_SUITE: &[usize] = &[
     0x0095_A1B0,
     0x0091_8E50,
     0x0077_64F0,
+    0x00FA_8D80,
+    0x00FA_4BF0,
+    0x00FA_4550,
+    0x00FA_7EB0,
 ];
 
 #[test]
