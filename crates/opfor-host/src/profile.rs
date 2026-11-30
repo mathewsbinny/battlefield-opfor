@@ -336,10 +336,6 @@ fn handshake_era(mode: opfor_vfs::ModeId) -> Option<(usize, &'static str)> {
 /// `startPressed` (VR3 B2, FIX7b).
 #[cfg(target_arch = "x86")]
 pub unsafe fn after_menu_command(name: &str) {
-    static SENT: [std::sync::atomic::AtomicBool; 2] = [
-        std::sync::atomic::AtomicBool::new(false),
-        std::sync::atomic::AtomicBool::new(false),
-    ];
     if name != "startPressed" {
         return;
     }
@@ -348,15 +344,11 @@ pub unsafe fn after_menu_command(name: &str) {
         .ok()
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(opfor_vfs::ModeId::Bfbc2);
-    let Some((slot, label)) = handshake_era(active_mode) else {
+    let Some((_, label)) = handshake_era(active_mode) else {
         return;
     };
-    if SENT[slot].swap(true, std::sync::atomic::Ordering::AcqRel) {
-        return;
-    }
     let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
     if ui.is_null() {
-        SENT[slot].store(false, std::sync::atomic::Ordering::Release);
         return;
     }
     unsafe {

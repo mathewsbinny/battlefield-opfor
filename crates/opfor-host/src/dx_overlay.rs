@@ -1272,6 +1272,28 @@ unsafe extern "system" fn hook_wndproc(
             }
             _ => {}
         }
+    } else {
+        // XBM7: host KBM -> Xbox pad translation for native console APT menus (BFBC1 & BF1943)
+        let active_mode = try_with(&crate::hooks::STATE, |g| g.as_ref().map(|s| s.active))
+            .flatten()
+            .unwrap_or(opfor_vfs::ModeId::Bfbc2);
+        if matches!(
+            active_mode,
+            opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943
+        ) {
+            let in_menu = try_ui(|st| {
+                st.scene == crate::ui_state::GameScene::InMenu
+                    || crate::era_ui::is_ingame_menu_open()
+            })
+            .unwrap_or(false);
+            let _ = crate::console_input::handle_wnd_msg(
+                active_mode,
+                in_menu,
+                msg,
+                wparam,
+                lparam,
+            );
+        }
     }
 
     if let Some(&orig) = ORIG_WNDPROC.get() {

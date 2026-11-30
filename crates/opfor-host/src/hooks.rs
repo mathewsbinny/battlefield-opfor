@@ -828,14 +828,22 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     }
     if !menu_self.is_null() {
         let prev = MENU_SELF.swap(menu_self as usize, Ordering::AcqRel);
-        if prev == 0 {
+        if prev == 0 || MENU_LIVE_AT.get().is_none() {
             let _ = MENU_LIVE_AT.set(std::time::Instant::now());
             crate::ui_state::set_scene(crate::ui_state::GameScene::InMenu);
             crate::dx_overlay::mark_dirty();
             crate::log_line(&format!(
                 "MainMenuDispatcher: captured live menuSelf={menu_self:p} on cmd='{cname}'"
             ));
-        } else if cname == "loadEulaFonts" || cname == "startBackgroundMovie" {
+        } else if matches!(
+            cname.as_str(),
+            "loadEulaFonts"
+                | "startBackgroundMovie"
+                | "legalDone"
+                | "readyToLogin"
+                | "enableAttraction"
+                | "startPressed"
+        ) {
             crate::ui_state::set_scene(crate::ui_state::GameScene::InMenu);
             crate::dx_overlay::mark_dirty();
         }

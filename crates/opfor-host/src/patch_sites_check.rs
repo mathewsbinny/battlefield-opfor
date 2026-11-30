@@ -19,6 +19,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
     ("console_hud.rs", include_str!("console_hud.rs")),
+    ("console_input.rs", include_str!("console_input.rs")),
     ("console_lists.rs", include_str!("console_lists.rs")),
     ("console_menu.rs", include_str!("console_menu.rs")),
     (
@@ -79,6 +80,7 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
+/// XBM6: 0x009294EC / 0x009098B8 (BFBC1 UI +0xC3F20 menu/main/mainmenu -> mainmenu_bc1 name thunks).
 const PENDING_SUITE: &[usize] = &[
     0x00F9_CAA0,
     0x00F9_0CE0,
@@ -90,6 +92,8 @@ const PENDING_SUITE: &[usize] = &[
     0x00FA_4BF0,
     0x00FA_4550,
     0x00FA_7EB0,
+    0x0092_94EC,
+    0x0090_98B8,
 ];
 
 #[test]
@@ -311,5 +315,31 @@ fn the_vendored_table_is_well_formed() {
     assert_eq!(
         crate::patch_sites::id_at(0x0075_FCB0),
         Some("era.hooks.set_game_mod")
+    );
+}
+
+/// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
+/// verifying every detour's prologue bytes and x86 epilogue `ret N` stack cleanup.
+#[test]
+fn gate1_detour_abi_matches_frostbite_bin() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("workspace root");
+    let script = repo_root.join("tools").join("verify_detour_abi.py");
+    let bin = repo_root.join("engine").join("frostbite.bin");
+    if !script.is_file() || !bin.is_file() {
+        return;
+    }
+    let out = std::process::Command::new("python")
+        .arg(&script)
+        .output()
+        .expect("run tools/verify_detour_abi.py");
+    assert!(
+        out.status.success(),
+        "Gate 1 ABI check failed:\n{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
     );
 }

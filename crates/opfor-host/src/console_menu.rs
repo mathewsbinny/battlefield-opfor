@@ -257,16 +257,15 @@ impl PresenceState {
         }
     }
 
-    /// Answer `readyToLogin` / `startPressed`: emit `userLogin` then `settingsLoaded` once per era.
+    /// Answer `readyToLogin` / `startPressed`: emit `userLogin` then `settingsLoaded`.
+    /// Must NOT be one-shot: BFBC1 returns to the splash screen after `Movies/UIMAIntro` / `skipMovie`
+    /// and sends `readyToLogin` + `startPressed` a second time.
     pub fn on_login_ready(&mut self, mode: ModeId) -> Vec<&'static str> {
         let flag = match mode {
             ModeId::Bf1943 => &mut self.bf1943_logged_in,
             ModeId::Bfbc1 => &mut self.bfbc1_logged_in,
             _ => return Vec::new(),
         };
-        if *flag {
-            return Vec::new();
-        }
         *flag = true;
         vec!["userLogin", "settingsLoaded"]
     }
@@ -447,6 +446,15 @@ pub fn resolve_command(
         "saveSettings" | "undoAll" => {
             return CommandDisposition::Handled {
                 events: vec!["savingStart", "savingStop"],
+                toast: None,
+            };
+        }
+        // BFBC1: skip the 162 MB fullscreen UIMAIntro cinematic that loops back to the splash
+        // screen when cancelled with Esc/B; immediately signal `movieStop` so `main_root`
+        // advances cleanly into the main menu ("done showing credits, goint to main menu").
+        "playUIMovie" if mode == ModeId::Bfbc1 && args.eq_ignore_ascii_case("Movies/UIMAIntro") => {
+            return CommandDisposition::Handled {
+                events: vec!["movieStop"],
                 toast: None,
             };
         }
@@ -842,7 +850,7 @@ mod tests {
         assert!(!p.is_connected(ModeId::Bf1943));
         assert!(!p.is_connected(ModeId::Bfbc1));
 
-        // readyToLogin -> userLogin then settingsLoaded, once per era
+        // readyToLogin -> userLogin then settingsLoaded (must work on re-entry after UIMAIntro / skipMovie)
         assert_eq!(
             resolve_command(ModeId::Bf1943, "readyToLogin", "", &mut p),
             CommandDisposition::Handled {
@@ -853,7 +861,7 @@ mod tests {
         assert_eq!(
             resolve_command(ModeId::Bf1943, "readyToLogin", "", &mut p),
             CommandDisposition::Handled {
-                events: Vec::new(),
+                events: vec!["userLogin", "settingsLoaded"],
                 toast: None,
             }
         );
@@ -907,6 +915,20 @@ mod tests {
         assert_eq!(
             resolve_command(ModeId::Bfbc1, "startFindPrivateServer", "", &mut p),
             CommandDisposition::HostLocalMatch("Levels/mp_ignition_day1".to_string())
+        );
+
+        // BFBC1 UIMAIntro -> immediate movieStop so main_root enters main menu cleanly
+        assert_eq!(
+            resolve_command(ModeId::Bfbc1, "playUIMovie", "Movies/UIMAIntro", &mut p),
+            CommandDisposition::Handled {
+                events: vec!["movieStop"],
+                toast: None,
+            }
+        );
+        // Other UI movies still pass through untouched
+        assert_eq!(
+            resolve_command(ModeId::Bfbc1, "playUIMovie", "Movies/credits", &mut p),
+            CommandDisposition::Pass
         );
 
         // Diagnostic commands dropped

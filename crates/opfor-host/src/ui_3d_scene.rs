@@ -123,13 +123,29 @@ pub fn current_weapon() -> String {
 }
 
 #[cfg(target_arch = "x86")]
-type LoadSceneFn = unsafe extern "thiscall" fn(*mut c_void, *const i8) -> u32;
+type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> u32;
 #[cfg(target_arch = "x86")]
-type BindSceneFn = unsafe extern "thiscall" fn(*mut c_void, *mut c_void) -> u32;
+type BindSceneFn = unsafe extern "fastcall" fn(
+    *mut c_void,
+    *mut c_void,
+    u32,
+    u32,
+    u32,
+    u32,
+    u32,
+) -> u32;
 #[cfg(target_arch = "x86")]
-type CreateViewFn = unsafe extern "thiscall" fn(*mut c_void, *mut c_void) -> *mut c_void;
+type CreateViewFn = unsafe extern "fastcall" fn(
+    *mut c_void,
+    *mut c_void,
+    u32,
+    u32,
+    u32,
+    u32,
+    u32,
+) -> *mut c_void;
 #[cfg(target_arch = "x86")]
-type SceneAuxFn = unsafe extern "thiscall" fn(*mut c_void) -> *mut c_void;
+type SceneAuxFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
 
 #[cfg(target_arch = "x86")]
 static ORIG_LOAD_SCENE: OnceLock<LoadSceneFn> = OnceLock::new();
@@ -141,36 +157,52 @@ static ORIG_CREATE_VIEW: OnceLock<CreateViewFn> = OnceLock::new();
 static ORIG_SCENE_AUX: OnceLock<SceneAuxFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_load_scene(this: *mut c_void, name: *const i8) -> u32 {
+unsafe extern "fastcall" fn detour_load_scene(this: *mut c_void, edx: *mut c_void) -> u32 {
     if let Some(orig) = ORIG_LOAD_SCENE.get() {
-        unsafe { orig(this, name) }
+        unsafe { orig(this, edx) }
     } else {
         0
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_bind_scene(this: *mut c_void, arg: *mut c_void) -> u32 {
+unsafe extern "fastcall" fn detour_bind_scene(
+    this: *mut c_void,
+    edx: *mut c_void,
+    a1: u32,
+    a2: u32,
+    a3: u32,
+    a4: u32,
+    a5: u32,
+) -> u32 {
     if let Some(orig) = ORIG_BIND_SCENE.get() {
-        unsafe { orig(this, arg) }
+        unsafe { orig(this, edx, a1, a2, a3, a4, a5) }
     } else {
         0
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_create_view(this: *mut c_void, arg: *mut c_void) -> *mut c_void {
+unsafe extern "fastcall" fn detour_create_view(
+    this: *mut c_void,
+    edx: *mut c_void,
+    a1: u32,
+    a2: u32,
+    a3: u32,
+    a4: u32,
+    a5: u32,
+) -> *mut c_void {
     if let Some(orig) = ORIG_CREATE_VIEW.get() {
-        unsafe { orig(this, arg) }
+        unsafe { orig(this, edx, a1, a2, a3, a4, a5) }
     } else {
         std::ptr::null_mut()
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_scene_aux(this: *mut c_void) -> *mut c_void {
+unsafe extern "fastcall" fn detour_scene_aux(this: *mut c_void, edx: *mut c_void) -> *mut c_void {
     if let Some(orig) = ORIG_SCENE_AUX.get() {
-        unsafe { orig(this) }
+        unsafe { orig(this, edx) }
     } else {
         this
     }

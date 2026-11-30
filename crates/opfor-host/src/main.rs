@@ -10,6 +10,7 @@ mod ai_runtime;
 mod airraid;
 mod bf1943;
 mod console_hud;
+mod console_input;
 mod console_lists;
 mod console_menu;
 mod console_menu_hooks;
@@ -606,6 +607,8 @@ fn main() {
         let prompt_hooks = unsafe { prompts::install() };
         let (era_ui_hooks, era_ui_expected) = unsafe { era_ui::install(initial_mode) };
         let (hk3_hooks, hk3_expected) = unsafe { console_menu_hooks::install(initial_mode) };
+        let _xbm6_name_thunks =
+            unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
         let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(initial_mode) };
         let vo_hooks = unsafe { voprobe::install(&root) };
         let ai_hooks = unsafe { ai_runtime::install(&root) };

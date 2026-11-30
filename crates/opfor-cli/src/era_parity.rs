@@ -1190,9 +1190,10 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Patch BFBC1 `mainmenu-00.fbrb` in-place: fix StaticText big-endian records, inject Frame-0
-/// ActionScript mouse hover/click hit-test into `main_root`/`main_nav`/`settings`, and tint
-/// `platform_buttons.res` PC keycaps if present.
+/// Patch BFBC1 `mainmenu-00.fbrb` in-place (`XBM6`): fix StaticText big-endian records, strip any
+/// legacy injected Frame-0 ActionScript mouse hit-test (replaced by `XBM7` host pad translation),
+/// run the `XBM1` console-call rewrite + `DefineFunction2` repair pass, guard `dice.EventManager`
+/// NaN countdown loops, and tint `platform_buttons.res` PC keycaps if present.
 fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
     if !mainmenu_fbrb.is_file() {
         return Ok(());
@@ -1208,6 +1209,7 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
     let stripped_xenon = before_len - entries.len();
     let (renamed_entries, patched_refs) = rename_xenon_atlases(&mut entries);
     let mut modified = stripped_xenon + renamed_entries + patched_refs;
+    let route_table = crate::console_menus::table("bfbc1")?;
     for e in &mut entries {
         let nl = e.name.to_ascii_lowercase();
         if matches!(
@@ -1218,9 +1220,9 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
             if let Ok(fixed) = fix_apt_stext_endian(&e.data) {
                 e.data = fixed;
             }
-            let label = format!("{}:{}", mainmenu_fbrb.display(), e.name);
-            if let Some(injected) = inject_apt_mouse_hittest(&e.data, &label)? {
-                e.data = injected;
+            // XBM6 / XBM7: remove any legacy injected AS2 mouse hit-test (host translates KBM -> pad)
+            if let Ok(Some(stripped)) = mouse_hittest::remove(&e.data) {
+                e.data = stripped;
             }
             if e.data != orig {
                 modified += 1;
@@ -1234,13 +1236,25 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
                 }
             }
         }
-        // SETUP-G3: fold `bfbc1-menu-fix` NaN countdown loop guard into BFBC1 mainmenu movies
+        // XBM6 + SETUP-G3: run XBM1 console-menu rewrite + NaN countdown loop guard on every SwfMovie
         if e.type_name == "SwfMovie" {
             let label = format!("{}:{}", mainmenu_fbrb.display(), e.name);
-            let (guarded, sites) = opfor_apt::loop_guard::patch(&e.data)?;
-            if !sites.is_empty() && guarded != e.data {
-                aptcheck_gate(&guarded, &label)?;
-                e.data = guarded;
+            let mut data = e.data.clone();
+            if let Ok(Some(stripped)) = mouse_hittest::remove(&data) {
+                data = stripped;
+            }
+            if let Ok(rewritten) = crate::console_menus::run_movie(&e.name, &data, &route_table)
+                && rewritten.findings.is_empty()
+            {
+                data = rewritten.res;
+            }
+            let (guarded, sites) = opfor_apt::loop_guard::patch(&data)?;
+            if !sites.is_empty() {
+                data = guarded;
+            }
+            if data != e.data {
+                aptcheck_gate(&data, &label)?;
+                e.data = data;
                 modified += 1;
             }
         }
@@ -1248,7 +1262,7 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
     if modified > 0 {
         write_fbrb(mainmenu_fbrb, ver, &entries, true)?;
         println!(
-            "[era-parity] Patched {} ({modified} APT movies with StaticText + Frame-0 mouse hit-test)",
+            "[era-parity] Patched {} ({modified} XBM6 APT movies: XBM1 rewrite + NaN loop guard, no injected mouse code)",
             mainmenu_fbrb.display()
         );
     } else {

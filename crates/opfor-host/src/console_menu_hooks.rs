@@ -39,6 +39,37 @@ pub const EVENT_DRAIN_ADDR: usize = 0x0091_8E50;
 /// Verified 8-byte prologue: `push ecx; push ebx; mov ebx, ecx; mov [esp+4], ebx`.
 pub const EVENT_DRAIN_PROLOGUE: [u8; 8] = [0x51, 0x53, 0x8B, 0xD9, 0x89, 0x5C, 0x24, 0x04];
 
+/// `XBM6` BFBC1 mainmenu name site 1 (`0x009294E0 + 0xC`):
+/// `mov dword ptr [esi + 0xC3F20], 0x0143BC84` (`"menu/main/mainmenu"`).
+pub const MAINMENU_NAME_SITE_1: usize = 0x0092_94EC;
+/// `XBM6` BFBC1 mainmenu name site 2 (`0x009098B0 + 0x8`):
+/// `mov dword ptr [esi + 0xC3F20], 0x0143BC84` (`"menu/main/mainmenu"`).
+pub const MAINMENU_NAME_SITE_2: usize = 0x0090_98B8;
+/// Verified 10-byte instruction at both `XBM6` UI `+0xC3F20` name thunk sites.
+pub const MAINMENU_NAME_ORIG: [u8; 10] = [0xC7, 0x86, 0x20, 0x3F, 0x0C, 0x00, 0x84, 0xBC, 0x43, 0x01];
+
+/// Static NUL-terminated bundle name used when `modules/bfbc1/menu/main/mainmenu_bc1-00.fbrb` is staged.
+static MAINMENU_BC1_CSTR: &[u8] = b"menu/main/mainmenu_bc1\0";
+
+/// Build the 10-byte replacement instruction `mov dword ptr [esi + 0xC3F20], <ptr>` for `XBM6`.
+#[must_use]
+pub fn build_mainmenu_name_patch(str_ptr: u32) -> [u8; 10] {
+    let mut out = MAINMENU_NAME_ORIG;
+    out[6..10].copy_from_slice(&str_ptr.to_le_bytes());
+    out
+}
+
+/// True if the BFBC1 era has a dedicated `menu/main/mainmenu_bc1-00.fbrb` bundle staged (`XBM6`).
+#[must_use]
+pub fn has_bfbc1_named_mainmenu(root: &std::path::Path) -> bool {
+    root.join("modules")
+        .join("bfbc1")
+        .join("menu")
+        .join("main")
+        .join("mainmenu_bc1-00.fbrb")
+        .is_file()
+}
+
 /// Active era tag stored for lock-free reads inside x86 detours (`0=Bfbc2, 1=Vietnam, 2=Bf1943, 3=Bfbc1`).
 static ACTIVE_ERA: AtomicU8 = AtomicU8::new(0);
 
@@ -143,11 +174,11 @@ pub unsafe fn send_profile_handshake() {
 }
 
 #[cfg(target_arch = "x86")]
-type HudGetterFn = unsafe extern "thiscall" fn(*mut c_void, *const i8, *mut c_void) -> u32;
+type HudGetterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const i8) -> u32;
 #[cfg(target_arch = "x86")]
-type GenericGetterFn = unsafe extern "thiscall" fn(*mut c_void, *const i8, *mut c_void) -> u32;
+type GenericGetterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const i8) -> u32;
 #[cfg(target_arch = "x86")]
-type EventDrainFn = unsafe extern "thiscall" fn(*mut c_void) -> u32;
+type EventDrainFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> u32;
 
 #[cfg(target_arch = "x86")]
 static ORIG_HUD_GETTER: OnceLock<HudGetterFn> = OnceLock::new();
@@ -157,10 +188,10 @@ static ORIG_GENERIC_GETTER: OnceLock<GenericGetterFn> = OnceLock::new();
 static ORIG_EVENT_DRAIN: OnceLock<EventDrainFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_hud_getter(
+unsafe extern "fastcall" fn detour_hud_getter(
     this: *mut c_void,
+    edx: *mut c_void,
     key_ptr: *const i8,
-    out_val: *mut c_void,
 ) -> u32 {
     if !key_ptr.is_null()
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
@@ -174,17 +205,17 @@ unsafe extern "thiscall" fn detour_hud_getter(
         }
     }
     if let Some(orig) = ORIG_HUD_GETTER.get() {
-        unsafe { orig(this, key_ptr, out_val) }
+        unsafe { orig(this, edx, key_ptr) }
     } else {
         0
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_generic_getter(
+unsafe extern "fastcall" fn detour_generic_getter(
     this: *mut c_void,
+    edx: *mut c_void,
     key_ptr: *const i8,
-    out_val: *mut c_void,
 ) -> u32 {
     if !key_ptr.is_null()
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
@@ -200,16 +231,16 @@ unsafe extern "thiscall" fn detour_generic_getter(
         }
     }
     if let Some(orig) = ORIG_GENERIC_GETTER.get() {
-        unsafe { orig(this, key_ptr, out_val) }
+        unsafe { orig(this, edx, key_ptr) }
     } else {
         0
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "thiscall" fn detour_event_drain(this: *mut c_void) -> u32 {
+unsafe extern "fastcall" fn detour_event_drain(this: *mut c_void, edx: *mut c_void) -> u32 {
     if let Some(orig) = ORIG_EVENT_DRAIN.get() {
-        unsafe { orig(this) }
+        unsafe { orig(this, edx) }
     } else {
         0
     }
@@ -261,6 +292,35 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
         "hk3: console menu hooks installed ({installed}/3; callback_ptr={MENU_CALLBACK_PTR:#010X})"
     ));
     (installed, 3)
+}
+
+/// Patch the two UI `+0xC3F20` `"menu/main/mainmenu"` sites (`0x009294EC`, `0x009098B8`) to
+/// `"menu/main/mainmenu_bc1"` when BFBC1 has `modules/bfbc1/menu/main/mainmenu_bc1-00.fbrb` staged (`XBM6`).
+/// Falls back cleanly to `"menu/main/mainmenu"` when only `mainmenu-00.fbrb` is present.
+#[cfg(target_arch = "x86")]
+pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path::Path) -> usize {
+    if initial_mode != ModeId::Bfbc1 || !has_bfbc1_named_mainmenu(root) {
+        return 0;
+    }
+    let ptr = MAINMENU_BC1_CSTR.as_ptr() as u32;
+    let repl = build_mainmenu_name_patch(ptr);
+    let mut patched = 0usize;
+    if unsafe { crate::hooks::patch_verified(MAINMENU_NAME_SITE_1, &MAINMENU_NAME_ORIG, &repl) } {
+        patched += 1;
+    }
+    if unsafe { crate::hooks::patch_verified(MAINMENU_NAME_SITE_2, &MAINMENU_NAME_ORIG, &repl) } {
+        patched += 1;
+    }
+    crate::log_line(&format!(
+        "xbm6: BFBC1 mainmenu_bc1 name thunk patched ({patched}/2 sites -> 'menu/main/mainmenu_bc1')"
+    ));
+    patched
+}
+
+#[cfg(not(target_arch = "x86"))]
+pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path::Path) -> usize {
+    let _ = (initial_mode, root);
+    0
 }
 
 #[cfg(not(target_arch = "x86"))]
@@ -326,6 +386,10 @@ mod tests {
         assert_eq!(HUD_GETTER_PROLOGUE.len(), 6);
         assert_eq!(GENERIC_GETTER_PROLOGUE.len(), 6);
         assert_eq!(EVENT_DRAIN_PROLOGUE.len(), 8);
+        assert_eq!(MAINMENU_NAME_ORIG.len(), 10);
+        let patched = build_mainmenu_name_patch(0x1234_5678);
+        assert_eq!(&patched[..6], &MAINMENU_NAME_ORIG[..6]);
+        assert_eq!(&patched[6..10], &0x1234_5678u32.to_le_bytes());
         assert_eq!(decode_mode(encode_mode(ModeId::Bfbc1)), ModeId::Bfbc1);
         assert_eq!(decode_mode(encode_mode(ModeId::Bf1943)), ModeId::Bf1943);
     }
