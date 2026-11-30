@@ -159,21 +159,24 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
     }
 }
 
+/// Expected number of levelfix detours installed for each era (unified across `bfo-fix4` / `HK1` / `fix5` / `fix6`;
+/// each installed detour registers its hit counter in [`hits`]).
+#[must_use]
+pub const fn expected_for(mode: ModeId) -> usize {
+    match mode {
+        ModeId::Bfbc1 => 276,
+        ModeId::Bf1943 => 37,
+        ModeId::Bfbc2 | ModeId::Vietnam => 11,
+    }
+}
+
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
-    let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
-    let is_bfbc1 = mode == ModeId::Bfbc1;
     // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
     // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
     // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1);
     // bfo-fix4 dropped BF1943's 0x004CF9A6 guard, which sat inside the 0x004CF9A2 one; fix5 added BFBC1's
     // loading-root guard 0x0074EAB3 (D2); fix6 the HUD icon-set null-group guard 0x00F9CAA0 (both console eras)
-    let expected = if is_bfbc1 {
-        276
-    } else if is_console_port {
-        37
-    } else {
-        11
-    };
+    let expected = expected_for(mode);
     let mut installed = 0usize;
     #[cfg(target_arch = "x86")]
     {
