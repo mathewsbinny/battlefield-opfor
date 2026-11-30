@@ -17,5 +17,5 @@ sha1_smol = "1"
 # Pinned git dependencies on Xenolith's strictly MIT crates (`x360-xma` excluded via `default-features = false`).
 # Local dev overrides can point `[patch."https://github.com/mathewsbinny/xenolith.git"]` to `../xenolith` in `.cargo/config.toml`;
 # never commit the lock written with that patch on (README, "Building against a local xenolith checkout").
-x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "38ece0aaaa43e201c590e4e0ed764654e2834a23" }
-x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "38ece0aaaa43e201c590e4e0ed764654e2834a23", default-features = false }
+x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "0c221fa509449d857b20695f97659e19e49268e5" }
+x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "0c221fa509449d857b20695f97659e19e49268e5", default-features = false }
