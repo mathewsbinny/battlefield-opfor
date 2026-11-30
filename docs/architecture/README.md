@@ -1,18 +1,18 @@
 # Architecture: the repositories and how they relate
 
-**Status:** written; checked 2026-11-28 (KB1).
+**Status:** written; checked 2026-11-30.
 
-**Current truth (2026-11-28).** Four live repositories (one of them being retired), one private repository, a data
+**Current truth (2026-11-30).** Four live repositories (one of them being retired), one private repository, a data
 root that is not a repository, and planned and retired repositories.
 
 | Repository | Role | Language | Licence | Remote | State |
 |---|---|---|---|---|---|
-| battlefield-opfor | the end-user client: hub, setup, the 32-bit engine host, the module VFS, the CLI, this knowledge base | Rust | MIT (`LICENSE` since bfo-fix3) | public; never pushed without the user's say-so | active: fix round 4, HK1, XM1, SC1, DA0 **issued** |
-| xenolith | the Xbox 360 to PC porting toolkit and shared formats | Rust | MIT, plus the LGPL `x360-xma` behind the `xma` feature | public; pushed by the coordinator only after its checks pass (2026-11-28) | active; XM2 and SC1 **issued**; receives the shared crates and port pipelines from XM3 |
-| bfbc2-tool-suite | authoring tools (map editor, NavKit), the proof harness (oracles, the specification) | Rust, some Python | MIT, plus the LGPL `bc2-xma` | public | active; version 0.37.0 (OR13 takes 0.38.0) |
-| project-opfor-bfbc2 | the original BFBC2 mod: C++ `dinput8.dll` module, Python pipelines | C++, Python | private | none | being retired into the other three (MV0; XM11 retires it); its documents left in DOC1 except `DEVELOPMENT_NOTES.md` (until OR13 merges) |
+| battlefield-opfor | the end-user client: hub, setup, the 32-bit engine host, the module VFS, the CLI, this knowledge base | Rust | MIT (`LICENSE` since bfo-fix3) | public; never pushed without the user's say-so | active: `XM1`/`XM1-FMT`, `WW2B3`, `XM3D`, `XM5` (`xenolith-ledger`), `LEVELFIX-COUNTS`, `SETUP-P0`/`G2`/`G3`/`G1` **done**; pinned to `xenolith v0.2.0` (`7046f4c4`) |
+| xenolith | the Xbox 360 to PC porting toolkit and shared formats (`frostbite-core`, `x360-frostbite`, `x360-xenos-shader`, `x360-xma`, `xenolith-ledger`) | Rust | MIT, plus the LGPL `x360-xma` behind the `xma` feature | public; pushed by the coordinator only after its checks pass (2026-11-28) | active; tagged **`v0.2.0`** (`7046f4c`); `XM2`, `XM3`, `XM4`, `XM5`, `SC1b-1`, `SC1b-2`, `UG-LAYOUT` **done** |
+| bfbc2-tool-suite | authoring tools (map editor, NavKit), the proof harness (oracles, the specification) | Rust, some Python | MIT, plus the LGPL `bc2-xma` | public | active; version **0.38.0** (`OR13`, `XM3B`, `XM4`, `XM3C`, `XM5`, `NRM-BC3`, `sc1b-2` **done** — 33,927 duplicate lines deleted) |
+| project-opfor-bfbc2 | the original BFBC2 mod: C++ `dinput8.dll` module, Python pipelines | C++, Python | private | none | being retired into the other three (`MV0`; `XM11` retires it); its documents left in `DOC1` except `DEVELOPMENT_NOTES.md` |
 | battlefield-decomp-work | the private decompilations (`bfbc2-decomp`: DC0's database; `bf1943-decomp`) and OPFOR's decompiler-derived research (`bfbc2-decomp/opfor-research/`, moved there in DOC1) | data, Markdown | private | none, ever | the `<private>` placeholder in this KB |
-| the data root | sources, extracted data, work, staging and installs, outside every repository (`BFBC2_DATA`, else `<projects>/_data`) | - | - | - | designed by DA0 (**issued**); not yet created on the development PC |
+| the data root | sources, extracted data, work, staging and installs, outside every repository (`BFBC2_DATA`, else `<projects>/_data`) | - | - | - | **active** (`DA0-apply` completed 2026-11-30: all 9 datasets verified `home` in `<projects>/_data` with hash manifests) |
 | project-opfor-bfbc | the BFBC1 specifications | Markdown | private | none | reference (copied into [../research/bfbc/](../research/README.md#other-document-sets)) |
 | frostbite-tool-suite | a game-agnostic Frostbite 1.x studio grown from the suite | Rust | MIT | - | planned only |
 | project-opfor-bf1943, operation-rising-sun | a native PC BF1943 client with its own bots, and its research | C99, C++ | private | - | **retired** 2026-11-27 |
@@ -46,19 +46,9 @@ test input; MIT crates linking the XMA decoder without opting in; `sys.path` or 
 lockfile resolved through a local patch; content copied between repositories.
 
 Order:
-1. **Finish all OR rounds** (OPFOR's pipeline in Rust): OR1-OR12, OR14 and OR15 are merged (OR15 on 2026-11-27,
-   version 0.37.0); OR13 (the console port's last stages, version 0.38.0) and OR16 (the remaining Python
-   orchestration) are **issued**, beside the Python exit PX1 and DP1.
-2. **The xenolith migration (XM):** XM1 (battlefield-opfor hygiene: the lock without the local patch, the toolchain
-   pin, `launch.ini` as a template, CI) and XM2 (xenolith CI, an MIT-only build, an `xma` feature in the suite's
-   `bc2-convert`) are **issued**. XM3-XM11 wait for OR13, OR16, PX1, DP1, DA0 and SC1's SM3 work merged back into the
-   suite's `bc2-shader`: the format crates family by family (XM3), the shader translator and the XMA crate (XM4), the
-   ledger (XM5), the port pipelines (XM6-XM8), the suite stops locating OPFOR (XM9), battlefield-opfor builds its
-   modules from the ports and drops the proxy's duplicates (XM10), OPFOR retired (XM11).
-3. **battlefield-opfor's phase:** safety and isolation (most of MV0's list done in bfo-fix3; the licence logic
-   deferred to the end by the user), the suite's ledger and installer adopted, WW2 and Onslaught built from
-   xenolith's pipelines, BFBC1 proven against DICE's PC data, the guards triaged; then GM2 / GM3, XBM, INP, HUB,
-   UI4-UI7 ([../plans/bfo-phase.md](../plans/bfo-phase.md)).
+1. **OR rounds & data root (`DA0`):** OR1–OR15 (version 0.38.0) and `DA0-apply` (all 9 datasets consolidated into `<projects>/_data`) are **done**; `OR16` was absorbed into `PX1` (in progress alongside `DP1`).
+2. **The xenolith migration (`XM`):** `XM1` (`XM1-FMT`), `XM2`, `XM3` (`XM3B`/`XM3C` re-exports in `bc2-formats`, `XM3D` BFBC1 re-port), `XM4` (`bc2-shader` & `bc2-xma` re-exports), `XM5` (`platform/xenolith-ledger`, tagged `v0.2.0`), and `SC1` (`SC1b-1` & `SC1b-2`) are **done**. Per the 2026-11-29 user ruling, `xenolith` stays a clean reusable format/asset/shader/ledger toolkit while Onslaught (`XM6`) and BF1943/WW2 (`XM7`) install pipelines move into `battlefield-opfor`; `XM8`–`XM11` finish the versioned CLI contract, drop `OPFOR_ROOT` from the suite, and retire `project-opfor-bfbc2`.
+3. **battlefield-opfor's phase:** safety and isolation (most of `MV0` done in `bfo-fix3`; licence logic deferred), `xenolith-ledger` and the headless step-graph installer (`SETUP-P0`, `SETUP-G2`, `SETUP-G3`, `SETUP-G1`) are **done**; next are `SETUP-SH1`/`V1`/`UI1`, `XM6`/`XM7` era pipelines, BFBC1 DICE parity (`BC1-DICE`), guard triage, then `GM2`/`GM3`, `XBM`, `INP`, `HUB`, `UI7` ([../plans/bfo-phase.md](../plans/bfo-phase.md)).
 
 Rules: the coordinator runs fix, research and hygiene rounds (bfo-fix*, HK*, XM1 / XM2, SC1) outside that order.
 battlefield-opfor is never pushed without the user's say-so; xenolith may be pushed by the coordinator once its checks
@@ -83,9 +73,9 @@ modules/<era>/ routed by the Win32 VFS (opfor-vfs)
 ## Dependency direction
 xenolith at the bottom (platform, middleware, engines), the suite and battlefield-opfor above it. battlefield-opfor's
 runtime crates (`opfor-host`, `opfor-launcher`, `opfor-setup`, `opfor-vfs`) stay free of xenolith;
-`opfor-cli` links xenolith's MIT crates (`x360-containers`, and `x360-frostbite` without default features, so without
-`x360-xma`) through a git dependency pinned to xenolith's rev e2bd23c. MIT and LGPL code meet only across a process
-boundary. The `opfor-dll` proxy crate is retired (round HK1a, 2026-11-28).
+`opfor-cli` links xenolith's MIT crates (`x360-containers`, `xenolith-ledger`, and `x360-frostbite` without default
+features, so without `x360-xma`) through a git dependency pinned to xenolith `v0.2.0` (`rev 7046f4c4`). MIT and LGPL
+code meet only across a process boundary. The `opfor-dll` proxy crate is retired (round HK1a, 2026-11-28).
 
 ## Sources
 - The user's three-repo decision of 2026-11-27 and the push ruling of 2026-11-28 ([../decisions/README.md](../decisions/README.md)).

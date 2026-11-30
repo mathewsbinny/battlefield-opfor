@@ -9,11 +9,11 @@ battlefield-opfor/
 ├── OPFOR.exe                 # 64-bit Rust 4-Blade OPFOR Hub launcher (original BF1943/Vietnam/BFBC1/BFBC2 logos)
 ├── Setup.exe                 # 64-bit pure-Rust Setup & Console Porting Wizard (`opfor-setup`)
 ├── OPFOREngine.exe           # 32-bit pure-Rust Frostbite host (`opfor-host`)
-├── opfor-cli.exe             # 64-bit pure-Rust CLI (setup-bfbc2, port-bf1943, port-bfbc1, bfbc1-*, era-ui-input-parity, sync-cache, build-hub, apt-info)
+├── opfor-cli.exe             # 64-bit pure-Rust CLI (install, preflight, bootstrap-cache, write-manifests, vietnam-toggle, setup-bfbc2, port-bf1943, port-bfbc1, bfbc1-*, era-ui-input-parity, verify-module, bundle-hashes, sync-cache, build-hub, apt-info)
 ├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
-├── ledger/                   # state.toml (module install & enable state)
+├── ledger/                   # state.toml, step-cache.json (per-step SHA-256 cache), opfor/ (`xenolith-ledger` `opfor-ledger/1` ownership & recovery store)
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
@@ -83,6 +83,7 @@ To try uncommitted xenolith changes, put a patch in `.cargo/config.toml` (gitign
 [patch."https://github.com/<owner>/xenolith.git"]   # the URL in crates/opfor-cli/Cargo.toml
 x360-containers = { path = "../xenolith/platform/x360-containers" }
 x360-frostbite = { path = "../xenolith/engines/frostbite" }
+xenolith-ledger = { path = "../xenolith/platform/xenolith-ledger" }
 ```
 
 With the patch on, cargo rewrites `Cargo.lock` with path entries (the `x360-*` packages lose their `source` line).
@@ -94,4 +95,4 @@ With the patch on, cargo rewrites `Cargo.lock` with path entries (the `x360-*` p
    must pass. The test fails on a lock written with the patch, so `cargo test` catches it too; CI runs both.
 
 To take new xenolith code for good, it must be on xenolith's public remote first; then bump the `rev` in
-`crates/opfor-cli/Cargo.toml` and run `cargo update -p x360-containers -p x360-frostbite` without the patch.
+`crates/opfor-cli/Cargo.toml` and run `cargo update -p x360-containers -p x360-frostbite -p xenolith-ledger` without the patch.

@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 7, Queued next 40, Queued: battlefield-opfor's phase 69, Queued later 146, On hold 30, Done 454, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 2, Queued next 40, Queued: battlefield-opfor's phase 69, Queued later 146, On hold 30, Done 459, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -16,17 +16,12 @@
 | DOC1-check | all | docs | The coordinator's DOC1 merge checks: DOC1 is merged in the suite, OPFOR and bfo; the coordinator's post-merge checks (references, private: and bfo: prefixes, the junction) are open. | the coordinator |  |
 | TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
-## Ready to merge (7)
+## Ready to merge (2)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| NAV-PARITY-RETAKE | suite | navai | Re-take the editor's game-tier nav_parity answers: Done on branch light1: the MP_005 overlay test (view_toggles mp_005_overlays_walk_and_modes) asserts per whatever path data the game copy holds (MP_005 has NavKit data in work/navkit_offline). The game-tier ... |  |  |
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 | DP1 | suite | repos | The data root and BF1943's extracted data out of the retired operation-rising-sun folder: Branch dp1 4 ahead / 4 behind, worktree clean; quick tier 136/139 (3 layout-only failures pass with OPFOR_ROOT); Done row and a DP1-rest row drafted on the branch. | dp1 (suite) |  |
-| CL-JUNC | private | repos | Remove the bfbc2-decomp-private junction: No bfbc2-decomp-private junction exists any more (none in Projects, battlefield-decomp-work holds only bfbc2-decomp and bf1943-decomp, no reparse points); the remaining mentions in the four repos are history and the ... | light1 (suite) |  |
-| DC0-cite | suite | docs | Fix DC0's two wrong spec citations: ERA-LIC-1 now cites the two persistent-item checks at their function entries 0x652290 / 0x652420 (0x652380 / 0x6524C0 were mid-function), and spec/formats/animtree.md the run-time tree constructor 0xF69030 (0xF69140 ... | light1 (suite) |  |
-| SKIN-REMAP | suite | pacific | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1): 21 LOD meshes (K98, M18, Springfield, long knife, wrench): 133 of 133 palette slots name the same bone in BF1943's Xbox ske01 (147 bones) and BFBC2's PC ske01 (147); not a defect. _rounds/aud-fix1/skinremap.json. |  |  |
-| UG-LAYOUT | xenolith | bfbc1 | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3): xenolith bfbc1::build_pc_layout_body: stream-0 stride by DICE's rule (span <= 64: up to a multiple of 16; 190 of 190 DICE mesh layouts), the Xbox-only stream-2 format-0x20 element dropped, the stream table rebuilt ... | aud-fix1 (xenolith) |  |
 
 ## Queued next (40)
 
@@ -333,7 +328,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (454)
+## Done (459)
 
 Most recent first.
 
@@ -341,13 +336,18 @@ Most recent first.
 |---|---|---|---|---|---|
 | XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
 | XM1-FMT | 2026-11-30 |  | bfo | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge |  |
+| UG-LAYOUT | 2026-11-30 |  | xenolith | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3) |  |
+| SKIN-REMAP | 2026-11-30 |  | suite | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1) |  |
 | SETUP-P0 | 2026-11-30 |  | bfo, xenolith | Setup: preflight by hash and version, disk / RAM, no silent skips |  |
 | SETUP-G3 | 2026-11-30 |  | bfo | Setup: fold the loose fix-up commands into the steps; B36 (Oasis = MP_Ignition_Day1); SectorOffsets for every BFBC1 level |  |
 | SETUP-G2 | 2026-11-30 |  | bfo | Setup: manifest writer, cache bootstrap before any port, the Vietnam split and toggle |  |
 | SETUP-G1 | 2026-11-30 |  | bfo | Setup: the step-graph runner, the ledger (repair / uninstall / opt-out) and headless `opfor-cli install` |  |
 | NRM-BC3 | 2026-11-30 |  | suite | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa |  |
+| NAV-PARITY-RETAKE | 2026-11-30 |  | suite | Re-take the editor's game-tier nav_parity answers |  |
 | LEVELFIX-COUNTS | 2026-11-30 |  | bfo | Merge bfo-fix4's and HK1's level-fix counts (274 / 36) |  |
+| DC0-cite | 2026-11-30 |  | suite | Fix DC0's two wrong spec citations |  |
 | DA0-apply | 2026-11-30 |  | all | The data migration through bfbc2 data apply |  |
+| CL-JUNC | 2026-11-30 |  | private | Remove the bfbc2-decomp-private junction |  |
 | bfo-fix4 | 2026-11-29 |  | bfo | battlefield-opfor fix round 4 |  |
 | XM5 | 2026-11-29 |  | xenolith, bfo | A ledger, atomic writes and stages in xenolith, adopted by bfo's Setup |  |
 | XM4 | 2026-11-29 |  | suite, xenolith | bc2-shader (with SM3) and bc2-xma into xenolith |  |
