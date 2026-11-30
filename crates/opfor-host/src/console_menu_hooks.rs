@@ -166,6 +166,9 @@ unsafe extern "thiscall" fn detour_hud_getter(
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
     {
         let mode = decode_mode(ACTIVE_ERA.load(Ordering::Relaxed));
+        if let Some(val) = crate::console_hud::lookup_hud_extern(mode, key) {
+            return unsafe { crate::console_menu::extern_to_apt(&val) };
+        }
         if let Some(val) = hud_getter_override(mode, key) {
             crate::log_line(&format!("hk3(hud_getter): key='{key}' -> override '{val}'"));
         }
@@ -187,6 +190,9 @@ unsafe extern "thiscall" fn detour_generic_getter(
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
     {
         let mode = decode_mode(ACTIVE_ERA.load(Ordering::Relaxed));
+        if let Some(val) = crate::console_menu::lookup_extern_live(mode, key) {
+            return unsafe { crate::console_menu::extern_to_apt(&val) };
+        }
         if let Some(val) = generic_getter_override(mode, key) {
             crate::log_line(&format!(
                 "hk3(generic_getter): key='{key}' -> override '{val}'"

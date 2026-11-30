@@ -18,6 +18,8 @@ const SOURCES: &[(&str, &str)] = &[
     ("airraid.rs", include_str!("airraid.rs")),
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
+    ("console_hud.rs", include_str!("console_hud.rs")),
+    ("console_lists.rs", include_str!("console_lists.rs")),
     ("console_menu.rs", include_str!("console_menu.rs")),
     (
         "console_menu_hooks.rs",

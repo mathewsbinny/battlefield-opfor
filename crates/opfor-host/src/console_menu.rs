@@ -29,6 +29,9 @@ pub mod events {
     pub const EVENT_ADD_VALUE: usize = 0x0058_8940;
     pub const QUEUE_MENU_EVENT: usize = 0x0092_99B0;
     pub const MAKE_INT: usize = 0x00F7_C5D0;
+    pub const MAKE_FLOAT: usize = 0x00F7_C5E0;
+    pub const MAKE_BOOL: usize = 0x00F7_C600;
+    pub const MAKE_ARRAY: usize = 0x00F7_C610;
     pub const MAKE_STRING: usize = 0x012F_BB40;
 
     /// Read the live `UIManager*` global (`0x019A4CA8`).
@@ -105,6 +108,20 @@ pub mod events {
         let f: MakeStrFn = unsafe { std::mem::transmute(MAKE_STRING) };
         let cs = CString::new(s).unwrap_or_default();
         unsafe { f(cs.as_ptr().cast()) }
+    }
+
+    /// Construct an APT array value via `MakeArray` (`0x00F7C610`, `cdecl(count, values) -> u32`).
+    #[cfg(target_arch = "x86")]
+    #[must_use]
+    pub unsafe fn make_array(values: &[u32]) -> u32 {
+        type MakeArrayFn = unsafe extern "cdecl" fn(i32, *const u32) -> u32;
+        let f: MakeArrayFn = unsafe { std::mem::transmute(MAKE_ARRAY) };
+        let ptr = if values.is_empty() {
+            std::ptr::null()
+        } else {
+            values.as_ptr()
+        };
+        unsafe { f(values.len() as i32, ptr) }
     }
 }
 
@@ -362,15 +379,35 @@ pub fn resolve_command(
         "startCoralSea" if mode == ModeId::Bf1943 => {
             return CommandDisposition::HostLocalMatch("Levels/coral_sea".to_string());
         }
-        // LV1: offline matchmaking & server search -> local in-memory match
-        "startQuickMatch" | "startFindServer" | "startFindPrivateServer" => {
-            let lvl = crate::server_browser::rules::panel_host_level(args)
-                .map(str::to_string)
+        // LV1 / XBM4B: offline matchmaking, server browser & list-page start routes -> local in-memory match
+        "startQuickMatch"
+        | "startFindServer"
+        | "startFindPrivateServer"
+        | "joinSession"
+        | "startServerListMatch" => {
+            let lvl = crate::console_lists::resolve_start_route(mode, cmd, args)
+                .or_else(|| {
+                    crate::server_browser::rules::panel_host_level(args).map(str::to_string)
+                })
                 .or_else(|| default_era_level(mode).map(str::to_string));
             if let Some(target) = lvl {
                 return CommandDisposition::HostLocalMatch(target);
             }
             return CommandDisposition::Drop;
+        }
+        // XBM4: synchronous console list protocol -> updates ListService and emits activeArrayReady
+        "setArray" | "setArrayCount" | "setArrayIndex" | "setArraySelection" | "refreshArray"
+        | "popupRequest" | "setFLListPageNr" | "setLBListPageNr" | "setDogTagListPage"
+        | "setServerFilter" => {
+            let ready = crate::console_lists::handle_list_command(mode, cmd, args);
+            return CommandDisposition::Handled {
+                events: if ready {
+                    vec!["activeArrayReady"]
+                } else {
+                    Vec::new()
+                },
+                toast: None,
+            };
         }
         // XBM3: achievements blade -> host trophies overlay
         "showAchivementBlade" => {
@@ -402,7 +439,7 @@ pub fn resolve_command(
             };
         }
         // BF1943 legacy polled/hybrid commands
-        "isInParty" | "popupRequest" | "bf1943NavInit" | "bf1943NavStart" => {
+        "isInParty" | "bf1943NavInit" | "bf1943NavStart" => {
             return CommandDisposition::Handled {
                 events: Vec::new(),
                 toast: None,
@@ -456,8 +493,11 @@ pub fn resolve_command(
 pub enum ExternValue {
     Int(i32),
     Str(&'static str),
+    OwnedStr(String),
     /// Empty APT array/list sentinel (never undefined).
     EmptyArray,
+    /// Structured APT array built via `MakeArray` (`0x00F7C610`).
+    Array(Vec<ExternValue>),
 }
 
 /// Answer a console-era `extern.*` read for `mode`.
@@ -517,11 +557,14 @@ pub fn lookup_extern(
     }
 }
 
-/// Convenience wrapper reading live global `LV1` + `XBM3` state for `extern.*` lookups.
+/// Convenience wrapper reading live global `LV1` + `XBM3` + `XBM4` state for `extern.*` lookups.
 #[must_use]
 pub fn lookup_extern_live(mode: ModeId, key: &str) -> Option<ExternValue> {
     if !matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1) {
         return None;
+    }
+    if let Some(list_val) = crate::console_lists::lookup_list_extern(mode, key) {
+        return Some(list_val);
     }
     let connected = is_presence_connected(mode) || crate::profile::presence_answered();
     let auto_warn = if key == "displayAutoSaveWarning" {
@@ -540,8 +583,12 @@ pub unsafe fn extern_to_apt(val: &ExternValue) -> u32 {
     match val {
         ExternValue::Int(n) => unsafe { events::make_int(*n) },
         ExternValue::Str(s) => unsafe { events::make_string(s) },
-        // Empty string / empty list sentinel (safe for APT .length / truthy checks when no list builder)
-        ExternValue::EmptyArray => unsafe { events::make_string("") },
+        ExternValue::OwnedStr(s) => unsafe { events::make_string(s) },
+        ExternValue::EmptyArray => unsafe { events::make_array(&[]) },
+        ExternValue::Array(items) => {
+            let handles: Vec<u32> = items.iter().map(|v| unsafe { extern_to_apt(v) }).collect();
+            unsafe { events::make_array(&handles) }
+        }
     }
 }
 

@@ -9,6 +9,8 @@
 mod ai_runtime;
 mod airraid;
 mod bf1943;
+mod console_hud;
+mod console_lists;
 mod console_menu;
 mod console_menu_hooks;
 mod console_services;

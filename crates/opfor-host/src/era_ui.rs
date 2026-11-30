@@ -237,6 +237,11 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             }
         }
         ShimAction::HandleArray => {
+            let ready = crate::console_lists::handle_list_command(mode, &name, &args);
+            if ready {
+                let ui = unsafe { crate::console_menu::events::ui_manager() };
+                unsafe { crate::console_menu::events::send_simple(ui, "activeArrayReady") };
+            }
             let should_log = UI_STATE
                 .lock()
                 .ok()
@@ -244,11 +249,12 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
                 .unwrap_or(false);
             if should_log {
                 crate::log_line(&format!(
-                    "era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"
+                    "era_ui({mode:?}): shimmed FSCommand:{name}('{args}') ready={ready}"
                 ));
             }
         }
         ShimAction::BridgeClearMessages => {
+            crate::console_hud::clear_death_messages(mode, name == "clearLocalDeathMessages");
             let should_log = UI_STATE
                 .lock()
                 .ok()
