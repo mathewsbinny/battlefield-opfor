@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 7, Queued next 53, Queued: battlefield-opfor's phase 70, Queued later 146, On hold 30, Done 440, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 7, Queued next 50, Queued: battlefield-opfor's phase 70, Queued later 146, On hold 30, Done 443, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -28,7 +28,7 @@
 | SKIN-REMAP | suite | pacific | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1): 21 LOD meshes (K98, M18, Springfield, long knife, wrench): 133 of 133 palette slots name the same bone in BF1943's Xbox ske01 (147 bones) and BFBC2's PC ske01 (147); not a defect. _rounds/aud-fix1/skinremap.json. |  |  |
 | UG-LAYOUT | xenolith | bfbc1 | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3): xenolith bfbc1::build_pc_layout_body: stream-0 stride by DICE's rule (span <= 64: up to a multiple of 16; 190 of 190 DICE mesh layouts), the Xbox-only stream-2 format-0x20 element dropped, the stream table rebuilt ... | aud-fix1 (xenolith) |  |
 
-## Queued next (53)
+## Queued next (50)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -36,7 +36,6 @@
 | ERA-TAGS | xenolith, suite, bfo | eras | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2: HK1 measured it on 15 BFBC1 and 4 BF1943 levels: their level descriptions carry the donor's BC2 tag, so the host's per-level era parser (HK1a) cannot tell the era from the level. The WW2 port, the Onslaught port and ... | GM2 |  |
 | CV3 | xenolith | pacific | BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed: BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed. CT1 impact: broken; when: now (bundle_port.rs, not SC1 files; tell WW2B0); 2 tracker ... |  |  |
 | NRM-BC3 | suite | formats | Texture formats 19 / 20 are BC3, not BC5: every converter, writer and texqa: The suite's converters and texqa still treat texture formats 19 and 20 as BC5, but the game creates them as BC3 (0x9D7850 on Dx10 / 11, 0x9D6A30 on Dx9; found by RQ-DX9). Audit every converter and writer that maps or ... |  |  |
-| XM4 | suite, xenolith | repos | bc2-shader (with SM3) and bc2-xma into xenolith: After SC1-SM3. Proof: the translator's recorded answers; XMA-DEC-1. Size M. | SC1-SM3 |  |
 | XM6 | xenolith, suite | repos | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles: Split out of the XM5-XM8 family (2026-11-28 TK1); the user ranked it in the decoupling group. move the suite's bc2-install onslaught (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with ... |  |  |
 | XM7 | xenolith, suite | repos | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943: XM7 core (the L round of the XM5-XM8 family; split out 2026-11-28): the suite's 46-function ww2build Rust and the remaining WW2 Python (shader tools, console-convert terrain / texture, havokport); proof against the ... |  |  |
 | SETUP-P0 | bfo, xenolith | release | Setup: preflight by hash and version, disk / RAM, no silent skips: preflight by hash and version, disk / RAM, no silent skips |  |  |
@@ -44,7 +43,6 @@
 | SETUP-G3 | bfo | release | Setup: fold the loose fix-up commands into the steps; B36 (Oasis = MP_Ignition_Day1); SectorOffsets for every BFBC1 level: Also covers CT1's CV9 (the BFBC1 Oasis name, with a test). fold bfbc1-menu-fix (loop guard), rename-xenon-atlases, bfbc1-fonts-merge, native-menu placement and the ww2-common base into the steps; B36 (Oasis = ... | SETUP-G2 |  |
 | SETUP-G1 | bfo | release | Setup: the step-graph runner, the ledger (repair / uninstall / opt-out) and headless `opfor-cli install`: the step graph runner with per-step input-hash cache, the ledger (repair / uninstall / per-era opt-out), `opfor-cli install` headless mode; Setup calls it | SETUP-G2, SETUP-G3, SETUP-P0 |  |
 | XM5 | xenolith, bfo | repos | A ledger, atomic writes and stages in xenolith, adopted by bfo's Setup: XM5 of the XM5-XM8 family (split out 2026-11-28): the suite's ledger, atomic writes and stage runner become xenolith's, bfo adopts them (SETUP-G1's ledger builds on it). |  |  |
-| SC1-SM3 | suite, xenolith | shaders | Port SC1's SM3 emission back into the suite's bc2-shader: XM0 prerequisite before XM4: the shader translator has forked (XM0 high #3). |  |  |
 | XM1-FMT | bfo | repos | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge: XM1's checks need the workspace formatted; formatting now would conflict with every open battlefield-opfor branch (bfo-fix4, hk1, bfo-shaders, da0), so it is one formatting-only commit after they merge |  |  |
 | DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DP1, PX1 |  |
 | DP1-rest | suite | repos | Remove the old BF1943 path fallback (operation-rising-sun): Once the data sits in _data/extracted/bf1943: BF1943_OLD_XENON / BF1943_WORKSPACE, bf1943src::OLD_XENON and their test go; spec B43-SRC-1. | DA0-apply, DP1 |  |
@@ -52,7 +50,6 @@
 | XM9-XM11 | suite, bfo, OPFOR, xenolith | repos | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired: XM9 data-root installs replace OPFOR_ROOT; XM10 bfo builds its modules from the ports, drops opfor-dll's duplicates (covers MV0 rank 7); XM11 tag, archive bundle, RETIRED record. The opfor-dll item is struck once hk1 ... |  |  |
 | NK-PREP-R | suite | navai | `navkit prepare` in Rust (NAV-MP1 still runs the Python prepare): navkit prepare in Rust (NAV-MP1 still runs the Python prepare) |  |  |
 | SC1b-3 | xenolith, suite | shaders | SC1b-3: the console Onslaught levels' shader state, from suite main after OR13: Read the OR13 report and BENCHMARKS for the console shader state, prove the OR13 oracle still matches, then translate per the shader-100 ruling (ONS-SH1 is the same work in Setup). |  |  |
-| SC1b-4 | xenolith, suite | shaders | SC1b-4: the translator's fork pair kept identical (xenolith hlsl.rs and the suite's bc2-shader): Every translator change goes to xenolith platform/x360-xenos-shader hlsl.rs and the suite's rust/bc2-shader hlsl.rs (byte-identical apart from the crate name and the SM3 additions), and plan.rs / shadertranslate.rs ... |  |  |
 | NAVREGRESS-HELP | suite | tooling | `navregress --help` starts a full regression instead of printing its usage: Found 2026-11-28: the Python navregress.py treats --help as a level filter and runs every level. Answered in Rust by PX1 (bfbc2.exe navregress parses its arguments first; --help prints the usage, runs nothing) | px1 |  |
 | PX2 | suite | tooling | The Python exit, part 2: every 'partly' file finished: PYTHON_STATUS: 18 files, 13,160 lines (BF1943 import steps, audio / texqa, granny / shapes references), each with parity on real data. |  |  |
 | PX3 | suite | tooling | The Python exit, part 3: the 'stays Python' files reversed: pcbuild (d3dcompiler from Rust), xdiff, xenos_exec, shaderview previews (wake_preview / weapon_preview), testrun and playtest.py, sample_all. Absorbs the OPFOR-in-Rust rows' last leftovers. |  |  |
@@ -347,18 +344,21 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (440)
+## Done (443)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | bfo-fix4 | 2026-11-29 |  | bfo | battlefield-opfor fix round 4 |  |
+| XM4 | 2026-11-29 |  | suite, xenolith | bc2-shader (with SM3) and bc2-xma into xenolith |  |
 | XM3B | 2026-11-29 |  | suite, xenolith | The suite on xenolith's frostbite-core by tag: bc2-formats' fbrb / dbx / dbxedit / xmlinst / apt / bigf modules become re-exports |  |
 | XM3-BFO | 2026-11-29 |  | bfo | XM3's battlefield-opfor half: opfor-cli on xenolith's frostbite-core |  |
 | WW2B3 | 2026-11-29 |  | bfo | opfor-cli verify-module bf1943: per-entry hashes against the split install oracle with allowed deltas |  |
+| SC1b-4 | 2026-11-29 |  | xenolith, suite | SC1b-4: the translator's fork pair kept identical (xenolith hlsl.rs and the suite's bc2-shader) |  |
 | SC1b-2 | 2026-11-29 |  | xenolith, suite | SC1b-2: BF1943's shaders (Wake and the other levels) on the proven rebuild input |  |
 | SC1b-1 | 2026-11-29 |  | xenolith, suite | SC1b-1: the BFBC1 level shaders' remaining causes A-H and the FB1.0 emitter / weather decisions |  |
+| SC1-SM3 | 2026-11-29 |  | suite, xenolith | Port SC1's SM3 emission back into the suite's bc2-shader |  |
 | SC1 | 2026-11-29 |  | bfo, xenolith | Shader coverage round 1 (from CA0's ranking) | [ca0-summary.md](../research/rounds/ca0-summary.md) |
 | HK1a-c | 2026-11-29 |  | bfo | Host correctness (HK1a), level-fix mechanics (HK1b), the patch-site table check in bfo CI (HK1c) |  |
 | FIX6 | 2026-11-29 |  | bfo | Fixes for VR2's findings: BFBC1 APT movie load crash (V1), BF1943 HUD icon-set null (V3), the exit report, BFBC2 JOIN GAME presence, the crash report |  |
