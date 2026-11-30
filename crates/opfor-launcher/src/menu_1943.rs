@@ -11,9 +11,7 @@ use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, RichText, Stroke
 use opfor_vfs::ModeId;
 
 use crate::input_monitor::InputDevice;
-use crate::ui_state::{
-    Bf1943Tab, BrowserModeFilter, GlobalUiState, PACIFIC_MAPS, PacificFaction,
-};
+use crate::ui_state::{Bf1943Tab, BrowserModeFilter, GlobalUiState, PACIFIC_MAPS, PacificFaction};
 
 // Battlefield 1943 Pacific Theatre Palette
 const NAVY_BG: Color32 = Color32::from_rgb(17, 24, 29);
@@ -159,7 +157,8 @@ pub fn render_bf1943_menu(
                         action = Bf1943Action::OpenSettings;
                     }
                     ui.add_space(6.0);
-                    for (label, target) in [("VIETNAM", ModeId::Vietnam), ("BFBC2", ModeId::Bfbc2)] {
+                    for (label, target) in [("VIETNAM", ModeId::Vietnam), ("BFBC2", ModeId::Bfbc2)]
+                    {
                         if ui
                             .add(
                                 egui::Button::new(
@@ -261,7 +260,11 @@ pub fn render_bf1943_menu(
 
     // 4. Main Content Area with Subtle Pacific Backdrop
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(NAVY_BG).inner_margin(Margin::same(22)))
+        .frame(
+            egui::Frame::new()
+                .fill(NAVY_BG)
+                .inner_margin(Margin::same(22)),
+        )
         .show(ui, |ui| {
             let full_rect = ui.max_rect();
             if let Some(tex) = backdrop {
@@ -551,23 +554,26 @@ fn render_browser_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) -> Option<St
                                     .font(FontId::proportional(12.0))
                                     .color(INK_MUTED),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new("JOIN SERVER ▶")
-                                                .font(FontId::proportional(12.5))
-                                                .strong()
-                                                .color(Color32::WHITE),
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new("JOIN SERVER ▶")
+                                                    .font(FontId::proportional(12.5))
+                                                    .strong()
+                                                    .color(Color32::WHITE),
+                                            )
+                                            .fill(CORAL_RED)
+                                            .min_size(Vec2::new(130.0, 30.0)),
                                         )
-                                        .fill(CORAL_RED)
-                                        .min_size(Vec2::new(130.0, 30.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    join_level = Some(map.level_path.to_string());
-                                }
-                            });
+                                        .clicked()
+                                    {
+                                        join_level = Some(map.level_path.to_string());
+                                    }
+                                },
+                            );
                         });
                     });
                 ui.add_space(6.0);
@@ -624,7 +630,11 @@ fn render_kits_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) {
             .inner_margin(Margin::symmetric(16, 12))
             .show(ui, |ui| {
                 let title_col = if selected { INK_DARK } else { PARCHMENT };
-                let body_col = if selected { Color32::from_rgb(64, 58, 45) } else { INK_LIGHT };
+                let body_col = if selected {
+                    Color32::from_rgb(64, 58, 45)
+                } else {
+                    INK_LIGHT
+                };
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(
@@ -646,7 +656,11 @@ fn render_kits_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) {
                             ))
                             .font(FontId::proportional(12.0))
                             .strong()
-                            .color(if selected { CORAL_RED } else { BRASS }),
+                            .color(if selected {
+                                CORAL_RED
+                            } else {
+                                BRASS
+                            }),
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -695,9 +709,7 @@ fn render_soldier_tab(
                 if ui
                     .add(
                         egui::Button::new(
-                            RichText::new("SAVE PROFILE")
-                                .strong()
-                                .color(Color32::WHITE),
+                            RichText::new("SAVE PROFILE").strong().color(Color32::WHITE),
                         )
                         .fill(CORAL_RED),
                     )

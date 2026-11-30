@@ -71,7 +71,10 @@ unsafe extern "C" fn sp_f9caa0_note(index: u32, count: u32) {
     static SEEN: AtomicUsize = AtomicUsize::new(0);
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
     if n < 12 || index + 1 == count {
-        crate::log_line(&format!("levelfix: icons_data group {index} of {count} is null (0x00F9CAA0; null #{})", n + 1));
+        crate::log_line(&format!(
+            "levelfix: icons_data group {index} of {count} is null (0x00F9CAA0; null #{})",
+            n + 1
+        ));
     }
 }
 
@@ -92,7 +95,9 @@ static ORIG_MOVIE_PART: OnceLock<MoviePartFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 unsafe extern "stdcall" fn detour_movie_part(name: *const EaString, part: *mut u8) {
     static SEEN: AtomicUsize = AtomicUsize::new(0);
-    let Some(&orig) = ORIG_MOVIE_PART.get() else { return };
+    let Some(&orig) = ORIG_MOVIE_PART.get() else {
+        return;
+    };
     let text = super::seh::read_u32(name as usize)
         .zip(super::seh::read_u32(name as usize + 4))
         .filter(|&(b, e)| b != 0 && e > b && e - b < 512)
@@ -105,7 +110,9 @@ unsafe extern "stdcall" fn detour_movie_part(name: *const EaString, part: *mut u
     }
     unsafe { orig(name, part) };
     if super::seh::read_u32(part as usize + 8) == Some(0) {
-        crate::log_line(&format!("levelfix: movie part '{text}' not found in the loaded bundles (0x00F90CE0)"));
+        crate::log_line(&format!(
+            "levelfix: movie part '{text}' not found in the loaded bundles (0x00F90CE0)"
+        ));
     }
 }
 
@@ -180,13 +187,10 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     #[cfg(target_arch = "x86")]
     {
         if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                STR_EQ,
-                &STR_EQ_PROLOGUE,
-                detour_str_eq as *const c_void,
-            )
+            crate::hooks::install_detour(STR_EQ, &STR_EQ_PROLOGUE, detour_str_eq as *const c_void)
         } {
-            let _ = ORIG_STR_EQ.set(unsafe { std::mem::transmute::<*const c_void, StrEqFn>(tramp) });
+            let _ =
+                ORIG_STR_EQ.set(unsafe { std::mem::transmute::<*const c_void, StrEqFn>(tramp) });
             installed += 1;
         }
         if !is_console_port {
@@ -205,9 +209,14 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         // the movie part probe (diagnostic, not a guard: not counted)
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(MOVIE_PART, &MOVIE_PART_PROLOGUE, detour_movie_part as *const c_void)
+            crate::hooks::install_detour(
+                MOVIE_PART,
+                &MOVIE_PART_PROLOGUE,
+                detour_movie_part as *const c_void,
+            )
         } {
-            let _ = ORIG_MOVIE_PART.set(unsafe { std::mem::transmute::<*const c_void, MoviePartFn>(t) });
+            let _ = ORIG_MOVIE_PART
+                .set(unsafe { std::mem::transmute::<*const c_void, MoviePartFn>(t) });
         }
         if !is_bfbc1 {
             return installed;

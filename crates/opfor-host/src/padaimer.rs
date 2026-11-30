@@ -187,11 +187,19 @@ fn readable_range(addr: usize, len: usize) -> bool {
         return false;
     }
     let mut mi: MemoryBasicInformation = unsafe { std::mem::zeroed() };
-    let ok = unsafe { VirtualQuery(addr as *const c_void, &mut mi, std::mem::size_of::<MemoryBasicInformation>()) };
+    let ok = unsafe {
+        VirtualQuery(
+            addr as *const c_void,
+            &mut mi,
+            std::mem::size_of::<MemoryBasicInformation>(),
+        )
+    };
     if ok == 0 || mi.state != MEM_COMMIT {
         return false;
     }
-    if (mi.protect & PAGE_GUARD) != 0 || (mi.protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_WRITECOPY)) == 0 {
+    if (mi.protect & PAGE_GUARD) != 0
+        || (mi.protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_WRITECOPY)) == 0
+    {
         return false;
     }
     let lo = mi.base_address as usize;
@@ -204,7 +212,13 @@ fn writable_range(addr: usize, len: usize) -> bool {
         return false;
     }
     let mut mi: MemoryBasicInformation = unsafe { std::mem::zeroed() };
-    let ok = unsafe { VirtualQuery(addr as *const c_void, &mut mi, std::mem::size_of::<MemoryBasicInformation>()) };
+    let ok = unsafe {
+        VirtualQuery(
+            addr as *const c_void,
+            &mut mi,
+            std::mem::size_of::<MemoryBasicInformation>(),
+        )
+    };
     if ok == 0 || mi.state != MEM_COMMIT {
         return false;
     }
@@ -279,7 +293,13 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
     let mut addr = 0x10000usize;
     let mut mi: MemoryBasicInformation = unsafe { std::mem::zeroed() };
     while found.len() < MAX_FOUND && addr < 0x7FFF_0000 {
-        let ok = unsafe { VirtualQuery(addr as *const c_void, &mut mi, std::mem::size_of::<MemoryBasicInformation>()) };
+        let ok = unsafe {
+            VirtualQuery(
+                addr as *const c_void,
+                &mut mi,
+                std::mem::size_of::<MemoryBasicInformation>(),
+            )
+        };
         if ok == 0 || mi.region_size == 0 {
             break;
         }
@@ -293,7 +313,8 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
                     let base = q - OFF_YAW;
                     let pref = found.len() % aimers.len().max(1);
                     if let Some(ai) = unsafe { match_pc_aimer(base, aimers, pref) } {
-                        let poly_ptr = unsafe { find_array_data(base + OFF_POLY, &aimers[ai].pc_poly) };
+                        let poly_ptr =
+                            unsafe { find_array_data(base + OFF_POLY, &aimers[ai].pc_poly) };
                         found.push(FoundInstance {
                             ptr: base,
                             aimer_idx: ai,
@@ -330,7 +351,13 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe fn holds_expected(fd: &FoundInstance, a: &AimerSpec, ours: bool, yaw_s: f32, pitch_s: f32) -> bool {
+unsafe fn holds_expected(
+    fd: &FoundInstance,
+    a: &AimerSpec,
+    ours: bool,
+    yaw_s: f32,
+    pitch_s: f32,
+) -> bool {
     if !writable_range(fd.ptr, 0xC0) {
         return false;
     }
@@ -486,7 +513,10 @@ pub fn install(opfor_root: &Path) -> bool {
                 }
             });
     }
-    crate::log_line(&format!("padaimer: loaded {count} console aimer profile(s) from {}", ini_path.display()));
+    crate::log_line(&format!(
+        "padaimer: loaded {count} console aimer profile(s) from {}",
+        ini_path.display()
+    ));
     true
 }
 
@@ -503,7 +533,8 @@ pub fn set_pad_active(pad: bool, yaw_scale: f32, pitch_scale: f32) {
         if st.aimers.is_empty() {
             return;
         }
-        let rescale = pad && st.console_on && (yaw_scale != st.yaw_scale || pitch_scale != st.pitch_scale);
+        let rescale =
+            pad && st.console_on && (yaw_scale != st.yaw_scale || pitch_scale != st.pitch_scale);
         let old_yaw = st.yaw_scale;
         let old_pitch = st.pitch_scale;
         st.yaw_scale = yaw_scale;

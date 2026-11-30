@@ -80,7 +80,9 @@ fn load_xinput() -> Option<XInputGetStateFn> {
             if !h.is_null() {
                 let p = unsafe { GetProcAddress(h, c"XInputGetState".as_ptr().cast()) };
                 if !p.is_null() {
-                    return Some(unsafe { std::mem::transmute::<*const c_void, XInputGetStateFn>(p) });
+                    return Some(unsafe {
+                        std::mem::transmute::<*const c_void, XInputGetStateFn>(p)
+                    });
                 }
             }
         }

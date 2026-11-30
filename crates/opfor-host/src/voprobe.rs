@@ -84,7 +84,8 @@ fn record_multikill(inflictor: usize) -> bool {
         tr.last_killer = inflictor;
         tr.timestamps.clear();
     }
-    tr.timestamps.retain(|&t| now.saturating_duration_since(t) <= window);
+    tr.timestamps
+        .retain(|&t| now.saturating_duration_since(t) <= window);
     tr.timestamps.push(now);
     if tr.timestamps.len() >= need {
         tr.timestamps.clear();
@@ -171,7 +172,9 @@ unsafe extern "fastcall" fn detour_raise(
         };
         let matched = LAST_MATCHED.with(std::cell::Cell::get);
         let name = unsafe { vo_type_name(kind) };
-        crate::log_line(&format!("vo_probe: {side} {name} ({kind}) -> {matched} row(s) matched"));
+        crate::log_line(&format!(
+            "vo_probe: {side} {name} ({kind}) -> {matched} row(s) matched"
+        ));
     }
 }
 
@@ -195,7 +198,10 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             let key = k.trim().to_ascii_lowercase();
             let val = v.trim().trim_matches('"');
             if sec == "debug" && key == "vo_probe" {
-                probe = matches!(val.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
+                probe = matches!(
+                    val.to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                );
             } else if sec == "vo" && key == "multikill_count" {
                 multi_cnt = val.parse::<u32>().unwrap_or(3).clamp(2, 8);
             } else if sec == "vo" && key == "multikill_window_ms" {
@@ -212,14 +218,22 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     {
         if probe
             && let Some(tramp) = unsafe {
-                crate::hooks::install_detour(VO_MATCH, &VO_MATCH_PROLOGUE, detour_match as *const c_void)
+                crate::hooks::install_detour(
+                    VO_MATCH,
+                    &VO_MATCH_PROLOGUE,
+                    detour_match as *const c_void,
+                )
             }
         {
             let _ = ORIG_MATCH.set(unsafe { std::mem::transmute::<*const c_void, MatchFn>(tramp) });
             installed += 1;
         }
         if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(VO_RAISE, &VO_RAISE_PROLOGUE, detour_raise as *const c_void)
+            crate::hooks::install_detour(
+                VO_RAISE,
+                &VO_RAISE_PROLOGUE,
+                detour_raise as *const c_void,
+            )
         } {
             let _ = ORIG_RAISE.set(unsafe { std::mem::transmute::<*const c_void, RaiseFn>(tramp) });
             installed += 1;

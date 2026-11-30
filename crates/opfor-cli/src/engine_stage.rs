@@ -230,7 +230,9 @@ pub fn print_report(r: &EngineStageReport, engine_dir: &Path, sources: &BinarySo
     match r.stale_proxy {
         StaleProxy::Absent => {}
         StaleProxy::Removed => {
-            println!("[engine] dinput8.dll: removed the retired opfor-dll proxy (the host maps the game itself)")
+            println!(
+                "[engine] dinput8.dll: removed the retired opfor-dll proxy (the host maps the game itself)"
+            )
         }
         StaleProxy::Foreign => println!(
             "[engine] dinput8.dll: not OPFOR's, left in place (the host loads the system's DINPUT8 regardless)"
@@ -300,10 +302,19 @@ mod tests {
 
     #[test]
     fn sha256_matches_the_standard_vectors() {
-        assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         let long = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-        assert_eq!(sha256_hex(long), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+        assert_eq!(
+            sha256_hex(long),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
     }
 
     #[test]
@@ -311,13 +322,28 @@ mod tests {
         let t = tmp("fresh");
         let (bfbc2, engine, src) = layout(&t);
         let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
-        assert_eq!((r.payload, r.host, r.stale_proxy), (Staged::Copied, Staged::Copied, StaleProxy::Absent));
-        assert_eq!(fs::read(engine.join("frostbite.bin")).unwrap(), b"STOCK-PAYLOAD");
-        assert_eq!(fs::read(engine.join("OPFOREngine.exe")).unwrap(), b"BUILT-HOST-v2");
-        assert!(!engine.join("dinput8.dll").exists(), "the proxy is never deployed");
+        assert_eq!(
+            (r.payload, r.host, r.stale_proxy),
+            (Staged::Copied, Staged::Copied, StaleProxy::Absent)
+        );
+        assert_eq!(
+            fs::read(engine.join("frostbite.bin")).unwrap(),
+            b"STOCK-PAYLOAD"
+        );
+        assert_eq!(
+            fs::read(engine.join("OPFOREngine.exe")).unwrap(),
+            b"BUILT-HOST-v2"
+        );
+        assert!(
+            !engine.join("dinput8.dll").exists(),
+            "the proxy is never deployed"
+        );
         assert!(!engine.join("BFBC2Game.exe").exists());
         let again = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
-        assert_eq!((again.payload, again.host), (Staged::UpToDate, Staged::UpToDate));
+        assert_eq!(
+            (again.payload, again.host),
+            (Staged::UpToDate, Staged::UpToDate)
+        );
     }
 
     #[test]
@@ -343,7 +369,11 @@ mod tests {
         assert!(!is_retired_proxy(b"MZ not ours"));
         assert!(is_retired_proxy(&proxy_like()));
         // every digest is a well-formed lower-case SHA-256 (the deployed builds also carry the identity)
-        assert!(RETIRED_PROXY_SHA256.iter().all(|d| d.len() == 64 && d.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())));
+        assert!(RETIRED_PROXY_SHA256.iter().all(|d| {
+            d.len() == 64
+                && d.bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        }));
     }
 
     #[test]
@@ -351,10 +381,16 @@ mod tests {
         let t = tmp("newer");
         let (bfbc2, engine, src) = layout(&t);
         write(&engine.join("OPFOREngine.exe"), b"LIVE-REBUILT-HOST-v3");
-        set_mtime(src.host.as_ref().unwrap(), SystemTime::now() - Duration::from_secs(3600));
+        set_mtime(
+            src.host.as_ref().unwrap(),
+            SystemTime::now() - Duration::from_secs(3600),
+        );
         let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
         assert_eq!(r.host, Staged::KeptNewer);
-        assert_eq!(fs::read(engine.join("OPFOREngine.exe")).unwrap(), b"LIVE-REBUILT-HOST-v3");
+        assert_eq!(
+            fs::read(engine.join("OPFOREngine.exe")).unwrap(),
+            b"LIVE-REBUILT-HOST-v3"
+        );
     }
 
     #[test]
@@ -362,18 +398,26 @@ mod tests {
         let t = tmp("stockhost");
         let (bfbc2, engine, src) = layout(&t);
         write(&engine.join("OPFOREngine.exe"), b"STOCK-PAYLOAD");
-        set_mtime(src.host.as_ref().unwrap(), SystemTime::now() - Duration::from_secs(3600));
+        set_mtime(
+            src.host.as_ref().unwrap(),
+            SystemTime::now() - Duration::from_secs(3600),
+        );
         let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
         assert_eq!(r.host, Staged::Copied);
         assert!(r.replaced_stock_host);
-        assert_eq!(fs::read(engine.join("OPFOREngine.exe")).unwrap(), b"BUILT-HOST-v2");
+        assert_eq!(
+            fs::read(engine.join("OPFOREngine.exe")).unwrap(),
+            b"BUILT-HOST-v2"
+        );
     }
 
     #[test]
     fn refuses_the_stock_exe_as_host_and_warns_without_sources() {
         let t = tmp("refuse");
         let (bfbc2, engine, _) = layout(&t);
-        let bad = BinarySources { host: Some(bfbc2.join("BFBC2Game.exe")) };
+        let bad = BinarySources {
+            host: Some(bfbc2.join("BFBC2Game.exe")),
+        };
         assert!(stage_engine_binaries(&bfbc2, &engine, &bad).is_err());
         assert!(!engine.join("OPFOREngine.exe").exists());
         let none = BinarySources::default();
@@ -386,7 +430,12 @@ mod tests {
     fn missing_stock_exe_is_an_error() {
         let t = tmp("missing");
         assert!(
-            stage_engine_binaries(&t.0.join("nope"), &t.0.join("engine"), &BinarySources::default()).is_err()
+            stage_engine_binaries(
+                &t.0.join("nope"),
+                &t.0.join("engine"),
+                &BinarySources::default()
+            )
+            .is_err()
         );
     }
 }

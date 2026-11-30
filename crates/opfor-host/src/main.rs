@@ -33,9 +33,9 @@ mod patch_sites_check;
 mod pe_loader;
 mod persistence;
 mod probes;
-mod ratelog;
 mod profile;
 mod prompts;
+mod ratelog;
 mod server_browser;
 #[cfg(target_arch = "x86")]
 mod start_queue;
@@ -50,9 +50,9 @@ use std::ffi::c_void;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use opfor_vfs::{ModeId, VfsRouter, discover_modules};
 
@@ -86,7 +86,9 @@ pub(crate) fn log_line_sync(msg: &str) {
 
 /// `user/logs` (the crash record's folder), once the logger is set up.
 pub(crate) fn log_dir() -> Option<PathBuf> {
-    LOG_PATH.get().and_then(|p| p.parent().map(Path::to_path_buf))
+    LOG_PATH
+        .get()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
 /// The first-chance faults the vectored handler counted (outside guarded calls).
@@ -116,14 +118,23 @@ static CRASH_EXIT: AtomicU32 = AtomicU32::new(0);
 /// `crash_record::engine_frame_filter`: the engine's filter chose its handler for `exception_code`, which ends the
 /// game; the process must end with a crash code, not the handler's 0.
 pub(crate) fn note_crash_exit(exception_code: u32) {
-    let _ = CRASH_EXIT.compare_exchange(0, exception_code.max(1), Ordering::AcqRel, Ordering::Acquire);
+    let _ = CRASH_EXIT.compare_exchange(
+        0,
+        exception_code.max(1),
+        Ordering::AcqRel,
+        Ordering::Acquire,
+    );
 }
 
 /// The exit code a process ends with: the engine's, unless it says 0 after a handled crash - then the crash's
 /// exception code (0xC0000005 ...), so launchers and the watchdog tell a crash from a quit.
 #[must_use]
 pub(crate) fn crash_exit_code(engine_code: i32, crash: u32) -> i32 {
-    if engine_code == 0 && crash != 0 { crash as i32 } else { engine_code }
+    if engine_code == 0 && crash != 0 {
+        crash as i32
+    } else {
+        engine_code
+    }
 }
 
 /// [`crash_exit_code`] for this process, logged when it changes the code.
@@ -170,7 +181,12 @@ fn init_async_logger(path: PathBuf) {
                     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
                         let _ = writeln!(f, "[OPFOR-HOST] {text}");
                     }
-                    if crash && let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&crash_path) {
+                    if crash
+                        && let Ok(mut f) = OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(&crash_path)
+                    {
                         let _ = writeln!(f, "[OPFOR-HOST] {text}");
                         let _ = f.flush();
                     }
@@ -246,13 +262,20 @@ unsafe extern "system" {
 #[cfg(target_arch = "x86")]
 static FIRST_CHANCE: AtomicU32 = AtomicU32::new(0);
 #[cfg(target_arch = "x86")]
-static LAST_FIRST_CHANCE: [AtomicUsize; 3] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+static LAST_FIRST_CHANCE: [AtomicUsize; 3] = [
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+];
 #[cfg(target_arch = "x86")]
 static ENGINE_FILTER: AtomicUsize = AtomicUsize::new(0);
 
 #[cfg(target_arch = "x86")]
 fn interesting(code: u32) -> bool {
-    matches!(code, 0xC000_0005 | 0xC000_001D | 0xC000_0094 | 0xC000_00FD | 0xC000_0374 | 0x8000_0003)
+    matches!(
+        code,
+        0xC000_0005 | 0xC000_001D | 0xC000_0094 | 0xC000_00FD | 0xC000_0374 | 0x8000_0003
+    )
 }
 
 #[cfg(target_arch = "x86")]
@@ -291,13 +314,17 @@ unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
         let ecx = unsafe { *(ctx.add(0xAC) as *const usize) };
         let eax = unsafe { *(ctx.add(0xB0) as *const usize) };
         let ebp = unsafe { *(ctx.add(0xB4) as *const usize) };
-        reg_str = format!(" eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}");
+        reg_str = format!(
+            " eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}"
+        );
         // the ClassInfo name when the crash is DBX createInstance (0x0049EA77), read under the fault guard
         if rec.addr as usize == 0x0049_EA77 {
             let name = levelfix::seh::read_u32(edi + 4)
                 .and_then(|info| levelfix::seh::read_u32(info as usize))
                 .and_then(|p| levelfix::seh::read_cstr(p as usize, 96));
-            if let Some(name) = name.filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_graphic())) {
+            if let Some(name) =
+                name.filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_graphic()))
+            {
                 reg_str.push_str(&format!(" class='{name}'"));
             }
         }
@@ -327,13 +354,22 @@ unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
 unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
     if !ep.is_null() && unsafe { !(*ep).record.is_null() } {
         // the record first, written on this thread (fix5 D6): crashreport.xml + opfor_crash.log
-        let wrote = unsafe { crash_record::report(ep.cast(), "the top-level filter", first_chance_count()) };
+        let wrote = unsafe {
+            crash_record::report(ep.cast(), "the top-level filter", first_chance_count())
+        };
         levelfix::hits::report("crash", false);
         let line = unsafe { crash_line(ep) };
         // the detail line (the DBX class name at 0x0049EA77) goes to opfor_crash.log too when no record was written
-        let seq = queue_line(if wrote { format!("crash detail: {line}") } else { format!("{CRASH_MARK}{line}") });
+        let seq = queue_line(if wrote {
+            format!("crash detail: {line}")
+        } else {
+            format!("{CRASH_MARK}{line}")
+        });
         let t0 = std::time::Instant::now();
-        while seq != 0 && LOG_WRITTEN.load(Ordering::Acquire) < seq && t0.elapsed().as_millis() < 1500 {
+        while seq != 0
+            && LOG_WRITTEN.load(Ordering::Acquire) < seq
+            && t0.elapsed().as_millis() < 1500
+        {
             std::thread::yield_now();
         }
     }
@@ -347,18 +383,30 @@ unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
 /// The exe's SetUnhandledExceptionFilter (import override): keep the host's filter installed, remember the engine's,
 /// return the one it replaced, as the real call does.
 #[cfg(target_arch = "x86")]
-pub(crate) unsafe extern "system" fn hook_set_unhandled_filter(filter: Option<TopFilter>) -> Option<TopFilter> {
+pub(crate) unsafe extern "system" fn hook_set_unhandled_filter(
+    filter: Option<TopFilter>,
+) -> Option<TopFilter> {
     let new = filter.map_or(0, |f| f as usize);
     let old = ENGINE_FILTER.swap(new, Ordering::AcqRel);
-    log_line(&format!("exception filter: the engine's top-level filter is 0x{new:08X}; the host's reports first"));
-    if old == 0 { None } else { Some(unsafe { std::mem::transmute::<usize, TopFilter>(old) }) }
+    log_line(&format!(
+        "exception filter: the engine's top-level filter is 0x{new:08X}; the host's reports first"
+    ));
+    if old == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute::<usize, TopFilter>(old) })
+    }
 }
 
 fn detect_roots() -> (PathBuf, PathBuf) {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
     let exe_dir = exe.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
     // If running from engine/OPFOREngine.exe -> opfor_root is parent; otherwise check ./engine
-    if exe_dir.join("Dist").is_dir() || exe_dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("engine")) {
+    if exe_dir.join("Dist").is_dir()
+        || exe_dir
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("engine"))
+    {
         let root = exe_dir.parent().unwrap_or(&exe_dir).to_path_buf();
         (root, exe_dir)
     } else {
@@ -472,7 +520,12 @@ fn main() {
         imports::init(&root, router);
         // before the import table is resolved: the guard's routes are matched against every import
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
-        net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
+        net_guard::init(ini::get_bool(
+            &opfor_ini,
+            "patches",
+            "offline_network_guard",
+            true,
+        ));
         server_browser::init(&root);
         onslaught_hud::init(&root);
 
@@ -502,10 +555,15 @@ fn main() {
             mapped.override_count,
             mapped.entry_point
         ));
-        log_line(&format!("network guard: {} import slots routed by address", net_guard::routed_imports()));
+        log_line(&format!(
+            "network guard: {} import slots routed by address",
+            net_guard::routed_imports()
+        ));
         if engine_dir.join("dinput8.dll").is_file() {
             // the retired opfor-dll proxy (setups before round HK1a) or a wrapper: never loaded (pe_loader)
-            log_line("note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)");
+            log_line(
+                "note: engine\\dinput8.dll is ignored; DINPUT8 comes from the system directory (Setup removes OPFOR's old proxy)",
+            );
         }
 
         // the game's SEH frames validate only when the host's headers name the game's read-only sections (VR2's V7)
@@ -514,12 +572,16 @@ fn main() {
                 "sections: the host's section table names the game's {} sections ({n} entries): its __except frames validate",
                 mapped.section_count
             )),
-            Err(e) => log_line(&format!("sections: the game's sections not presented ({e}): its __except frames will not run")),
+            Err(e) => log_line(&format!(
+                "sections: the game's sections not presented ({e}): its __except frames will not run"
+            )),
         }
 
         // The exe's static TLS: its index (0x0187AC7C) is left as mapped (0); its one reader is replaced instead.
         let tls_fix = unsafe { hooks::install_tls_user_fix() };
-        log_line(&format!("exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): {tls_fix}"));
+        log_line(&format!(
+            "exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): {tls_fix}"
+        ));
 
         // Enable 1 ms Windows scheduler timer resolution for smoother Frostbite frame pacing
         unsafe { win32::timeBeginPeriod(1) };
@@ -556,7 +618,10 @@ fn main() {
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)
-        log_line(&format!("entering Frostbite at 0x{:08X}", mapped.entry_point));
+        log_line(&format!(
+            "entering Frostbite at 0x{:08X}",
+            mapped.entry_point
+        ));
         // registered last, after every hook: it only counts first-chance faults (HK1b)
         unsafe { AddVectoredExceptionHandler(0, veh_capture) };
         let entry: unsafe extern "system" fn() -> i32 =

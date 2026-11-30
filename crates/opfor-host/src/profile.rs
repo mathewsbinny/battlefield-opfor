@@ -82,7 +82,10 @@ fn clean_tag(raw: &str) -> String {
     if t == "-1" {
         return String::new();
     }
-    t.chars().filter(char::is_ascii_alphanumeric).take(4).collect()
+    t.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(4)
+        .collect()
 }
 
 fn load_ini(path: &Path) -> (String, String) {
@@ -92,7 +95,9 @@ fn load_ini(path: &Path) -> (String, String) {
     if let Some(v) = crate::ini::get(&txt, "profile", "name") {
         name = clean_name(&v);
     }
-    if let Some(v) = crate::ini::get(&txt, "profile", "clantag").or_else(|| crate::ini::get(&txt, "profile", "clan_tag")) {
+    if let Some(v) = crate::ini::get(&txt, "profile", "clantag")
+        .or_else(|| crate::ini::get(&txt, "profile", "clan_tag"))
+    {
         tag = clean_tag(&v);
     }
     (name, tag)
@@ -108,7 +113,9 @@ fn rewrite_profile_ini(existing: &str, name: &str, tag: &str) -> String {
     for raw in crate::ini::strip_bom(existing).lines() {
         let line = raw.trim();
         if line.starts_with('[') && line.ends_with(']') {
-            in_profile = line[1..line.len() - 1].trim().eq_ignore_ascii_case("profile");
+            in_profile = line[1..line.len() - 1]
+                .trim()
+                .eq_ignore_ascii_case("profile");
             if !in_profile {
                 rest.push_str(raw.trim_end_matches('\r'));
                 rest.push('\n');
@@ -117,8 +124,11 @@ fn rewrite_profile_ini(existing: &str, name: &str, tag: &str) -> String {
         }
         if in_profile {
             // other [profile] keys stay; name / clantag are the new ones
-            let key = line.split_once('=').map(|(k, _)| k.trim().to_ascii_lowercase());
-            if !line.is_empty() && !matches!(key.as_deref(), Some("name" | "clantag" | "clan_tag")) {
+            let key = line
+                .split_once('=')
+                .map(|(k, _)| k.trim().to_ascii_lowercase());
+            if !line.is_empty() && !matches!(key.as_deref(), Some("name" | "clantag" | "clan_tag"))
+            {
                 kept_profile_keys.push(raw.trim_end_matches('\r').to_string());
             }
             continue;
@@ -143,7 +153,10 @@ fn save_ini(p: &ProfileData) {
         let _ = fs::create_dir_all(parent);
     }
     let existing = crate::ini::read(&p.ini_path);
-    let _ = fs::write(&p.ini_path, rewrite_profile_ini(&existing, &p.name, &p.clan_tag));
+    let _ = fs::write(
+        &p.ini_path,
+        rewrite_profile_ini(&existing, &p.name, &p.clan_tag),
+    );
 }
 
 pub fn current_name() -> String {
@@ -165,7 +178,9 @@ pub fn current_tag() -> String {
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let ini_path = opfor_root.join("user").join("profile.ini");
     let (name, clan_tag) = load_ini(&ini_path);
-    crate::log_line(&format!("profile: loaded name='{name}', clantag='{clan_tag}'"));
+    crate::log_line(&format!(
+        "profile: loaded name='{name}', clantag='{clan_tag}'"
+    ));
     if let Ok(mut g) = PROFILE.lock() {
         *g = Some(ProfileData {
             ini_path,
@@ -195,7 +210,9 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             let detour_addr = (detour_identity as *const () as usize).to_le_bytes();
             if unsafe { crate::hooks::write_code(IDENTITY_SLOT, &detour_addr) } {
                 installed += 1;
-                crate::log_line("profile: scoreboard identity slot patched (replaces 'Human player')");
+                crate::log_line(
+                    "profile: scoreboard identity slot patched (replaces 'Human player')",
+                );
             }
         }
     }
@@ -398,7 +415,10 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     // The PC engine answers none of the console ones; the host does, offline.
     if active_mode == opfor_vfs::ModeId::Bf1943 {
         match name {
-            "presenceRequestOnline" | "readyToLogin" | "presenceCreateAccount" | "presenceRestartLogin" => {
+            "presenceRequestOnline"
+            | "readyToLogin"
+            | "presenceCreateAccount"
+            | "presenceRestartLogin" => {
                 unsafe { send_simple_menu_event(ui, b"presenceConnected\0") };
                 PRESENCE_ANSWERED.store(true, std::sync::atomic::Ordering::Release);
                 crate::log_line(&format!(
@@ -410,11 +430,15 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                 // a 40-frame looping sprite that calls partyCheckDone whatever the answer (MC0); the
                 // answer would be the event presenceIsInParty(bool), which the PC exe never sends.
                 // Acknowledged (no party offline) so the engine does not see an unknown command.
-                crate::log_line(&format!("profile(BF1943): 'isInParty' ({args}) -> acknowledged, not in a party"));
+                crate::log_line(&format!(
+                    "profile(BF1943): 'isInParty' ({args}) -> acknowledged, not in a party"
+                ));
                 return true;
             }
             "popupRequest" => {
-                crate::log_line(&format!("profile(BF1943): 'popupRequest' ({args}) -> acknowledged, no popup"));
+                crate::log_line(&format!(
+                    "profile(BF1943): 'popupRequest' ({args}) -> acknowledged, no popup"
+                ));
                 return true;
             }
             _ => {}
@@ -437,10 +461,15 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
 
             let evt = unsafe { acquire(ui, std::ptr::null_mut()) };
             if !evt.is_null() {
-                let n = CString::new(current_name()).unwrap_or_else(|_| CString::new("Player").unwrap());
+                let n = CString::new(current_name())
+                    .unwrap_or_else(|_| CString::new("Player").unwrap());
                 let t = CString::new(current_tag()).unwrap_or_else(|_| CString::new("").unwrap());
                 unsafe {
-                    add_str(evt, std::ptr::null_mut(), b"presenceLoginAccount\0".as_ptr());
+                    add_str(
+                        evt,
+                        std::ptr::null_mut(),
+                        b"presenceLoginAccount\0".as_ptr(),
+                    );
                     add_val(evt, std::ptr::null_mut(), make_str(n.as_ptr().cast()));
                     add_val(evt, std::ptr::null_mut(), make_str(t.as_ptr().cast()));
                     queue(ui, std::ptr::null_mut(), evt);
@@ -501,15 +530,28 @@ mod tests {
     fn saving_keeps_the_other_sections() {
         let old = "\u{FEFF}[profile]\r\nname=Old\r\nclantag=XX\r\nregion=2\r\n\r\n[unlocks]\r\nall_progression=1\r\n[redeemed]\r\nf2000=1\r\n";
         let new = rewrite_profile_ini(old, "Ann", "AB1");
-        assert!(new.starts_with("[profile]\nname=Ann\nclantag=AB1\nregion=2\n"), "{new}");
+        assert!(
+            new.starts_with("[profile]\nname=Ann\nclantag=AB1\nregion=2\n"),
+            "{new}"
+        );
         assert!(new.contains("[unlocks]\nall_progression=1\n"));
         assert!(new.contains("[redeemed]\nf2000=1\n"));
         assert!(!new.contains("Old") && !new.contains('\u{FEFF}'));
-        assert_eq!(crate::ini::get(&new, "redeemed", "f2000").as_deref(), Some("1"));
-        assert_eq!(rewrite_profile_ini("", "Ann", ""), "[profile]\nname=Ann\nclantag=\n");
+        assert_eq!(
+            crate::ini::get(&new, "redeemed", "f2000").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            rewrite_profile_ini("", "Ann", ""),
+            "[profile]\nname=Ann\nclantag=\n"
+        );
         let p = std::env::temp_dir().join(format!("bfo-profile-{}.ini", std::process::id()));
         std::fs::write(&p, old).unwrap();
-        save_ini(&ProfileData { ini_path: p.clone(), name: "Bob".into(), clan_tag: "Z".into() });
+        save_ini(&ProfileData {
+            ini_path: p.clone(),
+            name: "Bob".into(),
+            clan_tag: "Z".into(),
+        });
         assert_eq!(load_ini(&p), ("Bob".to_string(), "Z".to_string()));
         assert!(std::fs::read_to_string(&p).unwrap().contains("[unlocks]"));
         let _ = std::fs::remove_file(&p);

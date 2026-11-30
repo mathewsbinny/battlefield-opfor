@@ -116,7 +116,11 @@ pub fn parse_index(arg: &str) -> Option<usize> {
 /// f32 bit patterns. `None` when a size is not a positive whole number of pixels below 65536 (not
 /// set yet, or not a mode), or the refresh is not finite.
 #[must_use]
-pub fn settings_mode_from_raw(width_bits: u32, height_bits: u32, refresh_bits: u32) -> Option<Mode> {
+pub fn settings_mode_from_raw(
+    width_bits: u32,
+    height_bits: u32,
+    refresh_bits: u32,
+) -> Option<Mode> {
     let px = |bits: u32| {
         let v = f32::from_bits(bits);
         ((1.0..65536.0).contains(&v) && v.fract() == 0.0).then_some(v as u32)
@@ -125,7 +129,11 @@ pub fn settings_mode_from_raw(width_bits: u32, height_bits: u32, refresh_bits: u
     Some(Mode {
         width: px(width_bits)?,
         height: px(height_bits)?,
-        refresh: if refresh.is_finite() { refresh } else { return None },
+        refresh: if refresh.is_finite() {
+            refresh
+        } else {
+            return None;
+        },
     })
 }
 
@@ -235,18 +243,35 @@ mod tests {
         let cur = settings_mode_from_raw(0x44F0_0000, 0x4487_0000, 0x4270_0000);
         assert_eq!(cur, Some(m(1920, 1080, 60.0)));
         // 59.94 Hz as the engine copies it
-        let ntsc = settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), 59.94f32.to_bits());
-        assert_eq!(decide(Some(m(1920, 1080, 60.0)), ntsc, true), Action::IgnoreCurrent);
+        let ntsc =
+            settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), 59.94f32.to_bits());
+        assert_eq!(
+            decide(Some(m(1920, 1080, 60.0)), ntsc, true),
+            Action::IgnoreCurrent
+        );
         // now the same-mode check fires for the boot's request of the mode in force
-        assert_eq!(decide(Some(m(1920, 1080, 60.0)), cur, true), Action::IgnoreCurrent);
+        assert_eq!(
+            decide(Some(m(1920, 1080, 60.0)), cur, true),
+            Action::IgnoreCurrent
+        );
         assert_eq!(decide(Some(m(1280, 720, 60.0)), cur, true), Action::Defer);
         // not set yet / not a mode: unknown, never "the same"
         assert_eq!(settings_mode_from_raw(0, 0, 0), None);
         assert_eq!(settings_mode_from_raw(1920, 1080, 0x4270_0000), None); // integers are denormals
-        assert_eq!(settings_mode_from_raw(1920.5f32.to_bits(), 1080.0f32.to_bits(), 0), None);
-        assert_eq!(settings_mode_from_raw(f32::NAN.to_bits(), 1080.0f32.to_bits(), 0), None);
         assert_eq!(
-            settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), f32::INFINITY.to_bits()),
+            settings_mode_from_raw(1920.5f32.to_bits(), 1080.0f32.to_bits(), 0),
+            None
+        );
+        assert_eq!(
+            settings_mode_from_raw(f32::NAN.to_bits(), 1080.0f32.to_bits(), 0),
+            None
+        );
+        assert_eq!(
+            settings_mode_from_raw(
+                1920.0f32.to_bits(),
+                1080.0f32.to_bits(),
+                f32::INFINITY.to_bits()
+            ),
             None
         );
     }

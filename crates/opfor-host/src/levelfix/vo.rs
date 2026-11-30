@@ -151,7 +151,8 @@ const SOUND_BANK_SELECT_CONT: usize = 0x00FF_27E1;
 // Audio mix-item loop null-entry guard (`0x01015450`: `mov eax, [esp+0x1c]; fld qword ptr [0x14d9640]`)
 const AUDIO_MIX_ITEM_GUARD: usize = 0x0101_5450;
 
-const AUDIO_MIX_ITEM_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x1C, 0xDD, 0x05, 0x40, 0x96, 0x4D, 0x01];
+const AUDIO_MIX_ITEM_PROLOGUE: [u8; 10] =
+    [0x8B, 0x44, 0x24, 0x1C, 0xDD, 0x05, 0x40, 0x96, 0x4D, 0x01];
 
 const AUDIO_MIX_ITEM_CONT: usize = 0x0101_545A;
 
@@ -304,7 +305,8 @@ const SP_TERR_B14_SKIP: usize = 0x006E_C0E9;
 // SP entity `[esi+0x44]` null flag-write guard (`0x00554A85`)
 const SP_ENT44_FLAG_GUARD: usize = 0x0055_4A85;
 
-const SP_ENT44_FLAG_PROLOGUE: [u8; 10] = [0x8B, 0x46, 0x44, 0x81, 0x48, 0x10, 0x00, 0x00, 0x00, 0x02];
+const SP_ENT44_FLAG_PROLOGUE: [u8; 10] =
+    [0x8B, 0x46, 0x44, 0x81, 0x48, 0x10, 0x00, 0x00, 0x00, 0x02];
 
 const SP_ENT44_FLAG_CONT: usize = 0x0055_4A8F;
 
@@ -336,7 +338,8 @@ const SP_AI_MGR8_CONT: usize = 0x00E5_2D0E;
 // SP entity `[esi+0x44]` null flag-write #2 guard (`0x0053E5F7`)
 const SP_ENT44_FLAG2_GUARD: usize = 0x0053_E5F7;
 
-const SP_ENT44_FLAG2_PROLOGUE: [u8; 10] = [0x8B, 0x46, 0x44, 0x81, 0x48, 0x10, 0x00, 0x00, 0x00, 0x02];
+const SP_ENT44_FLAG2_PROLOGUE: [u8; 10] =
+    [0x8B, 0x46, 0x44, 0x81, 0x48, 0x10, 0x00, 0x00, 0x00, 0x02];
 
 const SP_ENT44_FLAG2_CONT: usize = 0x0053_E601;
 
@@ -1224,7 +1227,9 @@ static ORIG_LEVEL_LIST_WALK: OnceLock<LevelListWalkFn> = OnceLock::new();
 static ORIG_RES_PROXY_LOAD: OnceLock<ResProxyLoadFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-static ORIG_INGAME_COMP_INIT: OnceLock<unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void)> = OnceLock::new();
+static ORIG_INGAME_COMP_INIT: OnceLock<
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void),
+> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
 static ORIG_INGAME_COMP_INIT2: OnceLock<
@@ -2525,7 +2530,13 @@ unsafe extern "cdecl" fn detour_vo_walk(object: *mut c_void, a: *mut c_void, b: 
         let ty = unsafe { get_type(object, std::ptr::null_mut()) };
         if !ty.is_null() {
             let is_kind: IsKindOfFn = unsafe { std::mem::transmute(IS_KIND_OF) };
-            if unsafe { is_kind(ty, std::ptr::null_mut(), REF_OBJECT_DATA_TYPE as *mut c_void) } {
+            if unsafe {
+                is_kind(
+                    ty,
+                    std::ptr::null_mut(),
+                    REF_OBJECT_DATA_TYPE as *mut c_void,
+                )
+            } {
                 let bp = unsafe { *((object as usize + 0x78) as *const usize) };
                 if bp == 0 || unsafe { *((bp + 0x50) as *const usize) } == 0 {
                     super::hits::note_hit(detour_vo_walk as *const () as usize);
@@ -2773,7 +2784,6 @@ unsafe extern "C" fn sp_ai_sub14_guard_entry() {
 
 #[cfg(target_arch = "x86")]
 static NODE_WALK_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
@@ -4693,7 +4703,8 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 detour_vo_walk as *const c_void,
             )
         } {
-            let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
+            let _ =
+                ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
             installed += 1;
         }
         if !is_console_port {

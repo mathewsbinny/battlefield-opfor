@@ -91,7 +91,10 @@ pub fn cmd_extract_console_aimer(root: &Path, args: &[String]) -> Result<(), Str
         .map_err(|e| format!("write {}: {e}", out_path.display()))?;
 
     let count = parse_halo_aimer_instances(&pc_xml).len();
-    println!("Wrote {count} console HaloAimerData profiles -> {}", out_path.display());
+    println!(
+        "Wrote {count} console HaloAimerData profiles -> {}",
+        out_path.display()
+    );
     Ok(())
 }
 
@@ -132,7 +135,12 @@ fn load_halo_aimer_from_fbrb(path: &Path) -> Result<String, String> {
                 .to_ascii_lowercase()
                 .ends_with(HALO_AIMER_DBX_SUFFIX)
         })
-        .ok_or_else(|| format!("{HALO_AIMER_DBX_SUFFIX} not found inside {}", path.display()))?;
+        .ok_or_else(|| {
+            format!(
+                "{HALO_AIMER_DBX_SUFFIX} not found inside {}",
+                path.display()
+            )
+        })?;
     crate::dbxio::to_xml(&entry.data).map_err(|e| format!("dbx parse {}: {e}", entry.name))
 }
 

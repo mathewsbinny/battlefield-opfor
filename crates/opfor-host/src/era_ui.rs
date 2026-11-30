@@ -24,9 +24,9 @@ use std::collections::HashSet;
 #[cfg(target_arch = "x86")]
 use std::ffi::c_void;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_arch = "x86")]
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use opfor_vfs::ModeId;
 
@@ -127,12 +127,8 @@ pub fn classify_fscommand(mode: ModeId, name: &str) -> ShimAction {
             }
             "clearDeathMessages" | "clearLocalDeathMessages" => ShimAction::BridgeClearMessages,
             "setActiveAwardInRound" if mode == ModeId::Bfbc1 => ShimAction::HandleAward,
-            "popupRequest"
-            | "requestFLEntry"
-            | "setFLListPageNr"
-            | "setLBListPageNr"
-            | "startMusic"
-            | "startTutorial"
+            "popupRequest" | "requestFLEntry" | "setFLListPageNr" | "setLBListPageNr"
+            | "startMusic" | "startTutorial"
                 if mode == ModeId::Bf1943 =>
             {
                 ShimAction::HandleBf1943Legacy
@@ -247,7 +243,9 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
                 .and_then(|mut g| g.as_mut().map(|s| s.apply_array_cmd(&name, &args)))
                 .unwrap_or(false);
             if should_log {
-                crate::log_line(&format!("era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"));
+                crate::log_line(&format!(
+                    "era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"
+                ));
             }
         }
         ShimAction::BridgeClearMessages => {
@@ -263,12 +261,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             }
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe {
-                    orig(
-                        hud_self,
-                        edx,
-                        b"clearServerMessages\0".as_ptr(),
-                        args_ptr,
-                    );
+                    orig(hud_self, edx, b"clearServerMessages\0".as_ptr(), args_ptr);
                 }
             }
         }
@@ -291,7 +284,9 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
                 .and_then(|mut g| g.as_mut().map(|s| s.apply_bf1943_legacy(&name, &args)))
                 .unwrap_or(false);
             if should_log {
-                crate::log_line(&format!("era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"));
+                crate::log_line(&format!(
+                    "era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"
+                ));
             }
         }
     }
@@ -314,9 +309,8 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_ingame_fscommand as *const c_void,
         )
     } {
-        let _ = ORIG_INGAME_FSCMD.set(unsafe {
-            std::mem::transmute::<*const c_void, IngameFsCmdFn>(tramp)
-        });
+        let _ = ORIG_INGAME_FSCMD
+            .set(unsafe { std::mem::transmute::<*const c_void, IngameFsCmdFn>(tramp) });
         crate::log_line(&format!(
             "era_ui({initial_mode:?}): detour IngameFSCommandDispatcher @ 0x00753540 installed"
         ));
@@ -344,7 +338,10 @@ mod tests {
     #[test]
     fn classifies_bfbc1_fscommands() {
         for c in ["setArray", "setArrayCount", "setArrayIndex", "refreshArray"] {
-            assert_eq!(classify_fscommand(ModeId::Bfbc1, c), ShimAction::HandleArray);
+            assert_eq!(
+                classify_fscommand(ModeId::Bfbc1, c),
+                ShimAction::HandleArray
+            );
         }
         for c in ["clearDeathMessages", "clearLocalDeathMessages"] {
             assert_eq!(
@@ -361,15 +358,27 @@ mod tests {
             classify_fscommand(ModeId::Bfbc1, "startTutorial"),
             ShimAction::PassThrough
         );
-        for c in ["pauseGame", "enableMinimap", "zoomMinimap", "selectSpawnPoint", "enterMenu"] {
-            assert_eq!(classify_fscommand(ModeId::Bfbc1, c), ShimAction::PassThrough);
+        for c in [
+            "pauseGame",
+            "enableMinimap",
+            "zoomMinimap",
+            "selectSpawnPoint",
+            "enterMenu",
+        ] {
+            assert_eq!(
+                classify_fscommand(ModeId::Bfbc1, c),
+                ShimAction::PassThrough
+            );
         }
     }
 
     #[test]
     fn classifies_bf1943_fscommands() {
         for c in ["setArray", "setArrayCount", "setArrayIndex", "refreshArray"] {
-            assert_eq!(classify_fscommand(ModeId::Bf1943, c), ShimAction::HandleArray);
+            assert_eq!(
+                classify_fscommand(ModeId::Bf1943, c),
+                ShimAction::HandleArray
+            );
         }
         for c in ["clearDeathMessages", "clearLocalDeathMessages"] {
             assert_eq!(

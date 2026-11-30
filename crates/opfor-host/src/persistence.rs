@@ -52,9 +52,21 @@ pub mod rules {
     #[must_use]
     pub const fn commit(session: Session, handover: i32) -> Commit {
         match (session, handover) {
-            (Session::Multiplayer, FINALIZE) => Commit { campaign_file: false, career_file: true, round_ended: true },
-            (Session::Campaign, FINALIZE) => Commit { campaign_file: true, career_file: false, round_ended: false },
-            _ => Commit { campaign_file: false, career_file: false, round_ended: false },
+            (Session::Multiplayer, FINALIZE) => Commit {
+                campaign_file: false,
+                career_file: true,
+                round_ended: true,
+            },
+            (Session::Campaign, FINALIZE) => Commit {
+                campaign_file: true,
+                career_file: false,
+                round_ended: false,
+            },
+            _ => Commit {
+                campaign_file: false,
+                career_file: false,
+                round_ended: false,
+            },
         }
     }
 
@@ -134,11 +146,36 @@ struct Promo {
 }
 
 const PROMOS: &[Promo] = &[
-    Promo { code: "v3teran", weapon: "f2000", display: "FN F2000", bit: 3 },
-    Promo { code: "your3mynextt4rget", weapon: "qbu88", display: "QBU-88", bit: 11 },
-    Promo { code: "try4ndrunf0rcov3r", weapon: "m60", display: "M60", bit: 19 },
-    Promo { code: "cov3r1ngthecorn3r", weapon: "uzi", display: "Silenced Uzi", bit: 15 },
-    Promo { code: "aw3somef1rep0wer", weapon: "u12", display: "USAS-12", bit: 7 },
+    Promo {
+        code: "v3teran",
+        weapon: "f2000",
+        display: "FN F2000",
+        bit: 3,
+    },
+    Promo {
+        code: "your3mynextt4rget",
+        weapon: "qbu88",
+        display: "QBU-88",
+        bit: 11,
+    },
+    Promo {
+        code: "try4ndrunf0rcov3r",
+        weapon: "m60",
+        display: "M60",
+        bit: 19,
+    },
+    Promo {
+        code: "cov3r1ngthecorn3r",
+        weapon: "uzi",
+        display: "Silenced Uzi",
+        bit: 15,
+    },
+    Promo {
+        code: "aw3somef1rep0wer",
+        weapon: "u12",
+        display: "USAS-12",
+        bit: 7,
+    },
 ];
 
 pub fn snapshot_stats() -> BTreeMap<String, f32> {
@@ -166,12 +203,23 @@ pub fn flush_stats(why: &str) {
         // a file that already holds these values is left byte for byte as it is (VR2's V8: a campaign-only session's
         // quit rewrote stats.txt's header comment)
         if unchanged_on_disk(path, stats) {
-            crate::log_line(&format!("persist: {} already holds the {} stats on {why}: not rewritten", path.display(), stats.len()));
+            crate::log_line(&format!(
+                "persist: {} already holds the {} stats on {why}: not rewritten",
+                path.display(),
+                stats.len()
+            ));
             continue;
         }
         match write_stats(path, stats, kind) {
-            Ok(()) => crate::log_line(&format!("persist: saved {} stats to {} on {why}", stats.len(), path.display())),
-            Err(e) => crate::log_line(&format!("persist: saving {} on {why} failed ({e})", path.display())),
+            Ok(()) => crate::log_line(&format!(
+                "persist: saved {} stats to {} on {why}",
+                stats.len(),
+                path.display()
+            )),
+            Err(e) => crate::log_line(&format!(
+                "persist: saving {} on {why} failed ({e})",
+                path.display()
+            )),
         }
     }
 }
@@ -216,7 +264,9 @@ struct PersistState {
 #[cfg(target_arch = "x86")]
 fn current_session() -> Option<Session> {
     let ui = crate::levelfix::seh::read_u32(UI_MANAGER_GLOBAL).filter(|&p| p != 0);
-    let sp_byte = ui.and_then(|p| crate::levelfix::seh::read_u32(p as usize + UI_SINGLEPLAYER_OFF)).map(|w| w as u8);
+    let sp_byte = ui
+        .and_then(|p| crate::levelfix::seh::read_u32(p as usize + UI_SINGLEPLAYER_OFF))
+        .map(|w| w as u8);
     rules::session(sp_byte, crate::start_queue::last_start_type())
 }
 
@@ -224,7 +274,8 @@ static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
 static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
 
 #[cfg(target_arch = "x86")]
-type UnlocksComputeFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void);
+type UnlocksComputeFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void);
 #[cfg(target_arch = "x86")]
 type ApplyLicensesFn =
     unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
@@ -287,7 +338,12 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
         campaign_path.display()
     ));
     if let Ok(mut g) = STATE.lock() {
-        *g = Some(PersistState { stats_path, stats, campaign_path, campaign });
+        *g = Some(PersistState {
+            stats_path,
+            stats,
+            campaign_path,
+            campaign,
+        });
     }
 
     let mut installed = 0usize;
@@ -334,7 +390,8 @@ unsafe fn hook_stats_commit() {
     if ORIG_COMMIT.get().is_some() {
         return;
     }
-    let Some(listener) = crate::levelfix::seh::read_u32(STATS_LISTENER_GLOBAL).filter(|&p| p != 0) else {
+    let Some(listener) = crate::levelfix::seh::read_u32(STATS_LISTENER_GLOBAL).filter(|&p| p != 0)
+    else {
         return;
     };
     let listener = listener as usize as *mut c_void;
@@ -394,7 +451,11 @@ fn store_stats(kind: Session, snapshot: BTreeMap<String, f32>) {
         Session::Campaign => (&st.campaign_path, &mut st.campaign),
     };
     match write_stats(path, &snapshot, kind) {
-        Ok(()) => crate::log_line(&format!("persist: saved {} stats to {}", snapshot.len(), path.display())),
+        Ok(()) => crate::log_line(&format!(
+            "persist: saved {} stats to {}",
+            snapshot.len(),
+            path.display()
+        )),
         // the session keeps them either way (the next finalize or the quit path writes them)
         Err(e) => crate::log_line(&format!(
             "persist: writing {} failed ({e}) - stats NOT saved to disk (kept for this session)",
@@ -415,11 +476,15 @@ unsafe extern "fastcall" fn detour_stats_commit(
 ) {
     if !stats.is_null() {
         let owner = unsafe { *((stats as usize + STATS_OWNER_ID_OFF) as *const u32) };
-        let name = unsafe { crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8) }
-            .unwrap_or_default();
+        let name = unsafe {
+            crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8)
+        }
+        .unwrap_or_default();
         if owner == LOCAL_PLAYER_ID.load(Ordering::Relaxed) || is_local_name(&name) {
             let session = current_session();
-            let c = session.map(|s| rules::commit(s, handover)).unwrap_or_default();
+            let c = session
+                .map(|s| rules::commit(s, handover))
+                .unwrap_or_default();
             crate::log_line(&format!(
                 "persist: stats hand-over {handover} ({}) in a {} session: {}",
                 match handover {
@@ -442,7 +507,14 @@ unsafe extern "fastcall" fn detour_stats_commit(
             ));
             if c.career_file || c.campaign_file {
                 let snapshot = unsafe { read_stats(stats) };
-                store_stats(if c.career_file { Session::Multiplayer } else { Session::Campaign }, snapshot);
+                store_stats(
+                    if c.career_file {
+                        Session::Multiplayer
+                    } else {
+                        Session::Campaign
+                    },
+                    snapshot,
+                );
             }
             if c.round_ended {
                 crate::onslaught_hud::on_round_ended();
@@ -470,8 +542,10 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
-    type FindStatsFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
-    type StatsSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, f32) -> *mut f32;
+    type FindStatsFn =
+        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
+    type StatsSetFn =
+        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, f32) -> *mut f32;
     let find_stats: FindStatsFn = unsafe { std::mem::transmute(FIND_PLAYER_STATS) };
     let stats_set: StatsSetFn = unsafe { std::mem::transmute(STATS_SET) };
 
@@ -483,8 +557,9 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
     }
 
     let id = unsafe { *(id_ptr as *const u32) };
-    let name = unsafe { crate::win32::from_ansi_ptr((player as usize + PLAYER_ID_OFF + 8) as *const u8) }
-        .unwrap_or_default();
+    let name =
+        unsafe { crate::win32::from_ansi_ptr((player as usize + PLAYER_ID_OFF + 8) as *const u8) }
+            .unwrap_or_default();
     let local = is_local_name(&name);
     if local {
         LOCAL_PLAYER_ID.store(id, Ordering::Relaxed);
@@ -538,7 +613,12 @@ fn has_token(list: &str, token: Option<&str>) -> bool {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe fn grant_licensed(table: *mut c_void, state: *mut u8, token: Option<&str>, unlock_all: bool) {
+unsafe fn grant_licensed(
+    table: *mut c_void,
+    state: *mut u8,
+    token: Option<&str>,
+    unlock_all: bool,
+) {
     if table.is_null() || state.is_null() {
         return;
     }
@@ -662,7 +742,9 @@ unsafe fn send_redeem_result(ui: *mut c_void, success: bool, message: &str) {
     if evt.is_null() {
         return;
     }
-    let Ok(cmsg) = CString::new(message) else { return };
+    let Ok(cmsg) = CString::new(message) else {
+        return;
+    };
     unsafe {
         add_str(evt, std::ptr::null_mut(), b"redeemStop\0".as_ptr());
         add_val(evt, std::ptr::null_mut(), make_bool(i32::from(success)));
@@ -683,11 +765,20 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     }
     let code = normalize_promo(args);
     if let Some(p) = PROMOS.iter().find(|p| p.code == code) {
-        crate::log_line(&format!("persist: redeemed promo code for {} ({})", p.weapon, p.display));
-        let msg = format!("{} is unlocked (all promo & SPECACT items unlocked by default).", p.display);
+        crate::log_line(&format!(
+            "persist: redeemed promo code for {} ({})",
+            p.weapon, p.display
+        ));
+        let msg = format!(
+            "{} is unlocked (all promo & SPECACT items unlocked by default).",
+            p.display
+        );
         unsafe { send_redeem_result(ui, true, &msg) };
     } else {
-        crate::log_line(&format!("persist: rejected redeem code ({} chars)", code.len()));
+        crate::log_line(&format!(
+            "persist: rejected redeem code ({} chars)",
+            code.len()
+        ));
         unsafe { send_redeem_result(ui, false, "DIALOG_REDEEM_FAILED") };
     }
     true
@@ -707,7 +798,10 @@ mod tests {
         let m = parse_stats_txt(&crate::ini::read(&p));
         assert_eq!(m.get("score"), Some(&250.0));
         assert_eq!(m.get("sc_assault"), Some(&3.5));
-        assert!(!p.with_extension("txt.tmp").exists(), "the temporary file is renamed over stats.txt");
+        assert!(
+            !p.with_extension("txt.tmp").exists(),
+            "the temporary file is renamed over stats.txt"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -720,8 +814,12 @@ mod tests {
         for kind in [Session::Multiplayer, Session::Campaign] {
             assert_eq!(parse_stats_txt(&stats_text(&m, kind)), m);
         }
-        assert!(stats_text(&BTreeMap::new(), Session::Multiplayer).starts_with("; OPFOR local stats"));
-        assert!(stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats"));
+        assert!(
+            stats_text(&BTreeMap::new(), Session::Multiplayer).starts_with("; OPFOR local stats")
+        );
+        assert!(
+            stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats")
+        );
     }
 
     /// PERS-SAVE-2's two hand-overs in each session (the user's rulings of 2026-11-28).
@@ -733,13 +831,21 @@ mod tests {
         assert_eq!(commit(Session::Multiplayer, CHECKPOINT), none);
         assert_eq!(
             commit(Session::Multiplayer, FINALIZE),
-            Commit { campaign_file: false, career_file: true, round_ended: true }
+            Commit {
+                campaign_file: false,
+                career_file: true,
+                round_ended: true
+            }
         );
         // campaign: a save's finalize writes the campaign file only, never stats.txt, never a round end
         assert_eq!(commit(Session::Campaign, CHECKPOINT), none);
         assert_eq!(
             commit(Session::Campaign, FINALIZE),
-            Commit { campaign_file: true, career_file: false, round_ended: false }
+            Commit {
+                campaign_file: true,
+                career_file: false,
+                round_ended: false
+            }
         );
         // a value the engine never passes: nothing
         for odd in [-1, 2, 0x100] {
@@ -752,15 +858,39 @@ mod tests {
     #[test]
     fn the_session_comes_from_the_engine_s_single_player_byte() {
         use rules::*;
-        assert_eq!(session(Some(0), Some(3)), Some(Session::Multiplayer), "the byte wins over the start type");
+        assert_eq!(
+            session(Some(0), Some(3)),
+            Some(Session::Multiplayer),
+            "the byte wins over the start type"
+        );
         assert_eq!(session(Some(1), Some(1)), Some(Session::Campaign));
-        assert_eq!(session(None, Some(3)), Some(Session::Campaign), "newSP / startSingleplayer");
-        assert_eq!(session(None, Some(4)), Some(Session::Campaign), "continueSP");
-        assert_eq!(session(None, Some(1)), Some(Session::Multiplayer), "hostMultiplayerLocal");
-        assert_eq!(session(None, Some(0)), Some(Session::Multiplayer), "hostMultiplayer");
+        assert_eq!(
+            session(None, Some(3)),
+            Some(Session::Campaign),
+            "newSP / startSingleplayer"
+        );
+        assert_eq!(
+            session(None, Some(4)),
+            Some(Session::Campaign),
+            "continueSP"
+        );
+        assert_eq!(
+            session(None, Some(1)),
+            Some(Session::Multiplayer),
+            "hostMultiplayerLocal"
+        );
+        assert_eq!(
+            session(None, Some(0)),
+            Some(Session::Multiplayer),
+            "hostMultiplayer"
+        );
         assert_eq!(session(None, Some(9)), Some(Session::Multiplayer));
         for keeps in [2, 5, 6, 7, 8] {
-            assert_eq!(session_of_start(keeps), None, "type {keeps} leaves the byte as it is");
+            assert_eq!(
+                session_of_start(keeps),
+                None,
+                "type {keeps} leaves the byte as it is"
+            );
         }
         assert_eq!(session(None, None), None);
     }
@@ -797,7 +927,10 @@ mod tests {
         assert!(!unchanged_on_disk(&path, &mp), "no file yet");
         let old = "; an older header\r\nscore=900\r\n\r\ntime=6.67\r\n";
         fs::write(&path, old).unwrap();
-        assert!(unchanged_on_disk(&path, &mp), "the same values under another header");
+        assert!(
+            unchanged_on_disk(&path, &mp),
+            "the same values under another header"
+        );
         let mut more = mp.clone();
         more.insert("time".to_string(), 40.0);
         assert!(!unchanged_on_disk(&path, &more), "a changed value");

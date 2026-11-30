@@ -319,15 +319,21 @@ mod runtime {
     pub unsafe fn report(ep: *const [usize; 2], source: &'static str, first_chance: u32) -> bool {
         // each way out is logged (VR2's V7: a report that never appeared had to be told apart from one never asked)
         if ep.is_null() {
-            crate::log_line_sync(&format!("crash record: {source}: no exception pointers - not reported"));
+            crate::log_line_sync(&format!(
+                "crash record: {source}: no exception pointers - not reported"
+            ));
             return false;
         }
         if REPORTED.swap(true, Ordering::AcqRel) {
-            crate::log_line_sync(&format!("crash record: {source}: already reported in this process"));
+            crate::log_line_sync(&format!(
+                "crash record: {source}: already reported in this process"
+            ));
             return false;
         }
         let Some(r) = (unsafe { collect(ep, source, first_chance) }) else {
-            crate::log_line_sync(&format!("crash record: {source}: the exception record is unreadable - not reported"));
+            crate::log_line_sync(&format!(
+                "crash record: {source}: the exception record is unreadable - not reported"
+            ));
             return false;
         };
         let line = r.line();
@@ -348,7 +354,10 @@ mod runtime {
             });
         crate::log_line_sync(&line);
         if let Err(e) = &wrote_xml {
-            crate::log_line_sync(&format!("crash record: {} not written ({e})", xml.display()));
+            crate::log_line_sync(&format!(
+                "crash record: {} not written ({e})",
+                xml.display()
+            ));
         }
         if let Err(e) = &wrote_log {
             crate::log_line_sync(&format!("crash record: opfor_crash.log not written ({e})"));

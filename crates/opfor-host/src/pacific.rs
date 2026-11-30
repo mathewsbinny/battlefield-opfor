@@ -16,8 +16,8 @@ use opfor_vfs::ModeId;
 
 const TIPS_SITES: [usize; 2] = [0x0075_1BC2, 0x0077_76EA];
 const TIPS_BYTES: [u8; 19] = [
-    0x83, 0xBE, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0xB8, 0xCC, 0xAD, 0x42, 0x01, 0x74, 0x05, 0xB8,
-    0xB4, 0xAD, 0x42, 0x01,
+    0x83, 0xBE, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0xB8, 0xCC, 0xAD, 0x42, 0x01, 0x74, 0x05, 0xB8, 0xB4,
+    0xAD, 0x42, 0x01,
 ];
 const TIPS_MOV_OFFSET: usize = 7;
 const NAM_TIPS_PTR: usize = 0x0142_ADCC;
@@ -31,7 +31,9 @@ const MAP_OVERLAY_END_BYTES: [u8; 3] = [0x83, 0x3E, 0x01];
 const RENDERER_GETTER: usize = 0x00F8_2BC0;
 const RENDERER_GETTER_BYTES: [u8; 4] = [0x8B, 0x41, 0x0C, 0xC3];
 const SHADER_LOOKUP_SITE: usize = 0x0092_14B4;
-const SHADER_LOOKUP_BYTES: [u8; 11] = [0x8B, 0x0D, 0x18, 0x2B, 0x57, 0x01, 0x8B, 0x11, 0x8B, 0x52, 0x1C];
+const SHADER_LOOKUP_BYTES: [u8; 11] = [
+    0x8B, 0x0D, 0x18, 0x2B, 0x57, 0x01, 0x8B, 0x11, 0x8B, 0x52, 0x1C,
+];
 const SHADER_MANAGER_GLOBAL: usize = 0x0157_2B18;
 
 const PLAY_UI_SOUND: usize = 0x00F9_09C0;
@@ -241,7 +243,8 @@ unsafe extern "cdecl" fn configure_wake_map_image(packet: usize, minimap: usize)
         c.tried = true;
         type AssignFn = unsafe extern "fastcall" fn(*mut Bc2String, *mut c_void, *const u8);
         type DtorFn = unsafe extern "fastcall" fn(*mut Bc2String, *mut c_void);
-        type LookupFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const Bc2String, i32) -> usize;
+        type LookupFn =
+            unsafe extern "fastcall" fn(usize, *mut c_void, *const Bc2String, i32) -> usize;
         type RefFn = unsafe extern "fastcall" fn(usize, *mut c_void);
         type CreateFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize) -> usize;
         let assign: AssignFn = unsafe { std::mem::transmute(STRING_ASSIGN_CSTR) };
@@ -252,7 +255,11 @@ unsafe extern "cdecl" fn configure_wake_map_image(packet: usize, minimap: usize)
             capacity: std::ptr::null_mut(),
         };
         unsafe {
-            assign(&mut name, std::ptr::null_mut(), b"Systems/UI/Shaders/PacificMinimap_Wake\0".as_ptr());
+            assign(
+                &mut name,
+                std::ptr::null_mut(),
+                b"Systems/UI/Shaders/PacificMinimap_Wake\0".as_ptr(),
+            );
             let mvt = *(manager as *const *const usize);
             let lookup: LookupFn = std::mem::transmute(*mvt.add(7));
             let program = lookup(manager, std::ptr::null_mut(), &name, 1);
@@ -270,7 +277,11 @@ unsafe extern "cdecl" fn configure_wake_map_image(packet: usize, minimap: usize)
         }
         crate::log_line(&format!(
             "pacific: Wake ocean minimap shader {}",
-            if c.state != 0 { "active" } else { "unavailable; native image retained" }
+            if c.state != 0 {
+                "active"
+            } else {
+                "unavailable; native image retained"
+            }
         ));
     }
     if c.state != 0 {
@@ -280,7 +291,9 @@ unsafe extern "cdecl" fn configure_wake_map_image(packet: usize, minimap: usize)
 
 /// Append `pushfd; pushad; mov ebx,esp; sub esp,528; and esp,-16; fxsave [esp]`.
 fn emit_save(code: &mut Vec<u8>) {
-    code.extend_from_slice(&[0x9C, 0x60, 0x8B, 0xDC, 0x81, 0xEC, 0x10, 0x02, 0x00, 0x00, 0x83, 0xE4, 0xF0]);
+    code.extend_from_slice(&[
+        0x9C, 0x60, 0x8B, 0xDC, 0x81, 0xEC, 0x10, 0x02, 0x00, 0x00, 0x83, 0xE4, 0xF0,
+    ]);
     code.extend_from_slice(&[0x0F, 0xAE, 0x04, 0x24]);
 }
 
@@ -299,8 +312,12 @@ fn emit_jmp(code: &mut Vec<u8>, base: usize, target: usize) {
 unsafe fn alloc_exec(size: usize) -> *mut u8 {
     use crate::win32::{self, MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE};
     unsafe {
-        win32::VirtualAlloc(std::ptr::null_mut(), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)
-            as *mut u8
+        win32::VirtualAlloc(
+            std::ptr::null_mut(),
+            size,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_EXECUTE_READWRITE,
+        ) as *mut u8
     }
 }
 
@@ -320,7 +337,10 @@ pub unsafe fn install() -> usize {
     let mut installed = 0usize;
 
     // 1. Pacific War Game Tips (`0x00751BC2`, `0x007776EA`)
-    if TIPS_SITES.iter().all(|&s| unsafe { hooks::bytes_match(s, &TIPS_BYTES) }) {
+    if TIPS_SITES
+        .iter()
+        .all(|&s| unsafe { hooks::bytes_match(s, &TIPS_BYTES) })
+    {
         let ptr_addr = (&raw const TIPS_NAME_PTR) as u32;
         let mut p = [0u8; 5];
         p[0] = 0xA1; // mov eax, [moffs32]
@@ -330,7 +350,9 @@ pub unsafe fn install() -> usize {
             .all(|&site| unsafe { hooks::write_code(site + TIPS_MOV_OFFSET, &p) });
         if ok {
             installed += 1;
-            crate::log_line("pacific: GameTips redirect installed (Menu/GameTips/pacific_GameTips)");
+            crate::log_line(
+                "pacific: GameTips redirect installed (Menu/GameTips/pacific_GameTips)",
+            );
         }
     }
 
@@ -345,13 +367,19 @@ pub unsafe fn install() -> usize {
         let stub = unsafe { alloc_exec(128) };
         if !stub.is_null() {
             if let Some(tramp) = unsafe {
-                hooks::install_detour(MAP_OVERLAY_START, &MAP_OVERLAY_START_BYTES, stub as *const c_void)
+                hooks::install_detour(
+                    MAP_OVERLAY_START,
+                    &MAP_OVERLAY_START_BYTES,
+                    stub as *const c_void,
+                )
             } {
                 let base = stub as usize;
                 let mut code = Vec::with_capacity(96);
                 emit_save(&mut code);
                 code.push(0xB8);
-                code.extend_from_slice(&(should_hide_map_overlay as *const () as u32).to_le_bytes());
+                code.extend_from_slice(
+                    &(should_hide_map_overlay as *const () as u32).to_le_bytes(),
+                );
                 code.extend_from_slice(&[0xFF, 0xD0]); // call eax
                 emit_restore_fpu(&mut code);
                 code.extend_from_slice(&[0x84, 0xC0]); // test al, al
@@ -378,14 +406,20 @@ pub unsafe fn install() -> usize {
         let stub = unsafe { alloc_exec(128) };
         if !stub.is_null() {
             if let Some(tramp) = unsafe {
-                hooks::install_detour(MAP_IMAGE_START, &MAP_OVERLAY_START_BYTES, stub as *const c_void)
+                hooks::install_detour(
+                    MAP_IMAGE_START,
+                    &MAP_OVERLAY_START_BYTES,
+                    stub as *const c_void,
+                )
             } {
                 let base = stub as usize;
                 let mut code = Vec::with_capacity(96);
                 emit_save(&mut code);
                 code.extend_from_slice(&[0x56, 0x57]); // push esi (minimap); push edi (packet)
                 code.push(0xB8);
-                code.extend_from_slice(&(configure_wake_map_image as *const () as u32).to_le_bytes());
+                code.extend_from_slice(
+                    &(configure_wake_map_image as *const () as u32).to_le_bytes(),
+                );
                 code.extend_from_slice(&[0xFF, 0xD0]); // call eax
                 code.extend_from_slice(&[0x83, 0xC4, 0x08]); // add esp, 8
                 emit_restore_fpu(&mut code);
@@ -400,16 +434,23 @@ pub unsafe fn install() -> usize {
 
     // 4. BF1943 award stings (`PlayUiSound` @ `0x00F909C0`)
     if let Some(tramp) = unsafe {
-        hooks::install_detour(PLAY_UI_SOUND, &PLAY_UI_SOUND_PROLOGUE, detour_play_ui_sound as *const c_void)
+        hooks::install_detour(
+            PLAY_UI_SOUND,
+            &PLAY_UI_SOUND_PROLOGUE,
+            detour_play_ui_sound as *const c_void,
+        )
     } {
-        let _ = ORIG_PLAY_UI_SOUND.set(unsafe { std::mem::transmute::<*const c_void, PlayUiSoundFn>(tramp) });
+        let _ = ORIG_PLAY_UI_SOUND
+            .set(unsafe { std::mem::transmute::<*const c_void, PlayUiSoundFn>(tramp) });
         STINGS_ON.store(true, Ordering::Relaxed);
         installed += 1;
         crate::log_line("pacific: BF1943 award stings installed (dog tags, insignia, pins/stars)");
 
         // 5. HUD rank-up sting wrapper (vtable slot `0x0142B774` -> `0x0073EB90`)
         let slot = unsafe { *(HUD_RANK_SLOT as *const usize) };
-        if slot == HUD_RANK_AWARD && unsafe { hooks::bytes_match(HUD_RANK_AWARD, &HUD_RANK_AWARD_BYTES) } {
+        if slot == HUD_RANK_AWARD
+            && unsafe { hooks::bytes_match(HUD_RANK_AWARD, &HUD_RANK_AWARD_BYTES) }
+        {
             let stub = unsafe { alloc_exec(64) };
             if !stub.is_null() {
                 let mut code = Vec::with_capacity(48);
@@ -453,7 +494,10 @@ mod tips_tests {
 
     #[test]
     fn each_era_gets_tips_its_content_holds() {
-        assert_eq!(tips_ptr(ModeId::Bf1943), PACIFIC_TIPS_CSTR.as_ptr() as *mut u8);
+        assert_eq!(
+            tips_ptr(ModeId::Bf1943),
+            PACIFIC_TIPS_CSTR.as_ptr() as *mut u8
+        );
         assert_eq!(tips_ptr(ModeId::Bfbc1) as usize, STOCK_TIPS_PTR);
         assert_eq!(tips_ptr(ModeId::Vietnam) as usize, NAM_TIPS_PTR);
     }

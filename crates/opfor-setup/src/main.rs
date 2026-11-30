@@ -90,7 +90,8 @@ impl Default for SetupApp {
         .map(|s| (*s).to_owned())
         .unwrap_or_default();
 
-        let bf1943_default = r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
+        let bf1943_default =
+            r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
         let bf1943_xbla = if Path::new(bf1943_default).is_file() {
             bf1943_default.to_owned()
         } else {
@@ -350,7 +351,9 @@ impl SetupApp {
     fn launch_hub(&self) {
         let exe = PathBuf::from(self.opfor_dir.trim()).join("OPFOR.exe");
         if exe.is_file() {
-            let _ = Command::new(&exe).current_dir(self.opfor_dir.trim()).spawn();
+            let _ = Command::new(&exe)
+                .current_dir(self.opfor_dir.trim())
+                .spawn();
         }
     }
 }
@@ -365,11 +368,21 @@ impl eframe::App for SetupApp {
         let (running, done, succeeded, fraction, status, logs) = self
             .progress
             .lock()
-            .map(|p| (p.running, p.done, p.succeeded, p.fraction, p.status.clone(), p.logs.clone()))
+            .map(|p| {
+                (
+                    p.running,
+                    p.done,
+                    p.succeeded,
+                    p.fraction,
+                    p.status.clone(),
+                    p.logs.clone(),
+                )
+            })
             .unwrap_or_default();
 
         if running {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
         }
         if done && succeeded && self.launch_after && !self.auto_launched {
             self.auto_launched = true;

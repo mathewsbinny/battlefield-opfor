@@ -280,7 +280,16 @@ mod tests {
         let root = repo_root().join("assets").join("ww2");
         let done = verify_all(&root, None).expect("assets/ww2 verifies");
         let ids: Vec<&str> = done.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["type38", "type30", "m1897", "permanent_marker", "lcvp_photo"]);
+        assert_eq!(
+            ids,
+            [
+                "type38",
+                "type30",
+                "m1897",
+                "permanent_marker",
+                "lcvp_photo"
+            ]
+        );
         let m = parse_manifest(&fs::read_to_string(root.join("manifest.toml")).unwrap()).unwrap();
         let parts: Vec<usize> = m.assets.iter().map(|a| a.parts.len()).collect();
         assert_eq!(parts, [7, 0, 9, 0, 3]);

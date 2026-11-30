@@ -167,8 +167,11 @@ pub fn merge_package_mft(
     fs::write(out_cache_mft, merged)?;
     let dir = out_cache_mft.parent().unwrap_or_else(|| Path::new("."));
     for era in ModeId::HUB_ORDER {
-        let ms: Vec<&ModuleManifest> =
-            all.iter().copied().filter(|m| m.mode_id().is_none_or(|id| id == era)).collect();
+        let ms: Vec<&ModuleManifest> = all
+            .iter()
+            .copied()
+            .filter(|m| m.mode_id().is_none_or(|id| id == era))
+            .collect();
         fs::write(dir.join(era_mft_name(era)), merged_text(&stock_text, &ms).0)?;
     }
     Ok(counts)
@@ -263,7 +266,10 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
 
         // WW2 (BF1943) maps require ww2_common + mp_common mounted alongside each level bundle,
         // and mp1_common VO target for vo/en-00.fbrb.
-        if mod_id == "bf1943" && rel_lower.starts_with("levels/") && !rel_lower.starts_with("levels/ww2_common/") {
+        if mod_id == "bf1943"
+            && rel_lower.starts_with("levels/")
+            && !rel_lower.starts_with("levels/ww2_common/")
+        {
             if rel_lower.ends_with("/vo/en-00.fbrb") {
                 merged.push_str("BundleTarget package:levels/mp1_common/vo/en-00.fbrb\n");
             } else if rel_lower.ends_with("/level-00.fbrb") {
@@ -326,7 +332,11 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
 /// The common bundle a BFBC1 level stacks on: `sp_common` for the campaign (`levels/sp_*`),
 /// `mp_common` for the rest.
 fn bfbc1_common(rel_lower: &str) -> &'static str {
-    if rel_lower.starts_with("levels/sp_") { "sp_common" } else { "mp_common" }
+    if rel_lower.starts_with("levels/sp_") {
+        "sp_common"
+    } else {
+        "mp_common"
+    }
 }
 
 #[cfg(test)]
@@ -350,30 +360,51 @@ mod tests {
         }
         let stock = dir.join("package.mft");
         fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
-        let mf = ModuleManifest::parse_str("id = \"bfbc1\"\nname = \"bfbc1\"\nenabled = true\n", module.clone()).unwrap();
+        let mf = ModuleManifest::parse_str(
+            "id = \"bfbc1\"\nname = \"bfbc1\"\nenabled = true\n",
+            module.clone(),
+        )
+        .unwrap();
         let out = dir.join("cache.mft");
         merge_package_mft(&stock, &[mf], &out).unwrap();
         let txt = fs::read_to_string(&out).unwrap();
         let _ = fs::remove_dir_all(&dir);
         let block = |src: &str| -> Vec<String> {
-            let mut lines = txt.lines().skip_while(|l| *l != format!("BundleSource game:{src}"));
+            let mut lines = txt
+                .lines()
+                .skip_while(|l| *l != format!("BundleSource game:{src}"));
             lines.next();
-            lines.take_while(|l| l.starts_with("BundleTarget")).map(str::to_string).collect()
+            lines
+                .take_while(|l| l.starts_with("BundleTarget"))
+                .map(str::to_string)
+                .collect()
         };
         assert_eq!(
             block("levels/mp_harbour_day1/level-00.fbrb"),
-            ["BundleTarget package:levels/mp_harbour_day1/level-00.fbrb", "BundleTarget game:levels/mp_common/level-00.fbrb"]
+            [
+                "BundleTarget package:levels/mp_harbour_day1/level-00.fbrb",
+                "BundleTarget game:levels/mp_common/level-00.fbrb"
+            ]
         );
         assert_eq!(
             block("levels/mp_harbour_day1/ingame-00.fbrb"),
-            ["BundleTarget package:levels/mp_harbour_day1/ingame-00.fbrb", "BundleTarget game:levels/mp_common/ingame-00.fbrb"]
+            [
+                "BundleTarget package:levels/mp_harbour_day1/ingame-00.fbrb",
+                "BundleTarget game:levels/mp_common/ingame-00.fbrb"
+            ]
         );
         assert_eq!(
             block("levels/sp_07_pow/loader-00.fbrb"),
-            ["BundleTarget package:levels/sp_07_pow/loader-00.fbrb", "BundleTarget game:levels/sp_common/loader-00.fbrb"]
+            [
+                "BundleTarget package:levels/sp_07_pow/loader-00.fbrb",
+                "BundleTarget game:levels/sp_common/loader-00.fbrb"
+            ]
         );
         // the common bundles themselves keep one target
-        assert_eq!(block("levels/mp_common/ingame-00.fbrb"), ["BundleTarget package:levels/mp_common/ingame-00.fbrb"]);
+        assert_eq!(
+            block("levels/mp_common/ingame-00.fbrb"),
+            ["BundleTarget package:levels/mp_common/ingame-00.fbrb"]
+        );
     }
 
     #[test]
@@ -453,7 +484,13 @@ mod tests {
             ModuleManifest::parse_str(&format!("id = \"{id}\"\nenabled = true\n"), root).unwrap()
         };
         let mods = [
-            mk("bf1943", &["levels/wake_island/level-00.fbrb", "menu/main/mainmenu-bf1943-x360.fbrb"]),
+            mk(
+                "bf1943",
+                &[
+                    "levels/wake_island/level-00.fbrb",
+                    "menu/main/mainmenu-bf1943-x360.fbrb",
+                ],
+            ),
             mk("bfbc1", &["levels/mp_harbour_day1/level-00.fbrb"]),
             mk("onslaught", &["levels/ons_mp_002/level-00.fbrb"]),
         ];
@@ -468,12 +505,25 @@ mod tests {
         let bc1 = read(era_mft_name(ModeId::Bfbc1));
         let _ = fs::remove_dir_all(&dir);
         for t in [&all, &bfbc2, &ww2, &bc1] {
-            assert!(t.split("\r\n").all(|l| !l.contains('\n') && !l.contains('\r')), "CRLF only");
-            assert!(!t.contains("mainmenu-bf1943-x360"), "served as mainmenu-00, not registered");
-            assert!(t.contains("levels/ons_mp_002/level-00.fbrb"), "era-neutral modules in every era");
+            assert!(
+                t.split("\r\n")
+                    .all(|l| !l.contains('\n') && !l.contains('\r')),
+                "CRLF only"
+            );
+            assert!(
+                !t.contains("mainmenu-bf1943-x360"),
+                "served as mainmenu-00, not registered"
+            );
+            assert!(
+                t.contains("levels/ons_mp_002/level-00.fbrb"),
+                "era-neutral modules in every era"
+            );
         }
         assert!(!bfbc2.contains("ww2_common") && !bfbc2.contains("mp_harbour"));
-        assert!(ww2.contains("BundleTarget package:levels/ww2_common/level-00.fbrb") && !ww2.contains("mp_harbour"));
+        assert!(
+            ww2.contains("BundleTarget package:levels/ww2_common/level-00.fbrb")
+                && !ww2.contains("mp_harbour")
+        );
         assert!(bc1.contains("mp_harbour_day1") && !bc1.contains("ww2_common"));
         assert!(all.contains("ww2_common") && all.contains("mp_harbour_day1"));
         assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");

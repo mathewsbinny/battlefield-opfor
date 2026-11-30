@@ -54,7 +54,11 @@ struct RectF {
 
 #[link(name = "gdiplus")]
 unsafe extern "system" {
-    fn GdiplusStartup(token: *mut usize, input: *const GdiplusStartupInput, out: *mut c_void) -> i32;
+    fn GdiplusStartup(
+        token: *mut usize,
+        input: *const GdiplusStartupInput,
+        out: *mut c_void,
+    ) -> i32;
     fn GdipCreateBitmapFromScan0(
         width: i32,
         height: i32,
@@ -78,10 +82,12 @@ unsafe extern "system" {
     fn GdipDeleteBrush(brush: *mut c_void) -> i32;
     fn GdipCreatePen1(color: u32, width: f32, unit: i32, pen: *mut *mut c_void) -> i32;
     fn GdipDeletePen(pen: *mut c_void) -> i32;
-    fn GdipFillRectangle(g: *mut c_void, brush: *mut c_void, x: f32, y: f32, w: f32, h: f32) -> i32;
+    fn GdipFillRectangle(g: *mut c_void, brush: *mut c_void, x: f32, y: f32, w: f32, h: f32)
+    -> i32;
     fn GdipDrawRectangle(g: *mut c_void, pen: *mut c_void, x: f32, y: f32, w: f32, h: f32) -> i32;
     fn GdipFillEllipse(g: *mut c_void, brush: *mut c_void, x: f32, y: f32, w: f32, h: f32) -> i32;
-    fn GdipDrawImageRect(g: *mut c_void, image: *mut c_void, x: f32, y: f32, w: f32, h: f32) -> i32;
+    fn GdipDrawImageRect(g: *mut c_void, image: *mut c_void, x: f32, y: f32, w: f32, h: f32)
+    -> i32;
     fn GdipCreateFontFamilyFromName(
         name: *const u16,
         collection: *mut c_void,
@@ -132,20 +138,20 @@ const fn argb(a: u8, r: u8, g: u8, b: u8) -> u32 {
 
 // Exact Xbox 360 Battlefield 1943 Palette (extracted directly from `main_nav.geo`)
 const SKY_FALLBACK: u32 = argb(255, 118, 146, 174);
-const PAPER_BG: u32 = argb(218, 245, 245, 242);      // Translucent off-white paper (#BFFFFFFF / #EDEDED)
-const PAPER_SOLID: u32 = argb(214, 245, 245, 242);   // Frosted translucent modal/card paper (#CCFFFFFF / #D6F5F5F2)
-const PAPER_ALT: u32 = argb(226, 234, 234, 230);     // Subtle alternating row paper (#E8E8E8)
-const PAPER_BORDER: u32 = argb(255, 18, 20, 18);     // Crisp 1px black border (#000000)
-const ROW_DIVIDER: u32 = argb(220, 51, 51, 51);      // Crisp hairline divider (#333333)
-const OLIVE_ACTIVE: u32 = argb(248, 112, 143, 82);   // Exact BF1943 main_nav.geo olive (#708F52)
-const OLIVE_HI: u32 = argb(255, 140, 179, 103);      // Exact BF1943 main_nav.geo highlight (#8CB367)
-const OLIVE_DARK: u32 = argb(255, 74, 98, 52);       // Deeper olive label accent
-const USMC_SLATE: u32 = argb(255, 60, 80, 102);      // Exact BF1943 main_nav.geo USMC slate (#3C5066)
-const IJN_CRIMSON: u32 = argb(255, 199, 56, 44);     // Exact BF1943 main_nav.geo IJN red (#C7382C)
-const INK_BLACK: u32 = argb(255, 14, 15, 13);        // Bold condensed black menu text
-const INK_MUTED: u32 = argb(255, 78, 82, 74);        // Secondary charcoal text
-const LOGO_SILVER: u32 = argb(255, 226, 228, 224);   // Fallback logo fill
-const LOGO_OUTLINE: u32 = argb(255, 14, 16, 14);     // Fallback logo outline
+const PAPER_BG: u32 = argb(218, 245, 245, 242); // Translucent off-white paper (#BFFFFFFF / #EDEDED)
+const PAPER_SOLID: u32 = argb(214, 245, 245, 242); // Frosted translucent modal/card paper (#CCFFFFFF / #D6F5F5F2)
+const PAPER_ALT: u32 = argb(226, 234, 234, 230); // Subtle alternating row paper (#E8E8E8)
+const PAPER_BORDER: u32 = argb(255, 18, 20, 18); // Crisp 1px black border (#000000)
+const ROW_DIVIDER: u32 = argb(220, 51, 51, 51); // Crisp hairline divider (#333333)
+const OLIVE_ACTIVE: u32 = argb(248, 112, 143, 82); // Exact BF1943 main_nav.geo olive (#708F52)
+const OLIVE_HI: u32 = argb(255, 140, 179, 103); // Exact BF1943 main_nav.geo highlight (#8CB367)
+const OLIVE_DARK: u32 = argb(255, 74, 98, 52); // Deeper olive label accent
+const USMC_SLATE: u32 = argb(255, 60, 80, 102); // Exact BF1943 main_nav.geo USMC slate (#3C5066)
+const IJN_CRIMSON: u32 = argb(255, 199, 56, 44); // Exact BF1943 main_nav.geo IJN red (#C7382C)
+const INK_BLACK: u32 = argb(255, 14, 15, 13); // Bold condensed black menu text
+const INK_MUTED: u32 = argb(255, 78, 82, 74); // Secondary charcoal text
+const LOGO_SILVER: u32 = argb(255, 226, 228, 224); // Fallback logo fill
+const LOGO_OUTLINE: u32 = argb(255, 14, 16, 14); // Fallback logo outline
 const WHITE: u32 = argb(255, 255, 255, 255);
 const MODAL_SCRIM: u32 = argb(135, 12, 16, 18);
 const XBOX_A_GREEN: u32 = argb(255, 112, 143, 82);
@@ -292,7 +298,9 @@ impl Bf1943BitmapFont {
         if glyphs.is_empty() {
             return None;
         }
-        let ref_g = glyphs.get(&(b'H' as u32)).or_else(|| glyphs.get(&(b'W' as u32)));
+        let ref_g = glyphs
+            .get(&(b'H' as u32))
+            .or_else(|| glyphs.get(&(b'W' as u32)));
         let line_h = ref_g.map_or(24.0, |g| (g.y_offset + g.h).max(12) as f32);
         let space_adv = glyphs
             .get(&32)
@@ -311,9 +319,8 @@ impl Bf1943BitmapFont {
     }
 
     fn supports(&self, text: &str) -> bool {
-        text.chars().all(|c| {
-            c == ' ' || self.glyphs.contains_key(&(c as u32))
-        })
+        text.chars()
+            .all(|c| c == ' ' || self.glyphs.contains_key(&(c as u32)))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -378,7 +385,9 @@ impl Bf1943BitmapFont {
                 pen_x += self.space_adv.round() as i32;
                 continue;
             }
-            let Some(gl) = self.glyphs.get(&code) else { continue };
+            let Some(gl) = self.glyphs.get(&code) else {
+                continue;
+            };
             for gy in 0..gl.h {
                 let sy = gl.y + gy;
                 let dy = gl.y_offset + gy;
@@ -526,7 +535,8 @@ impl MenuCanvas {
             }
         }
 
-        let bc1_backdrop_img = load_gdip_image(&opfor_root.join("modules").join("bfbc1").join("blade.png"));
+        let bc1_backdrop_img =
+            load_gdip_image(&opfor_root.join("modules").join("bfbc1").join("blade.png"));
         let logo_img = load_gdip_image(&x360_dir.join("bf1943_logo.png"));
         let zero_img = load_gdip_image(&x360_dir.join("zero.png"));
         let corsair_img = load_gdip_image(&x360_dir.join("corsair.png"));
@@ -579,7 +589,14 @@ impl MenuCanvas {
                 if unsafe { GdipGetImageGraphicsContext(bmp, &mut gg) } == 0 && !gg.is_null() {
                     unsafe {
                         GdipSetInterpolationMode(gg, 7);
-                        GdipDrawImageRect(gg, grain_img, 0.0, 0.0, RENDER_W as f32, RENDER_H as f32);
+                        GdipDrawImageRect(
+                            gg,
+                            grain_img,
+                            0.0,
+                            0.0,
+                            RENDER_W as f32,
+                            RENDER_H as f32,
+                        );
                         GdipDeleteGraphics(gg);
                     }
                     grain_luma = tmp.chunks_exact(4).map(|px| px[1]).collect();
@@ -606,9 +623,12 @@ impl MenuCanvas {
         let bf_normal = Bf1943BitmapFont::load(&fonts_dir, "normal_medium")
             .or_else(|| Bf1943BitmapFont::load(&fonts_dir, "list_item"));
 
-        let display_font = Self::load_font_family(&["Agency FB", "Bahnschrift", "Arial Narrow", "Impact"]);
-        let body_font = Self::load_font_family(&["Bahnschrift", "Arial Narrow", "Segoe UI", "Arial"]);
-        let italic_font = Self::load_font_family(&["Century Schoolbook", "Georgia", "Times New Roman"]);
+        let display_font =
+            Self::load_font_family(&["Agency FB", "Bahnschrift", "Arial Narrow", "Impact"]);
+        let body_font =
+            Self::load_font_family(&["Bahnschrift", "Arial Narrow", "Segoe UI", "Arial"]);
+        let italic_font =
+            Self::load_font_family(&["Century Schoolbook", "Georgia", "Times New Roman"]);
 
         // Pre-rasterize BF1943 backdrop + `paper_grain.png` once at startup (avoids ~50ms per-frame
         // HighQualityBicubic scaling + per-pixel grain multiply on every Present()).
@@ -633,7 +653,14 @@ impl MenuCanvas {
                         GdipSetInterpolationMode(gg, 7);
                         GdipGraphicsClear(gg, SKY_FALLBACK);
                         if !backdrop_img.is_null() {
-                            GdipDrawImageRect(gg, backdrop_img, 0.0, 0.0, RENDER_W as f32, RENDER_H as f32);
+                            GdipDrawImageRect(
+                                gg,
+                                backdrop_img,
+                                0.0,
+                                0.0,
+                                RENDER_W as f32,
+                                RENDER_H as f32,
+                            );
                         }
                         GdipDeleteGraphics(gg);
                     }
@@ -672,11 +699,32 @@ impl MenuCanvas {
                         GdipSetInterpolationMode(gg, 7);
                         GdipGraphicsClear(gg, 0xFF10_1310);
                         if !bc1_backdrop_img.is_null() {
-                            GdipDrawImageRect(gg, bc1_backdrop_img, 0.0, 0.0, RENDER_W as f32, RENDER_H as f32);
+                            GdipDrawImageRect(
+                                gg,
+                                bc1_backdrop_img,
+                                0.0,
+                                0.0,
+                                RENDER_W as f32,
+                                RENDER_H as f32,
+                            );
                         }
                         GdipScaleWorldTransform(gg, RENDER_SCALE_F, RENDER_SCALE_F, 0);
-                        Self::fill_rect(gg, argb(175, 14, 17, 14), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
-                        Self::fill_rect(gg, argb(210, 12, 14, 12), 0.0, 0.0, 510.0, CANVAS_H as f32);
+                        Self::fill_rect(
+                            gg,
+                            argb(175, 14, 17, 14),
+                            0.0,
+                            0.0,
+                            CANVAS_W as f32,
+                            CANVAS_H as f32,
+                        );
+                        Self::fill_rect(
+                            gg,
+                            argb(210, 12, 14, 12),
+                            0.0,
+                            0.0,
+                            510.0,
+                            CANVAS_H as f32,
+                        );
                         Self::fill_rect(gg, 0xFFE0_A82E, 0.0, 0.0, 6.0, CANVAS_H as f32);
                         GdipDeleteGraphics(gg);
                     }
@@ -727,7 +775,8 @@ impl MenuCanvas {
         for name in candidates {
             let mut fam = std::ptr::null_mut();
             let wn = win32::to_wide_nul(name);
-            if unsafe { GdipCreateFontFamilyFromName(wn.as_ptr(), std::ptr::null_mut(), &mut fam) } == 0
+            if unsafe { GdipCreateFontFamilyFromName(wn.as_ptr(), std::ptr::null_mut(), &mut fam) }
+                == 0
                 && !fam.is_null()
             {
                 return fam;
@@ -785,7 +834,11 @@ impl MenuCanvas {
             return;
         }
         let mut font = std::ptr::null_mut();
-        let style = if bold { FONT_STYLE_BOLD } else { FONT_STYLE_REGULAR };
+        let style = if bold {
+            FONT_STYLE_BOLD
+        } else {
+            FONT_STYLE_REGULAR
+        };
         if unsafe { GdipCreateFont(family, size, style, UNIT_PIXEL, &mut font) } != 0
             || font.is_null()
         {
@@ -822,33 +875,110 @@ impl MenuCanvas {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_display(&self, g: *mut c_void, text: &str, x: f32, y: f32, w: f32, h: f32, size: f32, color: u32, align: i32) {
+    fn draw_display(
+        &self,
+        g: *mut c_void,
+        text: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        size: f32,
+        color: u32,
+        align: i32,
+    ) {
         // Use vector TrueType at 2560x1440 HiDPI for crisp legibility at all sizes;
         // only use the Xbox 360 bitmap atlas for large display headers (>= 26px).
         if size >= 26.0 {
             if let Some(bf) = self.bf_headline.as_ref() {
-                if bf.draw(g, text, x, y, w, h, size * 1.15, color, align, STRING_ALIGN_CENTER) {
+                if bf.draw(
+                    g,
+                    text,
+                    x,
+                    y,
+                    w,
+                    h,
+                    size * 1.15,
+                    color,
+                    align,
+                    STRING_ALIGN_CENTER,
+                ) {
                     return;
                 }
             }
         }
-        Self::draw_text_ex(self.display_font, g, text, x, y, w, h, size, true, color, align, STRING_ALIGN_CENTER);
+        Self::draw_text_ex(
+            self.display_font,
+            g,
+            text,
+            x,
+            y,
+            w,
+            h,
+            size,
+            true,
+            color,
+            align,
+            STRING_ALIGN_CENTER,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_body(&self, g: *mut c_void, text: &str, x: f32, y: f32, w: f32, h: f32, size: f32, bold: bool, color: u32) {
+    fn draw_body(
+        &self,
+        g: *mut c_void,
+        text: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        size: f32,
+        bold: bool,
+        color: u32,
+    ) {
         // Always render body/detail text via HiDPI vector TrueType so small text is 100% legible.
-        Self::draw_text_ex(self.body_font, g, text, x, y, w, h, size, bold, color, STRING_ALIGN_NEAR, STRING_ALIGN_NEAR);
+        Self::draw_text_ex(
+            self.body_font,
+            g,
+            text,
+            x,
+            y,
+            w,
+            h,
+            size,
+            bold,
+            color,
+            STRING_ALIGN_NEAR,
+            STRING_ALIGN_NEAR,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_italic_accent(&self, g: *mut c_void, text: &str, x: f32, y: f32, w: f32, h: f32, size: f32, color: u32) {
+    fn draw_italic_accent(
+        &self,
+        g: *mut c_void,
+        text: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        size: f32,
+        color: u32,
+    ) {
         if self.italic_font.is_null() {
             self.draw_body(g, text, x, y, w, h, size, true, color);
             return;
         }
         let mut font = std::ptr::null_mut();
-        if unsafe { GdipCreateFont(self.italic_font, size, FONT_STYLE_BOLD_ITALIC, UNIT_PIXEL, &mut font) } != 0
+        if unsafe {
+            GdipCreateFont(
+                self.italic_font,
+                size,
+                FONT_STYLE_BOLD_ITALIC,
+                UNIT_PIXEL,
+                &mut font,
+            )
+        } != 0
             || font.is_null()
         {
             return;
@@ -865,7 +995,15 @@ impl MenuCanvas {
             let wt = win32::to_wide_nul(text);
             let rect = RectF { x, y, w, h };
             unsafe {
-                GdipDrawString(g, wt.as_ptr(), (wt.len() - 1) as i32, font, &rect, fmt, brush);
+                GdipDrawString(
+                    g,
+                    wt.as_ptr(),
+                    (wt.len() - 1) as i32,
+                    font,
+                    &rect,
+                    fmt,
+                    brush,
+                );
                 GdipDeleteBrush(brush);
             }
         }
@@ -1063,7 +1201,17 @@ impl MenuCanvas {
         Self::stroke_rect(g, PAPER_BORDER, 1.5, x + 12.0, y + 12.0, w - 24.0, img_h);
 
         let ty = y + 20.0 + img_h;
-        self.draw_display(g, map.title, x + 14.0, ty, w - 28.0, 32.0, 26.0, INK_BLACK, STRING_ALIGN_NEAR);
+        self.draw_display(
+            g,
+            map.title,
+            x + 14.0,
+            ty,
+            w - 28.0,
+            32.0,
+            26.0,
+            INK_BLACK,
+            STRING_ALIGN_NEAR,
+        );
         self.draw_italic_accent(
             g,
             &format!("{}  ·  {}", map.subtitle, map.mode_label),
@@ -1232,7 +1380,14 @@ impl MenuCanvas {
         // Subtle screen-change white/sky wash fade-in (smooth 0.24s transition)
         if screen_fade < 0.995 {
             let wash_a = ((1.0 - screen_fade) * 125.0) as u8;
-            Self::fill_rect(g, argb(wash_a, 240, 242, 238), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
+            Self::fill_rect(
+                g,
+                argb(wash_a, 240, 242, 238),
+                0.0,
+                0.0,
+                CANVAS_W as f32,
+                CANVAS_H as f32,
+            );
         }
 
         unsafe {
@@ -1336,12 +1491,39 @@ impl MenuCanvas {
         let ty = 642.0;
         Self::fill_rect(g, argb(176, 245, 245, 242), 0.0, ty, CANVAS_W as f32, 24.0);
         Self::fill_rect(g, argb(180, 18, 20, 18), 0.0, ty, CANVAS_W as f32, 1.0);
-        Self::fill_rect(g, argb(180, 18, 20, 18), 0.0, ty + 23.0, CANVAS_W as f32, 1.0);
+        Self::fill_rect(
+            g,
+            argb(180, 18, 20, 18),
+            0.0,
+            ty + 23.0,
+            CANVAS_W as f32,
+            1.0,
+        );
         let ticker_msg = "BATTLEFIELD 1943 PACIFIC THEATRE  ·  WAKE ISLAND  ·  GUADALCANAL  ·  IWO JIMA  ·  CORAL SEA AIR SUPERIORITY  ·  ALL 12 XBLA ACHIEVEMENTS TRACKED OFFLINE   ★   ";
         let span = 1280.0;
         let scroll = (elapsed_secs * 44.0) % span;
-        self.draw_body(g, ticker_msg, -scroll, ty + 3.0, span + 200.0, 20.0, 12.5, true, INK_BLACK);
-        self.draw_body(g, ticker_msg, span - scroll, ty + 3.0, span + 200.0, 20.0, 12.5, true, INK_BLACK);
+        self.draw_body(
+            g,
+            ticker_msg,
+            -scroll,
+            ty + 3.0,
+            span + 200.0,
+            20.0,
+            12.5,
+            true,
+            INK_BLACK,
+        );
+        self.draw_body(
+            g,
+            ticker_msg,
+            span - scroll,
+            ty + 3.0,
+            span + 200.0,
+            20.0,
+            12.5,
+            true,
+            INK_BLACK,
+        );
     }
 
     fn render_subpage_header(&self, g: *mut c_void, title: &str, right_badge: Option<&str>) {
@@ -1354,17 +1536,41 @@ impl MenuCanvas {
             Self::fill_rect(g, OLIVE_HI, 112.0, 142.0, 509.0, 2.0);
             Self::stroke_rect(g, PAPER_BORDER, 1.5, 112.0, 142.0, 509.0, 48.0);
         }
-        self.draw_display(g, title, 132.0, 141.0, 468.0, 50.0, 26.0, WHITE, STRING_ALIGN_NEAR);
+        self.draw_display(
+            g,
+            title,
+            132.0,
+            141.0,
+            468.0,
+            50.0,
+            26.0,
+            WHITE,
+            STRING_ALIGN_NEAR,
+        );
 
         if let Some(badge) = right_badge {
             Self::fill_rect(g, PAPER_SOLID, 768.0, 162.0, 400.0, 32.0);
             Self::stroke_rect(g, PAPER_BORDER, 1.5, 768.0, 162.0, 400.0, 32.0);
-            self.draw_display(g, badge, 778.0, 162.0, 380.0, 32.0, 16.5, OLIVE_DARK, STRING_ALIGN_FAR);
+            self.draw_display(
+                g,
+                badge,
+                778.0,
+                162.0,
+                380.0,
+                32.0,
+                16.5,
+                OLIVE_DARK,
+                STRING_ALIGN_FAR,
+            );
         }
     }
 
     fn render_offline_matches(&mut self, g: *mut c_void, st: &InGameUiState) {
-        self.render_subpage_header(g, "OFFLINE MATCHES", Some("PACIFIC SERVER BROWSER  ·  LOCAL"));
+        self.render_subpage_header(
+            g,
+            "OFFLINE MATCHES",
+            Some("PACIFIC SERVER BROWSER  ·  LOCAL"),
+        );
 
         // Left Paper Table Panel aligned to BF1943 title-safe grid (x=112..752, y=213..615)
         let tx = 112.0;
@@ -1378,17 +1584,93 @@ impl MenuCanvas {
         // Compact Column Header Bar (30px) + crisp 2px horizontal rule (matching `leaderboard`)
         Self::fill_rect(g, PAPER_ALT, tx + 1.0, ty + 1.0, tw - 2.0, 30.0);
         Self::fill_rect(g, PAPER_BORDER, tx, ty + 31.0, tw, 2.0);
-        self.draw_body(g, "SERVER NAME", tx + 12.0, ty + 7.0, 250.0, 18.0, 12.0, true, INK_BLACK);
-        self.draw_body(g, "MAP", tx + 276.0, ty + 7.0, 114.0, 18.0, 12.0, true, INK_BLACK);
-        self.draw_body(g, "MODE", tx + 394.0, ty + 7.0, 118.0, 18.0, 12.0, true, INK_BLACK);
-        self.draw_body(g, "PLY", tx + 516.0, ty + 7.0, 48.0, 18.0, 12.0, true, INK_BLACK);
-        self.draw_body(g, "PING", tx + 568.0, ty + 7.0, 48.0, 18.0, 12.0, true, INK_BLACK);
+        self.draw_body(
+            g,
+            "SERVER NAME",
+            tx + 12.0,
+            ty + 7.0,
+            250.0,
+            18.0,
+            12.0,
+            true,
+            INK_BLACK,
+        );
+        self.draw_body(
+            g,
+            "MAP",
+            tx + 276.0,
+            ty + 7.0,
+            114.0,
+            18.0,
+            12.0,
+            true,
+            INK_BLACK,
+        );
+        self.draw_body(
+            g,
+            "MODE",
+            tx + 394.0,
+            ty + 7.0,
+            118.0,
+            18.0,
+            12.0,
+            true,
+            INK_BLACK,
+        );
+        self.draw_body(
+            g,
+            "PLY",
+            tx + 516.0,
+            ty + 7.0,
+            48.0,
+            18.0,
+            12.0,
+            true,
+            INK_BLACK,
+        );
+        self.draw_body(
+            g,
+            "PING",
+            tx + 568.0,
+            ty + 7.0,
+            48.0,
+            18.0,
+            12.0,
+            true,
+            INK_BLACK,
+        );
 
         // Right scroll rail with ▲ / ▼ arrows (matching `friendsList` arrowUp/arrowDown)
         let rail_x = tx + tw - 22.0;
         Self::fill_rect(g, ROW_DIVIDER, rail_x, ty + 33.0, 1.0, th - 66.0);
-        Self::draw_text_ex(self.body_font, g, "▲", rail_x + 1.0, ty + 36.0, 20.0, 18.0, 10.0, true, INK_MUTED, STRING_ALIGN_CENTER, STRING_ALIGN_CENTER);
-        Self::draw_text_ex(self.body_font, g, "▼", rail_x + 1.0, ty + th - 54.0, 20.0, 18.0, 10.0, true, INK_MUTED, STRING_ALIGN_CENTER, STRING_ALIGN_CENTER);
+        Self::draw_text_ex(
+            self.body_font,
+            g,
+            "▲",
+            rail_x + 1.0,
+            ty + 36.0,
+            20.0,
+            18.0,
+            10.0,
+            true,
+            INK_MUTED,
+            STRING_ALIGN_CENTER,
+            STRING_ALIGN_CENTER,
+        );
+        Self::draw_text_ex(
+            self.body_font,
+            g,
+            "▼",
+            rail_x + 1.0,
+            ty + th - 54.0,
+            20.0,
+            18.0,
+            10.0,
+            true,
+            INK_MUTED,
+            STRING_ALIGN_CENTER,
+            STRING_ALIGN_CENTER,
+        );
 
         // Compact 31px BF1943 data rows (matching `startMc`/`cm` 31px row pitch)
         let row_h = 31.0;
@@ -1416,9 +1698,29 @@ impl MenuCanvas {
             if !self.flag_jp_img.is_null() {
                 unsafe { GdipDrawImageRect(g, self.flag_jp_img, tx + 33.0, y + 8.0, 20.0, 14.0) };
             }
-            self.draw_body(g, m.server_name, tx + 58.0, y + 7.0, 214.0, 18.0, 12.0, true, c);
+            self.draw_body(
+                g,
+                m.server_name,
+                tx + 58.0,
+                y + 7.0,
+                214.0,
+                18.0,
+                12.0,
+                true,
+                c,
+            );
             self.draw_body(g, m.title, tx + 276.0, y + 7.0, 114.0, 18.0, 12.5, true, c);
-            self.draw_body(g, m.mode_key, tx + 394.0, y + 7.0, 118.0, 18.0, 11.5, false, c);
+            self.draw_body(
+                g,
+                m.mode_key,
+                tx + 394.0,
+                y + 7.0,
+                118.0,
+                18.0,
+                11.5,
+                false,
+                c,
+            );
             self.draw_body(g, "1/24", tx + 516.0, y + 7.0, 48.0, 18.0, 12.0, false, c);
             self.draw_body(g, "LOCAL", tx + 566.0, y + 7.0, 48.0, 18.0, 11.5, true, c2);
 
@@ -1450,9 +1752,22 @@ impl MenuCanvas {
         self.draw_postcard(g, 768.0, 213.0, 400.0, 402.0, st.bf1943_selected_map);
     }
 
-    fn render_match_setup_modal(&mut self, g: *mut c_void, st: &InGameUiState, is_private: bool, fade: f32) {
+    fn render_match_setup_modal(
+        &mut self,
+        g: *mut c_void,
+        st: &InGameUiState,
+        is_private: bool,
+        fade: f32,
+    ) {
         let scrim_a = (127.0 * fade).clamp(0.0, 127.0) as u8;
-        Self::fill_rect(g, argb(scrim_a, 0, 0, 0), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
+        Self::fill_rect(
+            g,
+            argb(scrim_a, 0, 0, 0),
+            0.0,
+            0.0,
+            CANVAS_W as f32,
+            CANVAS_H as f32,
+        );
 
         let slide_y = (1.0 - fade) * 14.0;
         let mx = 266.0;
@@ -1473,12 +1788,26 @@ impl MenuCanvas {
         } else {
             "QUICK MATCH"
         };
-        self.draw_display(g, title, mx + 20.0, my, mw - 120.0, 48.0, 25.0, WHITE, STRING_ALIGN_NEAR);
+        self.draw_display(
+            g,
+            title,
+            mx + 20.0,
+            my,
+            mw - 120.0,
+            48.0,
+            25.0,
+            WHITE,
+            STRING_ALIGN_NEAR,
+        );
         if !self.flag_us_img.is_null() {
-            unsafe { GdipDrawImageRect(g, self.flag_us_img, mx + mw - 86.0, my + 12.0, 32.0, 24.0) };
+            unsafe {
+                GdipDrawImageRect(g, self.flag_us_img, mx + mw - 86.0, my + 12.0, 32.0, 24.0)
+            };
         }
         if !self.flag_jp_img.is_null() {
-            unsafe { GdipDrawImageRect(g, self.flag_jp_img, mx + mw - 48.0, my + 12.0, 32.0, 24.0) };
+            unsafe {
+                GdipDrawImageRect(g, self.flag_jp_img, mx + mw - 48.0, my + 12.0, 32.0, 24.0)
+            };
         }
 
         let map_idx = st.popup_selected_map_index();
@@ -1495,9 +1824,39 @@ impl MenuCanvas {
             unsafe { GdipDrawImageRect(g, img, px + 10.0, py + 10.0, pw - 20.0, 154.0) };
         }
         Self::stroke_rect(g, PAPER_BORDER, 1.2, px + 10.0, py + 10.0, pw - 20.0, 154.0);
-        self.draw_display(g, map.title, px + 12.0, py + 170.0, pw - 24.0, 28.0, 21.0, INK_BLACK, STRING_ALIGN_NEAR);
-        self.draw_body(g, map.mode_label, px + 12.0, py + 200.0, pw - 24.0, 20.0, 12.0, true, OLIVE_DARK);
-        self.draw_body(g, map.briefing, px + 12.0, py + 222.0, pw - 24.0, 84.0, 12.0, false, INK_MUTED);
+        self.draw_display(
+            g,
+            map.title,
+            px + 12.0,
+            py + 170.0,
+            pw - 24.0,
+            28.0,
+            21.0,
+            INK_BLACK,
+            STRING_ALIGN_NEAR,
+        );
+        self.draw_body(
+            g,
+            map.mode_label,
+            px + 12.0,
+            py + 200.0,
+            pw - 24.0,
+            20.0,
+            12.0,
+            true,
+            OLIVE_DARK,
+        );
+        self.draw_body(
+            g,
+            map.briefing,
+            px + 12.0,
+            py + 222.0,
+            pw - 24.0,
+            84.0,
+            12.0,
+            false,
+            INK_MUTED,
+        );
 
         // Left Selector Rows (BF1943 crisp 32px row pitch)
         self.draw_modal_selector(
@@ -1599,11 +1958,28 @@ impl MenuCanvas {
         } else {
             "Use ◀ / ▶ or Left / Right arrows to select Game Mode and Map."
         };
-        self.draw_body(g, note, mx + 22.0, my + 412.0, mw - 44.0, 22.0, 13.0, false, INK_MUTED);
+        self.draw_body(
+            g,
+            note,
+            mx + 22.0,
+            my + 412.0,
+            mw - 44.0,
+            22.0,
+            13.0,
+            false,
+            INK_MUTED,
+        );
     }
 
     fn render_deploy_spinner_modal(&self, g: *mut c_void, level_path: &str, elapsed_secs: f32) {
-        Self::fill_rect(g, argb(145, 0, 0, 0), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
+        Self::fill_rect(
+            g,
+            argb(145, 0, 0, 0),
+            0.0,
+            0.0,
+            CANVAS_W as f32,
+            CANVAS_H as f32,
+        );
         let mw = 460.0;
         let mh = 164.0;
         let mx = ((CANVAS_W as f32) - mw) * 0.5;
@@ -1613,7 +1989,17 @@ impl MenuCanvas {
         Self::fill_rect(g, OLIVE_ACTIVE, mx, my, mw, 36.0);
         Self::fill_rect(g, OLIVE_HI, mx, my, mw, 2.0);
         Self::stroke_rect(g, PAPER_BORDER, 1.8, mx, my, mw, mh);
-        self.draw_display(g, "DEPLOYING TO PACIFIC THEATRE", mx + 16.0, my, mw - 32.0, 36.0, 19.0, WHITE, STRING_ALIGN_NEAR);
+        self.draw_display(
+            g,
+            "DEPLOYING TO PACIFIC THEATRE",
+            mx + 16.0,
+            my,
+            mw - 32.0,
+            36.0,
+            19.0,
+            WHITE,
+            STRING_ALIGN_NEAR,
+        );
 
         // 12-dot BF1943 rotating wait indicator (matching `main_popups.res` ch=37 53-frame spinner)
         let cx = mx + 68.0;
@@ -1634,8 +2020,28 @@ impl MenuCanvas {
             .iter()
             .find(|m| m.level_path.eq_ignore_ascii_case(level_path))
             .map_or(level_path, |m| m.title);
-        self.draw_display(g, map_title, mx + 114.0, my + 74.0, mw - 130.0, 28.0, 21.0, INK_BLACK, STRING_ALIGN_NEAR);
-        self.draw_body(g, "LOADING ISLAND ASSETS...", mx + 114.0, my + 106.0, mw - 130.0, 20.0, 12.5, true, OLIVE_DARK);
+        self.draw_display(
+            g,
+            map_title,
+            mx + 114.0,
+            my + 74.0,
+            mw - 130.0,
+            28.0,
+            21.0,
+            INK_BLACK,
+            STRING_ALIGN_NEAR,
+        );
+        self.draw_body(
+            g,
+            "LOADING ISLAND ASSETS...",
+            mx + 114.0,
+            my + 106.0,
+            mw - 130.0,
+            20.0,
+            12.5,
+            true,
+            OLIVE_DARK,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1653,7 +2059,14 @@ impl MenuCanvas {
         self.draw_body(g, label, x, y, w, 18.0, 12.0, true, INK_MUTED);
         let by = y + 20.0;
         let bh = 32.0;
-        Self::fill_rect(g, if selected { OLIVE_ACTIVE } else { PAPER_ALT }, x, by, w, bh);
+        Self::fill_rect(
+            g,
+            if selected { OLIVE_ACTIVE } else { PAPER_ALT },
+            x,
+            by,
+            w,
+            bh,
+        );
         if selected {
             Self::fill_rect(g, OLIVE_HI, x, by, w, 2.0);
         }
@@ -1663,7 +2076,20 @@ impl MenuCanvas {
 
         // Left arrow
         Self::fill_rect(g, argb(40, 0, 0, 0), x + 1.0, by + 1.0, 34.0, bh - 2.0);
-        Self::draw_text_ex(self.body_font, g, "◀", x + 1.0, by, 34.0, bh, 14.0, true, fg, STRING_ALIGN_CENTER, STRING_ALIGN_CENTER);
+        Self::draw_text_ex(
+            self.body_font,
+            g,
+            "◀",
+            x + 1.0,
+            by,
+            34.0,
+            bh,
+            14.0,
+            true,
+            fg,
+            STRING_ALIGN_CENTER,
+            STRING_ALIGN_CENTER,
+        );
         self.hit_rects.push(HitRect {
             x,
             y: by,
@@ -1673,11 +2099,34 @@ impl MenuCanvas {
         });
 
         // Value
-        self.draw_display(g, value, x + 40.0, by, w - 80.0, bh, 18.0, fg, STRING_ALIGN_CENTER);
+        self.draw_display(
+            g,
+            value,
+            x + 40.0,
+            by,
+            w - 80.0,
+            bh,
+            18.0,
+            fg,
+            STRING_ALIGN_CENTER,
+        );
 
         // Right arrow
         Self::fill_rect(g, argb(40, 0, 0, 0), x + w - 35.0, by + 1.0, 34.0, bh - 2.0);
-        Self::draw_text_ex(self.body_font, g, "▶", x + w - 35.0, by, 34.0, bh, 14.0, true, fg, STRING_ALIGN_CENTER, STRING_ALIGN_CENTER);
+        Self::draw_text_ex(
+            self.body_font,
+            g,
+            "▶",
+            x + w - 35.0,
+            by,
+            34.0,
+            bh,
+            14.0,
+            true,
+            fg,
+            STRING_ALIGN_CENTER,
+            STRING_ALIGN_CENTER,
+        );
         self.hit_rects.push(HitRect {
             x: x + w - 36.0,
             y: by,
@@ -1689,7 +2138,14 @@ impl MenuCanvas {
 
     fn render_direct_ip_modal(&mut self, g: *mut c_void, st: &InGameUiState, fade: f32) {
         let scrim_a = (127.0 * fade).clamp(0.0, 127.0) as u8;
-        Self::fill_rect(g, argb(scrim_a, 0, 0, 0), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
+        Self::fill_rect(
+            g,
+            argb(scrim_a, 0, 0, 0),
+            0.0,
+            0.0,
+            CANVAS_W as f32,
+            CANVAS_H as f32,
+        );
 
         let slide_y = (1.0 - fade) * 14.0;
         let mx = 310.0;
@@ -1704,7 +2160,17 @@ impl MenuCanvas {
         Self::fill_rect(g, OLIVE_ACTIVE, mx, my, mw, 48.0);
         Self::fill_rect(g, OLIVE_HI, mx, my, mw, 2.5);
         Self::fill_rect(g, PAPER_BORDER, mx, my + 48.0, mw, 1.5);
-        self.draw_display(g, "CONNECT TO A MATCH — DIRECT IP", mx + 20.0, my, mw - 40.0, 48.0, 23.0, WHITE, STRING_ALIGN_NEAR);
+        self.draw_display(
+            g,
+            "CONNECT TO A MATCH — DIRECT IP",
+            mx + 20.0,
+            my,
+            mw - 40.0,
+            48.0,
+            23.0,
+            WHITE,
+            STRING_ALIGN_NEAR,
+        );
 
         self.draw_body(
             g,
@@ -1731,7 +2197,17 @@ impl MenuCanvas {
             46.0,
         );
         let ip_disp = format!("{}_", st.direct_ip);
-        self.draw_body(g, &ip_disp, mx + 40.0, my + 108.0, mw - 80.0, 24.0, 18.0, true, INK_BLACK);
+        self.draw_body(
+            g,
+            &ip_disp,
+            mx + 40.0,
+            my + 108.0,
+            mw - 80.0,
+            24.0,
+            18.0,
+            true,
+            INK_BLACK,
+        );
         self.hit_rects.push(HitRect {
             x: mx + 26.0,
             y: my + 96.0,
@@ -1742,9 +2218,34 @@ impl MenuCanvas {
 
         // Status notice
         if let Some(status) = st.direct_ip_status {
-            Self::fill_rect(g, argb(255, 245, 224, 218), mx + 26.0, my + 158.0, mw - 52.0, 44.0);
-            Self::stroke_rect(g, argb(255, 170, 56, 44), 1.5, mx + 26.0, my + 158.0, mw - 52.0, 44.0);
-            self.draw_body(g, status, mx + 38.0, my + 170.0, mw - 76.0, 24.0, 11.5, true, argb(255, 130, 30, 24));
+            Self::fill_rect(
+                g,
+                argb(255, 245, 224, 218),
+                mx + 26.0,
+                my + 158.0,
+                mw - 52.0,
+                44.0,
+            );
+            Self::stroke_rect(
+                g,
+                argb(255, 170, 56, 44),
+                1.5,
+                mx + 26.0,
+                my + 158.0,
+                mw - 52.0,
+                44.0,
+            );
+            self.draw_body(
+                g,
+                status,
+                mx + 38.0,
+                my + 170.0,
+                mw - 76.0,
+                24.0,
+                11.5,
+                true,
+                argb(255, 130, 30, 24),
+            );
         } else {
             self.draw_body(
                 g,
@@ -1846,7 +2347,11 @@ impl MenuCanvas {
         let rounds = Self::stat_val(&stats, &["rounds", "r_played", "games"]) as u32;
         let headshots = Self::stat_val(&stats, &["headshots", "k_hs"]) as u32;
         let flags = Self::stat_val(&stats, &["flags", "flag_captures", "sc_objective"]) as u32;
-        let kd = if deaths == 0 { kills as f32 } else { kills as f32 / deaths as f32 };
+        let kd = if deaths == 0 {
+            kills as f32
+        } else {
+            kills as f32 / deaths as f32
+        };
         let rank = (score / 1500 + 1).min(50);
         let rank_frac = ((score % 1500) as f32 / 1500.0).clamp(0.0, 1.0);
 
@@ -1855,7 +2360,9 @@ impl MenuCanvas {
         Self::fill_rect(g, PAPER_SOLID, 112.0, 213.0, 416.0, 402.0);
         Self::stroke_rect(g, PAPER_BORDER, 1.5, 112.0, 213.0, 416.0, 402.0);
 
-        let rank_idx = (rank as usize).saturating_sub(1).min(self.rank_imgs.len().saturating_sub(1));
+        let rank_idx = (rank as usize)
+            .saturating_sub(1)
+            .min(self.rank_imgs.len().saturating_sub(1));
         if let Some(&r_img) = self.rank_imgs.get(rank_idx) {
             if !r_img.is_null() {
                 unsafe { GdipDrawImageRect(g, r_img, 456.0, 222.0, 56.0, 56.0) };
@@ -1865,7 +2372,11 @@ impl MenuCanvas {
         let callsign = crate::profile::current_name();
         self.draw_display(
             g,
-            if callsign.is_empty() { "SOLDIER" } else { &callsign },
+            if callsign.is_empty() {
+                "SOLDIER"
+            } else {
+                &callsign
+            },
             128.0,
             222.0,
             320.0,
@@ -1887,7 +2398,14 @@ impl MenuCanvas {
         );
         // BF1943 `rankProgress` olive bar
         Self::fill_rect(g, PAPER_ALT, 128.0, 276.0, 316.0, 10.0);
-        Self::fill_rect(g, OLIVE_ACTIVE, 128.0, 276.0, (316.0 * rank_frac).max(8.0), 10.0);
+        Self::fill_rect(
+            g,
+            OLIVE_ACTIVE,
+            128.0,
+            276.0,
+            (316.0 * rank_frac).max(8.0),
+            10.0,
+        );
         Self::stroke_rect(g, PAPER_BORDER, 1.0, 128.0, 276.0, 316.0, 10.0);
 
         let rows = [
@@ -1907,7 +2425,17 @@ impl MenuCanvas {
             }
             Self::fill_rect(g, ROW_DIVIDER, 124.0, y + 36.0, 392.0, 1.0);
             self.draw_body(g, k, 134.0, y + 9.0, 210.0, 18.0, 12.5, true, INK_MUTED);
-            self.draw_display(g, v, 350.0, y, 154.0, 36.0, 17.5, INK_BLACK, STRING_ALIGN_FAR);
+            self.draw_display(
+                g,
+                v,
+                350.0,
+                y,
+                154.0,
+                36.0,
+                17.5,
+                INK_BLACK,
+                STRING_ALIGN_FAR,
+            );
         }
 
         // Right BF1943 Postcard Stamps Card (x=544..1168, y=213..615)
@@ -1916,18 +2444,74 @@ impl MenuCanvas {
         Self::stroke_rect(g, PAPER_BORDER, 1.5, 544.0, 213.0, 624.0, 402.0);
         if !self.subheadline_bar_img.is_null() {
             unsafe { GdipDrawImageRect(g, self.subheadline_bar_img, 558.0, 223.0, 257.0, 38.0) };
-            self.draw_display(g, "POSTCARDS & AWARDS", 570.0, 223.0, 236.0, 36.0, 18.0, WHITE, STRING_ALIGN_NEAR);
+            self.draw_display(
+                g,
+                "POSTCARDS & AWARDS",
+                570.0,
+                223.0,
+                236.0,
+                36.0,
+                18.0,
+                WHITE,
+                STRING_ALIGN_NEAR,
+            );
         } else {
-            self.draw_display(g, "POSTCARDS & AWARDS", 560.0, 225.0, 300.0, 28.0, 20.0, INK_BLACK, STRING_ALIGN_NEAR);
+            self.draw_display(
+                g,
+                "POSTCARDS & AWARDS",
+                560.0,
+                225.0,
+                300.0,
+                28.0,
+                20.0,
+                INK_BLACK,
+                STRING_ALIGN_NEAR,
+            );
         }
 
         let stamps: &[(&str, &str, u32, u32, &str)] = &[
-            ("RIFLEMAN BADGE", "Score 25+ kills in combat", kills, 25, "Awarded for sustained rifleman combat effectiveness across the Pacific theatre."),
-            ("SHARPSHOOTER", "Score 10+ headshots", headshots, 10, "Awarded for precision marksmanship with infantry rifles and sniper optics."),
-            ("ISLAND CONQUEROR", "Capture 5+ enemy flags", flags, 5, "Awarded for spearheading amphibious assaults and capturing strategic control points."),
-            ("PACIFIC VETERAN", "Complete 10+ matches", rounds, 10, "Awarded to seasoned Pacific veterans who have served across ten full engagements."),
-            ("VICTORY AT SEA", "Win 5+ Pacific matches", wins, 5, "Awarded for leading USMC or IJN forces to five decisive island victories."),
-            ("HIGH COMMAND", "Earn 5,000+ career score", score, 5000, "Awarded for distinguished leadership and 5,000 cumulative career score."),
+            (
+                "RIFLEMAN BADGE",
+                "Score 25+ kills in combat",
+                kills,
+                25,
+                "Awarded for sustained rifleman combat effectiveness across the Pacific theatre.",
+            ),
+            (
+                "SHARPSHOOTER",
+                "Score 10+ headshots",
+                headshots,
+                10,
+                "Awarded for precision marksmanship with infantry rifles and sniper optics.",
+            ),
+            (
+                "ISLAND CONQUEROR",
+                "Capture 5+ enemy flags",
+                flags,
+                5,
+                "Awarded for spearheading amphibious assaults and capturing strategic control points.",
+            ),
+            (
+                "PACIFIC VETERAN",
+                "Complete 10+ matches",
+                rounds,
+                10,
+                "Awarded to seasoned Pacific veterans who have served across ten full engagements.",
+            ),
+            (
+                "VICTORY AT SEA",
+                "Win 5+ Pacific matches",
+                wins,
+                5,
+                "Awarded for leading USMC or IJN forces to five decisive island victories.",
+            ),
+            (
+                "HIGH COMMAND",
+                "Earn 5,000+ career score",
+                score,
+                5000,
+                "Awarded for distinguished leadership and 5,000 cumulative career score.",
+            ),
         ];
         for (i, &(title, desc, cur, goal, _flavor)) in stamps.iter().enumerate() {
             let unlocked = cur >= goal;
@@ -1969,9 +2553,33 @@ impl MenuCanvas {
                 102.0,
             );
             let fg_t = if focused { WHITE } else { INK_BLACK };
-            let fg_d = if focused { argb(240, 240, 245, 232) } else { INK_MUTED };
-            self.draw_display(g, title, sx + 12.0, sy + 8.0, 266.0, 24.0, 16.5, fg_t, STRING_ALIGN_NEAR);
-            self.draw_body(g, desc, sx + 12.0, sy + 36.0, 266.0, 20.0, 12.0, false, fg_d);
+            let fg_d = if focused {
+                argb(240, 240, 245, 232)
+            } else {
+                INK_MUTED
+            };
+            self.draw_display(
+                g,
+                title,
+                sx + 12.0,
+                sy + 8.0,
+                266.0,
+                24.0,
+                16.5,
+                fg_t,
+                STRING_ALIGN_NEAR,
+            );
+            self.draw_body(
+                g,
+                desc,
+                sx + 12.0,
+                sy + 36.0,
+                266.0,
+                20.0,
+                12.0,
+                false,
+                fg_d,
+            );
             let badge_col = if focused {
                 PAPER_BORDER
             } else if unlocked {
@@ -1981,7 +2589,20 @@ impl MenuCanvas {
             };
             let badge_txt = if unlocked { "AWARDED" } else { "LOCKED" };
             Self::fill_rect(g, badge_col, sx + 12.0, sy + 66.0, 88.0, 22.0);
-            Self::draw_text_ex(self.body_font, g, badge_txt, sx + 12.0, sy + 66.0, 88.0, 22.0, 10.5, true, WHITE, STRING_ALIGN_CENTER, STRING_ALIGN_CENTER);
+            Self::draw_text_ex(
+                self.body_font,
+                g,
+                badge_txt,
+                sx + 12.0,
+                sy + 66.0,
+                88.0,
+                22.0,
+                10.5,
+                true,
+                WHITE,
+                STRING_ALIGN_CENTER,
+                STRING_ALIGN_CENTER,
+            );
             self.draw_body(
                 g,
                 &format!("{} / {}", cur.min(goal), goal),
@@ -2010,7 +2631,14 @@ impl MenuCanvas {
             let unlocked = cur >= goal;
             let frac = (cur as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
 
-            Self::fill_rect(g, argb(145, 0, 0, 0), 0.0, 0.0, CANVAS_W as f32, CANVAS_H as f32);
+            Self::fill_rect(
+                g,
+                argb(145, 0, 0, 0),
+                0.0,
+                0.0,
+                CANVAS_W as f32,
+                CANVAS_H as f32,
+            );
             let zx = 340.0;
             let zy = 186.0;
             let zw = 600.0;
@@ -2020,7 +2648,17 @@ impl MenuCanvas {
             Self::fill_rect(g, OLIVE_ACTIVE, zx, zy, zw, 44.0);
             Self::fill_rect(g, OLIVE_HI, zx, zy, zw, 2.5);
             Self::stroke_rect(g, PAPER_BORDER, 2.0, zx, zy, zw, zh);
-            self.draw_display(g, title, zx + 20.0, zy, zw - 40.0, 44.0, 23.0, WHITE, STRING_ALIGN_NEAR);
+            self.draw_display(
+                g,
+                title,
+                zx + 20.0,
+                zy,
+                zw - 40.0,
+                44.0,
+                23.0,
+                WHITE,
+                STRING_ALIGN_NEAR,
+            );
 
             let map_img = self.map_imgs[idx % self.map_imgs.len()];
             if !map_img.is_null() {
@@ -2030,7 +2668,11 @@ impl MenuCanvas {
 
             self.draw_italic_accent(
                 g,
-                if unlocked { "POSTCARD AWARDED" } else { "AWARD IN PROGRESS" },
+                if unlocked {
+                    "POSTCARD AWARDED"
+                } else {
+                    "AWARD IN PROGRESS"
+                },
                 zx + 272.0,
                 zy + 60.0,
                 308.0,
@@ -2038,16 +2680,48 @@ impl MenuCanvas {
                 13.5,
                 if unlocked { OLIVE_DARK } else { INK_MUTED },
             );
-            self.draw_body(g, desc, zx + 272.0, zy + 88.0, 308.0, 24.0, 14.0, true, INK_BLACK);
-            self.draw_body(g, flavor, zx + 272.0, zy + 118.0, 308.0, 86.0, 13.0, false, INK_MUTED);
+            self.draw_body(
+                g,
+                desc,
+                zx + 272.0,
+                zy + 88.0,
+                308.0,
+                24.0,
+                14.0,
+                true,
+                INK_BLACK,
+            );
+            self.draw_body(
+                g,
+                flavor,
+                zx + 272.0,
+                zy + 118.0,
+                308.0,
+                86.0,
+                13.0,
+                false,
+                INK_MUTED,
+            );
 
             // Progress bar
             Self::fill_rect(g, PAPER_ALT, zx + 20.0, zy + 224.0, zw - 40.0, 18.0);
-            Self::fill_rect(g, OLIVE_ACTIVE, zx + 20.0, zy + 224.0, (zw - 40.0) * frac, 18.0);
+            Self::fill_rect(
+                g,
+                OLIVE_ACTIVE,
+                zx + 20.0,
+                zy + 224.0,
+                (zw - 40.0) * frac,
+                18.0,
+            );
             Self::stroke_rect(g, PAPER_BORDER, 1.2, zx + 20.0, zy + 224.0, zw - 40.0, 18.0);
             self.draw_body(
                 g,
-                &format!("PROGRESS: {} / {} ({:.0}%)", cur.min(goal), goal, frac * 100.0),
+                &format!(
+                    "PROGRESS: {} / {} ({:.0}%)",
+                    cur.min(goal),
+                    goal,
+                    frac * 100.0
+                ),
                 zx + 20.0,
                 zy + 250.0,
                 zw - 40.0,
@@ -2061,7 +2735,17 @@ impl MenuCanvas {
             Self::fill_rect(g, OLIVE_ACTIVE, zx + 20.0, zy + 294.0, 200.0, 32.0);
             Self::fill_rect(g, OLIVE_HI, zx + 20.0, zy + 294.0, 200.0, 2.0);
             Self::stroke_rect(g, PAPER_BORDER, 1.5, zx + 20.0, zy + 294.0, 200.0, 32.0);
-            self.draw_display(g, "CLOSE POSTCARD", zx + 20.0, zy + 294.0, 200.0, 32.0, 17.5, WHITE, STRING_ALIGN_CENTER);
+            self.draw_display(
+                g,
+                "CLOSE POSTCARD",
+                zx + 20.0,
+                zy + 294.0,
+                200.0,
+                32.0,
+                17.5,
+                WHITE,
+                STRING_ALIGN_CENTER,
+            );
             self.hit_rects.push(HitRect {
                 x: zx + 20.0,
                 y: zy + 294.0,
@@ -2087,13 +2771,43 @@ impl MenuCanvas {
         // All 12 original Battlefield 1943 Xbox 360 XBLA Achievements (200G total)
         let achievements: &[(&str, &str, u32, bool)] = &[
             ("ATTACKER", "Capture five flags.", 10, flags >= 5),
-            ("BEST SQUAD", "Be in the best squad on all three maps.", 20, wins >= 3),
+            (
+                "BEST SQUAD",
+                "Be in the best squad on all three maps.",
+                20,
+                wins >= 3,
+            ),
             ("DEFENDER", "Defend five flags.", 10, defends >= 5),
-            ("MASTER OF YOUR DOMAIN", "Get one kill playing as each class.", 10, kills >= 3),
-            ("MILKRUN", "Fly a plane for 10 minutes.", 10, air_time >= 600),
-            ("MOTORMAN", "Get one kill with car, tank, and plane.", 15, veh_kills >= 3),
-            ("PARACHUTIST", "Use the parachute once (2 seconds).", 10, chute >= 1),
-            ("THE PACIFIC CAMPAIGN", "Win once on every map as any team.", 25, wins >= 4),
+            (
+                "MASTER OF YOUR DOMAIN",
+                "Get one kill playing as each class.",
+                10,
+                kills >= 3,
+            ),
+            (
+                "MILKRUN",
+                "Fly a plane for 10 minutes.",
+                10,
+                air_time >= 600,
+            ),
+            (
+                "MOTORMAN",
+                "Get one kill with car, tank, and plane.",
+                15,
+                veh_kills >= 3,
+            ),
+            (
+                "PARACHUTIST",
+                "Use the parachute once (2 seconds).",
+                10,
+                chute >= 1,
+            ),
+            (
+                "THE PACIFIC CAMPAIGN",
+                "Win once on every map as any team.",
+                25,
+                wins >= 4,
+            ),
             ("TOUR OF DUTY I", "Play 30 matches.", 20, rounds >= 30),
             ("TOUR OF DUTY II", "Play 100 matches.", 30, rounds >= 100),
             ("VETERAN", "Cap 25 enemy flags.", 25, flags >= 25),
@@ -2134,7 +2848,11 @@ impl MenuCanvas {
 
             Self::fill_circle(
                 g,
-                if *unlocked { OLIVE_ACTIVE } else { argb(255, 162, 164, 156) },
+                if *unlocked {
+                    OLIVE_ACTIVE
+                } else {
+                    argb(255, 162, 164, 156)
+                },
                 ax + 12.0,
                 ay + 11.0,
                 32.0,
@@ -2154,8 +2872,28 @@ impl MenuCanvas {
                 STRING_ALIGN_CENTER,
             );
 
-            self.draw_display(g, title, ax + 54.0, ay + 4.0, 376.0, 24.0, 16.0, INK_BLACK, STRING_ALIGN_NEAR);
-            self.draw_body(g, desc, ax + 54.0, ay + 29.0, 382.0, 18.0, 11.5, false, INK_MUTED);
+            self.draw_display(
+                g,
+                title,
+                ax + 54.0,
+                ay + 4.0,
+                376.0,
+                24.0,
+                16.0,
+                INK_BLACK,
+                STRING_ALIGN_NEAR,
+            );
+            self.draw_body(
+                g,
+                desc,
+                ax + 54.0,
+                ay + 29.0,
+                382.0,
+                18.0,
+                11.5,
+                false,
+                INK_MUTED,
+            );
 
             let gs_txt = format!("{gs}G");
             self.draw_display(
@@ -2242,10 +2980,39 @@ impl MenuCanvas {
             InputDevice::KeyboardMouse => "KEYBOARD & MOUSE",
         };
         if !self.subheadline_bar_img.is_null() {
-            unsafe { GdipDrawImageRect(g, self.subheadline_bar_img, rx + 14.0, ry + 10.0, 257.0, 36.0) };
-            self.draw_display(g, dev_title, rx + 26.0, ry + 10.0, 236.0, 34.0, 17.5, WHITE, STRING_ALIGN_NEAR);
+            unsafe {
+                GdipDrawImageRect(
+                    g,
+                    self.subheadline_bar_img,
+                    rx + 14.0,
+                    ry + 10.0,
+                    257.0,
+                    36.0,
+                )
+            };
+            self.draw_display(
+                g,
+                dev_title,
+                rx + 26.0,
+                ry + 10.0,
+                236.0,
+                34.0,
+                17.5,
+                WHITE,
+                STRING_ALIGN_NEAR,
+            );
         } else {
-            self.draw_display(g, dev_title, rx + 18.0, ry + 12.0, 300.0, 26.0, 19.0, OLIVE_DARK, STRING_ALIGN_NEAR);
+            self.draw_display(
+                g,
+                dev_title,
+                rx + 18.0,
+                ry + 12.0,
+                300.0,
+                26.0,
+                19.0,
+                OLIVE_DARK,
+                STRING_ALIGN_NEAR,
+            );
         }
 
         let lines: &[&str] = match st.input_device {
@@ -2272,10 +3039,29 @@ impl MenuCanvas {
             ],
         };
         for (i, ln) in lines.iter().enumerate() {
-            self.draw_body(g, ln, rx + 18.0, ry + 52.0 + (i as f32) * 21.0, rw - 252.0, 19.0, 12.0, false, INK_BLACK);
+            self.draw_body(
+                g,
+                ln,
+                rx + 18.0,
+                ry + 52.0 + (i as f32) * 21.0,
+                rw - 252.0,
+                19.0,
+                12.0,
+                false,
+                INK_BLACK,
+            );
         }
         if !self.controller_img.is_null() {
-            unsafe { GdipDrawImageRect(g, self.controller_img, rx + rw - 230.0, ry + 42.0, 212.0, 112.0) };
+            unsafe {
+                GdipDrawImageRect(
+                    g,
+                    self.controller_img,
+                    rx + rw - 230.0,
+                    ry + 42.0,
+                    212.0,
+                    112.0,
+                )
+            };
         }
 
         Self::fill_rect(g, ROW_DIVIDER, rx + 18.0, ry + 164.0, rw - 36.0, 1.2);
@@ -2313,9 +3099,18 @@ impl MenuCanvas {
         };
         let kits = if st.bf1943_faction_ijn {
             [
-                ("INFANTRY", "Type 100 SMG · Type 99 Rifle Grenade · Type 4 AT Rocket"),
-                ("RIFLEMAN", "Type 5 Semi-Auto · Rifle Grenade Launcher · Katana"),
-                ("SCOUT", "Type 99 Sniper · Type 14 Pistol · Demolition Satchel"),
+                (
+                    "INFANTRY",
+                    "Type 100 SMG · Type 99 Rifle Grenade · Type 4 AT Rocket",
+                ),
+                (
+                    "RIFLEMAN",
+                    "Type 5 Semi-Auto · Rifle Grenade Launcher · Katana",
+                ),
+                (
+                    "SCOUT",
+                    "Type 99 Sniper · Type 14 Pistol · Demolition Satchel",
+                ),
             ]
         } else {
             [
@@ -2332,8 +3127,28 @@ impl MenuCanvas {
             if !s_img.is_null() {
                 unsafe { GdipDrawImageRect(g, s_img, rx + 24.0, ky + 3.0, 36.0, 50.0) };
             }
-            self.draw_display(g, k, rx + 70.0, ky + 4.0, 200.0, 22.0, 15.5, OLIVE_DARK, STRING_ALIGN_NEAR);
-            self.draw_body(g, w, rx + 70.0, ky + 28.0, rw - 98.0, 20.0, 12.0, false, INK_BLACK);
+            self.draw_display(
+                g,
+                k,
+                rx + 70.0,
+                ky + 4.0,
+                200.0,
+                22.0,
+                15.5,
+                OLIVE_DARK,
+                STRING_ALIGN_NEAR,
+            );
+            self.draw_body(
+                g,
+                w,
+                rx + 70.0,
+                ky + 28.0,
+                rw - 98.0,
+                20.0,
+                12.0,
+                false,
+                INK_BLACK,
+            );
         }
     }
 
@@ -2346,8 +3161,34 @@ impl MenuCanvas {
         let cy = 678.0;
         let body_font = self.body_font;
         let draw_prompt_label = |g: *mut c_void, x: f32, y: f32, w: f32, text: &str| {
-            Self::draw_text_ex(body_font, g, text, x + 1.2, y + 3.2, w, 20.0, 13.5, true, argb(210, 0, 0, 0), STRING_ALIGN_NEAR, STRING_ALIGN_NEAR);
-            Self::draw_text_ex(body_font, g, text, x, y + 2.0, w, 20.0, 13.5, true, WHITE, STRING_ALIGN_NEAR, STRING_ALIGN_NEAR);
+            Self::draw_text_ex(
+                body_font,
+                g,
+                text,
+                x + 1.2,
+                y + 3.2,
+                w,
+                20.0,
+                13.5,
+                true,
+                argb(210, 0, 0, 0),
+                STRING_ALIGN_NEAR,
+                STRING_ALIGN_NEAR,
+            );
+            Self::draw_text_ex(
+                body_font,
+                g,
+                text,
+                x,
+                y + 2.0,
+                w,
+                20.0,
+                13.5,
+                true,
+                WHITE,
+                STRING_ALIGN_NEAR,
+                STRING_ALIGN_NEAR,
+            );
         };
 
         match st.input_device {
@@ -2424,7 +3265,13 @@ impl MenuCanvas {
     }
 
     /// Native Battlefield: Bad Company 1 Front-End Menu (Gold Rush, 7-Mission Campaign, 5 Kits).
-    fn render_bfbc1(&mut self, g: *mut c_void, st: &InGameUiState, _boot_fade: f32, _screen_fade: f32) {
+    fn render_bfbc1(
+        &mut self,
+        g: *mut c_void,
+        st: &InGameUiState,
+        _boot_fade: f32,
+        _screen_fade: f32,
+    ) {
         const BC1_BG: u32 = 0xFF14_1613;
         const BC1_GOLD: u32 = 0xFFE0_A82E;
         const BC1_OLIVE_PANEL: u32 = 0xD818_1C17;
@@ -2466,11 +3313,26 @@ impl MenuCanvas {
         match st.screen {
             Bf1943Screen::Main => {
                 let items = [
-                    ("QUICK MATCH (OASIS)", "Deploy directly into MP_Beachhead_Day1 (Gold Rush)"),
-                    ("OFFLINE MATCHES & CAMPAIGN", "Browse 8 Gold Rush maps & 7 Singleplayer missions"),
-                    ("CONNECT TO A MATCH", "Direct IP multiplayer (offline ready)"),
-                    ("HOST PRIVATE MATCH", "Launch local Gold Rush server on Oasis"),
-                    ("UNLOCKS & STATS", "Offline B-Company rank, dogtags & collectibles"),
+                    (
+                        "QUICK MATCH (OASIS)",
+                        "Deploy directly into MP_Beachhead_Day1 (Gold Rush)",
+                    ),
+                    (
+                        "OFFLINE MATCHES & CAMPAIGN",
+                        "Browse 8 Gold Rush maps & 7 Singleplayer missions",
+                    ),
+                    (
+                        "CONNECT TO A MATCH",
+                        "Direct IP multiplayer (offline ready)",
+                    ),
+                    (
+                        "HOST PRIVATE MATCH",
+                        "Launch local Gold Rush server on Oasis",
+                    ),
+                    (
+                        "UNLOCKS & STATS",
+                        "Offline B-Company rank, dogtags & collectibles",
+                    ),
                     ("HELP & OPTIONS", "5-Kit loadout rules, Era Switch & Exit"),
                     ("ACHIEVEMENTS", "BFBC1 Xbox 360 awards & campaign progress"),
                 ];
@@ -2479,7 +3341,11 @@ impl MenuCanvas {
                     let sel = st.cursor_idx == i && st.modal == Bf1943Modal::None;
                     Self::fill_rect(
                         g,
-                        if sel { argb(235, 224, 168, 46) } else { BC1_CARD },
+                        if sel {
+                            argb(235, 224, 168, 46)
+                        } else {
+                            BC1_CARD
+                        },
                         64.0,
                         y,
                         412.0,
@@ -2512,7 +3378,11 @@ impl MenuCanvas {
                         18.0,
                         11.0,
                         false,
-                        if sel { argb(230, 28, 30, 24) } else { BC1_SUBTEXT },
+                        if sel {
+                            argb(230, 28, 30, 24)
+                        } else {
+                            BC1_SUBTEXT
+                        },
                         STRING_ALIGN_NEAR,
                         STRING_ALIGN_NEAR,
                     );
@@ -2598,7 +3468,11 @@ impl MenuCanvas {
                     let sel = st.cursor_idx == i;
                     Self::fill_rect(
                         g,
-                        if sel { argb(235, 224, 168, 46) } else { BC1_CARD },
+                        if sel {
+                            argb(235, 224, 168, 46)
+                        } else {
+                            BC1_CARD
+                        },
                         64.0,
                         y,
                         460.0,
@@ -2628,7 +3502,11 @@ impl MenuCanvas {
                         18.0,
                         11.5,
                         false,
-                        if sel { argb(230, 28, 30, 24) } else { BC1_SUBTEXT },
+                        if sel {
+                            argb(230, 28, 30, 24)
+                        } else {
+                            BC1_SUBTEXT
+                        },
                         STRING_ALIGN_NEAR,
                         STRING_ALIGN_NEAR,
                     );

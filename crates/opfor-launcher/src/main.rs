@@ -148,7 +148,12 @@ impl OpforApp {
     }
 
     fn refresh_cache(&mut self) {
-        let stock_mft = self.root.join("engine").join("Dist").join("win32").join("package.mft");
+        let stock_mft = self
+            .root
+            .join("engine")
+            .join("Dist")
+            .join("win32")
+            .join("package.mft");
         let cache_mft = self.root.join("cache").join("package.mft");
         if stock_mft.is_file()
             && let Ok((base, added)) = merge_package_mft(&stock_mft, &self.modules, &cache_mft)
@@ -193,7 +198,10 @@ impl OpforApp {
             engine_dir.join("BFBC2Game.exe")
         };
         if !exe.is_file() {
-            self.status_line = format!("Missing {} — run opfor-cli setup-engine first.", exe.display());
+            self.status_line = format!(
+                "Missing {} — run opfor-cli setup-engine first.",
+                exe.display()
+            );
             return;
         }
         self.refresh_cache();
@@ -242,11 +250,14 @@ impl OpforApp {
                 if self.curtain_active {
                     self.curtain_active = false;
                 }
-                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
+                    egui::WindowLevel::Normal,
+                ));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                self.status_line = format!("Match process exited ({status}). Returned to OPFOR Hub.");
+                self.status_line =
+                    format!("Match process exited ({status}). Returned to OPFOR Hub.");
                 return;
             }
             if self.curtain_active {
@@ -257,7 +268,9 @@ impl OpforApp {
                 if ready_flag.is_file() || timed_out {
                     let _ = fs::remove_file(&ready_flag);
                     self.curtain_active = false;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
+                        egui::WindowLevel::Normal,
+                    ));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                 } else {
@@ -279,9 +292,7 @@ impl eframe::App for OpforApp {
         // Dynamic input-device monitor: switches cleanly between Keyboard/Mouse & Xbox Gamepad
         let pad = self.input_monitor.poll_gamepad();
         let kbm_active = ctx.input(|i| {
-            i.pointer.any_click()
-                || i.pointer.delta().length_sq() > 4.0
-                || !i.keys_down.is_empty()
+            i.pointer.any_click() || i.pointer.delta().length_sq() > 4.0 || !i.keys_down.is_empty()
         });
         if pad.any_activity {
             self.ui_state.input_device = InputDevice::GamepadXbox;
@@ -299,8 +310,14 @@ impl eframe::App for OpforApp {
                 &ctx,
                 "opfor_splash",
                 &[
-                    self.root.join("modules").join("hub").join("splash_opfor.png"),
-                    self.root.join("modules").join("hub").join("splash_opfor.jpg"),
+                    self.root
+                        .join("modules")
+                        .join("hub")
+                        .join("splash_opfor.png"),
+                    self.root
+                        .join("modules")
+                        .join("hub")
+                        .join("splash_opfor.jpg"),
                 ],
             );
             for (idx, mode) in ModeId::HUB_ORDER.iter().copied().enumerate() {
@@ -312,7 +329,12 @@ impl eframe::App for OpforApp {
                 }
             }
             for (idx, map) in PACIFIC_MAPS.iter().enumerate() {
-                let p = self.root.join("modules").join("bf1943").join("art").join(map.thumb_file);
+                let p = self
+                    .root
+                    .join("modules")
+                    .join("bf1943")
+                    .join("art")
+                    .join(map.thumb_file);
                 self.bf1943_map_thumbs[idx] =
                     load_image_texture(&ctx, &format!("bf1943_thumb_{}", map.id), &[p]);
             }
@@ -332,7 +354,11 @@ impl eframe::App for OpforApp {
                 ctx.request_repaint();
             }
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(Color32::BLACK).inner_margin(Margin::ZERO))
+                .frame(
+                    egui::Frame::new()
+                        .fill(Color32::BLACK)
+                        .inner_margin(Margin::ZERO),
+                )
                 .show(ui, |ui| {
                     let rect = ui.available_rect_before_wrap();
                     if let Some(tex) = &self.splash_texture {
@@ -381,7 +407,9 @@ impl eframe::App for OpforApp {
                         (self.ui_state.bf1943_selected_map + 1) % PACIFIC_MAPS.len();
                 }
                 if pad.confirm || ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    let lvl = PACIFIC_MAPS[self.ui_state.bf1943_selected_map].level_path.to_string();
+                    let lvl = PACIFIC_MAPS[self.ui_state.bf1943_selected_map]
+                        .level_path
+                        .to_string();
                     self.selected_level = Some(lvl);
                     self.launch_match(ModeId::Bf1943);
                     return;
@@ -456,7 +484,8 @@ impl eframe::App for OpforApp {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     // Accent bar + Title
-                    let (rect, _) = ui.allocate_exact_size(Vec2::new(5.0, 24.0), egui::Sense::hover());
+                    let (rect, _) =
+                        ui.allocate_exact_size(Vec2::new(5.0, 24.0), egui::Sense::hover());
                     ui.painter().rect_filled(rect, 1.0, ACCENT);
                     ui.add_space(10.0);
 
@@ -522,7 +551,8 @@ impl eframe::App for OpforApp {
                             )
                             .clicked()
                         {
-                            self.ui_state.screen = if self.ui_state.screen == GlobalScreen::Settings {
+                            self.ui_state.screen = if self.ui_state.screen == GlobalScreen::Settings
+                            {
                                 GlobalScreen::Hub
                             } else {
                                 GlobalScreen::Settings
@@ -551,16 +581,22 @@ impl eframe::App for OpforApp {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     let hint = match (self.ui_state.screen, self.ui_state.input_device) {
-                        (GlobalScreen::Splash | GlobalScreen::Hub | GlobalScreen::Bf1943, InputDevice::KeyboardMouse) => {
-                            "[← →] Select Era   [Enter / Click] Open Era   [KBM]"
-                        }
-                        (GlobalScreen::Splash | GlobalScreen::Hub | GlobalScreen::Bf1943, InputDevice::GamepadXbox) => {
-                            "[D-Pad / LS] Select Era   [A] Open Era   [XBOX PAD]"
-                        }
+                        (
+                            GlobalScreen::Splash | GlobalScreen::Hub | GlobalScreen::Bf1943,
+                            InputDevice::KeyboardMouse,
+                        ) => "[← →] Select Era   [Enter / Click] Open Era   [KBM]",
+                        (
+                            GlobalScreen::Splash | GlobalScreen::Hub | GlobalScreen::Bf1943,
+                            InputDevice::GamepadXbox,
+                        ) => "[D-Pad / LS] Select Era   [A] Open Era   [XBOX PAD]",
                         (GlobalScreen::Settings, InputDevice::KeyboardMouse) => "[Esc] Back to Hub",
                         (GlobalScreen::Settings, InputDevice::GamepadXbox) => "[B] Back to Hub",
                     };
-                    ui.label(RichText::new(hint).font(FontId::proportional(12.0)).color(INK_MUTED));
+                    ui.label(
+                        RichText::new(hint)
+                            .font(FontId::proportional(12.0))
+                            .color(INK_MUTED),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             RichText::new(&self.status_line)
@@ -616,10 +652,8 @@ impl OpforApp {
                 p.rect_filled(rect, CornerRadius::ZERO, body_fill);
 
                 // Full-bleed aspect-fill blade key art (if modules/<era>/blade.png exists)
-                let art_rect = egui::Rect::from_min_max(
-                    rect.min,
-                    egui::pos2(rect.max.x, rect.max.y - 156.0),
-                );
+                let art_rect =
+                    egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - 156.0));
                 if let Some(tex) = &self.blade_textures[idx] {
                     let ts = tex.size_vec2();
                     let scale = (art_rect.width() / ts.x).max(art_rect.height() / ts.y);
@@ -642,7 +676,11 @@ impl OpforApp {
                         egui::pos2(art_rect.min.x, art_rect.max.y - 64.0),
                         art_rect.max,
                     );
-                    p.rect_filled(scrim, 0.0, Color32::from_rgba_unmultiplied(0x14, 0x14, 0x14, 150));
+                    p.rect_filled(
+                        scrim,
+                        0.0,
+                        Color32::from_rgba_unmultiplied(0x14, 0x14, 0x14, 150),
+                    );
                 }
 
                 // Subtle top era gradient bar when focused
@@ -668,7 +706,10 @@ impl OpforApp {
 
                 // 1px vertical hairline divider
                 if idx > 0 {
-                    p.line_segment([rect.left_top(), rect.left_bottom()], Stroke::new(1.0, LINE));
+                    p.line_segment(
+                        [rect.left_top(), rect.left_bottom()],
+                        Stroke::new(1.0, LINE),
+                    );
                 }
 
                 // Center original mode logo (clean, no subtitle text over key art)
@@ -688,7 +729,12 @@ impl OpforApp {
                     p.rect_filled(
                         logo_rect.expand2(Vec2::new(14.0, 10.0)),
                         CornerRadius::same(4),
-                        Color32::from_rgba_unmultiplied(0x10, 0x10, 0x10, if focused { 135 } else { 110 }),
+                        Color32::from_rgba_unmultiplied(
+                            0x10,
+                            0x10,
+                            0x10,
+                            if focused { 135 } else { 110 },
+                        ),
                     );
                     let logo_tint = if !installed {
                         Color32::from_rgba_unmultiplied(150, 150, 150, 150)
@@ -779,223 +825,259 @@ impl OpforApp {
         let accent = era_accent(mode);
         let spec = self.table.spec(mode).clone();
 
-        egui::Frame::new().inner_margin(Margin::same(24)).show(ui, |ui| {
-            ui.columns(2, |cols| {
-                // Left column: Level / Map Selector
-                cols[0].label(
-                    RichText::new("AVAILABLE MAPS & MISSIONS")
-                        .font(FontId::proportional(13.0))
-                        .color(accent)
-                        .strong(),
-                );
-                cols[0].add_space(8.0);
+        egui::Frame::new()
+            .inner_margin(Margin::same(24))
+            .show(ui, |ui| {
+                ui.columns(2, |cols| {
+                    // Left column: Level / Map Selector
+                    cols[0].label(
+                        RichText::new("AVAILABLE MAPS & MISSIONS")
+                            .font(FontId::proportional(13.0))
+                            .color(accent)
+                            .strong(),
+                    );
+                    cols[0].add_space(8.0);
 
-                egui::Frame::new()
-                    .fill(SURFACE_1)
-                    .stroke(Stroke::new(1.0, LINE))
-                    .inner_margin(Margin::same(10))
-                    .show(&mut cols[0], |ui| {
-                        egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
-                            if self.levels_cache.is_empty() {
-                                ui.label(
-                                    RichText::new("No level folders discovered in this module yet.")
-                                        .color(INK_MUTED),
-                                );
-                            }
-                            for lv in &self.levels_cache {
-                                let selected = self.selected_level.as_deref() == Some(lv.as_str());
-                                let resp = ui.selectable_label(
-                                    selected,
-                                    RichText::new(lv)
-                                        .font(FontId::monospace(13.0))
-                                        .color(if selected { INK } else { INK_MUTED }),
-                                );
-                                if resp.clicked() {
-                                    self.selected_level = Some(lv.clone());
-                                }
+                    egui::Frame::new()
+                        .fill(SURFACE_1)
+                        .stroke(Stroke::new(1.0, LINE))
+                        .inner_margin(Margin::same(10))
+                        .show(&mut cols[0], |ui| {
+                            egui::ScrollArea::vertical()
+                                .max_height(460.0)
+                                .show(ui, |ui| {
+                                    if self.levels_cache.is_empty() {
+                                        ui.label(
+                                            RichText::new(
+                                                "No level folders discovered in this module yet.",
+                                            )
+                                            .color(INK_MUTED),
+                                        );
+                                    }
+                                    for lv in &self.levels_cache {
+                                        let selected =
+                                            self.selected_level.as_deref() == Some(lv.as_str());
+                                        let resp = ui.selectable_label(
+                                            selected,
+                                            RichText::new(lv)
+                                                .font(FontId::monospace(13.0))
+                                                .color(if selected { INK } else { INK_MUTED }),
+                                        );
+                                        if resp.clicked() {
+                                            self.selected_level = Some(lv.clone());
+                                        }
+                                    }
+                                });
+                        });
+
+                    // Right column: Era Info & Deploy Action
+                    cols[1].label(
+                        RichText::new("DEPLOYMENT BRIEFING")
+                            .font(FontId::proportional(13.0))
+                            .color(accent)
+                            .strong(),
+                    );
+                    cols[1].add_space(8.0);
+
+                    egui::Frame::new()
+                        .fill(SURFACE_1)
+                        .stroke(Stroke::new(1.0, LINE))
+                        .inner_margin(Margin::same(18))
+                        .show(&mut cols[1], |ui| {
+                            ui.label(
+                                RichText::new(spec.display_name)
+                                    .font(FontId::proportional(22.0))
+                                    .strong()
+                                    .color(INK),
+                            );
+                            ui.label(RichText::new(era_subtitle(mode)).color(INK_MUTED));
+                            ui.add_space(14.0);
+                            ui.label(
+                                RichText::new(format!(
+                                    "MatchmakingModID: {}",
+                                    spec.matchmaking_mod_id
+                                ))
+                                .font(FontId::monospace(12.0))
+                                .color(INK_MUTED),
+                            );
+                            ui.label(
+                                RichText::new(format!("Kit Classes: {}", spec.kit_count))
+                                    .font(FontId::monospace(12.0))
+                                    .color(INK_MUTED),
+                            );
+                            ui.label(
+                                RichText::new(format!(
+                                    "Selected Level: {}",
+                                    self.selected_level.as_deref().unwrap_or("(Main Menu)")
+                                ))
+                                .font(FontId::monospace(12.0))
+                                .color(INK),
+                            );
+                            ui.add_space(22.0);
+
+                            let busy = self.running_game.is_some();
+                            let btn = egui::Button::new(
+                                RichText::new(if busy {
+                                    "MATCH RUNNING..."
+                                } else {
+                                    "DEPLOY INTO ENGINE"
+                                })
+                                .font(FontId::proportional(16.0))
+                                .strong()
+                                .color(Color32::WHITE),
+                            )
+                            .fill(if busy { SURFACE_3 } else { accent })
+                            .min_size(Vec2::new(240.0, 44.0));
+
+                            if ui.add_enabled(!busy, btn).clicked() {
+                                self.launch_match(mode);
                             }
                         });
-                    });
-
-                // Right column: Era Info & Deploy Action
-                cols[1].label(
-                    RichText::new("DEPLOYMENT BRIEFING")
-                        .font(FontId::proportional(13.0))
-                        .color(accent)
-                        .strong(),
-                );
-                cols[1].add_space(8.0);
-
-                egui::Frame::new()
-                    .fill(SURFACE_1)
-                    .stroke(Stroke::new(1.0, LINE))
-                    .inner_margin(Margin::same(18))
-                    .show(&mut cols[1], |ui| {
-                        ui.label(
-                            RichText::new(spec.display_name)
-                                .font(FontId::proportional(22.0))
-                                .strong()
-                                .color(INK),
-                        );
-                        ui.label(RichText::new(era_subtitle(mode)).color(INK_MUTED));
-                        ui.add_space(14.0);
-                        ui.label(
-                            RichText::new(format!("MatchmakingModID: {}", spec.matchmaking_mod_id))
-                                .font(FontId::monospace(12.0))
-                                .color(INK_MUTED),
-                        );
-                        ui.label(
-                            RichText::new(format!("Kit Classes: {}", spec.kit_count))
-                                .font(FontId::monospace(12.0))
-                                .color(INK_MUTED),
-                        );
-                        ui.label(
-                            RichText::new(format!(
-                                "Selected Level: {}",
-                                self.selected_level.as_deref().unwrap_or("(Main Menu)")
-                            ))
-                            .font(FontId::monospace(12.0))
-                            .color(INK),
-                        );
-                        ui.add_space(22.0);
-
-                        let busy = self.running_game.is_some();
-                        let btn = egui::Button::new(
-                            RichText::new(if busy {
-                                "MATCH RUNNING..."
-                            } else {
-                                "DEPLOY INTO ENGINE"
-                            })
-                            .font(FontId::proportional(16.0))
-                            .strong()
-                            .color(Color32::WHITE),
-                        )
-                        .fill(if busy { SURFACE_3 } else { accent })
-                        .min_size(Vec2::new(240.0, 44.0));
-
-                        if ui.add_enabled(!busy, btn).clicked() {
-                            self.launch_match(mode);
-                        }
-                    });
+                });
             });
-        });
     }
 
     fn ui_settings(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::new().inner_margin(Margin::same(24)).show(ui, |ui| {
-            ui.columns(2, |cols| {
-                // Profile editor
-                cols[0].label(RichText::new("PLAYER PROFILE").color(ACCENT_TEXT).strong());
-                cols[0].add_space(8.0);
-                egui::Frame::new()
-                    .fill(SURFACE_1)
-                    .stroke(Stroke::new(1.0, LINE))
-                    .inner_margin(Margin::same(16))
-                    .show(&mut cols[0], |ui| {
-                        ui.label(RichText::new("Player Name").color(INK_MUTED));
-                        ui.text_edit_singleline(&mut self.player_name);
-                        ui.add_space(10.0);
-                        ui.label(RichText::new("Clan Tag").color(INK_MUTED));
-                        ui.text_edit_singleline(&mut self.clan_tag);
-                        ui.add_space(14.0);
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Save Profile").color(Color32::WHITE))
+        egui::Frame::new()
+            .inner_margin(Margin::same(24))
+            .show(ui, |ui| {
+                ui.columns(2, |cols| {
+                    // Profile editor
+                    cols[0].label(RichText::new("PLAYER PROFILE").color(ACCENT_TEXT).strong());
+                    cols[0].add_space(8.0);
+                    egui::Frame::new()
+                        .fill(SURFACE_1)
+                        .stroke(Stroke::new(1.0, LINE))
+                        .inner_margin(Margin::same(16))
+                        .show(&mut cols[0], |ui| {
+                            ui.label(RichText::new("Player Name").color(INK_MUTED));
+                            ui.text_edit_singleline(&mut self.player_name);
+                            ui.add_space(10.0);
+                            ui.label(RichText::new("Clan Tag").color(INK_MUTED));
+                            ui.text_edit_singleline(&mut self.clan_tag);
+                            ui.add_space(14.0);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("Save Profile").color(Color32::WHITE),
+                                    )
                                     .fill(ACCENT),
-                            )
-                            .clicked()
-                        {
-                            let p = self.root.join("user").join("profile.ini");
-                            let _ = fs::create_dir_all(self.root.join("user"));
-                            let body = format!(
-                                "[profile]\nname = \"{}\"\nclan_tag = \"{}\"\n",
-                                self.player_name, self.clan_tag
-                            );
-                            if fs::write(&p, body).is_ok() {
-                                self.status_line = "Saved user/profile.ini.".to_string();
-                            }
-                        }
-
-                        ui.add_space(18.0);
-                        ui.separator();
-                        ui.add_space(10.0);
-                        ui.label(RichText::new("DISPLAY RESOLUTION (BFBC2-SYNCED)").color(ACCENT_TEXT).strong());
-                        ui.add_space(6.0);
-                        egui::ComboBox::from_id_salt("opfor_res")
-                            .selected_text(format!("{} × {}", self.display_w, self.display_h))
-                            .show_ui(ui, |ui| {
-                                for &(w, h, label) in RESOLUTIONS {
-                                    if ui
-                                        .selectable_label(self.display_w == w && self.display_h == h, label)
-                                        .clicked()
-                                    {
-                                        self.display_w = w;
-                                        self.display_h = h;
-                                    }
+                                )
+                                .clicked()
+                            {
+                                let p = self.root.join("user").join("profile.ini");
+                                let _ = fs::create_dir_all(self.root.join("user"));
+                                let body = format!(
+                                    "[profile]\nname = \"{}\"\nclan_tag = \"{}\"\n",
+                                    self.player_name, self.clan_tag
+                                );
+                                if fs::write(&p, body).is_ok() {
+                                    self.status_line = "Saved user/profile.ini.".to_string();
                                 }
-                            });
-                        ui.add_space(6.0);
-                        ui.checkbox(&mut self.fullscreen, "Fullscreen / Borderless");
-                        ui.add_space(8.0);
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Apply Display").color(Color32::WHITE))
-                                    .fill(ACCENT),
-                            )
-                            .clicked()
-                        {
-                            save_display(
-                                &self.root.join("config").join("display.ini"),
-                                self.display_w,
-                                self.display_h,
-                                self.fullscreen,
-                            );
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
-                            if !self.fullscreen {
-                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(
-                                    self.display_w as f32,
-                                    self.display_h as f32,
-                                )));
                             }
-                            self.status_line = format!(
-                                "Display set to {}×{} ({})",
-                                self.display_w,
-                                self.display_h,
-                                if self.fullscreen { "fullscreen" } else { "windowed" }
-                            );
-                        }
-                    });
 
-                // Discovered Modules
-                cols[1].label(RichText::new("OPTION B MODULES").color(ACCENT_TEXT).strong());
-                cols[1].add_space(8.0);
-                egui::Frame::new()
-                    .fill(SURFACE_1)
-                    .stroke(Stroke::new(1.0, LINE))
-                    .inner_margin(Margin::same(16))
-                    .show(&mut cols[1], |ui| {
-                        for m in &self.modules {
-                            ui.horizontal(|ui| {
-                                let has = m.has_content_bundles();
-                                ui.label(
-                                    RichText::new(if has { "●" } else { "○" })
-                                        .color(if has { ACCENT_TEXT } else { INK_FAINT }),
+                            ui.add_space(18.0);
+                            ui.separator();
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new("DISPLAY RESOLUTION (BFBC2-SYNCED)")
+                                    .color(ACCENT_TEXT)
+                                    .strong(),
+                            );
+                            ui.add_space(6.0);
+                            egui::ComboBox::from_id_salt("opfor_res")
+                                .selected_text(format!("{} × {}", self.display_w, self.display_h))
+                                .show_ui(ui, |ui| {
+                                    for &(w, h, label) in RESOLUTIONS {
+                                        if ui
+                                            .selectable_label(
+                                                self.display_w == w && self.display_h == h,
+                                                label,
+                                            )
+                                            .clicked()
+                                        {
+                                            self.display_w = w;
+                                            self.display_h = h;
+                                        }
+                                    }
+                                });
+                            ui.add_space(6.0);
+                            ui.checkbox(&mut self.fullscreen, "Fullscreen / Borderless");
+                            ui.add_space(8.0);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("Apply Display").color(Color32::WHITE),
+                                    )
+                                    .fill(ACCENT),
+                                )
+                                .clicked()
+                            {
+                                save_display(
+                                    &self.root.join("config").join("display.ini"),
+                                    self.display_w,
+                                    self.display_h,
+                                    self.fullscreen,
                                 );
-                                ui.label(RichText::new(&m.name).color(INK).strong());
-                                ui.label(
-                                    RichText::new(format!("({})", m.id))
-                                        .font(FontId::monospace(11.0))
-                                        .color(INK_MUTED),
+                                ui.ctx()
+                                    .send_viewport_cmd(egui::ViewportCommand::Fullscreen(
+                                        self.fullscreen,
+                                    ));
+                                if !self.fullscreen {
+                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(
+                                        Vec2::new(self.display_w as f32, self.display_h as f32),
+                                    ));
+                                }
+                                self.status_line = format!(
+                                    "Display set to {}×{} ({})",
+                                    self.display_w,
+                                    self.display_h,
+                                    if self.fullscreen {
+                                        "fullscreen"
+                                    } else {
+                                        "windowed"
+                                    }
                                 );
-                            });
-                        }
-                        ui.add_space(12.0);
-                        if ui.button("Re-sync cache/package.mft").clicked() {
-                            self.refresh_cache();
-                        }
-                    });
+                            }
+                        });
+
+                    // Discovered Modules
+                    cols[1].label(
+                        RichText::new("OPTION B MODULES")
+                            .color(ACCENT_TEXT)
+                            .strong(),
+                    );
+                    cols[1].add_space(8.0);
+                    egui::Frame::new()
+                        .fill(SURFACE_1)
+                        .stroke(Stroke::new(1.0, LINE))
+                        .inner_margin(Margin::same(16))
+                        .show(&mut cols[1], |ui| {
+                            for m in &self.modules {
+                                ui.horizontal(|ui| {
+                                    let has = m.has_content_bundles();
+                                    ui.label(
+                                        RichText::new(if has { "●" } else { "○" }).color(if has {
+                                            ACCENT_TEXT
+                                        } else {
+                                            INK_FAINT
+                                        }),
+                                    );
+                                    ui.label(RichText::new(&m.name).color(INK).strong());
+                                    ui.label(
+                                        RichText::new(format!("({})", m.id))
+                                            .font(FontId::monospace(11.0))
+                                            .color(INK_MUTED),
+                                    );
+                                });
+                            }
+                            ui.add_space(12.0);
+                            if ui.button("Re-sync cache/package.mft").clicked() {
+                                self.refresh_cache();
+                            }
+                        });
+                });
             });
-        });
     }
 }
 
@@ -1097,7 +1179,11 @@ fn load_logo_texture(
 ) -> Option<egui::TextureHandle> {
     let candidates = match mode {
         ModeId::Bf1943 => vec![
-            root.join("modules").join("bf1943").join("art").join("x360").join("bf1943_logo.png"),
+            root.join("modules")
+                .join("bf1943")
+                .join("art")
+                .join("x360")
+                .join("bf1943_logo.png"),
             root.join("modules").join("hub").join("logo_bf1943.png"),
         ],
         ModeId::Vietnam => vec![
@@ -1168,7 +1254,10 @@ fn save_display(path: &Path, w: u32, h: u32, fullscreen: bool) {
     }
     let _ = fs::write(
         path,
-        format!("[display]\nwidth = {w}\nheight = {h}\nfullscreen = {}\n", i32::from(fullscreen)),
+        format!(
+            "[display]\nwidth = {w}\nheight = {h}\nfullscreen = {}\n",
+            i32::from(fullscreen)
+        ),
     );
 }
 

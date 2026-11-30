@@ -56,7 +56,9 @@ const PHYS_USERDATA_PROLOGUE: [u8; 7] = [0x8B, 0x44, 0x24, 0x04, 0x89, 0x41, 0x6
 // StaticModelGroup client lightmap/mesh null guard (`0x0080065C`: `mov ecx, [eax]; mov edi, [ecx+0x44]; mov edx, [esp+0x10]; mov ebx, [edx+0x44]`)
 const SMG_CLIENT_GUARD: usize = 0x0080_065C;
 
-const SMG_CLIENT_PROLOGUE: [u8; 12] = [0x8B, 0x08, 0x8B, 0x79, 0x44, 0x8B, 0x54, 0x24, 0x10, 0x8B, 0x5A, 0x44];
+const SMG_CLIENT_PROLOGUE: [u8; 12] = [
+    0x8B, 0x08, 0x8B, 0x79, 0x44, 0x8B, 0x54, 0x24, 0x10, 0x8B, 0x5A, 0x44,
+];
 
 const SMG_CLIENT_CONT: usize = 0x0080_0668;
 
@@ -1157,10 +1159,7 @@ struct IdentityMat4([f32; 16]);
 
 #[cfg(target_arch = "x86")]
 static IDENTITY_MAT4: IdentityMat4 = IdentityMat4([
-    1.0, 0.0, 0.0, 0.0,
-    0.0, 1.0, 0.0, 0.0,
-    0.0, 0.0, 1.0, 0.0,
-    0.0, 0.0, 0.0, 1.0,
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ]);
 
 #[cfg(target_arch = "x86")]
@@ -1731,7 +1730,12 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             let _ = ORIG_PHYS_PART_BOUNDS.set(unsafe {
                 std::mem::transmute::<
                     *const c_void,
-                    unsafe extern "fastcall" fn(usize, *mut c_void, *mut [f32; 4], usize) -> *mut [f32; 4],
+                    unsafe extern "fastcall" fn(
+                        usize,
+                        *mut c_void,
+                        *mut [f32; 4],
+                        usize,
+                    ) -> *mut [f32; 4],
                 >(tramp)
             });
             installed += 1;

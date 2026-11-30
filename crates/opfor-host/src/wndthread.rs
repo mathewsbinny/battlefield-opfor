@@ -321,12 +321,19 @@ unsafe extern "fastcall" fn detour_window_create(
     mode: i32,
     affinity: u32,
 ) {
-    let policy = WINDOW_POLICY.get().copied().unwrap_or(WindowThreadPolicy::parse(None));
+    let policy = WINDOW_POLICY
+        .get()
+        .copied()
+        .unwrap_or(WindowThreadPolicy::parse(None));
     let used = window_mode_for(mode, policy);
     crate::log_line(&format!(
         "wndthread: window creation mode {mode} (affinity {affinity}) on thread {} -> mode {used}{}",
         current_thread(),
-        if used == mode { "" } else { " (the engine's dedicated MessagePumpThread)" }
+        if used == mode {
+            ""
+        } else {
+            " (the engine's dedicated MessagePumpThread)"
+        }
     ));
     let orig: WindowCreateFn = unsafe { std::mem::transmute(WINDOW_CREATE_FN) };
     unsafe { orig(this, edx, used, affinity) };
@@ -461,8 +468,14 @@ mod tests {
     fn the_closing_messages_are_named() {
         assert_eq!(closing_message(0x0010, 0), Some("WM_CLOSE"));
         assert_eq!(closing_message(0x0002, 0), Some("WM_DESTROY"));
-        assert_eq!(closing_message(0x0112, 0xF060), Some("WM_SYSCOMMAND SC_CLOSE"));
-        assert_eq!(closing_message(0x0112, 0xF063), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(
+            closing_message(0x0112, 0xF060),
+            Some("WM_SYSCOMMAND SC_CLOSE")
+        );
+        assert_eq!(
+            closing_message(0x0112, 0xF063),
+            Some("WM_SYSCOMMAND SC_CLOSE")
+        );
         assert_eq!(closing_message(0x0112, 0xF020), None); // SC_MINIMIZE
         assert_eq!(closing_message(0x0111, 0x0002), Some("WM_COMMAND IDCANCEL"));
         assert_eq!(closing_message(0x0111, 0x0001), None);
@@ -479,7 +492,10 @@ mod tests {
     #[test]
     fn a_job_worker_window_becomes_the_dedicated_pump_thread() {
         let d = WindowThreadPolicy::Dedicated;
-        assert_eq!(window_mode_for(WINDOW_MODE_JOB_WORKER, d), WINDOW_MODE_DEDICATED_THREAD);
+        assert_eq!(
+            window_mode_for(WINDOW_MODE_JOB_WORKER, d),
+            WINDOW_MODE_DEDICATED_THREAD
+        );
         // the other modes already have a thread that pumps
         assert_eq!(window_mode_for(WINDOW_MODE_DEDICATED_THREAD, d), 1);
         assert_eq!(window_mode_for(WINDOW_MODE_CALLER_THREAD, d), 2);
@@ -495,10 +511,22 @@ mod tests {
     fn the_policy_defaults_to_the_engines_thread() {
         // fix5 D4: `engine` until the dedicated thread's white window is fixed
         assert_eq!(WindowThreadPolicy::parse(None), WindowThreadPolicy::Engine);
-        assert_eq!(WindowThreadPolicy::parse(Some("")), WindowThreadPolicy::Engine);
-        assert_eq!(WindowThreadPolicy::parse(Some(" Dedicated ")), WindowThreadPolicy::Dedicated);
-        assert_eq!(WindowThreadPolicy::parse(Some("engine")), WindowThreadPolicy::Engine);
-        assert_eq!(WindowThreadPolicy::parse(Some("bogus")), WindowThreadPolicy::Engine);
+        assert_eq!(
+            WindowThreadPolicy::parse(Some("")),
+            WindowThreadPolicy::Engine
+        );
+        assert_eq!(
+            WindowThreadPolicy::parse(Some(" Dedicated ")),
+            WindowThreadPolicy::Dedicated
+        );
+        assert_eq!(
+            WindowThreadPolicy::parse(Some("engine")),
+            WindowThreadPolicy::Engine
+        );
+        assert_eq!(
+            WindowThreadPolicy::parse(Some("bogus")),
+            WindowThreadPolicy::Engine
+        );
     }
 
     #[test]

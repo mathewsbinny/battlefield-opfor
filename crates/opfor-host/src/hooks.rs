@@ -166,14 +166,22 @@ fn boot_settled_now() -> bool {
         .ok()
         .and_then(|g| g.map(|t| now.duration_since(t).as_secs_f32()))
         .unwrap_or(f32::MAX);
-    let since_legal = LEGAL_DONE_AT.get().map(|t| now.duration_since(*t).as_secs_f32());
-    crate::display_mode::boot_settled(crate::dx_overlay::game_window_visible(), since_legal, since_cmd)
+    let since_legal = LEGAL_DONE_AT
+        .get()
+        .map(|t| now.duration_since(*t).as_secs_f32());
+    crate::display_mode::boot_settled(
+        crate::dx_overlay::game_window_visible(),
+        since_legal,
+        since_cmd,
+    )
 }
 
 /// Decide a `changeResolution` (true: the engine must not see it now).
 #[cfg(target_arch = "x86")]
 unsafe fn guard_change_resolution(args: &str) -> bool {
-    use crate::display_mode::{Action, adapter_modes, current_mode, decide, nth_eligible, parse_index};
+    use crate::display_mode::{
+        Action, adapter_modes, current_mode, decide, nth_eligible, parse_index,
+    };
     let requested = parse_index(args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
     let current = unsafe { current_mode() };
     let booting = !boot_settled_now();
@@ -208,7 +216,9 @@ unsafe fn apply_held_resolution() {
     }
     let Some(args) = held else { return };
     let menu_self = live_menu_self();
-    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return };
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else {
+        return;
+    };
     if menu_self == 0 {
         return;
     }
@@ -218,13 +228,24 @@ unsafe fn apply_held_resolution() {
     if let (Some(r), Some(c)) = (requested, current)
         && r.same_as(&c)
     {
-        crate::log_line(&format!("display: held changeResolution('{args}') is the current mode now; dropped"));
+        crate::log_line(&format!(
+            "display: held changeResolution('{args}') is the current mode now; dropped"
+        ));
         return;
     }
-    crate::log_line(&format!("display: applying held changeResolution('{args}') ({requested:?}) after the boot"));
+    crate::log_line(&format!(
+        "display: applying held changeResolution('{args}') ({requested:?}) after the boot"
+    ));
     let name = b"changeResolution\0";
     let cargs = std::ffi::CString::new(args).unwrap_or_default();
-    unsafe { orig(menu_self as *mut c_void, std::ptr::null_mut(), name.as_ptr(), cargs.as_ptr().cast()) };
+    unsafe {
+        orig(
+            menu_self as *mut c_void,
+            std::ptr::null_mut(),
+            name.as_ptr(),
+            cargs.as_ptr().cast(),
+        )
+    };
 }
 
 #[cfg(target_arch = "x86")]
@@ -239,18 +260,32 @@ unsafe fn run_intro_watchdog() {
     let console = STATE
         .try_lock()
         .ok()
-        .and_then(|g| g.as_ref().map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1)))
+        .and_then(|g| {
+            g.as_ref()
+                .map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1))
+        })
         .unwrap_or(false);
     if !console {
         return;
     }
     let Some(ui) = engine::ui() else { return };
-    let Some((flag, index)) = engine::intro_state(ui) else { return };
+    let Some((flag, index)) = engine::intro_state(ui) else {
+        return;
+    };
     let screen = live_menu_self();
-    let list = if screen >= 0x10000 { engine::intro_list(screen) } else { None };
+    let list = if screen >= 0x10000 {
+        engine::intro_list(screen)
+    } else {
+        None
+    };
     let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
     let kick = match INTRO_WATCHDOG.try_lock() {
-        Ok(mut g) => g.get_or_insert_with(Watchdog::default).poll(flag, index, count, std::time::Instant::now()),
+        Ok(mut g) => g.get_or_insert_with(Watchdog::default).poll(
+            flag,
+            index,
+            count,
+            std::time::Instant::now(),
+        ),
         Err(_) => None,
     };
     let Some(kick) = kick else { return };
@@ -262,7 +297,17 @@ unsafe fn run_intro_watchdog() {
                 .enumerate()
                 .map(|(k, e)| {
                     let names: Vec<String> = e.iter().filter_map(|&w| engine::as_cstr(w)).collect();
-                    format!("#{k} [{:#010X} {:#010X} {:#010X}]{}", e[0], e[1], e[2], if names.is_empty() { String::new() } else { format!(" {names:?}") })
+                    format!(
+                        "#{k} [{:#010X} {:#010X} {:#010X}]{}",
+                        e[0],
+                        e[1],
+                        e[2],
+                        if names.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" {names:?}")
+                        }
+                    )
                 })
                 .collect();
             format!("{n} entries: {}", shown.join("; "))
@@ -274,7 +319,14 @@ unsafe fn run_intro_watchdog() {
     match kick {
         Kick::Skip => {
             if let (Some(&orig), true) = (ORIG_MAIN_MENU_DISP.get(), screen != 0) {
-                unsafe { orig(screen as *mut c_void, std::ptr::null_mut(), b"skipMovie\0".as_ptr(), b"\0".as_ptr()) };
+                unsafe {
+                    orig(
+                        screen as *mut c_void,
+                        std::ptr::null_mut(),
+                        b"skipMovie\0".as_ptr(),
+                        b"\0".as_ptr(),
+                    )
+                };
                 crate::log_line("intro: sent 'skipMovie'");
             }
         }
@@ -294,8 +346,17 @@ unsafe fn run_intro_watchdog() {
                 stop_b(screen as *mut c_void, std::ptr::null_mut());
             }
             let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
-            unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
-            crate::log_line(&format!("intro: forced the end of the list (index -> {}), sent 'exitIntroState'", n + 1));
+            unsafe {
+                send(
+                    ui as *mut c_void,
+                    std::ptr::null_mut(),
+                    b"exitIntroState\0".as_ptr(),
+                )
+            };
+            crate::log_line(&format!(
+                "intro: forced the end of the list (index -> {}), sent 'exitIntroState'",
+                n + 1
+            ));
         }
     }
 }
@@ -367,13 +428,26 @@ static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
 #[cfg(target_arch = "x86")]
 pub fn run_main_menu_command(name: &str, args: &str) -> bool {
     let menu = live_menu_self();
-    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else { return false };
+    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else {
+        return false;
+    };
     if menu == 0 {
         return false;
     }
-    let (Ok(n), Ok(a)) = (std::ffi::CString::new(name), std::ffi::CString::new(args)) else { return false };
-    crate::log_line(&format!("dev trigger: main-menu command '{name}' ('{args}')"));
-    unsafe { orig(menu as *mut c_void, std::ptr::null_mut(), n.as_ptr().cast(), a.as_ptr().cast()) };
+    let (Ok(n), Ok(a)) = (std::ffi::CString::new(name), std::ffi::CString::new(args)) else {
+        return false;
+    };
+    crate::log_line(&format!(
+        "dev trigger: main-menu command '{name}' ('{args}')"
+    ));
+    unsafe {
+        orig(
+            menu as *mut c_void,
+            std::ptr::null_mut(),
+            n.as_ptr().cast(),
+            a.as_ptr().cast(),
+        )
+    };
     true
 }
 
@@ -474,7 +548,11 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
         };
         let bytes = name.as_bytes();
         for i in 0..32 {
-            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() { bytes[i] } else { 0 };
+            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() {
+                bytes[i]
+            } else {
+                0
+            };
         }
         if mode.engine_mode() == 0 {
             crate::log_line(&format!(
@@ -482,7 +560,9 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
                 ModeTable::default().spec(mode).menu_config
             ));
         } else {
-            crate::log_line(&format!("mode: main-menu config name for {mode:?} (engine mode 1) -> '{name}'"));
+            crate::log_line(&format!(
+                "mode: main-menu config name for {mode:?} (engine mode 1) -> '{name}'"
+            ));
         }
     }
 }
@@ -497,7 +577,12 @@ pub unsafe fn install_all() -> usize {
     let mut installed = 0usize;
 
     // 1. Local in-memory multiplayer transport (`0x0054AF2C`)
-    if unsafe { bytes_match(bc2_795745::TRANSPORT_SELECT, &bc2_795745::TRANSPORT_SELECT_BYTES) } {
+    if unsafe {
+        bytes_match(
+            bc2_795745::TRANSPORT_SELECT,
+            &bc2_795745::TRANSPORT_SELECT_BYTES,
+        )
+    } {
         let stub = unsafe {
             win32::VirtualAlloc(
                 std::ptr::null_mut(),
@@ -508,15 +593,17 @@ pub unsafe fn install_all() -> usize {
         };
         if !stub.is_null() {
             let head: [u8; 23] = [
-                0x84, 0xDB, 0x75, 0x18, 0x80, 0x7C, 0x24, 0x18, 0x00, 0x75, 0x11, 0x33, 0xD2,
-                0x38, 0x54, 0x24, 0x1C, 0x0F, 0x95, 0xC2, 0x42, 0x8B, 0xEA,
+                0x84, 0xDB, 0x75, 0x18, 0x80, 0x7C, 0x24, 0x18, 0x00, 0x75, 0x11, 0x33, 0xD2, 0x38,
+                0x54, 0x24, 0x1C, 0x0F, 0x95, 0xC2, 0x42, 0x8B, 0xEA,
             ];
             unsafe {
                 std::ptr::copy_nonoverlapping(head.as_ptr(), stub, head.len());
                 let p1 = stub.add(head.len());
                 *p1 = 0xE9;
                 std::ptr::copy_nonoverlapping(
-                    rel32(p1 as usize, bc2_795745::TRANSPORT_SELECT_END).to_le_bytes().as_ptr(),
+                    rel32(p1 as usize, bc2_795745::TRANSPORT_SELECT_END)
+                        .to_le_bytes()
+                        .as_ptr(),
                     p1.add(1),
                     4,
                 );
@@ -535,8 +622,9 @@ pub unsafe fn install_all() -> usize {
 
                 let mut jump = [0x90u8; 22];
                 jump[0] = 0xE9;
-                jump[1..5]
-                    .copy_from_slice(&rel32(bc2_795745::TRANSPORT_SELECT, stub as usize).to_le_bytes());
+                jump[1..5].copy_from_slice(
+                    &rel32(bc2_795745::TRANSPORT_SELECT, stub as usize).to_le_bytes(),
+                );
                 if write_code(bc2_795745::TRANSPORT_SELECT, &jump) {
                     installed += 1;
                 }
@@ -578,7 +666,8 @@ pub unsafe fn install_all() -> usize {
             set_game_mod_entry as *const c_void,
         )
     } {
-        let _ = ORIG_SET_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
+        let _ = ORIG_SET_GAME_MOD
+            .set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
         installed += 1;
     }
 
@@ -590,7 +679,8 @@ pub unsafe fn install_all() -> usize {
             detour_extern_getter as *const c_void,
         )
     } {
-        let _ = ORIG_EXTERN_GETTER.set(unsafe { std::mem::transmute::<*const c_void, ExternGetterFn>(tramp) });
+        let _ = ORIG_EXTERN_GETTER
+            .set(unsafe { std::mem::transmute::<*const c_void, ExternGetterFn>(tramp) });
         installed += 1;
     }
 
@@ -615,12 +705,18 @@ pub unsafe fn install_all() -> usize {
             detour_parse_game_mod as *const c_void,
         )
     } {
-        let _ = ORIG_PARSE_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, ParseGameModFn>(tramp) });
+        let _ = ORIG_PARSE_GAME_MOD
+            .set(unsafe { std::mem::transmute::<*const c_void, ParseGameModFn>(tramp) });
         installed += 1;
     }
 
     // 8. Main-menu music config redirect (`0x0075AEA1`)
-    if unsafe { bytes_match(bc2_795745::MENU_CONFIG_PICK, &bc2_795745::MENU_CONFIG_PICK_BYTES) } {
+    if unsafe {
+        bytes_match(
+            bc2_795745::MENU_CONFIG_PICK,
+            &bc2_795745::MENU_CONFIG_PICK_BYTES,
+        )
+    } {
         let cfg_addr = (&raw const MENU_CONFIG_BUF) as u32;
         if unsafe {
             write_code(
@@ -640,7 +736,8 @@ pub unsafe fn install_all() -> usize {
             detour_ui_flags as *const c_void,
         )
     } {
-        let _ = ORIG_UI_FLAGS.set(unsafe { std::mem::transmute::<*const c_void, UiFlagsFn>(tramp) });
+        let _ =
+            ORIG_UI_FLAGS.set(unsafe { std::mem::transmute::<*const c_void, UiFlagsFn>(tramp) });
         installed += 1;
     }
 
@@ -652,7 +749,8 @@ pub unsafe fn install_all() -> usize {
             detour_main_menu_disp as *const c_void,
         )
     } {
-        let _ = ORIG_MAIN_MENU_DISP.set(unsafe { std::mem::transmute::<*const c_void, MainMenuDispFn>(tramp) });
+        let _ = ORIG_MAIN_MENU_DISP
+            .set(unsafe { std::mem::transmute::<*const c_void, MainMenuDispFn>(tramp) });
         installed += 1;
     }
 
@@ -660,10 +758,7 @@ pub unsafe fn install_all() -> usize {
         if let Some(st) = guard.as_ref() {
             let spec = st.table.spec(st.active);
             unsafe { sync_mode_buffers(st.active, &spec.label_8) };
-            let has_autostart = AUTOSTART_LEVEL
-                .lock()
-                .ok()
-                .is_some_and(|g| g.is_some());
+            let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
             if !st.hub_active && (st.active != ModeId::Bfbc2 || has_autostart) {
                 AUTO_SWITCH_PENDING.store(true, Ordering::Release);
             }
@@ -701,7 +796,14 @@ unsafe extern "C" fn exe_current_processor() -> u32 {
 
 #[cfg(target_arch = "x86")]
 pub unsafe fn install_tls_user_fix() -> bool {
-    unsafe { install_detour(EXE_TLS_USER, &EXE_TLS_USER_PROLOGUE, exe_current_processor as *const c_void) }.is_some()
+    unsafe {
+        install_detour(
+            EXE_TLS_USER,
+            &EXE_TLS_USER_PROLOGUE,
+            exe_current_processor as *const c_void,
+        )
+    }
+    .is_some()
 }
 
 #[cfg(target_arch = "x86")]
@@ -717,7 +819,10 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     static DISP_LOG: Mutex<Option<crate::ratelog::Folder>> = Mutex::new(None);
     if let Ok(mut g) = DISP_LOG.lock() {
         let line = format!("MainMenuDispatcher: cmd='{cname}' args='{cargs}'");
-        for l in g.get_or_insert_with(Default::default).note(&line, std::time::Instant::now()) {
+        for l in g
+            .get_or_insert_with(Default::default)
+            .note(&line, std::time::Instant::now())
+        {
             crate::log_line(&l);
         }
     }
@@ -763,7 +868,9 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     }
     // requestLBList / requestFLList read two strtok fields with no count check (0x77C1D2 / 0x77C271): pad them
     let padded = pad_list_request(&cname, &cargs).and_then(|p| {
-        crate::log_line(&format!("MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"));
+        crate::log_line(&format!(
+            "MainMenuDispatcher: {cname}('{cargs}') has fewer than two fields; sent as '{p}'"
+        ));
         std::ffi::CString::new(p).ok()
     });
     let args = padded.as_ref().map_or(args, |c| c.as_ptr().cast());
@@ -828,7 +935,9 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         }
     }
     if let Some(lvl) = deploy_lvl {
-        crate::log_line(&format!("ui_state: deploying into '{lvl}' from in-game menu"));
+        crate::log_line(&format!(
+            "ui_state: deploying into '{lvl}' from in-game menu"
+        ));
         unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
     }
     if let Some(target_era) = switch_era {
@@ -962,10 +1071,16 @@ fn read_level_tag(s: *const u8) -> Option<String> {
 
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
-    let session = STATE.lock().ok().and_then(|g| g.as_ref().map(|st| st.active)).unwrap_or(ModeId::Bfbc2);
+    let session = STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|st| st.active))
+        .unwrap_or(ModeId::Bfbc2);
     let tag = read_level_tag(s);
     if tag.is_none() && s.is_null() {
-        return ORIG_PARSE_GAME_MOD.get().map_or(0, |&orig| unsafe { orig(s) });
+        return ORIG_PARSE_GAME_MOD
+            .get()
+            .map_or(0, |&orig| unsafe { orig(s) });
     }
     let era = level_era(tag.as_deref(), session);
     let engine = era.engine_mode();
@@ -1042,7 +1157,11 @@ unsafe extern "C" fn set_game_mod_entry() {
 #[cfg(target_arch = "x86")]
 unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
     let from_menu = ret == MENU_SETTER_RETURN;
-    let mut engine_mode = if from_menu { ModeId::from_menu_code(mode).engine_mode() } else { mode.clamp(0, 1) };
+    let mut engine_mode = if from_menu {
+        ModeId::from_menu_code(mode).engine_mode()
+    } else {
+        mode.clamp(0, 1)
+    };
     if let Ok(mut guard) = STATE.lock() {
         if let Some(st) = guard.as_mut() {
             let before = st.active;
@@ -1056,7 +1175,11 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
                 if from_menu { "menu" } else { "replay" },
                 spec.slug,
                 std::str::from_utf8(&spec.label_8).unwrap_or("?"),
-                if before == resolved { "" } else { " [era changed]" }
+                if before == resolved {
+                    ""
+                } else {
+                    " [era changed]"
+                }
             ));
         }
     }
@@ -1076,15 +1199,27 @@ unsafe extern "fastcall" fn detour_extern_getter(
         if let Ok(guard) = STATE.lock() {
             if let Some(st) = guard.as_ref() {
                 match name.as_str() {
-                    "opforInstalledModes" => return unsafe { make_int(st.table.installed_mask() as i32) },
+                    "opforInstalledModes" => {
+                        return unsafe { make_int(st.table.installed_mask() as i32) };
+                    }
                     "opforActiveMode" => return unsafe { make_int(st.active as i32) },
                     "opforGameMod" => return unsafe { make_int(st.menu_code()) },
                     "opforHubActive" => return unsafe { make_int(i32::from(st.hub_active)) },
-                    "opforPacific" => return unsafe { make_int(i32::from(st.active == ModeId::Bf1943)) },
-                    "opforBfbc1" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
-                    "opforKitCount" => return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) },
-                    "opforNoHealthRegen" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
-                    "opforHasAutoInjector" => return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) },
+                    "opforPacific" => {
+                        return unsafe { make_int(i32::from(st.active == ModeId::Bf1943)) };
+                    }
+                    "opforBfbc1" => {
+                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                    }
+                    "opforKitCount" => {
+                        return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) };
+                    }
+                    "opforNoHealthRegen" => {
+                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                    }
+                    "opforHasAutoInjector" => {
+                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                    }
                     // the console menus' presence state, once the host answered their presence request
                     "isPresenceConnected"
                         if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
@@ -1116,12 +1251,24 @@ mod tests {
     #[test]
     fn setter_replays_keep_the_era_that_rides_the_engine_mod() {
         for era in [ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
-            assert_eq!(setter_request(false, 1, era), era, "{era:?} after a presence re-apply of 1");
-            assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2, "{era:?}: the engine went to base 0");
+            assert_eq!(
+                setter_request(false, 1, era),
+                era,
+                "{era:?} after a presence re-apply of 1"
+            );
+            assert_eq!(
+                setter_request(false, 0, era),
+                ModeId::Bfbc2,
+                "{era:?}: the engine went to base 0"
+            );
         }
         assert_eq!(setter_request(false, 0, ModeId::Bfbc2), ModeId::Bfbc2);
         assert_eq!(setter_request(false, 1, ModeId::Bfbc2), ModeId::Vietnam);
-        assert_eq!(setter_request(false, 7, ModeId::Bf1943), ModeId::Bfbc2, "out of range: base 0");
+        assert_eq!(
+            setter_request(false, 7, ModeId::Bf1943),
+            ModeId::Bfbc2,
+            "out of range: base 0"
+        );
         // the menu's codes (ModeId::from_menu_code)
         assert_eq!(setter_request(true, 1, ModeId::Bf1943), ModeId::Vietnam);
         assert_eq!(setter_request(true, 3, ModeId::Bfbc2), ModeId::Bf1943);
@@ -1132,9 +1279,19 @@ mod tests {
 
     #[test]
     fn list_requests_always_carry_two_fields() {
-        assert_eq!(pad_list_request("requestLBList", "").as_deref(), Some("0,0"));
-        assert_eq!(pad_list_request("requestFLList", "3").as_deref(), Some("3,0"));
-        assert_eq!(pad_list_request("requestLBList", ",7").as_deref(), Some("7,0"), "strtok drops the empty field");
+        assert_eq!(
+            pad_list_request("requestLBList", "").as_deref(),
+            Some("0,0")
+        );
+        assert_eq!(
+            pad_list_request("requestFLList", "3").as_deref(),
+            Some("3,0")
+        );
+        assert_eq!(
+            pad_list_request("requestLBList", ",7").as_deref(),
+            Some("7,0"),
+            "strtok drops the empty field"
+        );
         assert_eq!(pad_list_request("requestLBList", "1,20"), None);
         assert_eq!(pad_list_request("requestLBList", "1,20,5"), None);
         assert_eq!(pad_list_request("changeGameMod", ""), None);
@@ -1148,7 +1305,11 @@ mod tests {
         assert_eq!(level_era(Some("BC2"), ModeId::Vietnam), ModeId::Bfbc2);
         assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2), ModeId::Bf1943);
         assert_eq!(level_era(Some("BC1"), ModeId::Vietnam), ModeId::Bfbc1);
-        assert_eq!(level_era(Some("bogus"), ModeId::Vietnam), ModeId::Bfbc2, "unknown is BC2, as the exe");
+        assert_eq!(
+            level_era(Some("bogus"), ModeId::Vietnam),
+            ModeId::Bfbc2,
+            "unknown is BC2, as the exe"
+        );
         assert_eq!(level_era(None, ModeId::Bfbc2), ModeId::Bfbc2);
         // console sessions: the converted levels carry the donor's BC2 (measured), read as the session's era
         assert_eq!(level_era(Some("BC2"), ModeId::Bfbc1), ModeId::Bfbc1);

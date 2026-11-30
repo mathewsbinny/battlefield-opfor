@@ -50,7 +50,11 @@ pub mod rules {
         let mut out = [0u8; 4];
         let mut n = 0;
         for part in s.split('.') {
-            if n == 4 || part.is_empty() || part.len() > 3 || !part.bytes().all(|c| c.is_ascii_digit()) {
+            if n == 4
+                || part.is_empty()
+                || part.len() > 3
+                || !part.bytes().all(|c| c.is_ascii_digit())
+            {
                 return None;
             }
             if part.len() > 1 && part.starts_with('0') {
@@ -107,7 +111,15 @@ pub mod rules {
         let stem = b.strip_suffix(".dll").unwrap_or(&b);
         matches!(
             stem,
-            "ws2_32" | "wsock32" | "winhttp" | "wininet" | "iphlpapi" | "icmp" | "netapi32" | "mswsock" | "dnsapi"
+            "ws2_32"
+                | "wsock32"
+                | "winhttp"
+                | "wininet"
+                | "iphlpapi"
+                | "icmp"
+                | "netapi32"
+                | "mswsock"
+                | "dnsapi"
         )
     }
 
@@ -159,34 +171,136 @@ macro_rules! reals {
     ($($n:ident),* $(,)?) => { $( static $n: AtomicUsize = AtomicUsize::new(0); )* };
 }
 reals!(
-    R_SOCKET, R_BIND, R_CONNECT, R_WSACONNECT, R_LISTEN, R_ACCEPT, R_SEND, R_RECV, R_SENDTO, R_WSASENDTO,
-    R_RECVFROM, R_CLOSESOCKET, R_GETHOSTBYNAME, R_GETHOSTBYADDR, R_GETADDRINFO, R_WINHTTPCONNECT,
-    R_WINHTTPSENDREQUEST, R_ICMPSENDECHO2, R_NETBIOS, R_GETPROCADDRESS,
+    R_SOCKET,
+    R_BIND,
+    R_CONNECT,
+    R_WSACONNECT,
+    R_LISTEN,
+    R_ACCEPT,
+    R_SEND,
+    R_RECV,
+    R_SENDTO,
+    R_WSASENDTO,
+    R_RECVFROM,
+    R_CLOSESOCKET,
+    R_GETHOSTBYNAME,
+    R_GETHOSTBYADDR,
+    R_GETADDRINFO,
+    R_WINHTTPCONNECT,
+    R_WINHTTPSENDREQUEST,
+    R_ICMPSENDECHO2,
+    R_NETBIOS,
+    R_GETPROCADDRESS,
 );
 
 /// The guarded functions: DLL, export name, wrapper, real slot.
 fn guarded() -> [(&'static str, &'static str, usize, &'static AtomicUsize); 20] {
     [
-        ("ws2_32.dll", "socket", my_socket as *const () as usize, &R_SOCKET),
+        (
+            "ws2_32.dll",
+            "socket",
+            my_socket as *const () as usize,
+            &R_SOCKET,
+        ),
         ("ws2_32.dll", "bind", my_bind as *const () as usize, &R_BIND),
-        ("ws2_32.dll", "connect", my_connect as *const () as usize, &R_CONNECT),
-        ("ws2_32.dll", "WSAConnect", my_wsaconnect as *const () as usize, &R_WSACONNECT),
-        ("ws2_32.dll", "listen", my_listen as *const () as usize, &R_LISTEN),
-        ("ws2_32.dll", "accept", my_accept as *const () as usize, &R_ACCEPT),
+        (
+            "ws2_32.dll",
+            "connect",
+            my_connect as *const () as usize,
+            &R_CONNECT,
+        ),
+        (
+            "ws2_32.dll",
+            "WSAConnect",
+            my_wsaconnect as *const () as usize,
+            &R_WSACONNECT,
+        ),
+        (
+            "ws2_32.dll",
+            "listen",
+            my_listen as *const () as usize,
+            &R_LISTEN,
+        ),
+        (
+            "ws2_32.dll",
+            "accept",
+            my_accept as *const () as usize,
+            &R_ACCEPT,
+        ),
         ("ws2_32.dll", "send", my_send as *const () as usize, &R_SEND),
         ("ws2_32.dll", "recv", my_recv as *const () as usize, &R_RECV),
-        ("ws2_32.dll", "sendto", my_sendto as *const () as usize, &R_SENDTO),
-        ("ws2_32.dll", "WSASendTo", my_wsasendto as *const () as usize, &R_WSASENDTO),
-        ("ws2_32.dll", "recvfrom", my_recvfrom as *const () as usize, &R_RECVFROM),
-        ("ws2_32.dll", "closesocket", my_closesocket as *const () as usize, &R_CLOSESOCKET),
-        ("ws2_32.dll", "gethostbyname", my_gethostbyname as *const () as usize, &R_GETHOSTBYNAME),
-        ("ws2_32.dll", "gethostbyaddr", my_gethostbyaddr as *const () as usize, &R_GETHOSTBYADDR),
-        ("ws2_32.dll", "getaddrinfo", my_getaddrinfo as *const () as usize, &R_GETADDRINFO),
-        ("winhttp.dll", "WinHttpConnect", my_winhttpconnect as *const () as usize, &R_WINHTTPCONNECT),
-        ("winhttp.dll", "WinHttpSendRequest", my_winhttpsendrequest as *const () as usize, &R_WINHTTPSENDREQUEST),
-        ("iphlpapi.dll", "IcmpSendEcho2", my_icmpsendecho2 as *const () as usize, &R_ICMPSENDECHO2),
-        ("netapi32.dll", "Netbios", my_netbios as *const () as usize, &R_NETBIOS),
-        ("kernel32.dll", "GetProcAddress", my_getprocaddress as *const () as usize, &R_GETPROCADDRESS),
+        (
+            "ws2_32.dll",
+            "sendto",
+            my_sendto as *const () as usize,
+            &R_SENDTO,
+        ),
+        (
+            "ws2_32.dll",
+            "WSASendTo",
+            my_wsasendto as *const () as usize,
+            &R_WSASENDTO,
+        ),
+        (
+            "ws2_32.dll",
+            "recvfrom",
+            my_recvfrom as *const () as usize,
+            &R_RECVFROM,
+        ),
+        (
+            "ws2_32.dll",
+            "closesocket",
+            my_closesocket as *const () as usize,
+            &R_CLOSESOCKET,
+        ),
+        (
+            "ws2_32.dll",
+            "gethostbyname",
+            my_gethostbyname as *const () as usize,
+            &R_GETHOSTBYNAME,
+        ),
+        (
+            "ws2_32.dll",
+            "gethostbyaddr",
+            my_gethostbyaddr as *const () as usize,
+            &R_GETHOSTBYADDR,
+        ),
+        (
+            "ws2_32.dll",
+            "getaddrinfo",
+            my_getaddrinfo as *const () as usize,
+            &R_GETADDRINFO,
+        ),
+        (
+            "winhttp.dll",
+            "WinHttpConnect",
+            my_winhttpconnect as *const () as usize,
+            &R_WINHTTPCONNECT,
+        ),
+        (
+            "winhttp.dll",
+            "WinHttpSendRequest",
+            my_winhttpsendrequest as *const () as usize,
+            &R_WINHTTPSENDREQUEST,
+        ),
+        (
+            "iphlpapi.dll",
+            "IcmpSendEcho2",
+            my_icmpsendecho2 as *const () as usize,
+            &R_ICMPSENDECHO2,
+        ),
+        (
+            "netapi32.dll",
+            "Netbios",
+            my_netbios as *const () as usize,
+            &R_NETBIOS,
+        ),
+        (
+            "kernel32.dll",
+            "GetProcAddress",
+            my_getprocaddress as *const () as usize,
+            &R_GETPROCADDRESS,
+        ),
     ]
 }
 
@@ -221,9 +335,13 @@ pub fn init(enabled: bool) {
     let n = routes.len();
     let _ = ROUTES.set(routes);
     if enabled {
-        crate::log_line(&format!("network guard: loopback only - {n} guarded functions resolved"));
+        crate::log_line(&format!(
+            "network guard: loopback only - {n} guarded functions resolved"
+        ));
     } else {
-        crate::log_line("network guard: OFF ([patches] offline_network_guard = false) - the game may reach the network");
+        crate::log_line(
+            "network guard: OFF ([patches] offline_network_guard = false) - the game may reach the network",
+        );
     }
 }
 
@@ -264,7 +382,14 @@ fn format_addr(sa: Option<&[u8]>) -> String {
     match sa {
         None => "-".into(),
         Some(b) if b.len() >= 8 && u16::from_le_bytes([b[0], b[1]]) == rules::AF_INET => {
-            format!("{}.{}.{}.{}:{}", b[4], b[5], b[6], b[7], u16::from_be_bytes([b[2], b[3]]))
+            format!(
+                "{}.{}.{}.{}:{}",
+                b[4],
+                b[5],
+                b[6],
+                b[7],
+                u16::from_be_bytes([b[2], b[3]])
+            )
         }
         Some(b) if b.len() >= 2 => format!("family {}", u16::from_le_bytes([b[0], b[1]])),
         Some(_) => "family ?".into(),
@@ -275,10 +400,19 @@ fn bump(table: &[AtomicI32; MAX_SOCKETS], s: usize) -> i32 {
     table[s % MAX_SOCKETS].fetch_add(1, Ordering::Relaxed) + 1
 }
 
-fn log_traffic(what: &str, table: &[AtomicI32; MAX_SOCKETS], s: usize, result: i32, peer: Option<&[u8]>) {
+fn log_traffic(
+    what: &str,
+    table: &[AtomicI32; MAX_SOCKETS],
+    s: usize,
+    result: i32,
+    peer: Option<&[u8]>,
+) {
     let n = bump(table, s);
     if rules::log_traffic(n) {
-        crate::log_line(&format!("net {what}(sock {s}, peer {}) -> {result}  [call #{n}]", format_addr(peer)));
+        crate::log_line(&format!(
+            "net {what}(sock {s}, peer {}) -> {result}  [call #{n}]",
+            format_addr(peer)
+        ));
     }
 }
 
@@ -294,20 +428,41 @@ const fn sock_type(t: i32) -> &'static str {
 
 type FnSocket = unsafe extern "system" fn(i32, i32, i32) -> usize;
 type FnAddr = unsafe extern "system" fn(usize, *const c_void, i32) -> i32;
-type FnWsaConnect = unsafe extern "system" fn(usize, *const c_void, i32, LPVOID, LPVOID, LPVOID, LPVOID) -> i32;
+type FnWsaConnect =
+    unsafe extern "system" fn(usize, *const c_void, i32, LPVOID, LPVOID, LPVOID, LPVOID) -> i32;
 type FnListen = unsafe extern "system" fn(usize, i32) -> i32;
 type FnAccept = unsafe extern "system" fn(usize, *mut c_void, *mut i32) -> usize;
 type FnSendRecv = unsafe extern "system" fn(usize, *mut u8, i32, i32) -> i32;
 type FnSendTo = unsafe extern "system" fn(usize, *const u8, i32, i32, *const c_void, i32) -> i32;
-type FnWsaSendTo =
-    unsafe extern "system" fn(usize, LPVOID, DWORD, *mut DWORD, DWORD, *const c_void, i32, LPVOID, LPVOID) -> i32;
+type FnWsaSendTo = unsafe extern "system" fn(
+    usize,
+    LPVOID,
+    DWORD,
+    *mut DWORD,
+    DWORD,
+    *const c_void,
+    i32,
+    LPVOID,
+    LPVOID,
+) -> i32;
 type FnRecvFrom = unsafe extern "system" fn(usize, *mut u8, i32, i32, *mut c_void, *mut i32) -> i32;
 type FnClose = unsafe extern "system" fn(usize) -> i32;
 type FnGetHostByName = unsafe extern "system" fn(LPCSTR) -> LPVOID;
 type FnGetHostByAddr = unsafe extern "system" fn(LPCSTR, i32, i32) -> LPVOID;
 type FnGetAddrInfo = unsafe extern "system" fn(LPCSTR, LPCSTR, LPVOID, *mut LPVOID) -> i32;
-type FnIcmp =
-    unsafe extern "system" fn(HANDLE, HANDLE, LPVOID, LPVOID, u32, LPVOID, u32, LPVOID, LPVOID, DWORD, DWORD) -> DWORD;
+type FnIcmp = unsafe extern "system" fn(
+    HANDLE,
+    HANDLE,
+    LPVOID,
+    LPVOID,
+    u32,
+    LPVOID,
+    u32,
+    LPVOID,
+    LPVOID,
+    DWORD,
+    DWORD,
+) -> DWORD;
 type FnNetbios = unsafe extern "system" fn(*mut u8) -> u8;
 type FnGetProc = unsafe extern "system" fn(HMODULE, LPCSTR) -> *const c_void;
 
@@ -338,8 +493,15 @@ unsafe extern "system" fn my_bind(s: usize, addr: *const c_void, len: i32) -> i3
         addr = local.as_ptr().cast();
     }
     let r = call_real!(R_BIND, FnAddr, SOCKET_ERROR, (s, addr, len));
-    let err = if r != 0 { unsafe { WSAGetLastError() } } else { 0 };
-    crate::log_line(&format!("net bind(sock {s}, {}) -> {r} (WSA {err})", format_addr(unsafe { sockaddr(addr, len) })));
+    let err = if r != 0 {
+        unsafe { WSAGetLastError() }
+    } else {
+        0
+    };
+    crate::log_line(&format!(
+        "net bind(sock {s}, {}) -> {r} (WSA {err})",
+        format_addr(unsafe { sockaddr(addr, len) })
+    ));
     if r != 0 {
         unsafe { WSASetLastError(err) };
     }
@@ -354,8 +516,15 @@ unsafe extern "system" fn my_connect(s: usize, addr: *const c_void, len: i32) ->
         return SOCKET_ERROR;
     }
     let r = call_real!(R_CONNECT, FnAddr, SOCKET_ERROR, (s, addr, len));
-    let err = if r != 0 { unsafe { WSAGetLastError() } } else { 0 };
-    crate::log_line(&format!("net connect(sock {s}, {}) -> {r} (WSA {err})", format_addr(sa)));
+    let err = if r != 0 {
+        unsafe { WSAGetLastError() }
+    } else {
+        0
+    };
+    crate::log_line(&format!(
+        "net connect(sock {s}, {}) -> {r} (WSA {err})",
+        format_addr(sa)
+    ));
     if r != 0 {
         unsafe { WSASetLastError(err) };
     }
@@ -378,7 +547,12 @@ unsafe extern "system" fn my_wsaconnect(
         return SOCKET_ERROR;
     }
     crate::log_line(&format!("net WSAConnect(sock {s}, {})", format_addr(sa)));
-    call_real!(R_WSACONNECT, FnWsaConnect, SOCKET_ERROR, (s, addr, len, caller, callee, sqos, gqos))
+    call_real!(
+        R_WSACONNECT,
+        FnWsaConnect,
+        SOCKET_ERROR,
+        (s, addr, len, caller, callee, sqos, gqos)
+    )
 }
 
 unsafe extern "system" fn my_listen(s: usize, backlog: i32) -> i32 {
@@ -391,7 +565,10 @@ unsafe extern "system" fn my_accept(s: usize, addr: *mut c_void, len: *mut i32) 
     let r = call_real!(R_ACCEPT, FnAccept, INVALID_SOCKET, (s, addr, len));
     if r != INVALID_SOCKET {
         let n = if len.is_null() { 0 } else { unsafe { *len } };
-        crate::log_line(&format!("net accept(sock {s}) -> sock {r} from {}", format_addr(unsafe { sockaddr(addr, n) })));
+        crate::log_line(&format!(
+            "net accept(sock {s}) -> sock {r} from {}",
+            format_addr(unsafe { sockaddr(addr, n) })
+        ));
     }
     r
 }
@@ -410,14 +587,26 @@ unsafe extern "system" fn my_recv(s: usize, buf: *mut u8, len: i32, flags: i32) 
     r
 }
 
-unsafe extern "system" fn my_sendto(s: usize, buf: *const u8, len: i32, flags: i32, to: *const c_void, tolen: i32) -> i32 {
+unsafe extern "system" fn my_sendto(
+    s: usize,
+    buf: *const u8,
+    len: i32,
+    flags: i32,
+    to: *const c_void,
+    tolen: i32,
+) -> i32 {
     let sa = unsafe { sockaddr(to, tolen) };
     if !rules::sockaddr_is_loopback(sa) {
         log_blocked("sendto", &format_addr(sa));
         unsafe { WSASetLastError(WSAENETUNREACH) };
         return SOCKET_ERROR;
     }
-    let r = call_real!(R_SENDTO, FnSendTo, SOCKET_ERROR, (s, buf, len, flags, to, tolen));
+    let r = call_real!(
+        R_SENDTO,
+        FnSendTo,
+        SOCKET_ERROR,
+        (s, buf, len, flags, to, tolen)
+    );
     log_traffic("sendto", &SEND_COUNT, s, r, sa);
     r
 }
@@ -439,7 +628,12 @@ unsafe extern "system" fn my_wsasendto(
         unsafe { WSASetLastError(WSAENETUNREACH) };
         return SOCKET_ERROR;
     }
-    let r = call_real!(R_WSASENDTO, FnWsaSendTo, SOCKET_ERROR, (s, bufs, count, sent, flags, to, tolen, ov, cb));
+    let r = call_real!(
+        R_WSASENDTO,
+        FnWsaSendTo,
+        SOCKET_ERROR,
+        (s, bufs, count, sent, flags, to, tolen, ov, cb)
+    );
     log_traffic("WSASendTo", &SEND_COUNT, s, r, sa);
     r
 }
@@ -452,9 +646,18 @@ unsafe extern "system" fn my_recvfrom(
     from: *mut c_void,
     fromlen: *mut i32,
 ) -> i32 {
-    let r = call_real!(R_RECVFROM, FnRecvFrom, SOCKET_ERROR, (s, buf, len, flags, from, fromlen));
+    let r = call_real!(
+        R_RECVFROM,
+        FnRecvFrom,
+        SOCKET_ERROR,
+        (s, buf, len, flags, from, fromlen)
+    );
     if r != SOCKET_ERROR {
-        let n = if fromlen.is_null() { 0 } else { unsafe { *fromlen } };
+        let n = if fromlen.is_null() {
+            0
+        } else {
+            unsafe { *fromlen }
+        };
         log_traffic("recvfrom", &RECV_COUNT, s, r, unsafe { sockaddr(from, n) });
     }
     r
@@ -477,21 +680,43 @@ unsafe extern "system" fn my_gethostbyname(name: LPCSTR) -> LPVOID {
         unsafe { WSASetLastError(WSAHOST_NOT_FOUND) };
         return std::ptr::null_mut();
     }
-    crate::log_line(&format!("net gethostbyname('{}') - local", host.unwrap_or_default()));
-    call_real!(R_GETHOSTBYNAME, FnGetHostByName, std::ptr::null_mut(), (name))
+    crate::log_line(&format!(
+        "net gethostbyname('{}') - local",
+        host.unwrap_or_default()
+    ));
+    call_real!(
+        R_GETHOSTBYNAME,
+        FnGetHostByName,
+        std::ptr::null_mut(),
+        (name)
+    )
 }
 
 unsafe extern "system" fn my_gethostbyaddr(addr: LPCSTR, len: i32, kind: i32) -> LPVOID {
-    let first = if addr.is_null() || len < 1 { None } else { Some(unsafe { *addr }) };
+    let first = if addr.is_null() || len < 1 {
+        None
+    } else {
+        Some(unsafe { *addr })
+    };
     if !rules::reverse_lookup_allowed(first, len, kind) {
         log_blocked("DNS gethostbyaddr", "(reverse lookup)");
         unsafe { WSASetLastError(WSAHOST_NOT_FOUND) };
         return std::ptr::null_mut();
     }
-    call_real!(R_GETHOSTBYADDR, FnGetHostByAddr, std::ptr::null_mut(), (addr, len, kind))
+    call_real!(
+        R_GETHOSTBYADDR,
+        FnGetHostByAddr,
+        std::ptr::null_mut(),
+        (addr, len, kind)
+    )
 }
 
-unsafe extern "system" fn my_getaddrinfo(node: LPCSTR, service: LPCSTR, hints: LPVOID, result: *mut LPVOID) -> i32 {
+unsafe extern "system" fn my_getaddrinfo(
+    node: LPCSTR,
+    service: LPCSTR,
+    hints: LPVOID,
+    result: *mut LPVOID,
+) -> i32 {
     let host = unsafe { win32::from_ansi_ptr(node) };
     if let Some(h) = host.as_deref()
         && !rules::is_local_name(h)
@@ -500,13 +725,26 @@ unsafe extern "system" fn my_getaddrinfo(node: LPCSTR, service: LPCSTR, hints: L
         return EAI_NONAME;
     }
     let svc = unsafe { win32::from_ansi_ptr(service) }.unwrap_or_default();
-    crate::log_line(&format!("net getaddrinfo('{}', '{svc}') - local", host.unwrap_or_default()));
-    call_real!(R_GETADDRINFO, FnGetAddrInfo, EAI_NONAME, (node, service, hints, result))
+    crate::log_line(&format!(
+        "net getaddrinfo('{}', '{svc}') - local",
+        host.unwrap_or_default()
+    ));
+    call_real!(
+        R_GETADDRINFO,
+        FnGetAddrInfo,
+        EAI_NONAME,
+        (node, service, hints, result)
+    )
 }
 
 // --- WinHTTP, ICMP, NetBIOS -----------------------------------------------------------------------------------
 
-unsafe extern "system" fn my_winhttpconnect(_session: HANDLE, server: LPCWSTR, _port: u32, _reserved: DWORD) -> HANDLE {
+unsafe extern "system" fn my_winhttpconnect(
+    _session: HANDLE,
+    server: LPCWSTR,
+    _port: u32,
+    _reserved: DWORD,
+) -> HANDLE {
     let host = unsafe { win32::from_wide_ptr(server) }.unwrap_or_else(|| "(null)".into());
     log_blocked("WinHttpConnect", &host);
     unsafe { SetLastError(ERROR_WINHTTP_CANNOT_CONNECT) };
@@ -542,16 +780,30 @@ unsafe extern "system" fn my_icmpsendecho2(
 ) -> DWORD {
     if !rules::icmp_dest_allowed(dest) {
         let b = dest.to_le_bytes();
-        log_blocked("ICMP ping to", &format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]));
+        log_blocked(
+            "ICMP ping to",
+            &format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]),
+        );
         unsafe { SetLastError(ERROR_NETWORK_UNREACHABLE) };
         return 0;
     }
-    call_real!(R_ICMPSENDECHO2, FnIcmp, 0, (icmp, event, apc, apc_ctx, dest, data, size, options, reply, reply_size, timeout))
+    call_real!(
+        R_ICMPSENDECHO2,
+        FnIcmp,
+        0,
+        (
+            icmp, event, apc, apc_ctx, dest, data, size, options, reply, reply_size, timeout
+        )
+    )
 }
 
 /// NCB: command (0), retcode (1), lsn, num, buffer (4), length (8), callname[16] (10).
 unsafe extern "system" fn my_netbios(ncb: *mut u8) -> u8 {
-    let (cmd, call0) = if ncb.is_null() { (0, 0) } else { unsafe { (*ncb, *ncb.add(10)) } };
+    let (cmd, call0) = if ncb.is_null() {
+        (0, 0)
+    } else {
+        unsafe { (*ncb, *ncb.add(10)) }
+    };
     if !rules::netbios_local_query(cmd, call0) {
         log_blocked("NetBIOS", &format!("command 0x{:02X}", cmd & 0x7F));
         if !ncb.is_null() {
@@ -565,8 +817,15 @@ unsafe extern "system" fn my_netbios(ncb: *mut u8) -> u8 {
 // --- The exe's own lookups -------------------------------------------------------------------------------------
 
 unsafe extern "system" fn my_getprocaddress(module: HMODULE, name: LPCSTR) -> *const c_void {
-    let found = call_real!(R_GETPROCADDRESS, FnGetProc, std::ptr::null(), (module, name));
-    let routed = ROUTES.get().map_or(found as usize, |r| rules::route_proc(found as usize, r));
+    let found = call_real!(
+        R_GETPROCADDRESS,
+        FnGetProc,
+        std::ptr::null(),
+        (module, name)
+    );
+    let routed = ROUTES
+        .get()
+        .map_or(found as usize, |r| rules::route_proc(found as usize, r));
     let what = || {
         if (name as usize) < 0x1_0000 {
             format!("#{}", name as usize)
@@ -576,7 +835,10 @@ unsafe extern "system" fn my_getprocaddress(module: HMODULE, name: LPCSTR) -> *c
     };
     if routed != found as usize {
         if ROUTED_LOOKUPS.fetch_add(1, Ordering::Relaxed) < 20 {
-            crate::log_line(&format!("net: GetProcAddress({}) - routed through the guard", what()));
+            crate::log_line(&format!(
+                "net: GetProcAddress({}) - routed through the guard",
+                what()
+            ));
         }
         return routed as *const c_void;
     }
@@ -585,8 +847,14 @@ unsafe extern "system" fn my_getprocaddress(module: HMODULE, name: LPCSTR) -> *c
         let len = unsafe { win32::GetModuleFileNameW(module, path.as_mut_ptr(), 260) } as usize;
         let full = String::from_utf16_lossy(&path[..len.min(260)]);
         let base = full.rsplit(['\\', '/']).next().unwrap_or("");
-        if len > 0 && rules::is_net_module(base) && OTHER_LOOKUPS.fetch_add(1, Ordering::Relaxed) < 20 {
-            crate::log_line(&format!("net: GetProcAddress({base}!{}) - a network function the guard does not wrap", what()));
+        if len > 0
+            && rules::is_net_module(base)
+            && OTHER_LOOKUPS.fetch_add(1, Ordering::Relaxed) < 20
+        {
+            crate::log_line(&format!(
+                "net: GetProcAddress({base}!{}) - a network function the guard does not wrap",
+                what()
+            ));
         }
     }
     found
@@ -605,7 +873,10 @@ mod tests {
 
     #[test]
     fn destinations_loopback_only() {
-        assert!(sockaddr_is_loopback(None), "connected-socket calls: checked at connect");
+        assert!(
+            sockaddr_is_loopback(None),
+            "connected-socket calls: checked at connect"
+        );
         assert!(sockaddr_is_loopback(Some(&v4([127, 0, 0, 1]))));
         assert!(sockaddr_is_loopback(Some(&v4([127, 4, 5, 6]))));
         assert!(!sockaddr_is_loopback(Some(&v4([192, 168, 1, 2]))));
@@ -621,7 +892,10 @@ mod tests {
         six[23] = 1;
         six[8] = 0x20;
         assert!(!sockaddr_is_loopback(Some(&six)), "a global IPv6 address");
-        assert!(!sockaddr_is_loopback(Some(&[17, 0, 1, 2, 3, 4, 5, 6])), "another family");
+        assert!(
+            !sockaddr_is_loopback(Some(&[17, 0, 1, 2, 3, 4, 5, 6])),
+            "another family"
+        );
         assert!(!sockaddr_is_loopback(Some(&[2])), "truncated");
     }
 
@@ -631,7 +905,10 @@ mod tests {
         assert!(is_local_name("LocalHost"));
         assert!(is_local_name("127.0.0.1"));
         assert!(is_local_name("127.255.0.9"));
-        assert!(!is_local_name("::1"), "OPFOR's rule: an IPv4 literal or localhost");
+        assert!(
+            !is_local_name("::1"),
+            "OPFOR's rule: an IPv4 literal or localhost"
+        );
         assert!(!is_local_name("127.1"));
         assert!(!is_local_name("127.0.0.01"));
         assert!(!is_local_name("127.0.0.256"));
@@ -650,9 +927,15 @@ mod tests {
         assert!(icmp_dest_allowed(u32::from_le_bytes([127, 0, 0, 1])));
         assert!(!icmp_dest_allowed(u32::from_le_bytes([8, 8, 8, 8])));
         assert!(netbios_local_query(NCBENUM, 0));
-        assert!(netbios_local_query(NCBRESET | 0x80, 0), "ASYNCH flag stripped");
+        assert!(
+            netbios_local_query(NCBRESET | 0x80, 0),
+            "ASYNCH flag stripped"
+        );
         assert!(netbios_local_query(NCBASTAT, b'*'));
-        assert!(!netbios_local_query(NCBASTAT, b'H'), "a remote adapter's status");
+        assert!(
+            !netbios_local_query(NCBASTAT, b'H'),
+            "a remote adapter's status"
+        );
         assert!(!netbios_local_query(0x10, 0), "NCBCALL");
     }
 
@@ -679,22 +962,36 @@ mod tests {
         super::init(true);
         let ws2 = unsafe { win32::LoadLibraryA(c"ws2_32.dll".as_ptr().cast()) };
         assert!(!ws2.is_null());
-        for (ord, name) in [(4usize, c"connect"), (20, c"sendto"), (52, c"gethostbyname"), (2, c"bind")] {
+        for (ord, name) in [
+            (4usize, c"connect"),
+            (20, c"sendto"),
+            (52, c"gethostbyname"),
+            (2, c"bind"),
+        ] {
             let by_ord = unsafe { win32::GetProcAddress(ws2, ord as *const u8) };
             let by_name = unsafe { win32::GetProcAddress(ws2, name.as_ptr().cast()) };
             assert_eq!(by_ord, by_name, "{name:?}");
-            assert!(super::route_import(by_ord).is_some(), "{name:?} by ordinal #{ord} is routed");
+            assert!(
+                super::route_import(by_ord).is_some(),
+                "{name:?} by ordinal #{ord} is routed"
+            );
         }
         let k32 = unsafe { win32::LoadLibraryA(c"kernel32.dll".as_ptr().cast()) };
         let sleep = unsafe { win32::GetProcAddress(k32, c"Sleep".as_ptr().cast()) };
         assert!(super::route_import(sleep).is_none());
         // the exe's own lookup of a guarded function returns the wrapper
-        let gpa = super::route_import(unsafe { win32::GetProcAddress(k32, c"GetProcAddress".as_ptr().cast()) })
-            .expect("GetProcAddress routed");
+        let gpa = super::route_import(unsafe {
+            win32::GetProcAddress(k32, c"GetProcAddress".as_ptr().cast())
+        })
+        .expect("GetProcAddress routed");
         let gpa: super::FnGetProc = unsafe { std::mem::transmute(gpa) };
         let looked_up = unsafe { gpa(ws2, c"connect".as_ptr().cast()) } as usize;
         assert_eq!(looked_up, super::my_connect as *const () as usize);
         let looked_up = unsafe { gpa(ws2, 4 as *const u8) } as usize;
-        assert_eq!(looked_up, super::my_connect as *const () as usize, "by ordinal");
+        assert_eq!(
+            looked_up,
+            super::my_connect as *const () as usize,
+            "by ordinal"
+        );
     }
 }

@@ -305,14 +305,19 @@ pub fn shape(d: &DbxFile, i: &Element) -> Vec<(String, u8)> {
 /// HUD's icons_data resolved (live: groups 1-108 of 109 null at 0x00F9CAA0). DICE never loads two: Vietnam's
 /// nam_common carries only its own `icons_nam*` set, the `icons0` / `icons_data` set is mp_common's alone. So the era
 /// common bundle drops these entries; mp_common (the BF1943 module's) keeps the one set.
-pub const ERA_COMMON_DUPLICATES: &[&str] =
-    &["menu/minimap/icons_data.dbx", "menu/minimap/icons0.dbx", "menu/minimap/icons0.res"];
+pub const ERA_COMMON_DUPLICATES: &[&str] = &[
+    "menu/minimap/icons_data.dbx",
+    "menu/minimap/icons0.dbx",
+    "menu/minimap/icons0.res",
+];
 
 /// Remove [`ERA_COMMON_DUPLICATES`] from an era common bundle's entries; returns the names removed.
 pub fn drop_era_common_icon_set(entries: &mut Vec<crate::bfbc1::FbrbEntry>) -> Vec<String> {
     let mut gone = Vec::new();
     entries.retain(|e| {
-        let dup = ERA_COMMON_DUPLICATES.iter().any(|d| e.name.eq_ignore_ascii_case(d));
+        let dup = ERA_COMMON_DUPLICATES
+            .iter()
+            .any(|d| e.name.eq_ignore_ascii_case(d));
         if dup {
             gone.push(e.name.clone());
         }
@@ -368,11 +373,17 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
                 );
                 changed = true;
             }
-        } else if let Some(e) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(name)) {
+        } else if let Some(e) = entries
+            .iter_mut()
+            .find(|e| e.name.eq_ignore_ascii_case(name))
+        {
             let mut d = dbx::parse(&e.data).map_err(|err| format!("{}: {err}", path.display()))?;
             let r = translate(&mut d, &extras)?;
             if r.groups + r.frames == 0 {
-                println!("[bf1943-icons-fix] {}: icons_data already in DICE's PC classes", path.display());
+                println!(
+                    "[bf1943-icons-fix] {}: icons_data already in DICE's PC classes",
+                    path.display()
+                );
             } else {
                 println!(
                     "[bf1943-icons-fix] {}: {} groups / {} infos as UIAnimatedTextureGroup / Frame ({} with DICE's IconColor / RotationSpeed, {} fields dropped)",
@@ -389,7 +400,10 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             println!("[bf1943-icons-fix] {}: no {name}", path.display());
         }
         if changed && check {
-            println!("[bf1943-icons-fix] {}: --check: not written", path.display());
+            println!(
+                "[bf1943-icons-fix] {}: --check: not written",
+                path.display()
+            );
         } else if changed {
             write_fbrb(&path, ver, &entries, true)?;
         }
@@ -585,7 +599,10 @@ mod tests {
         std::fs::create_dir_all(dir).unwrap();
         for (n, p) in inputs.split(';').filter(|p| !p.is_empty()).enumerate() {
             let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap();
-            for e in entries.into_iter().filter(|e| e.name.to_ascii_lowercase().contains(&want)) {
+            for e in entries
+                .into_iter()
+                .filter(|e| e.name.to_ascii_lowercase().contains(&want))
+            {
                 let file = format!("{n}_{}", e.name.replace(['/', '\\'], "_"));
                 std::fs::write(dir.join(&file), &e.data).unwrap();
                 if e.name.to_ascii_lowercase().ends_with(".dbx")

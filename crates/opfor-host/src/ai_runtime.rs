@@ -28,7 +28,9 @@ const HAS_AI_OFFSET: usize = 0x3AE;
 const TAKE_SECTOR_X: usize = 0x00F2_0B48;
 const TAKE_SECTOR_X_PROLOGUE: [u8; 8] = [0x89, 0x44, 0x24, 0x6C, 0x89, 0x5C, 0x24, 0x7C];
 const TAKE_SECTOR_Z: usize = 0x00F2_0BB0;
-const TAKE_SECTOR_Z_PROLOGUE: [u8; 11] = [0x89, 0x44, 0x24, 0x6C, 0x89, 0x9C, 0x24, 0x90, 0x00, 0x00, 0x00];
+const TAKE_SECTOR_Z_PROLOGUE: [u8; 11] = [
+    0x89, 0x44, 0x24, 0x6C, 0x89, 0x9C, 0x24, 0x90, 0x00, 0x00, 0x00,
+];
 
 // `unit_counters` Kynapse pathfinder targets
 const PF_GOTO: usize = 0x0107_FE80;
@@ -40,9 +42,13 @@ const PF_COMPUTE_FALSE_PROLOGUE: [u8; 5] = [0x5F, 0x5E, 0x5D, 0x32, 0xC0];
 const PF_RESOLVE_FALSE: usize = 0x0107_F98D;
 const PF_RESOLVE_FALSE_PROLOGUE: [u8; 6] = [0x8B, 0x46, 0x04, 0x8B, 0x48, 0x14];
 const PF_START_NOT_IN: usize = 0x0107_FAAB;
-const PF_START_NOT_IN_PROLOGUE: [u8; 11] = [0x5F, 0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00];
+const PF_START_NOT_IN_PROLOGUE: [u8; 11] = [
+    0x5F, 0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+];
 const PF_DEST_NOT_IN: usize = 0x0107_FAFA;
-const PF_DEST_NOT_IN_PROLOGUE: [u8; 11] = [0x5F, 0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00];
+const PF_DEST_NOT_IN_PROLOGUE: [u8; 11] = [
+    0x5F, 0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+];
 const PF_EQUAL_A: usize = 0x0107_FC0E;
 const PF_EQUAL_A_PROLOGUE: [u8; 10] = [0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00];
 const PF_EQUAL_B: usize = 0x0107_FC8F;
@@ -127,7 +133,10 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         };
         let key = k.trim().to_ascii_lowercase();
         let val = v.trim().trim_matches('"');
-        let truthy = matches!(val.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
+        let truthy = matches!(
+            val.to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        );
         match key.as_str() {
             "force_ai" => cfg.force_ai = truthy,
             "sector_offsets" => {
@@ -160,7 +169,11 @@ unsafe extern "cdecl" fn on_force_ai(level_ptr: usize, at_test: u32) {
     unsafe { *flag = 1 };
     crate::log_line(&format!(
         "force_ai: level 0x{level_ptr:08X} +0x3AE = {was} -> 1 ({})",
-        if at_test != 0 { "HasAI test" } else { "AI set active" }
+        if at_test != 0 {
+            "HasAI test"
+        } else {
+            "AI set active"
+        }
     ));
 }
 
@@ -222,11 +235,17 @@ unsafe extern "cdecl" fn on_sector_offset(obj_ptr: usize, cur_val: i32, is_x: u3
         let gx = SECTOR_OVERRIDE_X.load(Ordering::Relaxed);
         let gz = SECTOR_OVERRIDE_Z.load(Ordering::Relaxed);
         if x_done && own == 0 {
-            crate::log_line(&format!("sector_offsets: override X={gx} Z={gz} (asset was 0,0)"));
+            crate::log_line(&format!(
+                "sector_offsets: override X={gx} Z={gz} (asset was 0,0)"
+            ));
         } else {
             crate::log_line(&format!(
                 "sector_offsets: asset non-zero (X={x_own} Z={own}), {}",
-                if x_done || own == 0 { "only zero value overridden" } else { "kept asset" }
+                if x_done || own == 0 {
+                    "only zero value overridden"
+                } else {
+                    "kept asset"
+                }
             ));
         }
         if own == 0 { gz } else { cur_val }
@@ -301,7 +320,8 @@ unsafe extern "cdecl" fn on_pf_event(kind: u32, pf: u32, aux1: u32, aux2: u32) {
                 if u.requests == 0 {
                     u.first_start = st;
                 } else {
-                    u.walked_m += f64::from((st[0] - u.last_start[0]).hypot(st[1] - u.last_start[1]));
+                    u.walked_m +=
+                        f64::from((st[0] - u.last_start[0]).hypot(st[1] - u.last_start[1]));
                 }
                 u.last_start = st;
             }
@@ -554,9 +574,19 @@ pub fn dump_unit_counters(reason: &str) {
         let dist = (u.last_start[0] - u.last_target[0]).hypot(u.last_start[1] - u.last_target[1]);
         crate::log_line(&format!(
             "  unit 0x{pf:08X}: req={} ok={} fail={} | res=({},{},{}) stg2=({},{}) st7={} eq={} cmp={} | walked={:.1}m rem={:.1}m",
-            u.requests, u.ok, u.fail, u.resolve1, u.resolve2, u.resolve_other,
-            u.stage2_c2, u.stage2_c4, u.state7, u.equal_ids, u.compute_false,
-            u.walked_m, dist
+            u.requests,
+            u.ok,
+            u.fail,
+            u.resolve1,
+            u.resolve2,
+            u.resolve_other,
+            u.stage2_c2,
+            u.stage2_c4,
+            u.state7,
+            u.equal_ids,
+            u.compute_false,
+            u.walked_m,
+            dist
         ));
     }
 }
@@ -570,7 +600,11 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     {
         if cfg.force_ai {
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(HAS_AI_TEST, &HAS_AI_TEST_PROLOGUE, force_ai_test_entry as *const c_void)
+                crate::hooks::install_detour(
+                    HAS_AI_TEST,
+                    &HAS_AI_TEST_PROLOGUE,
+                    force_ai_test_entry as *const c_void,
+                )
             } {
                 unsafe { TRAMP_HAS_AI = tramp as usize };
                 installed += 1;
@@ -592,18 +626,28 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             SECTOR_OVERRIDE_X.store(gx, Ordering::Relaxed);
             SECTOR_OVERRIDE_Z.store(gz, Ordering::Relaxed);
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(TAKE_SECTOR_X, &TAKE_SECTOR_X_PROLOGUE, sector_x_entry as *const c_void)
+                crate::hooks::install_detour(
+                    TAKE_SECTOR_X,
+                    &TAKE_SECTOR_X_PROLOGUE,
+                    sector_x_entry as *const c_void,
+                )
             } {
                 unsafe { TRAMP_SEC_X = tramp as usize };
                 installed += 1;
             }
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(TAKE_SECTOR_Z, &TAKE_SECTOR_Z_PROLOGUE, sector_z_entry as *const c_void)
+                crate::hooks::install_detour(
+                    TAKE_SECTOR_Z,
+                    &TAKE_SECTOR_Z_PROLOGUE,
+                    sector_z_entry as *const c_void,
+                )
             } {
                 unsafe { TRAMP_SEC_Z = tramp as usize };
                 installed += 1;
             }
-            crate::log_line(&format!("ai_runtime: sector_offsets override active (X={gx}, Z={gz})"));
+            crate::log_line(&format!(
+                "ai_runtime: sector_offsets override active (X={gx}, Z={gz})"
+            ));
         }
 
         if cfg.unit_counters_dump {
@@ -612,15 +656,60 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 *g = Some(Instant::now());
             }
             let hooks: [(usize, &[u8], *const c_void, *mut usize); 9] = [
-                (PF_GOTO, &PF_GOTO_PROLOGUE, pf_goto_entry as *const c_void, &raw mut TRAMP_PF_GOTO),
-                (PF_GOTO_RESULT, &PF_GOTO_RESULT_PROLOGUE, pf_result_entry as *const c_void, &raw mut TRAMP_PF_RESULT),
-                (PF_COMPUTE_FALSE, &PF_COMPUTE_FALSE_PROLOGUE, pf_compute_false_entry as *const c_void, &raw mut TRAMP_PF_COMPUTE_FALSE),
-                (PF_RESOLVE_FALSE, &PF_RESOLVE_FALSE_PROLOGUE, pf_resolve_false_entry as *const c_void, &raw mut TRAMP_PF_RESOLVE_FALSE),
-                (PF_START_NOT_IN, &PF_START_NOT_IN_PROLOGUE, pf_start_not_in_entry as *const c_void, &raw mut TRAMP_PF_START_NOT_IN),
-                (PF_DEST_NOT_IN, &PF_DEST_NOT_IN_PROLOGUE, pf_dest_not_in_entry as *const c_void, &raw mut TRAMP_PF_DEST_NOT_IN),
-                (PF_EQUAL_A, &PF_EQUAL_A_PROLOGUE, pf_equal_a_entry as *const c_void, &raw mut TRAMP_PF_EQUAL_A),
-                (PF_EQUAL_B, &PF_EQUAL_B_PROLOGUE, pf_equal_b_entry as *const c_void, &raw mut TRAMP_PF_EQUAL_B),
-                (PF_STAGE2, &PF_STAGE2_PROLOGUE, pf_stage2_entry as *const c_void, &raw mut TRAMP_PF_STAGE2),
+                (
+                    PF_GOTO,
+                    &PF_GOTO_PROLOGUE,
+                    pf_goto_entry as *const c_void,
+                    &raw mut TRAMP_PF_GOTO,
+                ),
+                (
+                    PF_GOTO_RESULT,
+                    &PF_GOTO_RESULT_PROLOGUE,
+                    pf_result_entry as *const c_void,
+                    &raw mut TRAMP_PF_RESULT,
+                ),
+                (
+                    PF_COMPUTE_FALSE,
+                    &PF_COMPUTE_FALSE_PROLOGUE,
+                    pf_compute_false_entry as *const c_void,
+                    &raw mut TRAMP_PF_COMPUTE_FALSE,
+                ),
+                (
+                    PF_RESOLVE_FALSE,
+                    &PF_RESOLVE_FALSE_PROLOGUE,
+                    pf_resolve_false_entry as *const c_void,
+                    &raw mut TRAMP_PF_RESOLVE_FALSE,
+                ),
+                (
+                    PF_START_NOT_IN,
+                    &PF_START_NOT_IN_PROLOGUE,
+                    pf_start_not_in_entry as *const c_void,
+                    &raw mut TRAMP_PF_START_NOT_IN,
+                ),
+                (
+                    PF_DEST_NOT_IN,
+                    &PF_DEST_NOT_IN_PROLOGUE,
+                    pf_dest_not_in_entry as *const c_void,
+                    &raw mut TRAMP_PF_DEST_NOT_IN,
+                ),
+                (
+                    PF_EQUAL_A,
+                    &PF_EQUAL_A_PROLOGUE,
+                    pf_equal_a_entry as *const c_void,
+                    &raw mut TRAMP_PF_EQUAL_A,
+                ),
+                (
+                    PF_EQUAL_B,
+                    &PF_EQUAL_B_PROLOGUE,
+                    pf_equal_b_entry as *const c_void,
+                    &raw mut TRAMP_PF_EQUAL_B,
+                ),
+                (
+                    PF_STAGE2,
+                    &PF_STAGE2_PROLOGUE,
+                    pf_stage2_entry as *const c_void,
+                    &raw mut TRAMP_PF_STAGE2,
+                ),
             ];
             for (addr, pro, dst, slot) in hooks {
                 if let Some(tramp) = unsafe { crate::hooks::install_detour(addr, pro, dst) } {
@@ -631,11 +720,15 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             let interval = cfg.unit_counters_interval_s;
             let _ = std::thread::Builder::new()
                 .name("opfor-unit-counters".into())
-                .spawn(move || loop {
-                    std::thread::sleep(Duration::from_secs(interval));
-                    dump_unit_counters("interval");
+                .spawn(move || {
+                    loop {
+                        std::thread::sleep(Duration::from_secs(interval));
+                        dump_unit_counters("interval");
+                    }
                 });
-            crate::log_line(&format!("ai_runtime: unit_counters active (interval={interval}s)"));
+            crate::log_line(&format!(
+                "ai_runtime: unit_counters active (interval={interval}s)"
+            ));
         }
     }
     let _ = &cfg;

@@ -30,9 +30,28 @@ const APT_TARGET_SIM: usize = 0x01BE_9C5C;
 #[cfg(target_arch = "x86")]
 type DispatchFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut u8);
 #[cfg(target_arch = "x86")]
-type KilledFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void, u32, u32, u32);
+type KilledFn = unsafe extern "fastcall" fn(
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    u32,
+    u32,
+    u32,
+);
 #[cfg(target_arch = "x86")]
-type ScoreKillFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, u32, u32, u32, u32, u32);
+type ScoreKillFn = unsafe extern "fastcall" fn(
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    u32,
+    u32,
+    u32,
+    u32,
+    u32,
+);
 #[cfg(target_arch = "x86")]
 type AwardFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *const c_void);
 
@@ -125,7 +144,8 @@ unsafe extern "fastcall" fn detour_award(
 ) {
     if KILL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_KILL_LINES {
         let key_ptr = safe_read_u32(entry as usize, 0).unwrap_or(0) as *const u8;
-        let key = unsafe { crate::win32::from_ansi_ptr(key_ptr) }.unwrap_or_else(|| "(null)".into());
+        let key =
+            unsafe { crate::win32::from_ansi_ptr(key_ptr) }.unwrap_or_else(|| "(null)".into());
         crate::log_line(&format!("killprobe: award '{key}' player={player:p}"));
     }
     if let Some(&orig) = ORIG_AWARD.get() {
@@ -194,25 +214,43 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     #[cfg(target_arch = "x86")]
     {
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(KP_DISPATCH, &KP_DISPATCH_PROLOGUE, detour_dispatch as *const c_void)
+            crate::hooks::install_detour(
+                KP_DISPATCH,
+                &KP_DISPATCH_PROLOGUE,
+                detour_dispatch as *const c_void,
+            )
         } {
-            let _ = ORIG_DISPATCH.set(unsafe { std::mem::transmute::<*const c_void, DispatchFn>(t) });
+            let _ =
+                ORIG_DISPATCH.set(unsafe { std::mem::transmute::<*const c_void, DispatchFn>(t) });
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(KP_KILLED, &KP_KILLED_PROLOGUE, detour_killed as *const c_void)
+            crate::hooks::install_detour(
+                KP_KILLED,
+                &KP_KILLED_PROLOGUE,
+                detour_killed as *const c_void,
+            )
         } {
             let _ = ORIG_KILLED.set(unsafe { std::mem::transmute::<*const c_void, KilledFn>(t) });
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(KP_SCORE_KILL, &KP_SCORE_KILL_PROLOGUE, detour_score_kill as *const c_void)
+            crate::hooks::install_detour(
+                KP_SCORE_KILL,
+                &KP_SCORE_KILL_PROLOGUE,
+                detour_score_kill as *const c_void,
+            )
         } {
-            let _ = ORIG_SCORE_KILL.set(unsafe { std::mem::transmute::<*const c_void, ScoreKillFn>(t) });
+            let _ = ORIG_SCORE_KILL
+                .set(unsafe { std::mem::transmute::<*const c_void, ScoreKillFn>(t) });
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(KP_AWARD, &KP_AWARD_PROLOGUE, detour_award as *const c_void)
+            crate::hooks::install_detour(
+                KP_AWARD,
+                &KP_AWARD_PROLOGUE,
+                detour_award as *const c_void,
+            )
         } {
             let _ = ORIG_AWARD.set(unsafe { std::mem::transmute::<*const c_void, AwardFn>(t) });
             installed += 1;

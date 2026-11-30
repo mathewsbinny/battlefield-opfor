@@ -199,7 +199,10 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
                     send_time = Some(format_time(0.0));
                 }
                 ClockState::Running => {
-                    if st.last_send.is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1)) {
+                    if st
+                        .last_send
+                        .is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1))
+                    {
                         st.last_send = Some(Instant::now());
                         if let Some(start) = st.started_at {
                             send_time = Some(format_time(start.elapsed().as_secs_f64()));

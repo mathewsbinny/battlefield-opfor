@@ -10,15 +10,15 @@
 
 #![allow(dead_code, non_snake_case, unused_imports)]
 
+#[cfg(target_arch = "x86")]
+pub mod diag;
 mod havok;
 pub mod hits;
 mod net;
 pub mod ptr;
+mod render;
 #[cfg(target_arch = "x86")]
 pub mod seh;
-#[cfg(target_arch = "x86")]
-pub mod diag;
-mod render;
 mod trie;
 mod ui;
 mod vo;
@@ -37,7 +37,8 @@ pub(super) static ORIG_NODE_WALK: OnceLock<
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub(super) fn GetModuleHandleExA(flags: u32, name: *const c_void, out: *mut *mut c_void) -> i32;
+    pub(super) fn GetModuleHandleExA(flags: u32, name: *const c_void, out: *mut *mut c_void)
+    -> i32;
     pub(super) fn GetModuleFileNameA(module: *mut c_void, buf: *mut u8, size: u32) -> u32;
     pub(super) fn IsBadReadPtr(ptr: *const c_void, len: usize) -> i32;
     pub(super) fn IsBadWritePtr(ptr: *mut c_void, len: usize) -> i32;
@@ -50,7 +51,8 @@ pub(super) struct EaString {
 }
 
 #[cfg(target_arch = "x86")]
-pub(super) type LevelListWalkFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
+pub(super) type LevelListWalkFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
 
 #[cfg(target_arch = "x86")]
 pub(super) unsafe fn view_looks_live(view: usize) -> bool {
@@ -100,7 +102,12 @@ pub(super) unsafe fn view_looks_live(view: usize) -> bool {
 
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub(super) unsafe extern "cdecl" fn opfor_check_views(cache: usize, views_off: u32, first_off: u32, last_off: u32) {
+pub(super) unsafe extern "cdecl" fn opfor_check_views(
+    cache: usize,
+    views_off: u32,
+    first_off: u32,
+    last_off: u32,
+) {
     if cache < 0x10000 {
         return;
     }
@@ -205,9 +212,14 @@ mod tests {
     fn consts(src: &str) -> (HashMap<&str, usize>, HashMap<&str, usize>) {
         let (mut addrs, mut lens) = (HashMap::new(), HashMap::new());
         for line in src.lines() {
-            let Some((name, rest)) = ident_after(line, "const ") else { continue };
+            let Some((name, rest)) = ident_after(line, "const ") else {
+                continue;
+            };
             if let Some(v) = rest.strip_prefix(": usize = 0x") {
-                let hex: String = v.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').collect();
+                let hex: String = v
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
+                    .collect();
                 if let Ok(a) = usize::from_str_radix(&hex.replace('_', ""), 16) {
                     addrs.insert(name, a);
                 }
@@ -228,9 +240,13 @@ mod tests {
             let (addrs, lens) = consts(src);
             for (marker, amp) in [("install_detour(", "&"), ("hook!(", "")] {
                 for call in src.split(marker).skip(1) {
-                    let Some((addr, rest)) = ident_after(call, "") else { continue };
+                    let Some((addr, rest)) = ident_after(call, "") else {
+                        continue;
+                    };
                     let rest = rest.trim_start().strip_prefix(',').unwrap_or(rest);
-                    let Some((pro, _)) = ident_after(rest, amp) else { continue };
+                    let Some((pro, _)) = ident_after(rest, amp) else {
+                        continue;
+                    };
                     if let (Some(&a), Some(&n)) = (addrs.get(addr), lens.get(pro)) {
                         out.push((format!("{file}::{addr}"), a, n));
                     }
@@ -249,7 +265,15 @@ mod tests {
         r.sort_by_key(|x| x.1);
         for w in r.windows(2) {
             let (a, b) = (&w[0], &w[1]);
-            assert!(a.1 + a.2 <= b.1, "{} (0x{:08X}+{}) overlaps {} (0x{:08X})", a.0, a.1, a.2, b.0, b.1);
+            assert!(
+                a.1 + a.2 <= b.1,
+                "{} (0x{:08X}+{}) overlaps {} (0x{:08X})",
+                a.0,
+                a.1,
+                a.2,
+                b.0,
+                b.1
+            );
         }
     }
 }

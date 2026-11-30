@@ -72,28 +72,49 @@ const PENDING_SUITE: &[usize] = &[0x00F9_CAA0, 0x00F9_0CE0];
 #[test]
 fn pending_sites_are_not_in_the_table_yet() {
     let table = table_bytes();
-    let stale: Vec<String> = PENDING_SUITE.iter().filter(|a| table.contains_key(a)).map(|a| format!("0x{a:08X}")).collect();
-    assert!(stale.is_empty(), "now in the vendored table, drop them from PENDING_SUITE: {stale:?}");
+    let stale: Vec<String> = PENDING_SUITE
+        .iter()
+        .filter(|a| table.contains_key(a))
+        .map(|a| format!("0x{a:08X}"))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "now in the vendored table, drop them from PENDING_SUITE: {stale:?}"
+    );
 }
 
 fn hex(s: &str) -> Option<usize> {
-    let h: String = s.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').filter(|c| *c != '_').collect();
+    let h: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
+        .filter(|c| *c != '_')
+        .collect();
     usize::from_str_radix(&h, 16).ok()
 }
 
 fn ident(s: &str) -> &str {
-    let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':')).unwrap_or(s.len());
+    let end = s
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+        .unwrap_or(s.len());
     &s[..end]
 }
 
 /// A plain identifier (no path separators).
 fn name(s: &str) -> &str {
-    let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(s.len());
+    let end = s
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(s.len());
     &s[..end]
 }
 
 fn bytes_of(list: &str) -> Vec<u8> {
-    list.split(',').filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
+    list.split(',')
+        .filter_map(|t| {
+            t.trim()
+                .strip_prefix("0x")
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        })
+        .collect()
 }
 
 /// Every `const NAME: usize = 0x..;` and `const NAME: [u8; N] = [..];` of the sources (the first definition wins).
@@ -111,7 +132,9 @@ fn constants() -> (HashMap<&'static str, usize>, HashMap<&'static str, Vec<u8>>)
                 && let Some(open) = rest.find("= [")
                 && let Some(close) = rest[open..].find(']')
             {
-                bytes.entry(name).or_insert_with(|| bytes_of(&rest[open + 3..open + close]));
+                bytes
+                    .entry(name)
+                    .or_insert_with(|| bytes_of(&rest[open + 3..open + close]));
             }
         }
     }
@@ -135,11 +158,21 @@ fn calls() -> Vec<Call> {
             for part in src.split(kind).skip(1) {
                 let args = part.trim_start();
                 let a = ident(args);
-                if a.is_empty() || a.chars().next().is_some_and(|c| c.is_ascii_lowercase() && !a.contains("::")) {
+                if a.is_empty()
+                    || a.chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_lowercase() && !a.contains("::"))
+                {
                     continue; // a parameter (the function's own definition), not a constant
                 }
-                let rest = args[a.len()..].trim_start().strip_prefix(',').unwrap_or("").trim_start();
-                let Some(rest) = rest.strip_prefix('&') else { continue };
+                let rest = args[a.len()..]
+                    .trim_start()
+                    .strip_prefix(',')
+                    .unwrap_or("")
+                    .trim_start();
+                let Some(rest) = rest.strip_prefix('&') else {
+                    continue;
+                };
                 let rest = rest.trim_start();
                 let bytes = if let Some(l) = rest.strip_prefix('[') {
                     l.find(']').map(|e| bytes_of(&l[..e]))
@@ -148,8 +181,18 @@ fn calls() -> Vec<Call> {
                     consts.get(b.rsplit("::").next().unwrap_or(b)).cloned()
                 };
                 let key = a.rsplit("::").next().unwrap_or(a);
-                let address = if let Some(h) = key.strip_prefix("0x") { hex(h) } else { addrs.get(key).copied() };
-                out.push(Call { file, kind, addr_name: a.to_string(), address, bytes });
+                let address = if let Some(h) = key.strip_prefix("0x") {
+                    hex(h)
+                } else {
+                    addrs.get(key).copied()
+                };
+                out.push(Call {
+                    file,
+                    kind,
+                    addr_name: a.to_string(),
+                    address,
+                    bytes,
+                });
             }
         }
     }
@@ -190,7 +233,9 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
+            None if described.contains(&a)
+                || PENDING_SUITE.contains(&a)
+                || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name
@@ -198,12 +243,21 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
         }
     }
     assert!(checked > 250, "only {checked} calls compared");
-    assert!(problems.is_empty(), "{} problem(s):\n{}", problems.len(), problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "{} problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
 }
 
 #[test]
 fn every_table_site_is_named_by_the_host() {
-    let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
+    let text: String = SOURCES
+        .iter()
+        .map(|(_, s)| *s)
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut named = std::collections::HashSet::new();
     for part in text.split("0x").skip(1) {
         if let Some(v) = hex(part) {
@@ -215,14 +269,24 @@ fn every_table_site_is_named_by_the_host() {
         .filter(|s| !named.contains(&s.address) && !COMPUTED.contains(&s.address))
         .map(|s| format!("{} 0x{:08X}", s.id, s.address))
         .collect();
-    assert!(missing.is_empty(), "table sites the host does not name: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "table sites the host does not name: {missing:?}"
+    );
 }
 
 #[test]
 fn the_vendored_table_is_well_formed() {
     assert!(SITES.len() > 250);
     for s in SITES {
-        assert!(!s.original.is_empty() && (0x0040_0000..0x01D1_3000).contains(&s.address), "{}", s.id);
+        assert!(
+            !s.original.is_empty() && (0x0040_0000..0x01D1_3000).contains(&s.address),
+            "{}",
+            s.id
+        );
     }
-    assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
+    assert_eq!(
+        crate::patch_sites::id_at(0x0075_FCB0),
+        Some("era.hooks.set_game_mod")
+    );
 }

@@ -45,7 +45,9 @@ pub enum Bf1943Screen {
 pub enum Bf1943Modal {
     None,
     /// Shared Game Mode + Map selection popup used by both Quick Match & Host Private Match.
-    MatchSetup { is_private: bool },
+    MatchSetup {
+        is_private: bool,
+    },
     /// Direct IP prompt for "Connect to a Match" (UI-ready, networking TBD).
     DirectIp,
 }
@@ -341,11 +343,7 @@ impl InGameUiState {
             .filter(|(_, m)| mode.matches_map(m))
             .map(|(i, _)| i)
             .collect();
-        if list.is_empty() {
-            vec![0]
-        } else {
-            list
-        }
+        if list.is_empty() { vec![0] } else { list }
     }
 
     pub fn popup_selected_map_index(&self) -> usize {
@@ -393,7 +391,8 @@ impl InGameUiState {
             Bf1943Modal::MatchSetup { .. } => match self.modal_cursor {
                 0 => {
                     let n = PacificModeFilter::ALL.len() as i32;
-                    self.popup_mode_idx = (self.popup_mode_idx as i32 + delta).rem_euclid(n) as usize;
+                    self.popup_mode_idx =
+                        (self.popup_mode_idx as i32 + delta).rem_euclid(n) as usize;
                     self.popup_map_idx = 0;
                 }
                 1 => {
@@ -553,7 +552,10 @@ fn custom_menu_in(txt: &str) -> bool {
     txt.lines().any(|raw| {
         raw.split_once('=').is_some_and(|(k, v)| {
             k.trim().eq_ignore_ascii_case("custom_menu")
-                && matches!(v.split(';').next().unwrap_or("").trim(), "1" | "true" | "yes")
+                && matches!(
+                    v.split(';').next().unwrap_or("").trim(),
+                    "1" | "true" | "yes"
+                )
         })
     })
 }
@@ -562,7 +564,9 @@ fn custom_menu_in(txt: &str) -> bool {
 #[test]
 fn custom_menu_is_read_with_or_without_spaces() {
     assert!(custom_menu_in("custom_menu=1"));
-    assert!(custom_menu_in("[ui]\ncustom_menu = true ; the GDI+ overlay"));
+    assert!(custom_menu_in(
+        "[ui]\ncustom_menu = true ; the GDI+ overlay"
+    ));
     assert!(!custom_menu_in("custom_menu = 0"));
     assert!(!custom_menu_in("; custom_menu = 1"));
     assert!(!custom_menu_in("my_custom_menu = 1"));
@@ -571,7 +575,9 @@ fn custom_menu_is_read_with_or_without_spaces() {
 /// Optional `custom_menu=1` override in `config/opfor.ini` (defaults to `false` so BFBC1 & BF1943
 /// render their native APT `mainmenu-00.fbrb` directly instead of the GDI+ overlay).
 pub fn init_custom_menu_pref(opfor_root: &std::path::Path) {
-    let enabled = custom_menu_in(&crate::ini::read(&opfor_root.join("config").join("opfor.ini")));
+    let enabled = custom_menu_in(&crate::ini::read(
+        &opfor_root.join("config").join("opfor.ini"),
+    ));
     CUSTOM_MENU_ENABLED.store(enabled, std::sync::atomic::Ordering::Release);
     crate::log_line(&format!(
         "ui_state: custom GDI+ MenuCanvas overlay enabled={enabled} (native APT mainmenu active={})",
@@ -691,7 +697,9 @@ fn load_xinput() -> Option<XInputGetStateFn> {
             if !h.is_null() {
                 let p = unsafe { crate::win32::GetProcAddress(h, b"XInputGetState\0".as_ptr()) };
                 if !p.is_null() {
-                    return Some(unsafe { std::mem::transmute::<*const c_void, XInputGetStateFn>(p) });
+                    return Some(unsafe {
+                        std::mem::transmute::<*const c_void, XInputGetStateFn>(p)
+                    });
                 }
             }
         }
@@ -803,7 +811,8 @@ pub fn poll_gamepad() {
                     crate::dx_overlay::play_ui_sfx("ui_backwards.wav");
                     dirty = true;
                 }
-                if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions {
+                if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions
+                {
                     st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
                     crate::dx_overlay::play_ui_sfx("ui_tick.wav");
                     dirty = true;

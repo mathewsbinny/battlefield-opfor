@@ -74,7 +74,16 @@ mod tests {
     /// HK0 bug 8: valid large-address-aware and low-heap memory is not "bad".
     #[test]
     fn the_whole_laa_user_range_is_plausible() {
-        for p in [0x0001_0000, 0x0020_0000, 0x00FF_FFF0, 0x01FF_0000, 0x7FFF_0000, 0x8000_0000, 0xC000_0000, 0xFFFD_FFF0] {
+        for p in [
+            0x0001_0000,
+            0x0020_0000,
+            0x00FF_FFF0,
+            0x01FF_0000,
+            0x7FFF_0000,
+            0x8000_0000,
+            0xC000_0000,
+            0xFFFD_FFF0,
+        ] {
             assert!(plausible(p, 16, 4), "0x{p:08X}");
         }
         for p in [0, 0x10, 0xFFFF, 0xFFFE_0000, 0xFFFF_FFF0] {

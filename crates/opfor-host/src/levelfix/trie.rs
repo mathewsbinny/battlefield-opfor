@@ -164,20 +164,23 @@ const SP_POOL_4CF9_AFTER: usize = 0x004C_F9B1;
 // Trie::find null-parent `this=0x38` guard (`0x004C8950`: `mov eax, [esp+8]; sub esp, 0x400`)
 const SP_TRIE_4C8950_GUARD: usize = 0x004C_8950;
 
-const SP_TRIE_4C8950_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x08, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
+const SP_TRIE_4C8950_PROLOGUE: [u8; 10] =
+    [0x8B, 0x44, 0x24, 0x08, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
 
 const SP_TRIE_4C8950_CONT: usize = 0x004C_895A;
 
 // Sibling Trie null-parent `this` guards (`0x004C89B0`, `0x004C8A10`, `0x004C8A70`, `0x004C8AD0`, `0x004C8C80`)
 const SP_TRIE_4C89B0_GUARD: usize = 0x004C_89B0;
 
-const SP_TRIE_4C89B0_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
+const SP_TRIE_4C89B0_PROLOGUE: [u8; 10] =
+    [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
 
 const SP_TRIE_4C89B0_CONT: usize = 0x004C_89BA;
 
 const SP_TRIE_4C8A10_GUARD: usize = 0x004C_8A10;
 
-const SP_TRIE_4C8A10_PROLOGUE: [u8; 10] = [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
+const SP_TRIE_4C8A10_PROLOGUE: [u8; 10] =
+    [0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00];
 
 const SP_TRIE_4C8A10_CONT: usize = 0x004C_8A1A;
 
@@ -200,19 +203,27 @@ const SP_TRIE_4C8C80_CONT: usize = 0x004C_8C86;
 // work: it checks the same pointer, replays both stores and continues at `0x004CF9B1` (round bfo-fix4).
 
 #[cfg(target_arch = "x86")]
-type TrieInsertFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
+type TrieInsertFn = unsafe extern "fastcall" fn(
+    usize,
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    *const u8,
+) -> *mut c_void;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_INSERT_LOCK: OnceLock<TrieInsertFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-type TrieFindFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
+type TrieFindFn =
+    unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_FIND_LOCK: OnceLock<TrieFindFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-type TrieRemoveFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> usize;
+type TrieRemoveFn =
+    unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> usize;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_REMOVE_LOCK: OnceLock<TrieRemoveFn> = OnceLock::new();
@@ -315,12 +326,7 @@ unsafe extern "fastcall" fn detour_trie_remove_lock(
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_trie_clear_lock(
-    this: usize,
-    edx: *mut c_void,
-    a: u32,
-    b: u32,
-) {
+unsafe extern "fastcall" fn detour_trie_clear_lock(this: usize, edx: *mut c_void, a: u32, b: u32) {
     if this < 0x10000 {
         return;
     }

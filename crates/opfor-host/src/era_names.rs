@@ -59,10 +59,15 @@ pub fn update_for_mode(mode: ModeId) {
         fill(&mut *(&raw mut HUD_NAME), hud);
         fill(&mut *(&raw mut ICON_SET), icons);
         fill(&mut *(&raw mut ICON_DATA), data);
-        ICON_PTRS = [(&raw const ICON_SET) as usize, (&raw const ICON_DATA) as usize];
+        ICON_PTRS = [
+            (&raw const ICON_SET) as usize,
+            (&raw const ICON_DATA) as usize,
+        ];
     }
     if INSTALLED.lock().is_ok_and(|g| *g) {
-        crate::log_line(&format!("era names: {mode:?} -> HUD '{hud}', minimap icons '{icons}' / '{data}'"));
+        crate::log_line(&format!(
+            "era names: {mode:?} -> HUD '{hud}', minimap icons '{icons}' / '{data}'"
+        ));
     }
 }
 
@@ -100,7 +105,9 @@ pub unsafe fn install(mode: ModeId) -> usize {
         *g = true;
     }
     let (hud, icons, data) = names(mode);
-    crate::log_line(&format!("era names: {n}/2 sites; {mode:?} -> HUD '{hud}', minimap icons '{icons}' / '{data}'"));
+    crate::log_line(&format!(
+        "era names: {n}/2 sites; {mode:?} -> HUD '{hud}', minimap icons '{icons}' / '{data}'"
+    ));
     n
 }
 
@@ -110,9 +117,30 @@ mod tests {
 
     #[test]
     fn eras_get_names_their_content_holds() {
-        assert_eq!(names(ModeId::Vietnam), ("nam_hudConfig", "menu/minimap/icons_nam0", "menu/minimap/icons_nam_data"));
-        assert_eq!(names(ModeId::Bf1943), ("hudConfig", "menu/minimap/icons0", "menu/minimap/icons_data"));
-        assert_eq!(names(ModeId::Bfbc1), ("hudConfig", "menu/minimap/icons0", "menu/minimap/icons_data"));
+        assert_eq!(
+            names(ModeId::Vietnam),
+            (
+                "nam_hudConfig",
+                "menu/minimap/icons_nam0",
+                "menu/minimap/icons_nam_data"
+            )
+        );
+        assert_eq!(
+            names(ModeId::Bf1943),
+            (
+                "hudConfig",
+                "menu/minimap/icons0",
+                "menu/minimap/icons_data"
+            )
+        );
+        assert_eq!(
+            names(ModeId::Bfbc1),
+            (
+                "hudConfig",
+                "menu/minimap/icons0",
+                "menu/minimap/icons_data"
+            )
+        );
         update_for_mode(ModeId::Bfbc1);
         let hud = unsafe { &(*(&raw const HUD_NAME)).0 };
         assert_eq!(&hud[..10], b"hudConfig\0");

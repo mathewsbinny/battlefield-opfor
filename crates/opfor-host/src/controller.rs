@@ -150,16 +150,36 @@ pub fn parse_sony_hid_report(pid: u32, report: &[u8]) -> Option<XInputGamepad> {
     };
 
     let mut buttons: u16 = hat_to_xinput_dpad(b1);
-    if (b1 & 0x10) != 0 { buttons |= 0x4000; } // Square -> X
-    if (b1 & 0x20) != 0 { buttons |= 0x1000; } // Cross  -> A
-    if (b1 & 0x40) != 0 { buttons |= 0x2000; } // Circle -> B
-    if (b1 & 0x80) != 0 { buttons |= 0x8000; } // Triangle -> Y
-    if (b2 & 0x01) != 0 { buttons |= 0x0100; } // L1 -> LB
-    if (b2 & 0x02) != 0 { buttons |= 0x0200; } // R1 -> RB
-    if (b2 & 0x10) != 0 { buttons |= 0x0020; } // Share/Create -> Back
-    if (b2 & 0x20) != 0 { buttons |= 0x0010; } // Options -> Start
-    if (b2 & 0x40) != 0 { buttons |= 0x0040; } // L3 -> Left Thumb
-    if (b2 & 0x80) != 0 { buttons |= 0x0080; } // R3 -> Right Thumb
+    if (b1 & 0x10) != 0 {
+        buttons |= 0x4000;
+    } // Square -> X
+    if (b1 & 0x20) != 0 {
+        buttons |= 0x1000;
+    } // Cross  -> A
+    if (b1 & 0x40) != 0 {
+        buttons |= 0x2000;
+    } // Circle -> B
+    if (b1 & 0x80) != 0 {
+        buttons |= 0x8000;
+    } // Triangle -> Y
+    if (b2 & 0x01) != 0 {
+        buttons |= 0x0100;
+    } // L1 -> LB
+    if (b2 & 0x02) != 0 {
+        buttons |= 0x0200;
+    } // R1 -> RB
+    if (b2 & 0x10) != 0 {
+        buttons |= 0x0020;
+    } // Share/Create -> Back
+    if (b2 & 0x20) != 0 {
+        buttons |= 0x0010;
+    } // Options -> Start
+    if (b2 & 0x40) != 0 {
+        buttons |= 0x0040;
+    } // L3 -> Left Thumb
+    if (b2 & 0x80) != 0 {
+        buttons |= 0x0080;
+    } // R3 -> Right Thumb
 
     Some(XInputGamepad {
         buttons,
@@ -449,10 +469,22 @@ mod tests {
 
     #[test]
     fn parses_prompt_pref_values() {
-        assert_eq!(parse_prompt_pref("controller_prompts=ps3\n"), PromptPref::PlayStation);
-        assert_eq!(parse_prompt_pref("controller_prompts=DualSense\n"), PromptPref::PlayStation);
-        assert_eq!(parse_prompt_pref("controller_prompts=xbox360\n"), PromptPref::Xbox);
-        assert_eq!(parse_prompt_pref("controller_prompts=auto\n"), PromptPref::Auto);
+        assert_eq!(
+            parse_prompt_pref("controller_prompts=ps3\n"),
+            PromptPref::PlayStation
+        );
+        assert_eq!(
+            parse_prompt_pref("controller_prompts=DualSense\n"),
+            PromptPref::PlayStation
+        );
+        assert_eq!(
+            parse_prompt_pref("controller_prompts=xbox360\n"),
+            PromptPref::Xbox
+        );
+        assert_eq!(
+            parse_prompt_pref("controller_prompts=auto\n"),
+            PromptPref::Auto
+        );
         assert_eq!(parse_prompt_pref("other=1\n"), PromptPref::Auto);
     }
 

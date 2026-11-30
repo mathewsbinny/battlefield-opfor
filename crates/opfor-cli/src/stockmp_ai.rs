@@ -49,7 +49,9 @@ pub fn compute_hpd_v2_sector_offsets(hpd_bytes: &[u8]) -> Result<(i32, i32), Str
     }
     let tbl_end = HPD_V2_HDR_LEN + sector_count * SECTOR_ENTRY_LEN;
     if tbl_end > hpd_bytes.len() {
-        return Err(format!("truncated HPD v2 sector table ({sector_count} sectors)"));
+        return Err(format!(
+            "truncated HPD v2 sector table ({sector_count} sectors)"
+        ));
     }
     let mut min_x = i32::MAX;
     let mut min_z = i32::MAX;
@@ -87,7 +89,10 @@ fn load_grunt_chain(opfor: &Path) -> Result<Vec<FbrbEntry>, String> {
 }
 
 fn upsert_entry(entries: &mut Vec<FbrbEntry>, item: FbrbEntry) {
-    if let Some(existing) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(&item.name)) {
+    if let Some(existing) = entries
+        .iter_mut()
+        .find(|e| e.name.eq_ignore_ascii_case(&item.name))
+    {
         *existing = item;
     } else {
         entries.push(item);
@@ -166,13 +171,21 @@ fn patch_spawner_instance(inst: &str) -> (String, usize) {
 pub fn enable_level_has_ai_xml(xml: &str) -> (String, bool) {
     if xml.contains("<field name=\"HasAI\">false</field>") {
         return (
-            xml.replacen("<field name=\"HasAI\">false</field>", "<field name=\"HasAI\">true</field>", 1),
+            xml.replacen(
+                "<field name=\"HasAI\">false</field>",
+                "<field name=\"HasAI\">true</field>",
+                1,
+            ),
             true,
         );
     }
     if xml.contains("<field name=\"HasAI\">0</field>") {
         return (
-            xml.replacen("<field name=\"HasAI\">0</field>", "<field name=\"HasAI\">true</field>", 1),
+            xml.replacen(
+                "<field name=\"HasAI\">0</field>",
+                "<field name=\"HasAI\">true</field>",
+                1,
+            ),
             true,
         );
     }
@@ -253,7 +266,11 @@ fn build_area_order_instance(guid: &str, team: &str, transform_xml: &str) -> Str
 
 /// Inject `new_instances` before `</partition>` and append their `<item ref="..." />` entries
 /// to `LevelData`'s `<array name="Objects">` container.
-pub fn inject_level_ai_entities_xml(xml: &str, level_name: &str, bots_per_team: usize) -> (String, usize, usize) {
+pub fn inject_level_ai_entities_xml(
+    xml: &str,
+    level_name: &str,
+    bots_per_team: usize,
+) -> (String, usize, usize) {
     let (mut out, _) = enable_level_has_ai_xml(xml);
     let (swapped_xml, _) = swap_default_soldier_templates_xml(&out);
     out = swapped_xml;
@@ -382,8 +399,9 @@ pub fn cmd_apply_sector_offsets(args: &[String]) -> Result<(), String> {
 /// `opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]`
 pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
-    let level = flag_str(args, "--level")
-        .ok_or("usage: opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]")?;
+    let level = flag_str(args, "--level").ok_or(
+        "usage: opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]",
+    )?;
     let bots_per_team = flag_str(args, "--bots-per-team")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(8)
@@ -391,8 +409,19 @@ pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(),
 
     let lv_lower = level.to_ascii_lowercase();
     let src_bundle = [
-        opfor.join("engine").join("Package").join("levels").join(&lv_lower).join("level-00.fbrb"),
-        opfor.join("engine").join("Dist").join("win32").join("levels").join(&lv_lower).join("level-00.fbrb"),
+        opfor
+            .join("engine")
+            .join("Package")
+            .join("levels")
+            .join(&lv_lower)
+            .join("level-00.fbrb"),
+        opfor
+            .join("engine")
+            .join("Dist")
+            .join("win32")
+            .join("levels")
+            .join(&lv_lower)
+            .join("level-00.fbrb"),
     ]
     .into_iter()
     .find(|p| p.is_file())

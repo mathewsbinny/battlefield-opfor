@@ -73,8 +73,13 @@ fn be(h: &[u8], at: usize) -> Result<u32, String> {
 }
 
 fn cstr(strings: &[u8], off: usize) -> Result<String, String> {
-    let rest = strings.get(off..).ok_or_else(|| format!("string offset {off} outside the string table"))?;
-    let end = rest.iter().position(|b| *b == 0).ok_or("unterminated header string")?;
+    let rest = strings
+        .get(off..)
+        .ok_or_else(|| format!("string offset {off} outside the string table"))?;
+    let end = rest
+        .iter()
+        .position(|b| *b == 0)
+        .ok_or("unterminated header string")?;
     Ok(String::from_utf8_lossy(&rest[..end]).into_owned())
 }
 
@@ -106,7 +111,10 @@ fn parse_header(h: &[u8]) -> Result<(Vec<Record>, bool), String> {
             type_name: cstr(strings, be(h, at + 20)? as usize)?,
         });
     }
-    let zipped = *h.get(table + 4 + 24 * n).ok_or("header has no payload flag")? != 0;
+    let zipped = *h
+        .get(table + 4 + 24 * n)
+        .ok_or("header has no payload flag")?
+        != 0;
     Ok((recs, zipped))
 }
 
@@ -131,9 +139,13 @@ fn hash_payload<R: Read>(src: &mut R, recs: &[Record]) -> Result<Vec<Option<Stri
             pos += drop;
             if r.off > pos {
                 let skip = r.off - pos;
-                let got = io::copy(&mut src.by_ref().take(skip), &mut io::sink()).map_err(|e| e.to_string())?;
+                let got = io::copy(&mut src.by_ref().take(skip), &mut io::sink())
+                    .map_err(|e| e.to_string())?;
                 if got != skip {
-                    return Err(format!("entry `{}` starts after the end of the payload", r.name));
+                    return Err(format!(
+                        "entry `{}` starts after the end of the payload",
+                        r.name
+                    ));
                 }
                 pos = r.off;
             }
@@ -146,19 +158,27 @@ fn hash_payload<R: Read>(src: &mut R, recs: &[Record]) -> Result<Vec<Option<Stri
         while buf.len() - start < need {
             let n = src.read(&mut chunk).map_err(|e| format!("payload: {e}"))?;
             if n == 0 {
-                return Err(format!("entry `{}` ends after the end of the payload", r.name));
+                return Err(format!(
+                    "entry `{}` ends after the end of the payload",
+                    r.name
+                ));
             }
             buf.extend_from_slice(&chunk[..n]);
         }
         let s = start + (r.off - pos) as usize;
-        out[i] = Some(sha1_smol::Sha1::from(&buf[s..s + r.size as usize]).digest().to_string());
+        out[i] = Some(
+            sha1_smol::Sha1::from(&buf[s..s + r.size as usize])
+                .digest()
+                .to_string(),
+        );
     }
     Ok(out)
 }
 
 fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
     let mut head = [0u8; 8];
-    r.read_exact(&mut head).map_err(|e| format!("not an FbRB bundle: {e}"))?;
+    r.read_exact(&mut head)
+        .map_err(|e| format!("not an FbRB bundle: {e}"))?;
     if &head[..4] != b"FbRB" {
         return Err("not an FbRB bundle (no FbRB magic)".into());
     }
@@ -167,7 +187,9 @@ fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
     r.read_exact(&mut raw).map_err(|e| format!("header: {e}"))?;
     let header = if raw.starts_with(&[0x1F, 0x8B]) {
         let mut h = Vec::new();
-        MultiGzDecoder::new(&raw[..]).read_to_end(&mut h).map_err(|e| format!("header gzip: {e}"))?;
+        MultiGzDecoder::new(&raw[..])
+            .read_to_end(&mut h)
+            .map_err(|e| format!("header gzip: {e}"))?;
         h
     } else {
         raw
@@ -184,7 +206,13 @@ fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
     let entries = recs
         .into_iter()
         .zip(sums)
-        .map(|(r, sha1)| EntryHash { name: r.name, type_name: r.type_name, flags: r.flags, size: r.size, sha1 })
+        .map(|(r, sha1)| EntryHash {
+            name: r.name,
+            type_name: r.type_name,
+            flags: r.flags,
+            size: r.size,
+            sha1,
+        })
         .collect();
     Ok((entries, zipped))
 }
@@ -192,10 +220,17 @@ fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
 /// Stream `path` once: every entry's SHA-1 and the file's.
 pub fn hash_bundle(path: &Path) -> Result<BundleHashes, String> {
     let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut r = HashingReader { inner: BufReader::with_capacity(1 << 20, f), h: sha1_smol::Sha1::new() };
+    let mut r = HashingReader {
+        inner: BufReader::with_capacity(1 << 20, f),
+        h: sha1_smol::Sha1::new(),
+    };
     let (entries, zipped) = hash_reader(&mut r).map_err(|e| format!("{}: {e}", path.display()))?;
     io::copy(&mut r, &mut io::sink()).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(BundleHashes { entries, zipped, file_sha1: r.h.digest().to_string() })
+    Ok(BundleHashes {
+        entries,
+        zipped,
+        file_sha1: r.h.digest().to_string(),
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +246,9 @@ fn json_string(s: &str, at: &mut usize) -> Result<String, String> {
     let mut out = String::new();
     loop {
         let rest = &s[*at..];
-        let stop = rest.find(['"', '\\']).ok_or("oracle JSON: unterminated string")?;
+        let stop = rest
+            .find(['"', '\\'])
+            .ok_or("oracle JSON: unterminated string")?;
         out.push_str(&rest[..stop]);
         *at += stop;
         if b[*at] == b'"' {
@@ -231,10 +268,12 @@ fn json_string(s: &str, at: &mut usize) -> Result<String, String> {
             b'f' => out.push('\u{c}'),
             b'u' => {
                 let hex = s.get(*at..*at + 4).ok_or("oracle JSON: short \\u escape")?;
-                let mut cp = u32::from_str_radix(hex, 16).map_err(|_| "oracle JSON: bad \\u escape")?;
+                let mut cp =
+                    u32::from_str_radix(hex, 16).map_err(|_| "oracle JSON: bad \\u escape")?;
                 *at += 4;
                 if (0xD800..0xDC00).contains(&cp) && s.get(*at..*at + 2) == Some("\\u") {
-                    let lo = u32::from_str_radix(s.get(*at + 2..*at + 6).unwrap_or("x"), 16).map_err(|_| "bad surrogate")?;
+                    let lo = u32::from_str_radix(s.get(*at + 2..*at + 6).unwrap_or("x"), 16)
+                        .map_err(|_| "bad surrogate")?;
                     cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                     *at += 6;
                 }
@@ -303,7 +342,10 @@ fn json_escape(s: &str) -> String {
 
 /// A flat path -> sha1 object in the oracle's own layout (sorted keys, one per line).
 pub fn flat_json(map: &BTreeMap<String, String>) -> String {
-    let rows: Vec<String> = map.iter().map(|(k, v)| format!("{}: {}", json_escape(k), json_escape(v))).collect();
+    let rows: Vec<String> = map
+        .iter()
+        .map(|(k, v)| format!("{}: {}", json_escape(k), json_escape(v)))
+        .collect();
     format!("{{\n{}\n}}", rows.join(",\n"))
 }
 
@@ -327,7 +369,9 @@ impl Kind {
             "differs" => Ok(Self::Differs),
             "module_only" => Ok(Self::ModuleOnly),
             "missing" => Ok(Self::Missing),
-            o => Err(format!("unknown kind `{o}` (differs, module_only or missing)")),
+            o => Err(format!(
+                "unknown kind `{o}` (differs, module_only or missing)"
+            )),
         }
     }
 
@@ -369,7 +413,10 @@ impl Allow {
                 Some(p) => row.name.starts_with(p),
                 None => row.name == self.entry,
             }
-            && self.module_sha1.as_ref().is_none_or(|h| row.module_sha1.as_deref() == Some(h.as_str()))
+            && self
+                .module_sha1
+                .as_ref()
+                .is_none_or(|h| row.module_sha1.as_deref() == Some(h.as_str()))
     }
 }
 
@@ -402,12 +449,20 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
                 check: t.str("check").map(str::to_string),
             }),
             "allow" => c.allows.push(allow_of(t)?),
-            o => return Err(format!("verify.toml line {}: unknown table [[{o}]]", t.line)),
+            o => {
+                return Err(format!(
+                    "verify.toml line {}: unknown table [[{o}]]",
+                    t.line
+                ));
+            }
         }
     }
     for a in &c.allows {
         if !c.bundles.iter().any(|b| b.path == a.bundle) {
-            return Err(format!("verify.toml: allowance for `{}` names no [[bundle]]", a.bundle));
+            return Err(format!(
+                "verify.toml: allowance for `{}` names no [[bundle]]",
+                a.bundle
+            ));
         }
     }
     Ok(c)
@@ -416,12 +471,16 @@ pub fn parse_config(text: &str) -> Result<Config, String> {
 fn allow_of(t: &Table) -> Result<Allow, String> {
     let reason = t.req_str("reason")?.trim().to_string();
     if reason.is_empty() {
-        return Err(format!("verify.toml line {}: an allowance needs its reason", t.line));
+        return Err(format!(
+            "verify.toml line {}: an allowance needs its reason",
+            t.line
+        ));
     }
     Ok(Allow {
         bundle: t.req_str("bundle")?.to_string(),
         entry: t.req_str("entry")?.to_string(),
-        kind: Kind::parse(t.req_str("kind")?).map_err(|e| format!("verify.toml line {}: {e}", t.line))?,
+        kind: Kind::parse(t.req_str("kind")?)
+            .map_err(|e| format!("verify.toml line {}: {e}", t.line))?,
         module_sha1: t.str("module_sha1").map(str::to_ascii_lowercase),
         reason,
     })
@@ -461,7 +520,10 @@ pub struct BundleReport {
 
 impl BundleReport {
     fn count(&self, k: Kind) -> (usize, usize) {
-        (self.failures.iter().filter(|r| r.kind == k).count(), self.allowed.iter().filter(|(r, _)| r.kind == k).count())
+        (
+            self.failures.iter().filter(|r| r.kind == k).count(),
+            self.allowed.iter().filter(|(r, _)| r.kind == k).count(),
+        )
     }
 
     pub fn identical_file(&self) -> bool {
@@ -478,7 +540,10 @@ pub struct Report {
 
 impl Report {
     pub fn failures(&self) -> usize {
-        self.bundles.iter().map(|b| b.failures.len() + usize::from(matches!(b.check, Some(Err(_))))).sum()
+        self.bundles
+            .iter()
+            .map(|b| b.failures.len() + usize::from(matches!(b.check, Some(Err(_)))))
+            .sum()
     }
 }
 
@@ -502,7 +567,9 @@ pub fn compare_bundle(
         path: spec.path.clone(),
         oracle_root: spec.oracle_root.clone(),
         present: hashes.is_some(),
-        oracle_file_sha1: oracle.get(&format!("{}-00.fbrb", spec.oracle_root)).cloned(),
+        oracle_file_sha1: oracle
+            .get(&format!("{}-00.fbrb", spec.oracle_root))
+            .cloned(),
         ..BundleReport::default()
     };
     let mut rows = Vec::new();
@@ -574,12 +641,18 @@ pub fn compare_bundle(
 fn run_check(name: &str, hashes: &BundleHashes) -> Result<String, String> {
     match name {
         "ww2_common_ingame" => {
-            let names: Vec<String> = hashes.entries.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+            let names: Vec<String> = hashes
+                .entries
+                .iter()
+                .map(|e| e.name.to_ascii_lowercase())
+                .collect();
             let missing = crate::era_parity::ww2_common_missing(&names);
             if missing.is_empty() {
                 Ok("era-parity: the WW2 HUD config, tips and icon sets are present".into())
             } else {
-                Err(format!("era-parity: lacks {missing:?} - not a WW2 ingame base"))
+                Err(format!(
+                    "era-parity: lacks {missing:?} - not a WW2 ingame base"
+                ))
             }
         }
         o => Err(format!("unknown check `{o}`")),
@@ -588,12 +661,17 @@ fn run_check(name: &str, hashes: &BundleHashes) -> Result<String, String> {
 
 /// The oracle store: `manifest.toml`, `verify.toml` and the oracle files they name.
 pub fn load_store(store: &Path) -> Result<(Config, BTreeMap<String, String>), String> {
-    let read = |n: &str| fs::read_to_string(store.join(n)).map_err(|e| format!("{}: {e}", store.join(n).display()));
+    let read = |n: &str| {
+        fs::read_to_string(store.join(n)).map_err(|e| format!("{}: {e}", store.join(n).display()))
+    };
     let cfg = parse_config(&read("verify.toml")?)?;
     let assets = split_store::parse_manifest(&read("manifest.toml")?)?;
     let mut oracle = BTreeMap::new();
     for id in &cfg.oracles {
-        let a = assets.iter().find(|a| &a.id == id).ok_or_else(|| format!("manifest.toml has no asset `{id}`"))?;
+        let a = assets
+            .iter()
+            .find(|a| &a.id == id)
+            .ok_or_else(|| format!("manifest.toml has no asset `{id}`"))?;
         let bytes = split_store::read_asset(store, a)?;
         let text = String::from_utf8(bytes).map_err(|_| format!("{id}: not UTF-8"))?;
         for (k, v) in parse_flat_json(&text).map_err(|e| format!("{id}: {e}"))? {
@@ -615,28 +693,47 @@ fn resolve(spec_path: &str, module_dir: &Path, cache_dir: &Path) -> PathBuf {
 }
 
 /// Verify every bundle of the config.
-pub fn verify(cfg: &Config, oracle: &BTreeMap<String, String>, module_dir: &Path, cache_dir: &Path) -> Result<Report, String> {
+pub fn verify(
+    cfg: &Config,
+    oracle: &BTreeMap<String, String>,
+    module_dir: &Path,
+    cache_dir: &Path,
+) -> Result<Report, String> {
     let mut used = HashSet::new();
     let mut report = Report::default();
     for spec in &cfg.bundles {
         let p = resolve(&spec.path, module_dir, cache_dir);
-        let hashes = if p.is_file() { Some(hash_bundle(&p)?) } else { None };
+        let hashes = if p.is_file() {
+            Some(hash_bundle(&p)?)
+        } else {
+            None
+        };
         let mut rep = compare_bundle(spec, hashes.as_ref(), oracle, &cfg.allows, &mut used);
         if let (Some(c), Some(h)) = (&spec.check, &hashes) {
             rep.check = Some(run_check(c, h));
         }
         report.bundles.push(rep);
     }
-    report.unused = (0..cfg.allows.len()).filter(|i| !used.contains(i)).collect();
+    report.unused = (0..cfg.allows.len())
+        .filter(|i| !used.contains(i))
+        .collect();
     Ok(report)
 }
 
 fn by_type(rows: &[&Row]) -> String {
     let mut c: BTreeMap<&str, usize> = BTreeMap::new();
     for r in rows {
-        *c.entry(if r.type_name.is_empty() { "?" } else { r.type_name.as_str() }).or_default() += 1;
+        *c.entry(if r.type_name.is_empty() {
+            "?"
+        } else {
+            r.type_name.as_str()
+        })
+        .or_default() += 1;
     }
-    c.iter().map(|(t, n)| format!("{n} {t}")).collect::<Vec<_>>().join(", ")
+    c.iter()
+        .map(|(t, n)| format!("{n} {t}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The report as text (`detail`: list every failing entry, else the first ten per bundle).
@@ -647,7 +744,13 @@ pub fn render(cfg: &Config, r: &Report, detail: bool) -> String {
         tm += b.matched;
         te += b.entries - b.deleted;
         if !b.present {
-            let _ = writeln!(o, "{}: MISSING BUNDLE ({} oracle entries under {})", b.path, b.failures.len(), b.oracle_root);
+            let _ = writeln!(
+                o,
+                "{}: MISSING BUNDLE ({} oracle entries under {})",
+                b.path,
+                b.failures.len(),
+                b.oracle_root
+            );
             continue;
         }
         let (fd, ad) = b.count(Kind::Differs);
@@ -658,7 +761,11 @@ pub fn render(cfg: &Config, r: &Report, detail: bool) -> String {
             "{}: {} entries{}: {} match, differ {} (+{} allowed), missing {} (+{}), module-only {} (+{}){}; bundle {}",
             b.path,
             b.entries,
-            if b.deleted > 0 { format!(" ({} deleted markers)", b.deleted) } else { String::new() },
+            if b.deleted > 0 {
+                format!(" ({} deleted markers)", b.deleted)
+            } else {
+                String::new()
+            },
             b.matched,
             fd,
             ad,
@@ -666,7 +773,11 @@ pub fn render(cfg: &Config, r: &Report, detail: bool) -> String {
             am,
             fo,
             ao,
-            if b.case_only > 0 { format!(", {} by name case only", b.case_only) } else { String::new() },
+            if b.case_only > 0 {
+                format!(", {} by name case only", b.case_only)
+            } else {
+                String::new()
+            },
             match (&b.oracle_file_sha1, b.identical_file()) {
                 (None, _) => "has no oracle hash".to_string(),
                 (Some(_), true) => "identical to the oracle's".to_string(),
@@ -674,25 +785,56 @@ pub fn render(cfg: &Config, r: &Report, detail: bool) -> String {
             }
         );
         if !b.failures.is_empty() {
-            let d: Vec<&Row> = b.failures.iter().filter(|r| r.kind == Kind::Differs).collect();
+            let d: Vec<&Row> = b
+                .failures
+                .iter()
+                .filter(|r| r.kind == Kind::Differs)
+                .collect();
             if !d.is_empty() {
                 let _ = writeln!(o, "    differ by type: {}", by_type(&d));
             }
-            let n = if detail { b.failures.len() } else { b.failures.len().min(10) };
+            let n = if detail {
+                b.failures.len()
+            } else {
+                b.failures.len().min(10)
+            };
             for row in &b.failures[..n] {
-                let _ = writeln!(o, "    {:<11} {} ({})", row.kind.label(), row.name, row.type_name);
+                let _ = writeln!(
+                    o,
+                    "    {:<11} {} ({})",
+                    row.kind.label(),
+                    row.name,
+                    row.type_name
+                );
             }
             if n < b.failures.len() {
-                let _ = writeln!(o, "    ... {} more (--detail or --json lists them)", b.failures.len() - n);
+                let _ = writeln!(
+                    o,
+                    "    ... {} more (--detail or --json lists them)",
+                    b.failures.len() - n
+                );
             }
         }
         if let Some(c) = &b.check {
-            let _ = writeln!(o, "    {}", match c { Ok(m) => format!("check ok: {m}"), Err(e) => format!("CHECK FAILED: {e}") });
+            let _ = writeln!(
+                o,
+                "    {}",
+                match c {
+                    Ok(m) => format!("check ok: {m}"),
+                    Err(e) => format!("CHECK FAILED: {e}"),
+                }
+            );
         }
     }
     for i in &r.unused {
         let a = &cfg.allows[*i];
-        let _ = writeln!(o, "note: allowance unused (its difference is gone): {} {} {}", a.bundle, a.kind.label(), a.entry);
+        let _ = writeln!(
+            o,
+            "note: allowance unused (its difference is gone): {} {} {}",
+            a.bundle,
+            a.kind.label(),
+            a.entry
+        );
     }
     let allowed: usize = r.bundles.iter().map(|b| b.allowed.len()).sum();
     let _ = writeln!(
@@ -716,13 +858,20 @@ pub fn render_json(cfg: &Config, r: &Report) -> String {
             x.kind.label(),
             opt(&x.module_sha1),
             opt(&x.oracle_sha1),
-            reason.map_or(String::new(), |s| format!(", \"reason\": {}", json_escape(s)))
+            reason.map_or(String::new(), |s| format!(
+                ", \"reason\": {}",
+                json_escape(s)
+            ))
         )
     };
     let mut bundles = Vec::new();
     for b in &r.bundles {
         let fails: Vec<String> = b.failures.iter().map(|x| row(x, None)).collect();
-        let allowed: Vec<String> = b.allowed.iter().map(|(x, i)| row(x, Some(&cfg.allows[*i].reason))).collect();
+        let allowed: Vec<String> = b
+            .allowed
+            .iter()
+            .map(|(x, i)| row(x, Some(&cfg.allows[*i].reason)))
+            .collect();
         bundles.push(format!(
             "  {{\"bundle\": {}, \"oracle_root\": {}, \"present\": {}, \"entries\": {}, \"deleted\": {}, \"matched\": {}, \
              \"case_only\": {}, \"identical_file\": {}, \"check\": {},\n   \"failures\": [{}],\n   \"allowed\": [{}]}}",
@@ -748,7 +897,12 @@ pub fn render_json(cfg: &Config, r: &Report) -> String {
         .iter()
         .map(|i| {
             let a = &cfg.allows[*i];
-            format!("{{\"bundle\": {}, \"entry\": {}, \"kind\": \"{}\"}}", json_escape(&a.bundle), json_escape(&a.entry), a.kind.label())
+            format!(
+                "{{\"bundle\": {}, \"entry\": {}, \"kind\": \"{}\"}}",
+                json_escape(&a.bundle),
+                json_escape(&a.entry),
+                a.kind.label()
+            )
         })
         .collect();
     format!(
@@ -764,7 +918,9 @@ pub fn render_json(cfg: &Config, r: &Report) -> String {
 fn default_store(root: &Path, module: &str) -> Result<PathBuf, String> {
     match module {
         "bf1943" => Ok(root.join("assets").join("ww2").join("oracles")),
-        o => Err(format!("no install oracle is recorded for module `{o}` (only bf1943)")),
+        o => Err(format!(
+            "no install oracle is recorded for module `{o}` (only bf1943)"
+        )),
     }
 }
 
@@ -778,21 +934,31 @@ pub fn cmd_verify_module(root: &Path, args: &[String]) -> Result<(), String> {
         Some(p) => p,
         None => default_store(root, module)?,
     };
-    let module_dir = flag_val(args, "--module-dir").unwrap_or_else(|| root.join("modules").join(module));
+    let module_dir =
+        flag_val(args, "--module-dir").unwrap_or_else(|| root.join("modules").join(module));
     let cache_dir = flag_val(args, "--cache-dir").unwrap_or_else(|| root.join("cache"));
     let (cfg, oracle) = load_store(&store)?;
     if &cfg.module != module {
-        return Err(format!("{} is the oracle store of `{}`, not `{module}`", store.display(), cfg.module));
+        return Err(format!(
+            "{} is the oracle store of `{}`, not `{module}`",
+            store.display(),
+            cfg.module
+        ));
     }
     let report = verify(&cfg, &oracle, &module_dir, &cache_dir)?;
-    print!("{}", render(&cfg, &report, args.iter().any(|a| a == "--detail")));
+    print!(
+        "{}",
+        render(&cfg, &report, args.iter().any(|a| a == "--detail"))
+    );
     if let Some(j) = flag_val(args, "--json") {
         fs::write(&j, render_json(&cfg, &report)).map_err(|e| format!("{}: {e}", j.display()))?;
         println!("report written to {}", j.display());
     }
     match report.failures() {
         0 => Ok(()),
-        n => Err(format!("{module}: {n} differences outside the allowed list")),
+        n => Err(format!(
+            "{module}: {n} differences outside the allowed list"
+        )),
     }
 }
 
@@ -808,7 +974,9 @@ pub fn cmd_bundle_hashes(args: &[String]) -> Result<(), String> {
     let mut map = BTreeMap::new();
     for e in &h.entries {
         if let Some(s) = &e.sha1 {
-            let k = prefix.as_ref().map_or_else(|| e.name.clone(), |p| format!("{p}/{}", e.name));
+            let k = prefix
+                .as_ref()
+                .map_or_else(|| e.name.clone(), |p| format!("{p}/{}", e.name));
             if map.insert(k.clone(), s.clone()).is_some() {
                 return Err(format!("{bundle}: entry `{}` is listed twice", e.name));
             }
@@ -821,7 +989,13 @@ pub fn cmd_bundle_hashes(args: &[String]) -> Result<(), String> {
     match flag_val(args, "--out") {
         Some(o) => {
             fs::write(&o, &text).map_err(|e| format!("{}: {e}", o.display()))?;
-            println!("{bundle}: {} entries ({} deleted markers), sha1 {} -> {}", h.entries.len(), h.deleted(), h.file_sha1, o.display());
+            println!(
+                "{bundle}: {} entries ({} deleted markers), sha1 {} -> {}",
+                h.entries.len(),
+                h.deleted(),
+                h.file_sha1,
+                o.display()
+            );
         }
         None => println!("{text}"),
     }
@@ -893,7 +1067,12 @@ mod tests {
                 if a.flags == 0 {
                     assert_eq!(e.sha1, None);
                 } else {
-                    assert_eq!(e.sha1.as_deref(), Some(sha1(&a.data).as_str()), "{}", a.name);
+                    assert_eq!(
+                        e.sha1.as_deref(),
+                        Some(sha1(&a.data).as_str()),
+                        "{}",
+                        a.name
+                    );
                 }
             }
         }
@@ -911,7 +1090,12 @@ mod tests {
             strings.push(0);
             o
         };
-        let recs = [("b", 100_000u32, 150_000u32), ("a", 0, 120_000), ("c", 100_000, 50_000), ("d", 299_999, 1)];
+        let recs = [
+            ("b", 100_000u32, 150_000u32),
+            ("a", 0, 120_000),
+            ("c", 100_000, 50_000),
+            ("d", 299_999, 1),
+        ];
         let mut table = Vec::new();
         let t = off("RawFileData");
         for (n, o, s) in recs {
@@ -943,7 +1127,11 @@ mod tests {
         assert!(zipped);
         for (e, (n, o, s)) in entries.iter().zip(recs) {
             assert_eq!(e.name, n);
-            assert_eq!(e.sha1.as_deref(), Some(sha1(&payload[o as usize..(o + s) as usize]).as_str()), "{n}");
+            assert_eq!(
+                e.sha1.as_deref(),
+                Some(sha1(&payload[o as usize..(o + s) as usize]).as_str()),
+                "{n}"
+            );
         }
         // a payload cut short is an error, not a silent short hash
         let cut = &file[..file.len() - 2000];
@@ -977,12 +1165,19 @@ mod tests {
         // one entry only the module has, one only the oracle has
         let mut staged = sample();
         staged.entries.retain(|e| e.type_name != "*deleted*");
-        staged.entries.push(entry("ui/new.dbx", "<non-resource>", b"new"));
+        staged
+            .entries
+            .push(entry("ui/new.dbx", "<non-resource>", b"new"));
         let mut ours = sample();
         ours.entries[1].data = big(3 << 20, 8);
         ours.entries[4].data = b"bfo-newer".to_vec();
-        ours.entries.push(entry("bfbc1/extra.dbx", "<non-resource>", b"bc1"));
-        fs::write(module.join("levels/l/level-00.fbrb"), ours.to_bytes_zipped(true).unwrap()).unwrap();
+        ours.entries
+            .push(entry("bfbc1/extra.dbx", "<non-resource>", b"bc1"));
+        fs::write(
+            module.join("levels/l/level-00.fbrb"),
+            ours.to_bytes_zipped(true).unwrap(),
+        )
+        .unwrap();
         let same = Bundle {
             version: 2,
             entries: vec![entry("t.res", "ITexture", b"tex")],
@@ -1000,7 +1195,14 @@ mod tests {
         oracle.insert("install/startup-00.fbrb".into(), sha1(&same_bytes));
         oracle.insert("install/terrain/x.res".into(), sha1(b"x"));
         let mut manifest = String::from("format = 1\npart_size = 999999\n\n");
-        manifest += &split_store::write_split(&store, "oracle", "install_oracle.json", flat_json(&oracle).as_bytes(), "").unwrap();
+        manifest += &split_store::write_split(
+            &store,
+            "oracle",
+            "install_oracle.json",
+            flat_json(&oracle).as_bytes(),
+            "",
+        )
+        .unwrap();
         fs::write(store.join("manifest.toml"), &manifest).unwrap();
 
         let verify_toml = format!(
@@ -1023,8 +1225,18 @@ mod tests {
         assert_eq!(level.entries, 7);
         assert_eq!(level.deleted, 1);
         assert_eq!(level.matched, 3, "level.dbx, the texture, empty.res");
-        let kinds: Vec<(Kind, &str)> = level.failures.iter().map(|x| (x.kind, x.name.as_str())).collect();
-        assert_eq!(kinds, [(Kind::Differs, "sound/a_wave.res"), (Kind::Missing, "ui/new.dbx")]);
+        let kinds: Vec<(Kind, &str)> = level
+            .failures
+            .iter()
+            .map(|x| (x.kind, x.name.as_str()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::Differs, "sound/a_wave.res"),
+                (Kind::Missing, "ui/new.dbx")
+            ]
+        );
         let allowed: Vec<&str> = level.allowed.iter().map(|(x, _)| x.name.as_str()).collect();
         assert_eq!(allowed, ["Shaders/Dx9_Single.res", "bfbc1/extra.dbx"]);
         assert!(!level.identical_file());
@@ -1040,35 +1252,75 @@ mod tests {
         assert!(text.contains("MISSING BUNDLE"), "{text}");
         assert!(text.contains("allowance unused"), "{text}");
         let j = render_json(&cfg, &r);
-        assert!(j.contains("\"failures\": 3") && j.contains("bfo's newer shader database"), "{j}");
+        assert!(
+            j.contains("\"failures\": 3") && j.contains("bfo's newer shader database"),
+            "{j}"
+        );
 
         // a pinned allowance stops covering an entry whose bytes change again
         ours.entries[4].data = b"something else".to_vec();
-        fs::write(module.join("levels/l/level-00.fbrb"), ours.to_bytes_zipped(false).unwrap()).unwrap();
+        fs::write(
+            module.join("levels/l/level-00.fbrb"),
+            ours.to_bytes_zipped(false).unwrap(),
+        )
+        .unwrap();
         let r = verify(&cfg, &oracle, &module, &cache).unwrap();
-        assert!(r.bundles[0].failures.iter().any(|x| x.name == "Shaders/Dx9_Single.res"));
+        assert!(
+            r.bundles[0]
+                .failures
+                .iter()
+                .any(|x| x.name == "Shaders/Dx9_Single.res")
+        );
 
         // the command itself fails while differences remain
-        let args = |m: &str| vec![m.to_string(), "--oracles".into(), store.display().to_string(), "--module-dir".into(),
-            module.display().to_string(), "--cache-dir".into(), cache.display().to_string()];
+        let args = |m: &str| {
+            vec![
+                m.to_string(),
+                "--oracles".into(),
+                store.display().to_string(),
+                "--module-dir".into(),
+                module.display().to_string(),
+                "--cache-dir".into(),
+                cache.display().to_string(),
+            ]
+        };
         let err = cmd_verify_module(&dir, &args("m")).unwrap_err();
         assert!(err.contains("outside the allowed list"), "{err}");
-        assert!(cmd_verify_module(&dir, &args("other")).unwrap_err().contains("not `other`"));
+        assert!(
+            cmd_verify_module(&dir, &args("other"))
+                .unwrap_err()
+                .contains("not `other`")
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn config_rejects_unknown_kinds_and_reasonless_allowances() {
-        let base = "module = \"m\"\noracles = [\"o\"]\n[[bundle]]\npath = \"b\"\noracle_root = \"r/\"\n";
+        let base =
+            "module = \"m\"\noracles = [\"o\"]\n[[bundle]]\npath = \"b\"\noracle_root = \"r/\"\n";
         let c = parse_config(base).unwrap();
         assert_eq!(c.bundles[0].oracle_root, "r");
-        let bad = format!("{base}[[allow]]\nbundle = \"b\"\nentry = \"e\"\nkind = \"other\"\nreason = \"x\"\n");
+        let bad = format!(
+            "{base}[[allow]]\nbundle = \"b\"\nentry = \"e\"\nkind = \"other\"\nreason = \"x\"\n"
+        );
         assert!(parse_config(&bad).unwrap_err().contains("unknown kind"));
-        let bad = format!("{base}[[allow]]\nbundle = \"b\"\nentry = \"e\"\nkind = \"differs\"\nreason = \" \"\n");
+        let bad = format!(
+            "{base}[[allow]]\nbundle = \"b\"\nentry = \"e\"\nkind = \"differs\"\nreason = \" \"\n"
+        );
         assert!(parse_config(&bad).unwrap_err().contains("reason"));
-        let bad = format!("{base}[[allow]]\nbundle = \"c\"\nentry = \"e\"\nkind = \"differs\"\nreason = \"r\"\n");
-        assert!(parse_config(&bad).unwrap_err().contains("names no [[bundle]]"));
-        assert!(parse_config("module = \"m\"\n").unwrap_err().contains("oracles"));
+        let bad = format!(
+            "{base}[[allow]]\nbundle = \"c\"\nentry = \"e\"\nkind = \"differs\"\nreason = \"r\"\n"
+        );
+        assert!(
+            parse_config(&bad)
+                .unwrap_err()
+                .contains("names no [[bundle]]")
+        );
+        assert!(
+            parse_config("module = \"m\"\n")
+                .unwrap_err()
+                .contains("oracles")
+        );
     }
 
     #[test]
@@ -1076,13 +1328,23 @@ mod tests {
         let h = |names: &[&str]| BundleHashes {
             entries: names
                 .iter()
-                .map(|n| EntryHash { name: (*n).into(), type_name: String::new(), flags: 0x10000, size: 0, sha1: Some(String::new()) })
+                .map(|n| EntryHash {
+                    name: (*n).into(),
+                    type_name: String::new(),
+                    flags: 0x10000,
+                    size: 0,
+                    sha1: Some(String::new()),
+                })
                 .collect(),
             zipped: true,
             file_sha1: String::new(),
         };
         assert!(run_check("ww2_common_ingame", &h(&["Menu/hud_root.dbx"])).is_err());
-        let ok = h(&["Menu/nam_hudConfig.dbx", "Menu/GameTips/pacific_GameTips.dbx", "menu/minimap/icons_nam/a.dbx"]);
+        let ok = h(&[
+            "Menu/nam_hudConfig.dbx",
+            "Menu/GameTips/pacific_GameTips.dbx",
+            "menu/minimap/icons_nam/a.dbx",
+        ]);
         assert!(run_check("ww2_common_ingame", &ok).is_ok());
     }
 }

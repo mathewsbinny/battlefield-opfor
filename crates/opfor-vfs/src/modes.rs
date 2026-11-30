@@ -251,7 +251,10 @@ mod tests {
         assert_eq!(t.spec(ModeId::Bf1943).menu_config, "pacific_menuConfig");
         assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "menuConfig");
         for id in ModeId::HUB_ORDER {
-            assert!(t.spec(id).menu_config.len() < 31, "fits the host's 32-byte name buffer");
+            assert!(
+                t.spec(id).menu_config.len() < 31,
+                "fits the host's 32-byte name buffer"
+            );
         }
     }
 
@@ -260,11 +263,23 @@ mod tests {
     fn hud_tips_and_icons_are_names_the_content_holds() {
         let t = ModeTable::new(0x0F);
         let bc1 = t.spec(ModeId::Bfbc1);
-        assert_eq!((bc1.hud_config, bc1.game_tips), ("hudConfig", "Menu/GameTips/GameTips"));
-        assert_eq!((bc1.minimap_icons, bc1.minimap_icons_data), ("menu/minimap/icons0", "menu/minimap/icons_data"));
+        assert_eq!(
+            (bc1.hud_config, bc1.game_tips),
+            ("hudConfig", "Menu/GameTips/GameTips")
+        );
+        assert_eq!(
+            (bc1.minimap_icons, bc1.minimap_icons_data),
+            ("menu/minimap/icons0", "menu/minimap/icons_data")
+        );
         let ww2 = t.spec(ModeId::Bf1943);
-        assert_eq!((ww2.hud_config, ww2.game_tips), ("hudConfig", "Menu/GameTips/pacific_GameTips"));
-        assert_eq!((ww2.minimap_icons, ww2.minimap_icons_data), ("menu/minimap/icons0", "menu/minimap/icons_data"));
+        assert_eq!(
+            (ww2.hud_config, ww2.game_tips),
+            ("hudConfig", "Menu/GameTips/pacific_GameTips")
+        );
+        assert_eq!(
+            (ww2.minimap_icons, ww2.minimap_icons_data),
+            ("menu/minimap/icons0", "menu/minimap/icons_data")
+        );
         // never Vietnam's assets, which ww2_common also carries under the mode-1 names
         let nam = t.spec(ModeId::Vietnam);
         assert_ne!(ww2.hud_config, nam.hud_config);
@@ -272,7 +287,11 @@ mod tests {
         assert_ne!(ww2.minimap_icons_data, nam.minimap_icons_data);
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
-            assert!(s.hud_config.len() < 63 && s.minimap_icons.len() < 63 && s.minimap_icons_data.len() < 63);
+            assert!(
+                s.hud_config.len() < 63
+                    && s.minimap_icons.len() < 63
+                    && s.minimap_icons_data.len() < 63
+            );
         }
     }
 
@@ -300,7 +319,12 @@ mod tests {
     #[test]
     fn kit_counts_per_era() {
         let t = ModeTable::new(0x0F);
-        let ids = [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1];
+        let ids = [
+            ModeId::Bfbc2,
+            ModeId::Vietnam,
+            ModeId::Bf1943,
+            ModeId::Bfbc1,
+        ];
         let counts: Vec<u8> = ids.into_iter().map(|id| t.spec(id).kit_count).collect();
         assert_eq!(counts, [4, 4, 4, 5]);
     }

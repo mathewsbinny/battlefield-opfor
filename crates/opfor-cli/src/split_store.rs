@@ -45,7 +45,12 @@ impl Table {
     }
 
     pub fn req_str(&self, k: &str) -> Result<&str, String> {
-        self.str(k).ok_or_else(|| format!("line {}: [[{}]] needs `{k} = \"...\"`", self.line, self.name))
+        self.str(k).ok_or_else(|| {
+            format!(
+                "line {}: [[{}]] needs `{k} = \"...\"`",
+                self.line, self.name
+            )
+        })
     }
 
     pub fn int(&self, k: &str) -> Option<u64> {
@@ -65,7 +70,9 @@ impl Table {
 }
 
 fn parse_string(v: &str, ln: usize) -> Result<(String, &str), String> {
-    let rest = v.strip_prefix('"').ok_or_else(|| format!("line {ln}: expected a string, got `{v}`"))?;
+    let rest = v
+        .strip_prefix('"')
+        .ok_or_else(|| format!("line {ln}: expected a string, got `{v}`"))?;
     let mut out = String::new();
     let mut chars = rest.char_indices();
     while let Some((i, c)) = chars.next() {
@@ -86,7 +93,11 @@ fn parse_string(v: &str, ln: usize) -> Result<(String, &str), String> {
 
 fn strip_comment(s: &str) -> &str {
     let s = s.trim();
-    if s.is_empty() || s.starts_with('#') { "" } else { s }
+    if s.is_empty() || s.starts_with('#') {
+        ""
+    } else {
+        s
+    }
 }
 
 fn parse_value(v: &str, ln: usize) -> Result<Value, String> {
@@ -94,7 +105,10 @@ fn parse_value(v: &str, ln: usize) -> Result<Value, String> {
     if v.starts_with('"') {
         let (s, rest) = parse_string(v, ln)?;
         if !strip_comment(rest).is_empty() {
-            return Err(format!("line {ln}: text after the string: `{}`", rest.trim()));
+            return Err(format!(
+                "line {ln}: text after the string: `{}`",
+                rest.trim()
+            ));
         }
         return Ok(Value::Str(s));
     }
@@ -120,11 +134,9 @@ fn parse_value(v: &str, ln: usize) -> Result<Value, String> {
     match word {
         "true" => Ok(Value::Bool(true)),
         "false" => Ok(Value::Bool(false)),
-        _ => word
-            .replace('_', "")
-            .parse()
-            .map(Value::Int)
-            .map_err(|_| format!("line {ln}: expected a string, number, boolean or array, got `{word}`")),
+        _ => word.replace('_', "").parse().map(Value::Int).map_err(|_| {
+            format!("line {ln}: expected a string, number, boolean or array, got `{word}`")
+        }),
     }
 }
 
@@ -138,15 +150,25 @@ pub fn parse_tables(text: &str) -> Result<Vec<Table>, String> {
             continue;
         }
         if let Some(name) = line.strip_prefix("[[").and_then(|s| s.split("]]").next()) {
-            tables.push(Table { name: name.trim().to_string(), line: ln, keys: BTreeMap::new() });
+            tables.push(Table {
+                name: name.trim().to_string(),
+                line: ln,
+                keys: BTreeMap::new(),
+            });
             continue;
         }
         if line.starts_with('[') {
-            return Err(format!("line {ln}: only [[array]] tables are supported: `{line}`"));
+            return Err(format!(
+                "line {ln}: only [[array]] tables are supported: `{line}`"
+            ));
         }
-        let (k, v) = line.split_once('=').ok_or_else(|| format!("line {ln}: expected `key = value`"))?;
+        let (k, v) = line
+            .split_once('=')
+            .ok_or_else(|| format!("line {ln}: expected `key = value`"))?;
         let value = parse_value(v, ln)?;
-        let t = tables.last_mut().expect("the top-level table is always present");
+        let t = tables
+            .last_mut()
+            .expect("the top-level table is always present");
         if t.keys.insert(k.trim().to_string(), value).is_some() {
             return Err(format!("line {ln}: `{}` given twice", k.trim()));
         }
@@ -183,7 +205,9 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Asset>, String> {
                 let a = Asset {
                     id: t.req_str("id")?.to_string(),
                     path: t.req_str("path")?.to_string(),
-                    bytes: t.int("bytes").ok_or_else(|| format!("line {}: asset needs `bytes`", t.line))?,
+                    bytes: t
+                        .int("bytes")
+                        .ok_or_else(|| format!("line {}: asset needs `bytes`", t.line))?,
                     sha256: t.req_str("sha256")?.to_ascii_lowercase(),
                     parts: Vec::new(),
                 };
@@ -194,10 +218,14 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Asset>, String> {
                 assets.push(a);
             }
             "asset.part" => {
-                let a = assets.last_mut().ok_or_else(|| format!("line {}: a part before any asset", t.line))?;
+                let a = assets
+                    .last_mut()
+                    .ok_or_else(|| format!("line {}: a part before any asset", t.line))?;
                 a.parts.push(Part {
                     file: t.req_str("file")?.to_string(),
-                    bytes: t.int("bytes").ok_or_else(|| format!("line {}: part needs `bytes`", t.line))?,
+                    bytes: t
+                        .int("bytes")
+                        .ok_or_else(|| format!("line {}: part needs `bytes`", t.line))?,
                     sha256: t.req_str("sha256")?.to_ascii_lowercase(),
                 });
             }
@@ -206,7 +234,11 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Asset>, String> {
     }
     for (a, n) in assets.iter().zip(&declared) {
         if a.parts.len() as u64 != *n {
-            return Err(format!("asset `{}`: {n} parts declared, {} listed", a.id, a.parts.len()));
+            return Err(format!(
+                "asset `{}`: {n} parts declared, {} listed",
+                a.id,
+                a.parts.len()
+            ));
         }
     }
     Ok(assets)
@@ -215,11 +247,19 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Asset>, String> {
 fn read_part(root: &Path, p: &Part) -> Result<Vec<u8>, String> {
     let data = fs::read(root.join(&p.file)).map_err(|e| format!("{}: {e}", p.file))?;
     if data.len() as u64 != p.bytes {
-        return Err(format!("{}: {} bytes, the manifest says {}", p.file, data.len(), p.bytes));
+        return Err(format!(
+            "{}: {} bytes, the manifest says {}",
+            p.file,
+            data.len(),
+            p.bytes
+        ));
     }
     let h = sha256_hex(&data);
     if h != p.sha256 {
-        return Err(format!("{}: sha256 {h}, the manifest says {}", p.file, p.sha256));
+        return Err(format!(
+            "{}: sha256 {h}, the manifest says {}",
+            p.file, p.sha256
+        ));
     }
     Ok(data)
 }
@@ -236,11 +276,19 @@ pub fn read_asset(root: &Path, a: &Asset) -> Result<Vec<u8>, String> {
         out
     };
     if data.len() as u64 != a.bytes {
-        return Err(format!("{}: {} bytes, the manifest says {}", a.id, data.len(), a.bytes));
+        return Err(format!(
+            "{}: {} bytes, the manifest says {}",
+            a.id,
+            data.len(),
+            a.bytes
+        ));
     }
     let h = sha256_hex(&data);
     if h != a.sha256 {
-        return Err(format!("{}: sha256 {h}, the manifest says {}", a.id, a.sha256));
+        return Err(format!(
+            "{}: sha256 {h}, the manifest says {}",
+            a.id, a.sha256
+        ));
     }
     Ok(data)
 }
@@ -248,12 +296,22 @@ pub fn read_asset(root: &Path, a: &Asset) -> Result<Vec<u8>, String> {
 /// Split `data` into parts of at most [`MAX_PART_BYTES`] under `root` (`<path>.partNN`, or `<path>` itself when it
 /// fits) and return the manifest text of its `[[asset]]` table.
 #[allow(dead_code)]
-pub fn write_split(root: &Path, id: &str, path: &str, data: &[u8], extra: &str) -> Result<String, String> {
+pub fn write_split(
+    root: &Path,
+    id: &str,
+    path: &str,
+    data: &[u8],
+    extra: &str,
+) -> Result<String, String> {
     let dest = root.join(path);
     if let Some(p) = dest.parent() {
         fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    let chunks: Vec<&[u8]> = if data.len() <= MAX_PART_BYTES { Vec::new() } else { data.chunks(MAX_PART_BYTES).collect() };
+    let chunks: Vec<&[u8]> = if data.len() <= MAX_PART_BYTES {
+        Vec::new()
+    } else {
+        data.chunks(MAX_PART_BYTES).collect()
+    };
     let mut text = format!(
         "[[asset]]\nid = \"{id}\"\npath = \"{path}\"\n{extra}bytes = {}\nsha256 = \"{}\"\nparts = {}\n",
         data.len(),
@@ -266,7 +324,11 @@ pub fn write_split(root: &Path, id: &str, path: &str, data: &[u8], extra: &str) 
     for (n, c) in chunks.iter().enumerate() {
         let file = format!("{path}.part{:02}", n + 1);
         fs::write(root.join(&file), c).map_err(|e| format!("{file}: {e}"))?;
-        text += &format!("\n[[asset.part]]\nfile = \"{file}\"\nbytes = {}\nsha256 = \"{}\"\n", c.len(), sha256_hex(c));
+        text += &format!(
+            "\n[[asset.part]]\nfile = \"{file}\"\nbytes = {}\nsha256 = \"{}\"\n",
+            c.len(),
+            sha256_hex(c)
+        );
     }
     Ok(text)
 }
@@ -284,22 +346,39 @@ mod tests {
 
     #[test]
     fn tables_values_and_errors() {
-        let t = parse_tables("format = 1\nname = \"a \\\"b\\\"\" # note\n[[x]]\nl = [\"p\", \"q\"]\nok = true\n").unwrap();
+        let t = parse_tables(
+            "format = 1\nname = \"a \\\"b\\\"\" # note\n[[x]]\nl = [\"p\", \"q\"]\nok = true\n",
+        )
+        .unwrap();
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].int("format"), Some(1));
         assert_eq!(t[0].str("name"), Some("a \"b\""));
         assert_eq!(t[1].name, "x");
         assert_eq!(t[1].list("l"), ["p", "q"]);
         assert_eq!(t[1].keys.get("ok"), Some(&Value::Bool(true)));
-        assert!(parse_tables("[x]\n").unwrap_err().contains("only [[array]]"));
-        assert!(parse_tables("a = 1\na = 2\n").unwrap_err().contains("twice"));
-        assert!(parse_tables("a = \"x\n").unwrap_err().contains("unterminated"));
+        assert!(
+            parse_tables("[x]\n")
+                .unwrap_err()
+                .contains("only [[array]]")
+        );
+        assert!(
+            parse_tables("a = 1\na = 2\n")
+                .unwrap_err()
+                .contains("twice")
+        );
+        assert!(
+            parse_tables("a = \"x\n")
+                .unwrap_err()
+                .contains("unterminated")
+        );
     }
 
     #[test]
     fn a_split_file_round_trips_and_a_changed_part_fails() {
         let dir = scratch("rt");
-        let whole: Vec<u8> = (0..(MAX_PART_BYTES * 2 + 17)).map(|i| (i * 7 % 251) as u8).collect();
+        let whole: Vec<u8> = (0..(MAX_PART_BYTES * 2 + 17))
+            .map(|i| (i * 7 % 251) as u8)
+            .collect();
         let small = b"{\"k\": \"v\"}".to_vec();
         let mut text = String::from("format = 1\npart_size = 999999\n\n");
         text += &write_split(&dir, "big", "o/big.json", &whole, "").unwrap();
@@ -309,7 +388,12 @@ mod tests {
         let assets = parse_manifest(&text).unwrap();
         assert_eq!(assets.len(), 2);
         assert_eq!(assets[0].parts.len(), 3);
-        assert!(assets[0].parts.iter().all(|p| p.bytes as usize <= MAX_PART_BYTES));
+        assert!(
+            assets[0]
+                .parts
+                .iter()
+                .all(|p| p.bytes as usize <= MAX_PART_BYTES)
+        );
         assert!(assets[1].parts.is_empty());
         assert_eq!(read_asset(&dir, &assets[0]).unwrap(), whole);
         assert_eq!(read_asset(&dir, &assets[1]).unwrap(), small);
@@ -319,13 +403,23 @@ mod tests {
         b[5] ^= 1;
         fs::write(&p2, &b).unwrap();
         let err = read_asset(&dir, &assets[0]).unwrap_err();
-        assert!(err.contains("big.json.part02") && err.contains("sha256"), "{err}");
+        assert!(
+            err.contains("big.json.part02") && err.contains("sha256"),
+            "{err}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_wrong_part_count_is_rejected() {
-        let t = format!("[[asset]]\nid = \"x\"\npath = \"x\"\nbytes = 1\nsha256 = \"{}\"\nparts = 2\n", "0".repeat(64));
-        assert!(parse_manifest(&t).unwrap_err().contains("2 parts declared, 0 listed"));
+        let t = format!(
+            "[[asset]]\nid = \"x\"\npath = \"x\"\nbytes = 1\nsha256 = \"{}\"\nparts = 2\n",
+            "0".repeat(64)
+        );
+        assert!(
+            parse_manifest(&t)
+                .unwrap_err()
+                .contains("2 parts declared, 0 listed")
+        );
     }
 }

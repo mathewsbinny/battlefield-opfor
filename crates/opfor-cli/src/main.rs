@@ -52,10 +52,8 @@ fn main() -> ExitCode {
                 .filter(|a| !a.starts_with("--"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-            let sources = engine_stage::BinarySources::discover(
-                &root,
-                bfbc1::flag_val(&args, "--host"),
-            );
+            let sources =
+                engine_stage::BinarySources::discover(&root, bfbc1::flag_val(&args, "--host"));
             cmd_setup_engine(&root, &src, &sources)
         }
         "sync-cache" => cmd_sync_cache(&root),
@@ -157,7 +155,11 @@ fn print_usage() {
     );
 }
 
-fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySources) -> Result<(), String> {
+fn cmd_setup_engine(
+    root: &Path,
+    src: &Path,
+    sources: &engine_stage::BinarySources,
+) -> Result<(), String> {
     if !src.join("BFBC2Game.exe").is_file() {
         return Err(format!("BFBC2Game.exe not found in {}", src.display()));
     }
@@ -171,7 +173,11 @@ fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySourc
 
     // the runtime files only, as setup-bfbc2 (fix5: port::stage_runtime's explicit list; the Vietnam levels go to
     // modules\vietnam\levels)
-    println!("Staging the stock runtime from {} -> {} ...", src.display(), engine.display());
+    println!(
+        "Staging the stock runtime from {} -> {} ...",
+        src.display(),
+        engine.display()
+    );
     let c = port::stage_runtime(src, root)?;
     println!(
         "  {} files copied, {} up to date, {} Vietnam level files, {} left out (under: {})",
@@ -208,11 +214,15 @@ fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     fs::write(&ledger_path, ledger).map_err(|e| e.to_string())?;
 
-    let stock_mft = root.join("engine").join("Dist").join("win32").join("package.mft");
+    let stock_mft = root
+        .join("engine")
+        .join("Dist")
+        .join("win32")
+        .join("package.mft");
     let cache_mft = root.join("cache").join("package.mft");
     if stock_mft.is_file() {
-        let (base, added) = merge_package_mft(&stock_mft, &modules, &cache_mft)
-            .map_err(|e| e.to_string())?;
+        let (base, added) =
+            merge_package_mft(&stock_mft, &modules, &cache_mft).map_err(|e| e.to_string())?;
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
@@ -242,7 +252,11 @@ fn cmd_build_hub(root: &Path) -> Result<(), String> {
 fn cmd_apt_info(path: &Path) -> Result<(), String> {
     let raw = fs::read(path).map_err(|e| e.to_string())?;
     let entries = opfor_apt::bigf::parse(&raw)?;
-    println!("{}: BIGF archive ({} entries)", path.display(), entries.len());
+    println!(
+        "{}: BIGF archive ({} entries)",
+        path.display(),
+        entries.len()
+    );
     let apt_len = entries
         .iter()
         .find(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
@@ -256,7 +270,11 @@ fn cmd_apt_info(path: &Path) -> Result<(), String> {
         {
             println!(
                 "    -> endian={}, movie_offset=0x{:x}, constants={}",
-                if ci.big_endian { "BE (Xbox 360)" } else { "LE (PC)" },
+                if ci.big_endian {
+                    "BE (Xbox 360)"
+                } else {
+                    "LE (PC)"
+                },
                 ci.movie_offset,
                 ci.count
             );

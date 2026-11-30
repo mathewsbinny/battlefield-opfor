@@ -69,7 +69,8 @@ pub struct IsoIndex {
 }
 
 pub fn index_iso(iso_path: &Path) -> Result<IsoIndex, String> {
-    let mut fp = File::open(iso_path).map_err(|e| format!("open ISO {}: {e}", iso_path.display()))?;
+    let mut fp =
+        File::open(iso_path).map_err(|e| format!("open ISO {}: {e}", iso_path.display()))?;
     let base = xiso::find_partition(&mut fp).map_err(|e| {
         format!(
             "not a recognized Xbox 360 XDVDFS ISO ({e}): {}",
@@ -84,12 +85,20 @@ pub fn index_iso(iso_path: &Path) -> Result<IsoIndex, String> {
     let mut files = BTreeMap::new();
     for (raw_path, sector, size) in entries {
         let rel = String::from_utf8_lossy(&raw_path).to_ascii_lowercase();
-        files.insert(rel, (base + u64::from(sector) * xiso::SECTOR, u64::from(size)));
+        files.insert(
+            rel,
+            (base + u64::from(sector) * xiso::SECTOR, u64::from(size)),
+        );
     }
     Ok(IsoIndex { files })
 }
 
-pub(crate) fn copy_iso_range(fp: &mut File, offset: u64, size: u64, out: &mut File) -> Result<(), String> {
+pub(crate) fn copy_iso_range(
+    fp: &mut File,
+    offset: u64,
+    size: u64,
+    out: &mut File,
+) -> Result<(), String> {
     fp.seek(SeekFrom::Start(offset))
         .map_err(|e| format!("ISO seek: {e}"))?;
     let mut remaining = size;
@@ -121,7 +130,12 @@ pub(crate) fn read_fbrb(path: &Path) -> Result<(u32, Vec<FbrbEntry>), String> {
 
 /// Writes `entries` as a bundle, its payload zipped (a level's form) or stored (`compress_payload` false: the
 /// streaming and overlay bundles' form, without DICE's padding).
-pub(crate) fn write_fbrb(path: &Path, version: u32, entries: &[FbrbEntry], compress_payload: bool) -> Result<(), String> {
+pub(crate) fn write_fbrb(
+    path: &Path,
+    version: u32,
+    entries: &[FbrbEntry],
+    compress_payload: bool,
+) -> Result<(), String> {
     let b = Bundle {
         version,
         layout: Layout {
@@ -130,7 +144,9 @@ pub(crate) fn write_fbrb(path: &Path, version: u32, entries: &[FbrbEntry], compr
         },
         entries: entries.to_vec(),
     };
-    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let bytes = b
+        .to_bytes()
+        .map_err(|e| format!("encode {}: {e}", path.display()))?;
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
     }
@@ -262,10 +278,19 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
         }
         // Also extract & port BFBC1 SP + MP HUD bundles (`hud_singleplayer-00.fbrb`, `hud_multiplayer-00.fbrb`)
         for (iso_rel, mod_rel) in [
-            ("dist/xenon/menu/hud/hud_singleplayer-00.fbrb", "menu/hud/hud_singleplayer-00.fbrb"),
-            ("dist/xenon/menu/hud/hud_multiplayer-00.fbrb", "menu/hud/hud_multiplayer-00.fbrb"),
+            (
+                "dist/xenon/menu/hud/hud_singleplayer-00.fbrb",
+                "menu/hud/hud_singleplayer-00.fbrb",
+            ),
+            (
+                "dist/xenon/menu/hud/hud_multiplayer-00.fbrb",
+                "menu/hud/hud_multiplayer-00.fbrb",
+            ),
         ] {
-            let dst_mod = opfor.join("modules").join("bfbc1").join(mod_rel.replace('/', "\\"));
+            let dst_mod = opfor
+                .join("modules")
+                .join("bfbc1")
+                .join(mod_rel.replace('/', "\\"));
             if !dst_mod.is_file()
                 && let Some(&(off, sz)) = idx.files.get(iso_rel)
             {
@@ -296,7 +321,10 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
                         String::from_utf8_lossy(&res.stderr)
                     ));
                 }
-                println!("[hud] Extracted & ported {iso_rel} -> {}", dst_mod.display());
+                println!(
+                    "[hud] Extracted & ported {iso_rel} -> {}",
+                    dst_mod.display()
+                );
             }
         }
     }
@@ -377,7 +405,9 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
     let mut merged_count = 0usize;
     let mut total_count = 0usize;
     for e in &mut ov_entries {
-        if e.name.eq_ignore_ascii_case("localization/bin/language_english_normal.bin") {
+        if e.name
+            .eq_ignore_ascii_case("localization/bin/language_english_normal.bin")
+        {
             let (tag, mut cur) = parse_loc_bin(&e.data)?;
             let before = cur.len();
             for (h, s) in &bfbc1_strings {
@@ -461,10 +491,11 @@ pub fn cmd_bfbc1_movies(default_root: &Path, args: &[String]) -> Result<(), Stri
         };
         let name = Path::new(rel).file_name().unwrap();
         let dest = out_dir.join(name);
-        if dest.is_file()
-            && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) == sz + 8
-        {
-            println!("[movies] SKIP (already up-to-date): {}", name.to_string_lossy());
+        if dest.is_file() && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) == sz + 8 {
+            println!(
+                "[movies] SKIP (already up-to-date): {}",
+                name.to_string_lossy()
+            );
             extracted += 1;
             continue;
         }
@@ -515,7 +546,8 @@ pub fn wire_bfbc1_sp_loader_movies(opfor: &Path) -> Result<(), String> {
         if !(movie_path.is_file() && loader_path.is_file()) {
             continue;
         }
-        let movie_bytes = fs::read(&movie_path).map_err(|e| format!("read {}: {e}", movie_path.display()))?;
+        let movie_bytes =
+            fs::read(&movie_path).map_err(|e| format!("read {}: {e}", movie_path.display()))?;
         if movie_bytes.len() <= 76 || &movie_bytes[..15] != b"RES\x02BinkTexture" {
             continue;
         }
@@ -542,7 +574,10 @@ pub fn wire_bfbc1_sp_loader_movies(opfor: &Path) -> Result<(), String> {
             );
         }
     }
-    println!("[loader] Native BFBC1 SP loading movies updated: {updated}/{}", BFBC1_SP_MOVIE_MAP.len());
+    println!(
+        "[loader] Native BFBC1 SP loading movies updated: {updated}/{}",
+        BFBC1_SP_MOVIE_MAP.len()
+    );
     Ok(())
 }
 
@@ -673,7 +708,10 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
 
     if startup_dirty && let Some((st_ver, st_ents)) = startup_loaded {
         write_fbrb(&startup_path, st_ver, &st_ents, true)?;
-        println!("[loader] Updated {} with BFBC1 MP LoadingScreens", startup_path.display());
+        println!(
+            "[loader] Updated {} with BFBC1 MP LoadingScreens",
+            startup_path.display()
+        );
     }
 
     println!(
@@ -691,9 +729,12 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
         .or_else(|| crate::datapath::bfbc1_iso(default_root))
-        .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
-    let bfbc2 = flag_val(args, "--bfbc2")
-        .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
+        .ok_or(
+            "usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]",
+        )?;
+    let bfbc2 = flag_val(args, "--bfbc2").ok_or(
+        "usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]",
+    )?;
     let xenolith = opfor.join("utility").join("xenolith.exe");
     if !xenolith.is_file() {
         return Err(format!("xenolith.exe not found at {}", xenolith.display()));
@@ -740,7 +781,10 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let mut out_entries = Vec::with_capacity(entries.len());
     let mut stripped = 0usize;
     for e in entries {
-        if matches!(e.type_name.as_str(), "XenonVertexShader" | "XenonPixelShader") {
+        if matches!(
+            e.type_name.as_str(),
+            "XenonVertexShader" | "XenonPixelShader"
+        ) {
             stripped += 1;
             continue;
         }
@@ -859,7 +903,8 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
     // Bridge each SP level's level-00.fbrb: replace legacy 8-byte FB 1.0 `PathDataDefinition.res`
     // with Frostbite 1.5 `Levels/<lvl>/Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx`
     // (`GameSharedResources.PathdataSectorOffsets`) so `0x00F20A33` opens `/PathData.hpd`.
-    let tmp_dbx = std::env::temp_dir().join(format!("opfor_sector_offsets_{}.dbx", std::process::id()));
+    let tmp_dbx =
+        std::env::temp_dir().join(format!("opfor_sector_offsets_{}.dbx", std::process::id()));
     let mut patched_levels = 0usize;
     for lvl in BFBC1_SP_LEVELS {
         let level_fbrb = out_base.join("levels").join(lvl).join("level-00.fbrb");

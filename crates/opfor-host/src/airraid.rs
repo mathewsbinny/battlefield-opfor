@@ -241,7 +241,14 @@ static ICON_LOGGED_BUNKER: AtomicBool = AtomicBool::new(false);
 type TypeMapFn = unsafe extern "C" fn() -> i32;
 static ORIG_TYPE_MAP_BUILD: OnceLock<TypeMapFn> = OnceLock::new();
 
-type SelectorFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut i32, *mut u8, *mut u8) -> bool;
+type SelectorFn = unsafe extern "fastcall" fn(
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    *mut i32,
+    *mut u8,
+    *mut u8,
+) -> bool;
 static ORIG_SELECTOR: OnceLock<SelectorFn> = OnceLock::new();
 
 #[inline]
@@ -394,7 +401,11 @@ unsafe extern "C" fn score_data_new(mut mem: *mut c_void) -> *mut c_void {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn listener_dtor(self_ptr: *mut c_void, _edx: *mut c_void, _flags: i32) -> *mut c_void {
+unsafe extern "fastcall" fn listener_dtor(
+    self_ptr: *mut c_void,
+    _edx: *mut c_void,
+    _flags: i32,
+) -> *mut c_void {
     self_ptr
 }
 
@@ -462,7 +473,12 @@ unsafe fn subscribe_listener() {
         let vt = *(mgr as *const *const usize);
         type SubFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, *mut c_void);
         let sub: SubFn = std::mem::transmute(*vt.add(2));
-        sub(mgr, std::ptr::null_mut(), WEAPON_CHANNEL, (&raw mut FIRE_LISTENER).cast());
+        sub(
+            mgr,
+            std::ptr::null_mut(),
+            WEAPON_CHANNEL,
+            (&raw mut FIRE_LISTENER).cast(),
+        );
         crate::log_line("air raid: release listener subscribed (channel 0x1A, weapon fired 0x12)");
     }
 }
@@ -517,7 +533,19 @@ unsafe extern "fastcall" fn spawn_detour(
 ) {
     type HandleFn = unsafe extern "fastcall" fn(*mut c_void) -> *mut c_void;
     type SpawnFn = unsafe extern "fastcall" fn(
-        *mut c_void, *mut c_void, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32,
+        *mut c_void,
+        *mut c_void,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
+        u32,
     );
     unsafe {
         let data = *((self_ptr as usize + ENTITY_DATA) as *const *mut c_void);
@@ -548,7 +576,11 @@ unsafe extern "fastcall" fn spawn_detour(
             *((player as usize + PLAYER_TEAM) as *const i32)
         };
         let v_count = *((data as usize + OFF_VEHICLES + 0x0C) as *const u32) as i32;
-        let idx = if team > 0 && team <= v_count { team - 1 } else { -1 };
+        let idx = if team > 0 && team <= v_count {
+            team - 1
+        } else {
+            -1
+        };
         let others = LIVE_SLOTS
             .iter()
             .filter(|s| !s.entity.is_null() && s.data == data)
@@ -565,14 +597,34 @@ unsafe extern "fastcall" fn spawn_detour(
         }
         *((self_ptr as usize + ENTITY_DATA) as *mut *mut c_void) = vp;
         let orig_spawn: SpawnFn = std::mem::transmute(VP_SPAWN);
-        orig_spawn(self_ptr, std::ptr::null_mut(), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+        orig_spawn(
+            self_ptr,
+            std::ptr::null_mut(),
+            a0,
+            a1,
+            a2,
+            a3,
+            a4,
+            a5,
+            a6,
+            a7,
+            a8,
+            a9,
+            a10,
+        );
         *((self_ptr as usize + ENTITY_DATA) as *mut *mut c_void) = data;
-        crate::log_line(&format!("air raid: fired by team {team} -> bombers Vehicles[{idx}]"));
+        crate::log_line(&format!(
+            "air raid: fired by team {team} -> bombers Vehicles[{idx}]"
+        ));
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn update_detour(self_ptr: *mut c_void, _edx: *mut c_void, dt_ptr: *const f32) {
+unsafe extern "fastcall" fn update_detour(
+    self_ptr: *mut c_void,
+    _edx: *mut c_void,
+    dt_ptr: *const f32,
+) {
     type HandleFn = unsafe extern "fastcall" fn(*mut c_void) -> *mut c_void;
     type UpdateFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const f32);
     type EnterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, i32);
@@ -604,7 +656,8 @@ unsafe extern "fastcall" fn update_detour(self_ptr: *mut c_void, _edx: *mut c_vo
         let get_veh: HandleFn = std::mem::transmute(HANDLE_VEHICLE);
         let player = get_owner((self_ptr as usize + ENTITY_OWNER) as *mut c_void);
         let vehicle = get_veh((self_ptr as usize + ENTITY_VEHICLE) as *mut c_void);
-        let owner_in_veh = !player.is_null() && !(*((player as usize + PLAYER_VEHICLE) as *const *mut c_void)).is_null();
+        let owner_in_veh = !player.is_null()
+            && !(*((player as usize + PLAYER_VEHICLE) as *const *mut c_void)).is_null();
 
         if slot.state.entered && !LISTENING.load(Ordering::Acquire) {
             subscribe_listener();
@@ -678,7 +731,12 @@ unsafe extern "fastcall" fn creator_create(
     a1: *mut c_void,
     a2: *mut c_void,
 ) -> *mut c_void {
-    type CreateFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void) -> *mut c_void;
+    type CreateFn = unsafe extern "fastcall" fn(
+        *mut c_void,
+        *mut c_void,
+        *mut c_void,
+        *mut c_void,
+    ) -> *mut c_void;
     let create: CreateFn = unsafe { std::mem::transmute(VP_CREATE) };
     let e = unsafe { create(creator, std::ptr::null_mut(), a1, a2) };
     if !e.is_null() {
@@ -689,13 +747,24 @@ unsafe extern "fastcall" fn creator_create(
 
 #[cfg(target_arch = "x86")]
 unsafe fn register_classes() -> bool {
-    type CtorFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const TypeInfo, usize, *const c_void, *const FieldInfo) -> *mut c_void;
+    type CtorFn = unsafe extern "fastcall" fn(
+        *mut c_void,
+        *mut c_void,
+        *const TypeInfo,
+        usize,
+        *const c_void,
+        *const FieldInfo,
+    ) -> *mut c_void;
     type RegGetFn = unsafe extern "C" fn() -> *mut c_void;
     type RegAddFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void);
 
     unsafe {
         // 1. TeamVehicleProjectileEntityData
-        std::ptr::copy_nonoverlapping(PROJECTILE_DATA_VTABLE as *const *mut c_void, DATA_VTABLE_TVP.as_mut_ptr(), 7);
+        std::ptr::copy_nonoverlapping(
+            PROJECTILE_DATA_VTABLE as *const *mut c_void,
+            DATA_VTABLE_TVP.as_mut_ptr(),
+            7,
+        );
         DATA_VTABLE_TVP[2] = tvp_data_type as *mut c_void;
         let ctor: CtorFn = std::mem::transmute(CLASS_INFO_CTOR);
         ctor(
@@ -707,14 +776,26 @@ unsafe fn register_classes() -> bool {
             FIELDS_TVP.as_ptr(),
         );
 
-        std::ptr::copy_nonoverlapping(VP_CREATOR_VTABLE as *const *mut c_void, CREATOR_VTABLE_TVP.as_mut_ptr(), 5);
+        std::ptr::copy_nonoverlapping(
+            VP_CREATOR_VTABLE as *const *mut c_void,
+            CREATOR_VTABLE_TVP.as_mut_ptr(),
+            5,
+        );
         CREATOR_VTABLE_TVP[1] = tvp_data_type as *mut c_void;
         CREATOR_VTABLE_TVP[4] = creator_create as *mut c_void;
         CREATOR_TVP[0] = CREATOR_VTABLE_TVP.as_mut_ptr().cast();
 
-        std::ptr::copy_nonoverlapping(VP_ENTITY_VTABLE as *const *mut c_void, ENTITY_VTABLE_TVP.as_mut_ptr(), ENTITY_SLOTS);
-        if ENTITY_VTABLE_TVP[SLOT_UPDATE] as usize != VP_UPDATE || ENTITY_VTABLE_TVP[SLOT_SPAWN] as usize != VP_SPAWN {
-            crate::log_line("air raid: VehicleProjectile vtable mismatch; skipping creator registration");
+        std::ptr::copy_nonoverlapping(
+            VP_ENTITY_VTABLE as *const *mut c_void,
+            ENTITY_VTABLE_TVP.as_mut_ptr(),
+            ENTITY_SLOTS,
+        );
+        if ENTITY_VTABLE_TVP[SLOT_UPDATE] as usize != VP_UPDATE
+            || ENTITY_VTABLE_TVP[SLOT_SPAWN] as usize != VP_SPAWN
+        {
+            crate::log_line(
+                "air raid: VehicleProjectile vtable mismatch; skipping creator registration",
+            );
             return false;
         }
         ENTITY_VTABLE_TVP[SLOT_UPDATE] = update_detour as *mut c_void;
@@ -722,10 +803,18 @@ unsafe fn register_classes() -> bool {
         let get_reg: RegGetFn = std::mem::transmute(CREATOR_REGISTRY);
         let add_reg: RegAddFn = std::mem::transmute(REGISTER_CREATOR);
         let registry = get_reg();
-        add_reg(registry, std::ptr::null_mut(), CREATOR_TVP.as_mut_ptr().cast());
+        add_reg(
+            registry,
+            std::ptr::null_mut(),
+            CREATOR_TVP.as_mut_ptr().cast(),
+        );
 
         // 2. AirRaidEffectsData
-        std::ptr::copy_nonoverlapping(WEAPON_EFFECTS_VTABLE as *const *mut c_void, DATA_VTABLE_FX.as_mut_ptr(), 7);
+        std::ptr::copy_nonoverlapping(
+            WEAPON_EFFECTS_VTABLE as *const *mut c_void,
+            DATA_VTABLE_FX.as_mut_ptr(),
+            7,
+        );
         DATA_VTABLE_FX[2] = fx_data_type as *mut c_void;
         ctor(
             (&raw mut CLASS_INFO_FX).cast(),
@@ -737,7 +826,11 @@ unsafe fn register_classes() -> bool {
         );
 
         // 3. ScorePartComponentData (+ server & client creators)
-        std::ptr::copy_nonoverlapping(PART_DATA_VTABLE as *const *mut c_void, DATA_VTABLE_SCORE.as_mut_ptr(), 7);
+        std::ptr::copy_nonoverlapping(
+            PART_DATA_VTABLE as *const *mut c_void,
+            DATA_VTABLE_SCORE.as_mut_ptr(),
+            7,
+        );
         DATA_VTABLE_SCORE[2] = score_data_type as *mut c_void;
         ctor(
             (&raw mut CLASS_INFO_SCORE).cast(),
@@ -747,16 +840,32 @@ unsafe fn register_classes() -> bool {
             score_data_new as *const c_void,
             FIELDS_SCORE.as_ptr(),
         );
-        std::ptr::copy_nonoverlapping(PART_SERVER_CREATOR as *const *mut c_void, SERVER_VTABLE_SCORE.as_mut_ptr(), 5);
-        std::ptr::copy_nonoverlapping(PART_CLIENT_CREATOR as *const *mut c_void, CLIENT_VTABLE_SCORE.as_mut_ptr(), 5);
+        std::ptr::copy_nonoverlapping(
+            PART_SERVER_CREATOR as *const *mut c_void,
+            SERVER_VTABLE_SCORE.as_mut_ptr(),
+            5,
+        );
+        std::ptr::copy_nonoverlapping(
+            PART_CLIENT_CREATOR as *const *mut c_void,
+            CLIENT_VTABLE_SCORE.as_mut_ptr(),
+            5,
+        );
         SERVER_VTABLE_SCORE[1] = score_data_type as *mut c_void;
         CLIENT_VTABLE_SCORE[1] = score_data_type as *mut c_void;
         SERVER_CREATOR_SCORE[0] = SERVER_VTABLE_SCORE.as_mut_ptr().cast();
         CLIENT_CREATOR_SCORE[0] = CLIENT_VTABLE_SCORE.as_mut_ptr().cast();
-        add_reg(registry, std::ptr::null_mut(), SERVER_CREATOR_SCORE.as_mut_ptr().cast());
+        add_reg(
+            registry,
+            std::ptr::null_mut(),
+            SERVER_CREATOR_SCORE.as_mut_ptr().cast(),
+        );
         let get_cli: RegGetFn = std::mem::transmute(CLIENT_REGISTRY);
         let add_cli: RegAddFn = std::mem::transmute(REGISTER_CLIENT_CREATOR);
-        add_cli(get_cli(), std::ptr::null_mut(), CLIENT_CREATOR_SCORE.as_mut_ptr().cast());
+        add_cli(
+            get_cli(),
+            std::ptr::null_mut(),
+            CLIENT_CREATOR_SCORE.as_mut_ptr().cast(),
+        );
     }
     true
 }
@@ -814,7 +923,11 @@ unsafe extern "fastcall" fn detour_minimap_selector(
                 type GetDataFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *const u8;
                 let get_data: GetDataFn = std::mem::transmute(*vt);
                 let data = get_data(slot, std::ptr::null_mut());
-                if data.is_null() { usize::MAX } else { *(data.add(HUD_VEHICLE_TYPE) as *const i32) as usize }
+                if data.is_null() {
+                    usize::MAX
+                } else {
+                    *(data.add(HUD_VEHICLE_TYPE) as *const i32) as usize
+                }
             },
             None,
         )
@@ -830,16 +943,34 @@ unsafe extern "fastcall" fn detour_minimap_selector(
                     let mut squad = 0u8;
                     *a4 = 0;
                     type TeamTestFn = unsafe extern "fastcall" fn(
-                        *mut c_void, *mut c_void, *mut c_void, *mut u8, *mut u8, *mut u8, *mut u8,
+                        *mut c_void,
+                        *mut c_void,
+                        *mut c_void,
+                        *mut u8,
+                        *mut u8,
+                        *mut u8,
+                        *mut u8,
                     );
                     let team_test: TeamTestFn = std::mem::transmute(TEAM_TEST);
-                    team_test(hud, std::ptr::null_mut(), entity, a4, &mut friendly, &mut squad, a3);
+                    team_test(
+                        hud,
+                        std::ptr::null_mut(),
+                        entity,
+                        a4,
+                        &mut friendly,
+                        &mut squad,
+                        a3,
+                    );
                     *icon = bc2_minimap_icon(hud_type, *a4 != 0, squad != 0, friendly != 0);
                     if hud_type == HUD_BOMB_RAID {
                         *a4 = 0;
                         *a3 = 1;
                     }
-                    let flag = if hud_type == HUD_BUNKER { &ICON_LOGGED_BUNKER } else { &ICON_LOGGED_RAID };
+                    let flag = if hud_type == HUD_BUNKER {
+                        &ICON_LOGGED_BUNKER
+                    } else {
+                        &ICON_LOGGED_RAID
+                    };
                     if !flag.swap(true, Ordering::AcqRel) {
                         crate::log_line(&format!(
                             "air raid: minimap icon 0x{:X} for vehicle type {hud_type}",
@@ -936,9 +1067,12 @@ pub unsafe fn install() -> usize {
             detour_type_map_build as *const c_void,
         )
     } {
-        let _ = ORIG_TYPE_MAP_BUILD.set(unsafe { std::mem::transmute::<*const c_void, TypeMapFn>(tramp) });
+        let _ = ORIG_TYPE_MAP_BUILD
+            .set(unsafe { std::mem::transmute::<*const c_void, TypeMapFn>(tramp) });
         installed += 1;
-        crate::log_line("air raid: type-map hook installed (TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData)");
+        crate::log_line(
+            "air raid: type-map hook installed (TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData)",
+        );
     }
 
     if let Some(tramp) = unsafe {
@@ -948,7 +1082,8 @@ pub unsafe fn install() -> usize {
             detour_minimap_selector as *const c_void,
         )
     } {
-        let _ = ORIG_SELECTOR.set(unsafe { std::mem::transmute::<*const c_void, SelectorFn>(tramp) });
+        let _ =
+            ORIG_SELECTOR.set(unsafe { std::mem::transmute::<*const c_void, SelectorFn>(tramp) });
         installed += 1;
         crate::log_line("air raid: minimap icon selector hooked (0x0090A920)");
     }
