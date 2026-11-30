@@ -18,6 +18,10 @@ const SOURCES: &[(&str, &str)] = &[
     ("airraid.rs", include_str!("airraid.rs")),
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
+    (
+        "console_menu_hooks.rs",
+        include_str!("console_menu_hooks.rs"),
+    ),
     ("controller.rs", include_str!("controller.rs")),
     ("crash_record.rs", include_str!("crash_record.rs")),
     ("display_mode.rs", include_str!("display_mode.rs")),
@@ -67,7 +71,14 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
 /// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
-const PENDING_SUITE: &[usize] = &[0x00F9_CAA0, 0x00F9_0CE0];
+/// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
+const PENDING_SUITE: &[usize] = &[
+    0x00F9_CAA0,
+    0x00F9_0CE0,
+    0x0077_7B30,
+    0x0095_A1B0,
+    0x0091_8E50,
+];
 
 #[test]
 fn pending_sites_are_not_in_the_table_yet() {

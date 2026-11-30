@@ -29,6 +29,7 @@ mod refs_case;
 mod setup_bootstrap;
 mod split_store;
 mod stockmp_ai;
+mod suite_cli;
 mod verify_module;
 mod ww2_assets;
 
@@ -105,6 +106,7 @@ fn main() -> ExitCode {
         "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(&root, &args[1..]),
         "write-manifests" => setup_bootstrap::cmd_write_manifests(&root, &args[1..]),
         "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(&root, &args[1..]),
+        "suite-check" => suite_cli::cmd_suite_check(&root, &args[1..]),
         "install" => install::cmd_install(&root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     };
@@ -163,6 +165,7 @@ fn print_usage() {
            opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\
            opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
+           opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
            opfor-cli sync-cache\n\

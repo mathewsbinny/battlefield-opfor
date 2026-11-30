@@ -1,0 +1,346 @@
+//! Versioned CLI contract bridge to the pinned `bfbc2-tool-suite` binary (`SETUP-SUITE-CLI`).
+//!
+//! User ruling 2026-11-28: NavKit (`navkit`) and the bot layer (`stockmp`, `botmeasure`) stay in
+//! `bfbc2-tool-suite`; `battlefield-opfor` invokes a pinned copy of `bfbc2.exe` (or `bc2tools.exe`
+//! after `CLI-RENAME`) through this versioned contract. `NAV-SETUP1`, `BOT-SETUP1`, and `BOT-GATE1`
+//! call through [`SuiteTool`].
+#![deny(unsafe_code)]
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::bfbc1::flag_val;
+
+/// Contract schema version between `battlefield-opfor` and `bfbc2-tool-suite`.
+pub const SUITE_CONTRACT_VERSION: u32 = 1;
+/// Minimum required suite binary version (`0.38.0`).
+pub const MIN_SUITE_VERSION: (u32, u32, u32) = (0, 38, 0);
+
+/// Parsed version from `<bfbc2|bc2tools> --version` (e.g. `bfbc2 0.38.0`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SuiteVersion {
+    pub major: u32,
+    pub minor: u32,
+    pub patch: u32,
+    pub binary_name: String,
+}
+
+impl SuiteVersion {
+    /// Parse `bfbc2 X.Y.Z` or `bc2tools X.Y.Z` from `--version` stdout.
+    pub fn parse(stdout: &str) -> Result<Self, String> {
+        let first = stdout
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .ok_or("suite CLI --version produced empty output")?;
+        let mut parts = first.split_whitespace();
+        let bin = parts
+            .next()
+            .ok_or("suite CLI --version missing binary name")?;
+        let ver = parts
+            .next()
+            .ok_or_else(|| format!("suite CLI --version missing semver in `{first}`"))?;
+        let ver_clean = ver.trim_start_matches('v');
+        let mut nums = ver_clean.split('.');
+        let major: u32 = nums
+            .next()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("invalid major version in `{ver}`"))?;
+        let minor: u32 = nums
+            .next()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("invalid minor version in `{ver}`"))?;
+        let patch: u32 = nums
+            .next()
+            .and_then(|s| s.split('-').next())
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("invalid patch version in `{ver}`"))?;
+        Ok(Self {
+            major,
+            minor,
+            patch,
+            binary_name: bin.to_owned(),
+        })
+    }
+
+    #[must_use]
+    pub fn meets_minimum(&self) -> bool {
+        (self.major, self.minor, self.patch) >= MIN_SUITE_VERSION
+    }
+
+    #[must_use]
+    pub fn as_semver(&self) -> String {
+        format!("{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
+/// Handle to the pinned `bfbc2.exe` / `bc2tools.exe` binary.
+#[derive(Debug, Clone)]
+pub struct SuiteTool {
+    pub exe: PathBuf,
+}
+
+impl SuiteTool {
+    /// Locate the pinned suite binary:
+    /// 1. Explicit `override_path` (`--suite-cli`)
+    /// 2. `OPFOR_SUITE_CLI` environment variable
+    /// 3. `<opfor>/utility/bc2tools.exe` (post-`CLI-RENAME`)
+    /// 4. `<opfor>/utility/bfbc2.exe` (current pinned name)
+    pub fn discover(opfor_dir: &Path, override_path: Option<PathBuf>) -> Option<Self> {
+        if let Some(p) = override_path
+            && p.is_file()
+        {
+            return Some(Self { exe: p });
+        }
+        if let Ok(env_p) = std::env::var("OPFOR_SUITE_CLI") {
+            let p = PathBuf::from(env_p);
+            if p.is_file() {
+                return Some(Self { exe: p });
+            }
+        }
+        for name in ["bc2tools.exe", "bfbc2.exe"] {
+            let cand = opfor_dir.join("utility").join(name);
+            if cand.is_file() {
+                return Some(Self { exe: cand });
+            }
+        }
+        None
+    }
+
+    /// Run `<exe> --version` and validate against [`MIN_SUITE_VERSION`].
+    pub fn probe_version(&self) -> Result<SuiteVersion, String> {
+        let out = Command::new(&self.exe)
+            .arg("--version")
+            .output()
+            .map_err(|e| format!("run {} --version: {e}", self.exe.display()))?;
+        if !out.status.success() {
+            return Err(format!(
+                "{} --version failed (exit {:?}): {}",
+                self.exe.display(),
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let ver = SuiteVersion::parse(&String::from_utf8_lossy(&out.stdout))?;
+        if !ver.meets_minimum() {
+            return Err(format!(
+                "{} version {} is below contract minimum {}.{}.{}",
+                self.exe.display(),
+                ver.as_semver(),
+                MIN_SUITE_VERSION.0,
+                MIN_SUITE_VERSION.1,
+                MIN_SUITE_VERSION.2
+            ));
+        }
+        Ok(ver)
+    }
+
+    /// Build contracted arguments for `navkit prepare <level> --opfor <root>`.
+    #[must_use]
+    pub fn navkit_prepare_args(opfor_root: &Path, level: &str) -> Vec<String> {
+        vec![
+            "navkit".into(),
+            "prepare".into(),
+            level.into(),
+            "--opfor".into(),
+            opfor_root.display().to_string(),
+        ]
+    }
+
+    /// Build contracted arguments for `navkit sample <level> --offline [--vehicle] --opfor <root>`.
+    #[must_use]
+    pub fn navkit_sample_offline_args(
+        opfor_root: &Path,
+        level: &str,
+        vehicle: bool,
+    ) -> Vec<String> {
+        let mut a = vec![
+            "navkit".into(),
+            "sample".into(),
+            level.into(),
+            "--offline".into(),
+        ];
+        if vehicle {
+            a.push("--vehicle".into());
+        }
+        a.push("--opfor".into());
+        a.push(opfor_root.display().to_string());
+        a
+    }
+
+    /// Build contracted arguments for `navkit build <level> --opfor <root>`.
+    #[must_use]
+    pub fn navkit_build_args(opfor_root: &Path, level: &str) -> Vec<String> {
+        vec![
+            "navkit".into(),
+            "build".into(),
+            level.into(),
+            "--opfor".into(),
+            opfor_root.display().to_string(),
+        ]
+    }
+
+    /// Build contracted arguments for `stockmp all <level> --bots <n> --work <dir>`.
+    #[must_use]
+    pub fn stockmp_all_args(work_dir: &Path, level: &str, bots: u32) -> Vec<String> {
+        vec![
+            "stockmp".into(),
+            "all".into(),
+            level.into(),
+            "--bots".into(),
+            bots.to_string(),
+            "--work".into(),
+            work_dir.display().to_string(),
+        ]
+    }
+
+    /// Build contracted arguments for `stockmp validate <level> --work <dir>`.
+    #[must_use]
+    pub fn stockmp_validate_args(work_dir: &Path, level: &str) -> Vec<String> {
+        vec![
+            "stockmp".into(),
+            "validate".into(),
+            level.into(),
+            "--work".into(),
+            work_dir.display().to_string(),
+        ]
+    }
+
+    /// Build contracted arguments for `botmeasure <level> --work <dir>`.
+    #[must_use]
+    pub fn botmeasure_args(work_dir: &Path, level: &str) -> Vec<String> {
+        vec![
+            "botmeasure".into(),
+            level.into(),
+            "--work".into(),
+            work_dir.display().to_string(),
+        ]
+    }
+
+    /// Execute a contracted suite command and return its stdout on exit 0.
+    pub fn run(&self, args: &[String]) -> Result<String, String> {
+        let out = Command::new(&self.exe)
+            .args(args)
+            .output()
+            .map_err(|e| format!("run {} {}: {e}", self.exe.display(), args.join(" ")))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            return Err(format!(
+                "{} {} failed (exit {:?}): {}{}",
+                self.exe.display(),
+                args.join(" "),
+                out.status.code(),
+                stderr.trim(),
+                if stderr.trim().is_empty() {
+                    stdout.trim()
+                } else {
+                    ""
+                }
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+}
+
+/// CLI entrypoint: `opfor-cli suite-check [--opfor <dir>] [--suite-cli <exe>] [--json]`
+pub fn cmd_suite_check(root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let override_path = flag_val(args, "--suite-cli");
+    let json = args.iter().any(|a| a == "--json");
+
+    let tool = SuiteTool::discover(&opfor, override_path).ok_or_else(|| {
+        format!(
+            "suite CLI (bfbc2.exe / bc2tools.exe) not found in {}\\utility (or pass --suite-cli)",
+            opfor.display()
+        )
+    })?;
+    let ver = tool.probe_version()?;
+    if json {
+        println!(
+            "{{\"ok\":true,\"contract\":{},\"binary\":\"{}\",\"version\":\"{}\",\"path\":\"{}\"}}",
+            SUITE_CONTRACT_VERSION,
+            ver.binary_name,
+            ver.as_semver(),
+            tool.exe.display().to_string().replace('\\', "\\\\")
+        );
+    } else {
+        println!(
+            "[suite-check] PASS contract=v{} {} {} ({})",
+            SUITE_CONTRACT_VERSION,
+            ver.binary_name,
+            ver.as_semver(),
+            tool.exe.display()
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_bfbc2_and_bc2tools_versions_and_enforces_minimum() {
+        let v1 = SuiteVersion::parse("bfbc2 0.38.0\n").unwrap();
+        assert_eq!(v1.binary_name, "bfbc2");
+        assert_eq!(v1.as_semver(), "0.38.0");
+        assert!(v1.meets_minimum());
+
+        let v2 = SuiteVersion::parse("bc2tools 0.39.2-dev").unwrap();
+        assert_eq!(v2.binary_name, "bc2tools");
+        assert!(v2.meets_minimum());
+
+        let old = SuiteVersion::parse("bfbc2 0.37.9").unwrap();
+        assert!(!old.meets_minimum());
+
+        assert!(SuiteVersion::parse("").is_err());
+        assert!(SuiteVersion::parse("bfbc2 notaversion").is_err());
+    }
+
+    #[test]
+    fn builds_contracted_navkit_stockmp_and_botmeasure_args() {
+        let root = Path::new(r"C:\OPFOR");
+        assert_eq!(
+            SuiteTool::navkit_prepare_args(root, "mp_005"),
+            ["navkit", "prepare", "mp_005", "--opfor", r"C:\OPFOR"]
+        );
+        assert_eq!(
+            SuiteTool::navkit_sample_offline_args(root, "mp_005", true),
+            [
+                "navkit",
+                "sample",
+                "mp_005",
+                "--offline",
+                "--vehicle",
+                "--opfor",
+                r"C:\OPFOR"
+            ]
+        );
+        assert_eq!(
+            SuiteTool::navkit_build_args(root, "mp_005"),
+            ["navkit", "build", "mp_005", "--opfor", r"C:\OPFOR"]
+        );
+        assert_eq!(
+            SuiteTool::stockmp_all_args(root, "mp_002", 8),
+            [
+                "stockmp",
+                "all",
+                "mp_002",
+                "--bots",
+                "8",
+                "--work",
+                r"C:\OPFOR"
+            ]
+        );
+        assert_eq!(
+            SuiteTool::stockmp_validate_args(root, "mp_002"),
+            ["stockmp", "validate", "mp_002", "--work", r"C:\OPFOR"]
+        );
+        assert_eq!(
+            SuiteTool::botmeasure_args(root, "mp_002"),
+            ["botmeasure", "mp_002", "--work", r"C:\OPFOR"]
+        );
+    }
+}

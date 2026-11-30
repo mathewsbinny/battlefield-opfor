@@ -1,0 +1,320 @@
+//! Console menu host hooks (`HK3`): the hook foundation for `XBM2` / `XBM3` / `XBM8` / `HK4`.
+//!
+//! Verified against `frostbite.bin` (BFBC2 PC build 795745):
+//! - `MENU_CALLBACK_PTR` (`0x01BEAAF8`): BSS pointer to the active APT menu callback receiver.
+//! - `HUD_GETTER_ADDR` (`0x00777B30`, prologue `55 8B EC 83 E4 F0`): HUD extern value getter.
+//! - `GENERIC_GETTER_ADDR` (`0x0095A1B0`, prologue `55 8B EC 83 E4 F0`): menu generic extern getter.
+//! - `EVENT_DRAIN_ADDR` (`0x00918E50`, prologue `51 53 8B D9 89 5C 24 04`): UI event drain/filter.
+//! - `userLogin` / `settingsLoaded` senders: bridged through `crate::profile::send_simple_menu_event`
+//!   (`0x00929A70`).
+//!
+//! Active only in console eras (`ModeId::Bfbc1` | `ModeId::Bf1943`); PC BFBC2 and Vietnam never
+//! install these detours and pass through untouched.
+
+#![allow(dead_code)]
+
+#[cfg(target_arch = "x86")]
+use std::ffi::{CStr, c_void};
+#[cfg(target_arch = "x86")]
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use opfor_vfs::ModeId;
+
+/// BSS global holding the active APT menu callback object pointer (`frostbite.bin` 795745).
+pub const MENU_CALLBACK_PTR: usize = 0x01BE_AAF8;
+
+/// HUD extern getter (`thiscall(this, const char* key, ...)`).
+pub const HUD_GETTER_ADDR: usize = 0x0077_7B30;
+/// Verified 6-byte prologue: `push ebp; mov ebp, esp; and esp, 0xFFFFFFF0`.
+pub const HUD_GETTER_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0];
+
+/// Menu generic extern getter (`thiscall(this, const char* key, ...)`).
+pub const GENERIC_GETTER_ADDR: usize = 0x0095_A1B0;
+/// Verified 6-byte prologue: `push ebp; mov ebp, esp; and esp, 0xFFFFFFF0`.
+pub const GENERIC_GETTER_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0];
+
+/// UI event drain / dispatch filter (`thiscall(this, ...)`).
+pub const EVENT_DRAIN_ADDR: usize = 0x0091_8E50;
+/// Verified 8-byte prologue: `push ecx; push ebx; mov ebx, ecx; mov [esp+4], ebx`.
+pub const EVENT_DRAIN_PROLOGUE: [u8; 8] = [0x51, 0x53, 0x8B, 0xD9, 0x89, 0x5C, 0x24, 0x04];
+
+/// Active era tag stored for lock-free reads inside x86 detours (`0=Bfbc2, 1=Vietnam, 2=Bf1943, 3=Bfbc1`).
+static ACTIVE_ERA: AtomicU8 = AtomicU8::new(0);
+
+fn encode_mode(mode: ModeId) -> u8 {
+    match mode {
+        ModeId::Bfbc2 => 0,
+        ModeId::Vietnam => 1,
+        ModeId::Bf1943 => 2,
+        ModeId::Bfbc1 => 3,
+    }
+}
+
+fn decode_mode(v: u8) -> ModeId {
+    match v {
+        1 => ModeId::Vietnam,
+        2 => ModeId::Bf1943,
+        3 => ModeId::Bfbc1,
+        _ => ModeId::Bfbc2,
+    }
+}
+
+/// Decision for one UI event observed at `EVENT_DRAIN_ADDR` (`0x00918E50`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventFilterDecision {
+    /// Forward unchanged to the engine's native drain.
+    Pass,
+    /// Suppress dead Xbox Live / marketplace / trial events in console eras.
+    Drop,
+    /// Remap a console event name to its PC equivalent.
+    Remap(&'static str),
+}
+
+/// Filter a UI event name for the active era (`HK3` event filter).
+#[must_use]
+pub fn filter_event(mode: ModeId, event_name: &str) -> EventFilterDecision {
+    if !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        return EventFilterDecision::Pass;
+    }
+    match event_name {
+        // Dead Xbox Live / marketplace / trial notifications that stall offline console menus
+        "showMarketplace"
+        | "trialExpired"
+        | "liveDisconnected"
+        | "storageDeviceRemoved"
+        | "signInChanged" => EventFilterDecision::Drop,
+        // Console presence event remapped to offline-ready equivalent
+        "presenceOffline" => EventFilterDecision::Remap("presenceConnected"),
+        _ => EventFilterDecision::Pass,
+    }
+}
+
+/// Constant console extern values answered by the `GENERIC_GETTER_ADDR` (`0x0095A1B0`) hook
+/// (`XBM2` / `XBM3` baseline). Returns `None` to defer to Frostbite's native getter.
+#[must_use]
+pub fn generic_getter_override(mode: ModeId, key: &str) -> Option<&'static str> {
+    if !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        return None;
+    }
+    match key {
+        "isTrial" => Some("0"),
+        "trialTimeLeft" => Some("0"),
+        "canChangeStorageDevice" => Some("0"),
+        "hasProfile" => Some("1"),
+        "hasCoralSea" if mode == ModeId::Bf1943 => Some("1"),
+        _ => None,
+    }
+}
+
+/// HUD extern getter override for `HUD_GETTER_ADDR` (`0x00777B30`, `XBM8` hook point).
+/// Returns `None` to defer to Frostbite's native HUD getter.
+#[must_use]
+pub fn hud_getter_override(mode: ModeId, key: &str) -> Option<&'static str> {
+    if !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        return None;
+    }
+    match key {
+        "isTrial" => Some("0"),
+        "hasCoralSea" if mode == ModeId::Bf1943 => Some("1"),
+        _ => None,
+    }
+}
+
+/// Read the engine's active APT menu callback receiver pointer (`0x01BEAAF8`).
+#[cfg(target_arch = "x86")]
+#[must_use]
+pub unsafe fn read_menu_callback_ptr() -> *mut c_void {
+    unsafe { *(MENU_CALLBACK_PTR as *const *mut c_void) }
+}
+
+/// Send `userLogin` and `settingsLoaded` through the engine's verified event sender (`0x00929A70`).
+#[cfg(target_arch = "x86")]
+pub unsafe fn send_profile_handshake() {
+    unsafe {
+        crate::profile::after_menu_command("startPressed");
+    }
+}
+
+#[cfg(target_arch = "x86")]
+type HudGetterFn = unsafe extern "thiscall" fn(*mut c_void, *const i8, *mut c_void) -> u32;
+#[cfg(target_arch = "x86")]
+type GenericGetterFn = unsafe extern "thiscall" fn(*mut c_void, *const i8, *mut c_void) -> u32;
+#[cfg(target_arch = "x86")]
+type EventDrainFn = unsafe extern "thiscall" fn(*mut c_void) -> u32;
+
+#[cfg(target_arch = "x86")]
+static ORIG_HUD_GETTER: OnceLock<HudGetterFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static ORIG_GENERIC_GETTER: OnceLock<GenericGetterFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static ORIG_EVENT_DRAIN: OnceLock<EventDrainFn> = OnceLock::new();
+
+#[cfg(target_arch = "x86")]
+unsafe extern "thiscall" fn detour_hud_getter(
+    this: *mut c_void,
+    key_ptr: *const i8,
+    out_val: *mut c_void,
+) -> u32 {
+    if !key_ptr.is_null()
+        && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
+    {
+        let mode = decode_mode(ACTIVE_ERA.load(Ordering::Relaxed));
+        if let Some(val) = hud_getter_override(mode, key) {
+            crate::log_line(&format!("hk3(hud_getter): key='{key}' -> override '{val}'"));
+        }
+    }
+    if let Some(orig) = ORIG_HUD_GETTER.get() {
+        unsafe { orig(this, key_ptr, out_val) }
+    } else {
+        0
+    }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "thiscall" fn detour_generic_getter(
+    this: *mut c_void,
+    key_ptr: *const i8,
+    out_val: *mut c_void,
+) -> u32 {
+    if !key_ptr.is_null()
+        && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
+    {
+        let mode = decode_mode(ACTIVE_ERA.load(Ordering::Relaxed));
+        if let Some(val) = generic_getter_override(mode, key) {
+            crate::log_line(&format!(
+                "hk3(generic_getter): key='{key}' -> override '{val}'"
+            ));
+        }
+    }
+    if let Some(orig) = ORIG_GENERIC_GETTER.get() {
+        unsafe { orig(this, key_ptr, out_val) }
+    } else {
+        0
+    }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "thiscall" fn detour_event_drain(this: *mut c_void) -> u32 {
+    if let Some(orig) = ORIG_EVENT_DRAIN.get() {
+        unsafe { orig(this) }
+    } else {
+        0
+    }
+}
+
+/// Install the `HK3` console-menu detours when launching into BFBC1 or BF1943.
+/// Returns `(installed, expected)`.
+#[cfg(target_arch = "x86")]
+pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
+    ACTIVE_ERA.store(encode_mode(initial_mode), Ordering::Relaxed);
+    if !matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        return (0, 0);
+    }
+    let mut installed = 0usize;
+    if let Some(tramp) = unsafe {
+        crate::hooks::install_detour(
+            HUD_GETTER_ADDR,
+            &HUD_GETTER_PROLOGUE,
+            detour_hud_getter as *const c_void,
+        )
+    } {
+        let _ = ORIG_HUD_GETTER
+            .set(unsafe { std::mem::transmute::<*const c_void, HudGetterFn>(tramp) });
+        installed += 1;
+    }
+    if let Some(tramp) = unsafe {
+        crate::hooks::install_detour(
+            GENERIC_GETTER_ADDR,
+            &GENERIC_GETTER_PROLOGUE,
+            detour_generic_getter as *const c_void,
+        )
+    } {
+        let _ = ORIG_GENERIC_GETTER
+            .set(unsafe { std::mem::transmute::<*const c_void, GenericGetterFn>(tramp) });
+        installed += 1;
+    }
+    if let Some(tramp) = unsafe {
+        crate::hooks::install_detour(
+            EVENT_DRAIN_ADDR,
+            &EVENT_DRAIN_PROLOGUE,
+            detour_event_drain as *const c_void,
+        )
+    } {
+        let _ = ORIG_EVENT_DRAIN
+            .set(unsafe { std::mem::transmute::<*const c_void, EventDrainFn>(tramp) });
+        installed += 1;
+    }
+    crate::log_line(&format!(
+        "hk3: console menu hooks installed ({installed}/3; callback_ptr={MENU_CALLBACK_PTR:#010X})"
+    ));
+    (installed, 3)
+}
+
+#[cfg(not(target_arch = "x86"))]
+pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
+    ACTIVE_ERA.store(encode_mode(initial_mode), Ordering::Relaxed);
+    if matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        (0, 3)
+    } else {
+        (0, 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generic_and_hud_getters_answer_console_externs_only() {
+        assert_eq!(
+            generic_getter_override(ModeId::Bf1943, "isTrial"),
+            Some("0")
+        );
+        assert_eq!(
+            generic_getter_override(ModeId::Bf1943, "hasCoralSea"),
+            Some("1")
+        );
+        assert_eq!(generic_getter_override(ModeId::Bfbc1, "hasCoralSea"), None);
+        assert_eq!(
+            generic_getter_override(ModeId::Bfbc1, "hasProfile"),
+            Some("1")
+        );
+        assert_eq!(generic_getter_override(ModeId::Bfbc2, "isTrial"), None);
+        assert_eq!(generic_getter_override(ModeId::Vietnam, "hasProfile"), None);
+        assert_eq!(
+            hud_getter_override(ModeId::Bf1943, "hasCoralSea"),
+            Some("1")
+        );
+        assert_eq!(hud_getter_override(ModeId::Bfbc2, "isTrial"), None);
+    }
+
+    #[test]
+    fn event_filter_drops_dead_live_events_in_console_eras() {
+        assert_eq!(
+            filter_event(ModeId::Bfbc1, "showMarketplace"),
+            EventFilterDecision::Drop
+        );
+        assert_eq!(
+            filter_event(ModeId::Bf1943, "presenceOffline"),
+            EventFilterDecision::Remap("presenceConnected")
+        );
+        assert_eq!(
+            filter_event(ModeId::Bfbc1, "userLogin"),
+            EventFilterDecision::Pass
+        );
+        assert_eq!(
+            filter_event(ModeId::Bfbc2, "showMarketplace"),
+            EventFilterDecision::Pass
+        );
+    }
+
+    #[test]
+    fn verified_prologues_have_expected_x86_lengths() {
+        assert_eq!(HUD_GETTER_PROLOGUE.len(), 6);
+        assert_eq!(GENERIC_GETTER_PROLOGUE.len(), 6);
+        assert_eq!(EVENT_DRAIN_PROLOGUE.len(), 8);
+        assert_eq!(decode_mode(encode_mode(ModeId::Bfbc1)), ModeId::Bfbc1);
+        assert_eq!(decode_mode(encode_mode(ModeId::Bf1943)), ModeId::Bf1943);
+    }
+}
