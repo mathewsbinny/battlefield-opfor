@@ -118,27 +118,14 @@ def run_era_smoke(era: str, timeout: float) -> tuple[bool, list[str]]:
                 failures.append(f"opfor_crash.log grew:\n{crash_chunk.strip()[:400]}")
                 break
 
-            # Once splash/title is active:
-            # - BFBC1 sits on the "Press Start" splash (`enableAttraction`), so send Enter (A=0x12E)
-            #   to trigger `startPressed` -> `userLogin`/`settingsLoaded` -> `UIMAIntro -> movieStop` -> main menu.
-            # - BF1943 lands directly in the main menu (`legalDone` / `startBackgroundMovie`), so send
-            #   D-pad Down + Up first to verify XBM7 navigation without triggering Quit.
-            ready_trigger = (
-                "enableAttraction" in log_chunk
-                if era == "bfbc1"
-                else ("startBackgroundMovie" in log_chunk or "legalDone" in log_chunk)
-            )
+            # Both BFBC1 and pristine XBM5 BF1943 reach `enableAttraction 1` ("Press Start"):
+            # wait for `enableAttraction`, press Enter (A=0x12E) -> `startPressed` -> `userLogin`/`settingsLoaded`
+            # -> main menu, then send D-pad Down + Up to exercise XBM7 navigation.
+            ready_trigger = "enableAttraction" in log_chunk
             if hwnd and not sent_enter and (ready_trigger or elapsed >= 15.0):
                 time.sleep(1.5)
-                if era == "bfbc1":
-                    print(f"  [{elapsed:4.1f}s] sending VK_RETURN (A=0x12E) to advance splash/menu")
-                    post_key(hwnd, VK_RETURN)
-                else:
-                    print(f"  [{elapsed:4.1f}s] sending VK_DOWN + VK_UP (D-pad 0x0F/0x0E) in {era} main menu")
-                    post_key(hwnd, VK_DOWN)
-                    time.sleep(0.4)
-                    post_key(hwnd, VK_UP)
-                    sent_nav = True
+                print(f"  [{elapsed:4.1f}s] sending VK_RETURN (A=0x12E) to advance {era} splash/menu")
+                post_key(hwnd, VK_RETURN)
                 sent_enter = True
                 enter_time = time.monotonic()
 
@@ -189,11 +176,11 @@ def run_era_smoke(era: str, timeout: float) -> tuple[bool, list[str]]:
                 failures.append("hk3 hooks did not install 3/3")
             if "xbm7(console_input):" not in log_text:
                 failures.append("XBM7 host pad input never fired")
+            if "cmd='startPressed'" not in log_text:
+                failures.append(f"{era} never left the splash screen (cmd='startPressed' never fired)")
         if era == "bfbc1":
             if "hk4=4/4" not in log_text:
                 failures.append("hk4 hooks did not install 4/4")
-            if "cmd='startPressed'" not in log_text:
-                failures.append("BFBC1 never left the splash screen (cmd='startPressed' never fired)")
             # Check for UIMAIntro splash loop: if UIMAIntro fired, ensure movieStop was sent
             # and we did not bounce right back into enableAttraction 1 / readyToLogin afterward.
             if "playUIMovie" in log_text and "UIMAIntro" in log_text:
@@ -221,6 +208,7 @@ def run_era_smoke(era: str, timeout: float) -> tuple[bool, list[str]]:
                     "movieStop",
                     "querySavedGames",
                     "enableAttraction",
+                    "intro(",
                     "xbm6:",
                     "xbm7(",
                     "profile(",

@@ -244,6 +244,7 @@ pub struct PresenceState {
     pub bfbc1_logged_in: bool,
     pub bf1943_presence_connected: bool,
     pub bfbc1_presence_connected: bool,
+    pub bf1943_menu_ready: bool,
     pub tos_accepted: bool,
 }
 
@@ -316,6 +317,7 @@ static PRESENCE: Mutex<PresenceState> = Mutex::new(PresenceState {
     bfbc1_logged_in: false,
     bf1943_presence_connected: false,
     bfbc1_presence_connected: false,
+    bf1943_menu_ready: false,
     tos_accepted: false,
 });
 
@@ -323,6 +325,15 @@ static PRESENCE: Mutex<PresenceState> = Mutex::new(PresenceState {
 #[must_use]
 pub fn is_presence_connected(mode: ModeId) -> bool {
     PRESENCE.lock().ok().is_some_and(|p| p.is_connected(mode))
+}
+
+/// True once BF1943 has passed its "Press Start" title screen (`startPressed`).
+#[must_use]
+pub fn is_bf1943_menu_ready() -> bool {
+    PRESENCE
+        .try_lock()
+        .ok()
+        .is_some_and(|p| p.bf1943_menu_ready)
 }
 
 /// Default quick-match / fallback map for a console era when args don't name a `Levels/...` path.
@@ -455,6 +466,19 @@ pub fn resolve_command(
         "playUIMovie" if mode == ModeId::Bfbc1 && args.eq_ignore_ascii_case("Movies/UIMAIntro") => {
             return CommandDisposition::Handled {
                 events: vec!["movieStop"],
+                toast: None,
+            };
+        }
+        // BF1943: mark the front-end menu live only after `startPressed` / `bf1943NavStart`
+        // completes login; drop premature `quit` commands fired while still in intro/splash
+        // so pressing Enter/Space/Click never exits to desktop.
+        "startPressed" if mode == ModeId::Bf1943 => {
+            presence.bf1943_menu_ready = true;
+            return CommandDisposition::Pass;
+        }
+        "quit" if mode == ModeId::Bf1943 && !presence.bf1943_menu_ready => {
+            return CommandDisposition::Handled {
+                events: Vec::new(),
                 toast: None,
             };
         }

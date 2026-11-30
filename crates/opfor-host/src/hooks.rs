@@ -252,6 +252,45 @@ unsafe fn apply_held_resolution() {
 static INTRO_WATCHDOG: Mutex<Option<crate::intro_watchdog::Watchdog>> = Mutex::new(None);
 
 /// The intro-list watchdog (`intro_watchdog`), every UI frame on the main thread.
+/// End the main menu's stock BFBC2 intro movie list immediately and emit `exitIntroState`.
+/// Used by `intro_watchdog` on stall and by `ModeId::Bf1943` on `legalDone` so BF1943 skips
+/// stock BFBC2 intro cinematics (`UIMAESRB_French_English` / `UIMALogos` / `UIMADolby`) and
+/// advances directly into its own main menu (`startBackgroundMovie`).
+#[cfg(target_arch = "x86")]
+unsafe fn force_exit_intro_state(reason: &str) -> bool {
+    use crate::intro_watchdog::engine;
+    let Some(ui) = engine::ui() else {
+        return false;
+    };
+    let screen = live_menu_self();
+    if screen < 0x10000 {
+        return false;
+    }
+    let n = engine::intro_list(screen).map_or(3, |(cnt, _)| cnt);
+    type ThisFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void);
+    type SendEvtFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8);
+    let stop_a: ThisFn = unsafe { std::mem::transmute(0x0074_38B0usize) };
+    let stop_b: ThisFn = unsafe { std::mem::transmute(0x0074_3A30usize) };
+    let send: SendEvtFn = unsafe { std::mem::transmute(0x0092_9A70usize) };
+    unsafe {
+        stop_a(screen as *mut c_void, std::ptr::null_mut());
+        stop_b(screen as *mut c_void, std::ptr::null_mut());
+    }
+    let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
+    unsafe {
+        send(
+            ui as *mut c_void,
+            std::ptr::null_mut(),
+            b"exitIntroState\0".as_ptr(),
+        )
+    };
+    crate::log_line(&format!(
+        "intro({reason}): ended intro list (index -> {}), sent 'exitIntroState'",
+        n + 1
+    ));
+    true
+}
+
 #[cfg(target_arch = "x86")]
 unsafe fn run_intro_watchdog() {
     use crate::intro_watchdog::{Kick, Watchdog, engine};
@@ -907,6 +946,11 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .map_or(args, |c| c.as_ptr().cast());
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
+    }
+    if active_mode == ModeId::Bf1943 && cname == "legalDone" {
+        unsafe {
+            let _ = force_exit_intro_state("bf1943-legalDone");
+        }
     }
     unsafe { crate::profile::after_menu_command(&cname) };
 }

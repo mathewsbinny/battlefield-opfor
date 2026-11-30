@@ -1059,6 +1059,11 @@ unsafe extern "system" fn hook_wndproc(
         ));
     }
     let custom_menu = try_ui(|st| st.custom_menu_active()).unwrap_or(false);
+    // Automated RenderDoc capture hook: when launched under RenderDoc (`renderdoc.dll` loaded),
+    // posting `WM_KEYDOWN(VK_F12)` triggers `RENDERDOC_API_1_1_2::TriggerCapture` directly in-process.
+    if msg == WM_KEYDOWN && wparam == 0x7B && (lparam & (1 << 30)) == 0 {
+        unsafe { trigger_renderdoc_capture() };
+    }
     if msg == WM_SETCURSOR {
         let active_mode = try_with(&crate::hooks::STATE, |g| g.as_ref().map(|s| s.active))
             .flatten()
@@ -1300,6 +1305,36 @@ unsafe extern "system" fn hook_wndproc(
         unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) }
     } else {
         0
+    }
+}
+
+/// If `renderdoc.dll` is injected into this process, call `RENDERDOC_API_1_1_2::TriggerCapture()`.
+unsafe fn trigger_renderdoc_capture() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleA(name: *const u8) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const u8) -> *const c_void;
+    }
+    let rdoc = unsafe { GetModuleHandleA(b"renderdoc.dll\0".as_ptr()) };
+    if rdoc.is_null() {
+        return;
+    }
+    let get_api_ptr = unsafe { GetProcAddress(rdoc, b"RENDERDOC_GetAPI\0".as_ptr()) };
+    if get_api_ptr.is_null() {
+        return;
+    }
+    type GetApiFn = unsafe extern "C" fn(i32, *mut *const *const c_void) -> i32;
+    type TriggerFn = unsafe extern "C" fn();
+    let get_api: GetApiFn = unsafe { std::mem::transmute(get_api_ptr) };
+    let mut api_table: *const *const c_void = std::ptr::null();
+    // eRENDERDOC_API_Version_1_1_2 = 10102; slot 15 = TriggerCapture
+    if unsafe { get_api(10102, &mut api_table) } == 1 && !api_table.is_null() {
+        let trigger_ptr = unsafe { *api_table.add(15) };
+        if !trigger_ptr.is_null() {
+            let trigger: TriggerFn = unsafe { std::mem::transmute(trigger_ptr) };
+            unsafe { trigger() };
+            crate::log_line("dx_overlay: RenderDoc TriggerCapture() invoked");
+        }
     }
 }
 

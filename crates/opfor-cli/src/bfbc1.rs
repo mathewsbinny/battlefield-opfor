@@ -189,7 +189,7 @@ fn parse_loc_bin(b: &[u8]) -> Result<LocBinTable, String> {
     Ok((tag, entries))
 }
 
-fn build_loc_bin(tag: &[u8], entries: &BTreeMap<u32, Vec<u8>>) -> Vec<u8> {
+pub(crate) fn build_loc_bin(tag: &[u8], entries: &BTreeMap<u32, Vec<u8>>) -> Vec<u8> {
     let count = entries.len() as u32;
     let table_off = (12 + tag.len()) as u32;
     let str_off = table_off + count * 8;

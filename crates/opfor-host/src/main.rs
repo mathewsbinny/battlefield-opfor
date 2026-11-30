@@ -516,10 +516,10 @@ fn main() {
         controller::init(&root);
         dx_overlay::init(&root);
 
-        // Only hide stock BFBC2 intro movies / title screen when the custom DX11 MenuCanvas overlay is enabled;
-        // native APT `mainmenu-00.fbrb` relies on the intro/attract movie flow to advance past `legalDone`.
-        let skip_intro = matches!(initial_mode, ModeId::Bf1943 | ModeId::Bfbc1)
-            && ui_state::custom_menu_enabled();
+        // Hide stock BFBC2 intro movies for BF1943 (no BFBC2 logos/ESRB; `legalDone` emits
+        // `exitIntroState` immediately) and when the custom DX11 MenuCanvas overlay is enabled.
+        let skip_intro = initial_mode == ModeId::Bf1943
+            || (initial_mode == ModeId::Bfbc1 && ui_state::custom_menu_enabled());
 
         // Initialize era-aware VFS (isolates per-game HUD/menu/minimap/font overlays to active era),
         // import overrides, offline server browser, and Onslaught HUD.

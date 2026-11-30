@@ -23,6 +23,7 @@ mod fonts1943;
 mod icons1943;
 mod install;
 mod level_gamemode;
+mod loc1;
 mod port;
 mod preflight;
 mod refs_case;
@@ -32,6 +33,8 @@ mod stockmp_ai;
 mod suite_cli;
 mod verify_module;
 mod ww2_assets;
+mod xbm5;
+mod xbm9;
 
 use std::env;
 use std::fs;
@@ -93,6 +96,9 @@ fn main() -> ExitCode {
         "bf1943-hud-fix" => era_parity::cmd_bf1943_hud_fix(&root, &args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
+        "bf1943-loc-merge" => loc1::cmd_bf1943_loc_merge(&args[1..]),
+        "xbm9-convert" => xbm9::cmd_xbm9_convert(&args[1..]),
+        "xbm5-stage" => xbm5::cmd_xbm5_stage(&args[1..]),
         "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),

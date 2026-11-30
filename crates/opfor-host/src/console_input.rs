@@ -27,8 +27,8 @@ pub const APT_PAD_LEFT: u32 = 0x01;
 pub const APT_PAD_RIGHT: u32 = 0x02;
 pub const APT_PAD_UP: u32 = 0x0E;
 pub const APT_PAD_DOWN: u32 = 0x0F;
-pub const APT_PAD_START: u32 = 0x12C;
-pub const APT_PAD_BACK: u32 = 0x12D;
+pub const APT_PAD_BACK: u32 = 0x12C;
+pub const APT_PAD_START: u32 = 0x12D;
 pub const APT_PAD_A: u32 = 0x12E;
 pub const APT_PAD_B: u32 = 0x12F;
 pub const APT_PAD_X: u32 = 0x130;
@@ -188,7 +188,17 @@ pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lpar
         return false;
     };
     match action {
-        PadAction::Edge(evt) => unsafe { send_pad_event(evt) },
+        PadAction::Edge(evt) => unsafe {
+            // BF1943's pristine Xbox "Press Start" screen listens for START (0x12C) in addition
+            // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
+            if mode == ModeId::Bf1943
+                && evt.code == APT_PAD_A
+                && !crate::console_menu::is_bf1943_menu_ready()
+            {
+                let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
+            }
+            send_pad_event(evt)
+        },
         PadAction::Tap(code) => unsafe {
             let a = send_pad_event(AptPadEvent::new(code, true));
             let b = send_pad_event(AptPadEvent::new(code, false));

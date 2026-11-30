@@ -48,10 +48,12 @@ pub const MAINMENU_NAME_SITE_2: usize = 0x0090_98B8;
 /// Verified 10-byte instruction at both `XBM6` UI `+0xC3F20` name thunk sites.
 pub const MAINMENU_NAME_ORIG: [u8; 10] = [0xC7, 0x86, 0x20, 0x3F, 0x0C, 0x00, 0x84, 0xBC, 0x43, 0x01];
 
-/// Static NUL-terminated bundle name used when `modules/bfbc1/menu/main/mainmenu_bc1-00.fbrb` is staged.
+/// Static NUL-terminated bundle names used when era-isolated `mainmenu_bc1` / `mainmenu_bf1943`
+/// bundles are staged (`XBM5` / `XBM6`).
 static MAINMENU_BC1_CSTR: &[u8] = b"menu/main/mainmenu_bc1\0";
+static MAINMENU_BF1943_CSTR: &[u8] = b"menu/main/mainmenu_bf1943\0";
 
-/// Build the 10-byte replacement instruction `mov dword ptr [esi + 0xC3F20], <ptr>` for `XBM6`.
+/// Build the 10-byte replacement instruction `mov dword ptr [esi + 0xC3F20], <ptr>` for `XBM5`/`XBM6`.
 #[must_use]
 pub fn build_mainmenu_name_patch(str_ptr: u32) -> [u8; 10] {
     let mut out = MAINMENU_NAME_ORIG;
@@ -67,6 +69,17 @@ pub fn has_bfbc1_named_mainmenu(root: &std::path::Path) -> bool {
         .join("menu")
         .join("main")
         .join("mainmenu_bc1-00.fbrb")
+        .is_file()
+}
+
+/// True if the BF1943 era has a dedicated `menu/main/mainmenu_bf1943-00.fbrb` bundle staged (`XBM5`).
+#[must_use]
+pub fn has_bf1943_named_mainmenu(root: &std::path::Path) -> bool {
+    root.join("modules")
+        .join("bf1943")
+        .join("menu")
+        .join("main")
+        .join("mainmenu_bf1943-00.fbrb")
         .is_file()
 }
 
@@ -295,14 +308,20 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
 }
 
 /// Patch the two UI `+0xC3F20` `"menu/main/mainmenu"` sites (`0x009294EC`, `0x009098B8`) to
-/// `"menu/main/mainmenu_bc1"` when BFBC1 has `modules/bfbc1/menu/main/mainmenu_bc1-00.fbrb` staged (`XBM6`).
-/// Falls back cleanly to `"menu/main/mainmenu"` when only `mainmenu-00.fbrb` is present.
+/// `"menu/main/mainmenu_bc1"` (`XBM6`) or `"menu/main/mainmenu_bf1943"` (`XBM5`) when the era's
+/// dedicated named bundle is staged. Falls back cleanly to `"menu/main/mainmenu"` otherwise.
 #[cfg(target_arch = "x86")]
 pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path::Path) -> usize {
-    if initial_mode != ModeId::Bfbc1 || !has_bfbc1_named_mainmenu(root) {
-        return 0;
-    }
-    let ptr = MAINMENU_BC1_CSTR.as_ptr() as u32;
+    let (target_cstr, label) = match initial_mode {
+        ModeId::Bfbc1 if has_bfbc1_named_mainmenu(root) => {
+            (MAINMENU_BC1_CSTR, "menu/main/mainmenu_bc1")
+        }
+        ModeId::Bf1943 if has_bf1943_named_mainmenu(root) => {
+            (MAINMENU_BF1943_CSTR, "menu/main/mainmenu_bf1943")
+        }
+        _ => return 0,
+    };
+    let ptr = target_cstr.as_ptr() as u32;
     let repl = build_mainmenu_name_patch(ptr);
     let mut patched = 0usize;
     if unsafe { crate::hooks::patch_verified(MAINMENU_NAME_SITE_1, &MAINMENU_NAME_ORIG, &repl) } {
@@ -312,7 +331,7 @@ pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path
         patched += 1;
     }
     crate::log_line(&format!(
-        "xbm6: BFBC1 mainmenu_bc1 name thunk patched ({patched}/2 sites -> 'menu/main/mainmenu_bc1')"
+        "xbm5/6: {initial_mode:?} name thunk patched ({patched}/2 sites -> '{label}')"
     ));
     patched
 }
