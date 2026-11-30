@@ -23,7 +23,9 @@ mod fonts1943;
 mod icons1943;
 mod level_gamemode;
 mod port;
+mod preflight;
 mod refs_case;
+mod setup_bootstrap;
 mod split_store;
 mod stockmp_ai;
 mod verify_module;
@@ -97,6 +99,10 @@ fn main() -> ExitCode {
         "ww2-assets" => ww2_assets::cmd_ww2_assets(&root, &args[1..]),
         "verify-module" => verify_module::cmd_verify_module(&root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
+        "preflight" => preflight::cmd_preflight(&root, &args[1..]),
+        "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(&root, &args[1..]),
+        "write-manifests" => setup_bootstrap::cmd_write_manifests(&root, &args[1..]),
+        "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(&root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     };
 
@@ -149,6 +155,10 @@ fn print_usage() {
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli bundle-hashes <bundle.fbrb> [--prefix <oracle folder>] [--out <file.json>]\n\
+           opfor-cli preflight --bfbc2 <dir> [--opfor <dir>] [--xenolith <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--min-disk-gb <n>] [--json]\n\
+           opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\
+           opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
+           opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
            opfor-cli apt-info <SwfMovie.res>"
