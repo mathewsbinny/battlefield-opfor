@@ -847,6 +847,29 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     let dry_run = args.iter().any(|a| a == "--dry-run");
     let json = args.iter().any(|a| a == "--json");
 
+    if args.iter().any(|a| a == "--verify") {
+        let mut verified = 0usize;
+        for era in ["bfbc1", "bf1943", "onslaught"] {
+            if let Ok(store) = crate::verify_module::default_store(&opfor, era)
+                && store.join("verify.toml").is_file()
+                && opfor.join("modules").join(era).is_dir()
+            {
+                println!(
+                    "[install:verify] verifying `{era}` against {}",
+                    store.display()
+                );
+                crate::verify_module::cmd_verify_module(&opfor, &[era.to_string()])?;
+                verified += 1;
+            }
+        }
+        if verified == 0 {
+            println!(
+                "[install:verify] no installed eras have a recorded baseline oracle yet (use `opfor-cli capture-baseline <era>`)"
+            );
+        }
+        return Ok(());
+    }
+
     if args.iter().any(|a| a == "--status") {
         return cmd_install_status(&opfor, json);
     }

@@ -1,9 +1,13 @@
-//! Battlefield OPFOR Setup Wizard (`Setup.exe`).
+//! Battlefield OPFOR Setup Wizard (`Setup.exe`, `SETUP-UI1`).
 //!
 //! Guides the end user through staging their PC BFBC2 runtime (strictly read-only on the
 //! original BFBC2 installation) and porting their Xbox 360 BFBC1 ISO and/or BF1943 XBLA
-//! package via pure-Rust `utility/` binaries (`opfor-cli.exe` and `xenolith.exe`),
-//! then launches `OPFOR.exe` directly into the Hub.
+//! package by delegating to `utility/opfor-cli.exe install` (the `SETUP-G1` step-graph
+//! runner & `xenolith-ledger` backend):
+//! - Per-era toggles (BFBC2/Core, Vietnam, BFBC1 + mode, BF1943 + weapon shader mode)
+//! - Dry-run plan / files-it-will-write preview (`opfor-cli install --dry-run`)
+//! - Per-step progress parsed from `[N/M]` runner output
+//! - Repair (`--repair`) and per-era Uninstall (`--uninstall --era ...`) buttons
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
@@ -35,16 +39,62 @@ impl Bfbc1Mode {
         }
     }
 
-    const fn includes_sp(self) -> bool {
-        matches!(self, Self::SpAll | Self::Full)
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Oasis => "Vertical Slice (Oasis = MP_Ignition_Day1)",
+            Self::MpAll => "All 8 Gold Rush MP Maps",
+            Self::SpAll => "All 7 SP Campaign Missions",
+            Self::Full => "Full Port (8 MP + 7 SP + Movies + Navmeshes)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WeaponShaders {
+    Donor,
+    Translated,
+}
+
+impl WeaponShaders {
+    const fn as_arg(self) -> &'static str {
+        match self {
+            Self::Donor => "donor",
+            Self::Translated => "translated",
+        }
     }
 
     const fn label(self) -> &'static str {
         match self {
-            Self::Oasis => "Vertical Slice (Oasis + Menus + Fonts/Loc)",
-            Self::MpAll => "All 8 Gold Rush MP Maps + Menus + Fonts/Loc",
-            Self::SpAll => "All 7 SP Campaign Missions + UI/Movies/Navmeshes",
-            Self::Full => "Full Port (8 MP + 7 SP + Fonts/Loc + Movies + Navmeshes)",
+            Self::Donor => "Donor PC Shaders (default, ADS verified)",
+            Self::Translated => "Translated BF1943 Shaders (Dx9/10/11)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UninstallScope {
+    All,
+    Vietnam,
+    Bfbc1,
+    Bf1943,
+}
+
+impl UninstallScope {
+    const fn as_arg(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Vietnam => "vietnam",
+            Self::Bfbc1 => "bfbc1",
+            Self::Bf1943 => "bf1943",
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All Eras",
+            Self::Vietnam => "Vietnam",
+            Self::Bfbc1 => "BFBC1",
+            Self::Bf1943 => "BF1943",
         }
     }
 }
@@ -54,6 +104,7 @@ struct SharedProgress {
     running: bool,
     done: bool,
     succeeded: bool,
+    is_install_run: bool,
     fraction: f32,
     status: String,
     logs: Vec<String>,
@@ -64,10 +115,12 @@ struct SetupApp {
     bfbc2_dir: String,
     bfbc1_iso: String,
     bf1943_xbla: String,
-    stage_bfbc2: bool,
-    port_bfbc1: bool,
-    port_bf1943: bool,
+    enable_vietnam: bool,
+    enable_bfbc1: bool,
+    enable_bf1943: bool,
     bfbc1_mode: Bfbc1Mode,
+    weapon_shaders: WeaponShaders,
+    uninstall_scope: UninstallScope,
     launch_after: bool,
     auto_launched: bool,
     progress: Arc<Mutex<SharedProgress>>,
@@ -103,14 +156,16 @@ impl Default for SetupApp {
             bfbc2_dir: bfbc2_default,
             bfbc1_iso: String::new(),
             bf1943_xbla: bf1943_xbla.clone(),
-            stage_bfbc2: true,
-            port_bfbc1: false,
-            port_bf1943: !bf1943_xbla.is_empty(),
+            enable_vietnam: true,
+            enable_bfbc1: false,
+            enable_bf1943: !bf1943_xbla.is_empty(),
             bfbc1_mode: Bfbc1Mode::Full,
+            weapon_shaders: WeaponShaders::Donor,
+            uninstall_scope: UninstallScope::All,
             launch_after: true,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress {
-                status: "Select your source game files and click Install & Port.".into(),
+                status: "Select your sources and click Preview Plan or Install & Port.".into(),
                 ..Default::default()
             })),
         }
@@ -125,224 +180,130 @@ fn pick_file(title: &str, filter: &str) -> Option<String> {
     win_dialog::pick_file(title, filter)
 }
 
-fn run_step(
-    progress: &Arc<Mutex<SharedProgress>>,
-    label: &str,
-    program: &str,
-    args: &[String],
-) -> Result<(), String> {
-    if let Ok(mut p) = progress.lock() {
-        p.status = label.to_owned();
-        p.logs.push(format!("=== {label} ==="));
+/// Parse `[k/n]` step progress prefix emitted by `opfor-cli install`.
+fn parse_step_progress(line: &str) -> Option<(f32, String)> {
+    let rest = line.strip_prefix('[')?;
+    let (counts, tail) = rest.split_once(']')?;
+    let (k_str, n_str) = counts.split_once('/')?;
+    let k: u32 = k_str.trim().parse().ok()?;
+    let n: u32 = n_str.trim().parse().ok()?;
+    if n == 0 || k == 0 {
+        return None;
     }
-    let mut child = Command::new(program)
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to start {program}: {e}"))?;
-
-    if let Some(stdout) = child.stdout.take() {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines().map_while(Result::ok) {
-            if let Ok(mut p) = progress.lock() {
-                p.logs.push(line);
-            }
-        }
-    }
-    let status = child.wait().map_err(|e| format!("wait error: {e}"))?;
-    if !status.success() {
-        if let Some(stderr) = child.stderr.take() {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines().map_while(Result::ok) {
-                if let Ok(mut p) = progress.lock() {
-                    p.logs.push(format!("stderr: {line}"));
-                }
-            }
-        }
-        return Err(format!("{label} failed (exit {:?})", status.code()));
-    }
-    Ok(())
+    let frac = ((k - 1) as f32 / n as f32).clamp(0.02, 0.99);
+    Some((frac, format!("[{k}/{n}] {}", tail.trim())))
 }
 
 impl SetupApp {
-    fn start_install(&mut self) {
+    fn build_install_args(&self, repair: bool, dry_run: bool) -> Vec<String> {
+        let mut args = vec![
+            "install".to_owned(),
+            "--bfbc2".to_owned(),
+            self.bfbc2_dir.trim().to_owned(),
+            "--opfor".to_owned(),
+            self.opfor_dir.trim().to_owned(),
+            "--bfbc1-mode".to_owned(),
+            self.bfbc1_mode.as_arg().to_owned(),
+            "--ww2-weapon-shaders".to_owned(),
+            self.weapon_shaders.as_arg().to_owned(),
+        ];
+        if !self.enable_vietnam {
+            args.push("--no-vietnam".to_owned());
+        }
+        if !self.enable_bfbc1 {
+            args.push("--no-bfbc1".to_owned());
+        } else if !self.bfbc1_iso.trim().is_empty() {
+            args.push("--bfbc1-iso".to_owned());
+            args.push(self.bfbc1_iso.trim().to_owned());
+        }
+        if !self.enable_bf1943 {
+            args.push("--no-bf1943".to_owned());
+        } else if !self.bf1943_xbla.trim().is_empty() {
+            args.push("--bf1943-xbla".to_owned());
+            args.push(self.bf1943_xbla.trim().to_owned());
+        }
+        if repair {
+            args.push("--repair".to_owned());
+        }
+        if dry_run {
+            args.push("--dry-run".to_owned());
+        }
+        args
+    }
+
+    fn spawn_cli(&mut self, title: &str, args: Vec<String>, is_install_run: bool) {
         let opfor_dir = self.opfor_dir.trim().to_owned();
-        let bfbc2_dir = self.bfbc2_dir.trim().to_owned();
-        let bfbc1_iso = self.bfbc1_iso.trim().to_owned();
-        let bf1943_xbla = self.bf1943_xbla.trim().to_owned();
-        let stage_bfbc2 = self.stage_bfbc2;
-        let port_bfbc1 = self.port_bfbc1 && !bfbc1_iso.is_empty();
-        let port_bf1943 = self.port_bf1943 && !bf1943_xbla.is_empty();
-        let bfbc1_mode = self.bfbc1_mode;
+        let opfor_cli = PathBuf::from(&opfor_dir)
+            .join("utility")
+            .join("opfor-cli.exe");
         let progress = Arc::clone(&self.progress);
+        let title_owned = title.to_owned();
         self.auto_launched = false;
 
         if let Ok(mut p) = progress.lock() {
             p.running = true;
             p.done = false;
             p.succeeded = false;
-            p.fraction = 0.02;
+            p.is_install_run = is_install_run;
+            p.fraction = 0.05;
             p.logs.clear();
-            p.status = "Starting Battlefield OPFOR Setup...".into();
+            p.logs.push(format!("=== {title_owned} ==="));
+            p.status = format!("Running {title_owned}...");
         }
 
         thread::spawn(move || {
-            let util = PathBuf::from(&opfor_dir).join("utility");
-            let opfor_cli = util.join("opfor-cli.exe").display().to_string();
-            let mut steps: Vec<(String, String, Vec<String>)> = Vec::new();
-
-            if stage_bfbc2 {
-                steps.push((
-                    "Staging PC BFBC2 Runtime (original untouched)".into(),
-                    opfor_cli.clone(),
-                    vec![
-                        "setup-bfbc2".into(),
-                        "--bfbc2".into(),
-                        bfbc2_dir.clone(),
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                    ],
-                ));
-            }
-            if port_bfbc1 {
-                steps.push((
-                    format!("Porting BFBC1 ({})", bfbc1_mode.label()),
-                    opfor_cli.clone(),
-                    vec![
-                        "port-bfbc1".into(),
-                        "--iso".into(),
-                        bfbc1_iso.clone(),
-                        "--bfbc2".into(),
-                        bfbc2_dir.clone(),
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                        "--mode".into(),
-                        bfbc1_mode.as_arg().into(),
-                    ],
-                ));
-                steps.push((
-                    "Building BFBC1 Fonts, English Localization & SP Loading Music".into(),
-                    opfor_cli.clone(),
-                    vec![
-                        "bfbc1-ui-parity".into(),
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                        "--bfbc2".into(),
-                        bfbc2_dir.clone(),
-                        "--iso".into(),
-                        bfbc1_iso.clone(),
-                    ],
-                ));
-                steps.push((
-                    "Porting BFBC1 Native Main Menu & 3D Gunrack (PC Shaders)".into(),
-                    opfor_cli.clone(),
-                    vec![
-                        "bfbc1-mainmenu".into(),
-                        "--iso".into(),
-                        bfbc1_iso.clone(),
-                        "--bfbc2".into(),
-                        bfbc2_dir.clone(),
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                    ],
-                ));
-                steps.push((
-                    "Applying BFBC1 Ingame Menus, Minimap, Icons & Dual KBM/Gamepad Parity".into(),
-                    opfor_cli.clone(),
-                    vec![
-                        "era-ui-input-parity".into(),
-                        "--era".into(),
-                        "bfbc1".into(),
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                    ],
-                ));
-                if bfbc1_mode.includes_sp() {
-                    steps.push((
-                        "Extracting BFBC1 Campaign Bink Movies (64B -> 72B FB1.5)".into(),
-                        opfor_cli.clone(),
-                        vec![
-                            "bfbc1-movies".into(),
-                            "--iso".into(),
-                            bfbc1_iso.clone(),
-                            "--opfor".into(),
-                            opfor_dir.clone(),
-                        ],
-                    ));
-                    steps.push((
-                        "Upgrading BFBC1 Kynogon HPD v1 -> v2 AI Navmeshes".into(),
-                        opfor_cli.clone(),
-                        vec![
-                            "bfbc1-navmeshes".into(),
-                            "--iso".into(),
-                            bfbc1_iso,
-                            "--opfor".into(),
-                            opfor_dir.clone(),
-                        ],
-                    ));
+            let result = (|| -> Result<(), String> {
+                if !opfor_cli.is_file() {
+                    return Err(format!("missing {}", opfor_cli.display()));
                 }
-            }
-            if port_bf1943 {
-                steps.push((
-                    "Porting Battlefield 1943 (XBLA STFS)".into(),
-                    opfor_cli.clone(),
-                    vec![
-                        "port-bf1943".into(),
-                        "--xbla".into(),
-                        bf1943_xbla,
-                        "--bfbc2".into(),
-                        bfbc2_dir,
-                        "--opfor".into(),
-                        opfor_dir.clone(),
-                    ],
-                ));
-                steps.push((
-                    "Applying BF1943 Ingame Menus, Icons & Mouse Navigation Parity".into(),
-                    opfor_cli,
-                    vec![
-                        "era-ui-input-parity".into(),
-                        "--era".into(),
-                        "bf1943".into(),
-                        "--opfor".into(),
-                        opfor_dir,
-                    ],
-                ));
-            }
+                let mut child = Command::new(&opfor_cli)
+                    .args(&args)
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| format!("failed to start {}: {e}", opfor_cli.display()))?;
 
-            if steps.is_empty() {
-                if let Ok(mut p) = progress.lock() {
-                    p.running = false;
-                    p.done = true;
-                    p.succeeded = false;
-                    p.status = "No tasks selected (enable at least one option).".into();
-                }
-                return;
-            }
-
-            let total = steps.len() as f32;
-            let mut ok = true;
-            for (idx, (label, program, args)) in steps.into_iter().enumerate() {
-                if let Ok(mut p) = progress.lock() {
-                    p.fraction = idx as f32 / total;
-                }
-                if let Err(err) = run_step(&progress, &label, &program, &args) {
-                    if let Ok(mut p) = progress.lock() {
-                        p.logs.push(format!("ERROR: {err}"));
-                        p.status = format!("Failed: {err}");
+                if let Some(stdout) = child.stdout.take() {
+                    let reader = BufReader::new(stdout);
+                    for line in reader.lines().map_while(Result::ok) {
+                        if let Ok(mut p) = progress.lock() {
+                            if let Some((frac, msg)) = parse_step_progress(&line) {
+                                p.fraction = frac;
+                                p.status = msg;
+                            }
+                            p.logs.push(line);
+                        }
                     }
-                    ok = false;
-                    break;
                 }
-            }
+                let status = child.wait().map_err(|e| format!("wait error: {e}"))?;
+                if !status.success() {
+                    if let Some(stderr) = child.stderr.take() {
+                        let reader = BufReader::new(stderr);
+                        for line in reader.lines().map_while(Result::ok) {
+                            if let Ok(mut p) = progress.lock() {
+                                p.logs.push(format!("stderr: {line}"));
+                            }
+                        }
+                    }
+                    return Err(format!("{title_owned} failed (exit {:?})", status.code()));
+                }
+                Ok(())
+            })();
 
             if let Ok(mut p) = progress.lock() {
                 p.running = false;
                 p.done = true;
-                p.succeeded = ok;
-                if ok {
-                    p.fraction = 1.0;
-                    p.status = "Setup complete! Original BFBC2 installation untouched.".into();
+                match result {
+                    Ok(()) => {
+                        p.succeeded = true;
+                        p.fraction = 1.0;
+                        p.status = format!("{title_owned} complete.");
+                    }
+                    Err(err) => {
+                        p.succeeded = false;
+                        p.logs.push(format!("ERROR: {err}"));
+                        p.status = format!("Failed: {err}");
+                    }
                 }
             }
         });
@@ -365,7 +326,7 @@ impl eframe::App for SetupApp {
         visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(26, 31, 38);
         ui.ctx().set_visuals(visuals);
 
-        let (running, done, succeeded, fraction, status, logs) = self
+        let (running, done, succeeded, is_install_run, fraction, status, logs) = self
             .progress
             .lock()
             .map(|p| {
@@ -373,6 +334,7 @@ impl eframe::App for SetupApp {
                     p.running,
                     p.done,
                     p.succeeded,
+                    p.is_install_run,
                     p.fraction,
                     p.status.clone(),
                     p.logs.clone(),
@@ -384,7 +346,7 @@ impl eframe::App for SetupApp {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }
-        if done && succeeded && self.launch_after && !self.auto_launched {
+        if done && succeeded && is_install_run && self.launch_after && !self.auto_launched {
             self.auto_launched = true;
             self.launch_hub();
         }
@@ -406,8 +368,8 @@ impl eframe::App for SetupApp {
             });
             ui.label(
                 egui::RichText::new(
-                    "Points to your own BFBC2 PC install, BFBC1 Xbox 360 ISO, and BF1943 XBLA package. \
-                     Your original BFBC2 folder and console images are strictly read-only; saves are isolated per game under Documents\\Project OPFOR\\.",
+                    "Backed by opfor-cli install (step-graph cache + xenolith-ledger). \
+                     Original BFBC2 folder and console images are strictly read-only; saves are isolated per era.",
                 )
                 .size(12.0)
                 .color(egui::Color32::from_rgb(140, 152, 168)),
@@ -433,7 +395,8 @@ impl eframe::App for SetupApp {
                         ui.label("BFBC2 PC Folder (read-only):");
                         ui.add(egui::TextEdit::singleline(&mut self.bfbc2_dir).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) = pick_folder("Select Battlefield: Bad Company 2 installation")
+                            && let Some(p) =
+                                pick_folder("Select Battlefield: Bad Company 2 installation")
                         {
                             self.bfbc2_dir = p;
                         }
@@ -442,61 +405,176 @@ impl eframe::App for SetupApp {
                         ui.label("BFBC1 Xbox 360 ISO (optional):");
                         ui.add(egui::TextEdit::singleline(&mut self.bfbc1_iso).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) = pick_file("Select BFBC1 Xbox 360 ISO", "ISO Images (*.iso)|*.iso|All Files (*.*)|*.*")
+                            && let Some(p) = pick_file(
+                                "Select BFBC1 Xbox 360 ISO",
+                                "ISO Images (*.iso)|*.iso|All Files (*.*)|*.*",
+                            )
                         {
                             self.bfbc1_iso = p;
-                            self.port_bfbc1 = true;
+                            self.enable_bfbc1 = true;
                         }
                         ui.end_row();
 
                         ui.label("BF1943 XBLA File (optional):");
-                        ui.add(egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0),
+                        );
                         if ui.button("Browse...").clicked()
-                            && let Some(p) = pick_file("Select BF1943 XBLA STFS Package", "All Files (*.*)|*.*")
+                            && let Some(p) = pick_file(
+                                "Select BF1943 XBLA STFS Package",
+                                "All Files (*.*)|*.*",
+                            )
                         {
                             self.bf1943_xbla = p;
-                            self.port_bf1943 = true;
+                            self.enable_bf1943 = true;
                         }
                         ui.end_row();
                     });
 
                 ui.add_space(10.0);
-                ui.checkbox(&mut self.stage_bfbc2, "Stage PC BFBC2 runtime into OPFOR/engine (original BFBC2 untouched)");
+                ui.checkbox(
+                    &mut self.enable_vietnam,
+                    "Enable Battlefield: Bad Company 2 Vietnam expansion module",
+                );
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.port_bfbc1, "Port Battlefield: Bad Company 1 (ISO)");
+                    ui.checkbox(&mut self.enable_bfbc1, "Enable Battlefield: Bad Company 1 (ISO)");
                     egui::ComboBox::from_id_salt("bfbc1_mode")
                         .selected_text(self.bfbc1_mode.label())
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Oasis, Bfbc1Mode::Oasis.label());
-                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::MpAll, Bfbc1Mode::MpAll.label());
-                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::SpAll, Bfbc1Mode::SpAll.label());
-                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Full, Bfbc1Mode::Full.label());
+                            ui.selectable_value(
+                                &mut self.bfbc1_mode,
+                                Bfbc1Mode::Oasis,
+                                Bfbc1Mode::Oasis.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.bfbc1_mode,
+                                Bfbc1Mode::MpAll,
+                                Bfbc1Mode::MpAll.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.bfbc1_mode,
+                                Bfbc1Mode::SpAll,
+                                Bfbc1Mode::SpAll.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.bfbc1_mode,
+                                Bfbc1Mode::Full,
+                                Bfbc1Mode::Full.label(),
+                            );
                         });
                 });
-                ui.checkbox(&mut self.port_bf1943, "Port Battlefield 1943 (XBLA STFS)");
-                ui.checkbox(&mut self.launch_after, "Launch OPFOR.exe (Hub) automatically when finished");
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.enable_bf1943, "Enable Battlefield 1943 (XBLA STFS)");
+                    egui::ComboBox::from_id_salt("ww2_weapon_shaders")
+                        .selected_text(self.weapon_shaders.label())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.weapon_shaders,
+                                WeaponShaders::Donor,
+                                WeaponShaders::Donor.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.weapon_shaders,
+                                WeaponShaders::Translated,
+                                WeaponShaders::Translated.label(),
+                            );
+                        });
+                });
+                ui.checkbox(
+                    &mut self.launch_after,
+                    "Launch OPFOR.exe (Hub) automatically after Install",
+                );
             });
 
             ui.add_space(12.0);
+            let can_run =
+                !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
             ui.horizontal(|ui| {
-                let can_start = !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
                 if ui
                     .add_enabled(
-                        can_start,
-                        egui::Button::new(egui::RichText::new("Install & Port").strong().size(15.0))
-                            .fill(egui::Color32::from_rgb(224, 168, 46))
-                            .min_size(egui::vec2(160.0, 34.0)),
+                        can_run,
+                        egui::Button::new(
+                            egui::RichText::new("Install & Port").strong().size(15.0),
+                        )
+                        .fill(egui::Color32::from_rgb(224, 168, 46))
+                        .min_size(egui::vec2(145.0, 32.0)),
                     )
                     .clicked()
                 {
-                    self.start_install();
+                    let args = self.build_install_args(false, false);
+                    self.spawn_cli("Install & Port", args, true);
                 }
 
                 if ui
                     .add_enabled(
+                        can_run,
+                        egui::Button::new("Preview Plan (Dry Run)")
+                            .min_size(egui::vec2(145.0, 32.0)),
+                    )
+                    .clicked()
+                {
+                    let args = self.build_install_args(false, true);
+                    self.spawn_cli("Dry-Run Plan", args, false);
+                }
+
+                if ui
+                    .add_enabled(
+                        can_run,
+                        egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)),
+                    )
+                    .clicked()
+                {
+                    let args = self.build_install_args(true, false);
+                    self.spawn_cli("Repair Install", args, false);
+                }
+
+                ui.add_enabled_ui(!running && !self.opfor_dir.trim().is_empty(), |ui| {
+                    egui::ComboBox::from_id_salt("uninstall_scope")
+                        .width(85.0)
+                        .selected_text(self.uninstall_scope.label())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::All,
+                                UninstallScope::All.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Vietnam,
+                                UninstallScope::Vietnam.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Bfbc1,
+                                UninstallScope::Bfbc1.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Bf1943,
+                                UninstallScope::Bf1943.label(),
+                            );
+                        });
+                    if ui
+                        .add(egui::Button::new("Uninstall").min_size(egui::vec2(80.0, 32.0)))
+                        .clicked()
+                    {
+                        let args = vec![
+                            "install".to_owned(),
+                            "--uninstall".to_owned(),
+                            "--era".to_owned(),
+                            self.uninstall_scope.as_arg().to_owned(),
+                            "--opfor".to_owned(),
+                            self.opfor_dir.trim().to_owned(),
+                        ];
+                        let scope_label = self.uninstall_scope.label();
+                        self.spawn_cli(&format!("Uninstall ({scope_label})"), args, false);
+                    }
+                });
+
+                if ui
+                    .add_enabled(
                         !running && Path::new(self.opfor_dir.trim()).join("OPFOR.exe").is_file(),
-                        egui::Button::new(egui::RichText::new("Launch OPFOR Hub").size(14.0))
-                            .min_size(egui::vec2(150.0, 34.0)),
+                        egui::Button::new("Launch Hub").min_size(egui::vec2(95.0, 32.0)),
                     )
                     .clicked()
                 {
@@ -529,7 +607,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Battlefield OPFOR — Setup & Porting Utility")
-            .with_inner_size([780.0, 560.0]),
+            .with_inner_size([840.0, 600.0]),
         ..Default::default()
     };
     eframe::run_native(
@@ -537,4 +615,49 @@ fn main() -> eframe::Result {
         options,
         Box::new(|_cc| Ok(Box::new(SetupApp::default()))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_step_progress_reads_runner_prefix() {
+        let (f, msg) = parse_step_progress("[4/15] bootstrap-cache RUN - Seed cache/").unwrap();
+        assert!((f - 3.0 / 15.0).abs() < 0.01);
+        assert!(msg.contains("bootstrap-cache"));
+        assert!(parse_step_progress("plain log line").is_none());
+    }
+
+    #[test]
+    fn build_install_args_respects_era_toggles_and_flags() {
+        let mut app = SetupApp {
+            opfor_dir: r"C:\OPFOR".into(),
+            bfbc2_dir: r"C:\BFBC2".into(),
+            bfbc1_iso: r"C:\bfbc1.iso".into(),
+            bf1943_xbla: String::new(),
+            enable_vietnam: false,
+            enable_bfbc1: true,
+            enable_bf1943: false,
+            bfbc1_mode: Bfbc1Mode::Oasis,
+            weapon_shaders: WeaponShaders::Translated,
+            uninstall_scope: UninstallScope::All,
+            launch_after: false,
+            auto_launched: false,
+            progress: Arc::new(Mutex::new(SharedProgress::default())),
+        };
+        let args = app.build_install_args(true, true);
+        assert!(args.contains(&"--no-vietnam".to_string()));
+        assert!(args.contains(&"--no-bf1943".to_string()));
+        assert!(args.contains(&"--bfbc1-iso".to_string()));
+        assert!(args.contains(&"oasis".to_string()));
+        assert!(args.contains(&"translated".to_string()));
+        assert!(args.contains(&"--repair".to_string()));
+        assert!(args.contains(&"--dry-run".to_string()));
+
+        app.enable_bfbc1 = false;
+        let args2 = app.build_install_args(false, false);
+        assert!(args2.contains(&"--no-bfbc1".to_string()));
+        assert!(!args2.contains(&"--bfbc1-iso".to_string()));
+    }
 }

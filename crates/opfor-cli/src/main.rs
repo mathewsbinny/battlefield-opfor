@@ -99,6 +99,7 @@ fn main() -> ExitCode {
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(&root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(&root, &args[1..]),
         "verify-module" => verify_module::cmd_verify_module(&root, &args[1..]),
+        "capture-baseline" => verify_module::cmd_capture_baseline(&root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
         "preflight" => preflight::cmd_preflight(&root, &args[1..]),
         "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(&root, &args[1..]),
@@ -156,6 +157,7 @@ fn print_usage() {
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
+           opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\
            opfor-cli bundle-hashes <bundle.fbrb> [--prefix <oracle folder>] [--out <file.json>]\n\
            opfor-cli preflight --bfbc2 <dir> [--opfor <dir>] [--xenolith <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--min-disk-gb <n>] [--json]\n\
            opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\

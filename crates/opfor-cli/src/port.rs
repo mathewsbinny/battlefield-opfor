@@ -35,10 +35,6 @@ const SP_LEVELS: &[&str] = &[
     "sp_08_ghost_town",
 ];
 
-const DONOR_LEVEL: &str = "mp_012gr";
-const DONOR_PART_GUID: &str = "F717D0D2-159F-11DF-A23A-F187024E9658";
-const DONOR_INST_GUID: &str = "F717D0D3-159F-11DF-A23A-F187024E9658";
-
 fn flag_str(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
@@ -963,61 +959,6 @@ fn ww2_weapon_shaders(opfor_dir: &Path, args: &[String]) -> Result<bool, String>
 // 4. `port-bfbc1` (replaces utility/port_bfbc1.py + register_bfbc1_level.py + bind_pc_shaders.py)
 // ---------------------------------------------------------------------------
 
-fn parse_hex_byte(s: &str) -> Option<u8> {
-    u8::from_str_radix(s, 16).ok()
-}
-
-fn guid_to_bytes_be(g: &str) -> Option<[u8; 16]> {
-    let hex: String = g.chars().filter(|&c| c != '-').collect();
-    if hex.len() != 32 {
-        return None;
-    }
-    let mut out = [0u8; 16];
-    for i in 0..16 {
-        out[i] = parse_hex_byte(&hex[i * 2..i * 2 + 2])?;
-    }
-    Some(out)
-}
-
-fn guid_to_bytes_le(g: &str) -> Option<[u8; 16]> {
-    let mut b = guid_to_bytes_be(g)?;
-    b[0..4].reverse();
-    b[4..6].reverse();
-    b[6..8].reverse();
-    Some(b)
-}
-
-fn replace_bytes_all(data: &mut [u8], from: &[u8], to: &[u8]) {
-    if from.is_empty() || from.len() != to.len() {
-        return;
-    }
-    let mut i = 0;
-    while i + from.len() <= data.len() {
-        if &data[i..i + from.len()] == from {
-            data[i..i + from.len()].copy_from_slice(to);
-            i += from.len();
-        } else {
-            i += 1;
-        }
-    }
-}
-
-fn extract_two_guids_via_xenolith(_xenolith: &Path, dbx_bytes: &[u8]) -> Option<(String, String)> {
-    let xml = crate::dbxio::to_xml(dbx_bytes).ok()?;
-    let mut found = Vec::new();
-    let mut rest = xml.as_str();
-    while let Some(pos) = rest.find("guid=\"") {
-        rest = &rest[pos + 6..];
-        if rest.len() >= 36 && rest.as_bytes()[36] == b'"' {
-            found.push(rest[..36].to_owned());
-            if found.len() >= 2 {
-                return Some((found[0].clone(), found[1].clone()));
-            }
-        }
-    }
-    None
-}
-
 fn collect_referenced_sns_keys(raw_levels: &[PathBuf]) -> HashSet<String> {
     let mut keys = HashSet::new();
     for lp in raw_levels {
@@ -1102,11 +1043,6 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         .join("levels")
         .join("mp_common")
         .join("level-00.fbrb");
-    let donor_fbrb = bfbc2_dir
-        .join("Package")
-        .join("levels")
-        .join(DONOR_LEVEL)
-        .join("level-00.fbrb");
     if !xenolith.is_file() {
         return Err(format!("Missing {}", xenolith.display()));
     }
@@ -1114,35 +1050,6 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         return Err(format!(
             "BFBC2Game.exe not found in {}",
             bfbc2_dir.display()
-        ));
-    }
-    if !donor_fbrb.is_file() {
-        return Err(format!("Missing donor PC level: {}", donor_fbrb.display()));
-    }
-
-    let (_, donor_entries) = read_fbrb(&donor_fbrb)?;
-    let donor_shaders: Vec<FbrbEntry> = donor_entries
-        .iter()
-        .filter(|e| {
-            matches!(
-                e.type_name.as_str(),
-                "Dx9ShaderDatabase" | "Dx10ShaderDatabase" | "Dx11ShaderDatabase"
-            )
-        })
-        .map(|e| {
-            FbrbEntry::new(e.name.clone(), e.type_name.clone(), e.data.clone()).with_flags(e.flags)
-        })
-        .collect();
-    let donor_shaders_key = format!("levels/{DONOR_LEVEL}/shaders.dbx");
-    let donor_shaders_dbx = donor_entries
-        .iter()
-        .find(|e| e.name.eq_ignore_ascii_case(&donor_shaders_key))
-        .map(|e| e.data.clone())
-        .ok_or("Donor PC shaders.dbx missing")?;
-    if donor_shaders.len() != 3 {
-        return Err(format!(
-            "Expected 3 donor PC ShaderDBs, got {}",
-            donor_shaders.len()
         ));
     }
 
@@ -1321,9 +1228,11 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
             println!("  level-00 dedup: {out_dedup}");
 
             let (ver, entries) = read_fbrb(&tmp_dedup)?;
-            let target_shaders_key = format!("levels/{lv}/shaders.dbx");
             let target_desc_key = format!("levels/{lv}_description.dbx");
-            let mut out_entries = Vec::with_capacity(entries.len() + donor_shaders.len());
+            // SETUP-SH1: strip console/stale shader databases without appending `mp_012gr` donor DBs;
+            // `xenolith bfbc1-level-shaders` below builds the level's own Dx9/Dx10/Dx11 shader DBs
+            // and DICE-style `shaders.dbx` directly from the level's `shaders.dbx` GUIDs.
+            let mut out_entries = Vec::with_capacity(entries.len());
             let mut stripped = 0usize;
             for e in entries {
                 if matches!(
@@ -1338,54 +1247,6 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     stripped += 1;
                     continue;
                 }
-                if e.name.eq_ignore_ascii_case(&target_shaders_key)
-                    && let Some((tp, ti)) = extract_two_guids_via_xenolith(&xenolith, &e.data)
-                {
-                    let mut patched = donor_shaders_dbx.clone();
-                    replace_bytes_all(
-                        &mut patched,
-                        DONOR_PART_GUID.to_ascii_uppercase().as_bytes(),
-                        tp.to_ascii_uppercase().as_bytes(),
-                    );
-                    replace_bytes_all(
-                        &mut patched,
-                        DONOR_PART_GUID.to_ascii_lowercase().as_bytes(),
-                        tp.to_ascii_lowercase().as_bytes(),
-                    );
-                    replace_bytes_all(
-                        &mut patched,
-                        DONOR_INST_GUID.to_ascii_uppercase().as_bytes(),
-                        ti.to_ascii_uppercase().as_bytes(),
-                    );
-                    replace_bytes_all(
-                        &mut patched,
-                        DONOR_INST_GUID.to_ascii_lowercase().as_bytes(),
-                        ti.to_ascii_lowercase().as_bytes(),
-                    );
-                    if let (Some(dp), Some(tp_b)) =
-                        (guid_to_bytes_be(DONOR_PART_GUID), guid_to_bytes_be(&tp))
-                    {
-                        replace_bytes_all(&mut patched, &dp, &tp_b);
-                    }
-                    if let (Some(dp), Some(tp_b)) =
-                        (guid_to_bytes_le(DONOR_PART_GUID), guid_to_bytes_le(&tp))
-                    {
-                        replace_bytes_all(&mut patched, &dp, &tp_b);
-                    }
-                    if let (Some(di), Some(ti_b)) =
-                        (guid_to_bytes_be(DONOR_INST_GUID), guid_to_bytes_be(&ti))
-                    {
-                        replace_bytes_all(&mut patched, &di, &ti_b);
-                    }
-                    if let (Some(di), Some(ti_b)) =
-                        (guid_to_bytes_le(DONOR_INST_GUID), guid_to_bytes_le(&ti))
-                    {
-                        replace_bytes_all(&mut patched, &di, &ti_b);
-                    }
-                    out_entries
-                        .push(FbrbEntry::new(e.name, e.type_name, patched).with_flags(e.flags));
-                    continue;
-                }
                 if e.name.eq_ignore_ascii_case(&target_desc_key)
                     && let Some(ref dbytes) = desc_dbx
                 {
@@ -1395,12 +1256,6 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     continue;
                 }
                 out_entries.push(e);
-            }
-            for s in &donor_shaders {
-                out_entries.push(
-                    FbrbEntry::new(s.name.clone(), s.type_name.clone(), s.data.clone())
-                        .with_flags(s.flags),
-                );
             }
             // BFBC1's LevelDescription has no GameMode: the running level's description takes the registered one's
             // (0x74EAB3 read a null GameMode at load, fix5 D2)

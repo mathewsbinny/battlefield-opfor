@@ -914,14 +914,158 @@ pub fn render_json(cfg: &Config, r: &Report) -> String {
     )
 }
 
-/// The oracle store of a module.
-fn default_store(root: &Path, module: &str) -> Result<PathBuf, String> {
+/// The oracle store of a module (`SETUP-V1`: supports bf1943, bfbc1, onslaught).
+pub(crate) fn default_store(root: &Path, module: &str) -> Result<PathBuf, String> {
     match module {
         "bf1943" => Ok(root.join("assets").join("ww2").join("oracles")),
+        "bfbc1" => Ok(root.join("assets").join("bfbc1").join("oracles")),
+        "onslaught" => Ok(root.join("assets").join("onslaught").join("oracles")),
         o => Err(format!(
-            "no install oracle is recorded for module `{o}` (only bf1943)"
+            "no install oracle is recorded for module `{o}` (expected bf1943, bfbc1, or onslaught)"
         )),
     }
+}
+
+/// Capture a per-entry SHA-1 baseline oracle store (`manifest.toml`, `verify.toml`, and split JSON parts)
+/// from all `.fbrb` bundles currently installed under `module_dir` (`SETUP-V1`).
+pub fn capture_baseline(
+    module: &str,
+    module_dir: &Path,
+    out_store: &Path,
+) -> Result<(usize, usize), String> {
+    if !module_dir.is_dir() {
+        return Err(format!(
+            "module directory not found: {}",
+            module_dir.display()
+        ));
+    }
+    let mut fbrbs = Vec::new();
+    let mut stack = vec![module_dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let rd = fs::read_dir(&d).map_err(|e| format!("readdir {}: {e}", d.display()))?;
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
+            {
+                fbrbs.push(p);
+            }
+        }
+    }
+    fbrbs.sort();
+    if fbrbs.is_empty() {
+        return Err(format!(
+            "no .fbrb bundles found under {}",
+            module_dir.display()
+        ));
+    }
+
+    let mut oracle: BTreeMap<String, String> = BTreeMap::new();
+    let mut bundle_specs: Vec<(String, String)> = Vec::new();
+    for p in &fbrbs {
+        let rel = p
+            .strip_prefix(module_dir)
+            .map_err(|e| e.to_string())?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let root_prefix = rel
+            .strip_suffix("-00.fbrb")
+            .or_else(|| rel.strip_suffix(".fbrb"))
+            .unwrap_or(&rel)
+            .to_string();
+        let h = hash_bundle(p)?;
+        for e in &h.entries {
+            if let Some(ref s) = e.sha1 {
+                let k = format!("{root_prefix}/{}", e.name);
+                oracle.insert(k, s.clone());
+            }
+        }
+        oracle.insert(format!("{root_prefix}-00.fbrb"), h.file_sha1);
+        bundle_specs.push((rel, root_prefix));
+    }
+
+    fs::create_dir_all(out_store).map_err(|e| format!("mkdir {}: {e}", out_store.display()))?;
+    let oracle_id = format!("{module}_baseline_oracle");
+    let oracle_file = format!("{oracle_id}.json");
+    let json_text = flat_json(&oracle);
+    let json_bytes = json_text.as_bytes();
+    let full_sha256 = xenolith_ledger::sha256::hex(json_bytes);
+
+    const PART_SIZE: usize = 999_999;
+    let mut manifest = String::new();
+    let _ = writeln!(
+        manifest,
+        "# Generated baseline oracle for `{module}` (SETUP-V1)"
+    );
+    let _ = writeln!(manifest, "format = 1");
+    let _ = writeln!(manifest, "part_size = {PART_SIZE}\n");
+    let _ = writeln!(manifest, "[[asset]]");
+    let _ = writeln!(manifest, "id = \"{oracle_id}\"");
+    let _ = writeln!(manifest, "path = \"{oracle_file}\"");
+    let _ = writeln!(manifest, "source = \"captured from modules/{module}\"");
+    let _ = writeln!(manifest, "bytes = {}", json_bytes.len());
+    let _ = writeln!(manifest, "sha256 = \"{full_sha256}\"");
+
+    if json_bytes.len() <= PART_SIZE {
+        let _ = writeln!(manifest, "parts = 0\n");
+        xenolith_ledger::atomic::write(&out_store.join(&oracle_file), &[json_bytes])
+            .map_err(|e| format!("write {oracle_file}: {e}"))?;
+    } else {
+        let chunks: Vec<&[u8]> = json_bytes.chunks(PART_SIZE).collect();
+        let _ = writeln!(manifest, "parts = {}\n", chunks.len());
+        for (i, ch) in chunks.iter().enumerate() {
+            let part_name = format!("{oracle_file}.part{:02}", i + 1);
+            let psha = xenolith_ledger::sha256::hex(ch);
+            xenolith_ledger::atomic::write(&out_store.join(&part_name), &[ch])
+                .map_err(|e| format!("write {part_name}: {e}"))?;
+            let _ = writeln!(manifest, "[[asset.part]]");
+            let _ = writeln!(manifest, "file = \"{part_name}\"");
+            let _ = writeln!(manifest, "bytes = {}", ch.len());
+            let _ = writeln!(manifest, "sha256 = \"{psha}\"\n");
+        }
+    }
+    xenolith_ledger::atomic::write(&out_store.join("manifest.toml"), &[manifest.as_bytes()])
+        .map_err(|e| format!("write manifest.toml: {e}"))?;
+
+    let mut verify_toml = String::new();
+    let _ = writeln!(
+        verify_toml,
+        "# Generated verify.toml for `{module}` (SETUP-V1)"
+    );
+    let _ = writeln!(verify_toml, "module = \"{module}\"");
+    let _ = writeln!(verify_toml, "oracles = [\"{oracle_id}\"]\n");
+    for (rel, root_prefix) in &bundle_specs {
+        let _ = writeln!(verify_toml, "[[bundle]]");
+        let _ = writeln!(verify_toml, "path = \"{rel}\"");
+        let _ = writeln!(verify_toml, "oracle_root = \"{root_prefix}\"\n");
+    }
+    xenolith_ledger::atomic::write(&out_store.join("verify.toml"), &[verify_toml.as_bytes()])
+        .map_err(|e| format!("write verify.toml: {e}"))?;
+
+    Ok((bundle_specs.len(), oracle.len()))
+}
+
+/// `opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]`
+pub fn cmd_capture_baseline(root: &Path, args: &[String]) -> Result<(), String> {
+    let module = args
+        .first()
+        .filter(|a| !a.starts_with("--"))
+        .ok_or("usage: opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <dir>]")?;
+    let module_dir =
+        flag_val(args, "--module-dir").unwrap_or_else(|| root.join("modules").join(module));
+    let out_store = match flag_val(args, "--out") {
+        Some(p) => p,
+        None => default_store(root, module)?,
+    };
+    let (bundles, entries) = capture_baseline(module, &module_dir, &out_store)?;
+    println!(
+        "[capture-baseline] {module}: {bundles} bundles, {entries} hashed entries -> {}",
+        out_store.display()
+    );
+    Ok(())
 }
 
 /// `opfor-cli verify-module <module> [--module-dir D] [--cache-dir D] [--oracles D] [--json F] [--detail]`
@@ -1346,5 +1490,40 @@ mod tests {
             "menu/minimap/icons_nam/a.dbx",
         ]);
         assert!(run_check("ww2_common_ingame", &ok).is_ok());
+    }
+
+    #[test]
+    fn capture_baseline_and_verify_round_trip() {
+        let dir = scratch("capture-v1");
+        let mod_dir = dir.join("modules").join("bfbc1");
+        let cache_dir = dir.join("cache");
+        let store_dir = dir.join("oracles");
+        fs::create_dir_all(mod_dir.join("levels").join("mp_ignition_day1")).unwrap();
+        fs::create_dir_all(&cache_dir).unwrap();
+
+        let bundle_path = mod_dir
+            .join("levels")
+            .join("mp_ignition_day1")
+            .join("level-00.fbrb");
+        let arc = sample();
+        fs::write(&bundle_path, arc.to_bytes_zipped(true).unwrap()).unwrap();
+
+        let (bundles, entries) = capture_baseline("bfbc1", &mod_dir, &store_dir).unwrap();
+        assert_eq!(bundles, 1);
+        assert!(entries >= 5);
+
+        let (cfg, oracle) = load_store(&store_dir).unwrap();
+        let rep = verify(&cfg, &oracle, &mod_dir, &cache_dir).unwrap();
+        assert_eq!(rep.failures(), 0);
+        assert!(rep.bundles[0].identical_file());
+
+        // Mutating an entry must fail verification
+        let mut mutated = sample();
+        mutated.entries[0].data = b"<partition changed/>".to_vec();
+        fs::write(&bundle_path, mutated.to_bytes_zipped(true).unwrap()).unwrap();
+        let rep2 = verify(&cfg, &oracle, &mod_dir, &cache_dir).unwrap();
+        assert_eq!(rep2.failures(), 1);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
