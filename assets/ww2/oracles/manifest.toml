@@ -1,0 +1,47 @@
+# The WW2 install / rebuild oracles (round WW2B3, 2026-11-28). Generated; see README.md.
+# Each [[asset]] is one file, stored as byte-exact parts ([[asset.part]], in order) when it is over 999,999
+# bytes; the parts' concatenation must hash to the asset's sha256 (the layout of assets/ww2/manifest.toml).
+
+format = 1
+part_size = 999999
+
+[[asset]]
+id = "ww2_install_oracle"
+path = "ww2_install_oracle.json"
+source = "OPFOR src/tools/tests/data/ww2_install_oracle.json (2026-11-23; proven 21,149 of 21,149 by OR13 on 2026-11-28)"
+bytes = 2852666
+sha256 = "12dcc82255a68e8d73f6340f1672ac76200da05800e0516d71e118f4956ef383"
+parts = 3
+
+[[asset.part]]
+file = "ww2_install_oracle.json.part01"
+bytes = 999999
+sha256 = "f2bd8544ed60ce4ab57b48378fce308fd83f15c61ef212216a3108ee3a661514"
+
+[[asset.part]]
+file = "ww2_install_oracle.json.part02"
+bytes = 999999
+sha256 = "9f8159edc078113e5a33bbe71fdf9fc72cfe048191e2bc2a079a0b1ac8e8d18b"
+
+[[asset.part]]
+file = "ww2_install_oracle.json.part03"
+bytes = 852668
+sha256 = "b9448917e9a17f218bcfed962291530cb8030fb75519df87ba5762674c38f378"
+
+[[asset]]
+id = "ww2_rebuild_oracle"
+path = "ww2_rebuild_oracle.json"
+source = "OPFOR src/tools/tests/data/ww2_rebuild_oracle.json (2026-11-23; proven 7,945 of 7,945 by OR13 on 2026-11-28)"
+bytes = 1053213
+sha256 = "527fe1f6911fbab88271520dad7ba9a9f4f478977bf45901827d5cb80f7847b0"
+parts = 2
+
+[[asset.part]]
+file = "ww2_rebuild_oracle.json.part01"
+bytes = 999999
+sha256 = "d7ffc0c7d1883a2a38d79ed0b7cee5b28ec9665804160c7019f14285f1a3b707"
+
+[[asset.part]]
+file = "ww2_rebuild_oracle.json.part02"
+bytes = 53214
+sha256 = "db54713e10856045bde9c1ff8bb54c564d0f01919ce551a0a76ee859e7a2e8ee"

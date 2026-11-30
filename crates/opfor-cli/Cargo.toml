@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 opfor-apt = { path = "../opfor-apt" }
 opfor-vfs = { path = "../opfor-vfs" }
+flate2 = "1"
+sha1_smol = "1"
 # Pinned git dependencies on Xenolith's strictly MIT crates (`x360-xma` excluded via `default-features = false`).
 # Local dev overrides can point `[patch."https://github.com/mathewsbinny/xenolith.git"]` to `../xenolith` in `.cargo/config.toml`;
 # never commit the lock written with that patch on (README, "Building against a local xenolith checkout").

@@ -2007,8 +2007,10 @@ version = "0.1.0"
 name = "opfor-cli"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "opfor-apt",
  "opfor-vfs",
+ "sha1_smol",
  "x360-containers",
  "x360-frostbite",
 ]
