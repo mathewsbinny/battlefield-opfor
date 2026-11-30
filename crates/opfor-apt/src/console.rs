@@ -963,6 +963,187 @@ pub fn normalised(sc: &Scan, table: &Table) -> BTreeMap<String, (String, usize)>
     m
 }
 
+// ---------------------------------------------------------------------------
+// LV2: Pattern-matched operand patch table (E3a / E3b)
+// ---------------------------------------------------------------------------
+
+/// Classification of an in-place, offset-preserving `LV2` operand patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperandPatchKind {
+    /// `E3a`: u8 constant-pool index retarget inside a `platform == 'Xenon'` guard.
+    E3aConstantIndex,
+    /// `E3b`: `'== Ps3'` boolean flip (`12 12` -> `17 73`), 2 bytes in place.
+    E3bPs3Flip,
+}
+
+/// One pattern-matched `LV2` operand patch specification (never hard-coded offsets).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperandPatch {
+    pub name: String,
+    pub kind: OperandPatchKind,
+    /// Unique byte pattern searched on the pristine `.apt` member.
+    pub pattern: Vec<u8>,
+    /// Byte offset inside `pattern` where `replacement` is written.
+    pub offset: usize,
+    /// Exact-length replacement bytes (must not grow or shrink `.apt`).
+    pub replacement: Vec<u8>,
+}
+
+/// One applied `LV2` operand edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperandEdit {
+    pub name: String,
+    pub kind: OperandPatchKind,
+    pub at: usize,
+    pub before: Vec<u8>,
+    pub after: Vec<u8>,
+}
+
+/// Standard `E3b` `'== Ps3'` flip bytes (`12 12` -> `17 73`).
+pub const E3B_BEFORE: [u8; 2] = [0x12, 0x12];
+pub const E3B_AFTER: [u8; 2] = [0x17, 0x73];
+
+/// Find `pattern` in `haystack`, requiring an exact unique match (`matches == 1`).
+pub fn find_unique_pattern(haystack: &[u8], pattern: &[u8]) -> Result<usize, String> {
+    if pattern.is_empty() || pattern.len() > haystack.len() {
+        return Err("invalid operand-patch pattern length".into());
+    }
+    let mut found = Vec::new();
+    for i in 0..=haystack.len() - pattern.len() {
+        if &haystack[i..i + pattern.len()] == pattern {
+            found.push(i);
+        }
+    }
+    match found.as_slice() {
+        [only] => Ok(*only),
+        [] => Err("operand-patch pattern matched 0 sites on pristine movie".into()),
+        many => Err(format!(
+            "operand-patch pattern matched {} sites ({:?}); must match exactly once",
+            many.len(),
+            many
+        )),
+    }
+}
+
+/// Apply `LV2` operand patches in place on `apt`, preserving all offsets and verifying unique matches.
+pub fn apply_operand_patches(
+    apt: &mut [u8],
+    patches: &[OperandPatch],
+) -> Result<Vec<OperandEdit>, String> {
+    // First locate every site uniquely on the pristine bytes before mutating anything.
+    let mut resolved = Vec::with_capacity(patches.len());
+    for p in patches {
+        if p.offset + p.replacement.len() > p.pattern.len() {
+            return Err(format!("{}: replacement past pattern end", p.name));
+        }
+        let base = find_unique_pattern(apt, &p.pattern).map_err(|e| format!("{}: {e}", p.name))?;
+        resolved.push((base + p.offset, p));
+    }
+    let mut edits = Vec::with_capacity(resolved.len());
+    for (at, p) in resolved {
+        let len = p.replacement.len();
+        let before = apt[at..at + len].to_vec();
+        apt[at..at + len].copy_from_slice(&p.replacement);
+        edits.push(OperandEdit {
+            name: p.name.clone(),
+            kind: p.kind,
+            at,
+            before,
+            after: p.replacement.clone(),
+        });
+    }
+    Ok(edits)
+}
+
+// ---------------------------------------------------------------------------
+// LV3: Appended menu-array filters (E4)
+// ---------------------------------------------------------------------------
+
+/// One menu array filter (`E4`): removes dead Xbox Live / party / marketplace / tutorial /
+/// unimplemented entries so gamepad & keyboard focus compacts cleanly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuArrayFilter {
+    pub page: String,
+    pub array_name: String,
+    pub hidden_entries: Vec<String>,
+}
+
+/// Commands that `LV3` must NEVER hide (achievements blade & Quick Match).
+pub const LV3_KEPT_COMMANDS: &[&str] = &["showAchivementBlade", "startQuickMatch"];
+
+/// Default `LV3` filter table for BF1943 and BFBC1.
+#[must_use]
+pub fn default_lv3_filters(game: &str) -> Vec<MenuArrayFilter> {
+    match game {
+        "bf1943" => vec![MenuArrayFilter {
+            page: "main_nav".into(),
+            array_name: "startMenuItems".into(),
+            hidden_entries: vec![
+                "inviteParty".into(),
+                "joinParty".into(),
+                "showMarketPlace".into(),
+                "showGamerCard".into(),
+                "startTutorial".into(),
+                "squad".into(),
+                "leaderboard".into(),
+            ],
+        }],
+        "bfbc1" => vec![MenuArrayFilter {
+            page: "main_nav".into(),
+            array_name: "mainMenuItems".into(),
+            hidden_entries: vec![
+                "inviteToCouch".into(),
+                "leaveCouch".into(),
+                "showGamerCard".into(),
+                "addFriend".into(),
+                "messages".into(),
+                "leaderboard".into(),
+                "dogtags".into(),
+            ],
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// Filter `entries` through `filter`, guaranteeing `LV3_KEPT_COMMANDS` are never stripped.
+#[must_use]
+pub fn filter_menu_entries(entries: &[&str], filter: &MenuArrayFilter) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|&&e| {
+            LV3_KEPT_COMMANDS.contains(&e)
+                || !filter
+                    .hidden_entries
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(e))
+        })
+        .map(|&s| s.to_string())
+        .collect()
+}
+
+/// Assemble an `LV3` appended frame-action filter stream using `DefineFunction2` (`0x8E`),
+/// `PushData` (`0x96`), and `SetRegister` (`0x87`), verifiable by `avm::check_stream`.
+#[must_use]
+pub fn build_lv3_filter_stream(const_indices: &[u32]) -> Vec<avm::Ins> {
+    use avm::Ins;
+    let body = vec![
+        Ins::PushData(const_indices.to_vec()),
+        Ins::SetRegister(1),
+        Ins::Op(0x17), // Pop
+    ];
+    vec![
+        Ins::ConstantPool,
+        Ins::Function2 {
+            reg_count: 2,
+            flags: 0x0001,
+            body,
+        },
+        Ins::SetRegister(0),
+        Ins::Op(0x17), // Pop
+        Ins::Op(avm::OP_END),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1180,5 +1361,100 @@ mod tests {
         assert!(Table::parse("a pass\n").is_err());
         assert!(Table::parse("game g\na pass\na drop x\n").is_err());
         assert!(Table::parse("game g\na frob\n").is_err());
+    }
+
+    #[test]
+    fn lv2_operand_patches_match_uniquely_and_preserve_offsets() {
+        // Stream with E3a pool index (0xA2 0x01) and E3b '== Ps3' guard (0x12 0x12)
+        let s = [
+            Ins::ConstantPool,
+            Ins::Pool(0xA2, 0),
+            Ins::Pool(0xA2, 1),
+            Ins::Op(0x12),
+            Ins::Op(0x12),
+            Ins::Op(avm::OP_END),
+        ];
+        let mut m = movie(&s, &["platform", "Xenon", "Win32"], &[0, 1, 2]);
+        let orig_len = m[0].data.len();
+
+        let patches = vec![
+            OperandPatch {
+                name: "e3a_xenon_guard".into(),
+                kind: OperandPatchKind::E3aConstantIndex,
+                pattern: vec![0xA2, 0x00, 0xA2, 0x01, 0x12, 0x12],
+                offset: 3,
+                replacement: vec![0x02],
+            },
+            OperandPatch {
+                name: "e3b_ps3_flip".into(),
+                kind: OperandPatchKind::E3bPs3Flip,
+                pattern: vec![0xA2, 0x00, 0xA2, 0x01, 0x12, 0x12],
+                offset: 4,
+                replacement: E3B_AFTER.to_vec(),
+            },
+        ];
+        let edits = apply_operand_patches(&mut m[0].data, &patches).unwrap();
+        assert_eq!(edits.len(), 2);
+        assert_eq!(m[0].data.len(), orig_len, "LV2 must not shift offsets");
+        assert_eq!(edits[0].before, vec![0x01]);
+        assert_eq!(edits[0].after, vec![0x02]);
+        assert_eq!(edits[1].before, E3B_BEFORE);
+        assert_eq!(edits[1].after, E3B_AFTER);
+        // Rewritten stream still passes aptcheck cleanly
+        avm::check_stream(&m[0].data, 0x64, 3).unwrap();
+
+        // Duplicate pattern must be rejected
+        let dup = vec![0x12, 0x12, 0x12, 0x12];
+        assert!(find_unique_pattern(&dup, &[0x12, 0x12]).is_err());
+    }
+
+    #[test]
+    fn lv3_appended_filters_keep_achievements_and_quickmatch_and_pass_aptcheck() {
+        let f43 = default_lv3_filters("bf1943");
+        assert_eq!(f43.len(), 1);
+        let kept43 = filter_menu_entries(
+            &[
+                "startQuickMatch",
+                "inviteParty",
+                "showMarketPlace",
+                "startTutorial",
+                "leaderboard",
+                "showAchivementBlade",
+                "settings",
+            ],
+            &f43[0],
+        );
+        assert_eq!(
+            kept43,
+            vec!["startQuickMatch", "showAchivementBlade", "settings"]
+        );
+
+        let fbc1 = default_lv3_filters("bfbc1");
+        assert_eq!(fbc1.len(), 1);
+        let keptbc1 = filter_menu_entries(
+            &[
+                "startQuickMatch",
+                "sp",
+                "mp",
+                "leaderboard",
+                "dogtags",
+                "showGamerCard",
+                "showAchivementBlade",
+            ],
+            &fbc1[0],
+        );
+        assert_eq!(
+            keptbc1,
+            vec!["startQuickMatch", "sp", "mp", "showAchivementBlade"]
+        );
+
+        // Assemble LV3 DefineFunction2 + PushData + SetRegister stream and verify with check_stream
+        let stream = build_lv3_filter_stream(&[0, 1, 2]);
+        let asm = assemble(&stream, 0x64, &[0, 1, 2]).unwrap();
+        let mut apt = vec![0u8; 0x64];
+        apt.extend_from_slice(&asm.bytes);
+        let stats = avm::check_stream(&apt, 0x64, 3).unwrap();
+        assert_eq!(stats.functions, 1);
+        assert!(stats.instructions >= 6);
     }
 }

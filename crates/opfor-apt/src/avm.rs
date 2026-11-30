@@ -14,9 +14,11 @@ use std::collections::{BTreeMap, HashSet};
 const FUNC_MAGIC: [u32; 2] = [0x9876_5432, 0x1234_5678];
 
 pub const OP_END: u8 = 0x00;
+pub const OP_SET_REGISTER: u8 = 0x87;
 pub const OP_CONSTANT_POOL: u8 = 0x88;
 pub const OP_DEFINE_FUNCTION: u8 = 0x9B;
 pub const OP_DEFINE_FUNCTION2: u8 = 0x8E;
+pub const OP_PUSH_DATA: u8 = 0x96;
 pub const OP_BRANCH_ALWAYS: u8 = 0x99;
 pub const OP_BRANCH_IF_TRUE: u8 = 0x9D;
 pub const OP_BRANCH_IF_FALSE: u8 = 0xB8;
@@ -31,6 +33,10 @@ pub enum Ins {
     Pool(u8, u8),
     /// `EA_PushByte` (0xB5) with its i8 operand.
     PushByte(i8),
+    /// `SetRegister` (0x87) with its aligned u32 register index (`LV3`).
+    SetRegister(u32),
+    /// `PushData` (0x96): aligned count + pointer to a list of u32 global constant indices (`LV3`).
+    PushData(Vec<u32>),
     /// A branch (0x99, 0x9D, 0xB8) to a label of the same stream.
     Branch(u8, usize),
     /// A string operand form (0xA1, 0xA4 - 0xA7, 0x8B, 0x8C): an aligned pointer to an inline C string.
@@ -39,6 +45,12 @@ pub enum Ins {
     ConstantPool,
     /// `DefineFunction` (0x9B) of an anonymous function without parameters.
     Function(Vec<Ins>),
+    /// `DefineFunction2` (0x8E) of an anonymous function with register count & flags (`LV3`).
+    Function2 {
+        reg_count: u16,
+        flags: u16,
+        body: Vec<Ins>,
+    },
     /// A branch target: the offset of the next instruction (or the end of the enclosing body).
     Label(usize),
 }
@@ -56,6 +68,7 @@ fn aligned_operand(at: usize) -> usize {
 struct Layout {
     labels: BTreeMap<usize, usize>,
     strings: Vec<String>,
+    push_data_lists: Vec<Vec<u32>>,
 }
 
 impl Layout {
@@ -82,6 +95,11 @@ impl Layout {
                     at + 2
                 }
                 Ins::PushByte(_) => at + 2,
+                Ins::SetRegister(_) => aligned_operand(at) + 4,
+                Ins::PushData(items) => {
+                    self.push_data_lists.push(items.clone());
+                    aligned_operand(at) + 8
+                }
                 Ins::Branch(op, _) => {
                     if !matches!(
                         *op,
@@ -104,6 +122,11 @@ impl Layout {
                     let start = aligned_operand(at) + 24;
                     self.pass(body, start)?
                 }
+                Ins::Function2 { body, .. } => {
+                    self.string("");
+                    let start = aligned_operand(at) + 28;
+                    self.pass(body, start)?
+                }
                 Ins::Label(id) => {
                     if self.labels.insert(*id, at).is_some() {
                         return Err(format!("label {id} defined twice"));
@@ -123,6 +146,8 @@ struct Emitter<'a> {
     strings: &'a BTreeMap<String, usize>,
     pool_list: usize,
     pool_len: usize,
+    push_data_offsets: &'a [usize],
+    push_data_cursor: usize,
 }
 
 impl Emitter<'_> {
@@ -161,6 +186,19 @@ impl Emitter<'_> {
                 Ins::PushByte(v) => self
                     .out
                     .extend_from_slice(&[OP_PUSH_BYTE, v.to_le_bytes()[0]]),
+                Ins::SetRegister(reg) => {
+                    self.out.push(OP_SET_REGISTER);
+                    self.pad_to(aligned_operand(at));
+                    self.word(*reg);
+                }
+                Ins::PushData(items) => {
+                    self.out.push(OP_PUSH_DATA);
+                    self.pad_to(aligned_operand(at));
+                    let list_off = self.push_data_offsets[self.push_data_cursor];
+                    self.push_data_cursor += 1;
+                    self.word(Self::ptr(items.len())?);
+                    self.word(Self::ptr(list_off)?);
+                }
                 Ins::Branch(op, label) => {
                     let target = *self
                         .labels
@@ -192,6 +230,26 @@ impl Emitter<'_> {
                     let size_at = self.out.len() + 12;
                     self.word(Self::ptr(self.strings[""])?); // P name: the empty string
                     self.word(0); // parameter count
+                    self.word(0); // P parameters
+                    self.word(0); // body size, filled in below
+                    self.word(FUNC_MAGIC[0]);
+                    self.word(FUNC_MAGIC[1]);
+                    let start = self.at();
+                    self.emit(body)?;
+                    let size = Self::ptr(self.at() - start)?;
+                    self.out[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
+                }
+                Ins::Function2 {
+                    reg_count,
+                    flags,
+                    body,
+                } => {
+                    self.out.push(OP_DEFINE_FUNCTION2);
+                    self.pad_to(aligned_operand(at));
+                    let size_at = self.out.len() + 16;
+                    self.word(Self::ptr(self.strings[""])?); // P name
+                    self.word(0); // parameter count
+                    self.word(u32::from(*reg_count) | (u32::from(*flags) << 16));
                     self.word(0); // P parameters
                     self.word(0); // body size, filled in below
                     self.word(FUNC_MAGIC[0]);
@@ -239,6 +297,12 @@ pub fn assemble(stream: &[Ins], base: usize, pool: &[u32]) -> Result<Assembled, 
         cur += s.len() + 1;
     }
     let pool_list = align4(cur);
+    let mut pd_cur = pool_list + pool.len() * 4;
+    let mut push_data_offsets = Vec::with_capacity(lay.push_data_lists.len());
+    for list in &lay.push_data_lists {
+        push_data_offsets.push(pd_cur);
+        pd_cur += list.len() * 4;
+    }
     let mut em = Emitter {
         out: Vec::new(),
         base,
@@ -246,6 +310,8 @@ pub fn assemble(stream: &[Ins], base: usize, pool: &[u32]) -> Result<Assembled, 
         strings: &strings,
         pool_list,
         pool_len: pool.len(),
+        push_data_offsets: &push_data_offsets,
+        push_data_cursor: 0,
     };
     em.emit(stream)?;
     if em.at() != code_end {
@@ -261,6 +327,11 @@ pub fn assemble(stream: &[Ins], base: usize, pool: &[u32]) -> Result<Assembled, 
     em.pad_to(pool_list);
     for &g in pool {
         em.word(g);
+    }
+    for list in &lay.push_data_lists {
+        for &g in list {
+            em.word(g);
+        }
     }
     Ok(Assembled {
         bytes: em.out,

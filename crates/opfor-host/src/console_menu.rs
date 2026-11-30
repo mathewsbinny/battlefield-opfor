@@ -379,11 +379,12 @@ pub fn resolve_command(
         "startCoralSea" if mode == ModeId::Bf1943 => {
             return CommandDisposition::HostLocalMatch("Levels/coral_sea".to_string());
         }
-        // LV1 / XBM4B: offline matchmaking, server browser & list-page start routes -> local in-memory match
+        // LV1 / XBM4B / LS2: offline matchmaking, server browser & list-page start routes -> local in-memory match
         "startQuickMatch"
         | "startFindServer"
         | "startFindPrivateServer"
         | "joinSession"
+        | "joinMultiplayer"
         | "startServerListMatch" => {
             let lvl = crate::console_lists::resolve_start_route(mode, cmd, args)
                 .or_else(|| {
@@ -395,10 +396,10 @@ pub fn resolve_command(
             }
             return CommandDisposition::Drop;
         }
-        // XBM4: synchronous console list protocol -> updates ListService and emits activeArrayReady
+        // XBM4 / LS2 / LS3 / LS5 / LS6: synchronous console list, career & award commands
         "setArray" | "setArrayCount" | "setArrayIndex" | "setArraySelection" | "refreshArray"
         | "popupRequest" | "setFLListPageNr" | "setLBListPageNr" | "setDogTagListPage"
-        | "setServerFilter" => {
+        | "setServerFilter" | "awardGridCursor" | "weaponUnlock" | "mapCompletionName" => {
             let ready = crate::console_lists::handle_list_command(mode, cmd, args);
             return CommandDisposition::Handled {
                 events: if ready {
@@ -422,7 +423,7 @@ pub fn resolve_command(
         }
         "querySavedGames" => {
             return CommandDisposition::Handled {
-                events: vec!["querySavedGamesEnd"],
+                events: vec!["querySavedGamesBegin", "querySavedGamesEnd"],
                 toast: None,
             };
         }

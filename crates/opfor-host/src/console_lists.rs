@@ -110,7 +110,7 @@ pub fn default_map_rows(mode: ModeId) -> Vec<MapListRow> {
     }
 }
 
-/// Default BFBC1 campaign saved-game rows for `savedGames` / `continueSP` / `newSP`.
+/// Default BFBC1 campaign saved-game rows for `savedGames` / `continueSP` / `newSP` (`LS3`).
 #[must_use]
 pub fn default_saved_games(mode: ModeId) -> Vec<SavedGameRow> {
     if mode != ModeId::Bfbc1 {
@@ -132,7 +132,244 @@ pub fn default_saved_games(mode: ModeId) -> Vec<SavedGameRow> {
     ]
 }
 
-/// Per-era synchronous list service state (`XBM4`).
+// ---------------------------------------------------------------------------
+// LS2: BFBC1 / console server list parsed from `config/maps.ini`
+// ---------------------------------------------------------------------------
+
+/// Parse `config/maps.ini` sections into console `ServerListRow`s for `mode` (`LS2`).
+#[must_use]
+pub fn servers_from_maps_ini(ini_text: &str, mode: ModeId) -> Vec<ServerListRow> {
+    let era_tag = match mode {
+        ModeId::Bfbc1 => "bfbc1",
+        ModeId::Bf1943 => "bf1943",
+        _ => return Vec::new(),
+    };
+    let mut rows = Vec::new();
+    let mut cur_name = String::new();
+    let mut cur_level = String::new();
+    let mut cur_mode = String::new();
+    let mut cur_era = String::new();
+    let mut cur_max = 24i32;
+
+    let flush = |rows: &mut Vec<ServerListRow>,
+                 name: &mut String,
+                 level: &mut String,
+                 mode_k: &mut String,
+                 era: &mut String,
+                 max_p: &mut i32| {
+        if !level.is_empty() && era.eq_ignore_ascii_case(era_tag) {
+            rows.push(ServerListRow {
+                server_name: if name.is_empty() {
+                    format!("Local - {level}")
+                } else {
+                    format!("Local - {name}")
+                },
+                level_path: level.clone(),
+                mode_key: if mode_k.is_empty() {
+                    "CONQUEST".into()
+                } else {
+                    mode_k.to_ascii_uppercase()
+                },
+                players: 1,
+                max_players: *max_p,
+                ping_ms: 0,
+            });
+        }
+        name.clear();
+        level.clear();
+        mode_k.clear();
+        era.clear();
+        *max_p = 24;
+    };
+
+    for raw in ini_text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            flush(
+                &mut rows,
+                &mut cur_name,
+                &mut cur_level,
+                &mut cur_mode,
+                &mut cur_era,
+                &mut cur_max,
+            );
+            cur_name = line[1..line.len() - 1].trim().to_string();
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let k = k.trim().to_ascii_lowercase();
+            let v = v.trim();
+            match k.as_str() {
+                "name" | "display_name" => cur_name = v.to_string(),
+                "level" | "path" => cur_level = v.to_string(),
+                "mode" | "gamemode" => cur_mode = v.to_string(),
+                "era" | "game" => cur_era = v.to_string(),
+                "max_players" | "players" => cur_max = v.parse().unwrap_or(24),
+                _ => {}
+            }
+        }
+    }
+    flush(
+        &mut rows,
+        &mut cur_name,
+        &mut cur_level,
+        &mut cur_mode,
+        &mut cur_era,
+        &mut cur_max,
+    );
+    rows
+}
+
+// ---------------------------------------------------------------------------
+// LS5: BF1943 8x6 Award Grid & 50-Rank / 25-Insignia Career
+// ---------------------------------------------------------------------------
+
+pub const BF1943_GRID_COLS: usize = 8;
+pub const BF1943_GRID_ROWS: usize = 6;
+pub const BF1943_RANK_COUNT: usize = 50;
+pub const BF1943_INSIGNIA_COUNT: usize = 25;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AwardCell {
+    pub id: String,
+    pub title: String,
+    pub earned: bool,
+    pub progress: i32,
+    pub target: i32,
+}
+
+/// Build BF1943's 8x6 (48-slot) award grid (`LS5`).
+#[must_use]
+pub fn default_bf1943_award_grid() -> Vec<AwardCell> {
+    (0..BF1943_GRID_COLS * BF1943_GRID_ROWS)
+        .map(|i| AwardCell {
+            id: format!("bf1943_award_{i:02}"),
+            title: format!("Pacific Postcard {}", i + 1),
+            earned: false,
+            progress: 0,
+            target: 1,
+        })
+        .collect()
+}
+
+/// Build BF1943's 50-rank table (25 insignia paired across 50 ranks per `EP0` / `LS5`).
+#[must_use]
+pub fn bf1943_rank_rows() -> Vec<ExternValue> {
+    (0..BF1943_RANK_COUNT)
+        .map(|r| {
+            let insignia = (r / 2).min(BF1943_INSIGNIA_COUNT - 1) as i32;
+            let xp_required = (r as i32) * 1000;
+            ExternValue::Array(vec![
+                ExternValue::Int(r as i32 + 1),
+                ExternValue::Int(insignia),
+                ExternValue::Int(xp_required),
+            ])
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// LS6: BFBC1 15x16 Award Grid & Rule Engine
+// ---------------------------------------------------------------------------
+
+pub const BFBC1_GRID_COLS: usize = 15;
+pub const BFBC1_GRID_ROWS: usize = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bfbc1AwardRule {
+    pub id: String,
+    pub name: String,
+    pub stat_key: String,
+    pub threshold: i32,
+    pub earned: bool,
+    pub current: i32,
+}
+
+/// Offline BFBC1 award engine (`LS6`): tracks the 15x16 grid and evaluates rule thresholds.
+#[derive(Debug, Clone)]
+pub struct Bfbc1AwardEngine {
+    pub rules: Vec<Bfbc1AwardRule>,
+}
+
+impl Bfbc1AwardEngine {
+    #[must_use]
+    pub fn default_grid() -> Self {
+        let mut rules = Vec::with_capacity(BFBC1_GRID_COLS * BFBC1_GRID_ROWS);
+        // Seed canonical starter rules (kills, headshots, gold captures) + remaining grid slots
+        rules.push(Bfbc1AwardRule {
+            id: "bc1_combat_efficiency".into(),
+            name: "Combat Efficiency".into(),
+            stat_key: "kills".into(),
+            threshold: 5,
+            earned: false,
+            current: 0,
+        });
+        rules.push(Bfbc1AwardRule {
+            id: "bc1_marksman".into(),
+            name: "Marksman Trophy".into(),
+            stat_key: "headshots".into(),
+            threshold: 3,
+            earned: false,
+            current: 0,
+        });
+        rules.push(Bfbc1AwardRule {
+            id: "bc1_gold_crate".into(),
+            name: "Gold Rush Specialist".into(),
+            stat_key: "gold_destroyed".into(),
+            threshold: 2,
+            earned: false,
+            current: 0,
+        });
+        for i in rules.len()..(BFBC1_GRID_COLS * BFBC1_GRID_ROWS) {
+            rules.push(Bfbc1AwardRule {
+                id: format!("bc1_award_{i:03}"),
+                name: format!("Bad Company Award {}", i + 1),
+                stat_key: "score".into(),
+                threshold: ((i as i32) + 1) * 500,
+                earned: false,
+                current: 0,
+            });
+        }
+        Self { rules }
+    }
+
+    /// Increment `stat_key` by `delta` and return IDs of any newly earned awards.
+    pub fn record_stat(&mut self, stat_key: &str, delta: i32) -> Vec<String> {
+        let mut newly_earned = Vec::new();
+        for r in &mut self.rules {
+            if r.stat_key == stat_key {
+                r.current = r.current.saturating_add(delta);
+                if !r.earned && r.current >= r.threshold {
+                    r.earned = true;
+                    newly_earned.push(r.id.clone());
+                }
+            }
+        }
+        newly_earned
+    }
+
+    /// Serialize `awardProgressList` in DICE's APT array format.
+    #[must_use]
+    pub fn progress_rows(&self) -> Vec<ExternValue> {
+        self.rules
+            .iter()
+            .map(|r| {
+                ExternValue::Array(vec![
+                    ExternValue::OwnedStr(r.id.clone()),
+                    ExternValue::OwnedStr(r.name.clone()),
+                    ExternValue::Int(i32::from(r.earned)),
+                    ExternValue::Int(r.current),
+                    ExternValue::Int(r.threshold),
+                ])
+            })
+            .collect()
+    }
+}
+
+/// Per-era synchronous list service state (`XBM4` + `LS2`/`LS3`/`LS5`/`LS6`).
 #[derive(Debug, Clone)]
 pub struct ListServiceState {
     pub mode: ModeId,
@@ -145,9 +382,14 @@ pub struct ListServiceState {
     pub dogtag_page: i32,
     pub server_filter: String,
     pub active_award_id: String,
+    pub award_cursor: (usize, usize),
+    pub map_completion_name: String,
+    pub weapon_unlocks_left: i32,
     pub maps: Vec<MapListRow>,
     pub servers: Vec<ServerListRow>,
     pub saved_games: Vec<SavedGameRow>,
+    pub bf1943_awards: Vec<AwardCell>,
+    pub bfbc1_awards: Bfbc1AwardEngine,
 }
 
 impl ListServiceState {
@@ -166,6 +408,12 @@ impl ListServiceState {
             })
             .collect();
         let saved_games = default_saved_games(mode);
+        let bf1943_awards = if mode == ModeId::Bf1943 {
+            default_bf1943_award_grid()
+        } else {
+            Vec::new()
+        };
+        let bfbc1_awards = Bfbc1AwardEngine::default_grid();
         Self {
             mode,
             active_array: String::new(),
@@ -177,9 +425,22 @@ impl ListServiceState {
             dogtag_page: 0,
             server_filter: String::new(),
             active_award_id: String::new(),
+            award_cursor: (0, 0),
+            map_completion_name: String::new(),
+            weapon_unlocks_left: 5,
             maps,
             servers,
             saved_games,
+            bf1943_awards,
+            bfbc1_awards,
+        }
+    }
+
+    /// Replace `servers` from `config/maps.ini` when non-empty (`LS2`).
+    pub fn load_maps_ini(&mut self, ini_text: &str) {
+        let parsed = servers_from_maps_ini(ini_text, self.mode);
+        if !parsed.is_empty() {
+            self.servers = parsed;
         }
     }
 
@@ -223,6 +484,23 @@ impl ListServiceState {
             }
             "setActiveAward" | "setActiveAwardInRound" => {
                 self.active_award_id = args.trim().to_string();
+                false
+            }
+            "awardGridCursor" => {
+                let mut parts = args
+                    .split(',')
+                    .filter_map(|s| s.trim().parse::<usize>().ok());
+                let col = parts.next().unwrap_or(0).min(BF1943_GRID_COLS - 1);
+                let row = parts.next().unwrap_or(0).min(BF1943_GRID_ROWS - 1);
+                self.award_cursor = (col, row);
+                true
+            }
+            "weaponUnlock" => {
+                self.weapon_unlocks_left = (self.weapon_unlocks_left - 1).max(0);
+                true
+            }
+            "mapCompletionName" => {
+                self.map_completion_name = args.trim().to_string();
                 false
             }
             _ => false,
@@ -291,7 +569,46 @@ impl ListServiceState {
                 ExternValue::Int(0),
                 ExternValue::Int(0),
             ])],
-            "awardProgressList" | "awardGrid" | "awardGridQuery" => Vec::new(),
+            "awardProgressList" => {
+                if self.mode == ModeId::Bfbc1 {
+                    self.bfbc1_awards.progress_rows()
+                } else {
+                    Vec::new()
+                }
+            }
+            "awardGrid" => {
+                if self.mode == ModeId::Bf1943 {
+                    self.bf1943_awards
+                        .iter()
+                        .map(|c| {
+                            ExternValue::Array(vec![
+                                ExternValue::OwnedStr(c.id.clone()),
+                                ExternValue::OwnedStr(c.title.clone()),
+                                ExternValue::Int(i32::from(c.earned)),
+                                ExternValue::Int(c.progress),
+                                ExternValue::Int(c.target),
+                            ])
+                        })
+                        .collect()
+                } else {
+                    self.bfbc1_awards.progress_rows()
+                }
+            }
+            "awardGridQuery" => {
+                let idx = self.award_cursor.1 * BF1943_GRID_COLS + self.award_cursor.0;
+                if let Some(c) = self.bf1943_awards.get(idx) {
+                    vec![
+                        ExternValue::OwnedStr(c.id.clone()),
+                        ExternValue::OwnedStr(c.title.clone()),
+                        ExternValue::Int(i32::from(c.earned)),
+                        ExternValue::Int(c.progress),
+                        ExternValue::Int(c.target),
+                    ]
+                } else {
+                    Vec::new()
+                }
+            }
+            "rankData" if self.mode == ModeId::Bf1943 => bf1943_rank_rows(),
             _ => Vec::new(),
         }
     }
@@ -329,11 +646,19 @@ impl ListServiceState {
             | "lbList"
             | "friendsLeaderboardList"
             | "awardProgressList"
-            | "awardGridQuery" => Some(ExternValue::Array(self.rows_for(
+            | "awardGrid"
+            | "awardGridQuery"
+            | "rankData" => Some(ExternValue::Array(self.rows_for(
                 key,
                 player_name,
                 player_tag,
             ))),
+            "mapCompletion" => Some(ExternValue::Int(if self.map_completion_name.is_empty() {
+                0
+            } else {
+                100
+            })),
+            "weaponUnlockNumUnlocksLeft" => Some(ExternValue::Int(self.weapon_unlocks_left)),
             "localUserInfo" | "lbLocalUserInfo" | "friendsLeaderboardEntry" => {
                 Some(ExternValue::Array(vec![
                     ExternValue::Int(1),
@@ -526,5 +851,86 @@ mod tests {
             sbc1.resolve_start_route("newSP", "").as_deref(),
             Some("Levels/sp_01")
         );
+    }
+
+    #[test]
+    fn ls2_bfbc1_server_list_loads_from_maps_ini_and_filters() {
+        let ini = r#"
+[Oasis]
+era=bfbc1
+level=Levels/mp_ignition_day1
+mode=GOLDRUSH
+max_players=24
+
+[Harvest Day]
+era=bfbc1
+level=Levels/mp_harvest_day
+mode=CONQUEST
+max_players=24
+
+[Wake Island]
+era=bf1943
+level=Levels/wake_island
+mode=CONQUEST
+max_players=24
+"#;
+        let mut st = ListServiceState::new(ModeId::Bfbc1);
+        st.load_maps_ini(ini);
+        assert_eq!(st.servers.len(), 2);
+        assert!(st.handle_command("setServerFilter", "CONQUEST"));
+        let rows = st.rows_for("serverList", "Player", "OPFO");
+        assert_eq!(rows.len(), 1);
+    }
+
+    #[test]
+    fn ls3_bfbc1_saves_and_map_completion() {
+        let mut st = ListServiceState::new(ModeId::Bfbc1);
+        assert_eq!(
+            st.lookup_extern("mapCompletion", "Player", "OPFO"),
+            Some(ExternValue::Int(0))
+        );
+        assert!(!st.handle_command("mapCompletionName", "Levels/sp_01"));
+        assert_eq!(
+            st.lookup_extern("mapCompletion", "Player", "OPFO"),
+            Some(ExternValue::Int(100))
+        );
+        assert!(matches!(
+            st.lookup_extern("savedGames", "Player", "OPFO"),
+            Some(ExternValue::Array(ref v)) if v.len() == 2
+        ));
+    }
+
+    #[test]
+    fn ls5_bf1943_award_grid_8x6_and_50_ranks() {
+        let mut st = ListServiceState::new(ModeId::Bf1943);
+        assert_eq!(st.bf1943_awards.len(), BF1943_GRID_COLS * BF1943_GRID_ROWS);
+        assert!(st.handle_command("awardGridCursor", "3,2"));
+        assert_eq!(st.award_cursor, (3, 2));
+        assert!(matches!(
+            st.lookup_extern("awardGridQuery", "Player", "OPFO"),
+            Some(ExternValue::Array(ref v)) if v.len() == 5
+        ));
+        assert!(matches!(
+            st.lookup_extern("rankData", "Player", "OPFO"),
+            Some(ExternValue::Array(ref v)) if v.len() == BF1943_RANK_COUNT
+        ));
+        assert!(st.handle_command("weaponUnlock", ""));
+        assert_eq!(
+            st.lookup_extern("weaponUnlockNumUnlocksLeft", "Player", "OPFO"),
+            Some(ExternValue::Int(4))
+        );
+    }
+
+    #[test]
+    fn ls6_bfbc1_award_grid_15x16_and_rule_engine() {
+        let mut eng = Bfbc1AwardEngine::default_grid();
+        assert_eq!(eng.rules.len(), BFBC1_GRID_COLS * BFBC1_GRID_ROWS);
+        assert!(eng.record_stat("kills", 3).is_empty());
+        let earned = eng.record_stat("kills", 2);
+        assert_eq!(earned, vec!["bc1_combat_efficiency".to_string()]);
+        // Already earned: does not fire twice
+        assert!(eng.record_stat("kills", 1).is_empty());
+        let rows = eng.progress_rows();
+        assert_eq!(rows.len(), 240);
     }
 }

@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 31, Queued: battlefield-opfor's phase 62, Queued later 142, On hold 30, Done 480, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 28, Queued: battlefield-opfor's phase 56, Queued later 142, On hold 30, Done 489, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -22,7 +22,7 @@
 |---|---|---|---|---|---|
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 
-## Queued next (31)
+## Queued next (28)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -52,13 +52,10 @@
 | CV5c | xenolith | bfbc1 | BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter: BFBC1 Havok sanity guard: record which 5 of 226 hit it, decode, fix the converter. CT1 impact: broken; when: now; 1 tracker items; groups: bc1-havok-guard. |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 | SCR10 | xenolith | shaders | SC1-rest: the Mark V's own Xbox programs translated: SC1-rest: the Mark V's own Xbox programs translated. CT1 impact: donor; when: after SC1; 1 tracker items; groups: sc1-markv-translation. |  |  |
-| SCR4a | xenolith | shaders | SC1-rest: undergrowth instancing-kind key compare (plan.rs byte 4) + validator: SC1-rest: undergrowth instancing-kind key compare (plan.rs byte 4) + validator. CT1 impact: donor; when: after SC1; 46 tracker items; groups: undergrowth-instanced-layouts. |  |  |
-| SCR5a | xenolith | shaders | SC1-rest: entry matching by material map for ported meshes named after DICE materials: SC1-rest: entry matching by material map for ported meshes named after DICE materials. CT1 impact: donor; when: after SC1; 2 tracker items; groups: ported-mesh-dice-material-names. |  |  |
-| SCR6a | xenolith | shaders | SC1-rest: KEEP_DONOR limited to hash-identical DICE parts; BF1943-only glass translated, part 1: SC1-rest: KEEP_DONOR limited to hash-identical DICE parts; BF1943-only glass translated, part 1. CT1 impact: donor; when: after SC1; 4 tracker items; groups: keep-donor-glass. |  |  |
 | SCR7a | xenolith | shaders | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9: SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9. CT1 impact: donor; when: after SC1; 48 tracker items; groups: sm3-interpolator-packing. |  |  |
 | SCR8a | xenolith | shaders | SC1-rest: X4505 temporaries, sequential per-layer blocks: SC1-rest: X4505 temporaries, sequential per-layer blocks. CT1 impact: donor; when: after SC1; 65 tracker items; groups: sm3-x4505-temp-limit. |  |  |
 
-## Queued: battlefield-opfor's phase (62)
+## Queued: battlefield-opfor's phase (56)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -102,14 +99,8 @@
 | HK2 | bfo | host | Host moves and replacements: era_ui onto the HUD 0x7764F0 / the command registry (with XBM2), intro watchdog and pad aimer as pointer walks, stats listener redirect, the ports, IcmpSendEcho / IPv6 in the network guard, WW2 ini switches. Size ... |  |  |
 | HK4 | bfo | menus | The UI 3D scene glue: loadScene 0xFA8D80, bind body 0xFA4BF0, createView 0xFA4550, 0xFA7EB0; with the GRK rounds. Size M. |  |  |
 | LOC1 | bfo | menus | (new) BF1943 localisation merge: find BF1943's LANGUAGE_*_NORMAL.BIN, list the keys the BF1943 movies use, append the missing ones to the era localisation (MENU-ED-10) Live steps: LX-B6 (with XBM5's fonts): no missing-key text on BF1943 pages New ... | XBM9 |  |
-| LS2 | bfo | menus | BFBC1 server list: setServerFilter + serverList from maps.ini / server_browser.rs; joinMultiplayer to the local host Live steps: L-LS2: BFBC1 mp server list shows the installed maps and joins one Offline proof: host tests: rows from ... |  |  |
-| LS3 | bfo | menus | BFBC1 saves (B26): fix the profile.rs:288 / hooks.rs:473 bypass of case 0x81 -> 0x76AE90; querySavedGames Begin / End, savedGames rows, mapCompletionName / mapCompletion Live steps: LT-B6: sp page shows saved games; continueSP loads ... |  |  |
-| LS4 | bfo | menus | Leaderboards and friends (then unhidden): setLBListPageNr -> requestLBList -> LBListReady -> lbList / lbLocalUserInfo (19 per page) from the local stats; friends empty; the LV3 filter for leaderboards removed Live steps: L-LS4: leaderboard pages of both ... | LV3 |  |
-| LS5 | bfo | menus | Per-era careers; BF1943's award grid: BF1943 8 x 6 grid via awardGridCursor / awardGridQuery / awardGrid[0] and rankData (50 ranks, 25 insignia: the user's decision), weaponUnlock; from OPFOR's awards.json and the career files Live steps: L-LS5: BF1943 ... | GM3 |  |
-| LS6 | bfo | menus | BFBC1 award import and engine: the 15 x 16 grid, awardProgressList, setActiveAward / setActiveAwardInRound, an award engine from BFBC1's rules (disc import) Live steps: L-LS6: an award earned in a BFBC1 round appears in the grid Offline proof ... |  |  |
-| LS7 | bfo | menus | BFBC1 dog tags (then unhidden): dogTagListReady / setDogTagListPage / dogTagList (19 per page) from a knife-kill log; the LV3 filter removed Live steps: L-LS7: dog tags page fills after a knife kill Offline proof: host tests | LV3 |  |
-| LV2 | bfo | menus | The operand patch table (E3) in the rewrite pass: the pass gains guard retargets: E3a u8 constant index in platform == 'Xenon' guards, E3b '== Ps3' flips (12 12 -> 17 73); BFBC1 MP gate 0x35F40, BF1943 start-page gate 0x1FF38 and auto sign-in 0x205D8; each site ... |  |  |
-| LV3 | bfo | menus | Appended filters (E4): the dropped commands' buttons, leaderboards and dog tags hidden: appended frame actions that filter each page's menu arrays so focus compacts: Live / party / marketplace / gamer card buttons and prompts (sites in the trace rewrite_tables), BF1943 squad entry, the tutorial entry ... | LV2 |  |
+| LS4 | bfo | menus | Leaderboards and friends (then unhidden): setLBListPageNr -> requestLBList -> LBListReady -> lbList / lbLocalUserInfo (19 per page) from the local stats; friends empty; the LV3 filter for leaderboards removed Live steps: L-LS4: leaderboard pages of both ... |  |  |
+| LS7 | bfo | menus | BFBC1 dog tags (then unhidden): dogTagListReady / setDogTagListPage / dogTagList (19 per page) from a knife-kill log; the LV3 filter removed Live steps: L-LS7: dog tags page fills after a knife kill Offline proof: host tests |  |  |
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
 | MMAP0 | bfo | menus | 3D minimap static: whether bfo-fix3's MinimapTexture keeps the HUD off mode 1; mode 1's draw / update / zoom; the module hooks 0x921CDB / 0x921CF7; the setter's camera writes Offline proof: static notes (decomp-work) + results JSON |  |  |
 | MMAP1 | bfo | menus | 3D minimap: one level: minimap_final / minimap_raw and minimap_scenesettings converted for one BFBC1 level, no minimap texture (description +0x158 = 0), icons_data from XBM9 Live steps: L-MM1: the 3D minimap draws, updates and zooms in a ... | MMAP0 |  |
@@ -245,10 +236,10 @@
 | ONS-M2 | bfo | onslaught | Original Xbox Onslaught front end, host answering startPeerHostedGame: The original Xbox Onslaught front end with the host answering startPeerHostedGame, done with the faithful Onslaught port; hours a placeholder. | ONS-M1 |  |
 | OV-SPL1 | suite | editor | Draw DICE's terrain splines, rivers, shores and lakes in the editor's views: A read-only view overlay of every spline and plane by type; SPL1's first step (REF1 idea 3); our own design, better than the reference, never its implementation (the user, 2026-11-28): the design notes record where ... |  |  |
 | QT1 | suite | editor | Level look panel: typed forms for post-processing, sun, minimap / HUD and camera: Typed fields for post-processing per channel, sun angles / size / colour, minimap and HUD placement, camera distance and FOV; each change one project-log operation, previewed in the game-accurate view; only values ... |  |  |
-| SCR4b | xenolith | shaders | SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out): SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out). CT1 impact: donor; when: after SCR4a; 3 tracker items; groups: undergrowth-translate. With AUD-CV1's AUD-D5 (2026-11-28): the installed Beach_grass_01 ... | SCR4a |  |
-| SCR5b | xenolith | shaders | SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database: SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database. CT1 impact: donor; when: after SCR5a; 3 tracker items; groups: xbox-name-sibling-map. | SCR5a |  |
-| SCR6b | xenolith | shaders | SC1-rest: BF1943-only glass, part 2 + render QA: SC1-rest: BF1943-only glass, part 2 + render QA. CT1 impact: donor; when: after SCR6a; 4 tracker items; groups: keep-donor-glass. | SCR6a |  |
-| SCR6c | xenolith | shaders | SC1-rest: KEEP_DONOR's rotor and propeller entries translated (shader-100 ruling): The hard-coded KEEP_DONOR list (rotor, propeller, glass: 'its look depends on engine values BFBC2 does not send') keeps BF1943-only parts on DICE donors; SCR6a / SCR6b translate the glass, this the rotor and ... | SCR6a |  |
+| SCR4b | xenolith | shaders | SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out): SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out). CT1 impact: donor; when: after SCR4a; 3 tracker items; groups: undergrowth-translate. With AUD-CV1's AUD-D5 (2026-11-28): the installed Beach_grass_01 ... |  |  |
+| SCR5b | xenolith | shaders | SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database: SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database. CT1 impact: donor; when: after SCR5a; 3 tracker items; groups: xbox-name-sibling-map. |  |  |
+| SCR6b | xenolith | shaders | SC1-rest: BF1943-only glass, part 2 + render QA: SC1-rest: BF1943-only glass, part 2 + render QA. CT1 impact: donor; when: after SCR6a; 4 tracker items; groups: keep-donor-glass. |  |  |
+| SCR6c | xenolith | shaders | SC1-rest: KEEP_DONOR's rotor and propeller entries translated (shader-100 ruling): The hard-coded KEEP_DONOR list (rotor, propeller, glass: 'its look depends on engine values BFBC2 does not send') keeps BF1943-only parts on DICE donors; SCR6a / SCR6b translate the glass, this the rotor and ... |  |  |
 | SCR7b | xenolith | shaders | SC1-rest: interpolator packing, the 47 objects compiled + render QA: SC1-rest: interpolator packing, the 47 objects compiled + render QA. CT1 impact: donor; when: after SCR7a; 48 tracker items; groups: sm3-interpolator-packing. | SCR7a |  |
 | SCR8b | xenolith | shaders | SC1-rest: X4505, lower-opt retry + the 65 patches compiled: SC1-rest: X4505, lower-opt retry + the 65 patches compiled. CT1 impact: donor; when: after SCR8a; 65 tracker items; groups: sm3-x4505-temp-limit. | SCR8a |  |
 | SCR9b | xenolith | shaders | SC1-rest: X4510, part 2: SC1-rest: X4510, part 2. CT1 impact: donor; when: after SCR9a; 107 tracker items; groups: sm3-x4510-sampler-limit. | SCR9a |  |
@@ -307,7 +298,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (480)
+## Done (489)
 
 Most recent first.
 
@@ -331,6 +322,9 @@ Most recent first.
 | SETUP-G3 | 2026-11-30 |  | bfo | Setup: fold the loose fix-up commands into the steps; B36 (Oasis = MP_Ignition_Day1); SectorOffsets for every BFBC1 level |  |
 | SETUP-G2 | 2026-11-30 |  | bfo | Setup: manifest writer, cache bootstrap before any port, the Vietnam split and toggle |  |
 | SETUP-G1 | 2026-11-30 |  | bfo | Setup: the step-graph runner, the ledger (repair / uninstall / opt-out) and headless `opfor-cli install` |  |
+| SCR6a | 2026-11-30 |  | xenolith | SC1-rest: KEEP_DONOR limited to hash-identical DICE parts; BF1943-only glass translated, part 1 |  |
+| SCR5a | 2026-11-30 |  | xenolith | SC1-rest: entry matching by material map for ported meshes named after DICE materials |  |
+| SCR4a | 2026-11-30 |  | xenolith | SC1-rest: undergrowth instancing-kind key compare (plan.rs byte 4) + validator |  |
 | SCR3 | 2026-11-30 |  | xenolith | SC1-rest: meshless billboard entries get DICE's billboard layout |  |
 | SCR2 | 2026-11-30 |  | xenolith | SC1-rest: SM3 sampler map from live tfetch samplers (X4509) |  |
 | SCR1 | 2026-11-30 |  | xenolith | SC1-rest: full compiler messages in the logs + causes.py buckets on the first error (fixes the unproven X4008 rows) |  |
@@ -338,7 +332,13 @@ Most recent first.
 | NK-PREP-R | 2026-11-30 |  | suite | `navkit prepare` in Rust (NAV-MP1 still runs the Python prepare) |  |
 | NAV-ROWGAP | 2026-11-30 |  | suite | levelobjects reads placement transforms from the binary .dbx (the DBX denormal trap) |  |
 | NAV-PARITY-RETAKE | 2026-11-30 |  | suite | Re-take the editor's game-tier nav_parity answers |  |
+| LV3 | 2026-11-30 |  | bfo | Appended filters (E4): the dropped commands' buttons, leaderboards and dog tags hidden |  |
+| LV2 | 2026-11-30 |  | bfo | The operand patch table (E3) in the rewrite pass |  |
 | LV1 | 2026-11-30 |  | bfo | Host answers and command remaps for sign-in and presence (B28) |  |
+| LS6 | 2026-11-30 |  | bfo | BFBC1 award import and engine |  |
+| LS5 | 2026-11-30 |  | bfo | Per-era careers; BF1943's award grid |  |
+| LS3 | 2026-11-30 |  | bfo | BFBC1 saves (B26) |  |
+| LS2 | 2026-11-30 |  | bfo | BFBC1 server list |  |
 | LEVELFIX-COUNTS | 2026-11-30 |  | bfo | Merge bfo-fix4's and HK1's level-fix counts (274 / 36) |  |
 | HK3 | 2026-11-30 |  | bfo | The missing hooks for the console menus |  |
 | DP1-rest | 2026-11-30 |  | suite | Remove the old BF1943 path fallback (operation-rising-sun) |  |
