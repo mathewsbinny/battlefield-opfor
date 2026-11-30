@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 7, Queued next 48, Queued: battlefield-opfor's phase 70, Queued later 146, On hold 30, Done 445, Dropped or merged 61.
+810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 7, Queued next 47, Queued: battlefield-opfor's phase 69, Queued later 146, On hold 30, Done 447, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -28,7 +28,7 @@
 | SKIN-REMAP | suite | pacific | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1): 21 LOD meshes (K98, M18, Springfield, long knife, wrench): 133 of 133 palette slots name the same bone in BF1943's Xbox ske01 (147 bones) and BFBC2's PC ske01 (147); not a defect. _rounds/aud-fix1/skinremap.json. |  |  |
 | UG-LAYOUT | xenolith | bfbc1 | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3): xenolith bfbc1::build_pc_layout_body: stream-0 stride by DICE's rule (span <= 64: up to a multiple of 16; 190 of 190 DICE mesh layouts), the Xbox-only stream-2 format-0x20 element dropped, the stream table rebuilt ... | aud-fix1 (xenolith) |  |
 
-## Queued next (48)
+## Queued next (47)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -43,8 +43,7 @@
 | SETUP-G3 | bfo | release | Setup: fold the loose fix-up commands into the steps; B36 (Oasis = MP_Ignition_Day1); SectorOffsets for every BFBC1 level: Also covers CT1's CV9 (the BFBC1 Oasis name, with a test). fold bfbc1-menu-fix (loop guard), rename-xenon-atlases, bfbc1-fonts-merge, native-menu placement and the ww2-common base into the steps; B36 (Oasis = ... | SETUP-G2 |  |
 | SETUP-G1 | bfo | release | Setup: the step-graph runner, the ledger (repair / uninstall / opt-out) and headless `opfor-cli install`: the step graph runner with per-step input-hash cache, the ledger (repair / uninstall / per-era opt-out), `opfor-cli install` headless mode; Setup calls it | SETUP-G2, SETUP-G3, SETUP-P0 |  |
 | XM1-FMT | bfo | repos | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge: XM1's checks need the workspace formatted; formatting now would conflict with every open battlefield-opfor branch (bfo-fix4, hk1, bfo-shaders, da0), so it is one formatting-only commit after they merge |  |  |
-| DA0-apply | all | repos | The data migration through bfbc2 data apply: 155-step plan: 102 GB moved by renames, 25.9 GB stale scratch deleted, about 12 GB of game copies hard-linked to retail, 92 dangerous junctions removed (links only); waits for OR13, PX1, DP1 and SC1 (bfo-fix3 done). | DP1, PX1 |  |
-| DP1-rest | suite | repos | Remove the old BF1943 path fallback (operation-rising-sun): Once the data sits in _data/extracted/bf1943: BF1943_OLD_XENON / BF1943_WORKSPACE, bf1943src::OLD_XENON and their test go; spec B43-SRC-1. | DA0-apply, DP1 |  |
+| DP1-rest | suite | repos | Remove the old BF1943 path fallback (operation-rising-sun): Once the data sits in _data/extracted/bf1943: BF1943_OLD_XENON / BF1943_WORKSPACE, bf1943src::OLD_XENON and their test go; spec B43-SRC-1. | DP1 |  |
 | XM9-XM11 | suite, bfo, OPFOR, xenolith | repos | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired: XM9 data-root installs replace OPFOR_ROOT; XM10 bfo builds its modules from the ports, drops opfor-dll's duplicates (covers MV0 rank 7); XM11 tag, archive bundle, RETIRED record. The opfor-dll item is struck once hk1 ... |  |  |
 | NK-PREP-R | suite | navai | `navkit prepare` in Rust (NAV-MP1 still runs the Python prepare): navkit prepare in Rust (NAV-MP1 still runs the Python prepare) |  |  |
 | SC1b-3 | xenolith, suite | shaders | SC1b-3: the console Onslaught levels' shader state, from suite main after OR13: Read the OR13 report and BENCHMARKS for the console shader state, prove the OR13 oracle still matches, then translate per the shader-100 ruling (ONS-SH1 is the same work in Setup). |  |  |
@@ -81,7 +80,7 @@
 | SCR8a | xenolith | shaders | SC1-rest: X4505 temporaries, sequential per-layer blocks: SC1-rest: X4505 temporaries, sequential per-layer blocks. CT1 impact: donor; when: after SC1; 65 tracker items; groups: sm3-x4505-temp-limit. |  |  |
 | TAG-BACKFILL | suite | release | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits: RELEASING.md tags every released version; v0.9.0 to v0.24.0 are tagged, 0.25.0 to 0.37.0 (2026-11-23 to 2026-11-27) were merged without the tag step. Each tag on the merge that wrote its VERSION; pushing them is the ... |  |  |
 
-## Queued: battlefield-opfor's phase (70)
+## Queued: battlefield-opfor's phase (69)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -91,7 +90,6 @@
 | INP0-INP6 | bfo, OPFOR | input | Controller and keyboard / mouse input for every era: Standard scheme first, then each game's own as default with a switch; data from the user's discs, never shipped; supersedes OPFOR's CONTROLLER_PLAN (aim assist, rumble, presets, PS pads). Also covers OPFOR's rumble ... |  |  |
 | XBM5 | bfo | menus | BF1943's Xbox bundle under its own name: menu/main/mainmenu_bf1943 built from the pristine Xbox bundle (movies through the XBM1 pass, Xbox textures to ITexture, XMA to EA-XAS), the name thunks at the two UI +0xC3F20 sites 0x9294E0 / 0x9098B0, registration ... | HUB0-HUB5, LOC1, XBM2, XBM9 |  |
 | XBM6 | bfo | menus | BFBC1's bundle: re-staged from pristine, the campaign flow: menu/main/mainmenu_bc1 from the pristine Xbox bundle (movies through the XBM1 pass, no mouse code, the NaN loop guards), the name thunks, registration, the campaign flow (newSP / continueSP / querySavedGames), the ... | HUB0-HUB5, XBM2, XBM3, XBM9 |  |
-| XM3D | bfo | repos | battlefield-opfor's BFBC1 install re-run on the fixed writers: The installed modules/bfbc1 and cache bundles were written by xenolith's old writers (corruption.json: the 8 MP descriptions' [00 00] scalars, build_overlay zipped, SectorOffsets as texts, a duplicated shaders ... |  |  |
 | BOTS-COMMAND | bfo | navai | Squad / tactical / strategic command layer: Issue native AI orders at runtime; first experiment: inject one order | AIS-rest2 |  |
 | BOTS-SCOREBOARD | bfo | navai | Every bot named and on the scoreboard: Both teams listed like players; bfo tracks it now | AIS-rest2 |  |
 | BOTS-KITS | bfo | navai | Randomised MP kits for bots: All four classes with varied loadouts; bfo tracks it now | AIS-rest2 |  |
@@ -342,12 +340,14 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (445)
+## Done (447)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
+| DA0-apply | 2026-11-30 |  | all | The data migration through bfbc2 data apply |  |
 | bfo-fix4 | 2026-11-29 |  | bfo | battlefield-opfor fix round 4 |  |
 | XM5 | 2026-11-29 |  | xenolith, bfo | A ledger, atomic writes and stages in xenolith, adopted by bfo's Setup |  |
 | XM4 | 2026-11-29 |  | suite, xenolith | bc2-shader (with SM3) and bc2-xma into xenolith |  |

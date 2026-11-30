@@ -34,9 +34,9 @@ project-opfor-bfbc2, sharing that project's Documents folder and unable to run f
 
 | Repository | After the plan |
 |---|---|
-| xenolith | the engine and Xbox porting toolkit: `engines/frostbite-core` (the suite's formats, convert and ledger, moved, not rewritten), the WW2, Onslaught and BFBC1 port pipelines as `engines/frostbite/ports/*`, and `xenolith.exe` with a versioned JSON CLI contract |
+| xenolith | the reusable Xbox 360 / Frostbite porting toolkit: `engines/frostbite-core`, `platform/*` (incl. `xenolith-ledger`), `middleware/*`, `engines/frostbite` + `engines/frostbite-shaders`, and `xenolith.exe` (stateless format/asset/shader converters; no OPFOR-specific mod recipes — user ruling 2026-11-29) |
 | bfbc2-tool-suite | the authoring tools and the proof harness (the normative spec); depends on xenolith by tag |
-| battlefield-opfor | the end-user project (host, VFS, launcher, setup, CLI, this KB), building its content from xenolith's pipelines |
+| battlefield-opfor | the end-user project (host, VFS, launcher, setup, CLI, this KB), owning all four eras' install & port orchestration (BFBC2, BFBC1, Onslaught, BF1943/WW2 — user ruling 2026-11-29) on top of xenolith |
 | battlefield-decomp-work | private, read-only to everything else; cited as `private:` by the spec and `<private>` here |
 
 Allowed edges (XM0): the suite to xenolith; battlefield-opfor to xenolith; battlefield-opfor to the suite only through
