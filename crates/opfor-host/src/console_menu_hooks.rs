@@ -83,6 +83,36 @@ pub fn has_bf1943_named_mainmenu(root: &std::path::Path) -> bool {
         .is_file()
 }
 
+/// `FontBank::loadFont(eastl::string* name)` (`0x00F9D0A0`, `__thiscall`, `ret 4`).
+/// Diagnostic-only trace hook enabled when `OPFOR_FONT_TRACE=1`.
+pub const FONT_LOAD_ADDR: usize = 0x00F9_D0A0;
+/// Verified 7-byte prologue: `mov eax, [esp+4]; sub esp, 0x0c`.
+pub const FONT_LOAD_PROLOGUE: [u8; 7] = [0x8B, 0x44, 0x24, 0x04, 0x83, 0xEC, 0x0C];
+
+/// `AptTextRenderer::buildText(AptTextFieldInfo* info)` (`0x00FA3410`, `__thiscall`, `ret 4`).
+/// BF1943's `TextManagerComponent` passes the real font family via `font:<name>;...` inside the
+/// `style` string (`info + 0x70`, `eastl::string`), leaving `info[0]` (`TextFormat.font`) at the
+/// movie's baked default (`"MorganSnLining"`, which is not in BF1943's `us_fonts.dbx`). BFBC2 PC's
+/// style parser ignores the `font:` key, so `FontBank::findFont` fails and returns NULL.
+pub const TEXT_BUILD_ADDR: usize = 0x00FA_3410;
+/// Verified 6-byte prologue: `sub esp, 0xa4`.
+pub const TEXT_BUILD_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xA4, 0x00, 0x00, 0x00];
+
+/// Extract the value of `font:<name>` from a semicolon-delimited BF1943 `TextManager` style string.
+#[must_use]
+pub fn extract_style_font(style: &str) -> Option<&str> {
+    for part in style.split(';') {
+        let trimmed = part.trim();
+        if let Some(rest) = trimmed.strip_prefix("font:") {
+            let name = rest.trim();
+            if !name.is_empty() {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
 /// Active era tag stored for lock-free reads inside x86 detours (`0=Bfbc2, 1=Vietnam, 2=Bf1943, 3=Bfbc1`).
 static ACTIVE_ERA: AtomicU8 = AtomicU8::new(0);
 
@@ -192,6 +222,10 @@ type HudGetterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const 
 type GenericGetterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const i8) -> u32;
 #[cfg(target_arch = "x86")]
 type EventDrainFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> u32;
+#[cfg(target_arch = "x86")]
+type FontLoadFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const usize) -> usize;
+#[cfg(target_arch = "x86")]
+type TextBuildFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut u32) -> usize;
 
 #[cfg(target_arch = "x86")]
 static ORIG_HUD_GETTER: OnceLock<HudGetterFn> = OnceLock::new();
@@ -199,6 +233,12 @@ static ORIG_HUD_GETTER: OnceLock<HudGetterFn> = OnceLock::new();
 static ORIG_GENERIC_GETTER: OnceLock<GenericGetterFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_EVENT_DRAIN: OnceLock<EventDrainFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static ORIG_FONT_LOAD: OnceLock<FontLoadFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static ORIG_TEXT_BUILD: OnceLock<TextBuildFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+static TEXT_BUILD_LOG_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_hud_getter(
@@ -259,6 +299,98 @@ unsafe extern "fastcall" fn detour_event_drain(this: *mut c_void, edx: *mut c_vo
     }
 }
 
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_font_load(
+    this: *mut c_void,
+    edx: *mut c_void,
+    name_str: *const usize,
+) -> usize {
+    let label = if !name_str.is_null() {
+        let cptr = unsafe { *name_str } as *const i8;
+        if !cptr.is_null() {
+            unsafe { CStr::from_ptr(cptr) }
+                .to_str()
+                .unwrap_or("<non-utf8>")
+        } else {
+            "<null-cstr>"
+        }
+    } else {
+        "<null>"
+    };
+    let ret = if let Some(orig) = ORIG_FONT_LOAD.get() {
+        unsafe { orig(this, edx, name_str) }
+    } else {
+        0
+    };
+    crate::log_line(&format!("font_trace: loadFont('{label}') -> {ret:#010x}"));
+    ret
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_text_build(
+    this: *mut c_void,
+    edx: *mut c_void,
+    info: *mut u32,
+) -> usize {
+    let Some(orig) = ORIG_TEXT_BUILD.get() else {
+        return 0;
+    };
+    if info.is_null() {
+        return unsafe { orig(this, edx, info) };
+    }
+    let flags = unsafe { *info.add(0x12) };
+    if (flags & 0x406) == 0 {
+        return unsafe { orig(this, edx, info) };
+    }
+
+    let style_ptr = unsafe { *info.add(0x1c) } as *const i8;
+    let style_str = if !style_ptr.is_null() {
+        unsafe { CStr::from_ptr(style_ptr) }.to_str().unwrap_or("")
+    } else {
+        ""
+    };
+
+    let mut override_cstr: Option<std::ffi::CString> = None;
+    let orig_font_slot = unsafe { *info };
+    if decode_mode(ACTIVE_ERA.load(Ordering::Relaxed)) == ModeId::Bf1943
+        && let Some(font_name) = extract_style_font(style_str)
+        && let Ok(cs) = std::ffi::CString::new(font_name)
+    {
+        unsafe {
+            *info = cs.as_ptr() as u32;
+        }
+        override_cstr = Some(cs);
+    }
+
+    if ORIG_FONT_LOAD.get().is_some() {
+        let n = TEXT_BUILD_LOG_COUNT.fetch_add(1, Ordering::Relaxed);
+        if n < 80 {
+            let orig_font = if orig_font_slot != 0 {
+                unsafe { CStr::from_ptr(orig_font_slot as *const i8) }
+                    .to_str()
+                    .unwrap_or("<non-utf8>")
+            } else {
+                "<null>"
+            };
+            let pt = f32::from_bits(unsafe { *info.add(0x0e) });
+            let bold_bits = unsafe { *info.add(0x13) };
+            crate::log_line(&format!(
+                "font_trace: buildText[{n}] font='{orig_font}' override={:?} pt={pt} bits={bold_bits:#x} style='{style_str}'",
+                override_cstr.as_ref().and_then(|c| c.to_str().ok()),
+            ));
+        }
+    }
+
+    let ret = unsafe { orig(this, edx, info) };
+
+    if override_cstr.is_some() {
+        unsafe {
+            *info = orig_font_slot;
+        }
+    }
+    ret
+}
+
 /// Install the `HK3` console-menu detours when launching into BFBC1 or BF1943.
 /// Returns `(installed, expected)`.
 #[cfg(target_arch = "x86")]
@@ -301,10 +433,43 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             .set(unsafe { std::mem::transmute::<*const c_void, EventDrainFn>(tramp) });
         installed += 1;
     }
+    let mut expected = 3usize;
+    let trace_fonts = std::env::var_os("OPFOR_FONT_TRACE").is_some();
+    if initial_mode == ModeId::Bf1943 || trace_fonts {
+        if initial_mode == ModeId::Bf1943 {
+            expected += 1;
+        }
+        if let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                TEXT_BUILD_ADDR,
+                &TEXT_BUILD_PROLOGUE,
+                detour_text_build as *const c_void,
+            )
+        } {
+            let _ = ORIG_TEXT_BUILD
+                .set(unsafe { std::mem::transmute::<*const c_void, TextBuildFn>(tramp) });
+            if initial_mode == ModeId::Bf1943 {
+                installed += 1;
+            }
+        }
+    }
+    if trace_fonts
+        && let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                FONT_LOAD_ADDR,
+                &FONT_LOAD_PROLOGUE,
+                detour_font_load as *const c_void,
+            )
+        }
+    {
+        let _ = ORIG_FONT_LOAD
+            .set(unsafe { std::mem::transmute::<*const c_void, FontLoadFn>(tramp) });
+        crate::log_line("font_trace: installed loadFont @ 0x00F9D0A0");
+    }
     crate::log_line(&format!(
-        "hk3: console menu hooks installed ({installed}/3; callback_ptr={MENU_CALLBACK_PTR:#010X})"
+        "hk3: console menu hooks installed ({installed}/{expected}; callback_ptr={MENU_CALLBACK_PTR:#010X})"
     ));
-    (installed, 3)
+    (installed, expected)
 }
 
 /// Patch the two UI `+0xC3F20` `"menu/main/mainmenu"` sites (`0x009294EC`, `0x009098B8`) to
@@ -345,16 +510,30 @@ pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
     ACTIVE_ERA.store(encode_mode(initial_mode), Ordering::Relaxed);
-    if matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) {
-        (0, 3)
-    } else {
-        (0, 0)
+    match initial_mode {
+        ModeId::Bfbc1 => (0, 3),
+        ModeId::Bf1943 => (0, 4),
+        _ => (0, 0),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extracts_font_from_bf1943_style_string() {
+        assert_eq!(
+            extract_style_font("font:Eurostile LT Std Condensed;shadow:1;shadowColor:0;"),
+            Some("Eurostile LT Std Condensed")
+        );
+        assert_eq!(
+            extract_style_font("shadow:0; font: Artbrush ; outline:0"),
+            Some("Artbrush")
+        );
+        assert_eq!(extract_style_font("shadow:1;outline:0;"), None);
+        assert_eq!(extract_style_font("font:;shadow:0"), None);
+    }
 
     #[test]
     fn generic_and_hud_getters_answer_console_externs_only() {

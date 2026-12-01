@@ -721,11 +721,51 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             .join("build_overlay-00.fbrb"),
         &fonts_out,
     ) {
-        Ok(r) => println!(
-            "  [BF1943] Built {} ({} fonts)",
-            fonts_out.display(),
-            r.fonts.len()
-        ),
+        Ok(r) => {
+            println!(
+                "  [BF1943] Built {} ({} fonts)",
+                fonts_out.display(),
+                r.fonts.len()
+            );
+            // Fix BorderSize=3 on BF1943 console *_meta.dbx partitions and build per-era
+            // modules/bf1943/async/startup-00.fbrb with merged Fonts/us_fonts.dbx + descriptors.
+            let stock_dist_fonts = bfbc2_dir
+                .join("Dist")
+                .join("win32")
+                .join("menu")
+                .join("shared")
+                .join("fonts_us-00.fbrb");
+            if stock_dist_fonts.is_file() {
+                if let Err(e) =
+                    crate::bfbc1_fonts::fix_font_borders_file(&fonts_out, &stock_dist_fonts, 3, false)
+                {
+                    println!("  [BF1943] warning: era-fix-font-borders failed: {e}");
+                }
+            }
+            let base_startup = opfor_dir.join("cache").join("startup-00.fbrb");
+            let stock_startup = bfbc2_dir
+                .join("Dist")
+                .join("win32")
+                .join("async")
+                .join("startup-00.fbrb");
+            let era_startup_src = raw_dir
+                .join("dist")
+                .join("xenon")
+                .join("async")
+                .join("startup-00.fbrb");
+            let era_startup_out = mod_dir.join("async").join("startup-00.fbrb");
+            if base_startup.is_file() && stock_startup.is_file() && era_startup_src.is_file() {
+                if let Err(e) = crate::bfbc1_fonts::build_era_startup_fonts(
+                    &base_startup,
+                    &stock_startup,
+                    &era_startup_src,
+                    &fonts_out,
+                    &era_startup_out,
+                ) {
+                    println!("  [BF1943] warning: era-startup-fonts failed: {e}");
+                }
+            }
+        }
         Err(e) => println!(
             "  [BF1943] warning: BF1943 fonts not built ({e}); BF1943 uses the stock fonts"
         ),

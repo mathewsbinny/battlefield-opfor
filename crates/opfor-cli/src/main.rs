@@ -100,6 +100,8 @@ fn main() -> ExitCode {
         "xbm9-convert" => xbm9::cmd_xbm9_convert(&args[1..]),
         "xbm5-stage" => xbm5::cmd_xbm5_stage(&args[1..]),
         "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
+        "era-startup-fonts" => bfbc1_fonts::cmd_era_startup_fonts(&args[1..]),
+        "era-fix-font-borders" => bfbc1_fonts::cmd_era_fix_font_borders(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),

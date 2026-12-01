@@ -200,6 +200,14 @@ impl VfsRouter {
         } else if rel == "package/async/startup-00.fbrb" {
             // IMPORTANT: Only override the Package/ overlay startup bundle (~636 KB).
             // Never override Dist/win32/async/startup-00.fbrb (~1.36 MB base bundle)!
+            // Check per-era startup overlay first (carries era-merged Fonts/us_fonts.dbx
+            // and font descriptors so console fonts load before menu/shared/fonts_us-00.fbrb).
+            if let Some(era_dir) = &self.active_mode_dir {
+                let era_cand = era_dir.join("async").join("startup-00.fbrb");
+                if exists(&era_cand) {
+                    return VfsResolution::Redirect(era_cand);
+                }
+            }
             let cand = self.cache_dir.join("startup-00.fbrb");
             if exists(&cand) {
                 return VfsResolution::Redirect(cand);

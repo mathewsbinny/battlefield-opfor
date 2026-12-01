@@ -81,6 +81,8 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
 /// XBM6: 0x009294EC / 0x009098B8 (BFBC1 UI +0xC3F20 menu/main/mainmenu -> mainmenu_bc1 name thunks).
+/// Fonts: 0x00FA3410 (AptTextRenderer::buildText BF1943 style-string font override),
+///        0x00F9D0A0 (FontBank::loadFont diagnostic trace under OPFOR_FONT_TRACE=1).
 const PENDING_SUITE: &[usize] = &[
     0x00F9_CAA0,
     0x00F9_0CE0,
@@ -94,6 +96,8 @@ const PENDING_SUITE: &[usize] = &[
     0x00FA_7EB0,
     0x0092_94EC,
     0x0090_98B8,
+    0x00FA_3410,
+    0x00F9_D0A0,
 ];
 
 #[test]

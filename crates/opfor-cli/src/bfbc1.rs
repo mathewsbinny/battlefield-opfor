@@ -417,6 +417,33 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
     .find(|p| p.is_file());
     if let Some(stock_st) = stock_startup {
         crate::bfbc1_fonts::merge_file(&stock_st, &out_bfbc1_fonts, &out_bfbc1_fonts)?;
+        // Also build per-era modules/bfbc1/async/startup-00.fbrb so Fonts/us_fonts.dbx and
+        // BFBC1 font descriptors mount before menu/shared/fonts_us-00.fbrb, and patch
+        // BorderSize=3 on console *_meta.dbx partitions (stripping duplicate us_fonts from fonts_us).
+        let base_startup = opfor.join("cache").join("startup-00.fbrb");
+        let era_startup_out = opfor
+            .join("modules")
+            .join("bfbc1")
+            .join("async")
+            .join("startup-00.fbrb");
+        if base_startup.is_file() {
+            crate::bfbc1_fonts::build_era_startup_fonts(
+                &base_startup,
+                &stock_st,
+                &out_bfbc1_fonts,
+                &out_bfbc1_fonts,
+                &era_startup_out,
+            )?;
+        }
+        let stock_dist_fonts = [
+            bfbc2.join("Dist").join("win32").join("menu").join("shared").join("fonts_us-00.fbrb"),
+            opfor.join("engine").join("Dist").join("win32").join("menu").join("shared").join("fonts_us-00.fbrb"),
+        ]
+        .into_iter()
+        .find(|p| p.is_file());
+        if let Some(stock_df) = stock_dist_fonts {
+            crate::bfbc1_fonts::fix_font_borders_file(&out_bfbc1_fonts, &stock_df, 3, true)?;
+        }
     } else {
         println!(
             "[fonts] warning: stock Dist/win32/async/startup-00.fbrb not found; skipped bfbc1-fonts-merge"

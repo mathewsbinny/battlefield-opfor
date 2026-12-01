@@ -172,8 +172,9 @@ def run_era_smoke(era: str, timeout: float) -> tuple[bool, list[str]]:
             failures.append("FATAL line present in opfor_host.log")
 
         if era in ("bfbc1", "bf1943"):
-            if "hk3=3/3" not in log_text:
-                failures.append("hk3 hooks did not install 3/3")
+            expected_hk3 = "hk3=4/4" if era == "bf1943" else "hk3=3/3"
+            if expected_hk3 not in log_text:
+                failures.append(f"hk3 hooks did not install {expected_hk3}")
             if "xbm7(console_input):" not in log_text:
                 failures.append("XBM7 host pad input never fired")
             if "cmd='startPressed'" not in log_text:

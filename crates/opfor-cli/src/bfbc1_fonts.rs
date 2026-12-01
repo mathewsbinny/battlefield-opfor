@@ -99,9 +99,29 @@ pub fn merge_xml(stock: &str, bfbc1: &str) -> Result<(String, Vec<String>, Vec<S
             merged = merged.replacen(sb.as_str(), &nb, 1);
             replaced.push(g);
         } else {
-            // a new proxy: the instance before </partition>, its reference at the list's end
+            // a new proxy: sanitize to PC UIFontProxyAsset schema (strip BF1943-only
+            // RowOffset / StartOffset, ensure FontSD = null and SDPixelOffset = 0/0)
+            let clean_lines: Vec<&str> = b
+                .trim()
+                .lines()
+                .filter(|l| {
+                    !l.contains("name=\"RowOffset\"") && !l.contains("name=\"StartOffset\"")
+                })
+                .collect();
+            let mut nb = clean_lines.join("\n");
+            nb.push('\n');
+            if field_line(&nb, "FontSD").is_none() {
+                nb = set_field(&nb, "FontSD", "\t\t<field ref=\"null\" name=\"FontSD\" />");
+            }
+            if field_line(&nb, "SDPixelOffset").is_none() {
+                nb = set_field(
+                    &nb,
+                    "SDPixelOffset",
+                    "\t\t<complex name=\"SDPixelOffset\">0/0</complex>",
+                );
+            }
             let pos = merged.rfind("</partition>").ok_or("no </partition>")?;
-            merged.insert_str(pos, &format!("\t{}\n", b.trim()));
+            merged.insert_str(pos, &format!("\t{}\n", nb.trim()));
             let list_end = merged.find("</array>").ok_or("no proxy list")?;
             let line_start = merged[..list_end].rfind('\n').map_or(0, |p| p + 1);
             let indent = merged[line_start..list_end].to_string();
@@ -166,6 +186,139 @@ pub(crate) fn merge_file(stock: &Path, bfbc1: &Path, out: &Path) -> Result<(), S
     Ok(())
 }
 
+/// Build a per-era `modules/<era>/async/startup-00.fbrb` overlay from `cache/startup-00.fbrb`
+/// by merging the era's `Fonts/us_fonts.dbx` onto stock `Dist/win32/async/startup-00.fbrb`
+/// and adding the era's `Fonts/us/<font>.dbx` descriptors (so `UIFontMapAsset` registers the
+/// era's font families when `async/startup-00.fbrb` mounts, before `menu/shared/fonts_us-00.fbrb`).
+pub fn cmd_era_startup_fonts(args: &[String]) -> Result<(), String> {
+    let usage = "usage: opfor-cli era-startup-fonts --base <cache/startup-00.fbrb> --stock <Dist/async/startup-00.fbrb> --era-fonts <era_us_fonts_source.fbrb> --descriptors <era_fonts_us.fbrb> --out <modules/<era>/async/startup-00.fbrb>";
+    let base_path = flag_val(args, "--base").ok_or(usage)?;
+    let stock_path = flag_val(args, "--stock").ok_or(usage)?;
+    let era_fonts_path = flag_val(args, "--era-fonts").ok_or(usage)?;
+    let desc_path = flag_val(args, "--descriptors").ok_or(usage)?;
+    let out_path = flag_val(args, "--out").ok_or(usage)?;
+    build_era_startup_fonts(&base_path, &stock_path, &era_fonts_path, &desc_path, &out_path)
+}
+
+pub(crate) fn build_era_startup_fonts(
+    base_path: &Path,
+    stock_path: &Path,
+    era_fonts_path: &Path,
+    desc_path: &Path,
+    out_path: &Path,
+) -> Result<(), String> {
+    let (ver, mut out_entries) = read_fbrb(base_path)?;
+    let (_, stock_entries) = read_fbrb(stock_path)?;
+    let (_, era_entries) = read_fbrb(era_fonts_path)?;
+    let (_, desc_entries) = read_fbrb(desc_path)?;
+
+    let s_bin = us_fonts(&stock_entries, stock_path)?;
+    let e_bin = us_fonts(&era_entries, era_fonts_path)?;
+    let (s_xml, e_xml) = (crate::dbxio::to_xml(&s_bin)?, crate::dbxio::to_xml(&e_bin)?);
+    let (merged_xml, replaced, added) = merge_xml(&s_xml, &e_xml)?;
+    let merged_bin = crate::dbxio::import_merged(&merged_xml, &s_bin, &[&e_bin])?;
+
+    out_entries.retain(|e| !e.name.eq_ignore_ascii_case(US_FONTS));
+    out_entries.push(FbrbEntry::new(US_FONTS, "<non-resource>", merged_bin));
+
+    let mut desc_added = 0usize;
+    for e in &desc_entries {
+        let low = e.name.to_ascii_lowercase().replace('\\', "/");
+        if let Some(stem) = low.strip_prefix("fonts/us/").and_then(|s| s.strip_suffix(".dbx"))
+            && !stem.contains('/')
+            && !stem.contains("_meta")
+            && !stem.ends_with("_texture")
+        {
+            out_entries.retain(|x| !x.name.eq_ignore_ascii_case(&e.name));
+            out_entries.push(e.clone());
+            desc_added += 1;
+        }
+    }
+
+    if let Some(parent) = out_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    }
+    write_fbrb(out_path, ver, &out_entries, true)?;
+    println!(
+        "[era-startup-fonts] Wrote {} (us_fonts: {} replaced, {} added; +{} font descriptors)",
+        out_path.display(),
+        replaced.len(),
+        added.len(),
+        desc_added,
+    );
+    Ok(())
+}
+
+/// Add `<field name="BorderSize">3</field>` to console `UI.UIFontData` (`*_meta.dbx`) partitions
+/// that omit `BorderSize`. BFBC1 and BF1943 baked a 3-pixel glyph border into their font atlases
+/// without serialising `BorderSize`; BFBC2 PC's `UIFontData` constructor defaults `BorderSize` to
+/// 0, clipping 3 px off the right and bottom of every glyph in `FUN_00f9a670`.
+pub fn add_border_size_xml(xml: &str, border: u32) -> Option<String> {
+    if xml.contains("name=\"BorderSize\"") || !xml.contains("type=\"UI.UIFontData\"") {
+        return None;
+    }
+    let anchor = "<field name=\"TextureHeight\">";
+    let pos = xml.find(anchor)?;
+    let line_end = xml[pos..].find('\n').map(|n| pos + n + 1)?;
+    let mut out = String::with_capacity(xml.len() + 40);
+    out.push_str(&xml[..line_end]);
+    out.push_str(&format!("\t\t<field name=\"BorderSize\">{border}</field>\n"));
+    out.push_str(&xml[line_end..]);
+    Some(out)
+}
+
+/// `opfor-cli era-fix-font-borders --fonts-us <modules/<era>/menu/shared/fonts_us-00.fbrb> --stock <Dist/win32/menu/shared/fonts_us-00.fbrb> [--border 3] [--strip-us-fonts]`
+pub fn cmd_era_fix_font_borders(args: &[String]) -> Result<(), String> {
+    let usage = "usage: opfor-cli era-fix-font-borders --fonts-us <fonts_us-00.fbrb> --stock <Dist/menu/shared/fonts_us-00.fbrb> [--border 3] [--strip-us-fonts]";
+    let fonts_path = flag_val(args, "--fonts-us").ok_or(usage)?;
+    let stock_path = flag_val(args, "--stock").ok_or(usage)?;
+    let border: u32 = flag_val(args, "--border")
+        .and_then(|s| s.to_str().and_then(|t| t.parse().ok()))
+        .unwrap_or(3);
+    let strip_us_fonts = args.iter().any(|a| a == "--strip-us-fonts");
+    fix_font_borders_file(&fonts_path, &stock_path, border, strip_us_fonts)
+}
+
+pub(crate) fn fix_font_borders_file(
+    fonts_path: &Path,
+    stock_path: &Path,
+    border: u32,
+    strip_us_fonts: bool,
+) -> Result<(), String> {
+    let (_, stock_entries) = read_fbrb(stock_path)?;
+    let stock_ref = stock_entries
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case("Fonts/us/eurostile 12_meta.dbx"))
+        .map(|e| e.data.as_slice())
+        .ok_or_else(|| format!("{}: missing Fonts/us/eurostile 12_meta.dbx", stock_path.display()))?;
+
+    let (ver, mut entries) = read_fbrb(fonts_path)?;
+    let mut patched = 0usize;
+    for e in &mut entries {
+        let low = e.name.to_ascii_lowercase().replace('\\', "/");
+        if !low.ends_with("_meta.dbx") {
+            continue;
+        }
+        let xml = crate::dbxio::to_xml(&e.data)?;
+        if let Some(new_xml) = add_border_size_xml(&xml, border) {
+            e.data = crate::dbxio::import_merged(&new_xml, &e.data, &[stock_ref])?;
+            patched += 1;
+        }
+    }
+    let before = entries.len();
+    if strip_us_fonts {
+        entries.retain(|e| !e.name.eq_ignore_ascii_case(US_FONTS));
+    }
+    let stripped = before - entries.len();
+    write_fbrb(fonts_path, ver, &entries, true)?;
+    println!(
+        "[era-fix-font-borders] {}: patched {patched} *_meta.dbx partitions with BorderSize={border}{}",
+        fonts_path.display(),
+        if stripped > 0 { format!(" (stripped {stripped} duplicate {US_FONTS})") } else { String::new() }
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +357,14 @@ mod tests {
     #[test]
     fn refuses_a_stock_file_without_a_font_map() {
         assert!(merge_xml("<partition></partition>", BC1).is_err());
+    }
+
+    #[test]
+    fn adds_border_size_only_when_missing_from_font_data() {
+        let meta = "<instance guid=\"A\" type=\"UI.UIFontData\">\n\t\t<field name=\"TextureWidth\">128</field>\n\t\t<field name=\"TextureHeight\">512</field>\n\t</instance>\n";
+        let patched = add_border_size_xml(meta, 3).expect("should patch");
+        assert!(patched.contains("<field name=\"BorderSize\">3</field>"));
+        // idempotent: does not double-insert
+        assert!(add_border_size_xml(&patched, 3).is_none());
     }
 }
