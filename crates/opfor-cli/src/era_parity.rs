@@ -193,10 +193,23 @@ pub fn fix_apt_stext_endian(res_bytes: &[u8]) -> Result<Vec<u8>, String> {
         .iter()
         .position(|e| e.name.to_ascii_lowercase().ends_with(".const"))
         .ok_or("no .const")?;
+    if members[const_idx].data.len() < 24 {
+        return Ok(res_bytes.to_vec());
+    }
     let mv_off = read_u32_le(&members[const_idx].data, 20) as usize;
     let a = &mut members[apt_idx].data;
+    if mv_off.checked_add(28).is_none_or(|end| end > a.len()) {
+        return Ok(res_bytes.to_vec());
+    }
     let n_chars = read_u32_le(a, mv_off + 20) as usize;
     let ctab_off = read_u32_le(a, mv_off + 24) as usize;
+    if n_chars
+        .checked_mul(4)
+        .and_then(|sz| ctab_off.checked_add(sz))
+        .is_none_or(|end| end > a.len())
+    {
+        return Ok(res_bytes.to_vec());
+    }
     let mut fixed = 0usize;
     for idx in 0..n_chars {
         let cp = read_u32_le(a, ctab_off + idx * 4) as usize;
@@ -253,10 +266,23 @@ pub fn tint_platform_buttons_res(res_bytes: &[u8], argb_tint: u32) -> Result<Vec
         .iter()
         .position(|e| e.name.to_ascii_lowercase().ends_with(".const"))
         .ok_or("no .const")?;
+    if members[const_idx].data.len() < 24 {
+        return Ok(res_bytes.to_vec());
+    }
     let mv_off = read_u32_le(&members[const_idx].data, 20) as usize;
     let a = &mut members[apt_idx].data;
+    if mv_off.checked_add(28).is_none_or(|end| end > a.len()) {
+        return Ok(res_bytes.to_vec());
+    }
     let n_chars = read_u32_le(a, mv_off + 20) as usize;
     let ctab_off = read_u32_le(a, mv_off + 24) as usize;
+    if n_chars
+        .checked_mul(4)
+        .and_then(|sz| ctab_off.checked_add(sz))
+        .is_none_or(|end| end > a.len())
+    {
+        return Ok(res_bytes.to_vec());
+    }
     if 67 >= n_chars {
         return Err("platform_buttons missing char 67 (ButtonsHolder)".into());
     }

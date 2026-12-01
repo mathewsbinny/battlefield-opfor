@@ -944,8 +944,32 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .as_ref()
         .or(padded.as_ref())
         .map_or(args, |c| c.as_ptr().cast());
+    let bc1_continue_before = if active_mode == ModeId::Bfbc1 && cname == "continueSP" {
+        let ui = unsafe { crate::console_menu::events::ui_manager() };
+        Some((ui, crate::start_queue::queued_count(ui as usize)))
+    } else {
+        None
+    };
     if let Some(&orig) = ORIG_MAIN_MENU_DISP.get() {
         unsafe { orig(menu_self, edx, name, args) };
+    }
+    if let Some((ui, before)) = bc1_continue_before {
+        let after = crate::start_queue::queued_count(ui as usize);
+        if after <= before {
+            crate::log_line(
+                "BFBC1(B3): 'continueSP' queued no start (missing/unreadable save) -> sending 'continueSPEnd'",
+            );
+            unsafe {
+                let _ = crate::console_menu::events::send_simple(ui, "continueSPEnd");
+            }
+        }
+    }
+    if matches!(active_mode, ModeId::Bfbc1 | ModeId::Bf1943) && cname == "saveSettings" {
+        let ui = unsafe { crate::console_menu::events::ui_manager() };
+        unsafe {
+            let _ = crate::console_menu::events::send_simple(ui, "savingStart");
+            let _ = crate::console_menu::events::send_simple(ui, "savingStop");
+        }
     }
     if active_mode == ModeId::Bf1943 && cname == "legalDone" {
         unsafe {

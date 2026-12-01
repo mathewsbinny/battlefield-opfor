@@ -153,7 +153,7 @@ fn read_queue(ui: usize) -> Option<Vec<(i32, String)>> {
     Some(out)
 }
 
-fn queued_count(ui: usize) -> usize {
+pub(crate) fn queued_count(ui: usize) -> usize {
     read_queue(ui).map_or(0, |q| q.len())
 }
 

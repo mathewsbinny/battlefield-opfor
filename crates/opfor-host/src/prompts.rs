@@ -53,7 +53,7 @@ pub unsafe fn install() -> usize {
             let ptr = (WIN32_STR.as_ptr() as u32).to_le_bytes();
             if unsafe { crate::hooks::write_code(PLATFORM_PUSH + 1, &ptr) } {
                 PATCHED.store(true, Ordering::Release);
-                LAST_DEVICE.store(0, Ordering::Release);
+                LAST_DEVICE.store(0xFF, Ordering::Release);
                 crate::log_line(
                     "prompts: dynamic extern.platform ('Win32' <-> 'Xenon' <-> 'Ps3') installed",
                 );

@@ -86,8 +86,12 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 ///        0x00F9D0A0 (FontBank::loadFont diagnostic trace under OPFOR_FONT_TRACE=1).
 /// APT-AP1: 0x0130F100 (AptMemberTable::GetMember), 0x01316040 (AptMemberTable::SetMember).
 /// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in FUN_0041afb0).
+/// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
     0x0041_B07D,
+    0x005A_C4C0,
+    0x0078_EDA0,
+    0x0078_FB70,
     0x00F9_CAA0,
     0x00F9_0CE0,
     0x0077_7B30,

@@ -557,8 +557,31 @@ pub unsafe fn queue_host_local(ui: *mut c_void, level_path: &str) {
 
 /// Queue a StartRequest of `start_type` (None: 1 = hostMultiplayerLocal, or 3 for a campaign level). The
 /// per-level start (the Onslaught stopwatch ...) is the start queue's, for every queued start (`start_queue`).
+/// Parse BFBC1 / BFBC2 SP difficulty argument (`"0"` = Easy, `"1"` = Normal, `"2"` = Hard;
+/// also handles `"level,diff"` pairs). Defaults to `1` (Normal).
+#[must_use]
+pub fn parse_sp_difficulty(args: &str) -> i32 {
+    let trimmed = args.trim();
+    let token = trimmed.rsplit(',').next().unwrap_or(trimmed).trim();
+    token
+        .parse::<i32>()
+        .ok()
+        .filter(|&d| (0..=2).contains(&d))
+        .unwrap_or(1)
+}
+
 #[cfg(target_arch = "x86")]
 pub unsafe fn queue_start(ui: *mut c_void, level_path: &str, start_type: Option<i32>) {
+    unsafe { queue_start_with_difficulty(ui, level_path, start_type, None) };
+}
+
+#[cfg(target_arch = "x86")]
+pub unsafe fn queue_start_with_difficulty(
+    ui: *mut c_void,
+    level_path: &str,
+    start_type: Option<i32>,
+    difficulty: Option<i32>,
+) {
     if ui.is_null() {
         return;
     }
@@ -608,6 +631,9 @@ pub unsafe fn queue_start(ui: *mut c_void, level_path: &str, start_type: Option<
     unsafe {
         ctor(req.as_mut_ptr().cast(), std::ptr::null_mut());
         *(req.as_mut_ptr() as *mut i32) = start_type;
+        if let Some(diff) = difficulty {
+            *(req.as_mut_ptr().add(0x10) as *mut i32) = diff;
+        }
         str_assign_c(&mut lvl, std::ptr::null_mut(), cs.as_ptr().cast());
         str_assign(req.as_mut_ptr().add(4).cast(), std::ptr::null_mut(), &lvl);
         str_dtor(&mut lvl, std::ptr::null_mut());
@@ -615,7 +641,7 @@ pub unsafe fn queue_start(ui: *mut c_void, level_path: &str, start_type: Option<
         dtor(req.as_mut_ptr().cast(), std::ptr::null_mut());
     }
     crate::log_line(&format!(
-        "server browser: queued StartRequest(type={start_type}) level='{effective_path}'"
+        "server browser: queued StartRequest(type={start_type}, diff={difficulty:?}) level='{effective_path}'"
     ));
 }
 
@@ -709,14 +735,27 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                 unsafe { queue_host_local(ui, &lvl) };
                 return true;
             }
-            "newSP" | "continueSP" => {
-                let lvl = resolve_bfbc1_level(args, true);
+            "newSP" => {
+                // B1: BFBC1 New Game always starts SP_01_GreenAcres as START_TYPE_SINGLEPLAYER (3)
+                // with the chosen difficulty (0=Easy, 1=Normal, 2=Hard) written at request +0x10.
+                let diff = parse_sp_difficulty(args);
+                let lvl = "Levels/SP_01_GreenAcres";
                 crate::log_line(&format!(
-                    "server browser(BFBC1): '{name}' -> start SP '{lvl}'"
+                    "server browser(BFBC1): 'newSP'('{args}') -> start SP '{lvl}' (type=3, diff={diff})"
                 ));
-                unsafe { queue_host_local(ui, &lvl) };
+                unsafe {
+                    queue_start_with_difficulty(
+                        ui,
+                        lvl,
+                        Some(START_TYPE_SINGLEPLAYER),
+                        Some(diff),
+                    );
+                }
                 return true;
             }
+            // B1/B3: `continueSP` passes through to the engine's native case 0x83 so
+            // `GameSettings.bin` restores the checkpoint (start type 4); `hooks.rs` sends
+            // `continueSPEnd` if no start was queued so the menu never hangs.
             _ => {}
         }
     }

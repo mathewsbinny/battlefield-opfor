@@ -514,7 +514,7 @@ pub fn resolve_command(
                 toast: None,
             };
         }
-        "querySavedGames" => {
+        "querySavedGames" if mode != ModeId::Bfbc1 => {
             return CommandDisposition::Handled {
                 events: vec!["querySavedGamesBegin", "querySavedGamesEnd"],
                 toast: None,
@@ -526,11 +526,11 @@ pub fn resolve_command(
                 toast: Some("Storage device is managed automatically on PC."),
             };
         }
+        // Options menu: let `saveSettings` and `undoAll` pass through to Frostbite's native
+        // engine cases so `GameSettings.bin` is actually written / reverted; `hooks.rs` and
+        // `era_ui.rs` emit `savingStart`/`savingStop` after `saveSettings` completes.
         "saveSettings" | "undoAll" => {
-            return CommandDisposition::Handled {
-                events: vec!["savingStart", "savingStop"],
-                toast: None,
-            };
+            return CommandDisposition::Pass;
         }
         // BFBC1: skip the 162 MB fullscreen UIMAIntro cinematic that loops back to the splash
         // screen when cancelled with Esc/B; immediately signal `movieStop` so `main_root`
@@ -1109,5 +1109,25 @@ mod tests {
         assert_eq!(popped.difficulty, "1");
         assert_eq!(popped.movie, "Movies/UIMAsp01");
         assert!(take_pending_bfbc1_briefing().is_none());
+    }
+
+    #[test]
+    fn bfbc1_sp_options_and_saves_pass_through() {
+        let mut p = PresenceState::default();
+        for cmd in [
+            "querySavedGames",
+            "continueSP",
+            "saveSettings",
+            "undoAll",
+            "applySettings",
+            "resetSettings",
+            "setSetting",
+        ] {
+            assert_eq!(
+                resolve_command(ModeId::Bfbc1, cmd, "", &mut p),
+                CommandDisposition::Pass,
+                "BFBC1 '{cmd}' must pass through to Frostbite's native engine handler"
+            );
+        }
     }
 }

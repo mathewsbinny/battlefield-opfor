@@ -179,7 +179,83 @@ const DBX_NULL_ATTR_CONT: usize = 0x004E_B531;
 
 const DBX_NULL_ATTR_NULL: usize = 0x004E_B53C;
 
-// SP blueprint array null-entry guards (`0x005AC6D6` & `0x005AC704`)
+// SP blueprint array null-entry guards (`0x005AC4C0`, `0x005AC6D6` & `0x005AC704`)
+const SP_BP_WALK_NULL_GUARD: usize = 0x005A_C4C0;
+const SP_BP_WALK_NULL_PROLOGUE: [u8; 5] = [0x83, 0xEC, 0x14, 0x53, 0x55];
+#[cfg(target_arch = "x86")]
+type SpBpWalkFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void);
+#[cfg(target_arch = "x86")]
+static ORIG_SP_BP_WALK: OnceLock<SpBpWalkFn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_sp_bp_walk_null_guard(
+    this: *mut c_void,
+    edx: *mut c_void,
+    a1: *mut c_void,
+    a2: *mut c_void,
+) {
+    if a2.is_null() {
+        return;
+    }
+    if let Some(orig) = ORIG_SP_BP_WALK.get() {
+        unsafe { orig(this, edx, a1, a2) };
+    }
+}
+
+// Restored SP null-component guard (`0x0078EDA0`: `mov eax, ecx; mov ecx, [eax+4]; mov ecx, [ecx+0x14]; mov edx, [ecx]`).
+const SP_COMP_78EDA0_GUARD: usize = 0x0078_EDA0;
+const SP_COMP_78EDA0_PROLOGUE: [u8; 8] = [0x8B, 0xC1, 0x8B, 0x48, 0x04, 0x8B, 0x49, 0x14];
+#[cfg(target_arch = "x86")]
+type SpComp78Eda0Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
+#[cfg(target_arch = "x86")]
+static ORIG_SP_COMP_78EDA0: OnceLock<SpComp78Eda0Fn> = OnceLock::new();
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_sp_comp_78eda0_guard(
+    this: *mut c_void,
+    edx: *mut c_void,
+) -> *mut c_void {
+    if this.is_null() {
+        return std::ptr::null_mut();
+    }
+    let p4 = unsafe { *((this as *const usize).add(1)) };
+    if p4 < 0x10000 {
+        return std::ptr::null_mut();
+    }
+    let p14 = unsafe { *((p4 as *const usize).add(5)) };
+    if p14 < 0x10000 {
+        return std::ptr::null_mut();
+    }
+    if let Some(orig) = ORIG_SP_COMP_78EDA0.get() {
+        unsafe { orig(this, edx) }
+    } else {
+        std::ptr::null_mut()
+    }
+}
+
+// Companion SP null-component guard (`0x0078FB70`: `mov edx, [ecx]; pop esi; mov [esp+4], eax`).
+const SP_COMP_78FB70_GUARD: usize = 0x0078_FB70;
+const SP_COMP_78FB70_PROLOGUE: [u8; 7] = [0x8B, 0x11, 0x5E, 0x89, 0x44, 0x24, 0x04];
+const SP_COMP_78FB70_CONT: usize = 0x0078_FB77;
+const SP_COMP_78FB70_RET: usize = 0x0078_FB7F;
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn sp_comp_78fb70_guard_entry() {
+    std::arch::naked_asm!(
+        "test ecx, ecx",
+        "jz 2f",
+        "mov edx, dword ptr [ecx]",
+        "pop esi",
+        "mov dword ptr [esp + 4], eax",
+        "push {cont}",
+        "ret",
+        "2:",
+        "xor eax, eax",
+        "push {ret_null}",
+        "ret",
+        cont = const SP_COMP_78FB70_CONT,
+        ret_null = const SP_COMP_78FB70_RET,
+    );
+}
+
 const SP_BP_ENTRY_GUARD: usize = 0x005A_C6D6;
 
 const SP_BP_ENTRY_PROLOGUE: [u8; 5] = [0x8B, 0x0B, 0x8B, 0x71, 0x50];
@@ -4723,6 +4799,39 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         if !is_bfbc1 {
             return installed;
+        }
+        if let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                SP_BP_WALK_NULL_GUARD,
+                &SP_BP_WALK_NULL_PROLOGUE,
+                detour_sp_bp_walk_null_guard as *const c_void,
+            )
+        } {
+            let _ = ORIG_SP_BP_WALK
+                .set(unsafe { std::mem::transmute::<*const c_void, SpBpWalkFn>(tramp) });
+            installed += 1;
+        }
+        if let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                SP_COMP_78EDA0_GUARD,
+                &SP_COMP_78EDA0_PROLOGUE,
+                detour_sp_comp_78eda0_guard as *const c_void,
+            )
+        } {
+            let _ = ORIG_SP_COMP_78EDA0
+                .set(unsafe { std::mem::transmute::<*const c_void, SpComp78Eda0Fn>(tramp) });
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_COMP_78FB70_GUARD,
+                &SP_COMP_78FB70_PROLOGUE,
+                sp_comp_78fb70_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
         }
         if unsafe {
             crate::hooks::install_detour(

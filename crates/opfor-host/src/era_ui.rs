@@ -220,8 +220,10 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
         "pauseGame" | "enterMenu" => INGAME_MENU_OPEN.store(true, Ordering::Release),
-        "unpauseGame" | "enableGameInput" | "doContinueMission" | "selectSpawnPoint"
-        | "doSpawn" => INGAME_MENU_OPEN.store(false, Ordering::Release),
+        "unpauseGame" | "enableGameInput" | "doContinueMission" | "doRestartLevel"
+        | "doLastSavePoint" | "doExitLevel" | "selectSpawnPoint" | "doSpawn" => {
+            INGAME_MENU_OPEN.store(false, Ordering::Release);
+        }
         // the shared dispatcher's `quit` (id 0xDB) and `quitgame` set the quit flag 0x0155CFEC: the frame then
         // posts WM_CLOSE and the game ends (round bfo-fix4, the BF1943 native menu's unexplained exit)
         "quit" | "quitgame" | "quitGame" => crate::log_line(&format!(
@@ -234,6 +236,13 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         ShimAction::PassThrough => {
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe { orig(hud_self, edx, name_ptr, args_ptr) };
+            }
+            if matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) && name == "saveSettings" {
+                let ui = unsafe { crate::console_menu::events::ui_manager() };
+                unsafe {
+                    let _ = crate::console_menu::events::send_simple(ui, "savingStart");
+                    let _ = crate::console_menu::events::send_simple(ui, "savingStop");
+                }
             }
         }
         ShimAction::HandleArray => {

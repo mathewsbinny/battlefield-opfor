@@ -392,11 +392,8 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                 crate::log_line("profile(BFBC1): 'memCardResponse' -> sent 'memcardPopupHide'");
                 return true;
             }
-            "querySavedGames" => {
-                unsafe { send_simple_menu_event(ui, b"querySavedGamesEnd\0") };
-                crate::log_line("profile(BFBC1): 'querySavedGames' -> sent 'querySavedGamesEnd'");
-                return true;
-            }
+            // B2: `querySavedGames` passes through to Frostbite's native case 0x81 (0x76AE90)
+            // so `GameSettings.bin`'s saved-game header is read and `Resume Campaign` works.
             _ => {}
         }
     }

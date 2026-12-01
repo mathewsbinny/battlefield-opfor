@@ -6,6 +6,8 @@
 //!   1. `GameSharedResources.TeamVehicleProjectileEntityData` (+ server entity creator & lifecycle)
 //!   2. `GameSharedResources.AirRaidEffectsData` (subclass of `WeaponEffectsData`)
 //!   3. `GameSharedResources.ScorePartComponentData` (subclass of `PartComponentData` + server/client creators)
+//!   4. `GameSharedResources.CarHornComponentData` (subclass of `ComponentData`, `CV11a`)
+//!   5. `GameSharedResources.HudVehicleTrackerData` (subclass of `DataContainer`, `CV11a` aircraft HUD tracker)
 //! - Hooks the minimap icon selector (`0x0090A920`) so BF1943 Air Raid bombers (`type 6`, always visible)
 //!   and Air Raid bunkers (`type 7`) show their authentic Pacific War minimap icons.
 //! - Drives the Air Raid bunker seat auto-fire (`AutoFireDelay = 5.0s`, `EiaFire = 8`) from `bf1943.rs`.
@@ -17,10 +19,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-// Marker checked by Wake Island / BF1943 installers that emit native Air Raid DBX classes.
+// Marker checked by Wake Island / BF1943 installers that emit native BF1943 DBX classes.
 #[used]
 pub static AIRRAID_DLL_MARKER: &[u8] =
-    b"OPFOR-AIRRAID-CLASSES-2 TeamVehicleProjectileEntityData AirRaidEffectsData ScorePartComponentData\0";
+    b"OPFOR-AIRRAID-CLASSES-3 TeamVehicleProjectileEntityData AirRaidEffectsData ScorePartComponentData CarHornComponentData HudVehicleTrackerData\0";
 
 // --- BFBC2Game.exe build 795745 addresses ---
 const TYPE_MAP_BUILD: usize = 0x0048_72C0;
@@ -93,6 +95,29 @@ const EMPTY_STRING: u32 = 0x0154_C450;
 const SCORE_SIZE: usize = 0xC0;
 const OFF_SCORE_STRING: usize = 0xB0;
 const OFF_SCORE: usize = 0xBC;
+
+// CarHornComponentData (CV11a: subclass of Entity.ComponentData, size 0x80 + SoundAsset* @ 0x80)
+const COMPONENT_DATA_TYPE: usize = 0x01C1_1CFC;
+const COMPONENT_DATA_NEW: usize = 0x0100_BD90;
+const COMPONENT_DATA_VTABLE: usize = 0x014B_6A74;
+const SOUND_ASSET_TYPE: usize = 0x01C0_F7FC;
+const HORN_SIZE: usize = 0x90;
+const OFF_HORN_SOUND_EFFECT: usize = 0x80;
+
+// HudVehicleTrackerData (CV11a: subclass of Core.DataContainer, size 0x0C + 9 tracker fields)
+const DATA_CONTAINER_TYPE: usize = 0x01BF_030C;
+const DATA_CONTAINER_CTOR: usize = 0x004F_0660;
+const UI_HUD_ICON_TYPE: usize = 0x01C0_E180;
+const TRACKER_SIZE: usize = 0x40;
+const OFF_TRACKER_ENEMY_ICON: usize = 0x0C;
+const OFF_TRACKER_OUTSIDE_ICON: usize = 0x10;
+const OFF_TRACKER_BEHIND_ICON: usize = 0x14;
+const OFF_TRACKER_VEHICLES: usize = 0x18;
+const OFF_TRACKER_MAX_DIST: usize = 0x2C;
+const OFF_TRACKER_ICON_SIZE: usize = 0x30;
+const OFF_TRACKER_EDGE_PTRS: usize = 0x34;
+const OFF_TRACKER_SHOW: usize = 0x35;
+const OFF_TRACKER_SPECIFIC: usize = 0x36;
 
 // Minimap selector (`0x0090A920`)
 const MINIMAP_SELECTOR: usize = 0x0090_A920;
@@ -217,6 +242,108 @@ static FIELDS_SCORE: [FieldInfo; 2] = [
     },
 ];
 
+static TYPE_INFO_HORN: TypeInfo = TypeInfo {
+    name: b"CarHornComponentData\0".as_ptr(),
+    category: 0x35,
+    size: HORN_SIZE as u16,
+    module: TYPE_INFO_MODULE,
+    flags: 0x0001_0110, // 1 own field, 16-byte align
+    zero: [0, 0],
+};
+
+static FIELDS_HORN: [FieldInfo; 1] = [FieldInfo {
+    name: b"SoundEffect\0".as_ptr(),
+    flags: 0,
+    ty: SOUND_ASSET_TYPE,
+    element: 0,
+    offset: OFF_HORN_SOUND_EFFECT as u32,
+    zero: 0,
+}];
+
+static TYPE_INFO_TRACKER: TypeInfo = TypeInfo {
+    name: b"HudVehicleTrackerData\0".as_ptr(),
+    category: 0x35,
+    size: TRACKER_SIZE as u16,
+    module: TYPE_INFO_MODULE,
+    flags: 0x0001_0904, // 9 own fields, 4-byte align
+    zero: [0, 0],
+};
+
+static FIELDS_TRACKER: [FieldInfo; 9] = [
+    FieldInfo {
+        name: b"EnemyTrackerIcon\0".as_ptr(),
+        flags: 0,
+        ty: UI_HUD_ICON_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_ENEMY_ICON as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"OutsideScreenTrackerIcon\0".as_ptr(),
+        flags: 0,
+        ty: UI_HUD_ICON_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_OUTSIDE_ICON as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"EnemyBehindTrackerIcon\0".as_ptr(),
+        flags: 0,
+        ty: UI_HUD_ICON_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_BEHIND_ICON as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"VehicleTypes\0".as_ptr(),
+        flags: 0x48,
+        ty: ARRAY_BASE_TYPE,
+        element: VEHICLE_ASSET_TYPE,
+        offset: OFF_TRACKER_VEHICLES as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"MaxDistance\0".as_ptr(),
+        flags: 0,
+        ty: FLOAT32_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_MAX_DIST as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"IconSize\0".as_ptr(),
+        flags: 0,
+        ty: FLOAT32_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_ICON_SIZE as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"EnableEdgePointers\0".as_ptr(),
+        flags: 0,
+        ty: BOOLEAN_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_EDGE_PTRS as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"ShowTracker\0".as_ptr(),
+        flags: 0,
+        ty: BOOLEAN_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_SHOW as u32,
+        zero: 0,
+    },
+    FieldInfo {
+        name: b"TrackSpecificVehicles\0".as_ptr(),
+        flags: 0,
+        ty: BOOLEAN_TYPE,
+        element: 0,
+        offset: OFF_TRACKER_SPECIFIC as u32,
+        zero: 0,
+    },
+];
+
 static mut CLASS_INFO_TVP: AlignedClassInfo = AlignedClassInfo([0; 0x40]);
 static mut DATA_VTABLE_TVP: [*mut c_void; 7] = [std::ptr::null_mut(); 7];
 static mut CREATOR_VTABLE_TVP: [*mut c_void; 5] = [std::ptr::null_mut(); 5];
@@ -232,6 +359,12 @@ static mut SERVER_VTABLE_SCORE: [*mut c_void; 5] = [std::ptr::null_mut(); 5];
 static mut CLIENT_VTABLE_SCORE: [*mut c_void; 5] = [std::ptr::null_mut(); 5];
 static mut SERVER_CREATOR_SCORE: [*mut c_void; 1] = [std::ptr::null_mut(); 1];
 static mut CLIENT_CREATOR_SCORE: [*mut c_void; 1] = [std::ptr::null_mut(); 1];
+
+static mut CLASS_INFO_HORN: AlignedClassInfo = AlignedClassInfo([0; 0x40]);
+static mut DATA_VTABLE_HORN: [*mut c_void; 7] = [std::ptr::null_mut(); 7];
+
+static mut CLASS_INFO_TRACKER: AlignedClassInfo = AlignedClassInfo([0; 0x40]);
+static mut DATA_VTABLE_TRACKER: [*mut c_void; 7] = [std::ptr::null_mut(); 7];
 
 static REGISTERED: AtomicBool = AtomicBool::new(false);
 static LISTENING: AtomicBool = AtomicBool::new(false);
@@ -396,6 +529,68 @@ unsafe extern "C" fn score_data_new(mut mem: *mut c_void) -> *mut c_void {
         *((mem as usize + OFF_SCORE_STRING + 4) as *mut u32) = EMPTY_STRING;
         *((mem as usize + OFF_SCORE_STRING + 8) as *mut u32) = EMPTY_STRING + 1;
         *((mem as usize + OFF_SCORE) as *mut f32) = 0.0;
+    }
+    mem
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn horn_data_type(_self: *mut c_void) -> *mut c_void {
+    (&raw mut CLASS_INFO_HORN).cast()
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn horn_data_new(mut mem: *mut c_void) -> *mut c_void {
+    type AllocFn = unsafe extern "C" fn(usize) -> *mut c_void;
+    type NewFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
+    if mem.is_null() {
+        let alloc: AllocFn = unsafe { std::mem::transmute(ALLOC_FN) };
+        mem = unsafe { alloc(HORN_SIZE) };
+    }
+    if mem.is_null() {
+        return std::ptr::null_mut();
+    }
+    let comp_new: NewFn = unsafe { std::mem::transmute(COMPONENT_DATA_NEW) };
+    unsafe {
+        comp_new(mem);
+        *(mem as *mut *mut c_void) = (&raw mut DATA_VTABLE_HORN).cast();
+        *((mem as usize + OFF_HORN_SOUND_EFFECT) as *mut usize) = 0;
+    }
+    mem
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn tracker_data_type(_self: *mut c_void) -> *mut c_void {
+    (&raw mut CLASS_INFO_TRACKER).cast()
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn tracker_data_new(mut mem: *mut c_void) -> *mut c_void {
+    type AllocFn = unsafe extern "C" fn(usize) -> *mut c_void;
+    type CtorFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32) -> *mut c_void;
+    type RefArrInitFn = unsafe extern "fastcall" fn(*mut c_void);
+    if mem.is_null() {
+        let alloc: AllocFn = unsafe { std::mem::transmute(ALLOC_FN) };
+        mem = unsafe { alloc(TRACKER_SIZE) };
+    }
+    if mem.is_null() {
+        return std::ptr::null_mut();
+    }
+    let dc_ctor: CtorFn = unsafe { std::mem::transmute(DATA_CONTAINER_CTOR) };
+    unsafe {
+        dc_ctor(mem, std::ptr::null_mut(), 0);
+        *(mem as *mut *mut c_void) = (&raw mut DATA_VTABLE_TRACKER).cast();
+        *((mem as usize + OFF_TRACKER_ENEMY_ICON) as *mut i32) = 0;
+        *((mem as usize + OFF_TRACKER_OUTSIDE_ICON) as *mut i32) = 0;
+        *((mem as usize + OFF_TRACKER_BEHIND_ICON) as *mut i32) = 0;
+        let arr = (mem as usize + OFF_TRACKER_VEHICLES) as *mut c_void;
+        let init: RefArrInitFn = std::mem::transmute(REF_ARRAY_INIT);
+        init(arr);
+        *(arr as *mut u32) = REF_ARRAY_VTABLE;
+        *((mem as usize + OFF_TRACKER_MAX_DIST) as *mut f32) = 750.0;
+        *((mem as usize + OFF_TRACKER_ICON_SIZE) as *mut f32) = 10.0;
+        *((mem as usize + OFF_TRACKER_EDGE_PTRS) as *mut u8) = 0;
+        *((mem as usize + OFF_TRACKER_SHOW) as *mut u8) = 0;
+        *((mem as usize + OFF_TRACKER_SPECIFIC) as *mut u8) = 0;
     }
     mem
 }
@@ -866,6 +1061,38 @@ unsafe fn register_classes() -> bool {
             std::ptr::null_mut(),
             CLIENT_CREATOR_SCORE.as_mut_ptr().cast(),
         );
+
+        // 4. CarHornComponentData (CV11a: subclass of Entity.ComponentData)
+        std::ptr::copy_nonoverlapping(
+            COMPONENT_DATA_VTABLE as *const *mut c_void,
+            DATA_VTABLE_HORN.as_mut_ptr(),
+            7,
+        );
+        DATA_VTABLE_HORN[2] = horn_data_type as *mut c_void;
+        ctor(
+            (&raw mut CLASS_INFO_HORN).cast(),
+            std::ptr::null_mut(),
+            &TYPE_INFO_HORN,
+            COMPONENT_DATA_TYPE,
+            horn_data_new as *const c_void,
+            FIELDS_HORN.as_ptr(),
+        );
+
+        // 5. HudVehicleTrackerData (CV11a: subclass of Core.DataContainer, aircraft HUD tracker)
+        std::ptr::copy_nonoverlapping(
+            WEAPON_EFFECTS_VTABLE as *const *mut c_void,
+            DATA_VTABLE_TRACKER.as_mut_ptr(),
+            7,
+        );
+        DATA_VTABLE_TRACKER[2] = tracker_data_type as *mut c_void;
+        ctor(
+            (&raw mut CLASS_INFO_TRACKER).cast(),
+            std::ptr::null_mut(),
+            &TYPE_INFO_TRACKER,
+            DATA_CONTAINER_TYPE,
+            tracker_data_new as *const c_void,
+            FIELDS_TRACKER.as_ptr(),
+        );
     }
     true
 }
@@ -875,7 +1102,7 @@ unsafe extern "C" fn detour_type_map_build() -> i32 {
     if !REGISTERED.swap(true, Ordering::AcqRel) {
         let ok = unsafe { register_classes() };
         crate::log_line(&format!(
-            "air raid: registered TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData (ok={ok})"
+            "air raid: registered TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData + CarHornComponentData + HudVehicleTrackerData (ok={ok})"
         ));
     }
     if let Some(&orig) = ORIG_TYPE_MAP_BUILD.get() {
@@ -1071,7 +1298,7 @@ pub unsafe fn install() -> usize {
             .set(unsafe { std::mem::transmute::<*const c_void, TypeMapFn>(tramp) });
         installed += 1;
         crate::log_line(
-            "air raid: type-map hook installed (TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData)",
+            "air raid: type-map hook installed (TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData + CarHornComponentData + HudVehicleTrackerData)",
         );
     }
 
@@ -1094,4 +1321,29 @@ pub unsafe fn install() -> usize {
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install() -> usize {
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cv11a_bf1943_typeinfo_field_counts_and_layouts_match() {
+        assert_eq!((TYPE_INFO_TVP.flags >> 8) & 0xFF, FIELDS_TVP.len() as u32);
+        assert_eq!((TYPE_INFO_FX.flags >> 8) & 0xFF, 0);
+        assert_eq!(
+            (TYPE_INFO_SCORE.flags >> 8) & 0xFF,
+            FIELDS_SCORE.len() as u32
+        );
+        assert_eq!((TYPE_INFO_HORN.flags >> 8) & 0xFF, FIELDS_HORN.len() as u32);
+        assert_eq!(
+            (TYPE_INFO_TRACKER.flags >> 8) & 0xFF,
+            FIELDS_TRACKER.len() as u32
+        );
+        assert!(OFF_HORN_SOUND_EFFECT + 4 <= HORN_SIZE);
+        assert!(OFF_TRACKER_SPECIFIC + 1 <= TRACKER_SIZE);
+        assert!(OFF_TRACKER_VEHICLES + 0x14 <= OFF_TRACKER_MAX_DIST);
+        assert!(AIRRAID_DLL_MARKER.windows(20).any(|w| w == b"CarHornComponentData"));
+        assert!(AIRRAID_DLL_MARKER.windows(21).any(|w| w == b"HudVehicleTrackerData"));
+    }
 }
