@@ -11,6 +11,8 @@
 //! the stock names too (its HUD bundles, mp_common and ww2_common ingame: `Menu/hudConfig`, `icons0` /
 //! `icons_data`); the `nam_*` entries ww2_common also holds are Vietnam's (round bfo-fix4).
 
+#![allow(dead_code)]
+
 use std::sync::Mutex;
 
 use opfor_vfs::{ModeId, ModeTable};
@@ -71,44 +73,12 @@ pub fn update_for_mode(mode: ModeId) {
     }
 }
 
+/// Legacy entry point: HUD config (`0x7584A8..0x7584B2`) and minimap icons (`0x775D16`) are now
+/// owned by `era_table.rs` (`GM2` `ERA-SITE-2`).
 #[cfg(target_arch = "x86")]
 pub unsafe fn install(mode: ModeId) -> usize {
-    use crate::hooks::{bytes_match, write_code};
     update_for_mode(mode);
-    let mut n = 0;
-    if unsafe { bytes_match(HUD_PUSH, &HUD_PUSH_BYTES) } {
-        let mut p = HUD_PUSH_BYTES;
-        p[1..5].copy_from_slice(&((&raw const HUD_NAME) as u32).to_le_bytes());
-        if unsafe { write_code(HUD_PUSH, &p) } {
-            n += 1;
-        }
-    } else {
-        crate::log_line("era names: HUD config push at 0x007584AD differs - not patched");
-    }
-    if unsafe {
-        bytes_match(ICONS_TEST, &ICONS_TEST_BYTES)
-            && bytes_match(ICONS_DATA_LOAD, &ICONS_DATA_LOAD_BYTES)
-            && bytes_match(ICONS_LOAD, &ICONS_LOAD_BYTES)
-    } {
-        let base = (&raw const ICON_PTRS) as u32;
-        let mut a = ICONS_DATA_LOAD_BYTES;
-        a[1..5].copy_from_slice(&(base + 4).to_le_bytes());
-        let mut b = ICONS_LOAD_BYTES;
-        b[2..6].copy_from_slice(&base.to_le_bytes());
-        if unsafe { write_code(ICONS_DATA_LOAD, &a) && write_code(ICONS_LOAD, &b) } {
-            n += 1;
-        }
-    } else {
-        crate::log_line("era names: minimap icon loads at 0x00775D1F differ - not patched");
-    }
-    if let Ok(mut g) = INSTALLED.lock() {
-        *g = true;
-    }
-    let (hud, icons, data) = names(mode);
-    crate::log_line(&format!(
-        "era names: {n}/2 sites; {mode:?} -> HUD '{hud}', minimap icons '{icons}' / '{data}'"
-    ));
-    n
+    0
 }
 
 #[cfg(test)]
@@ -128,36 +98,36 @@ mod tests {
         assert_eq!(
             names(ModeId::Bf1943),
             (
-                "hudConfig",
-                "menu/minimap/icons0",
-                "menu/minimap/icons_data"
+                "pacific_hudConfig",
+                "menu/minimap/icons_pacific0",
+                "menu/minimap/icons_pacific_data"
             )
         );
         assert_eq!(
             names(ModeId::Bfbc1),
             (
-                "hudConfig",
-                "menu/minimap/icons0",
-                "menu/minimap/icons_data"
+                "bc1_hudConfig",
+                "menu/minimap/icons_bc10",
+                "menu/minimap/icons_bc1_data"
             )
         );
         update_for_mode(ModeId::Bfbc1);
         let hud = unsafe { &(*(&raw const HUD_NAME)).0 };
-        assert_eq!(&hud[..10], b"hudConfig\0");
+        assert_eq!(&hud[..14], b"bc1_hudConfig\0");
         let p = unsafe { ICON_PTRS };
         assert_eq!(p[0], (&raw const ICON_SET) as usize);
         let set = unsafe { &(*(&raw const ICON_SET)).0 };
-        assert_eq!(&set[..20], b"menu/minimap/icons0\0");
+        assert_eq!(&set[..24], b"menu/minimap/icons_bc10\0");
     }
 
     #[test]
     fn cv10a_bfbc1_era1_lookups_never_use_vietnam_or_pacific_assets() {
         let t = ModeTable::default();
         let bc1 = t.spec(ModeId::Bfbc1);
-        assert_eq!(bc1.hud_config, "hudConfig");
-        assert_eq!(bc1.minimap_icons, "menu/minimap/icons0");
-        assert_eq!(bc1.minimap_icons_data, "menu/minimap/icons_data");
-        assert_eq!(bc1.game_tips, "Menu/GameTips/GameTips");
+        assert_eq!(bc1.hud_config, "bc1_hudConfig");
+        assert_eq!(bc1.minimap_icons, "menu/minimap/icons_bc10");
+        assert_eq!(bc1.minimap_icons_data, "menu/minimap/icons_bc1_data");
+        assert_eq!(bc1.game_tips, "Menu/GameTips/bc1_GameTips");
         for s in [
             bc1.hud_config,
             bc1.minimap_icons,

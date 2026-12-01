@@ -16,7 +16,7 @@ use crate::bfbc1::flag_val;
 pub fn render_mode_manifest(mode: ModeId, enabled: bool) -> String {
     let table = ModeTable::new(0x0F);
     let spec = table.spec(mode);
-    let label = std::str::from_utf8(&spec.label_8).unwrap_or("BFBC2");
+    let label = spec.label;
     let era_order = ModeId::HUB_ORDER
         .iter()
         .position(|&m| m == mode)

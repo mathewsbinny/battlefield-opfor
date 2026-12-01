@@ -33,6 +33,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("display_mode.rs", include_str!("display_mode.rs")),
     ("dx_overlay.rs", include_str!("dx_overlay.rs")),
     ("era_names.rs", include_str!("era_names.rs")),
+    ("era_table.rs", include_str!("era_table.rs")),
     ("era_ui.rs", include_str!("era_ui.rs")),
     ("hooks.rs", include_str!("hooks.rs")),
     ("imports.rs", include_str!("imports.rs")),
@@ -69,9 +70,19 @@ const SOURCES: &[(&str, &str)] = &[
     ("levelfix/vo.rs", include_str!("levelfix/vo.rs")),
 ];
 
-/// Table sites whose address the host computes rather than names (the tips sites: pacific.rs patches the two
-/// `push` immediates of 0x751BC2 / 0x7776EA at +7).
-const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
+/// Table sites whose address the host computes rather than names.
+/// Legacy mode-1 piggyback sites in `patch_sites.rs` (`0x75FCC9`, `0x75FDB7`, `0x75FE35`, `0x75AEA1`,
+/// `0x751BC9`, `0x7776F1`, `0x775D1F`, `0x775D24`) were superseded by `GM2` (`era_table.rs`).
+const COMPUTED: &[usize] = &[
+    0x0075_1BC9,
+    0x0077_76F1,
+    0x0075_FCC9,
+    0x0075_FDB7,
+    0x0075_FE35,
+    0x0075_AEA1,
+    0x0077_5D1F,
+    0x0077_5D24,
+];
 
 /// Sites the host applies whose table entries the suite has not recorded yet (the suite's spec/engine/module.md lists
 /// them as OPFOR's). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave
@@ -108,6 +119,44 @@ const PENDING_SUITE: &[usize] = &[
     0x00F9_D0A0,
     0x0130_F100,
     0x0131_6040,
+    // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
+    0x0075_FCC0,
+    0x0075_FDA4,
+    0x0075_AEA7,
+    0x0075_AEB0,
+    0x0075_AEB2,
+    0x0075_84A8,
+    0x0075_84AB,
+    0x0075_1BC2,
+    0x0077_76EA,
+    0x0077_5D16,
+    0x0094_2247,
+    0x0094_2291,
+    0x0094_22E0,
+    0x0095_73D1,
+    0x0095_7631,
+    0x0092_0D24,
+    0x0092_0E77,
+    0x0092_0FB4,
+    0x0092_1107,
+    0x0093_D14F,
+    0x0093_D198,
+    0x0093_D19A,
+    0x0094_69D5,
+    0x0094_69DC,
+    0x0094_69E3,
+    0x0094_6A75,
+    0x0094_6A7C,
+    0x0094_6A83,
+    0x0094_6B35,
+    0x0094_6B3C,
+    0x0094_6B43,
+    0x0093_C4E1,
+    0x0093_C4E8,
+    0x0093_C4EF,
+    0x0093_C561,
+    0x0093_C568,
+    0x0093_C56F,
 ];
 
 #[test]

@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 31, Queued later 116, On hold 29, Done 563, Dropped or merged 61.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 565, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -39,7 +39,7 @@
 | CLI-RENAME | suite, OPFOR, bfo, xenolith | tooling | The suite's CLI binary bfbc2.exe renamed to bc2tools.exe, with a forwarding bfbc2.exe shim for one release: User ruling 2026-11-28, part of the PR1c naming work. Scope: the binary name in bc2-cli and every reference to it in the suite (docs, run_tests, CI workflows, scripts, include_str! keyed help text, environment ... |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 
-## Queued: battlefield-opfor's phase (31)
+## Queued: battlefield-opfor's phase (29)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -56,8 +56,6 @@
 | BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs takes a path match with DICE's PC mp_common for a content match, so 902 BFBC1 ... |  |  |
 | BFO-DEFECTS | bfo | bfbc1 | Open bfo defects no round owns yet: B21 BFBC1 VO stubbed (6,449 of 6,570 Waves), B26 BFBC1 saved-games list (to confirm; or LS3), B15 / B17 rest / B18 root (to confirm), B34 dead opfor.ini keys. |  |  |
 | EP1-EP4 | bfo | eras | Each era's own gameplay data model through engine patching: EP1 static (S), EP2 era-table columns + 0x459530 redirect + repoint + KitConfig thunk + validator (with GM2), EP3 bucket-to-slot cave (only for >4 kit ranks), EP4 career per era and PERS-SCORE-2 attach; live runs ... |  |  |
-| GM2 | bfo | eras | Native eras' engine patch set in the host, on GM4's host era table: Fixes B10 (parser forces the active era, ERA-OPF-2) and B11 (era numbers); every range digest-checked first; with EP2. |  |  |
-| GM3 | bfo | eras | Each era's complete data set, registered: Mode partitions, menu / HUD config, tips, icons, shared-config clone, award / stats categories; WW2 level descriptions drop nam (ERA-LIC-3); fixes B13. |  |  |
 | HUB0-HUB5 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
 | MV0-12 | bfo, suite | editor | The map-editor export install in battlefield-opfor: bfo has no install path for the editor's exports; build on bc2_install::mapedit / IN1. Size M. |  |  |
 | MV0-13 | bfo, suite | host | Dev and research hooks; testrun and the crash reader retargeted at bfo: The 51 diagnostic probes, [dev] virtual_pad, testrun / playtest and the crash-reader format pointed at OPFOREngine.exe. Size M. |  |  |
@@ -230,7 +228,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (563)
+## Done (565)
 
 Most recent first.
 
@@ -267,6 +265,8 @@ Most recent first.
 | LS7 | 2026-12-01 |  | bfo | BFBC1 dog tags (then unhidden) |  |
 | HK0-table | 2026-12-01 |  | suite | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py |  |
 | GRK4 | 2026-12-01 |  | bfo | Gunrack polish |  |
+| GM3 | 2026-12-01 |  | bfo | Each era's complete data set, registered |  |
+| GM2 | 2026-12-01 |  | bfo | Native eras' engine patch set in the host, on GM4's host era table |  |
 | ERA-TAGS | 2026-12-01 |  | xenolith, suite, bfo | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2 |  |
 | ERA-MODID-ALIGN | 2026-12-01 |  | bfo | Align ModeSpec::matchmaking_mod_id for BFBC1 from BFBC1 to canonical BC1 (ERA-NAT-1) |  |
 | CV8d | 2026-12-01 |  | xenolith | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle |  |

@@ -48,6 +48,7 @@ const STRING_DTOR: usize = 0x0040_1470;
 const STING_RANK: &str = "Sound/Beach_Music/BMUS_USSting02A_Wave";
 
 static PACIFIC_TIPS_CSTR: &[u8] = b"Menu/GameTips/pacific_GameTips\0";
+static BC1_TIPS_CSTR: &[u8] = b"Menu/GameTips/bc1_GameTips\0";
 static TIPS_NAME_PTR: AtomicPtr<u8> = AtomicPtr::new(NAM_TIPS_PTR as *mut u8);
 
 #[repr(C)]
@@ -96,6 +97,7 @@ const STOCK_TIPS_PTR: usize = 0x0142_ADB4;
 fn tips_ptr(mode: ModeId) -> *mut u8 {
     match opfor_vfs::ModeTable::default().spec(mode).game_tips {
         "Menu/GameTips/pacific_GameTips" => PACIFIC_TIPS_CSTR.as_ptr() as *mut u8,
+        "Menu/GameTips/bc1_GameTips" => BC1_TIPS_CSTR.as_ptr() as *mut u8,
         "Menu/GameTips/GameTips" => STOCK_TIPS_PTR as *mut u8,
         _ => NAM_TIPS_PTR as *mut u8,
     }
@@ -336,25 +338,7 @@ pub unsafe fn install() -> usize {
 
     let mut installed = 0usize;
 
-    // 1. Pacific War Game Tips (`0x00751BC2`, `0x007776EA`)
-    if TIPS_SITES
-        .iter()
-        .all(|&s| unsafe { hooks::bytes_match(s, &TIPS_BYTES) })
-    {
-        let ptr_addr = (&raw const TIPS_NAME_PTR) as u32;
-        let mut p = [0u8; 5];
-        p[0] = 0xA1; // mov eax, [moffs32]
-        p[1..5].copy_from_slice(&ptr_addr.to_le_bytes());
-        let ok = TIPS_SITES
-            .iter()
-            .all(|&site| unsafe { hooks::write_code(site + TIPS_MOV_OFFSET, &p) });
-        if ok {
-            installed += 1;
-            crate::log_line(
-                "pacific: GameTips redirect installed (Menu/GameTips/pacific_GameTips)",
-            );
-        }
-    }
+    // 1. Game Tips (`0x00751BC2`, `0x007776EA`) are now owned by `era_table.rs` (`GM2` `ERA-SITE-2`).
 
     let overlay_layout_ok = unsafe {
         hooks::bytes_match(MAP_OVERLAY_START, &MAP_OVERLAY_START_BYTES)
@@ -498,7 +482,8 @@ mod tips_tests {
             tips_ptr(ModeId::Bf1943),
             PACIFIC_TIPS_CSTR.as_ptr() as *mut u8
         );
-        assert_eq!(tips_ptr(ModeId::Bfbc1) as usize, STOCK_TIPS_PTR);
+        assert_eq!(tips_ptr(ModeId::Bfbc1), BC1_TIPS_CSTR.as_ptr() as *mut u8);
+        assert_eq!(tips_ptr(ModeId::Bfbc2) as usize, STOCK_TIPS_PTR);
         assert_eq!(tips_ptr(ModeId::Vietnam) as usize, NAM_TIPS_PTR);
     }
 }

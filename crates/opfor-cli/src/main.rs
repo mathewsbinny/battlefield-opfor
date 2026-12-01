@@ -22,6 +22,7 @@ mod era_parity;
 mod era_tags;
 mod fn2_fix;
 mod fonts1943;
+mod gm3_data;
 mod icons1943;
 mod install;
 mod level_gamemode;
@@ -86,6 +87,7 @@ fn main() -> ExitCode {
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
         "bfbc1-level-gamemode" => level_gamemode::cmd_bfbc1_level_gamemode(&root, &args[1..]),
         "era-tags" => era_tags::cmd_era_tags(&root, &args[1..]),
+        "gm3-data" => gm3_data::cmd_gm3_data(&root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
         "rename-xenon-atlases" => era_parity::cmd_rename_xenon_atlases(&args[1..]),
@@ -152,6 +154,7 @@ fn print_usage() {
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli bfbc1-level-gamemode [--check] [--opfor <dir>]\n\
            opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--opfor <dir>]\n\
+           opfor-cli gm3-data [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
            opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]\n\

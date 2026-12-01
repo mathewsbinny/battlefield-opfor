@@ -1,11 +1,12 @@
 //! 4-Mode engine table generalizing OPFOR's game-mode architecture across:
-//! - Mode 0: Battlefield: Bad Company 2 (`BC2`)
-//! - Mode 1: BFBC2: Vietnam (`VIETNAM`)
-//! - Mode 2: Battlefield 1943 (`PACIFIC`)
-//! - Mode 3: Battlefield: Bad Company 1 (`BFBC1`)
+//! - Mode 0: Battlefield: Bad Company 2 (`BC2`, label `BFBC2`)
+//! - Mode 1: BFBC2: Vietnam (`VIETNAM`, label `BFBC2Nam`)
+//! - Mode 2: Battlefield 1943 (`PACIFIC`, label `BFBC2143`)
+//! - Mode 3: Battlefield: Bad Company 1 (`BC1`, label `BFBC2Beach`)
 //!
-//! All sub-modes that ride on `UiManager+0xC8C8C == 1` share an exact 8-byte
-//! `gameModChange` frame label so the `0x0075FDB7` push begin/end pair stays valid.
+//! Native engine eras (`GM2`, spec `engine/eras.md` `ERA-NAT-1` / `ERA-N-8`): `UiManager+0xC8C8C`
+//! holds the native era index `0..3`, and `era_table.rs` supplies per-era labels, resource names,
+//! tags, and menu-tracker pages from the host era table.
 
 /// Canonical OPFOR era / game mode identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,14 +56,14 @@ impl ModeId {
         .find_map(|(k, m)| t.eq_ignore_ascii_case(k).then_some(m))
     }
 
-    /// Parse from `changeGameMod` / `opforEnterMode` numeric argument.
+    /// Parse from `changeGameMod` / `opforEnterMode` numeric argument (`ERA-NAT-1` / `ERA-RISK-4`).
     #[must_use]
     pub fn from_menu_code(code: i32) -> Self {
         match code {
             0 => Self::Bfbc2,
             1 => Self::Vietnam,
-            2 | 3 => Self::Bf1943, // keeps DICE's BFBC2143 (3) & Beach (2) compatibility
-            4 => Self::Bfbc1,
+            2 => Self::Bf1943,
+            3 | 4 => Self::Bfbc1, // native 3; keeps legacy 4 compatibility
             _ => Self::Bfbc2,
         }
     }
@@ -73,27 +74,22 @@ impl ModeId {
         1u32 << (self as u32)
     }
 
-    /// Underlying `BFBC2Game.exe` `UiManager+0xC8C8C` engine mode (`0` or `1`).
-    /// Modes 2 (BF1943) and 3 (BFBC1) ride on engine mode `1` until all 33
-    /// mode-reader sites are expanded to native 4-way tables.
+    /// Native `BFBC2Game.exe` `UiManager+0xC8C8C` engine mode (`0..3`, `ERA-NAT-1` / `GM2`).
     #[must_use]
     pub const fn engine_mode(self) -> i32 {
-        match self {
-            Self::Bfbc2 => 0,
-            Self::Vietnam | Self::Bf1943 | Self::Bfbc1 => 1,
-        }
+        self as i32
     }
 }
 
-/// Static per-mode specification for `dinput8.dll` hooks and the 4-Blade Hub.
+/// Static per-mode specification for `opfor-host` (`era_table.rs`) and the 4-Blade Hub.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModeSpec {
     pub id: ModeId,
     pub slug: &'static str,
     pub display_name: &'static str,
     pub matchmaking_mod_id: &'static str,
-    /// Fixed 8-byte `gameModChange` label (`"BFBC2Nam"`, `"BFBC2143"`, `"BFBC2BC1"`).
-    pub label_8: [u8; 8],
+    /// Native `gameModChange` frame label (`"BFBC2"`, `"BFBC2Nam"`, `"BFBC2143"`, `"BFBC2Beach"`).
+    pub label: &'static str,
     pub menu_config: &'static str,
     /// The HUD config the era's content holds (engine mode 1 asks for `nam_hudConfig` at 0x7584AD).
     pub hud_config: &'static str,
@@ -129,7 +125,7 @@ impl ModeTable {
                 slug: "bfbc2",
                 display_name: "Battlefield: Bad Company 2",
                 matchmaking_mod_id: "BC2",
-                label_8: *b"BFBC2\0\0\0",
+                label: "BFBC2",
                 menu_config: "menuConfig",
                 hud_config: "hudConfig",
                 game_tips: "Menu/GameTips/GameTips",
@@ -143,7 +139,7 @@ impl ModeTable {
                 slug: "vietnam",
                 display_name: "BFBC2: Vietnam",
                 matchmaking_mod_id: "VIETNAM",
-                label_8: *b"BFBC2Nam",
+                label: "BFBC2Nam",
                 menu_config: "nam_menuConfig",
                 hud_config: "nam_hudConfig",
                 game_tips: "Menu/GameTips/nam_GameTips",
@@ -157,18 +153,12 @@ impl ModeTable {
                 slug: "bf1943",
                 display_name: "Battlefield 1943",
                 matchmaking_mod_id: "PACIFIC",
-                label_8: *b"BFBC2143",
+                label: "BFBC2143",
                 menu_config: "pacific_menuConfig",
-                // BF1943's own HUD config and icon set carry the stock names: Menu/hudConfig (BF1943's
-                // beach_sfx stings) and menu/minimap/icons0 (its 512 KB atlas) / icons_data are in its
-                // HUD bundles (menu/hud/hud_multiplayer*), mp_common and ww2_common ingame. The
-                // nam_hudConfig / icons_nam0 / icons_nam_data that ww2_common also holds are Vietnam's
-                // (nam victory stings, Vietnam's 2 MB atlas), which CA0 #4 had picked by name only.
-                // There is no pacific_hudConfig or icons_pacific* asset yet (ERA-SITE-2's defaults)
-                hud_config: "hudConfig",
+                hud_config: "pacific_hudConfig",
                 game_tips: "Menu/GameTips/pacific_GameTips",
-                minimap_icons: "menu/minimap/icons0",
-                minimap_icons_data: "menu/minimap/icons_data",
+                minimap_icons: "menu/minimap/icons_pacific0",
+                minimap_icons_data: "menu/minimap/icons_pacific_data",
                 // BFBC2's four classes a side (Assault, Demolition, Support, Recon), not BF1943's own three:
                 // the user's ruling (2026-10-30, restated 2026-11-28) and the installed WW2_US / WW2_JP kits
                 kit_count: 4,
@@ -179,19 +169,12 @@ impl ModeTable {
                 slug: "bfbc1",
                 display_name: "Battlefield: Bad Company",
                 matchmaking_mod_id: "BC1",
-                label_8: *b"BFBC2BC1",
-                // BFBC1 rides engine mode 1, whose picker (0x0075AEA1) resolves the config by name
-                // (0x0075AE80). BFBC1's mainmenu-00 replaces stock Package mainmenu, the only
-                // bundle with nam_menuConfig, and no bc1_menuConfig exists: the name it resolves is
-                // stock BFBC2's menuConfig (in its own bundle, and in stock Dist mainmenu-00)
-                menu_config: "menuConfig",
-                // BFBC1's content holds stock BFBC2's names: its mp_common ingame and HUD bundles carry
-                // Menu/hudConfig and menu/minimap/icons0 / icons_data, and the tips are stock
-                // Menu/GameTips/GameTips from the common loader bundles (CA0 #1 / #3: there is no bc1_* asset)
-                hud_config: "hudConfig",
-                game_tips: "Menu/GameTips/GameTips",
-                minimap_icons: "menu/minimap/icons0",
-                minimap_icons_data: "menu/minimap/icons_data",
+                label: "BFBC2Beach",
+                menu_config: "bc1_menuConfig",
+                hud_config: "bc1_hudConfig",
+                game_tips: "Menu/GameTips/bc1_GameTips",
+                minimap_icons: "menu/minimap/icons_bc10",
+                minimap_icons_data: "menu/minimap/icons_bc1_data",
                 kit_count: 5,
                 accent_hex: "#e0a82e",
             },
@@ -233,11 +216,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn eight_byte_labels_match_vietnam_length() {
+    fn native_era_labels_and_engine_modes() {
         let table = ModeTable::new(0x0F);
-        assert_eq!(&table.spec(ModeId::Vietnam).label_8, b"BFBC2Nam");
-        assert_eq!(&table.spec(ModeId::Bf1943).label_8, b"BFBC2143");
-        assert_eq!(&table.spec(ModeId::Bfbc1).label_8, b"BFBC2BC1");
+        assert_eq!(table.spec(ModeId::Bfbc2).label, "BFBC2");
+        assert_eq!(table.spec(ModeId::Vietnam).label, "BFBC2Nam");
+        assert_eq!(table.spec(ModeId::Bf1943).label, "BFBC2143");
+        assert_eq!(table.spec(ModeId::Bfbc1).label, "BFBC2Beach");
+        assert_eq!(ModeId::Bfbc2.engine_mode(), 0);
+        assert_eq!(ModeId::Vietnam.engine_mode(), 1);
+        assert_eq!(ModeId::Bf1943.engine_mode(), 2);
+        assert_eq!(ModeId::Bfbc1.engine_mode(), 3);
+        assert_eq!(ModeId::from_menu_code(0), ModeId::Bfbc2);
+        assert_eq!(ModeId::from_menu_code(1), ModeId::Vietnam);
+        assert_eq!(ModeId::from_menu_code(2), ModeId::Bf1943);
+        assert_eq!(ModeId::from_menu_code(3), ModeId::Bfbc1);
     }
 
     /// The menu config each era's engine-mode-1 picker is pointed at must be a partition its main
@@ -249,7 +241,7 @@ mod tests {
         assert_eq!(t.spec(ModeId::Bfbc2).menu_config, "menuConfig");
         assert_eq!(t.spec(ModeId::Vietnam).menu_config, "nam_menuConfig");
         assert_eq!(t.spec(ModeId::Bf1943).menu_config, "pacific_menuConfig");
-        assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "menuConfig");
+        assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "bc1_menuConfig");
         for id in ModeId::HUB_ORDER {
             assert!(
                 t.spec(id).menu_config.len() < 31,
@@ -258,33 +250,36 @@ mod tests {
         }
     }
 
-    /// The names an era's engine-mode-1 sites are pointed at exist in its content (CA0 #1 / #3).
+    /// Each era names its own registered GM3 HUD config, tips, and minimap icon set (`ERA-SITE-2`).
     #[test]
     fn hud_tips_and_icons_are_names_the_content_holds() {
         let t = ModeTable::new(0x0F);
         let bc1 = t.spec(ModeId::Bfbc1);
         assert_eq!(
             (bc1.hud_config, bc1.game_tips),
-            ("hudConfig", "Menu/GameTips/GameTips")
+            ("bc1_hudConfig", "Menu/GameTips/bc1_GameTips")
         );
         assert_eq!(
             (bc1.minimap_icons, bc1.minimap_icons_data),
-            ("menu/minimap/icons0", "menu/minimap/icons_data")
+            ("menu/minimap/icons_bc10", "menu/minimap/icons_bc1_data")
         );
         let ww2 = t.spec(ModeId::Bf1943);
         assert_eq!(
             (ww2.hud_config, ww2.game_tips),
-            ("hudConfig", "Menu/GameTips/pacific_GameTips")
+            ("pacific_hudConfig", "Menu/GameTips/pacific_GameTips")
         );
         assert_eq!(
             (ww2.minimap_icons, ww2.minimap_icons_data),
-            ("menu/minimap/icons0", "menu/minimap/icons_data")
+            (
+                "menu/minimap/icons_pacific0",
+                "menu/minimap/icons_pacific_data"
+            )
         );
-        // never Vietnam's assets, which ww2_common also carries under the mode-1 names
         let nam = t.spec(ModeId::Vietnam);
         assert_ne!(ww2.hud_config, nam.hud_config);
         assert_ne!(ww2.minimap_icons, nam.minimap_icons);
         assert_ne!(ww2.minimap_icons_data, nam.minimap_icons_data);
+        assert_ne!(bc1.hud_config, nam.hud_config);
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
             assert!(

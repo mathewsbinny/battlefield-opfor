@@ -32,6 +32,7 @@ mod crash_record;
 mod display_mode;
 mod dx_overlay;
 mod era_names;
+mod era_table;
 mod era_ui;
 mod hooks;
 mod imports;
@@ -613,7 +614,19 @@ fn main() {
         let persist_hooks = unsafe { persistence::install(&root, initial_mode) };
         let (lvl_hooks, lvl_expected) = unsafe { levelfix::install(initial_mode) };
         let pac_hooks = unsafe { pacific::install() };
-        let names_hooks = unsafe { era_names::install(initial_mode) };
+        let (mode_table_snap, vietnam_offline) = hooks::STATE
+            .lock()
+            .ok()
+            .and_then(|g| {
+                g.as_ref().map(|s| {
+                    (
+                        s.table.clone(),
+                        s.table.is_installed(opfor_vfs::ModeId::Vietnam),
+                    )
+                })
+            })
+            .unwrap_or_else(|| (opfor_vfs::ModeTable::default(), false));
+        let era_table_hooks = unsafe { era_table::install_all(&mode_table_snap, vietnam_offline) };
         let bf43_hooks = unsafe { bf1943::install() };
         let ar_hooks = unsafe { airraid::install() };
         let prompt_hooks = unsafe { prompts::install() };
@@ -639,7 +652,7 @@ fn main() {
             crash_record::ENGINE_FRAME_FILTER_CALL
         ));
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
+            "Tier 1 build-795745 hooks installed: core={patched}/7, era_table={era_table_hooks}/20, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/4, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)

@@ -25,14 +25,10 @@ pub mod bc2_795745 {
         0x95, 0xC2, 0x83, 0xC2, 0x01, 0x8B, 0xEA,
     ];
 
-    // Mode switch & Vietnam offline gate
+    // Mode switch (`0x0075FCB0`); gate cave (`0x75FCC0`), labels (`0x75FDA4`), and menu config
+    // (`0x75AEA7..0x75AEB7`) are owned by `era_table.rs` (`GM2`).
     pub const SET_GAME_MOD: usize = 0x0075_FCB0;
     pub const SET_GAME_MOD_PROLOGUE: [u8; 8] = [0x83, 0xEC, 0x0C, 0x55, 0x8B, 0x6C, 0x24, 0x14];
-    pub const MOD_SWITCH_GATE: usize = 0x0075_FCC9;
-    pub const NAM_REDEEM_EVENT: usize = 0x0075_FE35;
-    pub const NAM_LABEL_PUSHES: usize = 0x0075_FDB7;
-    pub const NAM_LABEL_PUSHES_BYTES: [u8; 10] =
-        [0x68, 0x74, 0xB2, 0x42, 0x01, 0x68, 0x6C, 0xB2, 0x42, 0x01];
 
     // Main-menu extern getter & APT value constructors
     pub const MENU_EXTERN_GETTER: usize = 0x0076_EC30;
@@ -42,14 +38,6 @@ pub mod bc2_795745 {
     // Startup profile gameMod string parser (`0x008FF330`)
     pub const PARSE_GAME_MOD: usize = 0x008F_F330;
     pub const PARSE_GAME_MOD_PROLOGUE: [u8; 6] = [0x56, 0x8B, 0x74, 0x24, 0x08, 0x56];
-
-    // Main-menu config / music picker (`0x0075AEA1`: `push "nam_menuConfig"` at +18)
-    pub const MENU_CONFIG_PICK: usize = 0x0075_AEA1;
-    pub const MENU_CONFIG_PICK_BYTES: [u8; 22] = [
-        0x8B, 0x80, 0x8C, 0x8C, 0x0C, 0x00, 0x83, 0xF8, 0x01, 0x8B, 0x0D, 0xA8, 0x4C, 0x9A, 0x01,
-        0x75, 0x63, 0x68, 0x64, 0xB1, 0x42, 0x01,
-    ];
-    pub const MENU_CONFIG_PUSH_IMM_OFFSET: usize = 18;
 
     // UI manager per-frame flag update (`0x0092A160`)
     pub const UI_FLAGS: usize = 0x0092_A160;
@@ -95,12 +83,7 @@ impl GameModeState {
     }
 
     pub const fn menu_code(&self) -> i32 {
-        match self.active {
-            ModeId::Bfbc2 => 0,
-            ModeId::Vietnam => 1,
-            ModeId::Bf1943 => 3,
-            ModeId::Bfbc1 => 4,
-        }
+        self.active.engine_mode()
     }
 }
 
@@ -671,33 +654,10 @@ pub unsafe fn install_all() -> usize {
         }
     }
 
-    // 2. Multi-mode offline gate & redeem popup bypass
-    if unsafe {
-        patch_verified(bc2_795745::MOD_SWITCH_GATE, &[0x75, 0x16], &[0xEB, 0x23])
-            && patch_verified(bc2_795745::NAM_REDEEM_EVENT, &[0x75, 0x10], &[0xEB, 0x10])
-    } {
-        installed += 1;
-    }
+    // Legacy patches #2 (MOD_SWITCH_GATE / NAM_REDEEM_EVENT), #3 (NAM_LABEL_PUSHES), and #8
+    // (MENU_CONFIG_PICK) are retired into `era_table.rs` (`GM2` `ERA-NAT-4`, `ERA-N-3`, `ERA-SITE-2`).
 
-    // 3. Dynamic 8-byte label buffer pushes (`0x0075FDB7`)
-    let begin_addr = (&raw const LABEL_BUF) as usize;
-    let end_addr = begin_addr + 8;
-    let mut label_patch = [0u8; 10];
-    label_patch[0] = 0x68;
-    label_patch[1..5].copy_from_slice(&(end_addr as u32).to_le_bytes());
-    label_patch[5] = 0x68;
-    label_patch[6..10].copy_from_slice(&(begin_addr as u32).to_le_bytes());
-    if unsafe {
-        patch_verified(
-            bc2_795745::NAM_LABEL_PUSHES,
-            &bc2_795745::NAM_LABEL_PUSHES_BYTES,
-            &label_patch,
-        )
-    } {
-        installed += 1;
-    }
-
-    // 4. `SetGameMod` (`0x0075FCB0`)
+    // 2. `SetGameMod` (`0x0075FCB0`)
     if let Some(tramp) = unsafe {
         install_detour(
             bc2_795745::SET_GAME_MOD,
@@ -749,25 +709,7 @@ pub unsafe fn install_all() -> usize {
         installed += 1;
     }
 
-    // 8. Main-menu music config redirect (`0x0075AEA1`)
-    if unsafe {
-        bytes_match(
-            bc2_795745::MENU_CONFIG_PICK,
-            &bc2_795745::MENU_CONFIG_PICK_BYTES,
-        )
-    } {
-        let cfg_addr = (&raw const MENU_CONFIG_BUF) as u32;
-        if unsafe {
-            write_code(
-                bc2_795745::MENU_CONFIG_PICK + bc2_795745::MENU_CONFIG_PUSH_IMM_OFFSET,
-                &cfg_addr.to_le_bytes(),
-            )
-        } {
-            installed += 1;
-        }
-    }
-
-    // 9. `UiFlags` (`0x0092A160`)
+    // 6. `UiFlags` (`0x0092A160`)
     if let Some(tramp) = unsafe {
         install_detour(
             bc2_795745::UI_FLAGS,
@@ -795,8 +737,6 @@ pub unsafe fn install_all() -> usize {
 
     if let Ok(guard) = STATE.lock() {
         if let Some(st) = guard.as_ref() {
-            let spec = st.table.spec(st.active);
-            unsafe { sync_mode_buffers(st.active, &spec.label_8) };
             let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
             if !st.hub_active && (st.active != ModeId::Bfbc2 || has_autostart) {
                 AUTO_SWITCH_PENDING.store(true, Ordering::Release);
@@ -1183,11 +1123,6 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
     }
     let era = level_era(tag.as_deref(), session);
     let engine = era.engine_mode();
-    // the mode-1 sites read the host's name buffers: fill them for the level's era when it rides mode 1
-    if engine == 1 && BUFFERS_ERA.load(Ordering::Acquire) != era as usize {
-        let spec = ModeTable::default().spec(era).clone();
-        unsafe { sync_mode_buffers(era, &spec.label_8) };
-    }
     static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
     let key = ((era as usize) << 8) | usize::from(tag.is_some());
     if LAST.swap(key, Ordering::AcqRel) != key {
@@ -1219,20 +1154,17 @@ pub fn pad_list_request(name: &str, args: &str) -> Option<String> {
     Some(format!("{},0", fields.first().copied().unwrap_or("0")))
 }
 
-/// The era a setter call selects. A menu call carries a menu code (`ModeId::from_menu_code`). A replay carries the
-/// engine mod: the engine's own value for the active era keeps that era (a BF1943 / BFBC1 session rides engine mod 1,
-/// so a presence re-apply of 1 must not make it Vietnam); a different value is the engine changing base, and the
-/// era follows it (0 BFBC2, 1 Vietnam), as OPFOR's `MapRequest` does.
+/// The era a setter call selects (`GM2` native eras `0..3`, `ERA-NAT-2` unsigned clamp).
+/// Both menu calls and engine replays carry native era values `0..3` (legacy menu code `4` maps to `Bfbc1`).
 #[must_use]
-pub fn setter_request(from_menu: bool, arg: i32, active: ModeId) -> ModeId {
+pub fn setter_request(from_menu: bool, arg: i32, _active: ModeId) -> ModeId {
     if from_menu {
         return ModeId::from_menu_code(arg);
     }
-    if arg == active.engine_mode() {
-        return active;
-    }
-    match arg {
+    match crate::era_table::clamp_era(arg, crate::era_table::era_count()) {
         1 => ModeId::Vietnam,
+        2 => ModeId::Bf1943,
+        3 => ModeId::Bfbc1,
         _ => ModeId::Bfbc2,
     }
 }
@@ -1259,7 +1191,7 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
     let mut engine_mode = if from_menu {
         ModeId::from_menu_code(mode).engine_mode()
     } else {
-        mode.clamp(0, 1)
+        crate::era_table::clamp_era(mode, crate::era_table::era_count()) as i32
     };
     if let Ok(mut guard) = STATE.lock() {
         if let Some(st) = guard.as_mut() {
@@ -1268,12 +1200,11 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
             let resolved = st.select_mode(requested);
             engine_mode = resolved.engine_mode();
             let spec = st.table.spec(resolved);
-            unsafe { sync_mode_buffers(resolved, &spec.label_8) };
             crate::log_line(&format!(
                 "SetGameMod: {} request={mode} (from 0x{ret:08X}) -> mode={} (engine={engine_mode}, label={}){}",
                 if from_menu { "menu" } else { "replay" },
                 spec.slug,
-                std::str::from_utf8(&spec.label_8).unwrap_or("?"),
+                spec.label,
                 if before == resolved {
                     ""
                 } else {
@@ -1351,33 +1282,20 @@ unsafe extern "fastcall" fn detour_extern_getter(
 mod tests {
     use super::*;
 
-    /// Only the menu's changeGameMod carries a menu code; a replay's engine mod keeps an era that rides it
-    /// (HK0's bug 3: the presence re-apply at 0x94EB3F switched a BF1943 / BFBC1 session to Vietnam).
+    /// Native eras 0..3: both replays and menu calls map directly to their native era, with
+    /// out-of-range values clamped to 0 (`ERA-NAT-2`).
     #[test]
-    fn setter_replays_keep_the_era_that_rides_the_engine_mod() {
-        for era in [ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
-            assert_eq!(
-                setter_request(false, 1, era),
-                era,
-                "{era:?} after a presence re-apply of 1"
-            );
-            assert_eq!(
-                setter_request(false, 0, era),
-                ModeId::Bfbc2,
-                "{era:?}: the engine went to base 0"
-            );
+    fn setter_replays_and_menu_codes_use_native_eras() {
+        for era in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+            assert_eq!(setter_request(false, era.engine_mode(), era), era);
+            assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2);
         }
-        assert_eq!(setter_request(false, 0, ModeId::Bfbc2), ModeId::Bfbc2);
-        assert_eq!(setter_request(false, 1, ModeId::Bfbc2), ModeId::Vietnam);
-        assert_eq!(
-            setter_request(false, 7, ModeId::Bf1943),
-            ModeId::Bfbc2,
-            "out of range: base 0"
-        );
+        assert_eq!(setter_request(false, -1, ModeId::Bf1943), ModeId::Bfbc2);
+        assert_eq!(setter_request(false, 7, ModeId::Bf1943), ModeId::Bfbc2);
         // the menu's codes (ModeId::from_menu_code)
         assert_eq!(setter_request(true, 1, ModeId::Bf1943), ModeId::Vietnam);
-        assert_eq!(setter_request(true, 3, ModeId::Bfbc2), ModeId::Bf1943);
-        assert_eq!(setter_request(true, 4, ModeId::Bfbc2), ModeId::Bfbc1);
+        assert_eq!(setter_request(true, 2, ModeId::Bfbc2), ModeId::Bf1943);
+        assert_eq!(setter_request(true, 3, ModeId::Bfbc2), ModeId::Bfbc1);
         assert_eq!(setter_request(true, 0, ModeId::Bfbc1), ModeId::Bfbc2);
         assert_eq!(MENU_SETTER_RETURN, 0x0077_D87A + 5);
     }
@@ -1423,8 +1341,9 @@ mod tests {
         // but a tagged level of another era is its own
         assert_eq!(level_era(Some("VIETNAM"), ModeId::Bf1943), ModeId::Vietnam);
         assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc1), ModeId::Bf1943);
-        // the engine values the host gives today (eras 2 / 3 ride 1)
-        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2).engine_mode(), 1);
+        // native engine values (`GM2` `ERA-NAT-1`)
+        assert_eq!(level_era(Some("PACIFIC"), ModeId::Bfbc2).engine_mode(), 2);
+        assert_eq!(level_era(Some("BC1"), ModeId::Bfbc2).engine_mode(), 3);
         assert_eq!(level_era(Some("BC2"), ModeId::Vietnam).engine_mode(), 0);
     }
 }

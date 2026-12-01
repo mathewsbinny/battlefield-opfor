@@ -835,7 +835,14 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             println!("{}", String::from_utf8_lossy(&out.stdout).trim());
             Ok(())
         }
-        "sync-cache" => crate::cmd_sync_cache(&opts.opfor),
+        "sync-cache" => {
+            let gm3 = crate::gm3_data::apply_gm3_root(&opts.opfor, false)?;
+            println!(
+                "  gm3-data: {} bundles updated, {} assets ok, {} added, {} licenses cleaned",
+                gm3.bundles_touched, gm3.assets_ok, gm3.assets_added, gm3.licenses_cleaned
+            );
+            crate::cmd_sync_cache(&opts.opfor)
+        }
         other => Err(format!("unknown install step `{other}`")),
     }
 }
