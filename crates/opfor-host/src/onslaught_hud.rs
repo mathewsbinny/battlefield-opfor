@@ -35,9 +35,39 @@ enum ClockState {
     Finished,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnslaughtDifficulty {
+    Easy = 0,
+    Normal = 1,
+    Hard = 2,
+    Hardcore = 3,
+}
+
+impl OnslaughtDifficulty {
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "0" | "easy" => Some(Self::Easy),
+            "1" | "normal" => Some(Self::Normal),
+            "2" | "hard" => Some(Self::Hard),
+            "3" | "hardcore" => Some(Self::Hardcore),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnslaughtMapEntry {
+    pub level: String,
+    pub display_name: String,
+}
+
 struct OnslaughtState {
     file: PathBuf,
     level: String,
+    selected_level: String,
+    difficulty: OnslaughtDifficulty,
+    maps: Vec<OnslaughtMapEntry>,
     best_times: BTreeMap<String, f64>,
     state: ClockState,
     started_at: Option<Instant>,
@@ -45,6 +75,83 @@ struct OnslaughtState {
 }
 
 static STATE: Mutex<Option<OnslaughtState>> = Mutex::new(None);
+
+/// Parse `[section]` `name=` and `Onslaught=Levels/ONS_MP_*` entries from `maps.ini` text.
+#[must_use]
+pub fn parse_onslaught_maps_ini(ini_text: &str) -> Vec<OnslaughtMapEntry> {
+    let mut out = Vec::new();
+    let mut cur_name = String::new();
+    let mut cur_ons: Option<String> = None;
+    let flush = |out: &mut Vec<OnslaughtMapEntry>, name: &mut String, ons: &mut Option<String>| {
+        if let Some(level) = ons.take() {
+            let display_name = if name.is_empty() {
+                level.clone()
+            } else {
+                name.clone()
+            };
+            out.push(OnslaughtMapEntry {
+                level,
+                display_name,
+            });
+        }
+        name.clear();
+    };
+    for raw in ini_text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            flush(&mut out, &mut cur_name, &mut cur_ons);
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = k.trim().to_ascii_lowercase();
+            let val = v.trim().to_string();
+            if key == "name" {
+                cur_name = val;
+            } else if key == "onslaught" && !val.is_empty() {
+                cur_ons = Some(val);
+            }
+        }
+    }
+    flush(&mut out, &mut cur_name, &mut cur_ons);
+    out
+}
+
+/// Filter parsed Onslaught maps to those whose `level-00.fbrb` is installed under `modules/onslaught`
+/// or `engine/Package`.
+fn discover_installed_onslaught_maps(opfor_root: &Path) -> Vec<OnslaughtMapEntry> {
+    let maps_ini = opfor_root.join("config").join("maps.ini");
+    let Ok(txt) = fs::read_to_string(&maps_ini) else {
+        return Vec::new();
+    };
+    parse_onslaught_maps_ini(&txt)
+        .into_iter()
+        .filter(|m| {
+            let folder = m
+                .level
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(&m.level)
+                .to_ascii_lowercase();
+            opfor_root
+                .join("modules")
+                .join("onslaught")
+                .join("levels")
+                .join(&folder)
+                .join("level-00.fbrb")
+                .is_file()
+                || opfor_root
+                    .join("engine")
+                    .join("Package")
+                    .join("levels")
+                    .join(&folder)
+                    .join("level-00.fbrb")
+                    .is_file()
+        })
+        .collect()
+}
 
 pub fn init(opfor_root: &Path) {
     let file = opfor_root.join("user").join("onslaught_times.ini");
@@ -58,15 +165,135 @@ pub fn init(opfor_root: &Path) {
             }
         }
     }
+    let maps = discover_installed_onslaught_maps(opfor_root);
+    let selected_level = maps.first().map(|m| m.level.clone()).unwrap_or_default();
+    crate::log_line(&format!(
+        "onslaught (ONS-M1): {} installed map(s), {} personal best(s) loaded",
+        maps.len(),
+        best_times.len()
+    ));
     if let Ok(mut g) = STATE.lock() {
         *g = Some(OnslaughtState {
             file,
             level: String::new(),
+            selected_level,
+            difficulty: OnslaughtDifficulty::Normal,
+            maps,
             best_times,
             state: ClockState::Idle,
             started_at: None,
             last_send: None,
         });
+    }
+}
+
+/// Format the host-fed Onslaught page catalog (`level|display_name|best_time;...`).
+#[must_use]
+pub fn format_page_maps(maps: &[OnslaughtMapEntry], best_times: &BTreeMap<String, f64>) -> String {
+    maps.iter()
+        .map(|m| {
+            let best = best_times
+                .get(&m.level)
+                .copied()
+                .map_or_else(|| "--:--:--:-".to_string(), format_time);
+            format!("{}|{}|{best}", m.level, m.display_name)
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Extract `(level, optional_difficulty)` from `opforOnslaughtStart` or `startPeerHostedGame` args.
+#[must_use]
+pub fn parse_start_args(args: &str) -> Option<(String, Option<OnslaughtDifficulty>)> {
+    let mut parts = args.split(',').map(str::trim).filter(|s| !s.is_empty());
+    let first = parts.next()?;
+    let level = if first.to_ascii_lowercase().starts_with("levels/") {
+        first.to_string()
+    } else if first.to_ascii_lowercase().starts_with("ons_mp_") {
+        format!("Levels/{first}")
+    } else {
+        return None;
+    };
+    let diff = parts.next().and_then(OnslaughtDifficulty::parse);
+    Some((level, diff))
+}
+
+/// `ONS-M1`: host-fed Onslaught page externs (`opforOnslaughtCount`, `opforOnslaughtMaps`,
+/// `opforOnslaughtBestTime`, `opforOnslaughtDifficulty`).
+#[cfg(target_arch = "x86")]
+pub unsafe fn handle_extern(name: &str) -> Option<u32> {
+    use crate::console_menu::{ExternValue, extern_to_apt};
+    let g = STATE.lock().ok()?;
+    let st = g.as_ref()?;
+    let val = match name {
+        "opforOnslaughtCount" => ExternValue::Int(st.maps.len() as i32),
+        "opforOnslaughtMaps" => {
+            ExternValue::OwnedStr(format_page_maps(&st.maps, &st.best_times))
+        }
+        "opforOnslaughtBestTime" => {
+            let best = st
+                .best_times
+                .get(&st.selected_level)
+                .copied()
+                .map_or_else(|| "--:--:--:-".to_string(), format_time);
+            ExternValue::OwnedStr(best)
+        }
+        "opforOnslaughtDifficulty" => ExternValue::Int(st.difficulty as i32),
+        _ => return None,
+    };
+    Some(unsafe { extern_to_apt(&val) })
+}
+
+/// `ONS-M1`: host-fed Onslaught page FSCommands (`opforOnslaughtSelect`, `opforOnslaughtSetDifficulty`,
+/// `opforOnslaughtStart`, and forward-compatible `startPeerHostedGame`).
+#[cfg(target_arch = "x86")]
+pub unsafe fn handle_command(cname: &str, cargs: &str) -> bool {
+    match cname {
+        "opforOnslaughtSelect" => {
+            if let Ok(mut g) = STATE.lock()
+                && let Some(st) = g.as_mut()
+                && !cargs.trim().is_empty()
+            {
+                st.selected_level = cargs.trim().to_string();
+            }
+            true
+        }
+        "opforOnslaughtSetDifficulty" => {
+            if let Some(d) = OnslaughtDifficulty::parse(cargs)
+                && let Ok(mut g) = STATE.lock()
+                && let Some(st) = g.as_mut()
+            {
+                st.difficulty = d;
+            }
+            true
+        }
+        "opforOnslaughtStart" | "startPeerHostedGame" => {
+            let parsed = parse_start_args(cargs);
+            let target = if let Some((lvl, diff)) = parsed {
+                if let Some(d) = diff
+                    && let Ok(mut g) = STATE.lock()
+                    && let Some(st) = g.as_mut()
+                {
+                    st.difficulty = d;
+                }
+                Some(lvl)
+            } else {
+                STATE
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.as_ref().map(|s| s.selected_level.clone()))
+                    .filter(|s| !s.is_empty())
+            };
+            if let Some(lvl) = target {
+                let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
+                crate::log_line(&format!(
+                    "onslaught (ONS-M1): {cname}('{cargs}') -> queue_host_local('{lvl}')"
+                ));
+                unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
+            }
+            true
+        }
+        _ => false,
     }
 }
 
@@ -218,5 +445,54 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
     }
     if let Some(t) = send_time {
         unsafe { send_hud_event(ui, "coopRoundTime", &t, Some(true)) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ons_m1_parses_maps_ini_and_formats_host_fed_page_rows() {
+        let sample = "\
+[MP_002]
+name=Valparaiso
+Rush=Levels/MP_002
+Onslaught=Levels/ONS_MP_002
+
+[MP_005]
+name=Atacama Desert
+Onslaught=Levels/ONS_MP_005
+";
+        let maps = parse_onslaught_maps_ini(sample);
+        assert_eq!(maps.len(), 2);
+        assert_eq!(maps[0].level, "Levels/ONS_MP_002");
+        assert_eq!(maps[0].display_name, "Valparaiso");
+        let mut best = BTreeMap::new();
+        best.insert("Levels/ONS_MP_002".to_string(), 494.2);
+        let csv = format_page_maps(&maps, &best);
+        assert_eq!(
+            csv,
+            "Levels/ONS_MP_002|Valparaiso|00:08:14:2;Levels/ONS_MP_005|Atacama Desert|--:--:--:-"
+        );
+    }
+
+    #[test]
+    fn ons_m1_parses_start_and_difficulty_arguments() {
+        assert_eq!(
+            parse_start_args("Levels/ONS_MP_008,hard"),
+            Some((
+                "Levels/ONS_MP_008".to_string(),
+                Some(OnslaughtDifficulty::Hard)
+            ))
+        );
+        assert_eq!(
+            parse_start_args("ONS_MP_004,3"),
+            Some((
+                "Levels/ONS_MP_004".to_string(),
+                Some(OnslaughtDifficulty::Hardcore)
+            ))
+        );
+        assert_eq!(parse_start_args("invalid"), None);
     }
 }

@@ -850,6 +850,11 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .ok()
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(ModeId::Bfbc2);
+    // ONS-M1: host-fed Onslaught page commands (BFBC2 era)
+    if active_mode == ModeId::Bfbc2 && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
+    {
+        return;
+    }
     // Unified console-menu command registry (XBM2 + LV1 + XBM3) for BF1943 & BFBC1
     let mut remapped_name: Option<std::ffi::CString> = None;
     let mut remapped_args: Option<std::ffi::CString> = None;
@@ -1266,6 +1271,9 @@ unsafe extern "fastcall" fn detour_extern_getter(
                     }
                 }
             }
+        }
+        if let Some(val) = unsafe { crate::onslaught_hud::handle_extern(&name) } {
+            return val;
         }
         if let Some(val) = unsafe { crate::stats_screens::handle_extern(menu, &name) } {
             return val;
