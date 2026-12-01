@@ -1,0 +1,392 @@
+//! Stamp real era `MatchmakingModID` tags onto ported console `LevelDescription` partitions
+//! (`ERA-TAGS` / `ERA-NAT-1` / `ERA-NAT-3`).
+//!
+//! Ported BFBC1 and BF1943 level descriptions were originally cloned from BFBC2 donor descriptions
+//! and therefore carried `MatchmakingModID = BC2`. `opfor-host`'s `detour_parse_game_mod`
+//! (`0x008FF330`) and `opfor-vfs`'s `ModeId::from_level_tag` natively parse all four era tags:
+//! - `BC2` (BFBC2)
+//! - `VIETNAM` (BFBC2: Vietnam)
+//! - `PACIFIC` (BF1943 — 4 levels)
+//! - `BC1` (BFBC1 — 15 levels: 8 MP + 7 SP)
+//!
+//! This module stamps `BC1` on all 15 BFBC1 levels and `PACIFIC` on all 4 BF1943 levels across
+//! both `LevelDescriptionAsset.Description` (`levels/<lv>_description.dbx`) and
+//! `LevelData.LevelDescription` (`levels/<lv>.dbx`) in the level bundles and startup bundles,
+//! leaving stock BFBC2 and Vietnam entries untouched.
+
+use std::path::{Path, PathBuf};
+
+use x360_frostbite::dbx::TEXT;
+use x360_frostbite::dbx::edit::{EditDbx, NodeId};
+
+use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
+
+/// The 15 ported BFBC1 levels (8 MP + 7 SP) that carry `MatchmakingModID = BC1`.
+pub const BFBC1_LEVELS: [&str; 15] = [
+    "mp_beachhead_day1",
+    "mp_beachhead_day2",
+    "mp_harbour_day1",
+    "mp_harbour_day2",
+    "mp_ignition_day1",
+    "mp_ignition_day2",
+    "mp_monastery_day1",
+    "mp_monastery_day2",
+    "sp_01_greenacres",
+    "sp_02_traitor_of_zabograd",
+    "sp_03_crossroads",
+    "sp_05_par_for_the_course",
+    "sp_06_hot_zone",
+    "sp_07_pow",
+    "sp_08_ghost_town",
+];
+
+/// The 4 ported BF1943 levels that carry `MatchmakingModID = PACIFIC`.
+pub const BF1943_LEVELS: [&str; 4] = [
+    "coral_sea",
+    "guadal_canal",
+    "iwo_jima_s",
+    "wake_island_s",
+];
+
+/// Return the canonical `MatchmakingModID` era tag (`"BC1"` or `"PACIFIC"`) for a bundle entry
+/// path (`levels/<lv>.dbx` or `levels/<lv>_description.dbx`), or `None` for stock BFBC2 / Vietnam
+/// or non-level entries.
+#[must_use]
+pub fn era_tag_for_level_entry(entry_name: &str) -> Option<&'static str> {
+    let lower = entry_name.replace('\\', "/").to_ascii_lowercase();
+    let rest = lower.strip_prefix("levels/")?;
+    let stem = rest.strip_suffix(".dbx")?;
+    let level = stem.strip_suffix("_description").unwrap_or(stem);
+    if BFBC1_LEVELS.contains(&level) {
+        Some("BC1")
+    } else if BF1943_LEVELS.contains(&level) {
+        Some("PACIFIC")
+    } else {
+        None
+    }
+}
+
+/// Every `Description` (under `*.LevelDescriptionAsset`) or `LevelDescription` (under
+/// `*.LevelData`) complex in the partition.
+fn description_complexes(d: &EditDbx) -> Vec<NodeId> {
+    let mut out = Vec::new();
+    for inst in d.instances() {
+        let ty = d.attr(inst, b"type").unwrap_or_default();
+        if ty.ends_with(b".LevelDescriptionAsset")
+            && let Some(desc) = d.child(inst, b"Description")
+        {
+            out.push(desc);
+        } else if ty.ends_with(b".LevelData")
+            && let Some(desc) = d.child(inst, b"LevelDescription")
+        {
+            out.push(desc);
+        }
+    }
+    out
+}
+
+/// Ensure every `LevelDescription` / `Description` complex in a binary DBX partition has
+/// `<field name="MatchmakingModID">{expected_tag}</field>`.
+///
+/// Returns `Ok(None)` when the partition is already stamped with `expected_tag` (zero-drift),
+/// or `Ok(Some(bytes))` with the updated binary DBX when modified.
+pub fn set_matchmaking_mod_id(dbx: &[u8], expected_tag: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
+    let descs = description_complexes(&d);
+    if descs.is_empty() {
+        return Ok(None);
+    }
+    let want = expected_tag.as_bytes();
+    let mut changed = false;
+    for desc in descs {
+        if let Some(field) = d.child(desc, b"MatchmakingModID") {
+            if d.text(field) != Some(want) {
+                d.set_text(field, want)
+                    .map_err(|e| format!("set MatchmakingModID: {e}"))?;
+                changed = true;
+            }
+        } else {
+            let field = d.new_node(
+                b"field",
+                TEXT,
+                &[(b"name", b"MatchmakingModID")],
+                want,
+                Vec::new(),
+            );
+            d.children_mut(desc)
+                .map_err(|e| format!("append MatchmakingModID: {e}"))?
+                .push(field);
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write()
+        .map(Some)
+        .map_err(|e| format!("dbx write: {e}"))
+}
+
+#[derive(Debug, Default)]
+pub struct BundleReport {
+    pub checked: usize,
+    pub already_ok: usize,
+    pub updated: usize,
+    pub mismatches: Vec<String>,
+}
+
+/// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle.
+pub fn stamp_bundle(
+    bundle_path: &Path,
+    filter_tag: Option<&str>,
+    check: bool,
+) -> Result<BundleReport, String> {
+    let (ver, mut entries) = read_fbrb(bundle_path)?;
+    let mut rep = BundleReport::default();
+    let mut dirty = false;
+
+    for e in &mut entries {
+        let Some(tag) = era_tag_for_level_entry(&e.name) else {
+            continue;
+        };
+        if let Some(ft) = filter_tag
+            && tag != ft
+        {
+            continue;
+        }
+        rep.checked += 1;
+        match set_matchmaking_mod_id(&e.data, tag) {
+            Ok(Some(bytes)) => {
+                rep.updated += 1;
+                if check {
+                    rep.mismatches
+                        .push(format!("{}:{} (want {tag})", bundle_path.display(), e.name));
+                } else {
+                    e.data = bytes;
+                    dirty = true;
+                }
+            }
+            Ok(None) => {
+                rep.already_ok += 1;
+            }
+            Err(err) => {
+                return Err(format!("{}:{}: {err}", bundle_path.display(), e.name));
+            }
+        }
+    }
+
+    if dirty && !check {
+        write_fbrb(bundle_path, ver, &entries, true)?;
+    }
+    Ok(rep)
+}
+
+#[derive(Debug, Default)]
+pub struct RunReport {
+    pub bundles_scanned: usize,
+    pub entries_checked: usize,
+    pub entries_ok: usize,
+    pub entries_updated: usize,
+    pub mismatches: Vec<String>,
+}
+
+fn collect_level_bundles(levels_dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(levels_dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path().join("level-00.fbrb"))
+        .filter(|p| p.is_file())
+        .collect();
+    paths.sort();
+    out.extend(paths);
+}
+
+/// Stamp (or verify with `check = true`) all console level bundles and startup bundles under
+/// `opfor`. `filter_era` may be `None` (both eras), `Some("bfbc1")`, or `Some("bf1943")`.
+pub fn stamp_root(
+    opfor: &Path,
+    filter_era: Option<&str>,
+    check: bool,
+) -> Result<RunReport, String> {
+    let filter_tag = match filter_era {
+        None => None,
+        Some("bfbc1") => Some("BC1"),
+        Some("bf1943") => Some("PACIFIC"),
+        Some(other) => {
+            return Err(format!(
+                "unknown --era `{other}` (expected bfbc1 or bf1943)"
+            ));
+        }
+    };
+
+    let mut targets: Vec<PathBuf> = Vec::new();
+    if matches!(filter_era, None | Some("bfbc1")) {
+        collect_level_bundles(&opfor.join("modules").join("bfbc1").join("levels"), &mut targets);
+        let bc1_startup = opfor
+            .join("modules")
+            .join("bfbc1")
+            .join("async")
+            .join("startup-00.fbrb");
+        if bc1_startup.is_file() {
+            targets.push(bc1_startup);
+        }
+    }
+    if matches!(filter_era, None | Some("bf1943")) {
+        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut targets);
+        let ww2_startup = opfor
+            .join("modules")
+            .join("bf1943")
+            .join("async")
+            .join("startup-00.fbrb");
+        if ww2_startup.is_file() {
+            targets.push(ww2_startup);
+        }
+    }
+    let cache_startup = opfor.join("cache").join("startup-00.fbrb");
+    if cache_startup.is_file() {
+        targets.push(cache_startup);
+    }
+
+    let mut total = RunReport::default();
+    for path in &targets {
+        let rep = stamp_bundle(path, filter_tag, check)?;
+        total.bundles_scanned += 1;
+        total.entries_checked += rep.checked;
+        total.entries_ok += rep.already_ok;
+        total.entries_updated += rep.updated;
+        total.mismatches.extend(rep.mismatches);
+    }
+    Ok(total)
+}
+
+/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--opfor <dir>]`
+pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let check = args.iter().any(|a| a == "--check");
+    let opfor = flag_val(args, "--opfor")
+        .map_or_else(|| default_root.to_path_buf(), PathBuf::from);
+    let era = flag_val(args, "--era").map(|p| p.to_string_lossy().to_ascii_lowercase());
+
+    let rep = stamp_root(&opfor, era.as_deref(), check)?;
+    if check {
+        println!(
+            "era-tags --check: {} bundles scanned, {} entries checked, {} ok, {} mismatched",
+            rep.bundles_scanned, rep.entries_checked, rep.entries_ok, rep.entries_updated
+        );
+        if !rep.mismatches.is_empty() {
+            for m in &rep.mismatches {
+                eprintln!("  mismatch: {m}");
+            }
+            return Err(format!(
+                "{} level description(s) do not carry their era MatchmakingModID tag",
+                rep.mismatches.len()
+            ));
+        }
+    } else {
+        println!(
+            "era-tags: {} bundles scanned, {} entries checked, {} already ok, {} updated",
+            rep.bundles_scanned, rep.entries_checked, rep.entries_ok, rep.entries_updated
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use x360_frostbite::dbx::{self, DbxFile, Element};
+
+    fn make_desc_dbx(inst_type: &str, complex_name: &str, mod_id: Option<&str>) -> Vec<u8> {
+        let mut f = DbxFile::default();
+        let mut children = Vec::new();
+        children.push(Element::text(&mut f, "field", &[("name", "Name")], "Levels/Test"));
+        if let Some(tag) = mod_id {
+            children.push(Element::text(
+                &mut f,
+                "field",
+                &[("name", "MatchmakingModID")],
+                tag,
+            ));
+        }
+        let desc = Element::container(&mut f, "complex", &[("name", complex_name)], children);
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[("guid", "00000000-0000-0000-0000-000000000001"), ("type", inst_type)],
+            vec![desc],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![inst]);
+        f.roots.push(part);
+        dbx::write(&f).expect("write test dbx")
+    }
+
+    #[test]
+    fn classifies_all_19_console_levels_and_ignores_stock() {
+        for lv in BFBC1_LEVELS {
+            assert_eq!(
+                era_tag_for_level_entry(&format!("levels/{lv}_description.dbx")),
+                Some("BC1"),
+                "{lv}"
+            );
+            assert_eq!(
+                era_tag_for_level_entry(&format!("Levels/{lv}.dbx")),
+                Some("BC1"),
+                "{lv}"
+            );
+        }
+        for lv in BF1943_LEVELS {
+            assert_eq!(
+                era_tag_for_level_entry(&format!("Levels/{lv}_description.dbx")),
+                Some("PACIFIC"),
+                "{lv}"
+            );
+            assert_eq!(
+                era_tag_for_level_entry(&format!("levels/{lv}.dbx")),
+                Some("PACIFIC"),
+                "{lv}"
+            );
+        }
+        for stock in [
+            "levels/mp_001_description.dbx",
+            "levels/mp_012gr.dbx",
+            "levels/nam_mp_002_description.dbx",
+            "levels/sp_01_greenacres/sublevel.dbx",
+            "objects/weapons/m16.dbx",
+        ] {
+            assert_eq!(era_tag_for_level_entry(stock), None, "{stock}");
+        }
+    }
+
+    #[test]
+    fn stamps_existing_field_and_inserts_missing_field_idempotently() {
+        // 1. Existing BC2 tag in LevelDescriptionAsset -> BC1
+        let raw_asset = make_desc_dbx(
+            "GameSharedResources.LevelDescriptionAsset",
+            "Description",
+            Some("BC2"),
+        );
+        let stamped = set_matchmaking_mod_id(&raw_asset, "BC1")
+            .unwrap()
+            .expect("should update BC2 -> BC1");
+        let parsed = EditDbx::parse(&stamped).unwrap();
+        let desc = parsed.child(parsed.instances()[0], b"Description").unwrap();
+        let field = parsed.child(desc, b"MatchmakingModID").unwrap();
+        assert_eq!(parsed.text(field), Some(&b"BC1"[..]));
+        // Second pass is a zero-drift no-op
+        assert_eq!(set_matchmaking_mod_id(&stamped, "BC1").unwrap(), None);
+
+        // 2. Missing MatchmakingModID in LevelData.LevelDescription -> inserted as PACIFIC
+        let raw_level = make_desc_dbx("GameSharedResources.LevelData", "LevelDescription", None);
+        let stamped_lv = set_matchmaking_mod_id(&raw_level, "PACIFIC")
+            .unwrap()
+            .expect("should insert PACIFIC");
+        let parsed_lv = EditDbx::parse(&stamped_lv).unwrap();
+        let desc_lv = parsed_lv
+            .child(parsed_lv.instances()[0], b"LevelDescription")
+            .unwrap();
+        let field_lv = parsed_lv.child(desc_lv, b"MatchmakingModID").unwrap();
+        assert_eq!(parsed_lv.text(field_lv), Some(&b"PACIFIC"[..]));
+        assert_eq!(set_matchmaking_mod_id(&stamped_lv, "PACIFIC").unwrap(), None);
+    }
+}

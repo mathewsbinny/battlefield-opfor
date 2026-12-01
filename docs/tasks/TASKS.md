@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-812 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 15, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 560, Dropped or merged 61.
+812 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 561, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -20,11 +20,10 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (15)
+## Queued next (14)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| ERA-TAGS | xenolith, suite, bfo | eras | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2: HK1 measured it on 15 BFBC1 and 4 BF1943 levels: their level descriptions carry the donor's BC2 tag, so the host's per-level era parser (HK1a) cannot tell the era from the level. The WW2 port, the Onslaught port and ... | GM2 |  |
 | XM9-XM11 | suite, bfo, OPFOR, xenolith | repos | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired: XM9 data-root installs replace OPFOR_ROOT; XM10 bfo builds its modules from the ports, drops opfor-dll's duplicates (covers MV0 rank 7); XM11 tag, archive bundle, RETIRED record. The opfor-dll item is struck once hk1 ... |  |  |
 | PX2 | suite | tooling | The Python exit, part 2: every 'partly' file finished: PYTHON_STATUS: 18 files, 13,160 lines (BF1943 import steps, audio / texqa, granny / shapes references), each with parity on real data. |  |  |
 | PX3 | suite | tooling | The Python exit, part 3: the 'stays Python' files reversed: pcbuild (d3dcompiler from Rust), xdiff, xenos_exec, shaderview previews (wake_preview / weapon_preview), testrun and playtest.py, sample_all. Absorbs the OPFOR-in-Rust rows' last leftovers. |  |  |
@@ -229,7 +228,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (560)
+## Done (561)
 
 Most recent first.
 
@@ -266,6 +265,7 @@ Most recent first.
 | LS7 | 2026-12-01 |  | bfo | BFBC1 dog tags (then unhidden) |  |
 | HK0-table | 2026-12-01 |  | suite | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py |  |
 | GRK4 | 2026-12-01 |  | bfo | Gunrack polish |  |
+| ERA-TAGS | 2026-12-01 |  | xenolith, suite, bfo | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2 |  |
 | CV8d | 2026-12-01 |  | xenolith | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle |  |
 | CV8c | 2026-12-01 |  | xenolith | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck |  |
 | CV8b | 2026-12-01 |  | xenolith | BFBC1 HPD: InPlace->Runtime converter in hpd.rs |  |
