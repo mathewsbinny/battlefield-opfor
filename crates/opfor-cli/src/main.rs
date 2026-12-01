@@ -55,7 +55,87 @@ fn main() -> ExitCode {
     }
 
     let root = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let res = match args[0].as_str() {
+    let res = dispatch(&root, &args);
+
+    match res {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        print_usage();
+        return Err("missing command".to_string());
+    };
+    match cmd {
+        "-h" | "--help" | "help" => {
+            print_usage();
+            Ok(())
+        }
+        "bfbc2" => {
+            let sub = args
+                .get(1)
+                .map(String::as_str)
+                .ok_or_else(|| "usage: opfor-cli bfbc2 <setup|menus> ...".to_string())?;
+            let mapped = match sub {
+                "setup" => "setup-bfbc2",
+                "menus" => "bfbc2-menus",
+                other => return Err(format!("unknown bfbc2 subcommand `{other}`")),
+            };
+            let mut forwarded = Vec::with_capacity(args.len().saturating_sub(1));
+            forwarded.push(mapped.to_owned());
+            forwarded.extend(args.iter().skip(2).cloned());
+            dispatch(root, &forwarded)
+        }
+        "bfbc1" => {
+            let sub = args.get(1).map(String::as_str).ok_or_else(|| {
+                "usage: opfor-cli bfbc1 <port|streaming|ui-parity|mainmenu|movies|cutscenes|sp-loaders|mp-loaders|navmeshes|level-gamemode|menu-fix|fonts-merge> ...".to_string()
+            })?;
+            let mapped = match sub {
+                "port" => "port-bfbc1",
+                "streaming" => "port-bfbc1-streaming",
+                "ui-parity" => "bfbc1-ui-parity",
+                "mainmenu" => "bfbc1-mainmenu",
+                "movies" => "bfbc1-movies",
+                "cutscenes" => "bfbc1-cutscenes",
+                "sp-loaders" => "bfbc1-sp-loaders",
+                "mp-loaders" => "bfbc1-mp-loaders",
+                "navmeshes" => "bfbc1-navmeshes",
+                "level-gamemode" => "bfbc1-level-gamemode",
+                "menu-fix" => "bfbc1-menu-fix",
+                "fonts-merge" => "bfbc1-fonts-merge",
+                other => return Err(format!("unknown bfbc1 subcommand `{other}`")),
+            };
+            let mut forwarded = Vec::with_capacity(args.len().saturating_sub(1));
+            forwarded.push(mapped.to_owned());
+            forwarded.extend(args.iter().skip(2).cloned());
+            dispatch(root, &forwarded)
+        }
+        "bf1943" => {
+            let sub = args.get(1).map(String::as_str).ok_or_else(|| {
+                "usage: opfor-cli bf1943 <port|level-shaders|icons-fix|menu-fix|hud-fix|native-menu|fonts|loc-merge|navmeshes> ...".to_string()
+            })?;
+            let mapped = match sub {
+                "port" => "port-bf1943",
+                "level-shaders" => "bf1943-level-shaders",
+                "icons-fix" => "bf1943-icons-fix",
+                "menu-fix" => "bf1943-menu-fix",
+                "hud-fix" => "bf1943-hud-fix",
+                "native-menu" => "bf1943-native-menu",
+                "fonts" => "bf1943-fonts",
+                "loc-merge" => "bf1943-loc-merge",
+                "navmeshes" => "bf1943-navmeshes",
+                other => return Err(format!("unknown bf1943 subcommand `{other}`")),
+            };
+            let mut forwarded = Vec::with_capacity(args.len().saturating_sub(1));
+            forwarded.push(mapped.to_owned());
+            forwarded.extend(args.iter().skip(2).cloned());
+            dispatch(root, &forwarded)
+        }
         "setup-engine" => {
             let src = args
                 .get(1)
@@ -63,43 +143,43 @@ fn main() -> ExitCode {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
             let sources =
-                engine_stage::BinarySources::discover(&root, bfbc1::flag_val(&args, "--host"));
-            cmd_setup_engine(&root, &src, &sources)
+                engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
+            cmd_setup_engine(root, &src, &sources)
         }
-        "sync-cache" => cmd_sync_cache(&root),
-        "build-hub" => cmd_build_hub(&root),
+        "sync-cache" => cmd_sync_cache(root),
+        "build-hub" => cmd_build_hub(root),
         "apt-info" => match args.get(1) {
             Some(p) => cmd_apt_info(Path::new(p)),
             None => Err("usage: opfor-cli apt-info <file.res>".to_string()),
         },
-        "setup-bfbc2" => port::cmd_setup_bfbc2(&root, &args[1..]),
+        "setup-bfbc2" => port::cmd_setup_bfbc2(root, &args[1..]),
         "build-havok-template" => port::cmd_build_havok_template(&args[1..]),
-        "port-bf1943" => port::cmd_port_bf1943(&root, &args[1..]),
-        "bf1943-level-shaders" => port::cmd_bf1943_level_shaders(&root, &args[1..]),
-        "port-bfbc1" => port::cmd_port_bfbc1(&root, &args[1..]),
-        "port-bfbc1-streaming" => port::cmd_port_bfbc1_streaming(&root, &args[1..]),
-        "bfbc1-ui-parity" => bfbc1::cmd_bfbc1_ui_parity(&root, &args[1..]),
-        "bfbc1-mainmenu" => bfbc1::cmd_bfbc1_mainmenu(&root, &args[1..]),
-        "bfbc1-movies" => bfbc1::cmd_bfbc1_movies(&root, &args[1..]),
-        "bfbc1-cutscenes" => bfbc1::cmd_bfbc1_cutscenes(&root, &args[1..]),
-        "bfbc1-sp-loaders" => bfbc1::wire_bfbc1_sp_loader_movies(&root),
-        "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(&root),
-        "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),
-        "bfbc1-level-gamemode" => level_gamemode::cmd_bfbc1_level_gamemode(&root, &args[1..]),
-        "era-tags" => era_tags::cmd_era_tags(&root, &args[1..]),
-        "gm3-data" => gm3_data::cmd_gm3_data(&root, &args[1..]),
-        "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(&root, &args[1..]),
+        "port-bf1943" => port::cmd_port_bf1943(root, &args[1..]),
+        "bf1943-level-shaders" => port::cmd_bf1943_level_shaders(root, &args[1..]),
+        "port-bfbc1" => port::cmd_port_bfbc1(root, &args[1..]),
+        "port-bfbc1-streaming" => port::cmd_port_bfbc1_streaming(root, &args[1..]),
+        "bfbc1-ui-parity" => bfbc1::cmd_bfbc1_ui_parity(root, &args[1..]),
+        "bfbc1-mainmenu" => bfbc1::cmd_bfbc1_mainmenu(root, &args[1..]),
+        "bfbc1-movies" => bfbc1::cmd_bfbc1_movies(root, &args[1..]),
+        "bfbc1-cutscenes" => bfbc1::cmd_bfbc1_cutscenes(root, &args[1..]),
+        "bfbc1-sp-loaders" => bfbc1::wire_bfbc1_sp_loader_movies(root),
+        "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(root),
+        "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(root, &args[1..]),
+        "bfbc1-level-gamemode" => level_gamemode::cmd_bfbc1_level_gamemode(root, &args[1..]),
+        "era-tags" => era_tags::cmd_era_tags(root, &args[1..]),
+        "gm3-data" => gm3_data::cmd_gm3_data(root, &args[1..]),
+        "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
         "rename-xenon-atlases" => era_parity::cmd_rename_xenon_atlases(&args[1..]),
         "startup-strip-tombstones" => era_parity::cmd_strip_tombstones(&args[1..]),
         "bfbc1-menu-fix" => era_parity::cmd_bfbc1_menu_fix(&args[1..]),
-        "bfbc2-menus" => bfbc2_menus::cmd_bfbc2_menus(&root, &args[1..]),
+        "bfbc2-menus" => bfbc2_menus::cmd_bfbc2_menus(root, &args[1..]),
         "console-menus" => console_menus::cmd_console_menus(&args[1..]),
-        "apt-fn2-fix" => fn2_fix::cmd_apt_fn2_fix(&root, &args[1..]),
-        "console-refs-case" => refs_case::cmd_console_refs_case(&root, &args[1..]),
-        "bf1943-icons-fix" => icons1943::cmd_bf1943_icons_fix(&root, &args[1..]),
-        "bf1943-menu-fix" => bf1943_menu::cmd_bf1943_menu_fix(&root, &args[1..]),
-        "bf1943-hud-fix" => era_parity::cmd_bf1943_hud_fix(&root, &args[1..]),
+        "apt-fn2-fix" => fn2_fix::cmd_apt_fn2_fix(root, &args[1..]),
+        "console-refs-case" => refs_case::cmd_console_refs_case(root, &args[1..]),
+        "bf1943-icons-fix" => icons1943::cmd_bf1943_icons_fix(root, &args[1..]),
+        "bf1943-menu-fix" => bf1943_menu::cmd_bf1943_menu_fix(root, &args[1..]),
+        "bf1943-hud-fix" => era_parity::cmd_bf1943_hud_fix(root, &args[1..]),
         "bf1943-native-menu" => era_parity::cmd_bf1943_native_menu(&args[1..]),
         "bf1943-fonts" => fonts1943::cmd_bf1943_fonts(&args[1..]),
         "bf1943-loc-merge" => loc1::cmd_bf1943_loc_merge(&args[1..]),
@@ -108,30 +188,22 @@ fn main() -> ExitCode {
         "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
         "era-startup-fonts" => bfbc1_fonts::cmd_era_startup_fonts(&args[1..]),
         "era-fix-font-borders" => bfbc1_fonts::cmd_era_fix_font_borders(&args[1..]),
-        "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
+        "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
-        "bf1943-navmeshes" => stockmp_ai::cmd_bf1943_navmeshes(&root, &args[1..]),
-        "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
-        "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(&root, &args[1..]),
-        "ww2-assets" => ww2_assets::cmd_ww2_assets(&root, &args[1..]),
-        "verify-module" => verify_module::cmd_verify_module(&root, &args[1..]),
-        "capture-baseline" => verify_module::cmd_capture_baseline(&root, &args[1..]),
+        "bf1943-navmeshes" => stockmp_ai::cmd_bf1943_navmeshes(root, &args[1..]),
+        "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(root, &args[1..]),
+        "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(root, &args[1..]),
+        "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
+        "verify-module" => verify_module::cmd_verify_module(root, &args[1..]),
+        "capture-baseline" => verify_module::cmd_capture_baseline(root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
-        "preflight" => preflight::cmd_preflight(&root, &args[1..]),
-        "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(&root, &args[1..]),
-        "write-manifests" => setup_bootstrap::cmd_write_manifests(&root, &args[1..]),
-        "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(&root, &args[1..]),
-        "suite-check" => suite_cli::cmd_suite_check(&root, &args[1..]),
-        "install" => install::cmd_install(&root, &args[1..]),
+        "preflight" => preflight::cmd_preflight(root, &args[1..]),
+        "bootstrap-cache" => setup_bootstrap::cmd_bootstrap_cache(root, &args[1..]),
+        "write-manifests" => setup_bootstrap::cmd_write_manifests(root, &args[1..]),
+        "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(root, &args[1..]),
+        "suite-check" => suite_cli::cmd_suite_check(root, &args[1..]),
+        "install" => install::cmd_install(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
-    };
-
-    match res {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("error: {e}");
-            ExitCode::from(1)
-        }
     }
 }
 

@@ -61,6 +61,10 @@ pub fn stage_bf1943_mainmenu(
     let out = Command::new(&xenolith)
         .args([
             "port-fbrb",
+            "--game",
+            "bf1943",
+            "--platform",
+            "x360",
             &pristine_xbox.display().to_string(),
             &tmp_ported.display().to_string(),
         ])

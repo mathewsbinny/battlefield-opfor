@@ -318,7 +318,10 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
                 let res = Command::new(&xenolith)
                     .args([
                         "port-fbrb",
-                        "--bfbc1",
+                        "--game",
+                        "bfbc1",
+                        "--platform",
+                        "x360",
                         &tmp_raw.display().to_string(),
                         &dst_mod.display().to_string(),
                     ])
@@ -347,7 +350,10 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
     let out = Command::new(&xenolith)
         .args([
             "port-fbrb",
-            "--bfbc1",
+            "--game",
+            "bfbc1",
+            "--platform",
+            "x360",
             &bfbc1_overlay_x360.display().to_string(),
             &tmp_ported.display().to_string(),
         ])
@@ -821,7 +827,10 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let out_port = Command::new(&xenolith)
         .args([
             "port-fbrb",
-            "--bfbc1",
+            "--game",
+            "bfbc1",
+            "--platform",
+            "x360",
             &tmp_raw.display().to_string(),
             &tmp_port.display().to_string(),
         ])
@@ -1300,7 +1309,10 @@ pub fn cmd_bfbc1_cutscenes(default_root: &Path, args: &[String]) -> Result<(), S
         let out = Command::new(&xenolith)
             .args([
                 "port-fbrb",
-                "--bfbc1",
+                "--game",
+                "bfbc1",
+                "--platform",
+                "x360",
                 &in_path.display().to_string(),
                 &dest.display().to_string(),
             ])

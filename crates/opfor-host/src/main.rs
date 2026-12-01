@@ -18,9 +18,7 @@
 )]
 
 mod ai_runtime;
-mod airraid;
 mod apt_addproperty;
-mod bf1943;
 mod console_hud;
 mod console_input;
 mod console_lists;
@@ -34,6 +32,8 @@ mod dx_overlay;
 mod era_names;
 mod era_table;
 mod era_ui;
+mod eras;
+pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
 mod imports;
 mod ini;
@@ -41,8 +41,6 @@ mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
 mod net_guard;
-mod onslaught_hud;
-mod pacific;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
 #[allow(dead_code)]

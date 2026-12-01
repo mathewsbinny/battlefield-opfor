@@ -15,10 +15,10 @@ use crate::patch_sites::{OTHER_APPLIED, SITES};
 use std::collections::HashMap;
 
 const SOURCES: &[(&str, &str)] = &[
-    ("airraid.rs", include_str!("airraid.rs")),
+    ("eras/airraid.rs", include_str!("eras/airraid.rs")),
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
     ("apt_addproperty.rs", include_str!("apt_addproperty.rs")),
-    ("bf1943.rs", include_str!("bf1943.rs")),
+    ("eras/bf1943.rs", include_str!("eras/bf1943.rs")),
     ("console_hud.rs", include_str!("console_hud.rs")),
     ("console_input.rs", include_str!("console_input.rs")),
     ("console_lists.rs", include_str!("console_lists.rs")),
@@ -41,8 +41,8 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
-    ("onslaught_hud.rs", include_str!("onslaught_hud.rs")),
-    ("pacific.rs", include_str!("pacific.rs")),
+    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
+    ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),
     ("pe_loader.rs", include_str!("pe_loader.rs")),
