@@ -108,7 +108,31 @@ pub fn parse_gunrack_tsv(tsv: &str) -> Vec<GunrackWeaponRow> {
     rows
 }
 
-/// Orbit + zoom camera state for the Gunrack 3D weapon showroom (`GRK3`).
+/// Showroom 3-point lighting & exposure preset matching BFBC1's Xbox 360 Gunrack captures (`GRK4`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GunrackLighting {
+    pub key_dir: [f32; 3],
+    pub key_rgb: [f32; 3],
+    pub rim_dir: [f32; 3],
+    pub rim_rgb: [f32; 3],
+    pub ambient_rgb: [f32; 3],
+    pub exposure_ev: f32,
+}
+
+impl Default for GunrackLighting {
+    fn default() -> Self {
+        Self {
+            key_dir: [-0.45, -0.72, -0.53],
+            key_rgb: [1.15, 1.08, 0.96],
+            rim_dir: [0.62, -0.35, 0.70],
+            rim_rgb: [0.55, 0.65, 0.80],
+            ambient_rgb: [0.22, 0.21, 0.19],
+            exposure_ev: 0.15,
+        }
+    }
+}
+
+/// Orbit + zoom camera state for the Gunrack 3D weapon showroom (`GRK3` / `GRK4`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GunrackCamera {
     pub yaw: f32,
@@ -137,6 +161,14 @@ impl GunrackCamera {
     pub const DIST_ZOOMED: f32 = 0.62;
     pub const FOV_NORMAL_DEG: f32 = 45.0;
     pub const FOV_ZOOMED_DEG: f32 = 28.0;
+    /// `GRK4` default ruling: Gunrack's redeem button is an ownership flow and stays visible.
+    pub const REDEEM_VISIBLE_DEFAULT: bool = true;
+
+    /// Vertical field of view in radians (for D3D/projection parity with BFBC1 Gunrack captures).
+    #[must_use]
+    pub fn fov_rad(&self) -> f32 {
+        self.fov_deg().to_radians()
+    }
 
     /// Apply right-stick input `(rx, ry)` in `[-1.0, 1.0]` and frame delta `dt` seconds.
     pub fn apply_right_stick(&mut self, rx: f32, ry: f32, dt: f32) {

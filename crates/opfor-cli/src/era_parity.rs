@@ -1004,6 +1004,67 @@ fn disable_soldier_regen_xml(xml: &str) -> (String, usize) {
     (out, changes)
 }
 
+/// Clears a level description's `MinimapTexture` reference (`description +0x158 = 0`, `MMAP1`/`MMAP2`)
+/// so BFBC1 uses its converted 3D minimap scene (`minimap_final`/`minimap_raw` + `minimap_Mesh*`)
+/// instead of a 2D flat texture overlay.
+#[allow(dead_code)]
+#[must_use]
+pub fn clear_description_minimap_texture(xml: &str) -> Option<String> {
+    let pos = xml.find("name=\"MinimapTexture\"")?;
+    let line_start = xml[..pos].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = xml[pos..].find('\n').map_or(xml.len(), |i| pos + i + 1);
+    let line = &xml[line_start..line_end];
+    if !line.contains("ref=\"") {
+        return None;
+    }
+    let mut out = String::with_capacity(xml.len());
+    out.push_str(&xml[..line_start]);
+    out.push_str("\t\t\t<field name=\"MinimapTexture\" />\n");
+    out.push_str(&xml[line_end..]);
+    Some(out)
+}
+
+/// Offline validator (`MMAP1`/`MMAP2`) verifying that a BFBC1 level bundle carries its converted
+/// 3D minimap scene assets (`minimap_Mesh*`, `minimap_final.dbx` or `minimap_raw.dbx`, and shaders).
+pub fn validate_bfbc1_3d_minimap_bundle(entries: &[FbrbEntry]) -> Result<usize, Vec<String>> {
+    let mut errors = Vec::new();
+    let mut mesh_count = 0usize;
+    let mut has_scene = false;
+    let mut has_shaders = false;
+    for e in entries {
+        let nl = e.name.to_ascii_lowercase().replace('\\', "/");
+        if nl.contains("minimap") {
+            if matches!(
+                e.type_name.as_str(),
+                "RigidMeshSet" | "CompositeMeshSet" | "MeshData"
+            ) {
+                mesh_count += 1;
+            }
+            if nl.ends_with("minimap_final.dbx") || nl.ends_with("minimap_raw.dbx") {
+                has_scene = true;
+            }
+            if nl.ends_with("minimap_final/shaders.dbx") || nl.ends_with("minimap_raw/shaders.dbx")
+            {
+                has_shaders = true;
+            }
+        }
+    }
+    if mesh_count == 0 {
+        errors.push("missing 3D minimap mesh resources".into());
+    }
+    if !has_scene {
+        errors.push("missing minimap_final.dbx / minimap_raw.dbx scene partition".into());
+    }
+    if !has_shaders {
+        errors.push("missing minimap_final/shaders.dbx / minimap_raw/shaders.dbx".into());
+    }
+    if errors.is_empty() {
+        Ok(mesh_count)
+    } else {
+        Err(errors)
+    }
+}
+
 /// A level description's `MinimapTexture` reference pointed at `ref_s` (the level's own
 /// `Levels/<lv>/UI/minimapTexture`); `None` when it is already, or the description has none.
 fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
@@ -1201,6 +1262,9 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                     changed = true;
                 }
             }
+        }
+        if let Ok(mm_meshes) = validate_bfbc1_3d_minimap_bundle(&l0_entries) {
+            println!("[era-parity] {lv}: 3D minimap scene verified ({mm_meshes} mesh resources)");
         }
         if changed {
             write_fbrb(&l0, l0_ver, &l0_entries, true)?;
@@ -2389,5 +2453,21 @@ mod tests {
         assert_eq!(&cropped[d_off..d_off + 16], &[0xAB; 16]);
         // Outside portrait remains transparent zero
         assert_eq!(&cropped[156..172], &[0u8; 16]);
+    }
+
+    #[test]
+    fn mmap1_and_mmap2_clear_2d_minimap_and_validate_3d_scene_bundle() {
+        let xml = "<instance>\n\t\t\t<field ref=\"levels/sp_01_greenacres/ui/minimaptexture/abc\" name=\"MinimapTexture\" />\n</instance>\n";
+        let cleared = clear_description_minimap_texture(xml).expect("cleared");
+        assert!(cleared.contains("<field name=\"MinimapTexture\" />"));
+        assert!(!cleared.contains("ref=\""));
+        assert_eq!(clear_description_minimap_texture(&cleared), None);
+
+        let entries = vec![
+            FbrbEntry::new("Levels/SP_01_GreenAcres/UI/minimap/minimap_Mesh0-0.res", "RigidMeshSet", vec![1]),
+            FbrbEntry::new("levels/sp_01_greenacres/ui/minimap/minimap_final.dbx", "<non-resource>", vec![1]),
+            FbrbEntry::new("levels/sp_01_greenacres/ui/minimap/minimap_final/shaders.dbx", "<non-resource>", vec![1]),
+        ];
+        assert_eq!(validate_bfbc1_3d_minimap_bundle(&entries), Ok(1));
     }
 }

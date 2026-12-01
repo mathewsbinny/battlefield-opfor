@@ -50,6 +50,54 @@ pub struct LeaderboardRow {
     pub deaths: i32,
 }
 
+/// BFBC1 dog-tag page size (`LS7`: 19 rows per page in `dogTagList`).
+pub const DOGTAG_PAGE_SIZE: usize = 19;
+
+/// One collected BFBC1 dog tag from the knife-kill log (`LS7`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DogTagRow {
+    pub victim_name: String,
+    pub victim_rank: i32,
+    pub count: i32,
+    pub last_collected_epoch: u64,
+}
+
+/// Parse a TSV knife-kill dog-tag log (`victim_name\tvictim_rank\tcount\tepoch`).
+#[must_use]
+pub fn parse_dogtag_tsv(tsv: &str) -> Vec<DogTagRow> {
+    let mut out = Vec::new();
+    for line in tsv.lines() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = l.split('\t').collect();
+        if cols.len() < 3 {
+            continue;
+        }
+        out.push(DogTagRow {
+            victim_name: cols[0].to_string(),
+            victim_rank: cols[1].parse().unwrap_or(1),
+            count: cols[2].parse().unwrap_or(1).max(1),
+            last_collected_epoch: cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0),
+        });
+    }
+    out
+}
+
+/// Serialize BFBC1 dog tags to TSV for persistence.
+#[must_use]
+pub fn serialize_dogtag_tsv(tags: &[DogTagRow]) -> String {
+    let mut out = String::new();
+    for t in tags {
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\n",
+            t.victim_name, t.victim_rank, t.count, t.last_collected_epoch
+        ));
+    }
+    out
+}
+
 /// Default console map rows for each era (matching DICE's Xbox debug row fixtures).
 #[must_use]
 pub fn default_map_rows(mode: ModeId) -> Vec<MapListRow> {
@@ -390,6 +438,7 @@ pub struct ListServiceState {
     pub saved_games: Vec<SavedGameRow>,
     pub bf1943_awards: Vec<AwardCell>,
     pub bfbc1_awards: Bfbc1AwardEngine,
+    pub dogtags: Vec<DogTagRow>,
 }
 
 impl ListServiceState {
@@ -433,6 +482,27 @@ impl ListServiceState {
             saved_games,
             bf1943_awards,
             bfbc1_awards,
+            dogtags: Vec::new(),
+        }
+    }
+
+    /// Record a BFBC1 knife kill into the dog-tag log (`LS7`).
+    pub fn record_knife_kill(&mut self, victim_name: &str, victim_rank: i32, epoch: u64) {
+        if let Some(existing) = self
+            .dogtags
+            .iter_mut()
+            .find(|t| t.victim_name.eq_ignore_ascii_case(victim_name))
+        {
+            existing.count += 1;
+            existing.victim_rank = victim_rank.max(existing.victim_rank);
+            existing.last_collected_epoch = epoch;
+        } else {
+            self.dogtags.push(DogTagRow {
+                victim_name: victim_name.to_string(),
+                victim_rank,
+                count: 1,
+                last_collected_epoch: epoch,
+            });
         }
     }
 
@@ -561,6 +631,21 @@ impl ListServiceState {
                     ])
                 })
                 .collect(),
+            "dogTagList" => {
+                let start = (self.dogtag_page.max(0) as usize).saturating_mul(DOGTAG_PAGE_SIZE);
+                self.dogtags
+                    .iter()
+                    .skip(start)
+                    .take(DOGTAG_PAGE_SIZE)
+                    .map(|t| {
+                        ExternValue::Array(vec![
+                            ExternValue::OwnedStr(t.victim_name.clone()),
+                            ExternValue::Int(t.victim_rank),
+                            ExternValue::Int(t.count),
+                        ])
+                    })
+                    .collect()
+            }
             "lbList" | "friendsLeaderboardList" => vec![ExternValue::Array(vec![
                 ExternValue::Int(1),
                 ExternValue::OwnedStr(player_name.to_string()),
@@ -645,6 +730,7 @@ impl ListServiceState {
             | "savedGames"
             | "lbList"
             | "friendsLeaderboardList"
+            | "dogTagList"
             | "awardProgressList"
             | "awardGrid"
             | "awardGridQuery"
@@ -932,5 +1018,33 @@ max_players=24
         assert!(eng.record_stat("kills", 1).is_empty());
         let rows = eng.progress_rows();
         assert_eq!(rows.len(), 240);
+    }
+
+    #[test]
+    fn ls7_bfbc1_dogtags_page_19_and_knife_kill_log() {
+        let mut st = ListServiceState::new(ModeId::Bfbc1);
+        for i in 0..25 {
+            st.record_knife_kill(&format!("Enemy_{i:02}"), (i % 25) + 1, 1_700_000_000 + i as u64);
+        }
+        // Second knife kill on same enemy increments count rather than adding a duplicate row
+        st.record_knife_kill("Enemy_00", 12, 1_700_000_999);
+        assert_eq!(st.dogtags.len(), 25);
+        assert_eq!(st.dogtags[0].count, 2);
+        assert_eq!(st.dogtags[0].victim_rank, 12);
+
+        // Page 0 returns 19 rows
+        assert!(matches!(
+            st.lookup_extern("dogTagList", "Player", "OPFO"),
+            Some(ExternValue::Array(ref v)) if v.len() == DOGTAG_PAGE_SIZE
+        ));
+        // Page 1 returns remaining 6 rows
+        assert!(st.handle_command("setDogTagListPage", "1"));
+        assert!(matches!(
+            st.lookup_extern("dogTagList", "Player", "OPFO"),
+            Some(ExternValue::Array(ref v)) if v.len() == 6
+        ));
+        // TSV round-trip preserves all rows
+        let tsv = serialize_dogtag_tsv(&st.dogtags);
+        assert_eq!(parse_dogtag_tsv(&tsv), st.dogtags);
     }
 }

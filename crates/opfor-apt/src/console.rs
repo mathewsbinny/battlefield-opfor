@@ -1098,7 +1098,6 @@ pub fn default_lv3_filters(game: &str) -> Vec<MenuArrayFilter> {
                 "addFriend".into(),
                 "messages".into(),
                 "leaderboard".into(),
-                "dogtags".into(),
             ],
         }],
         _ => Vec::new(),
@@ -1445,7 +1444,7 @@ mod tests {
         );
         assert_eq!(
             keptbc1,
-            vec!["startQuickMatch", "sp", "mp", "showAchivementBlade"]
+            vec!["startQuickMatch", "sp", "mp", "dogtags", "showAchivementBlade"]
         );
 
         // Assemble LV3 DefineFunction2 + PushData + SetRegister stream and verify with check_stream
