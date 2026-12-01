@@ -1255,6 +1255,12 @@ pub const SITES: &[Site] = &[
         function: 0x009C3F60,
     },
     Site {
+        id: "lf.render.ps_tex_bind",
+        address: 0x009F494B,
+        original: &[0x8B, 0x54, 0x81, 0x40, 0x8B, 0x86, 0x78, 0x07, 0x00, 0x00],
+        function: 0x009F4780,
+    },
+    Site {
         id: "lf.vo.sp_a4ef90_guard",
         address: 0x00A4EF90,
         original: &[0x8B, 0x44, 0x24, 0x04, 0x8B, 0x40, 0x04, 0xC3],

@@ -18,6 +18,15 @@ const VS_BIND: usize = 0x009B_C661;
 
 const VS_BIND_PROLOGUE: [u8; 5] = [0x8B, 0x17, 0x8B, 0x52, 0x64];
 
+// Direct Dx11Renderer::setPixelShaderTexture SRV bind guard (`0x009F494B`:
+// `mov edx, [ecx + eax*4 + 0x40]; mov eax, [esi + 0x778]` before direct `PSSetShaderResources`
+// at `0x009F496B`, used by shadow cascade / lighting binds that bypass `PS_BIND`).
+const PS_TEX_BIND: usize = 0x009F_494B;
+
+const PS_TEX_BIND_PROLOGUE: [u8; 10] = [0x8B, 0x54, 0x81, 0x40, 0x8B, 0x86, 0x78, 0x07, 0x00, 0x00];
+
+const PS_TEX_BIND_CONT: usize = 0x009F_4955;
+
 // MeshModel::init null-MeshAsset guard (`0x005D2070`: `__thiscall(asset, a1, a2)`)
 const MESH_MODEL_INIT: usize = 0x005D_2070;
 
@@ -97,17 +106,49 @@ unsafe extern "C" fn ps_bind_entry() {
     std::arch::naked_asm!(
         "pushad",
         "pushfd",
+        "push edi",
         "push 0x21C",
         "push 0x214",
         "push 0x144",
         "push ebx",
         "call {check}",
-        "add esp, 16",
+        "add esp, 20",
         "popfd",
         "popad",
         "jmp dword ptr [{back}]",
-        check = sym opfor_check_views,
+        check = sym opfor_check_views_ps,
         back = sym G_PS_BIND_BACK,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn ps_tex_bind_entry() {
+    std::arch::naked_asm!(
+        "mov edx, dword ptr [ecx + eax*4 + 0x40]",
+        "mov eax, dword ptr [esi + 0x778]",
+        "test edx, edx",
+        "jz 2f",
+        "push eax",
+        "push ecx",
+        "push edx",
+        "push eax",
+        "push edx",
+        "call {check}",
+        "add esp, 8",
+        "test eax, eax",
+        "pop edx",
+        "pop ecx",
+        "pop eax",
+        "jnz 2f",
+        "xor edx, edx",
+        "call {hit}",
+        "2:",
+        "push {cont}",
+        "ret",
+        check = sym opfor_check_single_view,
+        hit = sym super::hits::opfor_guard_hit,
+        cont = const PS_TEX_BIND_CONT,
     );
 }
 
@@ -334,6 +375,17 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             crate::hooks::install_detour(VS_BIND, &VS_BIND_PROLOGUE, vs_bind_entry as *const c_void)
         } {
             unsafe { G_VS_BIND_BACK = tramp as usize };
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                PS_TEX_BIND,
+                &PS_TEX_BIND_PROLOGUE,
+                ps_tex_bind_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
             installed += 1;
         }
         if !is_console_port || !is_bfbc1 {
