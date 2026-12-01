@@ -409,6 +409,355 @@ pub fn cmd_apply_sector_offsets(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// BF1943 Pacific levels configured by `bf1943-navmeshes` (`WW2-NAV1` / `WW2-GND1`).
+pub const BF1943_LEVELS: &[&str] = &[
+    "wake_island_s",
+    "iwo_jima_s",
+    "guadal_canal",
+    "coral_sea",
+];
+
+/// `mp_common` / `sp_common` `PathfindingSettings` references for `LevelData.PathfindingTypes`.
+pub const PATHFINDING_INFANTRY: &str =
+    "ai/pathfinding/infantry/3096da77-3146-479c-ae35-c822273a54a7";
+pub const PATHFINDING_VEHICLE: &str =
+    "ai/pathfinding/vehicles/de958285-789b-4273-8a8d-a35e95c2612e";
+
+/// Computes exact `(XOffset, ZOffset)` for a Frostbite 1.5 Kynogon HPD v2 navmesh using each
+/// sector's encoded `(idx_x, idx_z)` (`sector_id = (idx_x << 8) | idx_z`) and world AABB:
+/// `xoff = floor((min_x + max_x) / 200) - idx_x`, `zoff = floor((min_z + max_z) / 200) - idx_z`.
+/// Accurate even on ocean/island maps (e.g. Wake Island) where sector `(0, 0)` is empty water.
+pub fn compute_hpd_v2_sector_origin(hpd_bytes: &[u8]) -> Result<(i32, i32), String> {
+    const HPD_V2_HDR_LEN: usize = 0x9C;
+    const SECTOR_ENTRY_LEN: usize = 48;
+
+    if hpd_bytes.len() < HPD_V2_HDR_LEN || !hpd_bytes.starts_with(b"Kynogon HPD\0") {
+        return Err("not a Frostbite 1.5 Kynogon HPD v2 navmesh".into());
+    }
+    let sector_count = u32::from_le_bytes(hpd_bytes[0x14..0x18].try_into().unwrap()) as usize;
+    if sector_count == 0 {
+        return Ok((0, 0));
+    }
+    let tbl_end = HPD_V2_HDR_LEN + sector_count * SECTOR_ENTRY_LEN;
+    if tbl_end > hpd_bytes.len() {
+        return Err(format!(
+            "truncated HPD v2 sector table ({sector_count} sectors)"
+        ));
+    }
+    let mut votes: std::collections::BTreeMap<(i32, i32), usize> =
+        std::collections::BTreeMap::new();
+    for i in 0..sector_count {
+        let ep = HPD_V2_HDR_LEN + i * SECTOR_ENTRY_LEN;
+        let sector_id = u32::from_le_bytes(hpd_bytes[ep..ep + 4].try_into().unwrap());
+        let mut b = [0.0f32; 6];
+        for (k, slot) in b.iter_mut().enumerate() {
+            let o = ep + 4 + k * 4;
+            *slot = f32::from_le_bytes(hpd_bytes[o..o + 4].try_into().unwrap());
+        }
+        if b.iter().any(|v| !v.is_finite() || v.abs() > 1e5) {
+            continue;
+        }
+        let idx_x = ((sector_id >> 8) & 0xFF) as i32;
+        let idx_z = (sector_id & 0xFF) as i32;
+        let gx = ((b[0] + b[1]) / 200.0).floor() as i32;
+        let gz = ((b[4] + b[5]) / 200.0).floor() as i32;
+        *votes.entry((gx - idx_x, gz - idx_z)).or_insert(0) += 1;
+    }
+    Ok(votes
+        .into_iter()
+        .max_by_key(|&(_, count)| count)
+        .map(|(off, _)| off)
+        .unwrap_or((0, 0)))
+}
+
+/// Set `HasAI = true` and populate `<array name="PathfindingTypes">` on `LevelData` with
+/// `Infantry` (always) and `Vehicles` (when `include_vehicle` is true).
+pub fn set_level_pathfinding_types_xml(xml: &str, include_vehicle: bool) -> (String, bool) {
+    let (mut out, mut changed) = enable_level_has_ai_xml(xml);
+    let items = if include_vehicle {
+        format!(
+            "<array name=\"PathfindingTypes\">\n\
+             \t\t\t<item ref=\"{PATHFINDING_INFANTRY}\" />\n\
+             \t\t\t<item ref=\"{PATHFINDING_VEHICLE}\" />\n\
+             \t\t</array>"
+        )
+    } else {
+        format!(
+            "<array name=\"PathfindingTypes\">\n\
+             \t\t\t<item ref=\"{PATHFINDING_INFANTRY}\" />\n\
+             \t\t</array>"
+        )
+    };
+
+    if out.contains("<array name=\"PathfindingTypes\" />") {
+        out = out.replacen("<array name=\"PathfindingTypes\" />", &items, 1);
+        changed = true;
+    } else if let Some(start) = out.find("<array name=\"PathfindingTypes\">")
+        && let Some(end_rel) = out[start..].find("</array>")
+    {
+        let end = start + end_rel + "</array>".len();
+        let existing = &out[start..end];
+        let has_inf = existing
+            .to_ascii_lowercase()
+            .contains(&PATHFINDING_INFANTRY.to_ascii_lowercase());
+        let has_veh = !include_vehicle
+            || existing
+                .to_ascii_lowercase()
+                .contains(&PATHFINDING_VEHICLE.to_ascii_lowercase());
+        if !(has_inf && has_veh) {
+            out.replace_range(start..end, &items);
+            changed = true;
+        }
+    }
+    (out, changed)
+}
+
+/// Create a lightweight `work/navkit_bf1943` root with `game/Dist/win32/levels` junctions
+/// pointing at `modules/bf1943/levels/*` plus stock `mp_common` / `sp_common` so `bfbc2.exe navkit`
+/// can prepare, sample, and build BF1943 levels offline on a fresh install.
+fn ensure_bf1943_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
+    let root = opfor.join("work").join("navkit_bf1943");
+    let g2 = root.join("game");
+    let dist_levels = g2.join("Dist").join("win32").join("levels");
+    for d in [
+        dist_levels.clone(),
+        g2.join("Output").join("win32").join("ai").join("levels"),
+        g2.join("Package").join("levels"),
+        root.join("work").join("navkit").join("common"),
+        root.join("work").join("levels"),
+        root.join("work").join("navsample"),
+    ] {
+        fs::create_dir_all(&d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
+    }
+    let exe_dst = g2.join("BFBC2Game.exe");
+    if !exe_dst.is_file() {
+        let exe_src = [
+            opfor.join("engine").join("frostbite.bin"),
+            opfor.join("engine").join("BFBC2Game.exe"),
+        ]
+        .into_iter()
+        .find(|p| p.is_file());
+        if let Some(src) = exe_src {
+            let _ = fs::copy(&src, &exe_dst);
+        }
+    }
+    let link_dir = |dst: &Path, src: &Path| {
+        if !dst.exists() && src.is_dir() {
+            #[cfg(windows)]
+            {
+                let _ = std::process::Command::new("cmd")
+                    .args([
+                        "/C",
+                        "mklink",
+                        "/J",
+                        &dst.to_string_lossy(),
+                        &src.to_string_lossy(),
+                    ])
+                    .output();
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = std::os::unix::fs::symlink(src, dst);
+            }
+        }
+    };
+    let bf1943_levels = opfor.join("modules").join("bf1943").join("levels");
+    for &lv in BF1943_LEVELS {
+        link_dir(&dist_levels.join(lv), &bf1943_levels.join(lv));
+    }
+    link_dir(&dist_levels.join("ww2_common"), &bf1943_levels.join("ww2_common"));
+    let engine_levels = opfor.join("engine").join("Dist").join("win32").join("levels");
+    link_dir(&dist_levels.join("mp_common"), &engine_levels.join("mp_common"));
+    link_dir(&dist_levels.join("sp_common"), &engine_levels.join("sp_common"));
+    Ok(root)
+}
+
+/// `opfor-cli bf1943-navmeshes [--opfor <dir>]`
+///
+/// Wires all installed BF1943 Pacific levels (`wake_island_s`, `iwo_jima_s`, `guadal_canal`,
+/// `coral_sea`) for bots (`WW2-NAV1` / `WW2-GND1`):
+/// 1. Discovers `modules/bf1943/ai/levels/<lv>/{infantry,vehicle}/pathdata.hpd` (on a fresh
+///    install where `infantry/pathdata.hpd` is missing, invokes `bfbc2.exe navkit` if available).
+/// 2. Computes exact `(XOffset, ZOffset)` from each HPD v2 file and injects
+///    `Levels/<LV>/Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx` into `level-00.fbrb`.
+/// 3. Patches `Levels/<LV>.dbx` to set `HasAI = true` and populate `PathfindingTypes`.
+pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let bf1943_dir = opfor.join("modules").join("bf1943");
+    let mut patched = 0usize;
+
+    for &lv in BF1943_LEVELS {
+        let level_fbrb = bf1943_dir.join("levels").join(lv).join("level-00.fbrb");
+        if !level_fbrb.is_file() {
+            continue;
+        }
+        let inf_hpd = bf1943_dir
+            .join("ai")
+            .join("levels")
+            .join(lv)
+            .join("infantry")
+            .join("pathdata.hpd");
+        let veh_hpd = bf1943_dir
+            .join("ai")
+            .join("levels")
+            .join(lv)
+            .join("vehicle")
+            .join("pathdata.hpd");
+
+        // On a fresh install without pre-staged infantry/vehicle HPD, build offline via bfbc2.exe if present.
+        let wants_vehicle = lv != "coral_sea";
+        if !inf_hpd.is_file() || (wants_vehicle && !veh_hpd.is_file()) {
+            let mut candidates = vec![
+                opfor.join("utility").join("bfbc2.exe"),
+                PathBuf::from(std::env::var("BFBC2_TOOL_SUITE").unwrap_or_default())
+                    .join("bin")
+                    .join("bfbc2.exe"),
+            ];
+            if let Some(parent) = opfor.parent() {
+                candidates.push(parent.join("bfbc2-tool-suite").join("bin").join("bfbc2.exe"));
+            }
+            if let Some(exe) = candidates.into_iter().find(|p| p.is_file())
+                && let Ok(nav_root) = ensure_bf1943_navkit_root(&opfor)
+            {
+                let nav_root_s = nav_root.to_string_lossy().into_owned();
+                let off_dir = nav_root.join("work").join("navsample_offline");
+                let samp_dir = nav_root.join("work").join("navsample");
+                let sample_bin = samp_dir.join(format!("{lv}_navkit.bin"));
+                let mut samp_ok = sample_bin.is_file();
+                if !samp_ok {
+                    println!(
+                        "[bf1943-nav] Preparing and sampling {lv} offline via {}...",
+                        exe.display()
+                    );
+                    let prep_ok = std::process::Command::new(&exe)
+                        .args(["navkit", "prepare", lv, "--opfor", &nav_root_s])
+                        .status()
+                        .is_ok_and(|s| s.success());
+                    samp_ok = prep_ok
+                        && std::process::Command::new(&exe)
+                            .args(["navkit", "sample", lv, "--offline", "--opfor", &nav_root_s])
+                            .status()
+                            .is_ok_and(|s| s.success());
+                    if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
+                        for entry in rd.flatten() {
+                            let name = entry.file_name();
+                            let s = name.to_string_lossy();
+                            if s.starts_with(lv) && s.ends_with(".bin") {
+                                let _ = fs::copy(entry.path(), samp_dir.join(&name));
+                            }
+                        }
+                    }
+                }
+                if samp_ok && !inf_hpd.is_file() {
+                    println!("[bf1943-nav] Building infantry navmesh for {lv}...");
+                    let build_ok = std::process::Command::new(&exe)
+                        .args(["navkit", "build", lv, "--opfor", &nav_root_s])
+                        .status()
+                        .is_ok_and(|s| s.success());
+                    let built = nav_root
+                        .join("work")
+                        .join("navkit")
+                        .join(lv)
+                        .join("pathdata.hpd");
+                    if build_ok && built.is_file() {
+                        if let Some(parent) = inf_hpd.parent() {
+                            let _ = fs::create_dir_all(parent);
+                        }
+                        let _ = fs::copy(&built, &inf_hpd);
+                    }
+                }
+                if samp_ok && wants_vehicle && !veh_hpd.is_file() {
+                    let suite_dir = exe.parent().and_then(|p| p.parent());
+                    if let Some(nv_script) = suite_dir
+                        .map(|d| d.join("bfbc2-auto-navkit").join("tools").join("navvehicle.py"))
+                        .filter(|p| p.is_file())
+                    {
+                        println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
+                        let veh_ok = std::process::Command::new("python")
+                            .args([
+                                nv_script.to_string_lossy().as_ref(),
+                                "build",
+                                lv,
+                                "--sectors",
+                                "all",
+                                "--opfor",
+                                &nav_root_s,
+                            ])
+                            .status()
+                            .is_ok_and(|s| s.success());
+                        let built_veh = nav_root
+                            .join("work")
+                            .join("navvehicle")
+                            .join(lv)
+                            .join("pathdata.hpd");
+                        if veh_ok && built_veh.is_file() {
+                            if let Some(parent) = veh_hpd.parent() {
+                                let _ = fs::create_dir_all(parent);
+                            }
+                            let _ = fs::copy(&built_veh, &veh_hpd);
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut layers: Vec<(&str, PathBuf)> = Vec::new();
+        if inf_hpd.is_file() {
+            layers.push(("Infantry", inf_hpd));
+        }
+        if veh_hpd.is_file() {
+            layers.push(("Vehicle", veh_hpd));
+        }
+        if layers.is_empty() {
+            println!("[bf1943-nav] {lv}: no pathdata.hpd found yet (skipping bundle patch)");
+            continue;
+        }
+
+        let include_vehicle = layers.iter().any(|(l, _)| *l == "Vehicle");
+        let (ver, mut entries) = read_fbrb(&level_fbrb)?;
+        let lv_dbx_want = format!("levels/{lv}.dbx");
+
+        // 1. Patch Levels/<lv>.dbx: HasAI = true + PathfindingTypes
+        let mut dbx_patched = false;
+        for e in &mut entries {
+            if !e.name.eq_ignore_ascii_case(&lv_dbx_want) {
+                continue;
+            }
+            let xml = crate::dbxio::to_xml(&e.data)?;
+            let (updated, changed) = set_level_pathfinding_types_xml(&xml, include_vehicle);
+            if changed {
+                e.data = crate::dbxio::reimport(&updated, &e.data)?;
+                dbx_patched = true;
+            }
+        }
+
+        // 2. Inject Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx
+        for (layer, hpd_path) in &layers {
+            let hpd_bytes = fs::read(hpd_path)
+                .map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
+            let (sx, sz) = compute_hpd_v2_sector_origin(&hpd_bytes)?;
+            let dbx_bytes = build_sector_offsets_dbx(lv, layer, sx, sz);
+            let entry_name = format!("Levels/{lv}/Precomputed/{layer}/SectorOffsets.dbx");
+            upsert_entry(
+                &mut entries,
+                FbrbEntry::new(entry_name.clone(), "<non-resource>", dbx_bytes),
+            );
+            println!("  [bf1943-nav] {lv}/{layer}: SectorOffsets=({sx}, {sz})");
+        }
+
+        write_fbrb(&level_fbrb, ver, &entries, true)?;
+        patched += 1;
+        println!(
+            "[bf1943-nav] Patched {lv}/level-00.fbrb (HasAI+PathfindingTypes={}, layers={})",
+            dbx_patched,
+            layers.len()
+        );
+    }
+
+    println!("[bf1943-nav] Done: patched {patched} BF1943 level-00.fbrb bundle(s).");
+    Ok(())
+}
+
 /// `opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]`
 pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
@@ -543,5 +892,30 @@ mod tests {
         write_sector(&mut hpd, 0, 1, [-300.0, -200.0, 0.0, 10.0, -700.0, -600.0]);
         write_sector(&mut hpd, 1, 2, [-100.0, 0.0, 0.0, 10.0, -200.0, -100.0]);
         assert_eq!(compute_hpd_v2_sector_offsets(&hpd).unwrap(), (-3, -7));
+
+        // Sector id=(4 << 8) | 12 at world x=[-800,-700] (gx=-8), z=[0,100] (gz=0) -> origin (-12, -12)
+        let mut wake = vec![0u8; 0x9C + 48];
+        wake[..12].copy_from_slice(b"Kynogon HPD\0");
+        wake[0x14..0x18].copy_from_slice(&1u32.to_le_bytes());
+        write_sector(&mut wake, 0, (4 << 8) | 12, [-800.0, -700.0, 0.0, 10.0, 0.0, 100.0]);
+        assert_eq!(compute_hpd_v2_sector_origin(&wake).unwrap(), (-12, -12));
+    }
+
+    #[test]
+    fn sets_bf1943_pathfinding_types_and_has_ai() {
+        let xml = "<instance type=\"GameSharedResources.LevelData\">\n\
+                   \t<field name=\"HasAI\">false</field>\n\
+                   \t<array name=\"PathfindingTypes\" />\n\
+                   </instance>";
+        let (inf_only, changed) = set_level_pathfinding_types_xml(xml, false);
+        assert!(changed);
+        assert!(inf_only.contains("<field name=\"HasAI\">true</field>"));
+        assert!(inf_only.contains(PATHFINDING_INFANTRY));
+        assert!(!inf_only.contains(PATHFINDING_VEHICLE));
+
+        let (both, changed2) = set_level_pathfinding_types_xml(&inf_only, true);
+        assert!(changed2);
+        assert!(both.contains(PATHFINDING_INFANTRY));
+        assert!(both.contains(PATHFINDING_VEHICLE));
     }
 }

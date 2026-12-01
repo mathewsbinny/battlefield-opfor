@@ -167,6 +167,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bf1943-port"],
     },
     StepSpec {
+        id: "bf1943-navmeshes",
+        label: "Wire BF1943 navmeshes, PathfindingTypes & SectorOffsets",
+        era: EraScope::Bf1943,
+        deps: &["bf1943-port"],
+    },
+    StepSpec {
         id: "sync-cache",
         label: "Merge cache/package.mft & strip shared tombstones",
         era: EraScope::Core,
@@ -176,6 +182,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "build-hub",
             "bfbc1-era-parity",
             "bf1943-era-parity",
+            "bf1943-navmeshes",
         ],
     },
 ];
@@ -500,6 +507,37 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("ingame-00.fbrb"),
             );
         }
+        "bf1943-navmeshes" => {
+            let bf1943 = opts.opfor.join("modules").join("bf1943");
+            for &lv in crate::stockmp_ai::BF1943_LEVELS {
+                let inf = bf1943
+                    .join("ai")
+                    .join("levels")
+                    .join(lv)
+                    .join("infantry")
+                    .join("pathdata.hpd");
+                let veh = bf1943
+                    .join("ai")
+                    .join("levels")
+                    .join(lv)
+                    .join("vehicle")
+                    .join("pathdata.hpd");
+                let bundle = bf1943.join("levels").join(lv).join("level-00.fbrb");
+                material.push_str(&fingerprint_path(&inf));
+                material.push_str(&fingerprint_path(&veh));
+                if bundle.is_file() {
+                    outputs.push(bundle);
+                }
+            }
+            if outputs.is_empty() {
+                outputs.push(
+                    bf1943
+                        .join("levels")
+                        .join("wake_island_s")
+                        .join("level-00.fbrb"),
+                );
+            }
+        }
         "sync-cache" => {
             material.push_str(&format!(
                 "vietnam={}|bfbc1={}|bf1943={}",
@@ -738,6 +776,10 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         "bf1943-era-parity" => {
             let a = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
             crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
+        }
+        "bf1943-navmeshes" => {
+            let a = vec!["--opfor".into(), opfor_s];
+            crate::stockmp_ai::cmd_bf1943_navmeshes(&opts.opfor, &a)
         }
         "sync-cache" => crate::cmd_sync_cache(&opts.opfor),
         other => Err(format!("unknown install step `{other}`")),

@@ -105,6 +105,7 @@ fn main() -> ExitCode {
         "era-fix-font-borders" => bfbc1_fonts::cmd_era_fix_font_borders(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(&root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
+        "bf1943-navmeshes" => stockmp_ai::cmd_bf1943_navmeshes(&root, &args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(&root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(&root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(&root, &args[1..]),
