@@ -178,7 +178,7 @@ impl ModeTable {
                 id: ModeId::Bfbc1,
                 slug: "bfbc1",
                 display_name: "Battlefield: Bad Company",
-                matchmaking_mod_id: "BFBC1",
+                matchmaking_mod_id: "BC1",
                 label_8: *b"BFBC2BC1",
                 // BFBC1 rides engine mode 1, whose picker (0x0075AEA1) resolves the config by name
                 // (0x0075AE80). BFBC1's mainmenu-00 replaces stock Package mainmenu, the only

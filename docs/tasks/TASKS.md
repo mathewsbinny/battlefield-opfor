@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-812 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 561, Dropped or merged 61.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 31, Queued later 116, On hold 29, Done 563, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -39,7 +39,7 @@
 | CLI-RENAME | suite, OPFOR, bfo, xenolith | tooling | The suite's CLI binary bfbc2.exe renamed to bc2tools.exe, with a forwarding bfbc2.exe shim for one release: User ruling 2026-11-28, part of the PR1c naming work. Scope: the binary name in bc2-cli and every reference to it in the suite (docs, run_tests, CI workflows, scripts, include_str! keyed help text, environment ... |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 
-## Queued: battlefield-opfor's phase (29)
+## Queued: battlefield-opfor's phase (31)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -72,6 +72,8 @@
 | ONS-M1 | bfo | onslaught | Onslaught front end now: DICE PC menus plus a host-fed Onslaught page: Onslaught front end, first half: DICE's PC menus with a host-fed Onslaught page. |  |  |
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 | TEX-L8 | bfo, OPFOR | pacific | Wake reinstalled from the WW2 pipeline's current build (17 L8 tails unpadded, 8 orphaned short-name tinted bakes): AUD-D4: bfo's modules/bf1943/levels/wake_island_s/level-00.fbrb is the 2026-11-16 install: 17 L8 textures with unpadded 2 x 2 / 1 x 1 levels and flag bit 1 (the converter of before WW2-ORC1, kept by a skip) and 12 ... |  |  |
+| SCR9-DONORS | xenolith, bfo | shaders | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity: After SCR7a and SCR8a/b, rotors, propellers, glass, and remaining particle/decal shaders still fall back to BFBC2 donors. Audit and translate the remaining donor families where feasible and verify DX10/DX11 parity on ... |  |  |
+| VR4-ERA-SCR | bfo | host | Live smoke verification of ERA-TAGS + SCR7a/SCR8a/b across BFBC1 SP, BFBC1 MP, and BF1943: Post-ERA-TAGS and post-SCR7a/SCR8a/b live verification pass across BFBC1 SP (sp_01_greenacres), BFBC1 MP, and BF1943 levels confirming era tag resolution, shader rendering, and zero entry crashes. |  |  |
 
 ## Queued later (116)
 
@@ -228,7 +230,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (561)
+## Done (563)
 
 Most recent first.
 
@@ -266,6 +268,7 @@ Most recent first.
 | HK0-table | 2026-12-01 |  | suite | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py |  |
 | GRK4 | 2026-12-01 |  | bfo | Gunrack polish |  |
 | ERA-TAGS | 2026-12-01 |  | xenolith, suite, bfo | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2 |  |
+| ERA-MODID-ALIGN | 2026-12-01 |  | bfo | Align ModeSpec::matchmaking_mod_id for BFBC1 from BFBC1 to canonical BC1 (ERA-NAT-1) |  |
 | CV8d | 2026-12-01 |  | xenolith | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle |  |
 | CV8c | 2026-12-01 |  | xenolith | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck |  |
 | CV8b | 2026-12-01 |  | xenolith | BFBC1 HPD: InPlace->Runtime converter in hpd.rs |  |
@@ -280,6 +283,7 @@ Most recent first.
 | CL-ROUNDS | 2026-12-01 |  | all | Delete the round report copies and merged worktrees under _rounds |  |
 | CL-OPFOR-WORK | 2026-12-01 |  | OPFOR | Delete OPFOR's stale stage scratch (~27 GB) and the levels cache (~15 GB) after OR13 |  |
 | BOTM-AIR | 2026-12-01 |  | suite | botmeasure: air spawns excluded from the ground routes |  |
+| BC1-RICH-DBX | 2026-12-01 |  | xenolith, bfo | Preserve BFBC1-only AI/SP DBX fields (FightWhileRegrouping, CrouchOnArrival, etc.) via sidecar + host extension |  |
 | XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
 | XM1-FMT | 2026-11-30 |  | bfo | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge |  |
 | XBM9-EXT | 2026-11-30 |  | bfo | XBM9 extension from the XBM34-0 trace |  |

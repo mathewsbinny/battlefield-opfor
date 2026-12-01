@@ -208,7 +208,7 @@ mod tests {
         assert!(!nam.enabled);
         let bc1 = mods.iter().find(|m| m.id == "bfbc1").unwrap();
         assert!(bc1.enabled);
-        assert_eq!(bc1.matchmaking_mod_id, "BFBC1");
+        assert_eq!(bc1.matchmaking_mod_id, "BC1");
     }
 
     #[test]
