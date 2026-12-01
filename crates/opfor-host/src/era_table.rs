@@ -214,7 +214,14 @@ const S_ICONS_PACIFIC_DATA: &[u8] = b"menu/minimap/icons_pacific_data\0";
 const S_ICONS_BC1: &[u8] = b"menu/minimap/icons_bc10\0";
 const S_ICONS_BC1_DATA: &[u8] = b"menu/minimap/icons_bc1_data\0";
 
-/// One immutable row of GM4's host-owned era table (`ERA-N-8`).
+// EP2 per-era KitConfig asset names.
+const S_KITCFG_STOCK: &[u8] = b"Menu/KitConfig\0";
+const S_KITCFG_NAM: &[u8] = b"Menu/Nam_KitConfig\0";
+const S_KITCFG_PACIFIC: &[u8] = b"Menu/Pacific_KitConfig\0";
+const S_KITCFG_BC1: &[u8] = b"Menu/BC1_KitConfig\0";
+
+/// One immutable row of GM4's host-owned era table (`ERA-N-8`) extended with `EP2`–`EP4`
+/// gameplay data columns (per-era `KitConfig`, kit slot count, and isolated career namespace).
 #[derive(Debug, Clone, Copy)]
 pub struct EraRow {
     pub tag: &'static str,
@@ -231,6 +238,12 @@ pub struct EraRow {
     pub weapon_map_a: *mut c_void,
     pub weapon_map_b: *mut c_void,
     pub tracker_page: u32,
+    /// `EP2`: per-era `KitConfig` asset path (NUL-terminated).
+    pub kit_config: *const u8,
+    /// `EP3`: maximum kit slots for this era (`4` for BC2/Vietnam, `3` for Pacific, `5` for BFBC1).
+    pub kit_slots: u8,
+    /// `EP4`: isolated career/stats namespace (`"bc2"`, `"vietnam"`, `"pacific"`, `"bc1"`).
+    pub career_namespace: &'static str,
 }
 
 unsafe impl Sync for EraRow {}
@@ -253,6 +266,9 @@ impl EraRow {
             weapon_map_a: std::ptr::null_mut(),
             weapon_map_b: std::ptr::null_mut(),
             tracker_page: 1,
+            kit_config: std::ptr::null(),
+            kit_slots: 4,
+            career_namespace: "bc2",
         }
     }
 }
@@ -407,6 +423,12 @@ pub fn init_table(table: &ModeTable, vietnam_offline: bool, use_dice_image_ptrs:
         };
         let (minimap_icons, minimap_icons_data) =
             cstr_for_icons(spec.minimap_icons, spec.minimap_icons_data);
+        let (kit_config, kit_slots, career_namespace) = match id {
+            ModeId::Bfbc2 => (S_KITCFG_STOCK.as_ptr(), 4, "bc2"),
+            ModeId::Vietnam => (S_KITCFG_NAM.as_ptr(), 4, "vietnam"),
+            ModeId::Bf1943 => (S_KITCFG_PACIFIC.as_ptr(), 3, "pacific"),
+            ModeId::Bfbc1 => (S_KITCFG_BC1.as_ptr(), 5, "bc1"),
+        };
         rows[idx] = EraRow {
             tag: spec.matchmaking_mod_id,
             tag_cstr,
@@ -422,6 +444,9 @@ pub fn init_table(table: &ModeTable, vietnam_offline: bool, use_dice_image_ptrs:
             weapon_map_a: std::ptr::null_mut(),
             weapon_map_b: std::ptr::null_mut(),
             tracker_page: tracker_page_for_era(idx),
+            kit_config,
+            kit_slots,
+            career_namespace,
         };
     }
     unsafe {
@@ -944,6 +969,9 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
     use crate::hooks::patch_verified;
 
     init_table(table, vietnam_offline, true);
+    if let Err(e) = ep2_validate_table() {
+        crate::log_line(&format!("[era_table] EP2 table validation warning: {e}"));
+    }
     let mut n = 0usize;
 
     // 1. ERA-NAT-4: setter sign-in gate cave (0x75FCC0+15) — ERA-LIC-2 redeem 0x75FE32 untouched
@@ -1175,6 +1203,7 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
     init_table(table, vietnam_offline, false);
+    let _ = ep2_validate_table();
     0
 }
 
@@ -1294,4 +1323,103 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn ep2_ep3_ep4_gameplay_data_model_invariants() {
+        let table = ModeTable::new(0x0F);
+        init_table(&table, true, false);
+        assert!(ep2_validate_table().is_ok());
+
+        // PC BFBC2 (era 0) and Vietnam (era 1) are never redirected by EP2.
+        assert_eq!(ep2_redirect_asset(0, "Menu/KitConfig"), None);
+        assert_eq!(ep2_redirect_asset(1, "Menu/KitConfig"), None);
+        // Pacific (era 2) and BFBC1 (era 3) redirect KitConfig to their per-era asset.
+        assert_eq!(
+            ep2_redirect_asset(2, "Menu/KitConfig"),
+            Some("Menu/Pacific_KitConfig")
+        );
+        assert_eq!(
+            ep2_redirect_asset(3, "Menu/KitConfig"),
+            Some("Menu/BC1_KitConfig")
+        );
+
+        // EP3: bucket-to-slot supports 5th kit slot for BFBC1, 3 for Pacific, 4 for BC2/Vietnam.
+        assert_eq!(ep3_bucket_to_slot(0, 3), Some(3));
+        assert_eq!(ep3_bucket_to_slot(0, 4), None);
+        assert_eq!(ep3_bucket_to_slot(2, 2), Some(2));
+        assert_eq!(ep3_bucket_to_slot(2, 3), None);
+        assert_eq!(ep3_bucket_to_slot(3, 4), Some(4));
+        assert_eq!(ep3_bucket_to_slot(3, 5), None);
+
+        // EP4: distinct isolated career namespaces per era.
+        assert_eq!(ep4_career_namespace(0), "bc2");
+        assert_eq!(ep4_career_namespace(1), "vietnam");
+        assert_eq!(ep4_career_namespace(2), "pacific");
+        assert_eq!(ep4_career_namespace(3), "bc1");
+    }
+}
+
+/// `EP2`: `0x459530` asset-lookup redirector for per-era gameplay data assets.
+///
+/// Leaves PC BFBC2 (era 0) and Vietnam (era 1) 100% untouched (`None`).
+#[must_use]
+pub fn ep2_redirect_asset(era_idx: usize, asset_name: &str) -> Option<&'static str> {
+    if era_idx < 2 {
+        return None;
+    }
+    let low = asset_name.to_ascii_lowercase();
+    match (era_idx, low.as_str()) {
+        (2, "menu/kitconfig") => Some("Menu/Pacific_KitConfig"),
+        (3, "menu/kitconfig") => Some("Menu/BC1_KitConfig"),
+        (2, "menu/hudconfig") => Some("Menu/Pacific_HudConfig"),
+        (3, "menu/hudconfig") => Some("Menu/BC1_HudConfig"),
+        _ => None,
+    }
+}
+
+/// `EP3`: map a kit rank bucket index to a valid kit slot for `era_idx`.
+///
+/// Supports >4 kit ranks for BFBC1 (`5` slots) while preserving stock 4-slot bounds for BC2/Vietnam
+/// and 3-slot bounds for BF1943 Pacific.
+#[must_use]
+pub fn ep3_bucket_to_slot(era_idx: usize, bucket: usize) -> Option<usize> {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let idx = clamp_era(era_idx as i32, count);
+    let slots = unsafe { ERA_ROWS[idx].kit_slots as usize };
+    (bucket < slots).then_some(bucket)
+}
+
+/// `EP4`: isolated career/stats namespace for `era_idx`.
+#[must_use]
+pub fn ep4_career_namespace(era_idx: usize) -> &'static str {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let idx = clamp_era(era_idx as i32, count);
+    unsafe { ERA_ROWS[idx].career_namespace }
+}
+
+/// `EP2`: validate that all configured era rows have distinct tags, labels, career namespaces,
+/// non-null `kit_config` pointers, and valid `kit_slots` (`1..=8`).
+pub fn ep2_validate_table() -> Result<(), String> {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let mut tags = std::collections::HashSet::new();
+    let mut namespaces = std::collections::HashSet::new();
+    for idx in 0..count {
+        let row = unsafe { ERA_ROWS[idx] };
+        if row.tag.is_empty() || !tags.insert(row.tag) {
+            return Err(format!("era {idx}: empty or duplicate tag {:?}", row.tag));
+        }
+        if row.career_namespace.is_empty() || !namespaces.insert(row.career_namespace) {
+            return Err(format!(
+                "era {idx}: empty or duplicate career_namespace {:?}",
+                row.career_namespace
+            ));
+        }
+        if row.kit_config.is_null() {
+            return Err(format!("era {idx}: null kit_config pointer"));
+        }
+        if !(1..=8).contains(&row.kit_slots) {
+            return Err(format!("era {idx}: invalid kit_slots {}", row.kit_slots));
+        }
+    }
+    Ok(())
 }

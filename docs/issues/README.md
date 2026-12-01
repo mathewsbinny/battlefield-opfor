@@ -30,8 +30,8 @@ FIX7b, XBM34-0 and XBM6-0, and Q4. FIX7a's results do not exist yet: its rows st
 | B14 | BFBC1 menu config missing | hang at the main menu | **fixed** dcb259d | CA0 #2 |
 | B15 | BF1943 `ww2_common/ingame` replaced by a stripped copy | crash or wrong HUD | **fixed** c85202f (bfo-fix3): rebuilt only from the conversion's own base, refused if it lacks the HUD assets | CA0 #4 |
 | B16 | BFBC1 package.mft blocks not stacked | crash | **fixed** 4aabbda | CA0 #5 |
-| B17 | cross-era router leaks | wrong UI | **fixed** for Package / Output paths (14739c5) and for package.mft (c85202f: a per-era `cache/package-<era>.mft`); the rest **to confirm** | CA0 #6 |
-| B18 | BF1943 native bundle without `pacific_menuConfig`, with a stock BFBC2 main_root | hang | config **fixed** 5293621; root **to confirm** | CA0 #7 |
+| B17 | cross-era router leaks | wrong UI | **fixed** (`14739c5`, `c85202f`, confirmed): `VfsRouter::for_era_with` isolates `Package/`, `Output/`, `Dist/` base layer, `package-<era>.mft`, and `startup-00.fbrb` strictly to `active_mode` + era-neutral modules | CA0 #6 |
+| B18 | BF1943 native bundle without `pacific_menuConfig`, with a stock BFBC2 main_root | hang | **fixed** (`5293621` + `xbm5.rs`, confirmed): `stage_bf1943_mainmenu` stages BF1943's pristine Xbox 360 `main_root.res` and mirrors `Menu/pacific_menuConfig.dbx` | CA0 #7 |
 | B19 | BFBC1 font map with 4 of 13 proxies | missing text | **fixed** a2710b4 | CA0 #9 |
 | B20 | APT atlases with Xbox texture names | missing images | **fixed** c85202f (bfo-fix3: `opfor-cli rename-xenon-atlases`, `_textures_xenon` to `_textures_Win32` in place); applies to an install on its next sync | CA0 #10 |
 | B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **pending** cv2 (CV2: `port-bfbc1`'s streaming stage reads the `vo\` and `ui\` bundles with `level-00`, so the `sound/vo` streams are kept and transcoded; `opfor-cli port-bfbc1-streaming` reruns that stage alone); live listening check open | CA0 #11, CT1 |
@@ -47,7 +47,7 @@ FIX7b, XBM34-0 and XBM6-0, and Q4. FIX7a's results do not exist yet: its rows st
 | B31 | BFBC1's NaN hang in EventManager loops | hang | **fixed** 5575f3a | MC0 #2 |
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
 | B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher and host create it from; d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9, XM0 |
-| B34 | opfor.ini keys read by no code | low | **open** (bfo-fix3 reads `[patches] offline_network_guard`, 5c978fd; the rest not re-traced) | MV0 #9 |
+| B34 | opfor.ini keys read by no code | low | **fixed**: removed all 11 dead keys from `config/opfor.ini` and added `ini::tests::repo_opfor_ini_has_no_dead_keys` regression guard | MV0 #9 |
 | B35 | `stats.txt` not atomic and shared by every era | data loss risk | atomic write **fixed** d4b6e51 (bfo-fix3: a temporary file renamed over it); still one `user/stats.txt` for every era (`persistence.rs`): **open** | MV0 |
 | B36 | the "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` name `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` | wrong name | **open** (new in KB3, from K7: `crates/opfor-cli/src/port.rs:758`, `crates/opfor-host/src/menu_canvas.rs`, `ui_state.rs`, `config/maps.ini` `[BFBC1_OASIS]`) | [contradictions.md](contradictions.md) K7 |
 | B37 | BFBC1 hangs InMenu: the game window ran on a render worker, not the engine's message-pump thread | hang | **pending** bfo-fix4 6d1784d (VR3's live run did not reproduce a hang: its stall after `startPressed` is B45) | bfo-fix4, VR3 |

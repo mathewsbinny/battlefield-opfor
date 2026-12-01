@@ -28,7 +28,7 @@ pub mod rules {
     /// The campaign's stats file, beside `stats.txt` in the same `user` folder.
     pub const CAMPAIGN_FILE: &str = "stats_campaign.txt";
 
-    /// `XBM6-STATS`: Per-era `(career_stats_path, campaign_stats_path)`.
+    /// `XBM6-STATS` / `EP4`: Per-era `(career_stats_path, campaign_stats_path)`.
     /// BFBC2 and Vietnam keep `user/stats.txt` and `user/stats_campaign.txt` unchanged;
     /// console eras (`Bfbc1`, `Bf1943`) isolate their stats under `user/<era>/`.
     #[must_use]
@@ -42,6 +42,22 @@ pub mod rules {
             opfor_vfs::ModeId::Bfbc2 | opfor_vfs::ModeId::Vietnam => opfor_root.join("user"),
         };
         (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
+    }
+
+    /// `EP4`: Resolve `(career_stats_path, campaign_stats_path)` from an `era_table` index via
+    /// `era_table::ep4_career_namespace`, keeping BC2/Vietnam untouched under `user/`.
+    #[must_use]
+    pub fn stats_paths_for_era_idx(
+        opfor_root: &std::path::Path,
+        era_idx: usize,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        let mode = match crate::era_table::ep4_career_namespace(era_idx) {
+            "pacific" => opfor_vfs::ModeId::Bf1943,
+            "bc1" => opfor_vfs::ModeId::Bfbc1,
+            "vietnam" => opfor_vfs::ModeId::Vietnam,
+            _ => opfor_vfs::ModeId::Bfbc2,
+        };
+        stats_paths_for_era(opfor_root, mode)
     }
 
     /// The session the hand-over belongs to.
@@ -994,6 +1010,29 @@ mod tests {
                 root.join("user").join("bf1943").join("stats.txt"),
                 root.join("user").join("bf1943").join("stats_campaign.txt")
             )
+        );
+    }
+
+    #[test]
+    fn ep4_era_table_namespace_maps_to_isolated_stats_paths() {
+        let table = opfor_vfs::ModeTable::new(0x0F);
+        crate::era_table::init_table(&table, true, false);
+        let root = Path::new("C:\\opfor");
+        assert_eq!(
+            rules::stats_paths_for_era_idx(root, 0),
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc2)
+        );
+        assert_eq!(
+            rules::stats_paths_for_era_idx(root, 1),
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Vietnam)
+        );
+        assert_eq!(
+            rules::stats_paths_for_era_idx(root, 2),
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bf1943)
+        );
+        assert_eq!(
+            rules::stats_paths_for_era_idx(root, 3),
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc1)
         );
     }
 }

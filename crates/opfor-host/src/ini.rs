@@ -84,4 +84,70 @@ mod tests {
         assert!(!get_bool(t, "patches", "missing", false));
         assert_eq!(get(t, "other", "a"), None);
     }
+
+    #[test]
+    fn repo_opfor_ini_has_no_dead_keys() {
+        // B34: every key in config/opfor.ini must be actively consumed by opfor-host, opfor-vfs,
+        // opfor-cli, or the launcher. Adding a key without wiring it fails this test.
+        let ini_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("config")
+            .join("opfor.ini");
+        let text = read(&ini_path);
+        assert!(!text.is_empty(), "config/opfor.ini must exist and be non-empty");
+
+        let allowed: &[(&str, &str)] = &[
+            ("paths", "engine"),
+            ("paths", "modules"),
+            ("paths", "cache"),
+            ("paths", "user"),
+            ("paths", "ledger"),
+            ("paths", "userdata"),
+            ("hub", "enabled"),
+            ("vfs", "enabled"),
+            ("modes", "bfbc2"),
+            ("modes", "vietnam"),
+            ("modes", "bf1943"),
+            ("modes", "bfbc1"),
+            ("bf1943", "native_menu"),
+            ("bf1943", "ww2_weapon_shaders"),
+            ("patches", "offline_network_guard"),
+            ("patches", "window_thread"),
+            ("vo", "multikill_count"),
+            ("vo", "multikill_window_ms"),
+            ("dev", "force_ai"),
+            ("dev", "sector_offsets"),
+            ("dev", "unit_counters_dump"),
+            ("dev", "unit_counters_interval_s"),
+            ("dev", "level"),
+            ("dev", "autostart"),
+            ("dev", "autostart_delay_ms"),
+            ("debug", "vo_probe"),
+            ("debug", "kill_probe"),
+        ];
+
+        let mut sec = String::new();
+        let mut dead = Vec::new();
+        for raw in strip_bom(&text).lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                sec = line[1..line.len() - 1].trim().to_ascii_lowercase();
+                continue;
+            }
+            if let Some((k, _)) = line.split_once('=') {
+                let key = k.trim().to_ascii_lowercase();
+                if !allowed.iter().any(|(s, ak)| *s == sec && *ak == key) {
+                    dead.push(format!("[{sec}] {key}"));
+                }
+            }
+        }
+        assert!(
+            dead.is_empty(),
+            "dead/unwired keys in config/opfor.ini (B34): {dead:?}"
+        );
+    }
 }
