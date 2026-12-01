@@ -875,11 +875,15 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     }
     let log = String::from_utf8_lossy(&out_sh.stdout);
     let kept = log.lines().filter(|l| l.contains("kept on donor")).count();
+    // XBM9: convert BFBC1 MenuConfigAsset / HudConfigAsset / StaticText endianness in-place.
+    let x9 = crate::xbm9::convert_bundle_file("bfbc1", &dest, &dest, false)?;
     println!(
-        "[mainmenu] Wrote {} ({} entries before the Gunrack databases, stripped {stripped} Xenon shaders; Gunrack: {} lines, {kept} entries kept on donor)",
+        "[mainmenu] Wrote {} ({} entries before the Gunrack databases, stripped {stripped} Xenon shaders; Gunrack: {} lines, {kept} entries kept on donor; XBM9: {} menu configs, {} StaticText movies fixed)",
         dest.display(),
         out_entries.len(),
-        log.lines().count()
+        log.lines().count(),
+        x9.menu_configs_converted,
+        x9.stext_movies_fixed,
     );
     Ok(())
 }

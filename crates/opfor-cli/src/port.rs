@@ -797,26 +797,69 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         }
     }
 
-    // Stage ported BF1943 native main menu (`menu/main/mainmenu-bf1943-x360.fbrb`) and prepare it in-place
-    // (SETUP-G3: dedup tombstones, carry Pacific MenuConfig, rename Xenon atlases, apply row patches).
-    let ported_native_menu = mod_dir
-        .join("ported")
+    // Stage BF1943's native main menu (`menu/main/mainmenu-bf1943-x360.fbrb`) directly from the
+    // pristine Xbox 360 bundle via XBM5 + XBM9 (console-menus rewrite, MenuConfigAsset conversion,
+    // Xbox-only DBX filtering), falling back to the older ported path if the raw menu is absent.
+    let native_dst = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
+    let pristine_xbox_menu = raw_dir
         .join("dist")
         .join("xenon")
         .join("menu")
         .join("main")
         .join("mainmenu-00.fbrb");
-    if ported_native_menu.is_file() {
-        let native_dst = mod_dir.join(opfor_vfs::router::BF1943_NATIVE_MENU_REL.replace('/', "\\"));
-        if let Some(p) = native_dst.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+    if pristine_xbox_menu.is_file() {
+        match crate::xbm5::stage_bf1943_mainmenu(&pristine_xbox_menu, &opfor_dir, &native_dst) {
+            Ok(r) => println!(
+                "  [BF1943] XBM5 staged native menu -> {} ({} entries, {} movies rewritten, {} edits, {} intros cleared)",
+                native_dst.display(),
+                r.total_entries,
+                r.movies_rewritten,
+                r.total_edits,
+                r.intro_movies_cleared,
+            ),
+            Err(e) => return Err(format!("XBM5 stage_bf1943_mainmenu failed: {e}")),
         }
-        fs::copy(&ported_native_menu, &native_dst)
-            .map_err(|e| format!("stage {}: {e}", native_dst.display()))?;
-        let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
-        let from = fallback.is_file().then_some(fallback.as_path());
-        crate::era_parity::prepare_bf1943_native_menu(&native_dst, &native_dst, from)?;
-        println!("  [BF1943] Staged native menu -> {}", native_dst.display());
+    } else {
+        let ported_native_menu = mod_dir
+            .join("ported")
+            .join("dist")
+            .join("xenon")
+            .join("menu")
+            .join("main")
+            .join("mainmenu-00.fbrb");
+        if ported_native_menu.is_file() {
+            if let Some(p) = native_dst.parent() {
+                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            fs::copy(&ported_native_menu, &native_dst)
+                .map_err(|e| format!("stage {}: {e}", native_dst.display()))?;
+            let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
+            let from = fallback.is_file().then_some(fallback.as_path());
+            crate::era_parity::prepare_bf1943_native_menu(&native_dst, &native_dst, from)?;
+            println!("  [BF1943] Staged native menu -> {}", native_dst.display());
+        }
+    }
+
+    // LOC1: merge BF1943 English localization strings from build_overlay-00.fbrb into cache/overlay-00.fbrb.
+    let bf1943_overlay = raw_dir
+        .join("dist")
+        .join("xenon")
+        .join("build_overlay-00.fbrb");
+    let cache_overlay = opfor_dir.join("cache").join("overlay-00.fbrb");
+    if bf1943_overlay.is_file() && cache_overlay.is_file() {
+        match crate::loc1::merge_bf1943_loc(
+            &bf1943_overlay,
+            &cache_overlay,
+            native_dst.is_file().then_some(native_dst.as_path()),
+        ) {
+            Ok(r) => println!(
+                "  [BF1943] LOC1 merged +{} English strings into {} (total: {})",
+                r.added_strings,
+                cache_overlay.display(),
+                r.total_strings,
+            ),
+            Err(e) => println!("  [BF1943] warning: LOC1 localization merge failed: {e}"),
+        }
     }
 
     println!("[Stage 3/3] Exporting BF1943 Hub logo, menu art, fonts, and UI SFX...");
