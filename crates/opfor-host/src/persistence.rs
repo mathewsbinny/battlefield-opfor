@@ -28,6 +28,22 @@ pub mod rules {
     /// The campaign's stats file, beside `stats.txt` in the same `user` folder.
     pub const CAMPAIGN_FILE: &str = "stats_campaign.txt";
 
+    /// `XBM6-STATS`: Per-era `(career_stats_path, campaign_stats_path)`.
+    /// BFBC2 and Vietnam keep `user/stats.txt` and `user/stats_campaign.txt` unchanged;
+    /// console eras (`Bfbc1`, `Bf1943`) isolate their stats under `user/<era>/`.
+    #[must_use]
+    pub fn stats_paths_for_era(
+        opfor_root: &std::path::Path,
+        mode: opfor_vfs::ModeId,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = match mode {
+            opfor_vfs::ModeId::Bfbc1 => opfor_root.join("user").join("bfbc1"),
+            opfor_vfs::ModeId::Bf1943 => opfor_root.join("user").join("bf1943"),
+            opfor_vfs::ModeId::Bfbc2 | opfor_vfs::ModeId::Vietnam => opfor_root.join("user"),
+        };
+        (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
+    }
+
     /// The session the hand-over belongs to.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Session {
@@ -186,6 +202,14 @@ pub fn snapshot_stats() -> BTreeMap<String, f32> {
         .unwrap_or_default()
 }
 
+pub fn snapshot_campaign_stats() -> BTreeMap<String, f32> {
+    STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.campaign.clone()))
+        .unwrap_or_default()
+}
+
 /// Write the session's stats (the last finalized round's or campaign save's, or what was loaded) to `user/stats.txt`
 /// and `user/stats_campaign.txt` now: the host's quit path calls it before it ends the game, so a finalize whose write
 /// failed is not lost. Neither map ever holds a checkpoint's snapshot ([`rules::commit`]).
@@ -325,10 +349,9 @@ fn is_local_name(name: &str) -> bool {
         || (!profile.is_empty() && name.eq_ignore_ascii_case(&profile))
 }
 
-pub unsafe fn install(opfor_root: &Path) -> usize {
-    let stats_path = opfor_root.join("user").join("stats.txt");
+pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usize {
+    let (stats_path, campaign_path) = rules::stats_paths_for_era(opfor_root, initial_mode);
     let stats = parse_stats_txt(&crate::ini::read(&stats_path));
-    let campaign_path = stats_path.with_file_name(rules::CAMPAIGN_FILE);
     let campaign = parse_stats_txt(&crate::ini::read(&campaign_path));
     crate::log_line(&format!(
         "persist: loaded {} career stats from {} and {} campaign stats from {}",
@@ -939,5 +962,38 @@ mod tests {
         write_stats(&path, &mp, Session::Multiplayer).unwrap();
         assert!(unchanged_on_disk(&path, &mp), "our own text round-trips");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn xbm6_stats_per_era_paths_isolate_console_eras() {
+        let root = Path::new("C:\\opfor");
+        assert_eq!(
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc2),
+            (
+                root.join("user").join("stats.txt"),
+                root.join("user").join("stats_campaign.txt")
+            )
+        );
+        assert_eq!(
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Vietnam),
+            (
+                root.join("user").join("stats.txt"),
+                root.join("user").join("stats_campaign.txt")
+            )
+        );
+        assert_eq!(
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc1),
+            (
+                root.join("user").join("bfbc1").join("stats.txt"),
+                root.join("user").join("bfbc1").join("stats_campaign.txt")
+            )
+        );
+        assert_eq!(
+            rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bf1943),
+            (
+                root.join("user").join("bf1943").join("stats.txt"),
+                root.join("user").join("bf1943").join("stats_campaign.txt")
+            )
+        );
     }
 }

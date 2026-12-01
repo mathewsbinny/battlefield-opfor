@@ -32,6 +32,15 @@ const POOL_POP2_CONT: usize = 0x0041_A30B;
 
 const POOL_POP2_REFILL: usize = 0x0041_A2ED;
 
+// Small-block pool pop guard #3 (`0x0041B07D` in `FUN_0041afb0`, `XBM-POLISH`):
+// `mov eax, [ebx]; add dword ptr [edi + esi*4 + 0x58], -1` -> if `ebx` is a corrupted
+// free-list head (e.g. `0x1B010104`), discard the bucket head and exit cleanly via
+// `0x0041B0B8` (releasing the spinlock and returning NULL so the caller falls back to heap).
+const POOL_POP3_GUARD: usize = 0x0041_B07D;
+const POOL_POP3_PROLOGUE: [u8; 7] = [0x8B, 0x03, 0x83, 0x44, 0xB7, 0x58, 0xFF];
+const POOL_POP3_CONT: usize = 0x0041_B084;
+const POOL_POP3_NULL: usize = 0x0041_B0B8;
+
 const POOL_COUNT_GUARD: usize = 0x0042_7406;
 
 const POOL_COUNT_PROLOGUE: [u8; 5] = [0x8B, 0x00, 0x83, 0xC5, 0x01];
@@ -526,6 +535,77 @@ unsafe extern "C" fn pool_pop1_guard_entry() {
         bad = sym opfor_is_bad_pool_ptr,
         cont = const POOL_POP1_CONT,
         refill = const POOL_POP1_REFILL,
+        hit = sym super::hits::opfor_guard_hit,
+        ptr_end = const super::ptr::PTR_END,
+        ptr_min = const super::ptr::PTR_MIN,
+    );
+}
+
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn pool_pop3_guard_entry() {
+    std::arch::naked_asm!(
+        "pushfd",
+        "cmp ebx, {ptr_min}",
+        "jb 4f",
+        "cmp ebx, {ptr_end}",
+        "ja 4f",
+        "test ebx, 3",
+        "jnz 4f",
+        "push eax",
+        "push ecx",
+        "push edx",
+        "push ebx",
+        "call {bad}",
+        "add esp, 4",
+        "test eax, eax",
+        "pop edx",
+        "pop ecx",
+        "pop eax",
+        "jnz 4f",
+        "mov eax, dword ptr [ebx]",
+        "test eax, eax",
+        "jz 2f",
+        "cmp eax, {ptr_min}",
+        "jb 3f",
+        "cmp eax, {ptr_end}",
+        "ja 3f",
+        "test eax, 3",
+        "jnz 3f",
+        "push eax",
+        "push ecx",
+        "push edx",
+        "push eax",
+        "call {bad}",
+        "add esp, 4",
+        "test eax, eax",
+        "pop edx",
+        "pop ecx",
+        "pop eax",
+        "jnz 3f",
+        "2:",
+        "add dword ptr [edi + esi*4 + 0x58], -1",
+        "popfd",
+        "push {cont}",
+        "ret",
+        "3:",
+        "call {hit}",
+        "xor eax, eax",
+        "add dword ptr [edi + esi*4 + 0x58], -1",
+        "popfd",
+        "push {cont}",
+        "ret",
+        "4:",
+        "call {hit}",
+        "mov dword ptr [edi + esi*4 + 0x0C], 0",
+        "mov dword ptr [edi + esi*4 + 0x58], 0",
+        "xor ebx, ebx",
+        "popfd",
+        "push {null_exit}",
+        "ret",
+        bad = sym opfor_is_bad_pool_ptr,
+        cont = const POOL_POP3_CONT,
+        null_exit = const POOL_POP3_NULL,
         hit = sym super::hits::opfor_guard_hit,
         ptr_end = const super::ptr::PTR_END,
         ptr_min = const super::ptr::PTR_MIN,
@@ -1204,6 +1284,17 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 POOL_POP2_GUARD,
                 &POOL_POP2_PROLOGUE,
                 pool_pop2_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                POOL_POP3_GUARD,
+                &POOL_POP3_PROLOGUE,
+                pool_pop3_guard_entry as *const c_void,
             )
         }
         .is_some()

@@ -60,6 +60,16 @@ const BFBC1_SP_MOVIE_MAP: &[(&str, &str)] = &[
     ("sp_08_ghost_town", "ghosttown.res"),
 ];
 
+const BFBC1_SP_PREFIX_MAP: &[(&str, &str)] = &[
+    ("sp_01_", "sp_01_greenacres"),
+    ("sp_02_", "sp_02_traitor_of_zabograd"),
+    ("sp_03_", "sp_03_crossroads"),
+    ("sp_05_", "sp_05_par_for_the_course"),
+    ("sp_06_", "sp_06_hot_zone"),
+    ("sp_07_", "sp_07_pow"),
+    ("sp_08_", "sp_08_ghost_town"),
+];
+
 // ---------------------------------------------------------------------------
 // Read-only Xbox 360 XDVDFS ISO reader (delegating to `x360-containers::xiso`)
 // ---------------------------------------------------------------------------
@@ -1112,9 +1122,237 @@ fn compute_hpd_sector_offsets(hpd_path: &Path) -> Result<(i32, i32), String> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Command 5: `bfbc1-cutscenes` (`XBM6-CUT`)
+// ---------------------------------------------------------------------------
+
+/// Pure-Rust RFC 1321 MD5 returning 32 lowercase hex characters.
+/// Matches Frostbite 1.5 `FUN_0062d8b0` (`async/<level>/cutscene/c_<md5("cutscene_" + lower_name)>`).
+pub fn md5_hex(input: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
+        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
+        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
+        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
+        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
+        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
+        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
+        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xeb86d391,
+    ];
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
+        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
+        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
+
+    let mut msg = input.to_vec();
+    let bit_len = (input.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_le_bytes());
+
+    let mut a0: u32 = 0x6745_2301;
+    let mut b0: u32 = 0xefcd_ab89;
+    let mut c0: u32 = 0x98ba_dcfe;
+    let mut d0: u32 = 0x1032_5476;
+
+    for chunk in msg.chunks_exact(64) {
+        let mut m = [0u32; 16];
+        for (i, slot) in m.iter_mut().enumerate() {
+            *slot = u32::from_le_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
+        }
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | ((!b) & d), i),
+                16..=31 => ((d & b) | ((!d) & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | (!d)), (7 * i) % 16),
+            };
+            let temp = d;
+            d = c;
+            c = b;
+            let sum = a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(m[g]);
+            b = b.wrapping_add(sum.rotate_left(S[i]));
+            a = temp;
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+
+    let mut digest = [0u8; 16];
+    digest[0..4].copy_from_slice(&a0.to_le_bytes());
+    digest[4..8].copy_from_slice(&b0.to_le_bytes());
+    digest[8..12].copy_from_slice(&c0.to_le_bytes());
+    digest[12..16].copy_from_slice(&d0.to_le_bytes());
+
+    let mut out = String::with_capacity(32);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// Compute DICE's PC async cutscene bundle path (`STRM-ASYNC-1`, `FUN_0062d980`) for a BFBC1
+/// Xbox cutscene bundle stem (e.g. `"sp_01_cutscene1"` ->
+/// `"async/levels/sp_01_greenacres/cutscene/c_<md5>-00.fbrb"`).
+#[must_use]
+pub fn bfbc1_cutscene_pc_rel_path(xbox_stem: &str) -> Option<String> {
+    let lower = xbox_stem.trim().to_ascii_lowercase();
+    let stem = lower.strip_suffix("-00.fbrb").unwrap_or(&lower);
+    let level = BFBC1_SP_PREFIX_MAP
+        .iter()
+        .find(|(prefix, _)| stem.starts_with(prefix))
+        .map(|(_, lvl)| *lvl)?;
+    let hash_input = format!("cutscene_{stem}");
+    let digest = md5_hex(hash_input.as_bytes());
+    Some(format!("async/levels/{level}/cutscene/c_{digest}-00.fbrb"))
+}
+
+/// Stage all 85 BFBC1 Xbox cutscene async bundles under DICE's PC `async/levels/<sp>/cutscene/c_<md5>-00.fbrb`
+/// names (`XBM6-CUT`), converting each bundle through `xenolith port-fbrb --bfbc1`.
+pub fn cmd_bfbc1_cutscenes(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let force = args.iter().any(|a| a == "--force");
+    let source_dir = flag_val(args, "--source");
+    let iso = flag_val(args, "--iso").or_else(|| crate::datapath::bfbc1_iso(default_root));
+    let xenolith = flag_val(args, "--xenolith")
+        .unwrap_or_else(|| opfor.join("utility").join("xenolith.exe"));
+    if !xenolith.is_file() {
+        return Err(format!("xenolith.exe not found at {}", xenolith.display()));
+    }
+
+    let bc1_root = opfor.join("modules").join("bfbc1");
+    let mut manifest_rows = Vec::new();
+    let mut converted = 0usize;
+    let mut skipped = 0usize;
+
+    let mut jobs: Vec<(String, PathBuf, bool)> = Vec::new();
+    let tmp_dir = std::env::temp_dir().join(format!("opfor_bc1_cut_{}", std::process::id()));
+
+    if let Some(src) = source_dir {
+        let entries = fs::read_dir(&src).map_err(|e| format!("read {}: {e}", src.display()))?;
+        for ent in entries.flatten() {
+            let p = ent.path();
+            if p.is_file() {
+                let name = ent.file_name().to_string_lossy().to_ascii_lowercase();
+                if let Some(stem) = name.strip_suffix("-00.fbrb") {
+                    jobs.push((stem.to_string(), p, false));
+                }
+            }
+        }
+    } else if let Some(iso_path) = iso {
+        fs::create_dir_all(&tmp_dir).map_err(|e| e.to_string())?;
+        let idx = index_iso(&iso_path)?;
+        let mut fp = File::open(&iso_path).map_err(|e| format!("open ISO: {e}"))?;
+        for (rel, &(off, sz)) in &idx.files {
+            if rel.starts_with("dist/xenon/async/cutscene/") && rel.ends_with("-00.fbrb") {
+                let file_name = Path::new(rel).file_name().unwrap().to_string_lossy();
+                let stem = file_name
+                    .strip_suffix("-00.fbrb")
+                    .unwrap_or(&file_name)
+                    .to_string();
+                let tmp_in = tmp_dir.join(file_name.as_ref());
+                let mut out = File::create(&tmp_in).map_err(|e| e.to_string())?;
+                copy_iso_range(&mut fp, off, sz, &mut out)?;
+                jobs.push((stem, tmp_in, true));
+            }
+        }
+    } else {
+        return Err(
+            "usage: opfor-cli bfbc1-cutscenes (--source <xenon/async/cutscene> | --iso <bfbc1.iso>) [--opfor <dir>] [--force]"
+                .to_string(),
+        );
+    }
+
+    jobs.sort_by(|a, b| a.0.cmp(&b.0));
+    if jobs.is_empty() {
+        return Err("no BFBC1 cutscene bundles found in source".to_string());
+    }
+
+    for (stem, in_path, is_tmp) in &jobs {
+        let Some(pc_rel) = bfbc1_cutscene_pc_rel_path(stem) else {
+            if *is_tmp {
+                let _ = fs::remove_file(in_path);
+            }
+            continue;
+        };
+        let dest = bc1_root.join(pc_rel.replace('/', "\\"));
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        if !force && dest.is_file() && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) > 0 {
+            let sz = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+            manifest_rows.push(format!("{stem}\t{pc_rel}\t{sz}"));
+            skipped += 1;
+            if *is_tmp {
+                let _ = fs::remove_file(in_path);
+            }
+            continue;
+        }
+        let out = Command::new(&xenolith)
+            .args([
+                "port-fbrb",
+                "--bfbc1",
+                &in_path.display().to_string(),
+                &dest.display().to_string(),
+            ])
+            .output()
+            .map_err(|e| format!("run xenolith port-fbrb on {stem}: {e}"))?;
+        if *is_tmp {
+            let _ = fs::remove_file(in_path);
+        }
+        if !out.status.success() {
+            return Err(format!(
+                "xenolith port-fbrb failed for cutscene {stem}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        let sz = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+        manifest_rows.push(format!("{stem}\t{pc_rel}\t{sz}"));
+        converted += 1;
+    }
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    let manifest_path = bc1_root.join("async").join("cutscenes.tsv");
+    if let Some(parent) = manifest_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut body = String::from("# xbox_stem\tpc_rel_path\tsize_bytes\n");
+    for row in &manifest_rows {
+        body.push_str(row);
+        body.push('\n');
+    }
+    fs::write(&manifest_path, body).map_err(|e| format!("write {}: {e}", manifest_path.display()))?;
+    println!(
+        "[bfbc1-cutscenes] Done: {converted} converted, {skipped} up-to-date ({} total) -> {}",
+        manifest_rows.len(),
+        manifest_path.display()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn md5_hex_matches_rfc1321_and_cutscene_path() {
+        assert_eq!(md5_hex(b""), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+        let rel = bfbc1_cutscene_pc_rel_path("SP_01_Cutscene1-00.fbrb").unwrap();
+        assert!(rel.starts_with("async/levels/sp_01_greenacres/cutscene/c_"));
+        assert!(rel.ends_with("-00.fbrb"));
+        assert_eq!(rel.len(), "async/levels/sp_01_greenacres/cutscene/c_".len() + 32 + 8);
+        assert!(bfbc1_cutscene_pc_rel_path("unknown_bundle").is_none());
+    }
 
     #[test]
     fn bfbc1_levels_with_hpd_discovers_sp_and_mp_levels() {

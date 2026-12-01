@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 25, Queued: battlefield-opfor's phase 48, Queued later 141, On hold 30, Done 503, Dropped or merged 61.
+812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 25, Queued: battlefield-opfor's phase 39, Queued later 141, On hold 30, Done 512, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -52,7 +52,7 @@
 | SCR7a | xenolith | shaders | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9: SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9. CT1 impact: donor; when: after SC1; 48 tracker items; groups: sm3-interpolator-packing. |  |  |
 | SCR8a | xenolith | shaders | SC1-rest: X4505 temporaries, sequential per-layer blocks: SC1-rest: X4505 temporaries, sequential per-layer blocks. CT1 impact: donor; when: after SC1; 65 tracker items; groups: sm3-x4505-temp-limit. |  |  |
 
-## Queued: battlefield-opfor's phase (48)
+## Queued: battlefield-opfor's phase (39)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -77,7 +77,6 @@
 | MV0-15 | bfo, OPFOR | tooling | Behaviour tests on battlefield-opfor's Rust host (the C++ test port dropped); the docs condensed: The research / notes move is done (DOC1); the C++ tests are left. Size M. |  |  |
 | QM | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | UI0-UI3 |  |
 | UI7 | bfo | menus | Console / PC menu variants by input device (extern.opforDevice and its event): battlefield-opfor half of the UI family; UI4 = XBM2, UI5 = HUB3 / HUB4, UI6 = HUB1 / HUB2 (duplicates noted, counted once). Shrunk to UI7: UI4 is XBM2, UI5 HUB3-HUB4, UI6 HUB1-HUB2, so each piece of work has one owner |  |  |
-| APT-AP1 | bfo | menus | addProperty in the PC APT runtime: Implement addProperty in the PC APT runtime (needed by the console movies). | XBM9-EXT |  |
 | CUI-PS3FIX | bfo | input | prompts.rs writes 'PS3' instead of 'Ps3' and the art does not refresh: Fix prompts.rs: write 'Ps3' (not 'PS3') for PlayStation pads and refresh the art on a device change. XBM3 item S6: write 'Ps3' for PlayStation pads and 'Xenon' for keyboard/mouse in console eras until the key-cap ... |  |  |
 | CV10b | bfo | eras | Per-era HUD: BF1943 stand-ins (U1, U6, U7) to its own data, part 1: Per-era HUD: BF1943 stand-ins (U1, U6, U7) to its own data, part 1. CT1 impact: donor; when: after SP-2; 3 tracker items; groups: era-hud-standins. |  |  |
 | CV10c | bfo | eras | Per-era HUD: BF1943 stand-ins, part 2 + offline validator: Per-era HUD: BF1943 stand-ins, part 2 + offline validator. CT1 impact: donor; when: after CV10b; 3 tracker items; groups: era-hud-standins. | CV10b |  |
@@ -85,10 +84,7 @@
 | CV11b | bfo | pacific | BF1943-only classes, part 2 + converter stops dropping them: BF1943-only classes, part 2 + converter stops dropping them. CT1 impact: broken; when: after CV11a; 1 tracker items; groups: missing-bf1943-classes. | CV11a |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
 | CV12d | bfo | menus | Menu UI sound selection RE (static) then BF1943 front-end waves: Menu UI sound selection RE (static) then BF1943 front-end waves. CT1 impact: donor; when: bfo phase; 2 tracker items; groups: menu-ui-sounds-re. |  |  |
-| GRK1 | bfo | menus | Gunrack meshes and textures: the 40 skinned mesh sets, 41 MeshData, Granny models and the 40 animations (ske01, export1p), 73+ textures and UICamera_Mesh converted for real (replacing the donor copy), in the converter Offline proof: mesh / ... |  |  |
-| GRK2 | bfo | menus | Gunrack per-scene shaders: each scene's <name>/Shaders database on PC (Dx9 / 10 / 11) from SC1a, not the mp_012gr donor Live steps: L-GR3: Dx9 / 10 / 11 Offline proof: every scene's shader database resolves every mesh's material (shaderdb check) | GRK1 |  |
-| GRK3 | bfo | menus | Gunrack host glue and the weapon row: setGunrackWeapon / zoomGunrackCamera, extern.currentGunrackWeapon (11-12 field row from the side table XBM9 writes), right-stick rotation and zoom through the view's camera matrix Live steps: LT-B5 / L-GR2: all 40 ... | GRK2 |  |
-| GRK4 | bfo | menus | Gunrack polish: lighting / fov parity with the captures; the redeem button left as an ownership flow (hidden only if the ruling says so) Live steps: captures compared Offline proof: Decision needed: the Gunrack's redeem button: an ... | GRK3 |  |
+| GRK4 | bfo | menus | Gunrack polish: lighting / fov parity with the captures; the redeem button left as an ownership flow (hidden only if the ruling says so) Live steps: captures compared Offline proof: Decision needed: the Gunrack's redeem button: an ... |  |  |
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. Absorbs TASKS ... |  |  |
 | HK2 | bfo | host | Host moves and replacements: era_ui onto the HUD 0x7764F0 / the command registry (with XBM2), intro watchdog and pad aimer as pointer walks, stats listener redirect, the ports, IcmpSendEcho / IPv6 in the network guard, WW2 ini switches. Size ... |  |  |
 | LS4 | bfo | menus | Leaderboards and friends (then unhidden): setLBListPageNr -> requestLBList -> LBListReady -> lbList / lbLocalUserInfo (19 per page) from the local stats; friends empty; the LV3 filter for leaderboards removed Live steps: L-LS4: leaderboard pages of both ... |  |  |
@@ -96,14 +92,9 @@
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
 | MMAP1 | bfo | menus | 3D minimap: one level: minimap_final / minimap_raw and minimap_scenesettings converted for one BFBC1 level, no minimap texture (description +0x158 = 0), icons_data from XBM9 Live steps: L-MM1: the 3D minimap draws, updates and zooms in a ... |  |  |
 | MMAP2 | bfo | menus | 3D minimap: the other 14 levels: the remaining 7 MP and 7 SP levels Live steps: L-MM2: each level's minimap draws once Offline proof: per level as MMAP1 | MMAP1 |  |
-| ONS-M1 | bfo | onslaught | Onslaught front end now: DICE PC menus plus a host-fed Onslaught page: Onslaught front end, first half: DICE's PC menus with a host-fed Onslaught page. | APT-AP1 |  |
+| ONS-M1 | bfo | onslaught | Onslaught front end now: DICE PC menus plus a host-fed Onslaught page: Onslaught front end, first half: DICE's PC menus with a host-fed Onslaught page. |  |  |
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 | TEX-L8 | bfo, OPFOR | pacific | Wake reinstalled from the WW2 pipeline's current build (17 L8 tails unpadded, 8 orphaned short-name tinted bakes): AUD-D4: bfo's modules/bf1943/levels/wake_island_s/level-00.fbrb is the 2026-11-16 install: 17 L8 textures with unpadded 2 x 2 / 1 x 1 levels and flag bit 1 (the converter of before WW2-ORC1, kept by a skip) and 12 ... |  |  |
-| XBM6-BRIEF | bfo | menus | Mission briefing movies via a level-load hook, and credits: Mission briefing movies played through a level-load hook; credits done together with XBM9. |  |  |
-| XBM6-CUT | bfo | menus | BFBC1 cutscene async bundles staged under DICE's PC names: BFBC1's cutscene async bundles staged under DICE's PC names, faithful. |  |  |
-| XBM6-STATS | bfo | persistence | BFBC1 persistence and per-era stats: Persistence and per-era stats for the BFBC1 console front end. |  |  |
-| XBM9-EXT | bfo | menus | XBM9 extension from the XBM34-0 trace: The XBM9 data-class extension found by the XBM34-0 trace. |  |  |
-| XBM-POLISH | bfo | menus | Console menu polish: BFBC1 0x0041B07D caught fault, missing splash/menu loc keys, BF1943 TRIAL EXPIRED badge: Fix the caught main-loop __except fault in BFBC1 at 0x0041B07D (target=0x1B010104, 4-byte small-block pool during startBackgroundMovie -> FUN_00fa3410) so BFBC1 Gate 2 smoke passes with zero exceptions; resolve ... |  |  |
 
 ## Queued later (141)
 
@@ -286,7 +277,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (503)
+## Done (512)
 
 Most recent first.
 
@@ -294,16 +285,21 @@ Most recent first.
 |---|---|---|---|---|---|
 | XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
 | XM1-FMT | 2026-11-30 |  | bfo | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge |  |
+| XBM9-EXT | 2026-11-30 |  | bfo | XBM9 extension from the XBM34-0 trace |  |
 | XBM9 | 2026-11-30 |  | bfo | (new, both eras) menu and HUD data classes converted at port time |  |
 | XBM8 | 2026-11-30 |  | bfo | (new, both eras) HUD data model: console-pull rows from the PC's pushed events |  |
 | XBM7 | 2026-11-30 |  | bfo | Keyboard and mouse in the console menus |  |
+| XBM6-STATS | 2026-11-30 |  | bfo | BFBC1 persistence and per-era stats |  |
 | XBM6-LIVE | 2026-11-30 |  | bfo | XBM6 live run |  |
+| XBM6-CUT | 2026-11-30 |  | bfo | BFBC1 cutscene async bundles staged under DICE's PC names |  |
+| XBM6-BRIEF | 2026-11-30 |  | bfo | Mission briefing movies via a level-load hook, and credits |  |
 | XBM6 | 2026-11-30 |  | bfo | BFBC1's bundle: re-staged from pristine, the campaign flow |  |
 | XBM5 | 2026-11-30 |  | bfo | BF1943's Xbox bundle under its own name |  |
 | XBM4B | 2026-11-30 |  | bfo | Start routes of the console list pages |  |
 | XBM4 | 2026-11-30 |  | bfo | The console list service (includes LS1, the service core) |  |
 | XBM3 | 2026-11-30 |  | bfo | The console services that keep state, per era |  |
 | XBM2 | 2026-11-30 |  | bfo | (= UI4) one command registry, one value registry, one event sender; era_ui off 0x753540 |  |
+| XBM-POLISH | 2026-11-30 |  | bfo | Console menu polish: BFBC1 0x0041B07D caught fault, missing splash/menu loc keys, BF1943 TRIAL EXPIRED badge |  |
 | XBM-FONTS | 2026-11-30 |  | bfo | Console menu font rendering for BFBC1 and BF1943 (startup font maps, BorderSize=3, style font override) + fresh-install wiring | [menus-apt.md](../engine/menus-apt.md) |
 | UG-LAYOUT | 2026-11-30 |  | xenolith | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3) |  |
 | TAG-BACKFILL | 2026-11-30 |  | suite | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits |  |
@@ -338,6 +334,9 @@ Most recent first.
 | LEVELFIX-COUNTS | 2026-11-30 |  | bfo | Merge bfo-fix4's and HK1's level-fix counts (274 / 36) |  |
 | HK4 | 2026-11-30 |  | bfo | The UI 3D scene glue |  |
 | HK3 | 2026-11-30 |  | bfo | The missing hooks for the console menus |  |
+| GRK3 | 2026-11-30 |  | bfo | Gunrack host glue and the weapon row |  |
+| GRK2 | 2026-11-30 |  | bfo | Gunrack per-scene shaders |  |
+| GRK1 | 2026-11-30 |  | bfo | Gunrack meshes and textures |  |
 | DP1-rest | 2026-11-30 |  | suite | Remove the old BF1943 path fallback (operation-rising-sun) |  |
 | DP1 | 2026-11-30 |  | suite | The data root and BF1943's extracted data out of the retired operation-rising-sun folder |  |
 | DC0-cite | 2026-11-30 |  | suite | Fix DC0's two wrong spec citations |  |
@@ -350,6 +349,7 @@ Most recent first.
 | CV3 | 2026-11-30 |  | xenolith | BF1943 occluders + irradiance through xenolith's existing converters, MESH_FLAGS re-enabled; hut children source search closed |  |
 | CV10a | 2026-11-30 |  | bfo | Per-era HUD: BFBC1 era-1 lookups point at its own hudConfig / icons / GameTips |  |
 | CL-JUNC | 2026-11-30 |  | private | Remove the bfbc2-decomp-private junction |  |
+| APT-AP1 | 2026-11-30 |  | bfo | addProperty in the PC APT runtime |  |
 | bfo-fix4 | 2026-11-29 |  | bfo | battlefield-opfor fix round 4 |  |
 | XM5 | 2026-11-29 |  | xenolith, bfo | A ledger, atomic writes and stages in xenolith, adopted by bfo's Setup |  |
 | XM4 | 2026-11-29 |  | suite, xenolith | bc2-shader (with SM3) and bc2-xma into xenolith |  |

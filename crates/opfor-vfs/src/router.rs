@@ -221,7 +221,7 @@ impl VfsRouter {
         // `menu/shared/fonts_us-00.fbrb`, `menu/main/mainmenu-00.fbrb`, and `streaming_sounds-00.fbrb` —
         // must let `Dist/win32/` pass through to stock base so `Package/` cleanly layers the era delta.
         if let Some(sub) = rel.strip_prefix("dist/win32/")
-            && is_era_isolated_dist_rel(sub)
+            && (is_era_isolated_dist_rel(sub) || sub.starts_with("async/levels/"))
         {
             if let Some(ref active_dir) = self.active_mode_dir {
                 let cand = active_dir.join(sub.replace('/', "\\"));

@@ -179,7 +179,8 @@ pub fn generic_getter_override(mode: ModeId, key: &str) -> Option<&'static str> 
     }
     match key {
         "isTrial" => Some("0"),
-        "trialTimeLeft" => Some("0"),
+        "fetchedIsTrial" => Some("1"),
+        "trialTimeLeft" | "getTrialTimeLeft" | "cachedTrialTimeLeft" => Some("9999"),
         "canChangeStorageDevice" => Some("0"),
         "hasProfile" => Some("1"),
         "hasCoralSea" if mode == ModeId::Bf1943 => Some("1"),

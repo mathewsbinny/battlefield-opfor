@@ -131,6 +131,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bfbc1-port"],
     },
     StepSpec {
+        id: "bfbc1-cutscenes",
+        label: "Convert & stage BFBC1 cutscene async bundles",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-port"],
+    },
+    StepSpec {
         id: "bfbc1-mp-loaders",
         label: "Wire BFBC1 MP loading screens",
         era: EraScope::Bfbc1,
@@ -420,6 +426,18 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("intro.res"),
             );
         }
+        "bfbc1-cutscenes" => {
+            if let Some(ref iso) = opts.bfbc1_iso {
+                material.push_str(&fingerprint_path(iso));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("async")
+                    .join("cutscenes.tsv"),
+            );
+        }
         "bfbc1-mp-loaders" => {
             material.push_str(&format!("mode={}", opts.bfbc1_mode));
             outputs.push(opts.opfor.join("cache").join("startup-00.fbrb"));
@@ -668,6 +686,19 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 opfor_s,
             ];
             crate::bfbc1::cmd_bfbc1_movies(&opts.opfor, &a)
+        }
+        "bfbc1-cutscenes" => {
+            let iso = opts
+                .bfbc1_iso
+                .as_ref()
+                .ok_or("bfbc1-cutscenes requires --bfbc1-iso")?;
+            let a = vec![
+                "--iso".into(),
+                iso.display().to_string(),
+                "--opfor".into(),
+                opfor_s,
+            ];
+            crate::bfbc1::cmd_bfbc1_cutscenes(&opts.opfor, &a)
         }
         "bfbc1-mp-loaders" => crate::bfbc1::wire_bfbc1_mp_loader_screens(&opts.opfor),
         "bfbc1-navmeshes" => {

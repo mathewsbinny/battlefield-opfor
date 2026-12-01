@@ -65,15 +65,24 @@ pub fn parse_loc_bin_any_endian(b: &[u8]) -> Result<LocTable, String> {
     Ok((tag, entries))
 }
 
-/// Frostbite UI localization key hash (djb2 `h = h * 33 + c`, matching Frostbite 1.5 `StringHash`).
+/// Frostbite UI localization key hash (`h = 0xFFFF_FFFF; h = h * 33 + b`, verified against
+/// `SPLASH_COPYRIGHT` -> `0x5071CD62` in BFBC2 `language_english_normal.bin`).
 #[must_use]
 pub fn loc_key_hash(key: &str) -> u32 {
-    let mut h: u32 = 5381;
+    let mut h: u32 = 0xFFFF_FFFF;
     for &b in key.as_bytes() {
         h = h.wrapping_mul(33).wrapping_add(u32::from(b));
     }
     h
 }
+
+/// Fallback English strings for console splash/menu keys absent from stock PC `overlay-00.fbrb`
+/// and Xbox `build_overlay-00.fbrb` (`XBM-POLISH`).
+const CONSOLE_FALLBACK_STRINGS: &[(&str, &str)] = &[
+    ("SPLASH_PRESSTART", "PRESS START"),
+    ("MENU_TITLE_ACHIEVE", "ACHIEVEMENTS"),
+    ("MENU_TITLE_ARCADE", "XBOX LIVE ARCADE"),
+];
 
 /// Extract ASCII `ID_*` localization keys referenced by a `SwfMovie` `.res` blob.
 #[must_use]
@@ -149,6 +158,10 @@ pub fn merge_bf1943_loc(
             let before = cur.len();
             for (h, s) in &bf43_strings {
                 cur.entry(*h).or_insert_with(|| s.clone());
+            }
+            for &(k, v) in CONSOLE_FALLBACK_STRINGS {
+                cur.entry(loc_key_hash(k))
+                    .or_insert_with(|| v.as_bytes().to_vec());
             }
             report.added_strings = cur.len() - before;
             report.total_strings = cur.len();

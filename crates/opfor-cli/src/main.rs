@@ -78,6 +78,7 @@ fn main() -> ExitCode {
         "bfbc1-ui-parity" => bfbc1::cmd_bfbc1_ui_parity(&root, &args[1..]),
         "bfbc1-mainmenu" => bfbc1::cmd_bfbc1_mainmenu(&root, &args[1..]),
         "bfbc1-movies" => bfbc1::cmd_bfbc1_movies(&root, &args[1..]),
+        "bfbc1-cutscenes" => bfbc1::cmd_bfbc1_cutscenes(&root, &args[1..]),
         "bfbc1-sp-loaders" => bfbc1::wire_bfbc1_sp_loader_movies(&root),
         "bfbc1-mp-loaders" => bfbc1::wire_bfbc1_mp_loader_screens(&root),
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(&root, &args[1..]),

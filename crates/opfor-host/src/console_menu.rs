@@ -14,6 +14,78 @@ use opfor_vfs::ModeId;
 const BF1943_ROUTES_SRC: &str = include_str!("../../opfor-cli/menus/console/bf1943.routes");
 const BFBC1_ROUTES_SRC: &str = include_str!("../../opfor-cli/menus/console/bfbc1.routes");
 
+/// `XBM6-BRIEF`: Map a BFBC1 SP level name (with or without `Levels/` prefix, case-insensitive)
+/// to its native `MenuConfigAsset.LevelMovies` asset path (`Movies/UIMAspNN`).
+#[must_use]
+pub fn bfbc1_briefing_movie_for_level(level: &str) -> Option<&'static str> {
+    let norm = level
+        .trim()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    let base = norm.rsplit('/').next().unwrap_or(&norm);
+    match base {
+        "sp_01_greenacres" => Some("Movies/UIMAsp01"),
+        "sp_02_traitor_of_zabograd" => Some("Movies/UIMAsp02"),
+        "sp_03_crossroads" => Some("Movies/UIMAsp03"),
+        "sp_05_par_for_the_course" => Some("Movies/UIMAsp05"),
+        "sp_06_hot_zone" => Some("Movies/UIMAsp06"),
+        "sp_07_pow" => Some("Movies/UIMAsp07"),
+        "sp_08_ghost_town" => Some("Movies/UIMAsp08"),
+        _ => None,
+    }
+}
+
+/// `XBM6-BRIEF`: Map a BFBC1 UI movie asset path (`Movies/UIMAspNN` or `Movies/credits`)
+/// to its staged `modules/bfbc1/movies/*.res` filename.
+#[must_use]
+pub fn bfbc1_briefing_res_for_movie(movie: &str) -> Option<&'static str> {
+    let lower = movie.trim().replace('\\', "/").to_ascii_lowercase();
+    let stem = lower.rsplit('/').next().unwrap_or(&lower);
+    match stem {
+        "uimasp01" | "greenacres" => Some("greenacres.res"),
+        "uimasp02" | "zabograd" => Some("zabograd.res"),
+        "uimasp03" | "crossroads" => Some("crossroads.res"),
+        "uimasp05" | "parcourse" => Some("parcourse.res"),
+        "uimasp06" | "hotzone" => Some("hotzone.res"),
+        "uimasp07" | "pow" => Some("pow.res"),
+        "uimasp08" | "ghosttown" => Some("ghosttown.res"),
+        "credits" => Some("credits.res"),
+        "uimaintro" | "intro" => Some("intro.res"),
+        _ => None,
+    }
+}
+
+/// `XBM6-BRIEF`: Tracks a BFBC1 mission briefing movie currently playing before a level start.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PendingBriefing {
+    pub level: String,
+    pub difficulty: String,
+    pub movie: String,
+}
+
+static PENDING_BRIEFING: Mutex<Option<PendingBriefing>> = Mutex::new(None);
+
+/// Record a pending BFBC1 level start while its briefing movie plays; returns the `Movies/UIMAspNN`
+/// asset path to pass to `playUIMovie`, or `None` if the level has no briefing movie.
+#[must_use]
+pub fn begin_bfbc1_briefing(level: &str, difficulty: &str) -> Option<&'static str> {
+    let movie = bfbc1_briefing_movie_for_level(level)?;
+    if let Ok(mut slot) = PENDING_BRIEFING.lock() {
+        *slot = Some(PendingBriefing {
+            level: level.trim().to_string(),
+            difficulty: difficulty.trim().to_string(),
+            movie: movie.to_string(),
+        });
+    }
+    Some(movie)
+}
+
+/// Pop the pending BFBC1 level start once `movieEnd` / `movieStop` / `skipMovie` completes.
+#[must_use]
+pub fn take_pending_bfbc1_briefing() -> Option<PendingBriefing> {
+    PENDING_BRIEFING.lock().ok().and_then(|mut g| g.take())
+}
+
 // ---------------------------------------------------------------------------
 // Unified event sender (XBM2 / UI4)
 // ---------------------------------------------------------------------------
@@ -559,9 +631,12 @@ pub fn lookup_extern(
         return None;
     }
     match key {
-        // Constant console platform / trial / entitlement externs (XBM2)
+        // Constant console platform / trial / entitlement externs (XBM2 + XBM-POLISH)
         "isTrial" => Some(ExternValue::Int(0)),
-        "trialTimeLeft" => Some(ExternValue::Int(0)),
+        "fetchedIsTrial" => Some(ExternValue::Int(1)),
+        "trialTimeLeft" | "getTrialTimeLeft" | "cachedTrialTimeLeft" => {
+            Some(ExternValue::Int(9999))
+        }
         "hasCoralSea" if mode == ModeId::Bf1943 => Some(ExternValue::Int(1)),
         "canChangeStorageDevice" => Some(ExternValue::Int(0)),
         "hasPendingInvite" => Some(ExternValue::Int(0)),
@@ -606,6 +681,9 @@ pub fn lookup_extern(
 pub fn lookup_extern_live(mode: ModeId, key: &str) -> Option<ExternValue> {
     if !matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1) {
         return None;
+    }
+    if mode == ModeId::Bfbc1 && key == "currentGunrackWeapon" {
+        return Some(crate::ui_3d_scene::current_weapon_extern());
     }
     if let Some(list_val) = crate::console_lists::lookup_list_extern(mode, key) {
         return Some(list_val);
@@ -799,7 +877,7 @@ mod tests {
         );
         assert_eq!(
             lookup_extern(ModeId::Bf1943, "trialTimeLeft", false, false, false, false),
-            Some(ExternValue::Int(0))
+            Some(ExternValue::Int(9999))
         );
         assert_eq!(
             lookup_extern(
@@ -999,5 +1077,37 @@ mod tests {
             assert!(!prod.contains(&gate_a) && !prod.contains(&gate_b));
             assert!(!prod.contains(&nam_a) && !prod.contains(&nam_b));
         }
+    }
+
+    #[test]
+    fn xbm6_brief_maps_all_seven_bfbc1_missions_and_credits() {
+        let cases = [
+            ("Levels/SP_01_GreenAcres", "Movies/UIMAsp01", "greenacres.res"),
+            ("SP_02_Traitor_of_Zabograd", "Movies/UIMAsp02", "zabograd.res"),
+            ("sp_03_crossroads", "Movies/UIMAsp03", "crossroads.res"),
+            ("Levels/SP_05_Par_for_the_course", "Movies/UIMAsp05", "parcourse.res"),
+            ("SP_06_Hot_zone", "Movies/UIMAsp06", "hotzone.res"),
+            ("SP_07_POW", "Movies/UIMAsp07", "pow.res"),
+            ("Levels/SP_08_Ghost_Town", "Movies/UIMAsp08", "ghosttown.res"),
+        ];
+        for (lvl, movie, res) in cases {
+            assert_eq!(bfbc1_briefing_movie_for_level(lvl), Some(movie));
+            assert_eq!(bfbc1_briefing_res_for_movie(movie), Some(res));
+        }
+        assert_eq!(
+            bfbc1_briefing_res_for_movie("Movies/credits"),
+            Some("credits.res")
+        );
+        assert!(bfbc1_briefing_movie_for_level("Levels/MP_Oasis").is_none());
+
+        assert_eq!(
+            begin_bfbc1_briefing("Levels/SP_01_GreenAcres", "1"),
+            Some("Movies/UIMAsp01")
+        );
+        let popped = take_pending_bfbc1_briefing().expect("pending briefing");
+        assert_eq!(popped.level, "Levels/SP_01_GreenAcres");
+        assert_eq!(popped.difficulty, "1");
+        assert_eq!(popped.movie, "Movies/UIMAsp01");
+        assert!(take_pending_bfbc1_briefing().is_none());
     }
 }

@@ -17,6 +17,7 @@ use std::collections::HashMap;
 const SOURCES: &[(&str, &str)] = &[
     ("airraid.rs", include_str!("airraid.rs")),
     ("ai_runtime.rs", include_str!("ai_runtime.rs")),
+    ("apt_addproperty.rs", include_str!("apt_addproperty.rs")),
     ("bf1943.rs", include_str!("bf1943.rs")),
     ("console_hud.rs", include_str!("console_hud.rs")),
     ("console_input.rs", include_str!("console_input.rs")),
@@ -83,7 +84,10 @@ const COMPUTED: &[usize] = &[0x0075_1BC9, 0x0077_76F1];
 /// XBM6: 0x009294EC / 0x009098B8 (BFBC1 UI +0xC3F20 menu/main/mainmenu -> mainmenu_bc1 name thunks).
 /// Fonts: 0x00FA3410 (AptTextRenderer::buildText BF1943 style-string font override),
 ///        0x00F9D0A0 (FontBank::loadFont diagnostic trace under OPFOR_FONT_TRACE=1).
+/// APT-AP1: 0x0130F100 (AptMemberTable::GetMember), 0x01316040 (AptMemberTable::SetMember).
+/// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in FUN_0041afb0).
 const PENDING_SUITE: &[usize] = &[
+    0x0041_B07D,
     0x00F9_CAA0,
     0x00F9_0CE0,
     0x0077_7B30,
@@ -98,6 +102,8 @@ const PENDING_SUITE: &[usize] = &[
     0x0090_98B8,
     0x00FA_3410,
     0x00F9_D0A0,
+    0x0130_F100,
+    0x0131_6040,
 ];
 
 #[test]

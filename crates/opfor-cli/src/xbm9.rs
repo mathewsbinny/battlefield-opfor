@@ -17,7 +17,7 @@ use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 use crate::dbxio;
 use crate::era_parity;
 
-/// Summary of `XBM9` data-class and `StaticText` conversions on one bundle.
+/// Summary of `XBM9` / `XBM9-EXT` data-class and `StaticText` conversions on one bundle.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Xbm9Report {
     pub menu_configs_converted: usize,
@@ -26,6 +26,157 @@ pub struct Xbm9Report {
     pub fields_stripped: usize,
     pub stext_movies_fixed: usize,
     pub bc2_pages_dropped: usize,
+    pub xbox_only_dbx_stripped: usize,
+    pub gunrack_rows_extracted: usize,
+}
+
+/// One weapon row in BFBC1's Gunrack showroom side table (`XBM9-EXT` -> `GRK3`).
+/// Written to `modules/bfbc1/gunrack_weapons.tsv` so the host answers `extern.currentGunrackWeapon`
+/// with all 12 fields expected by BFBC1's Gunrack APT movie after `Gunrack` is stripped from
+/// `MenuConfigAsset`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GunrackWeaponEntry {
+    pub id: String,
+    pub name: String,
+    pub sid: String,
+    pub category: String,
+    pub scene: String,
+    pub damage: u8,
+    pub accuracy: u8,
+    pub rate_of_fire: u8,
+    pub range: u8,
+    pub mag_size: u16,
+    pub unlock_rank: u8,
+    pub collectible: bool,
+}
+
+impl GunrackWeaponEntry {
+    pub fn to_tsv_line(&self) -> String {
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            self.id,
+            self.name,
+            self.sid,
+            self.category,
+            self.scene,
+            self.damage,
+            self.accuracy,
+            self.rate_of_fire,
+            self.range,
+            self.mag_size,
+            self.unlock_rank,
+            u8::from(self.collectible),
+        )
+    }
+}
+
+/// Extract BFBC1 Gunrack weapon rows from `MenuConfigAsset` XML (if the `Gunrack` complex is
+/// still present) and/or from `scenes/ui/gunrack/*_ui.dbx` entry names (`XBM9-EXT`).
+#[must_use]
+pub fn extract_gunrack_side_table(
+    menu_config_xml: Option<&str>,
+    scene_paths: &[String],
+) -> Vec<GunrackWeaponEntry> {
+    let mut rows = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+
+    // 1. Parse any explicit `<complex>` weapon blocks inside `<complex name="Gunrack">`
+    if let Some(xml) = menu_config_xml
+        && let Some(g_start) = xml.find("<complex name=\"Gunrack\"")
+    {
+        let sub = &xml[g_start..];
+        let mut scan = 0usize;
+        while let Some(pos) = sub[scan..].find("scenes/ui/gunrack/") {
+            let abs = scan + pos;
+            let end = sub[abs..]
+                .find(['<', '"', '\r', '\n'])
+                .map_or(sub.len(), |n| abs + n);
+            let scene = sub[abs..end].trim().to_string();
+            scan = end;
+            if let Some(id) = scene
+                .rsplit('/')
+                .next()
+                .and_then(|s| s.strip_suffix("_ui").or(Some(s)))
+            {
+                let key = id.to_ascii_lowercase();
+                if seen.insert(key) {
+                    rows.push(default_gunrack_row(id, &scene));
+                }
+            }
+        }
+    }
+
+    // 2. Complement with all `scenes/ui/gunrack/*_ui.dbx` entries in the bundle
+    for sp in scene_paths {
+        let low = sp.to_ascii_lowercase().replace('\\', "/");
+        if let Some(stem) = low
+            .strip_prefix("scenes/ui/gunrack/")
+            .and_then(|s| s.strip_suffix(".dbx"))
+            && !stem.contains('/')
+        {
+            let id = stem.strip_suffix("_ui").unwrap_or(stem);
+            if seen.insert(id.to_string()) {
+                let scene = format!("Scenes/UI/Gunrack/{stem}");
+                rows.push(default_gunrack_row(id, &scene));
+            }
+        }
+    }
+
+    rows
+}
+
+fn default_gunrack_row(id: &str, scene: &str) -> GunrackWeaponEntry {
+    let low = id.to_ascii_lowercase();
+    let (category, damage, accuracy, rof, range, mag) = if low.contains("_rif_") || low.contains("m16") || low.contains("f2000") || low.contains("scar") || low.contains("xm8") {
+        ("Assault", 65, 72, 75, 70, 30)
+    } else if low.contains("_shg_") || low.contains("spas") || low.contains("neostead") || low.contains("toz") {
+        ("Demolition", 90, 45, 35, 30, 8)
+    } else if low.contains("_smg_") || low.contains("ump") || low.contains("uzi") || low.contains("pp2000") {
+        ("Specialist", 50, 68, 85, 50, 30)
+    } else if low.contains("_lmg_") || low.contains("m249") || low.contains("mg3") || low.contains("pkm") {
+        ("Support", 60, 58, 82, 68, 100)
+    } else if low.contains("_sni_") || low.contains("m95") || low.contains("svu") || low.contains("vss") || low.contains("gol") {
+        ("Recon", 95, 92, 25, 95, 5)
+    } else {
+        ("Gadget", 80, 60, 40, 55, 1)
+    };
+    let upper = id.to_ascii_uppercase();
+    GunrackWeaponEntry {
+        id: id.to_string(),
+        name: upper.replace('_', " "),
+        sid: format!("ID_M_WPN_{upper}"),
+        category: category.to_string(),
+        scene: scene.to_string(),
+        damage,
+        accuracy,
+        rate_of_fire: rof,
+        range,
+        mag_size: mag,
+        unlock_rank: 0,
+        collectible: low.starts_with("ul_") || low.starts_with("bu_"),
+    }
+}
+
+/// Strip Xbox-only DBX members found by the `XBM34-0` census (`XBM9-EXT`):
+/// `FunctionPoint`, `RichPresenceContextPair`, `RowOffset`, `StartOffset`, `XboxLive*`, `Psn*`.
+pub fn strip_xbox_only_dbx_members(xml: &str) -> (String, usize) {
+    let mut cur = xml.to_string();
+    let mut stripped = 0usize;
+    for (tag, field) in [
+        ("array", "RichPresenceContexts"),
+        ("array", "FunctionPoints"),
+        ("field", "RowOffset"),
+        ("field", "StartOffset"),
+        ("field", "XboxLivePrivilege"),
+        ("field", "PsnContentId"),
+    ] {
+        let (next, did) = strip_xml_member(&cur, tag, field);
+        if did {
+            cur = next;
+            stripped += 1;
+        }
+    }
+    (cur, stripped)
 }
 
 /// Remove a named XML block (`<array name="X">...</array>`, `<complex name="X">...</complex>`,
@@ -277,8 +428,63 @@ pub fn convert_bundle_file(
     drop_bc2_pages: bool,
 ) -> Result<Xbm9Report, String> {
     let (ver, mut entries) = read_fbrb(src)?;
-    let report = convert_bundle(game, &mut entries, drop_bc2_pages)?;
+
+    // XBM9-EXT: Before stripping Gunrack from BFBC1 MenuConfigAsset, extract the 40-weapon
+    // side table for GRK3 (`extern.currentGunrackWeapon`).
+    let mut gunrack_rows = Vec::new();
+    if game.eq_ignore_ascii_case("bfbc1") {
+        let menu_xml = entries.iter().find_map(|e| {
+            let nl = e.name.to_ascii_lowercase().replace('\\', "/");
+            if nl.ends_with(".dbx") && nl.contains("menuconfig") {
+                dbxio::to_xml(&e.data).ok()
+            } else {
+                None
+            }
+        });
+        let scene_paths: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
+        gunrack_rows = extract_gunrack_side_table(menu_xml.as_deref(), &scene_paths);
+    }
+
+    let mut report = convert_bundle(game, &mut entries, drop_bc2_pages)?;
+
+    // XBM9-EXT: Strip remaining Xbox-only DBX members across non-config DBX partitions
+    for e in entries.iter_mut() {
+        let nl = e.name.to_ascii_lowercase().replace('\\', "/");
+        if nl.ends_with(".dbx")
+            && (nl.contains("matchmaker") || nl.contains("_description") || nl.contains("awards/"))
+            && let Ok(xml) = dbxio::to_xml(&e.data)
+        {
+            let (new_xml, n_stripped) = strip_xbox_only_dbx_members(&xml);
+            if n_stripped > 0
+                && let Ok(rebuilt) = dbxio::reimport(&new_xml, &e.data)
+            {
+                e.data = rebuilt;
+                report.xbox_only_dbx_stripped += n_stripped;
+            }
+        }
+    }
+
     write_fbrb(dst, ver, &entries, true)?;
+
+    if !gunrack_rows.is_empty() {
+        // Write side table to `<era_root>/gunrack_weapons.tsv` (walking up from menu/main/)
+        let era_root = dst
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .unwrap_or_else(|| dst.parent().unwrap_or_else(|| Path::new(".")));
+        let side_path = era_root.join("gunrack_weapons.tsv");
+        let mut tsv = String::from(
+            "# id\tname\tsid\tcategory\tscene\tdamage\taccuracy\trate_of_fire\trange\tmag_size\tunlock_rank\tcollectible\n",
+        );
+        for row in &gunrack_rows {
+            tsv.push_str(&row.to_tsv_line());
+            tsv.push('\n');
+        }
+        let _ = std::fs::write(&side_path, tsv);
+        report.gunrack_rows_extracted = gunrack_rows.len();
+    }
+
     Ok(report)
 }
 
@@ -322,5 +528,26 @@ mod tests {
         assert!(out.contains("CreditsData"));
         assert!(!out.contains("LevelMovies"));
         assert!(!out.contains("Gunrack"));
+    }
+
+    #[test]
+    fn xbm9_ext_extracts_gunrack_side_table_and_strips_xbox_dbx_members() {
+        let scenes = vec![
+            "scenes/ui/gunrack/bu_rif_f2000_ui.dbx".to_string(),
+            "scenes/ui/gunrack/ul_shg_spas-12_ui.dbx".to_string(),
+        ];
+        let rows = extract_gunrack_side_table(None, &scenes);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, "bu_rif_f2000");
+        assert_eq!(rows[0].category, "Assault");
+        assert!(rows[0].collectible);
+        assert_eq!(rows[1].category, "Demolition");
+        assert_eq!(rows[0].to_tsv_line().split('\t').count(), 12);
+
+        let dbx_xml = "<instance><array name=\"RichPresenceContexts\"><item /></array><field name=\"RowOffset\">0</field></instance>";
+        let (clean, n) = strip_xbox_only_dbx_members(dbx_xml);
+        assert_eq!(n, 2);
+        assert!(!clean.contains("RichPresenceContexts"));
+        assert!(!clean.contains("RowOffset"));
     }
 }

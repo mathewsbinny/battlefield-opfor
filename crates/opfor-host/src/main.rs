@@ -8,6 +8,7 @@
 
 mod ai_runtime;
 mod airraid;
+mod apt_addproperty;
 mod bf1943;
 mod console_hud;
 mod console_input;
@@ -598,7 +599,7 @@ fn main() {
         let patched = unsafe { hooks::install_all() };
         let sb_hooks = unsafe { server_browser::install_hooks() };
         let prof_hooks = unsafe { profile::install(&root) };
-        let persist_hooks = unsafe { persistence::install(&root) };
+        let persist_hooks = unsafe { persistence::install(&root, initial_mode) };
         let (lvl_hooks, lvl_expected) = unsafe { levelfix::install(initial_mode) };
         let pac_hooks = unsafe { pacific::install() };
         let names_hooks = unsafe { era_names::install(initial_mode) };
@@ -609,7 +610,8 @@ fn main() {
         let (hk3_hooks, hk3_expected) = unsafe { console_menu_hooks::install(initial_mode) };
         let _xbm6_name_thunks =
             unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
-        let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(initial_mode) };
+        let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(&root, initial_mode) };
+        let (apt_ap_hooks, apt_ap_expected) = unsafe { apt_addproperty::install(initial_mode) };
         let vo_hooks = unsafe { voprobe::install(&root) };
         let ai_hooks = unsafe { ai_runtime::install(&root) };
         let probe_hooks = unsafe { probes::install(&root) };
@@ -626,7 +628,7 @@ fn main() {
             crash_record::ENGINE_FRAME_FILTER_CALL
         ));
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
+            "Tier 1 build-795745 hooks installed: core={patched}/10, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/5, era_names={names_hooks}/2, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)

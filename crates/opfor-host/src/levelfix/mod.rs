@@ -164,8 +164,8 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 #[must_use]
 pub const fn expected_for(mode: ModeId) -> usize {
     match mode {
-        ModeId::Bfbc1 => 276,
-        ModeId::Bf1943 => 37,
+        ModeId::Bfbc1 => 277,
+        ModeId::Bf1943 => 38,
         ModeId::Bfbc2 | ModeId::Vietnam => 11,
     }
 }
