@@ -635,11 +635,6 @@ const SP_AI_EBX24_CONT: usize = 0x00E6_B301;
 
 const SP_AI_EBX24_SKIP: usize = 0x00E6_B430;
 
-// SP Frostbite 1.0 PathDataDefinition (.hpd) incompatible navmesh registration skip (`0x00EFB240`, `ret 0x10`)
-const SP_AI_PATHDATA_GUARD: usize = 0x00EF_B240;
-
-const SP_AI_PATHDATA_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x14, 0x56, 0x8B, 0xF1];
-
 // SP in-game AI query null `ecx` guard (`0x00EB8660`: `mov edx, [ecx]; mov eax, [edx+4]`)
 const SP_AI_EB86_GUARD: usize = 0x00EB_8660;
 
@@ -2882,11 +2877,6 @@ unsafe extern "C" fn sp_ai_ebx24_guard_entry() {
     );
 }
 
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn sp_ai_pathdata_guard_entry() {
-    std::arch::naked_asm!("ret 0x10");
-}
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
 unsafe extern "C" fn sp_ai_eb86_guard_entry() {
@@ -5598,17 +5588,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 SP_AI_EBX24_GUARD,
                 &SP_AI_EBX24_PROLOGUE,
                 sp_ai_ebx24_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                SP_AI_PATHDATA_GUARD,
-                &SP_AI_PATHDATA_PROLOGUE,
-                sp_ai_pathdata_guard_entry as *const c_void,
             )
         }
         .is_some()

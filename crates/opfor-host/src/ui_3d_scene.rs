@@ -372,7 +372,7 @@ pub fn current_weapon_extern() -> ExternValue {
 }
 
 #[cfg(target_arch = "x86")]
-type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> u32;
+type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
 type BindSceneFn = unsafe extern "fastcall" fn(
     *mut c_void,
@@ -406,9 +406,14 @@ static ORIG_CREATE_VIEW: OnceLock<CreateViewFn> = OnceLock::new();
 static ORIG_SCENE_AUX: OnceLock<SceneAuxFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_load_scene(this: *mut c_void, edx: *mut c_void) -> u32 {
+unsafe extern "fastcall" fn detour_load_scene(
+    this: *mut c_void,
+    edx: *mut c_void,
+    a1: u32,
+    a2: u32,
+) -> u32 {
     if let Some(orig) = ORIG_LOAD_SCENE.get() {
-        unsafe { orig(this, edx) }
+        unsafe { orig(this, edx, a1, a2) }
     } else {
         0
     }

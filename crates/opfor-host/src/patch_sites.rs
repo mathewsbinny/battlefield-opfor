@@ -1663,12 +1663,6 @@ pub const SITES: &[Site] = &[
         function: 0x00EBD0A0,
     },
     Site {
-        id: "lf.vo.sp_ai_pathdata_guard",
-        address: 0x00EFB240,
-        original: &[0x83, 0xEC, 0x14, 0x56, 0x8B, 0xF1],
-        function: 0x00EFB240,
-    },
-    Site {
         id: "lf.vo.sp_ai_mgr6_guard",
         address: 0x00EFD2F2,
         original: &[0x8B, 0x48, 0x18, 0xD9, 0x41, 0x2C],
