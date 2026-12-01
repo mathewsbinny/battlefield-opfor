@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-810 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 25, Queued: battlefield-opfor's phase 47, Queued later 141, On hold 30, Done 502, Dropped or merged 61.
+812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 25, Queued: battlefield-opfor's phase 48, Queued later 141, On hold 30, Done 503, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -52,7 +52,7 @@
 | SCR7a | xenolith | shaders | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9: SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9. CT1 impact: donor; when: after SC1; 48 tracker items; groups: sm3-interpolator-packing. |  |  |
 | SCR8a | xenolith | shaders | SC1-rest: X4505 temporaries, sequential per-layer blocks: SC1-rest: X4505 temporaries, sequential per-layer blocks. CT1 impact: donor; when: after SC1; 65 tracker items; groups: sm3-x4505-temp-limit. |  |  |
 
-## Queued: battlefield-opfor's phase (47)
+## Queued: battlefield-opfor's phase (48)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -103,6 +103,7 @@
 | XBM6-CUT | bfo | menus | BFBC1 cutscene async bundles staged under DICE's PC names: BFBC1's cutscene async bundles staged under DICE's PC names, faithful. |  |  |
 | XBM6-STATS | bfo | persistence | BFBC1 persistence and per-era stats: Persistence and per-era stats for the BFBC1 console front end. |  |  |
 | XBM9-EXT | bfo | menus | XBM9 extension from the XBM34-0 trace: The XBM9 data-class extension found by the XBM34-0 trace. |  |  |
+| XBM-POLISH | bfo | menus | Console menu polish: BFBC1 0x0041B07D caught fault, missing splash/menu loc keys, BF1943 TRIAL EXPIRED badge: Fix the caught main-loop __except fault in BFBC1 at 0x0041B07D (target=0x1B010104, 4-byte small-block pool during startBackgroundMovie -> FUN_00fa3410) so BFBC1 Gate 2 smoke passes with zero exceptions; resolve ... |  |  |
 
 ## Queued later (141)
 
@@ -285,7 +286,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (502)
+## Done (503)
 
 Most recent first.
 
@@ -303,6 +304,7 @@ Most recent first.
 | XBM4 | 2026-11-30 |  | bfo | The console list service (includes LS1, the service core) |  |
 | XBM3 | 2026-11-30 |  | bfo | The console services that keep state, per era |  |
 | XBM2 | 2026-11-30 |  | bfo | (= UI4) one command registry, one value registry, one event sender; era_ui off 0x753540 |  |
+| XBM-FONTS | 2026-11-30 |  | bfo | Console menu font rendering for BFBC1 and BF1943 (startup font maps, BorderSize=3, style font override) + fresh-install wiring | [menus-apt.md](../engine/menus-apt.md) |
 | UG-LAYOUT | 2026-11-30 |  | xenolith | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3) |  |
 | TAG-BACKFILL | 2026-11-30 |  | suite | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits |  |
 | SKIN-REMAP | 2026-11-30 |  | suite | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1) |  |

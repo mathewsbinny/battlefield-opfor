@@ -123,6 +123,29 @@ achievements, Quick Match), `rename` (BF1943 `quit` -> `quitgame`, `startMusic` 
 - The structures the console menus need beyond commands (externs, events, data classes, list models, 3D scenes) and
   the round plan are in `_rounds/xbm1/track.json` (kept outside the repos), from the XBM-T0 trace.
 
+### Console menu font rendering (verified live via RenderDoc, 2026-11-30)
+Both BFBC1 and BF1943 now boot cleanly to their native Xbox main menus with crisp, unclipped typography (RenderDoc
+verified, `battlefield-opfor` commits `cad81a8` and `b143807`):
+1. **Per-era `Package/async/startup-00.fbrb` font maps (`opfor-vfs/src/router.rs`, `opfor-cli era-startup-fonts`):**
+   Frostbite loads `Fonts/us_fonts.dbx` (`UIFontMapAsset`) from `async/startup-00.fbrb` before `menu/shared/fonts_us-00.fbrb`
+   mounts. Routing `modules/<era>/async/startup-00.fbrb` registers console font families (`MorganSnLining`, `Impact`,
+   `Eurostile LT Std Condensed`, `Artbrush`, `Century Schoolbook`, etc.) without affecting PC BFBC2 or Vietnam.
+2. **`BorderSize = 3` on console `UIFontData` (`*_meta.dbx`) (`opfor-cli era-fix-font-borders`):** BFBC1 and BF1943 baked
+   a 3-pixel glyph border into their font atlases without serializing `BorderSize`; BFBC2 PC's `UIFontData` constructor
+   defaults `BorderSize` to `0`, clipping 3 px off the right and bottom of every glyph in `FUN_00f9a670`. Injecting
+   `<field name="BorderSize">3</field>` fixes all glyph clipping on both eras.
+3. **BF1943 `font:<name>` style-string resolution (`console_menu_hooks.rs` @ `0x00FA3410`):** BF1943's `TextManagerComponent`
+   passes the real font family via `font:<name>;...` inside the `style` string while leaving `TextFormat.font` at
+   `"MorganSnLining"`, which BFBC2 PC's style parser ignores. Detouring `AptTextRenderer::buildText` (`0x00FA3410`) for
+   BF1943 extracts `font:<name>` and passes it to `FontBank::findFont` (`0x00F8D390`).
+4. **Fresh-install wiring:** `bfbc1-ui-parity` / `bfbc1-mainmenu` (`bfbc1.rs`) and `port-bf1943` (`port.rs`) run
+   `era-startup-fonts`, `era-fix-font-borders`, `XBM5`, `LOC1`, and `XBM9` automatically on a clean install.
+5. **Known follow-ups observed live (`XBM-POLISH`):**
+   - BFBC1 hits a caught main-loop `__except` fault at `0x0041B07D` (`target=0x1B010104`, 4-byte small-block pool) during
+     `startBackgroundMovie` -> `FUN_00fa3410` style tokenization (exposed once BFBC1 fonts resolve; game keeps running).
+   - Missing splash/menu localization keys (`SPLASH_PRESSTART` on both eras, `MENU_TITLE_ACHIEVE` / `MENU_TITLE_ARCADE` on
+     BF1943) and BF1943's `TRIAL EXPIRED.` badge (`isTrial` / `isTrialExpired` extern wiring).
+
 ### Weapon names on screen
 A weapon's name, description, abbreviation and kill message come from the startup bundle's `Menu/shared_config.dbx`,
 keyed by the weapon's `Name`; a weapon with no entry has no text, and two weapons sharing a `Name` share the text, so a
