@@ -49,6 +49,7 @@ A retired site keeps its record with `status = "retired"` and its trail section 
 | Article | Sites | Verdicts |
 |---|---|---|
 | [Level-fix guards: the overview, root causes and retirement](levelfix.md) | 275 (in the five lists below) | 203 retire, 47 fix, 15 replace, 10 keep |
+| [Guard retirement manifest (`HK-R1-R7`)](guard-retirement-manifest.md) | 278 detours (telemetry complete) | `R1`–`R7` retirement buckets, gated on `L3` zero-hit telemetry |
 | [Host core: the mapping, the frame hook, the menu dispatcher, the start queue](host-core.md) | 25 | 18 keep, 4 fix, 3 retire |
 | [The network guard: loopback only, by import address](network.md) | 20 | 19 keep, 1 fix |
 | [The user-data redirect: folders, registry and mutex names per era](userdata.md) | 9 | 9 keep |
@@ -95,8 +96,9 @@ All 471 records: 239 retire, 93 keep, 63 fix, 46 dev-only, 20 replace, 8 port, 1
   - 0x4CF9A2's 7-byte patch covers the 0x4CF9A6 site, so that guard never installs ([levelfix-trie.md](levelfix-trie.md#lf-trie-sp_pool_4cf9_guard)).
   - The pad aimer's heap scan reads freed pages without fault handling, and forces console mode off after a level
     change ([input.md](input.md#in-padaimer-scan_heap)).
-- **What none of the guards does: count.** No level-fix guard logs or counts its hits, so none can be retired with
-  evidence. HK1 adds one hit counter per site, written to the log at level end.
+- **Guard hit counters (HK1b / HK-R1-R7):** **done** — `levelfix/hits.rs` (`opfor_guard_hit` / `note_hit`) now counts
+  hits across all 278 detours and logs cumulative counts at level start and exit, ready for `L3` zero-hit retirement
+  ([guard-retirement-manifest.md](guard-retirement-manifest.md)).
 
 ## Every site
 

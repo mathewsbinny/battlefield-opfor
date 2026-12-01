@@ -34,12 +34,12 @@ FIX7b, XBM34-0 and XBM6-0, and Q4. FIX7a's results do not exist yet: its rows st
 | B18 | BF1943 native bundle without `pacific_menuConfig`, with a stock BFBC2 main_root | hang | **fixed** (`5293621` + `xbm5.rs`, confirmed): `stage_bf1943_mainmenu` stages BF1943's pristine Xbox 360 `main_root.res` and mirrors `Menu/pacific_menuConfig.dbx` | CA0 #7 |
 | B19 | BFBC1 font map with 4 of 13 proxies | missing text | **fixed** a2710b4 | CA0 #9 |
 | B20 | APT atlases with Xbox texture names | missing images | **fixed** c85202f (bfo-fix3: `opfor-cli rename-xenon-atlases`, `_textures_xenon` to `_textures_Win32` in place); applies to an install on its next sync | CA0 #10 |
-| B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **pending** cv2 (CV2: `port-bfbc1`'s streaming stage reads the `vo\` and `ui\` bundles with `level-00`, so the `sound/vo` streams are kept and transcoded; `opfor-cli port-bfbc1-streaming` reruns that stage alone); live listening check open | CA0 #11, CT1 |
+| B21 | BFBC1 VO stubbed (6,449 of 6,570 Waves) | silent VO | **fixed** (`cv2` merged): `port-bfbc1`'s streaming stage reads the `vo\` and `ui\` bundles with `level-00`, so `sound/vo` streams are kept and transcoded (`opfor-cli port-bfbc1-streaming`); live listening check open | CA0 #11, CT1 |
 | B22 | a startup tombstone hides the stock minimap overlay in every era | wrong overlay | **fixed** c85202f (bfo-fix3: `sync-cache` drops the tombstones) | CA0 #13 |
 | B23 | registration hygiene (bundleManifest gaps, LF-only lines, a non-`-00` name) | low | LF-only lines and the non-`-00` name **fixed** c85202f (bfo-fix3); the bundleManifest gaps **open** | CA0 #14 |
 | B24 | the BFBC1 Gunrack draws nothing (donor shaders, Xbox meshes, no scene glue) | feature missing | **open** (GRK0-GRK4; SC1 builds the Gunrack's databases) | CA0 rank 1, XB3D0 A |
 | B25 | BFBC1 mp_beachhead_day1 has no PC shader path | render | **open** (SC1, branch bfo-shaders, not merged) | CA0 rank 2 |
-| B26 | BFBC1 saved-games list probably empty (a profile hook bypasses the engine case) | likely bug | **confirmed statically** (XBM6-0: `profile.rs` answers `querySavedGames` itself, so Resume and the new-game warning never appear); the fix is LS3's | XB3D0 C, XBM6-0 |
+| B26 | BFBC1 saved-games list probably empty (a profile hook bypasses the engine case) | likely bug | **fixed** (`LS3` merged in `console_lists.rs` / `console_menu.rs`): `savedGames` rows and campaign save/resume routes are served offline | XB3D0 C, XBM6-0 |
 | B27 | BF1943's empty leaderboard / friends list requests read past their argument | crash risk | **pending** hk1 f5ae977 (HK1a-6: the argument padded to two fields before 0x77C1D2 / 0x77C271 read them) | XB3D0 C |
 | B28 | the host sends BF1943 the wrong presence event, BFBC1 Connected without Connecting, "PS3" where movies test "Ps3" | menu flow | **open** (LV1); the "Ps3" spelling is CUI-PS3FIX (CUI0 confirmed that PlayStation art needs exactly "Ps3"); the missing `userLogin` / `settingsLoaded` handshake is B45 | XB3D0 D |
 | B29 | the BF1943 boot hang after `changeResolution` (a DXGI render-dispatch deadlock) | hang | **fixed** f121e1c, 1a87039 | live runs |
@@ -48,7 +48,7 @@ FIX7b, XBM34-0 and XBM6-0, and Q4. FIX7a's results do not exist yet: its rows st
 | B32 | BFBC1's injected mouse code broke APT rules (End opcodes) | menu faults | **fixed** 4e201a2 | XBM0 K1 |
 | B33 | `config/launch.ini`'s working copy holds a player name and clan tag | privacy | **fixed** in XM1: untracked and gitignored; `config/launch.ini.example` is the template the launcher and host create it from; d4b6e51 applies the game's clan-tag rule (ASCII letters and digits, at most 4) | MV0 #9, XM0 |
 | B34 | opfor.ini keys read by no code | low | **fixed**: removed all 11 dead keys from `config/opfor.ini` and added `ini::tests::repo_opfor_ini_has_no_dead_keys` regression guard | MV0 #9 |
-| B35 | `stats.txt` not atomic and shared by every era | data loss risk | atomic write **fixed** d4b6e51 (bfo-fix3: a temporary file renamed over it); still one `user/stats.txt` for every era (`persistence.rs`): **open** | MV0 |
+| B35 | `stats.txt` not atomic and shared by every era | data loss risk | **fixed**: atomic write (`d4b6e51`) + per-era isolation (`persistence::rules::stats_paths_for_era` & `EP4` `stats_paths_for_era_idx`: `user/bfbc1/`, `user/bf1943/`, while BC2/Vietnam keep `user/`) | MV0 |
 | B36 | the "Oasis" labels and `opfor-cli port-bfbc1 --mode oasis` name `mp_beachhead_day1`, which is BFBC1's Harvest Day; Oasis is `MP_Ignition_Day1` | wrong name | **open** (new in KB3, from K7: `crates/opfor-cli/src/port.rs:758`, `crates/opfor-host/src/menu_canvas.rs`, `ui_state.rs`, `config/maps.ini` `[BFBC1_OASIS]`) | [contradictions.md](contradictions.md) K7 |
 | B37 | BFBC1 hangs InMenu: the game window ran on a render worker, not the engine's message-pump thread | hang | **pending** bfo-fix4 6d1784d (VR3's live run did not reproduce a hang: its stall after `startPressed` is B45) | bfo-fix4, VR3 |
 | B38 | the display settings' mode was read as an integer, so the same-mode check never fired | needless mode changes | **pending** bfo-fix4 4a0a4c7 | bfo-fix4 |
@@ -70,7 +70,7 @@ FIX7b, XBM34-0 and XBM6-0, and Q4. FIX7a's results do not exist yet: its rows st
 ## Content defects carried from project-opfor-bfbc2
 | # | Defect | Status | Source |
 |---|---|---|---|
-| C1 | Isla Inocentes' road signs crash the renderer at 0x98BD6E | **open** | OPFOR notes |
+| C1 | Isla Inocentes' road signs crash the renderer at 0x98BD6E | **fixed offline** (`CV1` shader-db mesh-part merge + `ONS-SIGN1` 36-byte PC rigid-mesh vertex decl in `xenolith/ports/bfbc2-console`); live render check open | OPFOR notes |
 | C2 | explosive objects disabled on all four console Onslaught maps | **open** | OPFOR notes |
 | C3 | Nelson Bay's stage 2 a hand-run merge | **open** | OPFOR notes |
 | C4 | ONS_MP_004 stage 7 Dx9 merge fails its read-back check | **open**; a fix on OR13's branch (**to confirm**) | OR10, ONS4-S7 |
