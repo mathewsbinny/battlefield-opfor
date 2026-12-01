@@ -110,6 +110,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["stage-engine"],
     },
     StepSpec {
+        id: "bfbc2-menus",
+        label: "Patch BFBC2 & Vietnam offline menus (B9)",
+        era: EraScope::Core,
+        deps: &["stage-engine", "write-manifests"],
+    },
+    StepSpec {
         id: "bfbc1-port",
         label: "Port BFBC1 levels & streaming sounds",
         era: EraScope::Bfbc1,
@@ -189,6 +195,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "write-manifests",
             "bootstrap-cache",
             "build-hub",
+            "bfbc2-menus",
             "bfbc1-era-parity",
             "bf1943-era-parity",
             "bf1943-navmeshes",
@@ -390,6 +397,36 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
         }
         "build-hub" => {
             outputs.push(opts.opfor.join("modules").join("hub").join("layout.toml"));
+        }
+        "bfbc2-menus" => {
+            material.push_str(&format!("vietnam={}|", opts.enable_vietnam));
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("engine")
+                    .join("Package")
+                    .join("menu")
+                    .join("main")
+                    .join("mainmenu-00.fbrb"),
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc2")
+                    .join("menu")
+                    .join("main")
+                    .join("mainmenu-00.fbrb"),
+            );
+            if opts.enable_vietnam {
+                outputs.push(
+                    opts.opfor
+                        .join("modules")
+                        .join("vietnam")
+                        .join("menu")
+                        .join("main")
+                        .join("mainmenu-00.fbrb"),
+                );
+            }
         }
         "bfbc1-port" => {
             material.push_str(&format!("mode={}|", opts.bfbc1_mode));
@@ -699,6 +736,22 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             Ok(())
         }
         "build-hub" => crate::cmd_build_hub(&opts.opfor),
+        "bfbc2-menus" => {
+            let mut eras = vec!["bfbc2"];
+            if opts.enable_vietnam {
+                eras.push("vietnam");
+            }
+            for era in eras {
+                let a = vec![
+                    "--opfor".into(),
+                    opfor_s.clone(),
+                    "--era".into(),
+                    era.into(),
+                ];
+                crate::bfbc2_menus::cmd_bfbc2_menus(&opts.opfor, &a)?;
+            }
+            Ok(())
+        }
         "bfbc1-port" => {
             let iso = opts
                 .bfbc1_iso

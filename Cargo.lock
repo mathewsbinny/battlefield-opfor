@@ -202,7 +202,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "x11rb",
 ]
 
@@ -968,7 +968,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1096,7 +1096,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 [[package]]
 name = "frostbite-core"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "flate2",
  "rayon",
@@ -2515,7 +2515,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2814,7 +2814,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3460,7 +3460,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3759,7 +3759,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 [[package]]
 name = "x360-containers"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "sha1_smol",
  "thiserror 2.0.21",
@@ -3768,7 +3768,7 @@ dependencies = [
 [[package]]
 name = "x360-frostbite"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "flate2",
  "frostbite-core",
@@ -3786,7 +3786,7 @@ dependencies = [
 [[package]]
 name = "x360-granny"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "flate2",
  "rayon",
@@ -3796,7 +3796,7 @@ dependencies = [
 [[package]]
 name = "x360-havok"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -3804,7 +3804,7 @@ dependencies = [
 [[package]]
 name = "x360-xenos-shader"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "rayon",
  "thiserror 2.0.21",
@@ -3813,7 +3813,7 @@ dependencies = [
 [[package]]
 name = "x360-xenos-texture"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -3827,7 +3827,7 @@ checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 [[package]]
 name = "xenolith-ledger"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=c90e06244cc7466cd24057ccc5d386b0fa04b6b5#c90e06244cc7466cd24057ccc5d386b0fa04b6b5"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=27851efb00dda4ed6fce84b4cdb12cb5a10b093a#27851efb00dda4ed6fce84b4cdb12cb5a10b093a"
 dependencies = [
  "regex",
  "serde",
