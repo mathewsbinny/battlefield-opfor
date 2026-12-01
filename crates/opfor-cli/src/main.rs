@@ -8,10 +8,6 @@
 //! - `sync-cache` / `build-hub` / `apt-info` : Cache manifest merger, Hub chrome builder, APT inspector
 //! - `ww2-assets`                   : Reassembles and verifies `assets/ww2` against its manifest
 
-mod bf1943_menu;
-mod bfbc1;
-mod bfbc1_fonts;
-mod bfbc2_menus;
 mod console_aimer;
 mod console_menus;
 mod datapath;
@@ -21,23 +17,20 @@ mod era_kit_minimap;
 mod era_parity;
 mod era_tags;
 mod fn2_fix;
-mod fonts1943;
+mod games;
 mod gm3_data;
-mod icons1943;
 mod install;
-mod level_gamemode;
-mod loc1;
 mod port;
 mod preflight;
 mod refs_case;
 mod setup_bootstrap;
 mod split_store;
-mod stockmp_ai;
 mod suite_cli;
 mod verify_module;
-mod ww2_assets;
-mod xbm5;
-mod xbm9;
+
+pub(crate) use games::bf1943::{bf1943_menu, fonts1943, icons1943, loc1, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, level_gamemode};
+pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
 
 use std::env;
 use std::fs;

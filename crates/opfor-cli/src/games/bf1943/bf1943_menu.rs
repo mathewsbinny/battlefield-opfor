@@ -21,7 +21,7 @@ use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 pub const PATCHES: &[(&str, &str, &str)] = &[(
     "main_nav",
     "main_nav",
-    include_str!("../menus/bf1943/main_nav.patch"),
+    include_str!("../../../menus/bf1943/main_nav.patch"),
 )];
 
 /// The installed native menu, relative to the install.

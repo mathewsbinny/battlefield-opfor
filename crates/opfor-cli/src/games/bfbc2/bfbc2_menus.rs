@@ -30,12 +30,12 @@ pub const OWN_PATCHES: &[(&str, &str, &str)] = &[
     (
         "mp_stats",
         "mp_stats_dog_tags",
-        include_str!("../menus/bfbc2/mp_stats_dog_tags.patch"),
+        include_str!("../../../menus/bfbc2/mp_stats_dog_tags.patch"),
     ),
     (
         "main_nav",
         "main_nav_offline_join",
-        include_str!("../menus/bfbc2/main_nav_offline_join.patch"),
+        include_str!("../../../menus/bfbc2/main_nav_offline_join.patch"),
     ),
 ];
 
@@ -52,37 +52,37 @@ pub fn all_patches() -> Vec<(&'static str, &'static str, &'static str)> {
 pub const PATCHES: &[(&str, &str)] = &[
     (
         "add_friend",
-        include_str!("../menus/bfbc2/add_friend.patch"),
+        include_str!("../../../menus/bfbc2/add_friend.patch"),
     ),
     (
         "leaderboards",
-        include_str!("../menus/bfbc2/leaderboards.patch"),
+        include_str!("../../../menus/bfbc2/leaderboards.patch"),
     ),
-    ("main_nav", include_str!("../menus/bfbc2/main_nav.patch")),
+    ("main_nav", include_str!("../../../menus/bfbc2/main_nav.patch")),
     (
         "main_popups",
-        include_str!("../menus/bfbc2/main_popups.patch"),
+        include_str!("../../../menus/bfbc2/main_popups.patch"),
     ),
-    ("main_root", include_str!("../menus/bfbc2/main_root.patch")),
+    ("main_root", include_str!("../../../menus/bfbc2/main_root.patch")),
     (
         "mp_dog_tags",
-        include_str!("../menus/bfbc2/mp_dog_tags.patch"),
+        include_str!("../../../menus/bfbc2/mp_dog_tags.patch"),
     ),
-    ("mp_stats", include_str!("../menus/bfbc2/mp_stats.patch")),
+    ("mp_stats", include_str!("../../../menus/bfbc2/mp_stats.patch")),
     (
         "mp_vehicle_stats",
-        include_str!("../menus/bfbc2/mp_vehicle_stats.patch"),
+        include_str!("../../../menus/bfbc2/mp_vehicle_stats.patch"),
     ),
     (
         "mp_your_stats",
-        include_str!("../menus/bfbc2/mp_your_stats.patch"),
+        include_str!("../../../menus/bfbc2/mp_your_stats.patch"),
     ),
     (
         "server_browser",
-        include_str!("../menus/bfbc2/server_browser.patch"),
+        include_str!("../../../menus/bfbc2/server_browser.patch"),
     ),
-    ("settings", include_str!("../menus/bfbc2/settings.patch")),
-    ("wag", include_str!("../menus/bfbc2/wag.patch")),
+    ("settings", include_str!("../../../menus/bfbc2/settings.patch")),
+    ("wag", include_str!("../../../menus/bfbc2/wag.patch")),
 ];
 
 /// The bundle, relative to `engine/Package/` and to the era's module folder.

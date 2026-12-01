@@ -7,9 +7,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod eras;
 mod input_monitor;
-mod menu_1943;
 mod ui_state;
+pub(crate) use eras::menu_1943;
 
 use std::env;
 use std::fs;
