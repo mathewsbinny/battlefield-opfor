@@ -41,6 +41,8 @@ pub struct Translated {
     pub from_dice: usize,
     /// fields dropped (BF1943's ScaleIconSizeDist, any other field the PC class does not have)
     pub dropped: usize,
+    /// groups that had BF1943's `ScaleIconSizeDist` field (audited explicitly since PC `UIAnimatedTextureGroup` lacks it)
+    pub scale_icon_size_dist_groups: usize,
 }
 
 /// The clock at each frame of a list and the list's length in time, as float32 bits (DICE's rule, module doc).
@@ -239,6 +241,9 @@ fn translate_roots(
                 new_kids.push(num_field(d, "field", "MaxTime", &[max_time]));
                 new_kids.push(num_field(d, "field", "MaxTimeBlink", &[max_blink]));
                 new_kids.push(num_field(d, "field", "RotationSpeed", &[speed]));
+                if old.iter().any(|c| d.attr(c, "name") == Some("ScaleIconSizeDist")) {
+                    done.scale_icon_size_dist_groups += 1;
+                }
                 done.dropped += old.len();
                 inst.body = Body::Container(new_kids);
                 let t = d.intern(PC_GROUP);
@@ -516,7 +521,8 @@ mod tests {
                 groups: 2,
                 frames: 3,
                 from_dice: 1,
-                dropped: 2
+                dropped: 2,
+                scale_icon_size_dist_groups: 2,
             }
         );
         assert_eq!(leftover_bf43_classes(&d), 0);

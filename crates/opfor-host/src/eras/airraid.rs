@@ -446,6 +446,96 @@ static mut CARRIER_SLOTS: [CarrierSlot; 8] = [CarrierSlot {
     vp: std::ptr::null_mut(),
 }; 8];
 
+/// Runtime snapshot of an active BF1943 `HudVehicleTrackerData` instance deserialized by Frostbite.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HudTrackerSnapshot {
+    pub max_dist: f32,
+    pub icon_size: f32,
+    pub edge_pointers: bool,
+    pub show: bool,
+    pub specific: bool,
+    pub loaded_count: usize,
+}
+
+static mut SCORE_PART_SLOTS: [*mut c_void; 32] = [std::ptr::null_mut(); 32];
+static mut TRACKER_SLOTS: [*mut c_void; 16] = [std::ptr::null_mut(); 16];
+
+/// Record a newly constructed `ScorePartComponentData` instance for runtime part-score lookup.
+#[cfg(target_arch = "x86")]
+unsafe fn track_score_part(ptr: *mut c_void) {
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        for slot in SCORE_PART_SLOTS.iter_mut() {
+            if *slot == ptr {
+                return;
+            }
+            if slot.is_null() {
+                *slot = ptr;
+                return;
+            }
+        }
+    }
+}
+
+/// Record a newly constructed `HudVehicleTrackerData` instance for runtime aircraft HUD queries.
+#[cfg(target_arch = "x86")]
+unsafe fn track_hud_tracker(ptr: *mut c_void) {
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        for slot in TRACKER_SLOTS.iter_mut() {
+            if *slot == ptr {
+                return;
+            }
+            if slot.is_null() {
+                *slot = ptr;
+                return;
+            }
+        }
+    }
+}
+
+/// Number of live `ScorePartComponentData` definitions deserialized in the current session.
+pub fn score_part_count() -> usize {
+    unsafe { SCORE_PART_SLOTS.iter().filter(|p| !p.is_null()).count() }
+}
+
+/// Read the BF1943 bonus `Score` value from a live `ScorePartComponentData` pointer.
+pub unsafe fn lookup_score_part_value(data: *const c_void) -> Option<f32> {
+    if data.is_null() {
+        return None;
+    }
+    unsafe {
+        if SCORE_PART_SLOTS.iter().any(|&p| p as *const c_void == data) {
+            let v = *((data as usize + OFF_SCORE) as *const f32);
+            if v.is_finite() {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+/// Read the active BF1943 `HudVehicleTrackerData` configuration (if any aircraft tracker is loaded).
+pub fn active_hud_tracker() -> Option<HudTrackerSnapshot> {
+    unsafe {
+        let loaded_count = TRACKER_SLOTS.iter().filter(|p| !p.is_null()).count();
+        let ptr = TRACKER_SLOTS.iter().copied().find(|p| !p.is_null())?;
+        let base = ptr as usize;
+        Some(HudTrackerSnapshot {
+            max_dist: *((base + OFF_TRACKER_MAX_DIST) as *const f32),
+            icon_size: *((base + OFF_TRACKER_ICON_SIZE) as *const f32),
+            edge_pointers: *((base + OFF_TRACKER_EDGE_PTRS) as *const u8) != 0,
+            show: *((base + OFF_TRACKER_SHOW) as *const u8) != 0,
+            specific: *((base + OFF_TRACKER_SPECIFIC) as *const u8) != 0,
+            loaded_count,
+        })
+    }
+}
+
 #[repr(C)]
 struct FireListener {
     vtable: *mut *mut c_void,
@@ -529,6 +619,7 @@ unsafe extern "C" fn score_data_new(mut mem: *mut c_void) -> *mut c_void {
         *((mem as usize + OFF_SCORE_STRING + 4) as *mut u32) = EMPTY_STRING;
         *((mem as usize + OFF_SCORE_STRING + 8) as *mut u32) = EMPTY_STRING + 1;
         *((mem as usize + OFF_SCORE) as *mut f32) = 0.0;
+        track_score_part(mem);
     }
     mem
 }
@@ -591,6 +682,7 @@ unsafe extern "C" fn tracker_data_new(mut mem: *mut c_void) -> *mut c_void {
         *((mem as usize + OFF_TRACKER_EDGE_PTRS) as *mut u8) = 0;
         *((mem as usize + OFF_TRACKER_SHOW) as *mut u8) = 0;
         *((mem as usize + OFF_TRACKER_SPECIFIC) as *mut u8) = 0;
+        track_hud_tracker(mem);
     }
     mem
 }
