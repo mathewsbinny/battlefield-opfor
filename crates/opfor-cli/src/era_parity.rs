@@ -1791,8 +1791,16 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                             println!("[era-parity] {}: {gone:?} left to mp_common", out.display());
                         }
                         check_ww2_common_ingame(&out)?;
+                    } else if common == "mp_common" {
+                        let (_, entries) = read_fbrb(&out)?;
+                        validate_bf1943_hud_parity(&entries).map_err(|errs| {
+                            format!("CV10c HUD parity check failed on {}: {errs:?}", out.display())
+                        })?;
                     }
                 }
+            }
+            if !ww2_only {
+                patch_bf1943_kit_portraits(&mod_dir)?;
             }
         }
         other => {
@@ -1802,6 +1810,231 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
         }
     }
     println!("[era-parity] Pure-Rust era-ui-input-parity ({era}) complete!");
+    Ok(())
+}
+
+/// Crops a 4x4-aligned sub-rectangle `(sx, sy, sw, sh)` from a 512x1024 BC3/DXT5 `ITexture`
+/// (`atlas0.res`, 92-byte header + 524,288 bytes) and places it centered into a 512x1024 BC3/DXT5
+/// `RES\x02ITexture` (64-byte `RES\x02` wrapper + 92-byte `ITexture` header + 524,288 bytes)
+/// suitable for `async/ondemand_awards-00.fbrb` kit-selection cards (`CV10b` U7).
+#[must_use]
+pub fn crop_bc3_kit_portrait(
+    atlas_res: &[u8],
+    rect: (usize, usize, usize, usize),
+) -> Option<Vec<u8>> {
+    const W: usize = 512;
+    const H: usize = 1024;
+    const BW: usize = W / 4; // 128 blocks
+    const BH: usize = H / 4; // 256 blocks
+    const PAYLOAD: usize = BW * BH * 16; // 524,288
+    let src_off = if atlas_res.len() == 92 + PAYLOAD {
+        92
+    } else if atlas_res.len() == 156 + PAYLOAD {
+        156
+    } else {
+        return None;
+    };
+    let src = &atlas_res[src_off..src_off + PAYLOAD];
+    let (sx, sy, sw, sh) = rect;
+    let bx0 = (sx / 4).min(BW);
+    let by0 = (sy / 4).min(BH);
+    let bw = (sw / 4).min(BW - bx0);
+    let bh = (sh / 4).min(BH - by0);
+    let dx0 = (BW - bw) / 2;
+    let dy0 = (BH - bh) / 2;
+
+    let mut out = vec![0u8; 64 + 92 + PAYLOAD];
+    // 64-byte RES\x02ITexture wrapper
+    out[0..12].copy_from_slice(b"RES\x02ITexture");
+    let inner_len = (92 + PAYLOAD) as u32;
+    out[0x38..0x3C].copy_from_slice(&inner_len.to_le_bytes());
+    out[0x3C..0x40].copy_from_slice(&inner_len.to_le_bytes());
+    // 92-byte PC ITexture header (ver=3, type=0, fmt=2 DXT5/BC3, flags=1, 512x1024, 1 mip)
+    out[0x40..0x44].copy_from_slice(&3u32.to_le_bytes());
+    out[0x44..0x48].copy_from_slice(&0u32.to_le_bytes());
+    out[0x48..0x4C].copy_from_slice(&2u32.to_le_bytes());
+    out[0x4C..0x50].copy_from_slice(&1u32.to_le_bytes());
+    out[0x50..0x54].copy_from_slice(&(W as u32).to_le_bytes());
+    out[0x54..0x58].copy_from_slice(&(H as u32).to_le_bytes());
+    out[0x58..0x5C].copy_from_slice(&0u32.to_le_bytes());
+    out[0x5C..0x60].copy_from_slice(&1u32.to_le_bytes());
+    out[0x60..0x64].copy_from_slice(&(PAYLOAD as u32).to_le_bytes());
+
+    let dst = &mut out[156..156 + PAYLOAD];
+    for row in 0..bh {
+        let s_row = ((by0 + row) * BW + bx0) * 16;
+        let d_row = ((dy0 + row) * BW + dx0) * 16;
+        dst[d_row..d_row + bw * 16].copy_from_slice(&src[s_row..s_row + bw * 16]);
+    }
+    Some(out)
+}
+
+/// Replaces Vietnam `KIT_*_NAM` kit-selection portraits in `modules/bf1943` with native BF1943
+/// Pacific soldier portraits cropped from `Menu/igm_comp_images_textures_Win32/atlas0.res`
+/// (`CV10b` U7). Also writes native `Awards/images/kitSelection/Pacific/*.dbx` and rewrites
+/// BF1943 level descriptions in `async/startup-00.fbrb` so zero Vietnam kit stand-in refs remain.
+pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
+    const KITS: &[(&str, &str, (usize, usize, usize, usize))] = &[
+        ("us_assault", "us_assault", (140, 464, 132, 200)),
+        ("us_engineer", "us_engineer", (0, 468, 132, 196)),
+        ("us_medic", "us_medic", (0, 468, 132, 196)),
+        ("us_recon", "us_recon", (272, 464, 120, 200)),
+        ("jp_assault", "vc_assault", (0, 664, 108, 200)),
+        ("jp_engineer", "vc_engineer", (392, 480, 96, 216)),
+        ("jp_medic", "vc_medic", (392, 480, 96, 216)),
+        ("jp_recon", "vc_recon", (320, 0, 136, 204)),
+    ];
+    let hud_cq = mod_dir
+        .join("menu")
+        .join("hud")
+        .join("hud_multiplayer_cq-00.fbrb");
+    let awards = mod_dir.join("async").join("ondemand_awards-00.fbrb");
+    if !hud_cq.is_file() || !awards.is_file() {
+        return Ok(());
+    }
+    let (_, hud_entries) = read_fbrb(&hud_cq)?;
+    let Some(atlas) = hud_entries.iter().find(|e| {
+        e.name
+            .to_ascii_lowercase()
+            .replace('\\', "/")
+            .ends_with("igm_comp_images_textures_win32/atlas0.res")
+    }) else {
+        return Ok(());
+    };
+
+    // 1. Write native Pacific kit textures (+ replace Vietnam slots inside BF1943's isolated ondemand_awards)
+    let (aw_ver, mut aw_entries) = read_fbrb(&awards)?;
+    let mut written = 0usize;
+    for &(pac_key, nam_key, rect) in KITS {
+        let Some(tex) = crop_bc3_kit_portrait(&atlas.data, rect) else {
+            continue;
+        };
+        let pac_res = format!("awards/images/kitselection/pacific/{pac_key}.res");
+        let nam_res = format!("awards/images/kitselection/vietnam/{nam_key}.res");
+        upsert_fbrb(&mut aw_entries, pac_res, "ITexture".into(), 0x10000, tex.clone());
+        upsert_fbrb(&mut aw_entries, nam_res, "ITexture".into(), 0x10000, tex);
+        written += 1;
+    }
+    if written > 0 {
+        write_fbrb(&awards, aw_ver, &aw_entries, true)?;
+        println!(
+            "[era-parity] CV10b: wrote {written} native BF1943 Pacific kit portraits into {}",
+            awards.display()
+        );
+    }
+
+    // 2. Add Pacific kit .dbx descriptors and rewrite BF1943 level descriptions in async/startup-00.fbrb
+    let startup = mod_dir.join("async").join("startup-00.fbrb");
+    if !startup.is_file() {
+        return Ok(());
+    }
+    let (st_ver, mut st_entries) = read_fbrb(&startup)?;
+    let template_dbx = st_entries
+        .iter()
+        .find(|e| {
+            e.name
+                .to_ascii_lowercase()
+                .contains("awards/images/kitselection/")
+                && e.name.to_ascii_lowercase().ends_with(".dbx")
+        })
+        .map(|e| e.data.clone());
+    let Some(tpl_bytes) = template_dbx else {
+        return Ok(());
+    };
+    let mut ref_map: Vec<(String, String)> = Vec::new();
+    for &(pac_key, nam_key, _) in KITS {
+        let part_g = deterministic_guid(&format!("bf1943_kit_part_{pac_key}"));
+        let inst_g = deterministic_guid(&format!("bf1943_kit_inst_{pac_key}"));
+        let xml = format!(
+            "<?xml version=\"1.0\"?>\n\
+             <partition guid=\"{part_g}\" primaryInstance=\"{inst_g}\" exportMode=\"All\">\n\
+             \t<instance guid=\"{inst_g}\" type=\"Render.TextureAsset\" id=\"{pac_key}\">\n\
+             \t\t<field name=\"Name\">Awards/images/kitSelection/Pacific/{pac_key}</field>\n\
+             \t\t<field name=\"MemoryReportGroup\">MemoryReportGroup_default</field>\n\
+             \t\t<field name=\"OutputFormat\">TofDXT5</field>\n\
+             \t\t<complex name=\"NormalMapGeneration\">\n\
+             \t\t\t<field name=\"NormalMapConversionEnabled\">false</field>\n\
+             \t\t\t<field name=\"MinZ\">0</field>\n\
+             \t\t\t<field name=\"Scale\">1</field>\n\
+             \t\t\t<field name=\"FilterKernel\">Nmf3x3</field>\n\
+             \t\t\t<field name=\"HeightConversionMethod\">HcmAverageRGB</field>\n\
+             \t\t\t<field name=\"AlphaResult\">ArtUnchanged</field>\n\
+             \t\t\t<field name=\"Wrap\">false</field>\n\
+             \t\t\t<field name=\"InvertX\">false</field>\n\
+             \t\t\t<field name=\"InvertY\">true</field>\n\
+             \t\t\t<field name=\"InvertZ\">false</field>\n\
+             \t\t\t<field name=\"AddHeightMap\">false</field>\n\
+             \t\t\t<field name=\"NormalMapSwapRGB\">false</field>\n\
+             \t\t</complex>\n\
+             \t\t<field name=\"Gamma\">TagDefault</field>\n\
+             \t\t<field name=\"Usage\">TuDefault</field>\n\
+             \t\t<field name=\"SkipMipmaps\">666</field>\n\
+             \t\t<field name=\"SkipMipmapsPs3\">666</field>\n\
+             \t\t<field name=\"SkipMipmapsXenon\">666</field>\n\
+             \t\t<field name=\"ResourceName\" />\n\
+             \t\t<field name=\"SharpenMipmapsAlpha\">false</field>\n\
+             \t\t<field name=\"GenerateMipmaps\">false</field>\n\
+             \t\t<field name=\"ResizeToPowerOf2\">true</field>\n\
+             \t\t<field name=\"Ps3MemoryType\">PmtDefault</field>\n\
+             \t</instance>\n\
+             </partition>\n"
+        );
+        let dbx_bytes = crate::dbxio::reimport(&xml, &tpl_bytes)?;
+        upsert_fbrb(
+            &mut st_entries,
+            format!("Awards/images/kitSelection/Pacific/{pac_key}.dbx"),
+            "<non-resource>".into(),
+            0x10000,
+            dbx_bytes,
+        );
+        ref_map.push((
+            format!("awards/images/kitselection/vietnam/{nam_key}/"),
+            format!(
+                "awards/images/kitselection/pacific/{pac_key}/{}",
+                inst_g.to_ascii_lowercase()
+            ),
+        ));
+    }
+
+    let mut descs_patched = 0usize;
+    for e in &mut st_entries {
+        let nl = e.name.to_ascii_lowercase().replace('\\', "/");
+        if !(nl.ends_with("_description.dbx")
+            && (nl.contains("wake_island")
+                || nl.contains("guadal_canal")
+                || nl.contains("iwo_jima")
+                || nl.contains("coral_sea")))
+        {
+            continue;
+        }
+        let Ok(mut xml) = crate::dbxio::to_xml(&e.data) else {
+            continue;
+        };
+        let mut changed = false;
+        for (old_prefix, new_ref) in &ref_map {
+            loop {
+                let low = xml.to_ascii_lowercase();
+                let Some(pos) = low.find(old_prefix.as_str()) else {
+                    break;
+                };
+                let rest = &xml[pos + old_prefix.len()..];
+                let end_rel = rest
+                    .find(|c: char| matches!(c, '"' | '<' | ' ' | '\t' | '\r' | '\n'))
+                    .unwrap_or(rest.len());
+                xml.replace_range(pos..pos + old_prefix.len() + end_rel, new_ref);
+                changed = true;
+            }
+        }
+        if changed {
+            e.data = crate::dbxio::reimport(&xml, &e.data)?;
+            descs_patched += 1;
+        }
+    }
+    write_fbrb(&startup, st_ver, &st_entries, true)?;
+    println!(
+        "[era-parity] CV10b: added 8 Pacific kit DBXs and rewired {descs_patched} BF1943 level description(s) in {}",
+        startup.display()
+    );
     Ok(())
 }
 
@@ -2137,5 +2370,24 @@ mod tests {
             FbrbEntry::new("menu/minimap/icons_data.dbx", "<non-resource>", vec![1]),
         ];
         assert!(validate_bf1943_hud_parity(&ok_entries).is_ok());
+    }
+
+    #[test]
+    fn cv10b_crop_bc3_kit_portrait_preserves_header_and_blocks() {
+        let mut atlas = vec![0u8; 92 + 524_288];
+        // Put a distinct 16-byte BC3 block at pixel (140, 464) -> block (35, 116)
+        let s_off = 92 + (116 * 128 + 35) * 16;
+        atlas[s_off..s_off + 16].copy_from_slice(&[0xAB; 16]);
+        let cropped = crop_bc3_kit_portrait(&atlas, (140, 464, 132, 200)).unwrap();
+        assert_eq!(cropped.len(), 64 + 92 + 524_288);
+        assert_eq!(&cropped[0..12], b"RES\x02ITexture");
+        assert_eq!(u32::from_le_bytes(cropped[0x48..0x4C].try_into().unwrap()), 2); // BC3/DXT5
+        assert_eq!(u32::from_le_bytes(cropped[0x50..0x54].try_into().unwrap()), 512);
+        assert_eq!(u32::from_le_bytes(cropped[0x54..0x58].try_into().unwrap()), 1024);
+        // Centered: bw=33, bh=50 -> dx0=(128-33)/2=47, dy0=(256-50)/2=103
+        let d_off = 156 + (103 * 128 + 47) * 16;
+        assert_eq!(&cropped[d_off..d_off + 16], &[0xAB; 16]);
+        // Outside portrait remains transparent zero
+        assert_eq!(&cropped[156..172], &[0u8; 16]);
     }
 }

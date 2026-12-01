@@ -317,11 +317,39 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
         .clone()
         .unwrap_or_else(|| opts.opfor.join("utility").join("xenolith.exe"));
     match inspect_pe(&xenolith) {
-        Ok((size, sha)) => rep.push(
-            "xenolith.exe",
-            Level::Pass,
-            format!("{} ({size} bytes, sha256={sha})", xenolith.display()),
-        ),
+        Ok((size, sha)) => {
+            rep.push(
+                "xenolith.exe",
+                Level::Pass,
+                format!("{} ({size} bytes, sha256={sha})", xenolith.display()),
+            );
+            // XM8: verify versioned CLI contract on real binaries (> 64 KiB; skip synthetic test PEs)
+            if size > 65_536 {
+                match std::process::Command::new(&xenolith).arg("contract").output() {
+                    Ok(out) if out.status.success() => {
+                        let txt = String::from_utf8_lossy(&out.stdout);
+                        if txt.contains("xenolith-cli-contract/1") {
+                            rep.push(
+                                "xenolith.contract",
+                                Level::Pass,
+                                "xenolith-cli-contract/1 verified (XM8)",
+                            );
+                        } else {
+                            rep.push(
+                                "xenolith.contract",
+                                Level::Warn,
+                                "xenolith.exe did not report xenolith-cli-contract/1 (rebuild xenolith)",
+                            );
+                        }
+                    }
+                    _ => rep.push(
+                        "xenolith.contract",
+                        Level::Warn,
+                        "xenolith.exe does not support `contract` subcommand yet (XM8)",
+                    ),
+                }
+            }
+        }
         Err(e) => rep.push("xenolith.exe", Level::Fail, e),
     }
 

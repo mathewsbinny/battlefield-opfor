@@ -886,6 +886,32 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
     let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
     translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
+    // CV12b: port BF1943's native soldier sound chains & EA-XMA waves into ww2_common/level-00.fbrb
+    let xb_levels_common = raw_dir.join("levels").join("levels-common-00.fbrb");
+    let pc_ww2_common = mod_dir
+        .join("levels")
+        .join("ww2_common")
+        .join("level-00.fbrb");
+    if xb_levels_common.is_file() && pc_ww2_common.is_file() {
+        let tmp_ww2 = pc_ww2_common.with_extension("fbrb.cv12tmp");
+        let snd_msg = run_xenolith(
+            &xenolith,
+            &[
+                "port-bf1943-soldier-sounds".into(),
+                xb_levels_common.display().to_string(),
+                pc_ww2_common.display().to_string(),
+                tmp_ww2.display().to_string(),
+            ],
+        )?;
+        fs::rename(&tmp_ww2, &pc_ww2_common).map_err(|e| {
+            format!(
+                "rename {} -> {}: {e}",
+                tmp_ww2.display(),
+                pc_ww2_common.display()
+            )
+        })?;
+        println!("  {snd_msg}");
+    }
     // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
     let mut bundles = Vec::new();
     walk_files(&mod_dir, &mut bundles)?;
