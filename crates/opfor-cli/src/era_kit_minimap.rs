@@ -128,7 +128,8 @@ pub fn crop_bc3_kit_portrait(
 /// (`CV10b` U7). Also writes native `Awards/images/kitSelection/Pacific/*.dbx` and rewrites
 /// BF1943 level descriptions in `async/startup-00.fbrb` so zero Vietnam kit stand-in refs remain.
 pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
-    const KITS: &[(&str, &str, (usize, usize, usize, usize))] = &[
+    type CropRect = (usize, usize, usize, usize);
+    const KITS: &[(&str, &str, CropRect)] = &[
         ("us_assault", "us_assault", (140, 464, 132, 200)),
         ("us_engineer", "us_engineer", (0, 468, 132, 196)),
         ("us_medic", "us_medic", (0, 468, 132, 196)),
@@ -277,7 +278,7 @@ pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
                 };
                 let rest = &xml[pos + old_prefix.len()..];
                 let end_rel = rest
-                    .find(|c: char| matches!(c, '"' | '<' | ' ' | '\t' | '\r' | '\n'))
+                    .find(['"', '<', ' ', '\t', '\r', '\n'])
                     .unwrap_or(rest.len());
                 xml.replace_range(pos..pos + old_prefix.len() + end_rel, new_ref);
                 changed = true;

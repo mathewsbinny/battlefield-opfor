@@ -210,59 +210,74 @@ pub struct Gm3Report {
     pub missing: Vec<String>,
 }
 
-fn ensure_cloned_dbx(
-    entries: &mut Vec<FbrbEntry>,
-    bundle_label: &str,
-    src_data: &[u8],
-    src_type: &str,
-    src_flags: u32,
-    old_path: &str,
-    new_path: &str,
-    new_entry_name: &str,
-    ref_rewrites: &[(&str, &str)],
-    check: bool,
-    rep: &mut Gm3Report,
-    dirty: &mut bool,
-) -> Result<(), String> {
-    if find_entry(entries, new_entry_name).is_some() {
-        rep.assets_ok += 1;
-        return Ok(());
-    }
-    if check {
-        rep.missing.push(format!("{bundle_label}:{new_entry_name}"));
-        return Ok(());
-    }
-    let cloned = clone_dbx_partition(src_data, old_path, new_path, ref_rewrites)?;
-    entries.push(FbrbEntry::new(new_entry_name, src_type, cloned).with_flags(src_flags));
-    rep.assets_added += 1;
-    *dirty = true;
-    Ok(())
+struct CloneSource<'a> {
+    data: &'a [u8],
+    type_name: &'a str,
+    flags: u32,
 }
 
-fn ensure_cloned_raw(
-    entries: &mut Vec<FbrbEntry>,
-    bundle_label: &str,
-    src_data: &[u8],
-    src_type: &str,
-    src_flags: u32,
-    new_entry_name: &str,
+impl<'a> CloneSource<'a> {
+    fn from_entry(entry: &'a FbrbEntry) -> Self {
+        Self {
+            data: &entry.data,
+            type_name: &entry.type_name,
+            flags: entry.flags,
+        }
+    }
+}
+
+struct BundleCloneCtx<'a> {
+    entries: &'a mut Vec<FbrbEntry>,
+    bundle_label: &'a str,
     check: bool,
-    rep: &mut Gm3Report,
-    dirty: &mut bool,
-) {
-    if find_entry(entries, new_entry_name).is_some() {
-        rep.assets_ok += 1;
-        return;
+    rep: &'a mut Gm3Report,
+    dirty: &'a mut bool,
+}
+
+impl BundleCloneCtx<'_> {
+    fn ensure_cloned_dbx(
+        &mut self,
+        src: CloneSource<'_>,
+        old_path: &str,
+        new_path: &str,
+        new_entry_name: &str,
+        ref_rewrites: &[(&str, &str)],
+    ) -> Result<(), String> {
+        if find_entry(self.entries, new_entry_name).is_some() {
+            self.rep.assets_ok += 1;
+            return Ok(());
+        }
+        if self.check {
+            self.rep
+                .missing
+                .push(format!("{}:{new_entry_name}", self.bundle_label));
+            return Ok(());
+        }
+        let cloned = clone_dbx_partition(src.data, old_path, new_path, ref_rewrites)?;
+        self.entries
+            .push(FbrbEntry::new(new_entry_name, src.type_name, cloned).with_flags(src.flags));
+        self.rep.assets_added += 1;
+        *self.dirty = true;
+        Ok(())
     }
-    if check {
-        rep.missing.push(format!("{bundle_label}:{new_entry_name}"));
-        return;
+
+    fn ensure_cloned_raw(&mut self, src: CloneSource<'_>, new_entry_name: &str) {
+        if find_entry(self.entries, new_entry_name).is_some() {
+            self.rep.assets_ok += 1;
+            return;
+        }
+        if self.check {
+            self.rep
+                .missing
+                .push(format!("{}:{new_entry_name}", self.bundle_label));
+            return;
+        }
+        self.entries.push(
+            FbrbEntry::new(new_entry_name, src.type_name, src.data.to_vec()).with_flags(src.flags),
+        );
+        self.rep.assets_added += 1;
+        *self.dirty = true;
     }
-    entries.push(
-        FbrbEntry::new(new_entry_name, src_type, src_data.to_vec()).with_flags(src_flags),
-    );
-    rep.assets_added += 1;
-    *dirty = true;
 }
 
 /// Apply or verify all GM3 per-era registered data sets + `ERA-LIC-3` license scrubbing under `opfor`.
@@ -324,19 +339,19 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
         let mut dirty = false;
         let label = "modules/bf1943/menu/main/mainmenu-00.fbrb";
         if let Some(src) = find_entry(&ents, "Menu/menuConfig.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                label,
-                &src.data,
-                &src.type_name,
-                src.flags,
+            let mut ctx = BundleCloneCtx {
+                entries: &mut ents,
+                bundle_label: label,
+                check,
+                rep: &mut rep,
+                dirty: &mut dirty,
+            };
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "Menu/menuConfig",
                 "Menu/pacific_menuConfig",
                 "Menu/pacific_menuConfig.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if dirty && !check {
@@ -357,79 +372,64 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
         }
         let (ver, mut ents) = read_fbrb(&p)?;
         let mut dirty = false;
-        if let Some(src) = find_entry(&ents, "Menu/hudConfig.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                &src.data,
-                &src.type_name,
-                src.flags,
+        let mut ctx = BundleCloneCtx {
+            entries: &mut ents,
+            bundle_label: rel,
+            check,
+            rep: &mut rep,
+            dirty: &mut dirty,
+        };
+        if let Some(src) = find_entry(ctx.entries, "Menu/hudConfig.dbx").cloned() {
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "Menu/hudConfig",
                 "Menu/pacific_hudConfig",
                 "Menu/pacific_hudConfig.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if let Some(((a_d, a_t, a_f), (r_d, r_t, r_f), (d_d, d_t, d_f))) = &bf1943_icons_src {
-            let local_a = find_entry(&ents, "Menu/minimap/icons0.dbx").cloned();
-            let local_r = find_entry(&ents, "menu/minimap/icons0.res").cloned();
-            let local_d = find_entry(&ents, "Menu/minimap/icons_data.dbx").cloned();
-            let (ad, at, af) = local_a
-                .as_ref()
-                .map_or((a_d.as_slice(), a_t.as_str(), *a_f), |e| {
-                    (e.data.as_slice(), e.type_name.as_str(), e.flags)
-                });
-            let (rd, rt, rf) = local_r
-                .as_ref()
-                .map_or((r_d.as_slice(), r_t.as_str(), *r_f), |e| {
-                    (e.data.as_slice(), e.type_name.as_str(), e.flags)
-                });
-            let (dd, dt, df) = local_d
-                .as_ref()
-                .map_or((d_d.as_slice(), d_t.as_str(), *d_f), |e| {
-                    (e.data.as_slice(), e.type_name.as_str(), e.flags)
-                });
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                ad,
-                at,
-                af,
+            let local_a = find_entry(ctx.entries, "Menu/minimap/icons0.dbx").cloned();
+            let local_r = find_entry(ctx.entries, "menu/minimap/icons0.res").cloned();
+            let local_d = find_entry(ctx.entries, "Menu/minimap/icons_data.dbx").cloned();
+            let src_a = local_a.as_ref().map_or(
+                CloneSource {
+                    data: a_d.as_slice(),
+                    type_name: a_t.as_str(),
+                    flags: *a_f,
+                },
+                CloneSource::from_entry,
+            );
+            let src_r = local_r.as_ref().map_or(
+                CloneSource {
+                    data: r_d.as_slice(),
+                    type_name: r_t.as_str(),
+                    flags: *r_f,
+                },
+                CloneSource::from_entry,
+            );
+            let src_d = local_d.as_ref().map_or(
+                CloneSource {
+                    data: d_d.as_slice(),
+                    type_name: d_t.as_str(),
+                    flags: *d_f,
+                },
+                CloneSource::from_entry,
+            );
+            ctx.ensure_cloned_dbx(
+                src_a,
                 "menu/minimap/icons0",
                 "menu/minimap/icons_pacific0",
                 "Menu/minimap/icons_pacific0.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
-            ensure_cloned_raw(
-                &mut ents,
-                rel,
-                rd,
-                rt,
-                rf,
-                "menu/minimap/icons_pacific0.res",
-                check,
-                &mut rep,
-                &mut dirty,
-            );
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                dd,
-                dt,
-                df,
+            ctx.ensure_cloned_raw(src_r, "menu/minimap/icons_pacific0.res");
+            ctx.ensure_cloned_dbx(
+                src_d,
                 "menu/minimap/icons_data",
                 "menu/minimap/icons_pacific_data",
                 "Menu/minimap/icons_pacific_data.dbx",
                 &[("menu/minimap/icons0", "menu/minimap/icons_pacific0")],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if dirty && !check {
@@ -445,19 +445,19 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
         let mut dirty = false;
         let label = "modules/bfbc1/menu/main/mainmenu-00.fbrb";
         if let Some(src) = find_entry(&ents, "Menu/menuConfig.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                label,
-                &src.data,
-                &src.type_name,
-                src.flags,
+            let mut ctx = BundleCloneCtx {
+                entries: &mut ents,
+                bundle_label: label,
+                check,
+                rep: &mut rep,
+                dirty: &mut dirty,
+            };
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "Menu/menuConfig",
                 "Menu/bc1_menuConfig",
                 "Menu/bc1_menuConfig.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if dirty && !check {
@@ -478,83 +478,59 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
         }
         let (ver, mut ents) = read_fbrb(&p)?;
         let mut dirty = false;
-        if let Some(src) = find_entry(&ents, "Menu/hudConfig.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                &src.data,
-                &src.type_name,
-                src.flags,
+        let mut ctx = BundleCloneCtx {
+            entries: &mut ents,
+            bundle_label: rel,
+            check,
+            rep: &mut rep,
+            dirty: &mut dirty,
+        };
+        if let Some(src) = find_entry(ctx.entries, "Menu/hudConfig.dbx").cloned() {
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "Menu/hudConfig",
                 "Menu/bc1_hudConfig",
                 "Menu/bc1_hudConfig.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
-        if let Some(src) = find_entry(&ents, "Menu/minimap/icons0.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                &src.data,
-                &src.type_name,
-                src.flags,
+        if let Some(src) = find_entry(ctx.entries, "Menu/minimap/icons0.dbx").cloned() {
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "menu/minimap/icons0",
                 "menu/minimap/icons_bc10",
                 "Menu/minimap/icons_bc10.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
-        if let Some(src) = find_entry(&ents, "menu/minimap/icons0.res").cloned() {
-            ensure_cloned_raw(
-                &mut ents,
-                rel,
-                &src.data,
-                &src.type_name,
-                src.flags,
+        if let Some(src) = find_entry(ctx.entries, "menu/minimap/icons0.res").cloned() {
+            ctx.ensure_cloned_raw(
+                CloneSource::from_entry(&src),
                 "menu/minimap/icons_bc10.res",
-                check,
-                &mut rep,
-                &mut dirty,
             );
         }
-        if let Some(src) = find_entry(&ents, "Menu/minimap/icons_data.dbx").cloned() {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                &src.data,
-                &src.type_name,
-                src.flags,
+        if let Some(src) = find_entry(ctx.entries, "Menu/minimap/icons_data.dbx").cloned() {
+            ctx.ensure_cloned_dbx(
+                CloneSource::from_entry(&src),
                 "menu/minimap/icons_data",
                 "menu/minimap/icons_bc1_data",
                 "Menu/minimap/icons_bc1_data.dbx",
                 &[("menu/minimap/icons0", "menu/minimap/icons_bc10")],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if !rel.contains("hud_multiplayer")
             && let Some((td, tt, tf)) = &stock_tips_src
         {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                td,
-                tt,
-                *tf,
+            ctx.ensure_cloned_dbx(
+                CloneSource {
+                    data: td,
+                    type_name: tt,
+                    flags: *tf,
+                },
                 "Menu/GameTips/GameTips",
                 "Menu/GameTips/bc1_GameTips",
                 "Menu/GameTips/bc1_GameTips.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
         if dirty && !check {
@@ -578,72 +554,59 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
         }
         let (ver, mut ents) = read_fbrb(&p)?;
         let mut dirty = false;
+        let mut ctx = BundleCloneCtx {
+            entries: &mut ents,
+            bundle_label: rel,
+            check,
+            rep: &mut rep,
+            dirty: &mut dirty,
+        };
 
-        if let Some(sc) = find_entry(&ents, "Menu/shared_config.dbx").cloned() {
+        if let Some(sc) = find_entry(ctx.entries, "Menu/shared_config.dbx").cloned() {
             if want_pacific {
-                ensure_cloned_dbx(
-                    &mut ents,
-                    rel,
-                    &sc.data,
-                    &sc.type_name,
-                    sc.flags,
+                ctx.ensure_cloned_dbx(
+                    CloneSource::from_entry(&sc),
                     "Menu/shared_config",
                     "Menu/pacific_shared_config",
                     "Menu/pacific_shared_config.dbx",
                     &[],
-                    check,
-                    &mut rep,
-                    &mut dirty,
                 )?;
             }
             if want_bc1 {
-                ensure_cloned_dbx(
-                    &mut ents,
-                    rel,
-                    &sc.data,
-                    &sc.type_name,
-                    sc.flags,
+                ctx.ensure_cloned_dbx(
+                    CloneSource::from_entry(&sc),
                     "Menu/shared_config",
                     "Menu/bc1_shared_config",
                     "Menu/bc1_shared_config.dbx",
                     &[],
-                    check,
-                    &mut rep,
-                    &mut dirty,
                 )?;
             }
         }
         if want_pacific
             && let Some((td, tt, tf)) = &pacific_tips_src
         {
-            ensure_cloned_raw(
-                &mut ents,
-                rel,
-                td,
-                tt,
-                *tf,
+            ctx.ensure_cloned_raw(
+                CloneSource {
+                    data: td,
+                    type_name: tt,
+                    flags: *tf,
+                },
                 "Menu/GameTips/pacific_GameTips.dbx",
-                check,
-                &mut rep,
-                &mut dirty,
             );
         }
         if want_bc1
             && let Some((td, tt, tf)) = &stock_tips_src
         {
-            ensure_cloned_dbx(
-                &mut ents,
-                rel,
-                td,
-                tt,
-                *tf,
+            ctx.ensure_cloned_dbx(
+                CloneSource {
+                    data: td,
+                    type_name: tt,
+                    flags: *tf,
+                },
                 "Menu/GameTips/GameTips",
                 "Menu/GameTips/bc1_GameTips",
                 "Menu/GameTips/bc1_GameTips.dbx",
                 &[],
-                check,
-                &mut rep,
-                &mut dirty,
             )?;
         }
 

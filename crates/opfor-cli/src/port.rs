@@ -739,12 +739,15 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 .join("menu")
                 .join("shared")
                 .join("fonts_us-00.fbrb");
-            if stock_dist_fonts.is_file() {
-                if let Err(e) =
-                    crate::bfbc1_fonts::fix_font_borders_file(&fonts_out, &stock_dist_fonts, 3, false)
-                {
-                    println!("  [BF1943] warning: era-fix-font-borders failed: {e}");
-                }
+            if stock_dist_fonts.is_file()
+                && let Err(e) = crate::bfbc1_fonts::fix_font_borders_file(
+                    &fonts_out,
+                    &stock_dist_fonts,
+                    3,
+                    false,
+                )
+            {
+                println!("  [BF1943] warning: era-fix-font-borders failed: {e}");
             }
             let base_startup = opfor_dir.join("cache").join("startup-00.fbrb");
             let stock_startup = bfbc2_dir
@@ -758,16 +761,18 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 .join("async")
                 .join("startup-00.fbrb");
             let era_startup_out = mod_dir.join("async").join("startup-00.fbrb");
-            if base_startup.is_file() && stock_startup.is_file() && era_startup_src.is_file() {
-                if let Err(e) = crate::bfbc1_fonts::build_era_startup_fonts(
+            if base_startup.is_file()
+                && stock_startup.is_file()
+                && era_startup_src.is_file()
+                && let Err(e) = crate::bfbc1_fonts::build_era_startup_fonts(
                     &base_startup,
                     &stock_startup,
                     &era_startup_src,
                     &fonts_out,
                     &era_startup_out,
-                ) {
-                    println!("  [BF1943] warning: era-startup-fonts failed: {e}");
-                }
+                )
+            {
+                println!("  [BF1943] warning: era-startup-fonts failed: {e}");
             }
         }
         Err(e) => println!(
