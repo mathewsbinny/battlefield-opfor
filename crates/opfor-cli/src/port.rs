@@ -1126,6 +1126,12 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         .join("levels")
         .join("mp_common")
         .join("level-00.fbrb");
+    let sp_common = bfbc2_dir
+        .join("Dist")
+        .join("win32")
+        .join("levels")
+        .join("sp_common")
+        .join("level-00.fbrb");
     if !xenolith.is_file() {
         return Err(format!("Missing {}", xenolith.display()));
     }
@@ -1299,12 +1305,21 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                 ],
             )?;
             println!("  level-00 port: {out_lvl}");
+            // SP levels stack on `sp_common/level-00.fbrb` (opfor-vfs/src/manifest.rs), while MP
+            // levels stack on `mp_common/level-00.fbrb`. Deduplicating SP levels against `mp_common`
+            // stripped `mp_common`-only vehicle Havok assets (`ah60_havok.res`, `f18_havok.res`,
+            // `m1a2`, `t90`) that `sp_common` lacks, leaving null vehicle physics bodies at runtime.
+            let dedup_common = if is_sp && sp_common.is_file() {
+                &sp_common
+            } else {
+                &mp_common
+            };
             let out_dedup = run_xenolith(
                 &xenolith,
                 &[
                     "dedup-fbrb".into(),
                     tmp_port.display().to_string(),
-                    mp_common.display().to_string(),
+                    dedup_common.display().to_string(),
                     tmp_dedup.display().to_string(),
                 ],
             )?;

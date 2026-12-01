@@ -1,4 +1,5 @@
-//! ActionScript 2 `Object.prototype.addProperty` for the PC EA APT runtime (`APT-AP1`).
+//! ActionScript 2 `Object.prototype.addProperty` (`APT-AP1`) plus console-movie APT runtime
+//! methods `getTextWidth` and `setNewTextFormat` (`B51`) for the PC EA APT runtime.
 //!
 //! BFBC1 and BF1943 console menus call `obj.addProperty(name, getter, setter)` (e.g.,
 //! `dice.JoypadEvent.enabled`, award progress, list cells, crosshair properties), which DICE's
@@ -57,6 +58,25 @@ const APT_BOOL_FALSE_PTR_ADDR: usize = 0x01BE_9C9C;
 const APT_BOOL_TRUE_PTR_ADDR: usize = 0x01BE_9CA0;
 #[cfg(target_arch = "x86")]
 const APT_UNDEFINED_PTR_ADDR: usize = 0x01BE_9234;
+#[cfg(target_arch = "x86")]
+const APT_FLOAT_CTOR_ADDR: usize = 0x012F_0730;
+
+/// Estimate pixel width of an ActionScript string for `TextField.getTextWidth` (`B51`).
+#[must_use]
+pub fn estimate_text_width_px(text: &str, font_size_px: f32) -> f32 {
+    let sz = if font_size_px > 0.0 { font_size_px } else { 16.0 };
+    let mut units = 0.0f32;
+    for ch in text.chars() {
+        units += match ch {
+            ' ' | '\t' => 0.35,
+            'i' | 'l' | 'I' | '1' | '.' | ',' | ':' | ';' | '!' | '|' | '\'' => 0.35,
+            'W' | 'M' | 'w' | 'm' | '@' | '%' => 0.85,
+            'A'..='Z' | '0'..='9' => 0.62,
+            _ => 0.55,
+        };
+    }
+    (units * sz).round()
+}
 
 /// A registered `addProperty` getter/setter pair on an `AptMemberTable`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +211,24 @@ static ORIG_SET_MEMBER: OnceLock<SetMemberFn> = OnceLock::new();
 static ADD_PROPERTY_FN_OBJ: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_arch = "x86")]
 static mut ADD_PROPERTY_STORAGE: [u32; 9] = [0; 9];
+
+// B51: pinned native singletons for `getTextWidth` and `setNewTextFormat`, plus a 16-slot
+// static `AptFloat` ring (12 bytes each, constructed via `0x012F0730`) for return values.
+#[cfg(target_arch = "x86")]
+static GET_TEXT_WIDTH_FN_OBJ: AtomicUsize = AtomicUsize::new(0);
+#[cfg(target_arch = "x86")]
+static mut GET_TEXT_WIDTH_STORAGE: [u32; 9] = [0; 9];
+#[cfg(target_arch = "x86")]
+static SET_NEW_TEXT_FORMAT_FN_OBJ: AtomicUsize = AtomicUsize::new(0);
+#[cfg(target_arch = "x86")]
+static mut SET_NEW_TEXT_FORMAT_STORAGE: [u32; 9] = [0; 9];
+#[cfg(target_arch = "x86")]
+static FLOAT_RING_IDX: AtomicUsize = AtomicUsize::new(0);
+#[cfg(target_arch = "x86")]
+static mut FLOAT_RING_STORAGE: [[u32; 3]; 16] = [[0; 3]; 16];
+#[cfg(target_arch = "x86")]
+static mut FLOAT_RING_INIT: [bool; 16] = [false; 16];
+static NEW_TEXT_FORMATS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
 
 /// Extract ASCII string from an `EAStringC*` (`*ea_str + 8` is the NUL-terminated buffer).
 #[cfg(target_arch = "x86")]
@@ -398,6 +436,142 @@ unsafe fn get_or_create_add_property_fn() -> *mut c_void {
 }
 
 #[cfg(target_arch = "x86")]
+unsafe fn make_apt_float(value: f32) -> *mut c_void {
+    type FloatCtorFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void);
+    let slot = FLOAT_RING_IDX.fetch_add(1, Ordering::Relaxed) & 15;
+    unsafe {
+        let ptr = FLOAT_RING_STORAGE[slot].as_mut_ptr() as *mut c_void;
+        if !FLOAT_RING_INIT[slot] {
+            let ctor: FloatCtorFn = std::mem::transmute(APT_FLOAT_CTOR_ADDR);
+            ctor(ptr, std::ptr::null_mut());
+            let flags_ptr = (ptr as *mut u32).add(1);
+            *flags_ptr = (*flags_ptr & 0xFF07_FFFF) | 0x0004_0000;
+            apt_add_ref(ptr);
+            FLOAT_RING_INIT[slot] = true;
+        }
+        *(ptr as *mut f32).add(2) = value;
+        ptr
+    }
+}
+
+/// Native ActionScript method (`B51`): `TextField.getTextWidth([str]) -> Number`.
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn apt_native_get_text_width(
+    this_obj: *mut c_void,
+    argc: i32,
+) -> *mut c_void {
+    let mut text = String::new();
+    if argc >= 1 {
+        let count = unsafe { *(APT_STACK_COUNT_ADDR as *const i32) };
+        let base = unsafe { *(APT_STACK_BASE_PTR_ADDR as *const *mut *mut c_void) };
+        if !base.is_null() && count >= 1 {
+            let arg0 = unsafe { *base.offset((count - 1) as isize) };
+            if let Some(s) = unsafe { read_apt_value_string(arg0) } {
+                text = s;
+            }
+        }
+    }
+    if text.is_empty() && !this_obj.is_null() {
+        let table = unsafe { apt_get_member_table(this_obj) };
+        if table != 0
+            && let Some(orig) = ORIG_GET_MEMBER.get()
+        {
+            // Minimal stack EAStringC header for `"text\0"` (8-byte header + NUL-terminated ASCII).
+            #[repr(C, align(4))]
+            struct EaTextKey {
+                hdr: [u32; 2],
+                buf: [u8; 8],
+            }
+            static KEY_TEXT: EaTextKey = EaTextKey {
+                hdr: [4, 4],
+                buf: *b"text\0\0\0\0",
+            };
+            let key_ptr: *const u8 = (&raw const KEY_TEXT).cast();
+            let val = unsafe { orig(table as *mut c_void, std::ptr::null_mut(), &key_ptr) };
+            if let Some(s) = unsafe { read_apt_value_string(val) } {
+                text = s;
+            }
+        }
+    }
+    let width = estimate_text_width_px(&text, 16.0);
+    unsafe { make_apt_float(width) }
+}
+
+/// Native ActionScript method (`B51`): `TextField.setNewTextFormat(textFormat) -> undefined`.
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn apt_native_set_new_text_format(
+    this_obj: *mut c_void,
+    argc: i32,
+) -> *mut c_void {
+    if !this_obj.is_null() && argc >= 1 {
+        let count = unsafe { *(APT_STACK_COUNT_ADDR as *const i32) };
+        let base = unsafe { *(APT_STACK_BASE_PTR_ADDR as *const *mut *mut c_void) };
+        if !base.is_null() && count >= 1 {
+            let fmt = unsafe { *base.offset((count - 1) as isize) };
+            let table = unsafe { apt_get_member_table(this_obj) };
+            if table != 0 && !fmt.is_null() {
+                unsafe { apt_add_ref(fmt) };
+                if let Ok(mut guard) = NEW_TEXT_FORMATS.lock() {
+                    let map = guard.get_or_insert_with(HashMap::new);
+                    if let Some(prev) = map.insert(table, fmt as usize)
+                        && prev != 0
+                    {
+                        unsafe { apt_release(prev as *mut c_void) };
+                    }
+                }
+            }
+        }
+    }
+    unsafe { *(APT_UNDEFINED_PTR_ADDR as *const *mut c_void) }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe fn get_or_create_pinned_fn(
+    cache: &AtomicUsize,
+    storage: *mut [u32; 9],
+    cb: usize,
+) -> *mut c_void {
+    let cached = cache.load(Ordering::Acquire);
+    if cached != 0 {
+        return cached as *mut c_void;
+    }
+    let ctor: AptNativeCtorFn = unsafe { std::mem::transmute(APT_NATIVE_FUNC_CTOR_ADDR) };
+    let fn_obj = unsafe { ctor(storage.cast(), std::ptr::null_mut(), cb) };
+    if fn_obj.is_null() {
+        return std::ptr::null_mut();
+    }
+    unsafe {
+        let flags_ptr = (fn_obj as *mut u32).add(1);
+        *flags_ptr = (*flags_ptr & 0xFF07_FFFF) | 0x0004_0000;
+        apt_add_ref(fn_obj);
+    }
+    cache.store(fn_obj as usize, Ordering::Release);
+    fn_obj
+}
+
+#[cfg(target_arch = "x86")]
+unsafe fn get_or_create_get_text_width_fn() -> *mut c_void {
+    unsafe {
+        get_or_create_pinned_fn(
+            &GET_TEXT_WIDTH_FN_OBJ,
+            std::ptr::addr_of_mut!(GET_TEXT_WIDTH_STORAGE),
+            apt_native_get_text_width as *const () as usize,
+        )
+    }
+}
+
+#[cfg(target_arch = "x86")]
+unsafe fn get_or_create_set_new_text_format_fn() -> *mut c_void {
+    unsafe {
+        get_or_create_pinned_fn(
+            &SET_NEW_TEXT_FORMAT_FN_OBJ,
+            std::ptr::addr_of_mut!(SET_NEW_TEXT_FORMAT_STORAGE),
+            apt_native_set_new_text_format as *const () as usize,
+        )
+    }
+}
+
+#[cfg(target_arch = "x86")]
 unsafe fn invoke_apt_getter(this_obj: *mut c_void, getter_fn: *mut c_void) -> *mut c_void {
     let call_fn: CallFunctionFn = unsafe { std::mem::transmute(APT_CALL_FUNCTION_ADDR) };
     let before = unsafe { *(APT_STACK_COUNT_ADDR as *const i32) };
@@ -466,7 +640,10 @@ unsafe extern "fastcall" fn detour_get_member(
 ) -> *mut c_void {
     if let Some(name) = unsafe { read_ea_string(name_ptr) } {
         let table = this as usize;
-        if name == "addProperty" {
+        if matches!(
+            name.as_str(),
+            "addProperty" | "getTextWidth" | "setNewTextFormat"
+        ) {
             let orig_val = if let Some(orig) = ORIG_GET_MEMBER.get() {
                 unsafe { orig(this, edx, name_ptr) }
             } else {
@@ -475,7 +652,12 @@ unsafe extern "fastcall" fn detour_get_member(
             if !orig_val.is_null() {
                 return orig_val;
             }
-            return unsafe { get_or_create_add_property_fn() };
+            return match name.as_str() {
+                "addProperty" => unsafe { get_or_create_add_property_fn() },
+                "getTextWidth" => unsafe { get_or_create_get_text_width_fn() },
+                "setNewTextFormat" => unsafe { get_or_create_set_new_text_format_fn() },
+                _ => std::ptr::null_mut(),
+            };
         }
 
         let slot = with_registry(|reg| reg.lookup(table, &name)).flatten();
@@ -640,5 +822,15 @@ mod tests {
             if t == 0x1008 { Some(0x2008) } else { Some(0x1008) }
         });
         assert!(hit.is_none());
+    }
+
+    #[test]
+    fn b51_get_text_width_estimates_proportional_pixels() {
+        assert_eq!(estimate_text_width_px("", 16.0), 0.0);
+        let narrow = estimate_text_width_px("iiii", 16.0);
+        let wide = estimate_text_width_px("WWWW", 16.0);
+        assert!(wide > narrow * 2.0, "wide={wide} narrow={narrow}");
+        assert_eq!(estimate_text_width_px("00:45", 16.0), 45.0);
+        assert_eq!(estimate_text_width_px("00:45", 0.0), 45.0);
     }
 }
