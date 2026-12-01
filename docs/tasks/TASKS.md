@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 565, Dropped or merged 61.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 8, Queued: battlefield-opfor's phase 29, Queued later 116, On hold 29, Done 571, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -20,17 +20,11 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (14)
+## Queued next (8)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | XM9-XM11 | suite, bfo, OPFOR, xenolith | repos | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired: XM9 data-root installs replace OPFOR_ROOT; XM10 bfo builds its modules from the ports, drops opfor-dll's duplicates (covers MV0 rank 7); XM11 tag, archive bundle, RETIRED record. The opfor-dll item is struck once hk1 ... |  |  |
-| PX2 | suite | tooling | The Python exit, part 2: every 'partly' file finished: PYTHON_STATUS: 18 files, 13,160 lines (BF1943 import steps, audio / texqa, granny / shapes references), each with parity on real data. |  |  |
-| PX3 | suite | tooling | The Python exit, part 3: the 'stays Python' files reversed: pcbuild (d3dcompiler from Rust), xdiff, xenos_exec, shaderview previews (wake_preview / weapon_preview), testrun and playtest.py, sample_all. Absorbs the OPFOR-in-Rust rows' last leftovers. |  |  |
-| PX4 | suite | tooling | The Python exit, part 4: PY1 (every bc2-pyrt use replaced, 58 twins retired): Duplicate of the ROADMAP's PY1 row (merged here): DICE behaviour kept with evidence, Python-isms made spec rules or decided against DICE data; ONS4-S7's self-clone suspicion settled by OR13. |  |  |
-| PX5 | suite | tooling | The Python exit, part 5: tests in Rust with the synthetic corpus: Duplicate of the ROADMAP's 'Tests in Rust' row (merged here): 193 test files (53,204 lines), corpus generated from the spec so CI runs without the game. |  |  |
-| PX6 | suite, OPFOR | tooling | The Python exit, part 6: the plumbing, then every .py deleted: suite_paths, bfbc2core, bc2-py / maturin, run_tests.py, the stays scripts as Rust benches; OPFOR's callers switched to bfbc2.exe; test_repo refuses new .py. |  |  |
-| PX7 | suite | tooling | The baselines: functionality, performance, accuracy / parity; bfbc2 baseline: Feature matrix with golden runs, idle-PC timings and peak memory, the WW2 / Onslaught oracles and NavKit's DICE rows; run in CI where no game data is needed. |  |  |
 | CL-DEVNOTES | OPFOR, private | repos | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13: DOC1 left it in OPFOR because OR13's branch edits it; it is one of the 8 decompiler-tainted documents. |  |  |
 | JS0-actions | all | repos | JS0's clean-up actions: Round light1 did the worktree and stale-target part (CL-ROUNDS) and found CL-JUNC already done. Not done: the other tier A rows (round scratch ca0 / mc0 / xbm0 / bfo-live, retired C# binaries, shaderview ... |  |  |
 | AV-P1 | suite | editor | Asset viewer P1: Geometry & LODs: Shows: parts, LOD chain, vertex declaration + stride, topology (strip / list), bounds, index buffer; compare: part table, stride, indices, decoded streams vs the Xbox source / DICE twin / the stock asset a mod ... | AV-P13 |  |
@@ -103,7 +97,7 @@
 | SETUP-REH | bfo | release | Clean-machine rehearsal of the whole Setup into a scratch root with hash comparison against today's install: clean-machine rehearsal into a scratch root: empty modules / cache / work, full run, verify-module, hash comparison against today's install | BOT-GATE1 |  |
 | SETUP-DRY1 | bfo | release | The deferred scratch dry run of Setup (matrix.json dry_run), one build slot: the deferred scratch dry run (see matrix.json dry_run) |  |  |
 | PR1c | suite, OPFOR | release | Names before the release, Rust only: round codes out of names, one crate / CLI naming scheme: Round codes out of names, one naming scheme, the installable package, wake_* -> ww2_*, hpdview deletion, the menu / console-readers Python deleted (OR14 list). The Python items (hpdview, the Python package) end with ... |  |  |
-| AU6 | suite, xenolith, bfo | tooling | Audit: algorithm and speed improvements across the suite, editor and OPFOR: Read-only, after PR1a-c and NK2-NK5. Rescoped to the suite, xenolith and battlefield-opfor; it runs after PX7, from its measured baselines | PX7 |  |
+| AU6 | suite, xenolith, bfo | tooling | Audit: algorithm and speed improvements across the suite, editor and OPFOR: Read-only, after PR1a-c and NK2-NK5. Rescoped to the suite, xenolith and battlefield-opfor; it runs after PX7, from its measured baselines |  |  |
 | E6 | suite | terrain | Vegetation in the map editor: what TG4 did not cover (painting, editing the vegetation of existing maps): Custom-model import gives new models their own occlusion data. |  |  |
 | RenderDoc | suite | shaders | The exact sun, exposure and fog from a RenderDoc capture: Also R5d's capture leftovers: StreamInstancingFloat programs, panoramic clouds' composite, MinScreenArea, far-water pixels. |  |  |
 | VW2-rest | suite | shaders | The lamp tool (VW2c), rain and snow (VW2d), VW1's leftovers: Needs placing another bundle's blueprints with emitters; exported night / rain off by default until seen in game. |  |  |
@@ -228,7 +222,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (565)
+## Done (571)
 
 Most recent first.
 
@@ -256,6 +250,12 @@ Most recent first.
 | SCR4b | 2026-12-01 |  | xenolith | SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out) |  |
 | SCR10 | 2026-12-01 |  | xenolith | SC1-rest: the Mark V's own Xbox programs translated |  |
 | SC1b-3 | 2026-12-01 |  | xenolith, suite | SC1b-3: the console Onslaught levels' shader state, from suite main after OR13 |  |
+| PX7 | 2026-12-01 |  | suite | The baselines: functionality, performance, accuracy / parity; bfbc2 baseline |  |
+| PX6 | 2026-12-01 |  | suite, OPFOR | The Python exit, part 6: the plumbing, then every .py deleted |  |
+| PX5 | 2026-12-01 |  | suite | The Python exit, part 5: tests in Rust with the synthetic corpus |  |
+| PX4 | 2026-12-01 |  | suite | The Python exit, part 4: PY1 (every bc2-pyrt use replaced, 58 twins retired) |  |
+| PX3 | 2026-12-01 |  | suite | The Python exit, part 3: the 'stays Python' files reversed |  |
+| PX2 | 2026-12-01 |  | suite | The Python exit, part 2: every 'partly' file finished |  |
 | PX1 | 2026-12-01 |  | suite | The Python exit, part 1: OR16-rest (navregress, harness libraries, dbxparitylib, NavKit diagnostics, hpdview) |  |
 | ONS-SH1 | 2026-12-01 |  | xenolith, bfo | Translate the console Onslaught levels' shaders instead of merging donor programs (shader-100 ruling) |  |
 | NAVREGRESS-HELP | 2026-12-01 |  | suite | `navregress --help` starts a full regression instead of printing its usage |  |

@@ -667,35 +667,29 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
                     }
                 }
                 if samp_ok && wants_vehicle && !veh_hpd.is_file() {
-                    let suite_dir = exe.parent().and_then(|p| p.parent());
-                    if let Some(nv_script) = suite_dir
-                        .map(|d| d.join("bfbc2-auto-navkit").join("tools").join("navvehicle.py"))
-                        .filter(|p| p.is_file())
-                    {
-                        println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
-                        let veh_ok = std::process::Command::new("python")
-                            .args([
-                                nv_script.to_string_lossy().as_ref(),
-                                "build",
-                                lv,
-                                "--sectors",
-                                "all",
-                                "--opfor",
-                                &nav_root_s,
-                            ])
-                            .status()
-                            .is_ok_and(|s| s.success());
-                        let built_veh = nav_root
-                            .join("work")
-                            .join("navvehicle")
-                            .join(lv)
-                            .join("pathdata.hpd");
-                        if veh_ok && built_veh.is_file() {
-                            if let Some(parent) = veh_hpd.parent() {
-                                let _ = fs::create_dir_all(parent);
-                            }
-                            let _ = fs::copy(&built_veh, &veh_hpd);
+                    println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
+                    let veh_ok = std::process::Command::new(exe)
+                        .args([
+                            "navvehicle",
+                            "build",
+                            lv,
+                            "--sectors",
+                            "all",
+                            "--opfor",
+                            &nav_root_s,
+                        ])
+                        .status()
+                        .is_ok_and(|s| s.success());
+                    let built_veh = nav_root
+                        .join("work")
+                        .join("navvehicle")
+                        .join(lv)
+                        .join("pathdata.hpd");
+                    if veh_ok && built_veh.is_file() {
+                        if let Some(parent) = veh_hpd.parent() {
+                            let _ = fs::create_dir_all(parent);
                         }
+                        let _ = fs::copy(&built_veh, &veh_hpd);
                     }
                 }
             }
