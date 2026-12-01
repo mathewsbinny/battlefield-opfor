@@ -1805,6 +1805,46 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
     Ok(())
 }
 
+/// Offline validator (`CV10c`) verifying that a BF1943 `mp_common/ingame-00.fbrb` bundle
+/// carries BF1943's native HUD movies/config/icons without Vietnam `nam_*` stand-in leaks or
+/// unconverted BF1943-only `UIAnimatedTextureDataGroup`/`Info` classes.
+pub fn validate_bf1943_hud_parity(entries: &[FbrbEntry]) -> Result<(), Vec<String>> {
+    let mut errors = Vec::new();
+    let names: std::collections::HashSet<String> = entries
+        .iter()
+        .map(|e| e.name.to_ascii_lowercase().replace('\\', "/"))
+        .collect();
+    for req in [
+        "menu/hud_root.res",
+        "menu/hud_root.dbx",
+        "menu/minimap/icons_data.dbx",
+    ] {
+        if !names.contains(req) {
+            errors.push(format!("missing native BF1943 HUD entry: {req}"));
+        }
+    }
+    for e in entries {
+        let nl = e.name.to_ascii_lowercase().replace('\\', "/");
+        if nl == "menu/minimap/icons_data.dbx"
+            && let Ok(d) = x360_frostbite::dbx::parse(&e.data)
+            && crate::icons1943::leftover_bf43_classes(&d) != 0
+        {
+            errors.push("menu/minimap/icons_data.dbx still contains unconverted BF1943 icon classes".into());
+        }
+        if nl == "menu/hudconfig.dbx"
+            && let Ok(xml) = crate::dbxio::to_xml(&e.data)
+            && xml.contains("nam_hudConfig")
+        {
+            errors.push("menu/hudconfig.dbx still references Vietnam stand-in nam_hudConfig".into());
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2083,5 +2123,19 @@ mod tests {
         // Idempotent on second run
         let (_, c2) = disable_soldier_regen_xml(&out);
         assert_eq!(c2, 0);
+    }
+
+    #[test]
+    fn cv10c_bf1943_hud_parity_validator_flags_missing_and_accepts_native() {
+        let empty: Vec<FbrbEntry> = Vec::new();
+        let errs = validate_bf1943_hud_parity(&empty).unwrap_err();
+        assert_eq!(errs.len(), 3);
+
+        let ok_entries = vec![
+            FbrbEntry::new("menu/hud_root.res", "SwfMovie", vec![1]),
+            FbrbEntry::new("menu/hud_root.dbx", "<non-resource>", vec![1]),
+            FbrbEntry::new("menu/minimap/icons_data.dbx", "<non-resource>", vec![1]),
+        ];
+        assert!(validate_bf1943_hud_parity(&ok_entries).is_ok());
     }
 }

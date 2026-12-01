@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 25, Queued: battlefield-opfor's phase 36, Queued later 141, On hold 30, Done 515, Dropped or merged 61.
+812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 23, Queued: battlefield-opfor's phase 35, Queued later 140, On hold 30, Done 519, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -22,7 +22,7 @@
 |---|---|---|---|---|---|
 | HK0-table | suite | host | HK0's patch-site table (471 records) and its probe spec/probes/patch_sites.py: Suite branch hk0 1 ahead / 4 behind, unmerged; HK0's bfo side (the host-patching trail, 17 articles) is merged (38085e2). | hk0 (suite) |  |
 
-## Queued next (25)
+## Queued next (23)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -49,10 +49,8 @@
 | CUI0 | bfo | menus | BFBC2 Xbox controller-look inventory and field compare against the PC (platform_buttons, settings controller pages, HUD layers, safe area): Read-only (CT1's console-only UI items, back in scope by the 2026-11-28 console-menu ruling): the reference for every era's controller look. Tracker mapping: XBM5 (BF1943 fonts, collectibles, credits), XBM6 (BFBC1) ... |  |  |
 | DL1 | suite, bfo, xenolith | tooling | The GUIs brought in line with the design tokens: xenolith's apps/xenolith/src/theme.rs reads only 19 colour tokens, uses egui's default fonts instead of Plex, and its token mapping breaks the rules (inputs on ground, all text ink, control borders line, pressed = ... |  |  |
 | SCR10 | xenolith | shaders | SC1-rest: the Mark V's own Xbox programs translated: SC1-rest: the Mark V's own Xbox programs translated. CT1 impact: donor; when: after SC1; 1 tracker items; groups: sc1-markv-translation. |  |  |
-| SCR7a | xenolith | shaders | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9: SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9. CT1 impact: donor; when: after SC1; 48 tracker items; groups: sm3-interpolator-packing. |  |  |
-| SCR8a | xenolith | shaders | SC1-rest: X4505 temporaries, sequential per-layer blocks: SC1-rest: X4505 temporaries, sequential per-layer blocks. CT1 impact: donor; when: after SC1; 65 tracker items; groups: sm3-x4505-temp-limit. |  |  |
 
-## Queued: battlefield-opfor's phase (36)
+## Queued: battlefield-opfor's phase (35)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -80,7 +78,6 @@
 | CV10b | bfo | eras | Per-era HUD: BF1943 stand-ins (U1, U6, U7) to its own data, part 1: Per-era HUD: BF1943 stand-ins (U1, U6, U7) to its own data, part 1. CT1 impact: donor; when: after SP-2; 3 tracker items; groups: era-hud-standins. |  |  |
 | CV10c | bfo | eras | Per-era HUD: BF1943 stand-ins, part 2 + offline validator: Per-era HUD: BF1943 stand-ins, part 2 + offline validator. CT1 impact: donor; when: after CV10b; 3 tracker items; groups: era-hud-standins. | CV10b |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
-| CV12d | bfo | menus | Menu UI sound selection RE (static) then BF1943 front-end waves: Menu UI sound selection RE (static) then BF1943 front-end waves. CT1 impact: donor; when: bfo phase; 2 tracker items; groups: menu-ui-sounds-re. |  |  |
 | GRK4 | bfo | menus | Gunrack polish: lighting / fov parity with the captures; the redeem button left as an ownership flow (hidden only if the ruling says so) Live steps: captures compared Offline proof: Decision needed: the Gunrack's redeem button: an ... |  |  |
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. Absorbs TASKS ... |  |  |
 | HK2 | bfo | host | Host moves and replacements: era_ui onto the HUD 0x7764F0 / the command registry (with XBM2), intro watchdog and pad aimer as pointer walks, stats listener redirect, the ports, IcmpSendEcho / IPv6 in the network guard, WW2 ini switches. Size ... |  |  |
@@ -93,7 +90,7 @@
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 | TEX-L8 | bfo, OPFOR | pacific | Wake reinstalled from the WW2 pipeline's current build (17 L8 tails unpadded, 8 orphaned short-name tinted bakes): AUD-D4: bfo's modules/bf1943/levels/wake_island_s/level-00.fbrb is the 2026-11-16 install: 17 L8 textures with unpadded 2 x 2 / 1 x 1 levels and flag bit 1 (the converter of before WW2-ORC1, kept by a skip) and 12 ... |  |  |
 
-## Queued later (141)
+## Queued later (140)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -216,8 +213,7 @@
 | SCR5b | xenolith | shaders | SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database: SC1-rest: sibling-entry fallback for Dx9 names missing from the Xbox database. CT1 impact: donor; when: after SCR5a; 3 tracker items; groups: xbox-name-sibling-map. |  |  |
 | SCR6b | xenolith | shaders | SC1-rest: BF1943-only glass, part 2 + render QA: SC1-rest: BF1943-only glass, part 2 + render QA. CT1 impact: donor; when: after SCR6a; 4 tracker items; groups: keep-donor-glass. |  |  |
 | SCR6c | xenolith | shaders | SC1-rest: KEEP_DONOR's rotor and propeller entries translated (shader-100 ruling): The hard-coded KEEP_DONOR list (rotor, propeller, glass: 'its look depends on engine values BFBC2 does not send') keeps BF1943-only parts on DICE donors; SCR6a / SCR6b translate the glass, this the rotor and ... |  |  |
-| SCR7b | xenolith | shaders | SC1-rest: interpolator packing, the 47 objects compiled + render QA: SC1-rest: interpolator packing, the 47 objects compiled + render QA. CT1 impact: donor; when: after SCR7a; 48 tracker items; groups: sm3-interpolator-packing. | SCR7a |  |
-| SCR8b | xenolith | shaders | SC1-rest: X4505, lower-opt retry + the 65 patches compiled: SC1-rest: X4505, lower-opt retry + the 65 patches compiled. CT1 impact: donor; when: after SCR8a; 65 tracker items; groups: sm3-x4505-temp-limit. | SCR8a |  |
+| SCR7b | xenolith | shaders | SC1-rest: interpolator packing, the 47 objects compiled + render QA: SC1-rest: interpolator packing, the 47 objects compiled + render QA. CT1 impact: donor; when: after SCR7a; 48 tracker items; groups: sm3-interpolator-packing. |  |  |
 | SCR9b | xenolith | shaders | SC1-rest: X4510, part 2: SC1-rest: X4510, part 2. CT1 impact: donor; when: after SCR9a; 107 tracker items; groups: sm3-x4510-sampler-limit. | SCR9a |  |
 | SCR9c | xenolith | shaders | SC1-rest: X4510, 107 + 8 patches compiled, mask atlas render QA: SC1-rest: X4510, 107 + 8 patches compiled, mask atlas render QA. CT1 impact: donor; when: after SCR9b; 107 tracker items; groups: sm3-x4510-sampler-limit. | SCR9b |  |
 | SETUP-R1 | bfo | release | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall: The hub: a mod tracker listing every installed module and mod with its state, per-module toggles through the ledger, an all-off state shown in words, the 'OPTION B MODULES' heading reworded. Setup: Verify / Repair ... |  |  |
@@ -274,12 +270,16 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (515)
+## Done (519)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| SCR8b | 2026-12-01 |  | xenolith | SC1-rest: X4505, lower-opt retry + the 65 patches compiled |  |
+| SCR8a | 2026-12-01 |  | xenolith | SC1-rest: X4505 temporaries, sequential per-layer blocks |  |
+| SCR7a | 2026-12-01 |  | xenolith | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9 |  |
+| CV12d | 2026-12-01 |  | bfo | Menu UI sound selection RE (static) then BF1943 front-end waves |  |
 | XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
 | XM1-FMT | 2026-11-30 |  | bfo | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge |  |
 | XBM9-EXT | 2026-11-30 |  | bfo | XBM9 extension from the XBM34-0 trace |  |

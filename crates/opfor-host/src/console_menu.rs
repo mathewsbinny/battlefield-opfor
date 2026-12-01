@@ -548,6 +548,29 @@ pub fn resolve_command(
             presence.bf1943_menu_ready = true;
             return CommandDisposition::Pass;
         }
+        // CV12d: BF1943 front-end UI sound cues -> authentic BF1943 waves in modules/bf1943/sfx/
+        "playSound" | "playUISound" if mode == ModeId::Bf1943 => {
+            #[cfg(target_arch = "x86")]
+            {
+                let low = args.to_ascii_lowercase();
+                let wav = if low.contains("back") || low.contains("cancel") {
+                    "ui_backwards.wav"
+                } else if low.contains("scroll") || low.contains("move") || low.contains("nav") {
+                    "ui_scroll.wav"
+                } else if low.contains("select")
+                    || low.contains("accept")
+                    || low.contains("confirm")
+                    || low.contains("forward")
+                    || low.contains("click")
+                {
+                    "ui_forward.wav"
+                } else {
+                    "ui_tick.wav"
+                };
+                crate::dx_overlay::play_ui_sfx(wav);
+            }
+            return CommandDisposition::Pass;
+        }
         "quit" if mode == ModeId::Bf1943 && !presence.bf1943_menu_ready => {
             return CommandDisposition::Handled {
                 events: Vec::new(),

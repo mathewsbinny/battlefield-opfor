@@ -181,6 +181,18 @@ pub unsafe fn send_pad_event(evt: AptPadEvent) -> bool {
     true
 }
 
+/// Map a BF1943 native front-end pad press to its authentic BF1943 UI wave (`CV12d`).
+#[must_use]
+pub const fn bf1943_ui_sfx_for_pad(code: u32) -> Option<&'static str> {
+    match code {
+        APT_PAD_UP | APT_PAD_DOWN => Some("ui_scroll.wav"),
+        APT_PAD_LEFT | APT_PAD_RIGHT | APT_PAD_LB | APT_PAD_RB => Some("ui_tick.wav"),
+        APT_PAD_A | APT_PAD_START => Some("ui_forward.wav"),
+        APT_PAD_B | APT_PAD_BACK => Some("ui_backwards.wav"),
+        _ => None,
+    }
+}
+
 /// Handle a Win32 message from `dx_overlay.rs` WndProc when the native console APT menu is active.
 #[cfg(target_arch = "x86")]
 pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
@@ -189,6 +201,12 @@ pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lpar
     };
     match action {
         PadAction::Edge(evt) => unsafe {
+            if mode == ModeId::Bf1943
+                && evt.state == 1
+                && let Some(wav) = bf1943_ui_sfx_for_pad(evt.code)
+            {
+                crate::dx_overlay::play_ui_sfx(wav);
+            }
             // BF1943's pristine Xbox "Press Start" screen listens for START (0x12C) in addition
             // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
             if mode == ModeId::Bf1943
@@ -200,6 +218,11 @@ pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lpar
             send_pad_event(evt)
         },
         PadAction::Tap(code) => unsafe {
+            if mode == ModeId::Bf1943
+                && let Some(wav) = bf1943_ui_sfx_for_pad(code)
+            {
+                crate::dx_overlay::play_ui_sfx(wav);
+            }
             let a = send_pad_event(AptPadEvent::new(code, true));
             let b = send_pad_event(AptPadEvent::new(code, false));
             a || b
@@ -230,6 +253,15 @@ mod tests {
         assert_eq!(vk_to_apt_pad(0x53), Some(APT_PAD_DOWN));
         assert_eq!(vk_to_apt_pad(0x41), Some(APT_PAD_LEFT));
         assert_eq!(vk_to_apt_pad(0x44), Some(APT_PAD_RIGHT));
+    }
+
+    #[test]
+    fn cv12d_bf1943_ui_sfx_maps_pad_actions_to_native_waves() {
+        assert_eq!(bf1943_ui_sfx_for_pad(APT_PAD_UP), Some("ui_scroll.wav"));
+        assert_eq!(bf1943_ui_sfx_for_pad(APT_PAD_DOWN), Some("ui_scroll.wav"));
+        assert_eq!(bf1943_ui_sfx_for_pad(APT_PAD_LEFT), Some("ui_tick.wav"));
+        assert_eq!(bf1943_ui_sfx_for_pad(APT_PAD_A), Some("ui_forward.wav"));
+        assert_eq!(bf1943_ui_sfx_for_pad(APT_PAD_B), Some("ui_backwards.wav"));
     }
 
     #[test]
