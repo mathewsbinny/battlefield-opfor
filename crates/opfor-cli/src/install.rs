@@ -25,6 +25,7 @@ pub enum EraScope {
     Vietnam,
     Bfbc1,
     Bf1943,
+    Onslaught,
 }
 
 impl EraScope {
@@ -34,6 +35,7 @@ impl EraScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Onslaught => "onslaught",
         }
     }
 
@@ -43,6 +45,7 @@ impl EraScope {
             Self::Vietnam => "opfor:vietnam",
             Self::Bfbc1 => "opfor:bfbc1",
             Self::Bf1943 => "opfor:bf1943",
+            Self::Onslaught => "opfor:onslaught",
         }
     }
 }
@@ -173,6 +176,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bf1943-port"],
     },
     StepSpec {
+        id: "onslaught-port",
+        label: "Port console Onslaught levels & Mark V native shaders (SETUP-ONS1)",
+        era: EraScope::Onslaught,
+        deps: &["bootstrap-cache", "write-manifests"],
+    },
+    StepSpec {
         id: "sync-cache",
         label: "Merge cache/package.mft & strip shared tombstones",
         era: EraScope::Core,
@@ -183,6 +192,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "bfbc1-era-parity",
             "bf1943-era-parity",
             "bf1943-navmeshes",
+            "onslaught-port",
         ],
     },
 ];
@@ -194,11 +204,13 @@ pub struct InstallOpts {
     pub host: Option<PathBuf>,
     pub bfbc1_iso: Option<PathBuf>,
     pub bf1943_xbla: Option<PathBuf>,
+    pub onslaught_dir: Option<PathBuf>,
     pub bfbc1_mode: String,
     pub ww2_weapon_shaders: String,
     pub enable_vietnam: bool,
     pub enable_bfbc1: bool,
     pub enable_bf1943: bool,
+    pub enable_onslaught: bool,
     pub repair: bool,
     pub dry_run: bool,
     pub json: bool,
@@ -538,6 +550,19 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                 );
             }
         }
+        "onslaught-port" => {
+            if let Some(ref ons) = opts.onslaught_dir {
+                material.push_str(&fingerprint_path(ons));
+            }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("onslaught")
+                    .join("levels")
+                    .join("ons_mp_002")
+                    .join("level-00.fbrb"),
+            );
+        }
         "sync-cache" => {
             material.push_str(&format!(
                 "vietnam={}|bfbc1={}|bf1943={}",
@@ -565,6 +590,8 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
             EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
             EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
             EraScope::Bf1943 if opts.bf1943_xbla.is_none() => StepAction::SkipNoSource,
+            EraScope::Onslaught if !opts.enable_onslaught => StepAction::SkipOptOut,
+            EraScope::Onslaught if opts.onslaught_dir.is_none() => StepAction::SkipNoSource,
             _ => {
                 let dep_rerunning = spec.deps.iter().any(|d| will_run.contains(d));
                 let outputs_present = !outputs.is_empty() && outputs.iter().all(|p| p.exists());
@@ -781,6 +808,33 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             let a = vec!["--opfor".into(), opfor_s];
             crate::stockmp_ai::cmd_bf1943_navmeshes(&opts.opfor, &a)
         }
+        "onslaught-port" => {
+            let ons_dir = opts
+                .onslaught_dir
+                .as_ref()
+                .ok_or("onslaught-port requires --onslaught-dir")?;
+            let xenolith = opts.opfor.join("utility").join("xenolith.exe");
+            let stock_levels = opts.bfbc2.join("Dist").join("win32").join("levels");
+            let pc_ons_levels = opts.opfor.join("modules").join("onslaught").join("levels");
+            let out = std::process::Command::new(&xenolith)
+                .args([
+                    "port-onslaught",
+                    &ons_dir.display().to_string(),
+                    &stock_levels.display().to_string(),
+                    &pc_ons_levels.display().to_string(),
+                ])
+                .output()
+                .map_err(|e| format!("failed to run {}: {e}", xenolith.display()))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "xenolith port-onslaught failed: {}{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                ));
+            }
+            println!("{}", String::from_utf8_lossy(&out.stdout).trim());
+            Ok(())
+        }
         "sync-cache" => crate::cmd_sync_cache(&opts.opfor),
         other => Err(format!("unknown install step `{other}`")),
     }
@@ -795,18 +849,20 @@ pub fn uninstall_eras(
 ) -> Result<Vec<String>, String> {
     let scopes: Vec<EraScope> = match era_filter.to_ascii_lowercase().as_str() {
         "all" => vec![
+            EraScope::Onslaught,
             EraScope::Bf1943,
             EraScope::Bfbc1,
             EraScope::Vietnam,
             EraScope::Core,
         ],
+        "onslaught" => vec![EraScope::Onslaught],
         "vietnam" => vec![EraScope::Vietnam],
         "bfbc1" => vec![EraScope::Bfbc1],
         "bf1943" => vec![EraScope::Bf1943],
         "core" => vec![EraScope::Core],
         other => {
             return Err(format!(
-                "unknown --era `{other}` (expected vietnam|bfbc1|bf1943|core|all)"
+                "unknown --era `{other}` (expected vietnam|bfbc1|bf1943|onslaught|core|all)"
             ));
         }
     };
@@ -963,6 +1019,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     let host = flag_val(args, "--host");
     let bfbc1_iso = flag_val(args, "--bfbc1-iso");
     let bf1943_xbla = flag_val(args, "--bf1943-xbla");
+    let onslaught_dir = flag_val(args, "--onslaught-dir");
     let bfbc1_mode = flag_val(args, "--bfbc1-mode")
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "all".to_string());
@@ -976,11 +1033,13 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         host,
         bfbc1_iso,
         bf1943_xbla,
+        onslaught_dir,
         bfbc1_mode,
         ww2_weapon_shaders,
         enable_vietnam: !args.iter().any(|a| a == "--no-vietnam"),
         enable_bfbc1: !args.iter().any(|a| a == "--no-bfbc1"),
         enable_bf1943: !args.iter().any(|a| a == "--no-bf1943"),
+        enable_onslaught: !args.iter().any(|a| a == "--no-onslaught"),
         repair: args.iter().any(|a| a == "--repair"),
         dry_run,
         json,
@@ -1073,11 +1132,13 @@ mod tests {
             host: None,
             bfbc1_iso: None,
             bf1943_xbla: None,
+            onslaught_dir: None,
             bfbc1_mode: "all".into(),
             ww2_weapon_shaders: "donor".into(),
             enable_vietnam: true,
             enable_bfbc1: true,
             enable_bf1943: true,
+            enable_onslaught: true,
             repair: false,
             dry_run: true,
             json: false,
