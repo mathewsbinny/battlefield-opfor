@@ -5,6 +5,17 @@
 //! at its exact native un-relocated virtual address.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    not(target_arch = "x86"),
+    allow(
+        dead_code,
+        unused_assignments,
+        unused_imports,
+        unused_mut,
+        unused_variables,
+        unsupported_calling_conventions
+    )
+)]
 
 mod ai_runtime;
 mod airraid;

@@ -17,6 +17,7 @@ mod console_menus;
 mod datapath;
 mod dbxio;
 mod engine_stage;
+mod era_kit_minimap;
 mod era_parity;
 mod era_tags;
 mod fn2_fix;

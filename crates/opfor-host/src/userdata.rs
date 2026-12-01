@@ -38,6 +38,7 @@ pub mod rules {
     use opfor_vfs::ModeId;
 
     pub const ROME_KEY: &str = "SOFTWARE\\DICE\\ROME\\Game";
+    #[cfg(test)]
     pub const OPFOR_KEY: &str = "Software\\Battlefield OPFOR\\BFBC2";
     pub const OBJECT_SUFFIX: &str = "-OPFOR";
     /// The default user-data root's name under Documents (project-opfor-bfbc2 has `Project OPFOR`).
