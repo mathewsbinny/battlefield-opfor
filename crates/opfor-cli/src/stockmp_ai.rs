@@ -35,7 +35,8 @@ fn flag_str(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
-/// Read minimum `(sector_x, sector_z)` from a Frostbite 1.5 Kynogon HPD v2 navmesh header.
+/// Compute minimum `(XOffset, ZOffset)` on Frostbite's 100 m sector grid from a Frostbite 1.5
+/// Kynogon HPD v2 navmesh's sector AABBs (`+0x04..+0x1C`), ignoring sentinel/non-finite bounds.
 pub fn compute_hpd_v2_sector_offsets(hpd_bytes: &[u8]) -> Result<(i32, i32), String> {
     const HPD_V2_HDR_LEN: usize = 0x9C;
     const SECTOR_ENTRY_LEN: usize = 48;
@@ -56,13 +57,25 @@ pub fn compute_hpd_v2_sector_offsets(hpd_bytes: &[u8]) -> Result<(i32, i32), Str
     let mut min_x = i32::MAX;
     let mut min_z = i32::MAX;
     for i in 0..sector_count {
-        let off = HPD_V2_HDR_LEN + i * SECTOR_ENTRY_LEN;
-        let sx = i32::from_le_bytes(hpd_bytes[off..off + 4].try_into().unwrap());
-        let sz = i32::from_le_bytes(hpd_bytes[off + 4..off + 8].try_into().unwrap());
-        min_x = min_x.min(sx);
-        min_z = min_z.min(sz);
+        let ep = HPD_V2_HDR_LEN + i * SECTOR_ENTRY_LEN;
+        let mut b = [0.0f32; 6];
+        for (k, slot) in b.iter_mut().enumerate() {
+            let o = ep + 4 + k * 4;
+            *slot = f32::from_le_bytes(hpd_bytes[o..o + 4].try_into().unwrap());
+        }
+        if b.iter().any(|v| !v.is_finite() || v.abs() > 1e5) {
+            continue;
+        }
+        let gx = ((b[0] + b[1]) / 200.0).floor() as i32;
+        let gz = ((b[4] + b[5]) / 200.0).floor() as i32;
+        min_x = min_x.min(gx);
+        min_z = min_z.min(gz);
     }
-    Ok((min_x, min_z))
+    if min_x == i32::MAX || min_z == i32::MAX {
+        Ok((0, 0))
+    } else {
+        Ok((min_x, min_z))
+    }
 }
 
 fn load_grunt_chain(opfor: &Path) -> Result<Vec<FbrbEntry>, String> {
@@ -519,10 +532,16 @@ mod tests {
         let mut hpd = vec![0u8; 0x9C + 2 * 48];
         hpd[..12].copy_from_slice(b"Kynogon HPD\0");
         hpd[0x14..0x18].copy_from_slice(&2u32.to_le_bytes());
-        hpd[0x9C..0xA0].copy_from_slice(&(-3i32).to_le_bytes());
-        hpd[0xA0..0xA4].copy_from_slice(&(-7i32).to_le_bytes());
-        hpd[0x9C + 48..0xA0 + 48].copy_from_slice(&(-1i32).to_le_bytes());
-        hpd[0xA0 + 48..0xA4 + 48].copy_from_slice(&(-2i32).to_le_bytes());
+        // Sector 0: id=0x1, AABB x=[-300,-200] (gx=-3), y=[0,10], z=[-700,-600] (gz=-7)
+        let write_sector = |buf: &mut [u8], idx: usize, id: u32, b: [f32; 6]| {
+            let ep = 0x9C + idx * 48;
+            buf[ep..ep + 4].copy_from_slice(&id.to_le_bytes());
+            for (k, v) in b.iter().enumerate() {
+                buf[ep + 4 + k * 4..ep + 8 + k * 4].copy_from_slice(&v.to_le_bytes());
+            }
+        };
+        write_sector(&mut hpd, 0, 1, [-300.0, -200.0, 0.0, 10.0, -700.0, -600.0]);
+        write_sector(&mut hpd, 1, 2, [-100.0, 0.0, 0.0, 10.0, -200.0, -100.0]);
         assert_eq!(compute_hpd_v2_sector_offsets(&hpd).unwrap(), (-3, -7));
     }
 }

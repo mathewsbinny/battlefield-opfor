@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 23, Queued: battlefield-opfor's phase 35, Queued later 140, On hold 30, Done 519, Dropped or merged 61.
+812 tasks; the suite at version 0.38.0. Lanes: In progress 3, Ready to merge 1, Queued next 23, Queued: battlefield-opfor's phase 35, Queued later 137, On hold 30, Done 522, Dropped or merged 61.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -90,7 +90,7 @@
 | PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host | HK2 |  |
 | TEX-L8 | bfo, OPFOR | pacific | Wake reinstalled from the WW2 pipeline's current build (17 L8 tails unpadded, 8 orphaned short-name tinted bakes): AUD-D4: bfo's modules/bf1943/levels/wake_island_s/level-00.fbrb is the 2026-11-16 install: 17 L8 textures with unpadded 2 x 2 / 1 x 1 levels and flag bit 1 (the converter of before WW2-ORC1, kept by a skip) and 12 ... |  |  |
 
-## Queued later (140)
+## Queued later (137)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -194,9 +194,6 @@
 | CV7a | suite | onslaught | Onslaught explosives branch ported (C2), part 1: entities + slots: Onslaught explosives branch ported (C2), part 1: entities + slots. CT1 impact: broken; when: after CV6; 1 tracker items; groups: ons-explosives-branch. | CV6 |  |
 | CV7b | suite | onslaught | Onslaught explosives branch, part 2: guard hit counters (HK1) + offline checks: Onslaught explosives branch, part 2: guard hit counters (HK1) + offline checks. CT1 impact: broken; when: after CV7a; 1 tracker items; groups: ons-explosives-branch. | CV7a |  |
 | CV7c | suite | onslaught | Community-mod cull-slot remap (C6), only if the mod levels are re-imported: Community-mod cull-slot remap (C6), only if the mod levels are re-imported. CT1 impact: broken; when: later (ONS-FAITHFUL may retire it); 1 tracker items; groups: napisal-cull-remap. | CV6 |  |
-| CV8b | xenolith | bfbc1 | BFBC1 HPD: InPlace->Runtime converter in hpd.rs: BFBC1 HPD: InPlace->Runtime converter in hpd.rs. CT1 impact: broken; when: after CV8a; 8 tracker items; groups: bc1-hpd-inplace-mesh. |  |  |
-| CV8c | xenolith | bfbc1 | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck: BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck. CT1 impact: broken; when: after CV8b; 8 tracker items; groups: bc1-hpd-inplace-mesh. | CV8b |  |
-| CV8d | xenolith | bfbc1 | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle: BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle. CT1 impact: broken; when: after CV8c; 8 tracker items; groups: bc1-hpd-inplace-mesh. | CV8c |  |
 | MM-PKG1 | bfo, suite | release | Conflict resolution for mod packages and editor exports; third-party packages and a load order: One solution that finds and resolves conflicts across third-party mod packages AND the map editor's exports: every colliding bundle, resource, level registration (package.mft / bundleManifest) and file listed by ... |  |  |
 | NAP1 | xenolith | onslaught | Provenance index + manifest generator (Rust): stream-index the DICE sources and <napisal>; classify a/b/c; write the per-level manifest (names, sha1s, renames, aliases, markers, graft/drop GUID lists, his layer extracted as JSON); port of this round's Python. ... | XM6 |  |
 | NAP2 | xenolith | onslaught | Bundle assembler: steps 1-3, 9-11: copy/rename/alias/markers/shader patches, pack; ONS_MP_002/004/005GR first, then the rest + the commons. Proof: P1, P2, P6 on all 23 levels + 2 commons. | NAP1 |  |
@@ -270,7 +267,7 @@
 | SCR9a | xenolith | shaders | SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1: SC1-rest: X4510 >16 samplers, the DICE-evidenced Dx9 reduction or two-pass split (needs the user's ruling), part 1. CT1 impact: donor; when: after the ruling; 107 tracker items; groups: sm3-x4510-sampler-limit. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... | WW2-SEA1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (519)
+## Done (522)
 
 Most recent first.
 
@@ -279,6 +276,9 @@ Most recent first.
 | SCR8b | 2026-12-01 |  | xenolith | SC1-rest: X4505, lower-opt retry + the 65 patches compiled |  |
 | SCR8a | 2026-12-01 |  | xenolith | SC1-rest: X4505 temporaries, sequential per-layer blocks |  |
 | SCR7a | 2026-12-01 |  | xenolith | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9 |  |
+| CV8d | 2026-12-01 |  | xenolith | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle |  |
+| CV8c | 2026-12-01 |  | xenolith | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck |  |
+| CV8b | 2026-12-01 |  | xenolith | BFBC1 HPD: InPlace->Runtime converter in hpd.rs |  |
 | CV12d | 2026-12-01 |  | bfo | Menu UI sound selection RE (static) then BF1943 front-end waves |  |
 | XM3D | 2026-11-30 |  | bfo | battlefield-opfor's BFBC1 install re-run on the fixed writers |  |
 | XM1-FMT | 2026-11-30 |  | bfo | `cargo fmt --all` across battlefield-opfor, as one commit after the open branches merge |  |
