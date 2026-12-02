@@ -895,8 +895,41 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
     let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
     translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
-    // CV12b: port BF1943's native soldier sound chains & EA-XMA waves into ww2_common/level-00.fbrb
+    // SCR4b: port BF1943 native 2-part undergrowth meshes into each installed BF1943 level
     let xb_levels_common = raw_dir.join("levels").join("levels-common-00.fbrb");
+    if xb_levels_common.is_file() {
+        for lv in BF1943_LEVELS {
+            let xb_lv = raw_dir.join("levels").join(lv).join("level-00.fbrb");
+            let pc_lv = mod_dir.join("levels").join(lv).join("level-00.fbrb");
+            if xb_lv.is_file() && pc_lv.is_file() {
+                let tmp_ug = pc_lv.with_extension("fbrb.scr4btmp");
+                match run_xenolith(
+                    &xenolith,
+                    &[
+                        "port-bf1943-undergrowth".into(),
+                        xb_levels_common.display().to_string(),
+                        xb_lv.display().to_string(),
+                        pc_lv.display().to_string(),
+                        tmp_ug.display().to_string(),
+                    ],
+                ) {
+                    Ok(ug_msg) => {
+                        if tmp_ug.is_file() {
+                            fs::rename(&tmp_ug, &pc_lv).map_err(|e| {
+                                format!("rename {} -> {}: {e}", tmp_ug.display(), pc_lv.display())
+                            })?;
+                        }
+                        println!("  [SCR4b] {lv}: {ug_msg}");
+                    }
+                    Err(e) => {
+                        let _ = fs::remove_file(&tmp_ug);
+                        println!("  [SCR4b] {lv} warning: {e}");
+                    }
+                }
+            }
+        }
+    }
+    // CV12b: port BF1943's native soldier sound chains & EA-XMA waves into ww2_common/level-00.fbrb
     let pc_ww2_common = mod_dir
         .join("levels")
         .join("ww2_common")

@@ -176,12 +176,6 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bf1943-port"],
     },
     StepSpec {
-        id: "bf1943-navmeshes",
-        label: "Wire BF1943 navmeshes, PathfindingTypes & SectorOffsets",
-        era: EraScope::Bf1943,
-        deps: &["bf1943-port"],
-    },
-    StepSpec {
         id: "onslaught-port",
         label: "Port console Onslaught levels & Mark V native shaders (SETUP-ONS1)",
         era: EraScope::Onslaught,
@@ -196,11 +190,26 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "bootstrap-cache",
             "build-hub",
             "bfbc2-menus",
+            "bfbc1-movies",
+            "bfbc1-cutscenes",
+            "bfbc1-mp-loaders",
+            "bfbc1-navmeshes",
             "bfbc1-era-parity",
             "bf1943-era-parity",
-            "bf1943-navmeshes",
             "onslaught-port",
         ],
+    },
+    StepSpec {
+        id: "bf1943-navmeshes",
+        label: "Build & wire BF1943 navmeshes, PathfindingTypes & SectorOffsets",
+        era: EraScope::Bf1943,
+        deps: &["sync-cache", "bf1943-port"],
+    },
+    StepSpec {
+        id: "mp-navmeshes",
+        label: "Build MP infantry & vehicle navmeshes via k-navbuild (NAV-SETUP1)",
+        era: EraScope::Core,
+        deps: &["sync-cache"],
     },
 ];
 
@@ -351,6 +360,10 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
     let mut material = format!("{CACHE_SCHEMA}|step={}|", step.id);
     material.push_str(&fingerprint_path(&xenolith));
     material.push('|');
+    if let Ok(cli_exe) = std::env::current_exe() {
+        material.push_str(&fingerprint_path(&cli_exe));
+        material.push('|');
+    }
 
     let mut outputs: Vec<PathBuf> = Vec::new();
     match step.id {
@@ -502,7 +515,16 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             if let Some(ref iso) = opts.bfbc1_iso {
                 material.push_str(&fingerprint_path(iso));
             }
-            outputs.push(opts.opfor.join("modules").join("bfbc1").join("ai"));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc1")
+                    .join("ai")
+                    .join("levels")
+                    .join("sp_01_greenacres")
+                    .join("infantry")
+                    .join("pathdata.hpd"),
+            );
         }
         "bfbc1-era-parity" => {
             material.push_str(&fingerprint_path(
@@ -602,11 +624,27 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
         }
         "sync-cache" => {
             material.push_str(&format!(
-                "vietnam={}|bfbc1={}|bf1943={}",
-                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943
+                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}",
+                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943, opts.enable_onslaught
             ));
             outputs.push(opts.opfor.join("cache").join("package.mft"));
             outputs.push(opts.opfor.join("ledger").join("state.toml"));
+        }
+        "mp-navmeshes" => {
+            material.push_str(&format!(
+                "vietnam={}|bfbc1={}",
+                opts.enable_vietnam, opts.enable_bfbc1
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bfbc2")
+                    .join("ai")
+                    .join("levels")
+                    .join("mp_001")
+                    .join("infantry")
+                    .join("pathdata.hpd"),
+            );
         }
         _ => {}
     }
@@ -810,12 +848,15 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 .bfbc1_iso
                 .as_ref()
                 .ok_or("bfbc1-cutscenes requires --bfbc1-iso")?;
-            let a = vec![
+            let mut a = vec![
                 "--iso".into(),
                 iso.display().to_string(),
                 "--opfor".into(),
                 opfor_s,
             ];
+            if opts.repair {
+                a.push("--force".into());
+            }
             crate::bfbc1::cmd_bfbc1_cutscenes(&opts.opfor, &a)
         }
         "bfbc1-mp-loaders" => crate::bfbc1::wire_bfbc1_mp_loader_screens(&opts.opfor),
@@ -824,12 +865,15 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 .bfbc1_iso
                 .as_ref()
                 .ok_or("bfbc1-navmeshes requires --bfbc1-iso")?;
-            let a = vec![
+            let mut a = vec![
                 "--iso".into(),
                 iso.display().to_string(),
                 "--opfor".into(),
                 opfor_s,
             ];
+            if opts.repair {
+                a.push("--force".into());
+            }
             crate::bfbc1::cmd_bfbc1_navmeshes(&opts.opfor, &a)
         }
         "bfbc1-era-parity" => {
@@ -858,7 +902,10 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
         }
         "bf1943-navmeshes" => {
-            let a = vec!["--opfor".into(), opfor_s];
+            let mut a = vec!["--opfor".into(), opfor_s];
+            if opts.repair {
+                a.push("--force".into());
+            }
             crate::stockmp_ai::cmd_bf1943_navmeshes(&opts.opfor, &a)
         }
         "onslaught-port" => {
@@ -895,6 +942,25 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 gm3.bundles_touched, gm3.assets_ok, gm3.assets_added, gm3.licenses_cleaned
             );
             crate::cmd_sync_cache(&opts.opfor)
+        }
+        "mp-navmeshes" => {
+            let mut eras = vec!["bfbc2"];
+            if opts.enable_vietnam {
+                eras.push("vietnam");
+            }
+            if opts.enable_bfbc1 {
+                eras.push("bfbc1");
+            }
+            let mut a = vec![
+                "--opfor".into(),
+                opfor_s,
+                "--era".into(),
+                eras.join(","),
+            ];
+            if opts.repair {
+                a.push("--force".into());
+            }
+            crate::stockmp_ai::cmd_mp_navmeshes(&opts.opfor, &a)
         }
         other => Err(format!("unknown install step `{other}`")),
     }
@@ -979,6 +1045,7 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
         EraScope::Vietnam,
         EraScope::Bfbc1,
         EraScope::Bf1943,
+        EraScope::Onslaught,
     ];
     if json {
         let mut out = String::from("{\n  \"owners\": {\n");

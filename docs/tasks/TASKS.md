@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 8, Queued: battlefield-opfor's phase 24, Queued later 100, On hold 23, Done 584, Dropped or merged 76.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 8, Queued: battlefield-opfor's phase 24, Queued later 99, On hold 23, Done 585, Dropped or merged 76.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -45,7 +45,7 @@
 | BOTS-BREACH | bfo | navai | Breach links through destruction: Precomputed links enabled when a wall part is destroyed; bfo tracks it now | AIS-rest2 |  |
 | AIRRAID | bfo, OPFOR | pacific | Pacific War: the air raid as a battlefield-opfor host round (with BFBC-M4's entity factory), exact BF1943 fidelity: Branch ww2/air-raid parked (34 ahead / 176 behind, last 2026-11-15) with a 19.7 GB game / work copy in _rounds/airraid; next a human run. Repair stations and Air Superiority / Coral Sea were done 2026-11-14 (the ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | WW2-OPTOUT | bfo | release | WW2 (Pacific War) opt-out in battlefield-opfor's installers: MV0: 'WW2 opt-out: partly'. Also the [dev] level auto-start into Wake becomes an explicit dev option, dropped at release. |  |  |
-| BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs takes a path match with DICE's PC mp_common for a content match, so 902 BFBC1 ... |  |  |
+| BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs took a path match with DICE's PC mp_common for a content match, omitting 902 ... |  |  |
 | HUB0-HUB5 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
 | MV0-12 | bfo, suite | editor | The map-editor export install in battlefield-opfor: bfo has no install path for the editor's exports; build on bc2_install::mapedit / IN1. Size M. |  |  |
 | MV0-13 | bfo, suite | host | Dev and research hooks; testrun and the crash reader retargeted at bfo: The 51 diagnostic probes, [dev] virtual_pad, testrun / playtest and the crash-reader format pointed at OPFOREngine.exe. Size M. |  |  |
@@ -53,7 +53,7 @@
 | QM | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | UI0-UI3 |  |
 | UI7 | bfo | menus | Console / PC menu variants by input device (extern.opforDevice and its event): battlefield-opfor half of the UI family; UI4 = XBM2, UI5 = HUB3 / HUB4, UI6 = HUB1 / HUB2 (duplicates noted, counted once). Shrunk to UI7: UI4 is XBM2, UI5 HUB3-HUB4, UI6 HUB1-HUB2, so each piece of work has one owner |  |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
-| HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. Absorbs TASKS ... |  |  |
+| HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01 (bfo ... |  |  |
 | HK2 | bfo | host | Host moves and replacements: era_ui onto the HUD 0x7764F0 / the command registry (with XBM2), intro watchdog and pad aimer as pointer walks, stats listener redirect, the ports, IcmpSendEcho / IPv6 in the network guard, WW2 ini switches. Size ... |  |  |
 | LS4 | bfo | menus | Leaderboards and friends (then unhidden): setLBListPageNr -> requestLBList -> LBListReady -> lbList / lbLocalUserInfo (19 per page) from the local stats; friends empty; the LV3 filter for leaderboards removed Live steps: L-LS4: leaderboard pages of both ... |  |  |
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
@@ -61,7 +61,7 @@
 | SCR9-DONORS | xenolith, bfo | shaders | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity: After SCR7a and SCR8a/b, rotors, propellers, glass, and remaining particle/decal shaders still fall back to BFBC2 donors. Audit and translate the remaining donor families where feasible and verify DX10/DX11 parity on ... |  |  |
 | VR4-ERA-SCR | bfo | host | Live smoke verification of ERA-TAGS + SCR7a/SCR8a/b across BFBC1 SP, BFBC1 MP, and BF1943: Post-ERA-TAGS and post-SCR7a/SCR8a/b live verification pass across BFBC1 SP (sp_01_greenacres), BFBC1 MP, and BF1943 levels confirming era tag resolution, shader rendering, and zero entry crashes. |  |  |
 
-## Queued later (100)
+## Queued later (99)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -93,7 +93,6 @@
 | AUT0-AUT7 | suite | editor | The authoring block (logic graph, minimap, destruction, prefabs, cross-game picker, factions, strings and presets): After CM0; scope ruled 2026-11-27: vehicles / weapons / fx / sound / anim only chosen and modified; SP missions out. |  |  |
 | WW2-MAP | suite, OPFOR, bfo | editor | A custom WW2 multiplayer map from the collated assets: The original WW2 side goal (Zero, Kurogane, Corsair, Chi-Ha, Bofors, B-25); now an editor job (E-rounds, TG, CM0); includes its navmesh and bots. The acceptance project for the editor's WW2 mode; see CM0 and TG5 |  |  |
 | RD1 | suite | terrain | Road and track drawing tool: End of the queue, after E5-rest; Catmull-Rom / Bezier, baked to the road blocks. REF1: roads on DICE's TerrainSplineData / PlaneData (Road type, per-point Left / RightEdge, Segments, UserMasks, Start / EndIndex ... |  |  |
-| NKM0-NKMn | suite | navai | Kynapse's map builder read in BFBC2Game.exe, then built stage by stage in NavKit: Clean-room rule removed; nothing translated from Kynapse is published; FLEXnet not bypassed. |  |  |
 | ER0-ERn | suite | re | The engine's reading side as a second proof of every conversion, and a bc2 check tool: Also answers CA0's ER0 questions (Q9: null assets, package.mft targets, big-endian DB typed Dx9, atlas suffix). |  |  |
 | RC0-RC3 | suite | re | Third-party recompilations as source-side oracles: RC0 BF1943 Reborn's source (facts only), RC1 a BFBC1 trace harness, RC2 a render oracle (needs the user's go-ahead to run Reborn), RC3 a bot cross-check. |  |  |
 | SPG-rests | suite | docs | SPG2-rest7, SPG3-rest2, SPG4-rest2: the spec's static leftovers: Undergrowth sway, particle shaders, menu message ids, anim-tree elements; renderer fallbacks, event factories; sound graph, Jump / InAir, squad readers, kill cam, save body. Playtest items wait. |  |  |
@@ -194,7 +193,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (584)
+## Done (585)
 
 Most recent first.
 
@@ -236,6 +235,7 @@ Most recent first.
 | ONS-SIGN1 | 2026-12-01 |  | xenolith | Road signs at 0x98BD6E: a PC vertex-layout program for the sign parts instead of leaving the 40 km/h sign out |  |
 | ONS-SH1 | 2026-12-01 |  | xenolith, bfo | Translate the console Onslaught levels' shaders instead of merging donor programs (shader-100 ruling) |  |
 | ONS-M1 | 2026-12-01 |  | bfo | Onslaught front end now: DICE PC menus plus a host-fed Onslaught page |  |
+| NKM0-NKMn | 2026-12-01 |  | suite | Kynapse's map builder read in BFBC2Game.exe, then built stage by stage in NavKit |  |
 | NAVREGRESS-HELP | 2026-12-01 |  | suite | `navregress --help` starts a full regression instead of printing its usage |  |
 | NAV-JOINGAP | 2026-12-01 |  | suite | Spawns and objectives resolved into 3-20 node islands beside the main island (small detailed areas, since KYG-NODE-7 placement) |  |
 | MV0-9 | 2026-12-01 |  | bfo, OPFOR | The BFBC2 menu patches, Ad-Hoc / catalogue hooks, the Onslaught menu picture |  |

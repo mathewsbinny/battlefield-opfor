@@ -77,6 +77,7 @@ enum UninstallScope {
     Vietnam,
     Bfbc1,
     Bf1943,
+    Onslaught,
 }
 
 impl UninstallScope {
@@ -86,6 +87,7 @@ impl UninstallScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Onslaught => "onslaught",
         }
     }
 
@@ -95,6 +97,7 @@ impl UninstallScope {
             Self::Vietnam => "Vietnam",
             Self::Bfbc1 => "BFBC1",
             Self::Bf1943 => "BF1943",
+            Self::Onslaught => "Onslaught",
         }
     }
 }
@@ -115,9 +118,11 @@ struct SetupApp {
     bfbc2_dir: String,
     bfbc1_iso: String,
     bf1943_xbla: String,
+    onslaught_dir: String,
     enable_vietnam: bool,
     enable_bfbc1: bool,
     enable_bf1943: bool,
+    enable_onslaught: bool,
     bfbc1_mode: Bfbc1Mode,
     weapon_shaders: WeaponShaders,
     uninstall_scope: UninstallScope,
@@ -156,9 +161,11 @@ impl Default for SetupApp {
             bfbc2_dir: bfbc2_default,
             bfbc1_iso: String::new(),
             bf1943_xbla: bf1943_xbla.clone(),
+            onslaught_dir: String::new(),
             enable_vietnam: true,
             enable_bfbc1: false,
             enable_bf1943: !bf1943_xbla.is_empty(),
+            enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
             uninstall_scope: UninstallScope::All,
@@ -221,6 +228,12 @@ impl SetupApp {
         } else if !self.bf1943_xbla.trim().is_empty() {
             args.push("--bf1943-xbla".to_owned());
             args.push(self.bf1943_xbla.trim().to_owned());
+        }
+        if !self.enable_onslaught {
+            args.push("--no-onslaught".to_owned());
+        } else if !self.onslaught_dir.trim().is_empty() {
+            args.push("--onslaught-dir".to_owned());
+            args.push(self.onslaught_dir.trim().to_owned());
         }
         if repair {
             args.push("--repair".to_owned());
@@ -429,6 +442,20 @@ impl eframe::App for SetupApp {
                             self.enable_bf1943 = true;
                         }
                         ui.end_row();
+
+                        ui.label("Onslaught Xbox Levels Dir (optional):");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.onslaught_dir)
+                                .desired_width(480.0),
+                        );
+                        if ui.button("Browse...").clicked()
+                            && let Some(p) =
+                                pick_folder("Select extracted Xbox Onslaught levels folder")
+                        {
+                            self.onslaught_dir = p;
+                            self.enable_onslaught = true;
+                        }
+                        ui.end_row();
                     });
 
                 ui.add_space(10.0);
@@ -480,6 +507,10 @@ impl eframe::App for SetupApp {
                             );
                         });
                 });
+                ui.checkbox(
+                    &mut self.enable_onslaught,
+                    "Enable Onslaught Co-op module (Xbox DLC)",
+                );
                 ui.checkbox(
                     &mut self.launch_after,
                     "Launch OPFOR.exe (Hub) automatically after Install",
@@ -552,6 +583,11 @@ impl eframe::App for SetupApp {
                                 &mut self.uninstall_scope,
                                 UninstallScope::Bf1943,
                                 UninstallScope::Bf1943.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Onslaught,
+                                UninstallScope::Onslaught.label(),
                             );
                         });
                     if ui
@@ -636,9 +672,11 @@ mod tests {
             bfbc2_dir: r"C:\BFBC2".into(),
             bfbc1_iso: r"C:\bfbc1.iso".into(),
             bf1943_xbla: String::new(),
+            onslaught_dir: String::new(),
             enable_vietnam: false,
             enable_bfbc1: true,
             enable_bf1943: false,
+            enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
             uninstall_scope: UninstallScope::All,

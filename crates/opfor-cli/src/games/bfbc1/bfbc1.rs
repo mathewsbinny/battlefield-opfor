@@ -913,6 +913,7 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
 
 pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let force = args.iter().any(|a| a == "--force");
     let iso = flag_val(args, "--iso")
         .or_else(|| crate::datapath::bfbc1_iso(default_root))
         .ok_or("usage: opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]")?;
@@ -935,7 +936,8 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
     for (rel, off, sz) in &hpd_rels {
         let sub = &rel["output/xenon/".len()..];
         let dest = out_base.join(sub.replace('/', "\\"));
-        if dest.is_file()
+        if !force
+            && dest.is_file()
             && let Ok(mut f) = File::open(&dest)
         {
             let mut magic = [0u8; 12];
