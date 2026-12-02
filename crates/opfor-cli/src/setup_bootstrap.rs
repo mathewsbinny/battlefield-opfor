@@ -132,6 +132,22 @@ pub fn toggle_vietnam(root: &Path, enabled: bool) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// `WW2-OPTOUT`: Toggle Pacific War (`modules/bf1943/manifest.toml`) on or off and refresh `cache/package.mft`.
+pub fn toggle_bf1943(root: &Path, enabled: bool) -> Result<PathBuf, String> {
+    let path = write_mode_manifest(root, ModeId::Bf1943, enabled)?;
+    let base_mft = root
+        .join("engine")
+        .join("Dist")
+        .join("win32")
+        .join("package.mft");
+    if base_mft.is_file() {
+        let modules = discover_modules(&root.join("modules")).map_err(|e| e.to_string())?;
+        let _ = merge_package_mft(&base_mft, &modules, &root.join("cache").join("package.mft"))
+            .map_err(|e| format!("sync-cache after bf1943-toggle: {e}"))?;
+    }
+    Ok(path)
+}
+
 /// CLI: `opfor-cli bootstrap-cache [--opfor <dir>] [--force]`
 pub fn cmd_bootstrap_cache(root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
@@ -247,6 +263,18 @@ mod tests {
         assert!(!mods[0].enabled);
 
         toggle_vietnam(&t.0, true).unwrap();
+        let mods = discover_modules(&t.0.join("modules")).unwrap();
+        assert!(mods[0].enabled);
+    }
+
+    #[test]
+    fn ww2_optout_bf1943_toggle_flips_enabled_flag_atomically() {
+        let t = tmp("bf1943_optout");
+        toggle_bf1943(&t.0, false).unwrap();
+        let mods = discover_modules(&t.0.join("modules")).unwrap();
+        assert!(!mods[0].enabled);
+
+        toggle_bf1943(&t.0, true).unwrap();
         let mods = discover_modules(&t.0.join("modules")).unwrap();
         assert!(mods[0].enabled);
     }

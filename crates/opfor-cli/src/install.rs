@@ -936,6 +936,9 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             Ok(())
         }
         "sync-cache" => {
+            if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
+                let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
+            }
             let gm3 = crate::gm3_data::apply_gm3_root(&opts.opfor, false)?;
             println!(
                 "  gm3-data: {} bundles updated, {} assets ok, {} added, {} licenses cleaned",
