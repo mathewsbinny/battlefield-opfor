@@ -28,20 +28,6 @@ static ORIG_MOVIE_PART: OnceLock<MoviePartFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_STR_EQ: OnceLock<StrEqFn> = OnceLock::new();
 
-/// After the patched bytes (`lea eax, [esp+0x20]` ...).
-const SP_F9CAA0_CONT: usize = 0x00F9_CAA6;
-
-/// The loop's exit (`pop edi` ... `mov al, 1`, as after the last group).
-const SP_F9CAA0_EXIT: usize = 0x00F9_CAC2;
-
-// The HUD icon-set load's null group (`0x00F9CAA0`: `mov ecx, [edi+esi*4]; mov edx, [ecx+0x60]`, in 0x00F9C9E0, the
-// loop over icons_data's Groups): a group the engine could not create (BF1943's Xbox icon classes, which
-// BFBC2Game.exe does not have: VR2's V3, fixed in opfor-cli's era-ui-input-parity / bf1943-icons-fix) is skipped
-// instead of read through null at 0x00F9CAA3. A stopgap until every install's icons_data is translated.
-const SP_F9CAA0_GUARD: usize = 0x00F9_CAA0;
-
-const SP_F9CAA0_PROLOGUE: [u8; 6] = [0x8B, 0x0C, 0xB7, 0x8B, 0x51, 0x60];
-
 const STR_EQ: usize = 0x0043_04D0;
 
 const STR_EQ_PROLOGUE: [u8; 6] = [0x8B, 0x4C, 0x24, 0x08, 0x8B, 0xC1];
@@ -100,50 +86,6 @@ unsafe extern "cdecl" fn detour_str_eq(s: *const EaString, text: *const u8) -> b
     }
 }
 
-#[cfg(target_arch = "x86")]
-#[unsafe(naked)]
-unsafe extern "C" fn sp_f9caa0_guard_entry() {
-    std::arch::naked_asm!(
-        "2:",
-        "mov ecx, dword ptr [edi + esi*4]",
-        "test ecx, ecx",
-        "jz 3f",
-        "mov edx, dword ptr [ecx + 0x60]",
-        "push {cont}",
-        "ret",
-        "3:",
-        "call {hit}",
-        "push ebx",
-        "push esi",
-        "call {note}",
-        "add esp, 8",
-        // the next group (add esi, 1; cmp esi, ebx; jb), else the loop's exit
-        "add esi, 1",
-        "cmp esi, ebx",
-        "jb 2b",
-        "push {exit}",
-        "ret",
-        cont = const SP_F9CAA0_CONT,
-        exit = const SP_F9CAA0_EXIT,
-        hit = sym super::hits::opfor_guard_hit,
-        note = sym sp_f9caa0_note,
-    );
-}
-
-/// Which groups were null (round FIX7a, VR3's C1: 108 of 109 with the translated icons_data): the first few
-/// indices of the process, with the Groups count, so a load tells a whole-partition failure from single groups.
-#[cfg(target_arch = "x86")]
-unsafe extern "C" fn sp_f9caa0_note(index: u32, count: u32) {
-    static SEEN: AtomicUsize = AtomicUsize::new(0);
-    let n = SEEN.fetch_add(1, Ordering::Relaxed);
-    if n < 12 || index + 1 == count {
-        crate::log_line(&format!(
-            "levelfix: icons_data group {index} of {count} is null (0x00F9CAA0; null #{})",
-            n + 1
-        ));
-    }
-}
-
 pub(super) unsafe fn install(mode: ModeId) -> usize {
     let mut installed = 0usize;
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
@@ -159,17 +101,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         if !is_console_port {
             return installed;
-        }
-        if unsafe {
-            crate::hooks::install_detour(
-                SP_F9CAA0_GUARD,
-                &SP_F9CAA0_PROLOGUE,
-                sp_f9caa0_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
         }
         // the movie part probe (diagnostic, not a guard: not counted)
         if let Some(t) = unsafe {

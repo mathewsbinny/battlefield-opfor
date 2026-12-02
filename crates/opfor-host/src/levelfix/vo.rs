@@ -20,9 +20,6 @@ type IsKindOfFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_v
 #[cfg(target_arch = "x86")]
 static ORIG_VO_WALK: OnceLock<VoWalkFn> = OnceLock::new();
 
-#[cfg(target_arch = "x86")]
-static ORIG_VO_WALK_LIST: OnceLock<VoWalkFn> = OnceLock::new();
-
 const REF_OBJECT_DATA_TYPE: usize = 0x01C1_1E64;
 
 const SP_459530_CONT: usize = 0x0045_9536;
@@ -174,10 +171,6 @@ const SP_STATE_TABLE_SKIP: usize = 0x0079_C1E0;
 // Voice-over walk null-object / null-blueprint-object guard (prevents 0x006EA3F0 crash on WW2 kits)
 const VO_WALK: usize = 0x006E_A340;
 
-const VO_WALK_LIST: usize = 0x006D_BFE0;
-
-const VO_WALK_LIST_PROLOGUE: [u8; 5] = [0x51, 0x8B, 0x4C, 0x24, 0x08];
-
 const VO_WALK_PROLOGUE: [u8; 7] = [0x83, 0xEC, 0x24, 0xC6, 0x04, 0x24, 0x00];
 
 #[cfg(target_arch = "x86")]
@@ -212,17 +205,6 @@ unsafe extern "cdecl" fn detour_vo_walk(object: *mut c_void, a: *mut c_void, b: 
     }
     if let Some(&orig) = ORIG_VO_WALK.get() {
         unsafe { orig(object, a, b) };
-    }
-}
-
-#[cfg(target_arch = "x86")]
-unsafe extern "cdecl" fn detour_vo_walk_list(owner: *mut c_void, a: *mut c_void, b: *mut c_void) {
-    if (owner as usize) < 0x10000 {
-        super::hits::note_hit(detour_vo_walk_list as *const () as usize);
-        return;
-    }
-    if let Some(&orig) = ORIG_VO_WALK_LIST.get() {
-        unsafe { orig(owner, a, b) };
     }
 }
 
@@ -588,17 +570,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         if !is_console_port {
             return installed;
-        }
-        if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                VO_WALK_LIST,
-                &VO_WALK_LIST_PROLOGUE,
-                detour_vo_walk_list as *const c_void,
-            )
-        } {
-            let _ = ORIG_VO_WALK_LIST
-                .set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
-            installed += 1;
         }
         if !is_bfbc1 {
             return installed;

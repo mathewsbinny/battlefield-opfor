@@ -18,28 +18,10 @@ pub const SITES: &[Site] = &[
         function: 0x00401DF0,
     },
     Site {
-        id: "lf.trie.pool_pop1_guard",
-        address: 0x0041A1FC,
-        original: &[0x8B, 0x7E, 0x20, 0x8B, 0x07],
-        function: 0x0041A150,
-    },
-    Site {
         id: "lf.trie.pool_pop2_guard",
         address: 0x0041A306,
         original: &[0x8B, 0x46, 0x20, 0x8B, 0x08],
         function: 0x0041A270,
-    },
-    Site {
-        id: "lf.trie.pool_count_guard",
-        address: 0x00427406,
-        original: &[0x8B, 0x00, 0x83, 0xC5, 0x01],
-        function: 0x004273A0,
-    },
-    Site {
-        id: "lf.trie.pool_collect_guard",
-        address: 0x00427510,
-        original: &[0x89, 0x01, 0x8B, 0x00, 0x83, 0xC1, 0x04],
-        function: 0x004273A0,
     },
     Site {
         id: "lf.ui.str_eq",
@@ -60,12 +42,6 @@ pub const SITES: &[Site] = &[
         function: 0x004872C0,
     },
     Site {
-        id: "lf.trie.sp_list_4968_guard",
-        address: 0x004968C0,
-        original: &[0x8B, 0x46, 0x0C, 0x85, 0xC0],
-        function: 0x00496880,
-    },
-    Site {
         id: "probe.diag.partition_load",
         address: 0x004AAB60,
         original: &[0x83, 0xEC, 0x0C, 0x56, 0x57],
@@ -78,57 +54,9 @@ pub const SITES: &[Site] = &[
         function: 0x004B85C0,
     },
     Site {
-        id: "lf.trie.trie_append_key_guard",
-        address: 0x004BCB30,
-        original: &[0xF6, 0x41, 0x08, 0x01, 0x56],
-        function: 0x004BCB30,
-    },
-    Site {
-        id: "lf.trie.trie_next_cycle_guard",
-        address: 0x004BCBA3,
-        original: &[0x8B, 0x51, 0x0C, 0x85, 0xD2],
-        function: 0x004BCB90,
-    },
-    Site {
-        id: "lf.trie.trie_leaf_guard",
-        address: 0x004BCBC2,
-        original: &[0x8B, 0xC1, 0x83, 0xE0, 0xFC, 0x8B, 0x48, 0x08],
-        function: 0x004BCB90,
-    },
-    Site {
-        id: "lf.trie.sp_node_walk_guard",
-        address: 0x004BCBE0,
-        original: &[0x8B, 0x44, 0x24, 0x04, 0x56, 0x8B, 0xF1],
-        function: 0x004BCBE0,
-    },
-    Site {
-        id: "lf.trie.trie_unlink2_guard",
-        address: 0x004C3678,
-        original: &[0x89, 0x78, 0x0C, 0x8B, 0x40, 0x04],
-        function: 0x004C3600,
-    },
-    Site {
-        id: "lf.trie.trie_unlink_guard",
-        address: 0x004C36A1,
-        original: &[0x8B, 0x40, 0x04, 0x39, 0x70, 0x04],
-        function: 0x004C3600,
-    },
-    Site {
         id: "lf.trie.trie_insert_lock",
         address: 0x004C36D0,
         original: &[0x83, 0xEC, 0x10, 0x53, 0x8B, 0x5C, 0x24, 0x20],
-        function: 0x004C36D0,
-    },
-    Site {
-        id: "lf.trie.trie_ins_ptr_guard",
-        address: 0x004C37A0,
-        original: &[0xF6, 0x45, 0x08, 0x01, 0x75, 0x05],
-        function: 0x004C36D0,
-    },
-    Site {
-        id: "lf.trie.sp_trie_ins_guard",
-        address: 0x004C37BB,
-        original: &[0x8B, 0xCB, 0x89, 0x5C, 0x24, 0x10],
         function: 0x004C36D0,
     },
     Site {
@@ -138,58 +66,10 @@ pub const SITES: &[Site] = &[
         function: 0x004C3A80,
     },
     Site {
-        id: "lf.trie.trie_find_ptr_guard",
-        address: 0x004C3AA0,
-        original: &[0x3B, 0xF3, 0x74, 0x56, 0xF6, 0x46, 0x08, 0x01],
-        function: 0x004C3A80,
-    },
-    Site {
-        id: "lf.trie.sp_trie_find_guard",
-        address: 0x004C3ABC,
-        original: &[0x8B, 0xD7, 0x8B, 0xC5, 0x2B, 0xD5],
-        function: 0x004C3A80,
-    },
-    Site {
         id: "lf.trie.trie_remove_lock",
         address: 0x004C3B10,
         original: &[0x8B, 0x54, 0x24, 0x08, 0x83, 0xEC, 0x08],
         function: 0x004C3B10,
-    },
-    Site {
-        id: "lf.trie.sp_trie_4c8950_guard",
-        address: 0x004C8950,
-        original: &[0x8B, 0x44, 0x24, 0x08, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00],
-        function: 0x004C8950,
-    },
-    Site {
-        id: "lf.trie.sp_trie_4c89b0_guard",
-        address: 0x004C89B0,
-        original: &[0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00],
-        function: 0x004C89B0,
-    },
-    Site {
-        id: "lf.trie.sp_trie_4c8a10_guard",
-        address: 0x004C8A10,
-        original: &[0x8B, 0x44, 0x24, 0x04, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00],
-        function: 0x004C8A10,
-    },
-    Site {
-        id: "lf.trie.sp_trie_4c8ad0_guard",
-        address: 0x004C8AD0,
-        original: &[0x83, 0xEC, 0x0C, 0x53, 0x56, 0x8B, 0xF1],
-        function: 0x004C8AD0,
-    },
-    Site {
-        id: "lf.trie.sp_trie_4c8c80_guard",
-        address: 0x004C8C80,
-        original: &[0x81, 0xEC, 0xF4, 0x00, 0x00, 0x00],
-        function: 0x004C8C80,
-    },
-    Site {
-        id: "lf.trie.sp_pool_4cf9_guard",
-        address: 0x004CF9A2,
-        original: &[0x85, 0xC0, 0x74, 0x0B, 0x8B, 0x48, 0xF8],
-        function: 0x004CF980,
     },
     Site {
         id: "probe.diag.ref_read",
@@ -271,12 +151,6 @@ pub const SITES: &[Site] = &[
         address: 0x00637770,
         original: &[0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0],
         function: 0x00637770,
-    },
-    Site {
-        id: "lf.vo.vo_walk_list",
-        address: 0x006DBFE0,
-        original: &[0x51, 0x8B, 0x4C, 0x24, 0x08],
-        function: 0x006DBFE0,
     },
     Site {
         id: "probe.diag.team_kit",
