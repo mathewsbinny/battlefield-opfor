@@ -623,10 +623,10 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
         let wants_vehicle = lv != "coral_sea";
         let need_inf = force || !inf_hpd.is_file();
         let need_veh = wants_vehicle && (force || !veh_hpd.is_file());
-        if need_inf || need_veh {
-            if let Some(exe) = discover_suite_exe(&opfor)
-                && let Ok(nav_root) = ensure_bf1943_navkit_root(&opfor)
-            {
+        if (need_inf || need_veh)
+            && let Some(exe) = discover_suite_exe(&opfor)
+            && let Ok(nav_root) = ensure_bf1943_navkit_root(&opfor)
+        {
                 let nav_root_s = nav_root.to_string_lossy().into_owned();
                 let off_dir = nav_root.join("work").join("navsample_offline");
                 let samp_dir = nav_root.join("work").join("navsample");
@@ -700,7 +700,6 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
                         let _ = fs::copy(&built_veh, &veh_hpd);
                     }
                 }
-            }
         }
 
         let mut layers: Vec<(&str, PathBuf)> = Vec::new();
