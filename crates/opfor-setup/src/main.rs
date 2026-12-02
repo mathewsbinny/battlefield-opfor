@@ -244,7 +244,56 @@ impl SetupApp {
         args
     }
 
+    /// `SETUP-R1`: Validate required source paths before spawning `opfor-cli install` so missing
+    /// ISO / XBLA / Onslaught paths are never silently skipped.
+    fn validate_install_paths(&self) -> Result<(), String> {
+        let bfbc2 = PathBuf::from(self.bfbc2_dir.trim());
+        if self.bfbc2_dir.trim().is_empty() || !bfbc2.is_dir() {
+            return Err(format!(
+                "Stock BFBC2 directory not found: {}",
+                self.bfbc2_dir.trim()
+            ));
+        }
+        if self.enable_bfbc1 {
+            let p = PathBuf::from(self.bfbc1_iso.trim());
+            if self.bfbc1_iso.trim().is_empty() || !p.is_file() {
+                return Err("BFBC1 is enabled but BFBC1 ISO path is empty or missing.".to_owned());
+            }
+        }
+        if self.enable_bf1943 {
+            let p = PathBuf::from(self.bf1943_xbla.trim());
+            if self.bf1943_xbla.trim().is_empty() || !p.is_file() {
+                return Err(
+                    "BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned(),
+                );
+            }
+        }
+        if self.enable_onslaught {
+            let p = PathBuf::from(self.onslaught_dir.trim());
+            if self.onslaught_dir.trim().is_empty() || !p.is_dir() {
+                return Err(
+                    "Onslaught is enabled but Xbox Onslaught levels directory is empty or missing."
+                        .to_owned(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn spawn_cli(&mut self, title: &str, args: Vec<String>, is_install_run: bool) {
+        if is_install_run
+            && let Err(msg) = self.validate_install_paths()
+        {
+            if let Ok(mut p) = self.progress.lock() {
+                p.running = false;
+                p.done = true;
+                p.succeeded = false;
+                p.status = format!("Path check failed: {msg}");
+                p.logs.clear();
+                p.logs.push(format!("ERROR: {msg}"));
+            }
+            return;
+        }
         let opfor_dir = self.opfor_dir.trim().to_owned();
         let opfor_cli = PathBuf::from(&opfor_dir)
             .join("utility")
@@ -719,5 +768,55 @@ mod tests {
         let args2 = app.build_install_args(false, false);
         assert!(args2.contains(&"--no-bfbc1".to_string()));
         assert!(!args2.contains(&"--bfbc1-iso".to_string()));
+    }
+
+    #[test]
+    fn validate_install_paths_rejects_missing_enabled_sources() {
+        let mut app = SetupApp {
+            opfor_dir: r"C:\OPFOR".into(),
+            bfbc2_dir: String::new(),
+            bfbc1_iso: String::new(),
+            bf1943_xbla: String::new(),
+            onslaught_dir: String::new(),
+            enable_vietnam: false,
+            enable_bfbc1: true,
+            enable_bf1943: false,
+            enable_onslaught: false,
+            bfbc1_mode: Bfbc1Mode::Oasis,
+            weapon_shaders: WeaponShaders::Donor,
+            uninstall_scope: UninstallScope::All,
+            launch_after: false,
+            auto_launched: false,
+            progress: Arc::new(Mutex::new(SharedProgress::default())),
+        };
+        let err = app.validate_install_paths().unwrap_err();
+        assert!(err.contains("BFBC2"), "expected BFBC2 error, got: {err}");
+
+        let tmp = std::env::temp_dir();
+        app.bfbc2_dir = tmp.to_string_lossy().into_owned();
+        let err_bc1 = app.validate_install_paths().unwrap_err();
+        assert!(
+            err_bc1.contains("BFBC1"),
+            "expected BFBC1 ISO error, got: {err_bc1}"
+        );
+
+        app.enable_bfbc1 = false;
+        app.enable_bf1943 = true;
+        let err_43 = app.validate_install_paths().unwrap_err();
+        assert!(
+            err_43.contains("BF1943"),
+            "expected BF1943 XBLA error, got: {err_43}"
+        );
+
+        app.enable_bf1943 = false;
+        app.enable_onslaught = true;
+        let err_ons = app.validate_install_paths().unwrap_err();
+        assert!(
+            err_ons.contains("Onslaught"),
+            "expected Onslaught dir error, got: {err_ons}"
+        );
+
+        app.enable_onslaught = false;
+        assert!(app.validate_install_paths().is_ok());
     }
 }

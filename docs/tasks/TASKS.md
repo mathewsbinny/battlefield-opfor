@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 5, Queued: battlefield-opfor's phase 12, Queued later 95, On hold 23, Done 603, Dropped or merged 77.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 4, Queued: battlefield-opfor's phase 11, Queued later 94, On hold 23, Done 606, Dropped or merged 77.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -19,17 +19,16 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (5)
+## Queued next (4)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | CL-DEVNOTES | OPFOR, private | repos | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13: DOC1 left it in OPFOR because OR13's branch edits it; it is one of the 8 decompiler-tainted documents. |  |  |
-| JS0-actions | all | repos | JS0's clean-up actions: Round light1 did the worktree and stale-target part (CL-ROUNDS) and found CL-JUNC already done. Not done: the other tier A rows (round scratch ca0 / mc0 / xbm0 / bfo-live, retired C# binaries, shaderview ... |  |  |
 | AV-P1 | suite | editor | Asset viewer P1: Geometry & LODs: Shows: parts, LOD chain, vertex declaration + stride, topology (strip / list), bounds, index buffer; compare: part table, stride, indices, decoded streams vs the Xbox source / DICE twin / the stock asset a mod ... | AV-P13 |  |
 | AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
 | AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
 
-## Queued: battlefield-opfor's phase (12)
+## Queued: battlefield-opfor's phase (11)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -39,14 +38,13 @@
 | BOTS-KITS | bfo | navai | Randomised MP kits for bots: All four classes with varied loadouts; bfo tracks it now | AIS-rest2 |  |
 | BOTS-BREACH | bfo | navai | Breach links through destruction: Precomputed links enabled when a wall part is destroyed; bfo tracks it now. 2026-12-02 (suite 59f6e391): k-navbuild now wires navfeat doors/breaches and filters dead links by default; remaining work is runtime breach ... | AIS-rest2 |  |
 | AIRRAID | bfo, OPFOR | pacific | Pacific War: the air raid as a battlefield-opfor host round (with BFBC-M4's entity factory), exact BF1943 fidelity: Branch ww2/air-raid parked (34 ahead / 176 behind, last 2026-11-15) with a 19.7 GB game / work copy in _rounds/airraid; next a human run. Repair stations and Air Superiority / Coral Sea were done 2026-11-14 (the ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
-| BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs took a path match with DICE's PC mp_common for a content match, omitting 902 ... |  |  |
 | HUB0-HUB5 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
 | QM | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | UI0-UI3 |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
 
-## Queued later (95)
+## Queued later (94)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -133,7 +131,6 @@
 | ONS-M2 | bfo | onslaught | Original Xbox Onslaught front end, host answering startPeerHostedGame: The original Xbox Onslaught front end with the host answering startPeerHostedGame, done with the faithful Onslaught port; hours a placeholder. |  |  |
 | OV-SPL1 | suite | editor | Draw DICE's terrain splines, rivers, shores and lakes in the editor's views: A read-only view overlay of every spline and plane by type; SPL1's first step (REF1 idea 3); our own design, better than the reference, never its implementation (the user, 2026-11-28): the design notes record where ... |  |  |
 | QT1 | suite | editor | Level look panel: typed forms for post-processing, sun, minimap / HUD and camera: Typed fields for post-processing per channel, sun angles / size / colour, minimap and HUD placement, camera distance and FOV; each change one project-log operation, previewed in the game-accurate view; only values ... |  |  |
-| SETUP-R1 | bfo | release | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall: The hub: a mod tracker listing every installed module and mod with its state, per-module toggles through the ledger, an all-off state shown in words, the 'OPTION B MODULES' heading reworded. Setup: Verify / Repair ... |  |  |
 | SPL-PROBE1 | suite | terrain | Terrain spline planes: PlaneType census and lake / road geometry against DICE's water: Count the 1,372 planes by type; compare each Lake polygon (Start / EndIndex respected) with the visual water's open-water triangles (WATER-VIS-4 / -6); record shipped Road planes. A probe for SPL1, TG-rest and RD1 |  |  |
 | SPL1 | suite | editor | Spline tool: draw, edit and export DICE terrain splines (roads, rivers, shores, lakes): Overlays first (OV-SPL1: each spline polyline and plane by type, lake fill, river / shore bands from Left / RightEdge, labels; new view-* tokens 3.5:1 on terrain and water), then editing on DICE's own classes ... |  |  |
 | VEH-AI-HELI | OPFOR, bfo, suite | navai | Helicopter bots for BFBC2 and Vietnam: Clear DICE's InvalidForAI / Forbidden driver-seat flags, set HasFlyingAI per level and generate an AerialHeightmap per level; after the BFBC2 bots core. Hours a placeholder. |  |  |
@@ -174,7 +171,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (603)
+## Done (606)
 
 Most recent first.
 
@@ -186,6 +183,7 @@ Most recent first.
 | WW2-OPTOUT | 2026-12-02 |  | bfo | WW2 (Pacific War) opt-out in battlefield-opfor's installers |  |
 | VR4-ERA-SCR | 2026-12-02 |  | bfo | Live smoke verification of ERA-TAGS + SCR7a/SCR8a/b across BFBC1 SP, BFBC1 MP, and BF1943 |  |
 | UI7 | 2026-12-02 |  | bfo | Console / PC menu variants by input device (extern.opforDevice and its event) |  |
+| SETUP-R1 | 2026-12-02 |  | bfo | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall |  |
 | SCR9-DONORS | 2026-12-02 |  | xenolith, bfo | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity |  |
 | PAC-SYSTEMS-BFO | 2026-12-02 |  | bfo | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO) |  |
 | PAC-AWARDS | 2026-12-02 |  | bfo, OPFOR | The Pacific War career and awards | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
@@ -194,10 +192,12 @@ Most recent first.
 | MV0-13 | 2026-12-02 |  | bfo, suite | Dev and research hooks; testrun and the crash reader retargeted at bfo |  |
 | MV0-12 | 2026-12-02 |  | bfo, suite | The map-editor export install in battlefield-opfor |  |
 | MV0-11 | 2026-12-02 |  | bfo | Persistence hardening |  |
+| JS0-actions | 2026-12-02 |  | all | JS0's clean-up actions |  |
 | INP0-INP6 | 2026-12-02 |  | bfo, OPFOR | Controller and keyboard / mouse input for every era |  |
 | HK2 | 2026-12-02 |  | bfo | Host moves and replacements |  |
 | DL1 | 2026-12-02 |  | suite, bfo, xenolith | The GUIs brought in line with the design tokens |  |
 | CLI-RENAME | 2026-12-02 |  | suite, OPFOR, bfo, xenolith | The suite's CLI binary bfbc2.exe renamed to bc2tools.exe, with a forwarding bfbc2.exe shim for one release |  |
+| BC1-DICE | 2026-12-02 |  | bfo, xenolith | Prove the BFBC1 conversion against DICE's own PC versions of shared assets |  |
 | XM8 | 2026-12-01 |  | xenolith, suite | The BFBC1 upgraders and a versioned CLI contract in xenolith |  |
 | XM7 | 2026-12-01 |  | xenolith, suite | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943 |  |
 | XM6 | 2026-12-01 |  | xenolith, suite | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles |  |

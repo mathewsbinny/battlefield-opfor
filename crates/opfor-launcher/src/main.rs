@@ -1054,21 +1054,35 @@ impl OpforApp {
                         .stroke(Stroke::new(1.0, LINE))
                         .inner_margin(Margin::same(16))
                         .show(&mut cols[1], |ui| {
+                            if self.modules.is_empty()
+                                || self.modules.iter().all(|m| !m.enabled)
+                            {
+                                ui.label(
+                                    RichText::new(
+                                        "All modules are currently disabled — enable a module or run Setup to install eras.",
+                                    )
+                                    .color(INK_MUTED),
+                                );
+                                ui.add_space(6.0);
+                            }
                             for m in &self.modules {
                                 ui.horizontal(|ui| {
                                     let has = m.has_content_bundles();
+                                    let active = m.enabled && has;
                                     ui.label(
-                                        RichText::new(if has { "●" } else { "○" }).color(if has {
-                                            ACCENT_TEXT
-                                        } else {
-                                            INK_FAINT
-                                        }),
+                                        RichText::new(if active { "●" } else { "○" }).color(
+                                            if active { ACCENT_TEXT } else { INK_FAINT },
+                                        ),
                                     );
                                     ui.label(RichText::new(&m.name).color(INK).strong());
                                     ui.label(
-                                        RichText::new(format!("({})", m.id))
-                                            .font(FontId::monospace(11.0))
-                                            .color(INK_MUTED),
+                                        RichText::new(format!(
+                                            "({}) [{}]",
+                                            m.id,
+                                            if m.enabled { "enabled" } else { "disabled" }
+                                        ))
+                                        .font(FontId::monospace(11.0))
+                                        .color(INK_MUTED),
                                     );
                                 });
                             }
