@@ -885,17 +885,44 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 .bf1943_xbla
                 .as_ref()
                 .ok_or("bf1943-port requires --bf1943-xbla")?;
+            // WW2B5: reassemble & SHA-256 verify committed assets/ww2 into work/ww2_assets/
+            let ww2_manifest = opts.opfor.join("assets").join("ww2").join("manifest.toml");
+            if ww2_manifest.is_file() {
+                let ww2_out = opts.opfor.join("work").join("ww2_assets");
+                let wa = vec![
+                    "--assets".into(),
+                    opts.opfor.join("assets").join("ww2").display().to_string(),
+                    "--out".into(),
+                    ww2_out.display().to_string(),
+                ];
+                crate::ww2_assets::cmd_ww2_assets(&opts.opfor, &wa)?;
+            }
             let a = vec![
                 "--xbla".into(),
                 xbla.display().to_string(),
                 "--bfbc2".into(),
                 bfbc2_s,
                 "--opfor".into(),
-                opfor_s,
+                opfor_s.clone(),
                 "--ww2-weapon-shaders".into(),
                 opts.ww2_weapon_shaders.clone(),
             ];
-            crate::port::cmd_port_bf1943(&opts.opfor, &a)
+            crate::port::cmd_port_bf1943(&opts.opfor, &a)?;
+            // WW2B5: run WW2B3 verify-module gate on the installed bf1943 module when configured
+            let verify_cfg = opts
+                .opfor
+                .join("config")
+                .join("verify_bf1943.toml");
+            if verify_cfg.is_file() {
+                let va = vec![
+                    "--era".into(),
+                    "bf1943".into(),
+                    "--opfor".into(),
+                    opfor_s,
+                ];
+                crate::verify_module::cmd_verify_module(&opts.opfor, &va)?;
+            }
+            Ok(())
         }
         "bf1943-era-parity" => {
             let a = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];

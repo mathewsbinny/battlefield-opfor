@@ -484,6 +484,7 @@ pub fn init(opfor_root: &Path) {
     let sony = refresh_sony_hid_presence();
     let vp = parse_virtual_pad(&ini);
     VIRTUAL_PAD_ENABLED.store(vp, Ordering::Release);
+    crate::input_scheme::init(opfor_root);
     crate::log_line(&format!(
         "controller: initialized (pref={pref:?}, sony_vid_054c_hid={sony}, virtual_pad={vp}, active_pad={:?})",
         active_gamepad_device()

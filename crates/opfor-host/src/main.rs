@@ -37,6 +37,7 @@ pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
 mod imports;
 mod ini;
+mod input_scheme;
 mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
