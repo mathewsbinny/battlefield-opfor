@@ -379,6 +379,43 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
             ),
             Err(e) => rep.push("source.bf1943_xbla", Level::Fail, e),
         }
+        // WW2B4: Pacific War presence checks (Vietnam DLC & BFBC2 sp_01 campaign bundle)
+        let has_vietnam = opts
+            .bfbc2
+            .join("Package")
+            .join("levels")
+            .join("nam_mp_002")
+            .is_dir();
+        let has_sp01 = opts
+            .bfbc2
+            .join("Dist")
+            .join("win32")
+            .join("levels")
+            .join("sp_01")
+            .is_dir();
+        if has_vietnam && has_sp01 {
+            rep.push(
+                "bf1943.prereqs",
+                Level::Pass,
+                "Vietnam DLC (nam_mp_002) and BFBC2 sp_01 present for Pacific War (WW2B4)",
+            );
+        } else {
+            let mut missing = Vec::new();
+            if !has_vietnam {
+                missing.push("Package/levels/nam_mp_002 (Vietnam DLC)");
+            }
+            if !has_sp01 {
+                missing.push("Dist/win32/levels/sp_01 (BFBC2 SP_01)");
+            }
+            rep.push(
+                "bf1943.prereqs",
+                Level::Warn,
+                format!(
+                    "WW2B4 prerequisite(s) missing in stock BFBC2: {}",
+                    missing.join(", ")
+                ),
+            );
+        }
     }
 
     // 4. Disk space & system RAM

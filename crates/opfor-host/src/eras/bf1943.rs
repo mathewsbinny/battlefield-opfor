@@ -755,3 +755,20 @@ pub unsafe fn install() -> usize {
 pub unsafe fn install() -> usize {
     0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pac_systems_bfo_hashes_and_flight_limits_match_bf1943_spec() {
+        assert_ne!(HASH_TEAM1, HASH_TEAM2);
+        assert_ne!(HASH_TEAM1, HASH_TEAM_NEUTRAL);
+        assert_eq!(allow_hash("Corsair"), djb2_xor(b"Allow:Corsair"));
+        assert_eq!(allow_hash("Zero"), djb2_xor(b"Allow:Zero"));
+        assert_ne!(allow_hash("Corsair"), allow_hash("Zero"));
+        assert_eq!(HORN_EIA, 35);
+        assert_eq!(GEAR_EIA, 36);
+        assert!((GEAR_HEIGHT_LIMIT - 60.0).abs() < f32::EPSILON);
+    }
+}

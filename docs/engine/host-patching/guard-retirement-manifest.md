@@ -34,3 +34,17 @@ All `opfor-host/src/levelfix/` guards are instrumented with `levelfix/hits.rs` (
 1. Run `OPFOREngine.exe` across BFBC2, Vietnam, BF1943 (Wake/Coral Sea), and BFBC1 (Oasis/Harbour/SP_01) with `levelfix/hits.rs` logging enabled.
 2. Inspect `levelfix hits (exit): ...` in `opfor_host.log`.
 3. Only guards with `0` hits across all eras whose converter bucket (`R1`–`R7`) is landed are eligible for removal in a follow-up commit.
+
+## DC0 Root-Cause Map of Final 25 BFBC1-Only Guards (2026-12-02)
+
+Every remaining BFBC1-only active guard clusters into **two** Frostbite 1.0 → 1.5 converter gaps (verified via `bc2tools decomp`):
+
+1. **`VisualTerrain` Streaming / Post-Pass Cluster (8 guards):**
+   - `0x00B85900`, `0x00B85920`, `0x00BB15D2`, `0x00BB19ED`, `0x00BB48D0`, `0x00BB5830`, `0x00A13FCE`, `0x00A073E7`
+   - Callers: `VisualTerrain::FUN_00a16500`, `0x00A138D0`, `0x00BB4D80`.
+   - Root cause: BFBC1 Frostbite 1.0 terrain streaming-tree / decal-overlay nodes leave a null `+0x70` streaming-resource pointer expected by Frostbite 1.5 `VisualTerrain`.
+2. **BFBC1 Shader/Material Parameter Binding Cluster (6 guards):**
+   - `0x0098BD66` (`RENDER_PARAM_GUARD`, caller `0x009C8400`), `0x009A00E4` (`RENDER_TEX_SLOT_GUARD`, caller `0x009BC230 spec_state_flush`), `0x009A12C0`, `0x009C10A0`, `0x009C28A9`, `0x009CBEE0`.
+   - Root cause: BFBC1 mesh `ShaderParameterBlock`s omit vector/texture parameter slots bound by Frostbite 1.5 DX11 shaders.
+3. **SP Cutscene / AI / Refcount Edge Guards (11 guards):**
+   - Cutscene `AnimTree` (`0x0089DDF2`, `0x008A4292`), `SP_AI_ESI14_GUARD` (`0x005ACE57`), `SP_REFCOUNT_INC_GUARD` (`0x00A326DC`), `SP_LOOP_RECURSION_GUARD` (`0x00F5A440`), `SP_STATE_TABLE_GUARD` (`0x0079C150`), etc.

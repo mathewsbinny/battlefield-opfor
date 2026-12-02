@@ -305,6 +305,15 @@ unsafe fn send_simple_menu_event(ui: *mut c_void, event_cstr: &'static [u8]) {
     unsafe { send_evt(ui, std::ptr::null_mut(), event_cstr.as_ptr()) };
 }
 
+/// `UI7`: Send a simple named UI menu event if the UI manager singleton is initialized.
+#[cfg(target_arch = "x86")]
+pub(crate) unsafe fn send_ui_event(event_cstr: &'static [u8]) {
+    let ui = unsafe { *(UI_MANAGER_GLOBAL as *const *mut c_void) };
+    if !ui.is_null() {
+        unsafe { send_simple_menu_event(ui, event_cstr) };
+    }
+}
+
 /// Whether the host has answered a console menu's presence request (`presenceConnected`); the
 /// extern `isPresenceConnected` then reads 1 for BF1943 and BFBC1 (hooks.rs).
 static PRESENCE_ANSWERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

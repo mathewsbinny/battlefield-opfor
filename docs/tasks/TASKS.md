@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 5, Queued: battlefield-opfor's phase 20, Queued later 97, On hold 23, Done 594, Dropped or merged 76.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 5, Queued: battlefield-opfor's phase 16, Queued later 96, On hold 23, Done 598, Dropped or merged 77.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -29,7 +29,7 @@
 | AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
 | AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
 
-## Queued: battlefield-opfor's phase (20)
+## Queued: battlefield-opfor's phase (16)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -44,17 +44,13 @@
 | BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs took a path match with DICE's PC mp_common for a content match, omitting 902 ... |  |  |
 | HUB0-HUB5 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
 | MV0-12 | bfo, suite | editor | The map-editor export install in battlefield-opfor: bfo has no install path for the editor's exports; build on bc2_install::mapedit / IN1. Size M. |  |  |
-| MV0-15 | bfo, OPFOR | tooling | Behaviour tests on battlefield-opfor's Rust host (the C++ test port dropped); the docs condensed: The research / notes move is done (DOC1); the C++ tests are left. Size M. |  |  |
 | QM | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | UI0-UI3 |  |
-| UI7 | bfo | menus | Console / PC menu variants by input device (extern.opforDevice and its event): battlefield-opfor half of the UI family; UI4 = XBM2, UI5 = HUB3 / HUB4, UI6 = HUB1 / HUB2 (duplicates noted, counted once). Shrunk to UI7: UI4 is XBM2, UI5 HUB3-HUB4, UI6 HUB1-HUB2, so each piece of work has one owner |  |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
-| LS4 | bfo | menus | Leaderboards and friends (then unhidden): setLBListPageNr -> requestLBList -> LBListReady -> lbList / lbLocalUserInfo (19 per page) from the local stats; friends empty; the LV3 filter for leaderboards removed Live steps: L-LS4: leaderboard pages of both ... |  |  |
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
-| PAC-SYSTEMS-BFO | bfo | pacific | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO): PAC-SYSTEMS stays done in Project OPFOR; its DLL-side features are rebuilt on battlefield-opfor's host |  |  |
 | SCR9-DONORS | xenolith, bfo | shaders | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity: After SCR7a and SCR8a/b, rotors, propellers, glass, and remaining particle/decal shaders still fall back to BFBC2 donors. 2026-12-01/02 (xenolith ccf8ec4, c90e062 + bfo dbad782): SCR9a/b/c 4-tier SM3.0 Dx9 sampler ... |  |  |
 
-## Queued later (97)
+## Queued later (96)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -66,8 +62,7 @@
 | ONS-HAND1 | xenolith | onslaught | Turn the hand-made Onslaught state into data: the ONS_MP_004 Dx9 hand edit as a rule, Nelson Bay stage 2, work/xbox_dlc extracts: turn the hand-made state into data: the ONS_MP_004 Dx9 hand edit as a recorded rule, Nelson Bay's stage 2 as a stage, work/xbox_dlc extracts from the STFS |  |  |
 | BOT-SETUP1 | bfo | release | Setup's bots stage: suite stockmp generate / build / validate / install per level into the era's overlay: the bots stage: suite stockmp generate / build / validate / install per level into the era's overlay; WW2 kits only on Pacific levels; retire or delegate bfo author-stockmp-ai; one sector-offset rule | BOTS-KITS, STOCKMP-NEXT |  |
 | BOT-GATE1 | bfo | release | The BOT-MEAS1 gate per level in Setup, logged and shown: the BOT-MEAS1 gate per level in Setup, logged and shown | BOT-SETUP1 |  |
-| WW2B4 | bfo | pacific | Setup: the Pacific War opt-out UI, presence checks, ledger records for the module and cache writes, uninstall: Setup: the Pacific War opt-out UI, presence checks (Vietnam DLC, sp_01), ledger records for module and cache writes, uninstall |  |  |
-| WW2B5 | bfo | pacific | Setup wiring: reassemble the assets, run xenolith ports/bf1943 ww2, install through the ledger, verify: Setup wiring: reassemble assets, run xenolith's ports/bf1943 'ww2', install through the ledger, verify (WW2B3) | WW2B4 |  |
+| WW2B5 | bfo | pacific | Setup wiring: reassemble the assets, run xenolith ports/bf1943 ww2, install through the ledger, verify: Setup wiring: reassemble assets, run xenolith's ports/bf1943 'ww2', install through the ledger, verify (WW2B3) |  |  |
 | WW2B6 | bfo | pacific | Clean-machine rehearsal of the WW2 build: empty work / cache / modules, a full Setup run, the three-tier proof: clean-machine rehearsal: empty work / cache / modules/bf1943, a full Setup run, the three-tier proof, the hash manifest recorded | WW2B5 |  |
 | SETUP-REH | bfo | release | Clean-machine rehearsal of the whole Setup into a scratch root with hash comparison against today's install: clean-machine rehearsal into a scratch root: empty modules / cache / work, full run, verify-module, hash comparison against today's install | BOT-GATE1 |  |
 | SETUP-DRY1 | bfo | release | The deferred scratch dry run of Setup (matrix.json dry_run), one build slot: the deferred scratch dry run (see matrix.json dry_run) |  |  |
@@ -126,7 +121,7 @@
 | CUI-ERA | bfo | menus | Per-era extras of the controller look: The per-era extras from the CUI0 inventory (BFBC1 / BF1943 specifics). | CUI1 |  |
 | CUI-HUD | bfo | menus | HUD layers of the console controller look: The console HUD layers from the CUI0 inventory (controller-look HUD pieces) ported. | CUI1 |  |
 | CUI-PS | bfo | input | PlayStation pad support: detect DualShock 3/4 and DualSense, pad input, Ps3 art: Detect DualShock 3 / 4 and DualSense by HID vendor id, including DS4Windows and Steam Input wrapping; pad input working; the prompts show the Ps3 art. | CUI1 |  |
-| CUI1 | bfo | menus | extern.opforDevice and the live device switch of the stock PC glyph / prompt set (UI7 slice): UI7's first slice: switch the PC glyph and prompt set live by the input device in use; after SP-2's ui_state.rs. | UI7 |  |
+| CUI1 | bfo | menus | extern.opforDevice and the live device switch of the stock PC glyph / prompt set (UI7 slice): UI7's first slice: switch the PC glyph and prompt set live by the input device in use; after SP-2's ui_state.rs. |  |  |
 | CUI2 | bfo | input | HUD key names on device change (INP2 slice): INP2's slice: HUD key names change with the device in use; after CUI1. | CUI1 |  |
 | CUI3 | bfo | menus | Console-look strings for the controller pages and prompts: The strings of the Xbox controller look (controls page, reconnect dialog, prompts) ported per era; after CUI1 / CUI2. | CUI1, CUI2 |  |
 | CV12a | xenolith | pacific | BF1943 tripod pose tree from its own data (KORD window): BF1943 tripod pose tree from its own data (KORD window). CT1 impact: donor; when: after WW2B0; 2 tracker items; groups: tripod-pose-tree, remap-30cal-window-proof. |  |  |
@@ -184,16 +179,20 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (594)
+## Done (598)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | XM9-XM11 | 2026-12-02 |  | suite, bfo, OPFOR, xenolith | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired |  |
+| WW2B4 | 2026-12-02 |  | bfo | Setup: the Pacific War opt-out UI, presence checks, ledger records for the module and cache writes, uninstall |  |
 | VR4-ERA-SCR | 2026-12-02 |  | bfo | Live smoke verification of ERA-TAGS + SCR7a/SCR8a/b across BFBC1 SP, BFBC1 MP, and BF1943 |  |
+| UI7 | 2026-12-02 |  | bfo | Console / PC menu variants by input device (extern.opforDevice and its event) |  |
+| PAC-SYSTEMS-BFO | 2026-12-02 |  | bfo | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO) |  |
 | PAC-AWARDS | 2026-12-02 |  | bfo, OPFOR | The Pacific War career and awards | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | NAV-SETUP1 | 2026-12-02 |  | bfo | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger |  |
+| MV0-15 | 2026-12-02 |  | bfo, OPFOR | Behaviour tests on battlefield-opfor's Rust host (the C++ test port dropped); the docs condensed |  |
 | MV0-13 | 2026-12-02 |  | bfo, suite | Dev and research hooks; testrun and the crash reader retargeted at bfo |  |
 | MV0-11 | 2026-12-02 |  | bfo | Persistence hardening |  |
 | HK2 | 2026-12-02 |  | bfo | Host moves and replacements |  |
@@ -785,7 +784,7 @@ Most recent first.
 | OPFOR-CORE | 2026-10-14 |  | OPFOR | Core DLL, launcher and real main menu without Project Rome |  |
 | NAVKIT-START | 2026-10-14 |  | OPFOR, suite | NavKit: path-data format decoded and first generator build |  |
 
-## Dropped or merged (76)
+## Dropped or merged (77)
 
 | Task | Repositories | What | Why |
 |---|---|---|---|
@@ -800,6 +799,7 @@ Most recent first.
 | XM7-W10 | xenolith | menu_art + menu_install (optional) | merged into XM7 |
 | XM7-W1 | xenolith | glTF reader + Type 30 + Type 38 (type38.py, gltf.py) -> work/ww2/type38 identical to the oracle | merged into XM7 |
 | XM12 | xenolith, suite, bfo | NavKit's generator, the stockmp layer writer and the bot gate move into xenolith, so bfo needs only xenolith | dropped: user ruling 2026-11-28: pinned suite tool instead (NavKit and the bot layer stay in the suite; bfo calls a pinned bfbc2.exe, see SETUP-SUITE-CLI) |
+| LS4 | bfo | Leaderboards and friends (then unhidden) | dropped: User ruling (2026-12-02): leaderboards and friend requests/lists will be removed across all eras. |
 | XM5-XM8 | suite, xenolith, bfo | Ledger / atomic writes / stages, the Onslaught port, the WW2 port, the BFBC1 upgraders into xenolith | merged into XM5, XM6, XM7, XM8 (Split into XM5, XM6, XM7 (with XM7-W1..W10) and XM8) |
 | XBM1-XBM7 | bfo | BF1943's and BFBC1's original Xbox menus in the PC engine | merged into XBM1, XBM2, XBM3, XBM4, XBM5, XBM6, XBM7 (Split into XBM1-XBM9, LOC1 and the sub-rounds of _rounds/xbm1/track.json (TK1, 2026-11-28)) |
 | OPFOR-PYTHON | OPFOR, suite | OPFOR's Python pipeline as the implementation | dropped: Replaced by the suite's Rust in OR0-OR15; Python twins retired |

@@ -170,10 +170,58 @@ pub fn filter_event(mode: ModeId, event_name: &str) -> EventFilterDecision {
     }
 }
 
+/// `UI7`: Last input device reported to `extern.opforDevice` (`0=kbm`, `1=xbox`, `2=ps3`).
+static OPFOR_DEVICE: AtomicU8 = AtomicU8::new(0);
+
+/// `UI7`: Map an [`InputDevice`] to the canonical `extern.opforDevice` string (`"kbm"`, `"xbox"`, `"ps3"`).
+#[must_use]
+pub const fn opfor_device_str(dev: crate::ui_state::InputDevice) -> &'static str {
+    match dev {
+        crate::ui_state::InputDevice::KeyboardMouse => "kbm",
+        crate::ui_state::InputDevice::GamepadXbox => "xbox",
+        crate::ui_state::InputDevice::GamepadPlayStation => "ps3",
+    }
+}
+
+/// `UI7`: Current `extern.opforDevice` value (`"kbm"` / `"xbox"` / `"ps3"`).
+#[must_use]
+pub fn current_opfor_device() -> &'static str {
+    match OPFOR_DEVICE.load(Ordering::Acquire) {
+        1 => "xbox",
+        2 => "ps3",
+        _ => "kbm",
+    }
+}
+
+/// `UI7`: Update `extern.opforDevice` and emit `opforDeviceChanged` when the active input device changes.
+/// Returns `true` if the device changed.
+pub fn notify_opfor_device_changed(dev: crate::ui_state::InputDevice) -> bool {
+    let code = match dev {
+        crate::ui_state::InputDevice::KeyboardMouse => 0,
+        crate::ui_state::InputDevice::GamepadXbox => 1,
+        crate::ui_state::InputDevice::GamepadPlayStation => 2,
+    };
+    if OPFOR_DEVICE.swap(code, Ordering::AcqRel) == code {
+        return false;
+    }
+    #[cfg(target_arch = "x86")]
+    unsafe {
+        crate::profile::send_ui_event(b"opforDeviceChanged\0");
+    }
+    crate::log_line(&format!(
+        "ui7: extern.opforDevice -> '{}' (emitted opforDeviceChanged)",
+        opfor_device_str(dev)
+    ));
+    true
+}
+
 /// Constant console extern values answered by the `GENERIC_GETTER_ADDR` (`0x0095A1B0`) hook
-/// (`XBM2` / `XBM3` baseline). Returns `None` to defer to Frostbite's native getter.
+/// (`XBM2` / `XBM3` / `UI7` baseline). Returns `None` to defer to Frostbite's native getter.
 #[must_use]
 pub fn generic_getter_override(mode: ModeId, key: &str) -> Option<&'static str> {
+    if key == "opforDevice" {
+        return Some(current_opfor_device());
+    }
     if !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
         return None;
     }
@@ -188,10 +236,13 @@ pub fn generic_getter_override(mode: ModeId, key: &str) -> Option<&'static str> 
     }
 }
 
-/// HUD extern getter override for `HUD_GETTER_ADDR` (`0x00777B30`, `XBM8` hook point).
+/// HUD extern getter override for `HUD_GETTER_ADDR` (`0x00777B30`, `XBM8` / `UI7` hook point).
 /// Returns `None` to defer to Frostbite's native HUD getter.
 #[must_use]
 pub fn hud_getter_override(mode: ModeId, key: &str) -> Option<&'static str> {
+    if key == "opforDevice" {
+        return Some(current_opfor_device());
+    }
     if !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
         return None;
     }
@@ -591,5 +642,19 @@ mod tests {
         assert_eq!(&patched[6..10], &0x1234_5678u32.to_le_bytes());
         assert_eq!(decode_mode(encode_mode(ModeId::Bfbc1)), ModeId::Bfbc1);
         assert_eq!(decode_mode(encode_mode(ModeId::Bf1943)), ModeId::Bf1943);
+    }
+
+    #[test]
+    fn ui7_opfor_device_extern_tracks_kbm_xbox_and_ps3() {
+        assert_eq!(opfor_device_str(crate::ui_state::InputDevice::KeyboardMouse), "kbm");
+        assert_eq!(opfor_device_str(crate::ui_state::InputDevice::GamepadXbox), "xbox");
+        assert_eq!(opfor_device_str(crate::ui_state::InputDevice::GamepadPlayStation), "ps3");
+        OPFOR_DEVICE.store(1, Ordering::Release);
+        assert_eq!(generic_getter_override(ModeId::Bfbc2, "opforDevice"), Some("xbox"));
+        assert_eq!(hud_getter_override(ModeId::Bf1943, "opforDevice"), Some("xbox"));
+        OPFOR_DEVICE.store(2, Ordering::Release);
+        assert_eq!(generic_getter_override(ModeId::Bfbc1, "opforDevice"), Some("ps3"));
+        OPFOR_DEVICE.store(0, Ordering::Release);
+        assert_eq!(generic_getter_override(ModeId::Vietnam, "opforDevice"), Some("kbm"));
     }
 }

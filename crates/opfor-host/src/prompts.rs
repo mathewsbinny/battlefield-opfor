@@ -77,6 +77,7 @@ pub unsafe fn sync_frame() {
             let ptr = bytes.as_ptr() as u32;
             let label = String::from_utf8_lossy(&bytes[..bytes.len() - 1]).into_owned();
             let _ = unsafe { crate::hooks::write_code(PLATFORM_PUSH + 1, &ptr.to_le_bytes()) };
+            crate::console_menu_hooks::notify_opfor_device_changed(dev);
             crate::padaimer::set_pad_active(code != 0, 1.0, 1.0);
             crate::log_line(&format!(
                 "prompts: switched in-game platform prompts -> {label} ({dev:?})"
