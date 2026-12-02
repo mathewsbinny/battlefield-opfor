@@ -1171,6 +1171,36 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
         ],
     )?;
     println!("{msg}");
+
+    // Stage extracted Onslaught Kynogon HPD v2 navmeshes (present inside 454108A800000003)
+    // into `modules/onslaught/ai/levels/ons_mp_*/{infantry,vehicle}/pathdata.hpd`.
+    if let Some(ai_src_root) = xb_levels_dir.parent().map(|p| p.join("ai").join("levels"))
+        && ai_src_root.is_dir()
+    {
+        let ai_dst_root = opfor_dir
+            .join("modules")
+            .join("onslaught")
+            .join("ai")
+            .join("levels");
+        let mut staged_hpds = 0usize;
+        for ons_lv in ["ons_mp_002", "ons_mp_004", "ons_mp_005", "ons_mp_008"] {
+            for layer in ["infantry", "vehicle"] {
+                let src = ai_src_root.join(ons_lv).join(layer).join("pathdata.hpd");
+                let dst = ai_dst_root.join(ons_lv).join(layer).join("pathdata.hpd");
+                if src.is_file() {
+                    if let Some(p) = dst.parent() {
+                        fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                    }
+                    fs::copy(&src, &dst)
+                        .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+                    staged_hpds += 1;
+                }
+            }
+        }
+        if staged_hpds > 0 {
+            println!("  [onslaught] Staged {staged_hpds} Onslaught HPD navmesh file(s).");
+        }
+    }
     Ok(())
 }
 

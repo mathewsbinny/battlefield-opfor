@@ -393,13 +393,19 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
         }
         "write-manifests" => {
             material.push_str(&format!(
-                "vietnam={}|bfbc1={}|bf1943={}",
-                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943
+                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}",
+                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943, opts.enable_onslaught
             ));
             for m in ModeId::HUB_ORDER {
                 let slug = opfor_vfs::ModeTable::new(0x0F).spec(m).slug;
                 outputs.push(opts.opfor.join("modules").join(slug).join("manifest.toml"));
             }
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("onslaught")
+                    .join("manifest.toml"),
+            );
         }
         "bootstrap-cache" => {
             material.push_str(&fingerprint_path(
@@ -746,6 +752,35 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
         )
         .map_err(|e| format!("ledger install {}: {e}", scope.ledger_owner()))?;
     }
+    let ons_manifest = format!(
+        "id = \"onslaught\"\r\n\
+         name = \"Onslaught Co-op\"\r\n\
+         era_order = 4\r\n\
+         enabled = {}\r\n\
+         matchmaking_mod_id = \"BC2\"\r\n\
+         label = \"BFBC2Ons\"\r\n\
+         accent_hex = \"#f07b19\"\r\n\
+         subtitle = \"4 Co-op Maps · AI\"\r\n\
+         menu_config = \"menuConfig\"\r\n\
+         hud_config = \"hudConfig\"\r\n\
+         game_tips = \"Menu/GameTips/GameTips\"\r\n\
+         kit_count = 4\r\n",
+        opts.enable_onslaught
+    );
+    led.install(
+        EraScope::Onslaught.ledger_owner(),
+        &[(
+            "modules/onslaught/manifest.toml".to_string(),
+            ons_manifest.into_bytes(),
+        )],
+        false,
+        &format!(
+            "SETUP-G1 manifest (onslaught, enabled={})",
+            opts.enable_onslaught
+        ),
+        false,
+    )
+    .map_err(|e| format!("ledger install {}: {e}", EraScope::Onslaught.ledger_owner()))?;
     Ok(())
 }
 

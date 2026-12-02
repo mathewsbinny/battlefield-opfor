@@ -12,6 +12,7 @@
 /cache/
 /work/
 /utility/
+/original/
 
 # Runtime user state, logs, and ledger
 /user/
