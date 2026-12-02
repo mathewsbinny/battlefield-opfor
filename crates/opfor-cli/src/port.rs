@@ -909,13 +909,86 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
         println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
     }
+    // Zero-state level staging (XM10 / WW2B5): when `modules/bf1943/levels/<lv>/` does not yet
+    // exist on a clean install, seed each level and `ww2_common` from the converted `ported/`
+    // XBLA bundles and stock `mp_common` overlays so shaders, SCR4b, CV12b, and era-parity run
+    // end-to-end without requiring a pre-existing legacy OPFOR install.
+    let ported_levels = mod_dir.join("ported").join("dist").join("xenon").join("levels");
+    let stock_mp_common = opfor_dir
+        .join("engine")
+        .join("Dist")
+        .join("win32")
+        .join("levels")
+        .join("mp_common");
+    let copy_if_missing = |src: &Path, dst: &Path| -> Result<(), String> {
+        if !dst.is_file() && src.is_file() {
+            if let Some(p) = dst.parent() {
+                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            fs::copy(src, dst)
+                .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+        }
+        Ok(())
+    };
+    let ww2_common_dir = mod_dir.join("levels").join("ww2_common");
+    copy_if_missing(
+        &ported_levels.join("levels-common-00.fbrb"),
+        &ww2_common_dir.join("level-00.fbrb"),
+    )?;
+    copy_if_missing(
+        &stock_mp_common.join("ingame-00.fbrb"),
+        &ww2_common_dir.join("ingame-00.fbrb"),
+    )?;
+    copy_if_missing(
+        &stock_mp_common.join("loader-00.fbrb"),
+        &ww2_common_dir.join("loader-00.fbrb"),
+    )?;
+    for lv in BF1943_LEVELS {
+        let src_lv = ported_levels.join(lv);
+        let dst_lv = mod_dir.join("levels").join(lv);
+        let src_level = if src_lv.join("level-00.fbrb").is_file() {
+            src_lv.join("level-00.fbrb")
+        } else {
+            src_lv.join("reduced-level-00.fbrb")
+        };
+        copy_if_missing(&src_level, &dst_lv.join("level-00.fbrb"))?;
+        copy_if_missing(
+            &src_lv.join("terrain-00.fbrb"),
+            &dst_lv.join("terrain-00.fbrb"),
+        )?;
+        copy_if_missing(
+            &src_lv.join("vo").join("en-00.fbrb"),
+            &dst_lv.join("vo").join("en-00.fbrb"),
+        )?;
+        copy_if_missing(
+            &stock_mp_common.join("ingame-00.fbrb"),
+            &dst_lv.join("ingame-00.fbrb"),
+        )?;
+        copy_if_missing(
+            &stock_mp_common.join("loader-00.fbrb"),
+            &dst_lv.join("loader-00.fbrb"),
+        )?;
+    }
+
     let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
     translate_bf1943_levels(&opfor_dir, &raw_dir, &xenolith, &[], weapons)?;
     // SCR4b: port BF1943 native 2-part undergrowth meshes into each installed BF1943 level
-    let xb_levels_common = raw_dir.join("levels").join("levels-common-00.fbrb");
+    let xb_levels_dir = if raw_dir.join("dist").join("xenon").join("levels").is_dir() {
+        raw_dir.join("dist").join("xenon").join("levels")
+    } else {
+        raw_dir.join("levels")
+    };
+    let xb_levels_common = xb_levels_dir.join("levels-common-00.fbrb");
     if xb_levels_common.is_file() {
         for lv in BF1943_LEVELS {
-            let xb_lv = raw_dir.join("levels").join(lv).join("level-00.fbrb");
+            let xb_lv = {
+                let a = xb_levels_dir.join(lv).join("level-00.fbrb");
+                if a.is_file() {
+                    a
+                } else {
+                    xb_levels_dir.join(lv).join("reduced-level-00.fbrb")
+                }
+            };
             let pc_lv = mod_dir.join("levels").join(lv).join("level-00.fbrb");
             if xb_lv.is_file() && pc_lv.is_file() {
                 let tmp_ug = pc_lv.with_extension("fbrb.scr4btmp");
@@ -988,6 +1061,116 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         "[Stage 3/3] BF1943 installed cleanly into {}",
         mod_dir.display()
     );
+    Ok(())
+}
+
+/// `opfor-cli port-onslaught --source <dir|stfs> --bfbc2 <dir> [--opfor <dir>]`
+///
+/// Zero-state Onslaught porting pipeline (`SETUP-ONS1` / `ONS-HAND1`):
+/// 1. Accepts either an extracted Xbox `levels/` folder (holding `ons_mp_002/level-00.fbrb`)
+///    or a raw Xbox 360 STFS DLC package file (or folder of STFS packages), extracting STFS
+///    packages read-only into `work/onslaught/extracted/`.
+/// 2. Seeds any missing `modules/onslaught/levels/ons_mp_00{2,4,5,8}/{terrain-00,ingame-00,loader-00,level-00}.fbrb`
+///    from stock BFBC2 `Dist/win32/levels/mp_00{2,4,5,8}/` + `xenolith port-fbrb --game bfbc2 --platform x360`.
+/// 3. Runs `xenolith port-onslaught` to translate Dx9/Dx10/Dx11 shader databases + Mark V / ONS-SIGN1.
+pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let source = flag_val(args, "--source")
+        .or_else(|| flag_val(args, "--onslaught-dir"))
+        .ok_or("usage: opfor-cli port-onslaught --source <dir|stfs> --bfbc2 <dir> [--opfor <dir>]")?;
+    let bfbc2_dir = flag_val(args, "--bfbc2")
+        .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
+    let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let xenolith = opfor_dir.join("utility").join("xenolith.exe");
+    if !xenolith.is_file() {
+        return Err(format!("missing {}", xenolith.display()));
+    }
+
+    // Resolve Xbox levels directory: direct dir, `<dir>/levels`, or extract STFS package(s).
+    let xb_levels_dir = if source.join("ons_mp_002").is_dir() {
+        source.clone()
+    } else if source.join("levels").join("ons_mp_002").is_dir() {
+        source.join("levels")
+    } else {
+        let extract_dir = opfor_dir.join("work").join("onslaught").join("extracted");
+        fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
+        if source.is_file() {
+            println!(
+                "[onslaught] Extracting Xbox STFS package (read-only): {}",
+                source.display()
+            );
+            let _ = extract_stfs(&source, &extract_dir)?;
+        } else if source.is_dir()
+            && let Ok(rd) = fs::read_dir(&source)
+        {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                if p.is_file() {
+                    let _ = extract_stfs(&p, &extract_dir);
+                }
+            }
+        }
+        let cand_a = extract_dir.join("dist").join("xenon").join("levels");
+        let cand_b = extract_dir.join("levels");
+        if cand_a.join("ons_mp_002").is_dir() {
+            cand_a
+        } else if cand_b.join("ons_mp_002").is_dir() {
+            cand_b
+        } else {
+            source.clone()
+        }
+    };
+
+    let stock_levels = bfbc2_dir.join("Dist").join("win32").join("levels");
+    let pc_ons_levels = opfor_dir.join("modules").join("onslaught").join("levels");
+    fs::create_dir_all(&pc_ons_levels).map_err(|e| e.to_string())?;
+
+    // Seed missing PC Onslaught level directories from stock BFBC2 base halves + xenolith port-fbrb
+    for (ons_lv, stock_lv) in [
+        ("ons_mp_002", "mp_002"),
+        ("ons_mp_004", "mp_004"),
+        ("ons_mp_005", "mp_005"),
+        ("ons_mp_008", "mp_008"),
+    ] {
+        let dst_dir = pc_ons_levels.join(ons_lv);
+        fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+        let stock_dir = stock_levels.join(stock_lv);
+        for sub in ["terrain-00.fbrb", "ingame-00.fbrb", "loader-00.fbrb"] {
+            let dst = dst_dir.join(sub);
+            let src = stock_dir.join(sub);
+            if !dst.is_file() && src.is_file() {
+                fs::copy(&src, &dst)
+                    .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+            }
+        }
+        let dst_level = dst_dir.join("level-00.fbrb");
+        let xb_level = xb_levels_dir.join(ons_lv).join("level-00.fbrb");
+        if !dst_level.is_file() && xb_level.is_file() {
+            let msg = run_xenolith(
+                &xenolith,
+                &[
+                    "port-fbrb".into(),
+                    "--game".into(),
+                    "bfbc2".into(),
+                    "--platform".into(),
+                    "x360".into(),
+                    xb_level.display().to_string(),
+                    dst_level.display().to_string(),
+                ],
+            )?;
+            println!("  [onslaught] {ons_lv}: {msg}");
+        }
+    }
+
+    let msg = run_xenolith(
+        &xenolith,
+        &[
+            "port-onslaught".into(),
+            xb_levels_dir.display().to_string(),
+            stock_levels.display().to_string(),
+            pc_ons_levels.display().to_string(),
+        ],
+    )?;
+    println!("{msg}");
     Ok(())
 }
 

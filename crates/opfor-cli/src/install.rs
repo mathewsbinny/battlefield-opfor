@@ -211,6 +211,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["sync-cache"],
     },
+    StepSpec {
+        id: "mp-bots",
+        label: "Author Stock-MP bot AI overlays for MP levels (BOT-SETUP1)",
+        era: EraScope::Core,
+        deps: &["mp-navmeshes"],
+    },
 ];
 
 #[derive(Debug, Clone)]
@@ -646,6 +652,17 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("pathdata.hpd"),
             );
         }
+        "mp-bots" => {
+            material.push_str(&format!("vietnam={}", opts.enable_vietnam));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("stockmp")
+                    .join("levels")
+                    .join("mp_001")
+                    .join("level-00.fbrb"),
+            );
+        }
         _ => {}
     }
 
@@ -940,27 +957,15 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 .onslaught_dir
                 .as_ref()
                 .ok_or("onslaught-port requires --onslaught-dir")?;
-            let xenolith = opts.opfor.join("utility").join("xenolith.exe");
-            let stock_levels = opts.bfbc2.join("Dist").join("win32").join("levels");
-            let pc_ons_levels = opts.opfor.join("modules").join("onslaught").join("levels");
-            let out = std::process::Command::new(&xenolith)
-                .args([
-                    "port-onslaught",
-                    &ons_dir.display().to_string(),
-                    &stock_levels.display().to_string(),
-                    &pc_ons_levels.display().to_string(),
-                ])
-                .output()
-                .map_err(|e| format!("failed to run {}: {e}", xenolith.display()))?;
-            if !out.status.success() {
-                return Err(format!(
-                    "xenolith port-onslaught failed: {}{}",
-                    String::from_utf8_lossy(&out.stdout),
-                    String::from_utf8_lossy(&out.stderr)
-                ));
-            }
-            println!("{}", String::from_utf8_lossy(&out.stdout).trim());
-            Ok(())
+            let a = vec![
+                "--source".into(),
+                ons_dir.display().to_string(),
+                "--bfbc2".into(),
+                bfbc2_s,
+                "--opfor".into(),
+                opfor_s,
+            ];
+            crate::port::cmd_port_onslaught(&opts.opfor, &a)
         }
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
@@ -991,6 +996,17 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 a.push("--force".into());
             }
             crate::stockmp_ai::cmd_mp_navmeshes(&opts.opfor, &a)
+        }
+        "mp-bots" => {
+            let mut eras = vec!["bfbc2"];
+            if opts.enable_vietnam {
+                eras.push("vietnam");
+            }
+            let mut a = vec!["--opfor".into(), opfor_s, "--era".into(), eras.join(",")];
+            if opts.repair {
+                a.push("--force".into());
+            }
+            crate::stockmp_ai::cmd_mp_bots(&opts.opfor, &a)
         }
         other => Err(format!("unknown install step `{other}`")),
     }

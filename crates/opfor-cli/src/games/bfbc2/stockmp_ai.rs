@@ -1152,6 +1152,21 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
                     write_fbrb(&level_fbrb, ver, &entries, true)?;
                 }
             }
+
+            // Reclaim per-level temporary unpacked XMLs and sample bins so multi-era MP builds
+            // stay bounded in disk usage on end-user machines (avoids 80+ GB scratch growth).
+            let _ = fs::remove_dir_all(nav_root.join("work").join("levels").join(&lv));
+            let _ = fs::remove_dir_all(nav_root.join("work").join("navkit").join(&lv));
+            let _ = fs::remove_dir_all(nav_root.join("work").join("navvehicle").join(&lv));
+            for sdir in [&off_dir, &samp_dir] {
+                if let Ok(rd) = fs::read_dir(sdir) {
+                    for ent in rd.flatten() {
+                        if ent.file_name().to_string_lossy().starts_with(&lv) {
+                            let _ = fs::remove_file(ent.path());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1162,6 +1177,81 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
     if !failed.is_empty() {
         println!("[mp-nav] Failed: {}", failed.join(", "));
     }
+    Ok(())
+}
+
+/// `opfor-cli mp-bots [--opfor <dir>] [--era bfbc2,vietnam,bfbc1|all] [--bots-per-team 8] [--force]`
+///
+/// Authors non-destructive Stock-MP bots overlays (`BOT-SETUP1`) into `modules/stockmp/levels/<lv>/level-00.fbrb`
+/// for every installed MP level that has an infantry `pathdata.hpd` navmesh.
+pub fn cmd_mp_bots(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let force = args.iter().any(|a| a == "--force");
+    let era_arg = flag_str(args, "--era").unwrap_or_else(|| "all".to_string());
+    let bots_str = flag_str(args, "--bots-per-team").unwrap_or_else(|| "8".to_string());
+
+    let eras: Vec<&str> = if era_arg.eq_ignore_ascii_case("all") {
+        vec!["bfbc2", "vietnam"]
+    } else {
+        era_arg
+            .split(',')
+            .filter_map(|e| match e.trim().to_ascii_lowercase().as_str() {
+                "bfbc2" => Some("bfbc2"),
+                "vietnam" => Some("vietnam"),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let mut authored = 0usize;
+    let mut skipped = 0usize;
+    let mut failed = 0usize;
+
+    for era in eras {
+        let levels = discover_mp_levels_for_era(&opfor, era);
+        for lv in levels {
+            let inf_hpd = opfor
+                .join("modules")
+                .join(era)
+                .join("ai")
+                .join("levels")
+                .join(&lv)
+                .join("infantry")
+                .join("pathdata.hpd");
+            if !inf_hpd.is_file() {
+                continue;
+            }
+            let out_bundle = opfor
+                .join("modules")
+                .join("stockmp")
+                .join("levels")
+                .join(&lv)
+                .join("level-00.fbrb");
+            if !force && out_bundle.is_file() {
+                skipped += 1;
+                continue;
+            }
+            let a = vec![
+                "--level".into(),
+                lv.clone(),
+                "--opfor".into(),
+                opfor.display().to_string(),
+                "--bots-per-team".into(),
+                bots_str.clone(),
+            ];
+            match cmd_author_stockmp_ai(&opfor, &a) {
+                Ok(()) => authored += 1,
+                Err(e) => {
+                    eprintln!("[mp-bots] ({era}) WARN {lv}: {e}");
+                    failed += 1;
+                }
+            }
+        }
+    }
+
+    println!(
+        "[mp-bots] Done: authored {authored}, skipped {skipped}, failed {failed} Stock-MP bot overlay(s)."
+    );
     Ok(())
 }
 
@@ -1178,6 +1268,12 @@ pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(),
 
     let lv_lower = level.to_ascii_lowercase();
     let src_bundle = [
+        opfor
+            .join("modules")
+            .join("vietnam")
+            .join("levels")
+            .join(&lv_lower)
+            .join("level-00.fbrb"),
         opfor
             .join("engine")
             .join("Package")
