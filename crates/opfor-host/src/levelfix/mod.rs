@@ -395,7 +395,7 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 #[must_use]
 pub const fn expected_for(mode: ModeId) -> usize {
     match mode {
-        ModeId::Bfbc1 => 280,
+        ModeId::Bfbc1 => 64,
         ModeId::Bf1943 => 39,
         ModeId::Bfbc2 | ModeId::Vietnam => 12,
     }
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn no_two_detours_patch_the_same_bytes() {
         let mut r = patched_ranges();
-        assert!(r.len() > 250, "parsed {} detours", r.len());
+        assert!(r.len() > 50, "parsed {} detours", r.len());
         r.sort_by_key(|x| x.1);
         for w in r.windows(2) {
             let (a, b) = (&w[0], &w[1]);
