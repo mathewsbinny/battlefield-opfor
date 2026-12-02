@@ -335,6 +335,12 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
     }
+    // Ensure all installed console/addon levels (BFBC1, BF1943, Onslaught) are registered across
+    // cache/startup-00.fbrb and per-era startup bundles (self-heals after --repair or era toggles).
+    let reg = port::ensure_installed_levels_registered(root)?;
+    if reg > 0 {
+        println!("startup-00.fbrb: registered {reg} missing level description(s).");
+    }
     // the shared startup overlay holds no tombstones (CA0 #13)
     let startup = root.join("cache").join("startup-00.fbrb");
     if startup.is_file() {

@@ -104,25 +104,25 @@ pub fn default_map_rows(mode: ModeId) -> Vec<MapListRow> {
     match mode {
         ModeId::Bf1943 => vec![
             MapListRow {
-                level_path: "Levels/wake_island".into(),
+                level_path: "Levels/WAKE_ISLAND_S".into(),
                 display_name: "Wake Island".into(),
                 mode_key: "CONQUEST".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/guadalcanal".into(),
+                level_path: "Levels/GUADAL_CANAL".into(),
                 display_name: "Guadalcanal".into(),
                 mode_key: "CONQUEST".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/iwo_jima".into(),
+                level_path: "Levels/IWO_JIMA_S".into(),
                 display_name: "Iwo Jima".into(),
                 mode_key: "CONQUEST".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/coral_sea".into(),
+                level_path: "Levels/CORAL_SEA".into(),
                 display_name: "Coral Sea".into(),
                 mode_key: "AIRSUPERIORITY".into(),
                 max_players: 24,
@@ -130,25 +130,25 @@ pub fn default_map_rows(mode: ModeId) -> Vec<MapListRow> {
         ],
         ModeId::Bfbc1 => vec![
             MapListRow {
-                level_path: "Levels/mp_ignition_day1".into(),
+                level_path: "Levels/MP_Beachhead_Day1".into(),
                 display_name: "Oasis".into(),
                 mode_key: "GOLDRUSH".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/mp_harvest_day".into(),
+                level_path: "Levels/MP_Harbour_Day2".into(),
                 display_name: "Harvest Day".into(),
                 mode_key: "GOLDRUSH".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/mp_over_and_out".into(),
+                level_path: "Levels/MP_Monastery_Day2".into(),
                 display_name: "Over and Out".into(),
                 mode_key: "GOLDRUSH".into(),
                 max_players: 24,
             },
             MapListRow {
-                level_path: "Levels/mp_end_of_the_line".into(),
+                level_path: "Levels/MP_Beachhead_Day2".into(),
                 display_name: "End of the Line".into(),
                 mode_key: "GOLDRUSH".into(),
                 max_players: 24,
@@ -167,13 +167,13 @@ pub fn default_saved_games(mode: ModeId) -> Vec<SavedGameRow> {
     vec![
         SavedGameRow {
             slot_index: 0,
-            level_path: "Levels/sp_01".into(),
+            level_path: "Levels/SP_01_GreenAcres".into(),
             mission_name: "Welcome to Bad Company".into(),
             difficulty: "Normal".into(),
         },
         SavedGameRow {
             slot_index: 1,
-            level_path: "Levels/sp_02".into(),
+            level_path: "Levels/SP_02_Traitor_Of_Zabograd".into(),
             mission_name: "Acta Non Verba".into(),
             difficulty: "Normal".into(),
         },
@@ -768,7 +768,7 @@ impl ListServiceState {
             return Some(explicit.to_string());
         }
         match cmd {
-            "startCoralSea" if self.mode == ModeId::Bf1943 => Some("Levels/coral_sea".to_string()),
+            "startCoralSea" if self.mode == ModeId::Bf1943 => Some("Levels/CORAL_SEA".to_string()),
             "joinSession" | "startServerListMatch" => {
                 let idx = args
                     .trim()
@@ -1014,7 +1014,7 @@ mod tests {
         assert_eq!(
             slice[0],
             ExternValue::Array(vec![
-                ExternValue::OwnedStr("Levels/mp_harvest_day".into()),
+                ExternValue::OwnedStr("Levels/MP_Harbour_Day2".into()),
                 ExternValue::OwnedStr("Harvest Day".into()),
                 ExternValue::OwnedStr("GOLDRUSH".into()),
                 ExternValue::Int(24),
@@ -1047,16 +1047,16 @@ mod tests {
         s43.handle_command("setArraySelection", "2");
         assert_eq!(
             s43.resolve_start_route("startQuickMatch", "").as_deref(),
-            Some("Levels/iwo_jima")
+            Some("Levels/IWO_JIMA_S")
         );
         assert_eq!(
             s43.resolve_start_route("startCoralSea", "").as_deref(),
-            Some("Levels/coral_sea")
+            Some("Levels/CORAL_SEA")
         );
         assert_eq!(
-            s43.resolve_start_route("startFindServer", "Levels/guadalcanal,0,CONQUEST")
+            s43.resolve_start_route("startFindServer", "Levels/GUADAL_CANAL,0,CONQUEST")
                 .as_deref(),
-            Some("Levels/guadalcanal")
+            Some("Levels/GUADAL_CANAL")
         );
 
         // BFBC1 serverList & campaign start routes
@@ -1065,15 +1065,15 @@ mod tests {
         sbc1.handle_command("setArraySelection", "1");
         assert_eq!(
             sbc1.resolve_start_route("joinSession", "").as_deref(),
-            Some("Levels/mp_harvest_day")
+            Some("Levels/MP_Harbour_Day2")
         );
         assert_eq!(
             sbc1.resolve_start_route("continueSP", "1").as_deref(),
-            Some("Levels/sp_02")
+            Some("Levels/SP_02_Traitor_Of_Zabograd")
         );
         assert_eq!(
             sbc1.resolve_start_route("newSP", "").as_deref(),
-            Some("Levels/sp_01")
+            Some("Levels/SP_01_GreenAcres")
         );
     }
 

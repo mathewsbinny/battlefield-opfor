@@ -412,8 +412,8 @@ pub fn is_bf1943_menu_ready() -> bool {
 #[must_use]
 pub fn default_era_level(mode: ModeId) -> Option<&'static str> {
     match mode {
-        ModeId::Bf1943 => Some("Levels/wake_island"),
-        ModeId::Bfbc1 => Some("Levels/mp_ignition_day1"),
+        ModeId::Bf1943 => Some("Levels/WAKE_ISLAND_S"),
+        ModeId::Bfbc1 => Some("Levels/MP_Beachhead_Day1"),
         _ => None,
     }
 }
@@ -457,9 +457,9 @@ pub fn resolve_command(
                 toast: None,
             };
         }
-        // LV1 / XBM2: Coral Sea -> local in-memory hostMultiplayer Levels/coral_sea
+        // LV1 / XBM2: Coral Sea -> local in-memory hostMultiplayer Levels/CORAL_SEA
         "startCoralSea" if mode == ModeId::Bf1943 => {
-            return CommandDisposition::HostLocalMatch("Levels/coral_sea".to_string());
+            return CommandDisposition::HostLocalMatch("Levels/CORAL_SEA".to_string());
         }
         // LV1 / XBM4B / LS2: offline matchmaking, server browser & list-page start routes -> local in-memory match
         "startQuickMatch"
@@ -1021,10 +1021,10 @@ mod tests {
         );
         assert!(p.tos_accepted);
 
-        // startCoralSea -> local match Levels/coral_sea
+        // startCoralSea -> local match Levels/CORAL_SEA
         assert_eq!(
             resolve_command(ModeId::Bf1943, "startCoralSea", "", &mut p),
-            CommandDisposition::HostLocalMatch("Levels/coral_sea".to_string())
+            CommandDisposition::HostLocalMatch("Levels/CORAL_SEA".to_string())
         );
 
         // startFindServer / startFindPrivateServer -> local match
@@ -1032,14 +1032,14 @@ mod tests {
             resolve_command(
                 ModeId::Bf1943,
                 "startFindServer",
-                "Levels/guadalcanal,0,CONQUEST",
+                "Levels/GUADAL_CANAL,0,CONQUEST",
                 &mut p
             ),
-            CommandDisposition::HostLocalMatch("Levels/guadalcanal".to_string())
+            CommandDisposition::HostLocalMatch("Levels/GUADAL_CANAL".to_string())
         );
         assert_eq!(
             resolve_command(ModeId::Bfbc1, "startFindPrivateServer", "", &mut p),
-            CommandDisposition::HostLocalMatch("Levels/mp_ignition_day1".to_string())
+            CommandDisposition::HostLocalMatch("Levels/MP_Beachhead_Day1".to_string())
         );
 
         // BFBC1 UIMAIntro -> immediate movieStop so main_root enters main menu cleanly

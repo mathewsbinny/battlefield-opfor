@@ -1201,7 +1201,122 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
             println!("  [onslaught] Staged {staged_hpds} Onslaught HPD navmesh file(s).");
         }
     }
+    let reg = ensure_installed_levels_registered(&opfor_dir)?;
+    if reg > 0 {
+        println!("  [onslaught] Registered {reg} missing level description(s) in startup bundles.");
+    }
     Ok(())
+}
+
+/// Ensures every installed console/addon level (`bfbc1`, `bf1943`, `onslaught`) has its
+/// `Levels/<name>_description.dbx` and `LevelListQuery.dbx` entry registered across
+/// `cache/startup-00.fbrb` and any existing per-era `modules/<era>/async/startup-00.fbrb`.
+///
+/// Idempotent: inspects existing entries first and only invokes `xenolith register-level`
+/// for missing descriptions, so fresh installs, `--repair` runs, and `sync-cache` always
+/// preserve complete cross-era startup parity.
+pub fn ensure_installed_levels_registered(opfor_dir: &Path) -> Result<usize, String> {
+    let xenolith = opfor_dir.join("utility").join("xenolith.exe");
+    if !xenolith.is_file() {
+        return Ok(0);
+    }
+
+    // Collect (level_name, donor) pairs for every installed level across bfbc1, bf1943, onslaught.
+    let mut want: Vec<(&'static str, &'static str)> = Vec::new();
+    let bc1_levels = opfor_dir.join("modules").join("bfbc1").join("levels");
+    for (folder, reg_name, donor) in [
+        ("mp_beachhead_day1", "mp_beachhead_day1", "MP_012GR"),
+        ("mp_beachhead_day2", "mp_beachhead_day2", "MP_012GR"),
+        ("mp_harbour_day1", "mp_harbour_day1", "MP_012GR"),
+        ("mp_harbour_day2", "mp_harbour_day2", "MP_012GR"),
+        ("mp_ignition_day1", "mp_ignition_day1", "MP_012GR"),
+        ("mp_ignition_day2", "mp_ignition_day2", "MP_012GR"),
+        ("mp_monastery_day1", "mp_monastery_day1", "MP_012GR"),
+        ("mp_monastery_day2", "mp_monastery_day2", "MP_012GR"),
+        ("sp_01_greenacres", "sp_01_greenacres", "SP_02"),
+        ("sp_02_traitor_of_zabograd", "sp_02_traitor_of_zabograd", "SP_02"),
+        ("sp_03_crossroads", "sp_03_crossroads", "SP_02"),
+        ("sp_05_par_for_the_course", "sp_05_par_for_the_course", "SP_02"),
+        ("sp_06_hot_zone", "sp_06_hot_zone", "SP_02"),
+        ("sp_07_pow", "sp_07_pow", "SP_02"),
+        ("sp_08_ghost_town", "sp_08_ghost_town", "SP_02"),
+    ] {
+        if bc1_levels.join(folder).join("level-00.fbrb").is_file() {
+            want.push((reg_name, donor));
+        }
+    }
+
+    let bf1943_levels = opfor_dir.join("modules").join("bf1943").join("levels");
+    for (folder, reg_name, donor) in [
+        ("wake_island_s", "WAKE_ISLAND_S", "MP_012CQ"),
+        ("guadal_canal", "GUADAL_CANAL", "MP_012CQ"),
+        ("iwo_jima_s", "IWO_JIMA_S", "MP_012CQ"),
+        ("coral_sea", "CORAL_SEA", "MP_012CQ"),
+    ] {
+        if bf1943_levels.join(folder).join("level-00.fbrb").is_file() {
+            want.push((reg_name, donor));
+        }
+    }
+
+    let ons_levels = opfor_dir.join("modules").join("onslaught").join("levels");
+    for (folder, reg_name, donor) in [
+        ("ons_mp_002", "ONS_MP_002", "MP_002"),
+        ("ons_mp_004", "ONS_MP_004", "MP_004"),
+        ("ons_mp_005", "ONS_MP_005", "MP_005"),
+        ("ons_mp_008", "ONS_MP_008", "MP_008"),
+    ] {
+        if ons_levels.join(folder).join("level-00.fbrb").is_file() {
+            want.push((reg_name, donor));
+        }
+    }
+
+    if want.is_empty() {
+        return Ok(0);
+    }
+
+    let startups = [
+        opfor_dir.join("cache").join("startup-00.fbrb"),
+        opfor_dir
+            .join("modules")
+            .join("bfbc1")
+            .join("async")
+            .join("startup-00.fbrb"),
+        opfor_dir
+            .join("modules")
+            .join("bf1943")
+            .join("async")
+            .join("startup-00.fbrb"),
+    ];
+
+    let mut registered = 0usize;
+    for st in startups {
+        if !st.is_file() {
+            continue;
+        }
+        let Ok((_, entries)) = read_fbrb(&st) else {
+            continue;
+        };
+        let have: std::collections::HashSet<String> = entries
+            .iter()
+            .map(|e| e.name.to_ascii_lowercase())
+            .collect();
+        for &(reg_name, donor) in &want {
+            let key = format!("levels/{}_description.dbx", reg_name.to_ascii_lowercase());
+            if !have.contains(&key) {
+                run_xenolith(
+                    &xenolith,
+                    &[
+                        "register-level".into(),
+                        st.display().to_string(),
+                        reg_name.into(),
+                        donor.into(),
+                    ],
+                )?;
+                registered += 1;
+            }
+        }
+    }
+    Ok(registered)
 }
 
 /// The four BF1943 maps.
