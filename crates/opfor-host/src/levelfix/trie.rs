@@ -304,17 +304,6 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 .set(unsafe { std::mem::transmute::<*const c_void, TrieInsertFn>(tramp) });
             installed += 1;
         }
-        if unsafe {
-            crate::hooks::install_detour(
-                POOL_POP2_GUARD,
-                &POOL_POP2_PROLOGUE,
-                pool_pop2_guard_entry as *const c_void,
-            )
-        }
-        .is_some()
-        {
-            installed += 1;
-        }
         if let Some(tramp) = unsafe {
             crate::hooks::install_detour(
                 TRIE_FIND_LOCK,
@@ -335,6 +324,20 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         } {
             let _ = ORIG_TRIE_REMOVE_LOCK
                 .set(unsafe { std::mem::transmute::<*const c_void, TrieRemoveFn>(tramp) });
+            installed += 1;
+        }
+        if !is_bfbc1 {
+            return installed;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                POOL_POP2_GUARD,
+                &POOL_POP2_PROLOGUE,
+                pool_pop2_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
             installed += 1;
         }
     }

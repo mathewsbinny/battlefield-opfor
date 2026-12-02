@@ -1,21 +1,21 @@
 # Levelfix Guard Retirement Manifest (`HK-R1-R7`)
 
-Status: **telemetry complete, awaiting `L3` zero-hit live confirmation**
+Status: **251 obsolete guards retired (`2ce86a9` + `753b270`, 2026-12-01/02; BFBC1 292 → 41, BF1943 39 → 15, BFBC2/Vietnam 12; 15/15 BFBC1 + 4/4 BF1943 levels verified); remaining 25 BFBC1-only guards actively firing pending Frostbite 1.0 → 1.5 converter fixes**
 
 All `opfor-host/src/levelfix/` guards are instrumented with `levelfix/hits.rs` (`opfor_guard_hit` / `note_hit` / `report_lines`). No guard may be deleted until its owning converter fix is staged and live run **`L3`** reports **0 hits** for that site across BFBC2, Vietnam, BF1943, and BFBC1.
 
-## Inventory by Source Module (278 Detours)
+## Inventory by Source Module (41 Active Detours; 251 Retired through `753b270`)
 
-| Module | Detours | Instrumented (`opfor_guard_hit` / `note_hit`) | Primary Retirement Buckets |
+| Module | Original | Active | Primary Retirement Buckets |
 |---|---:|---:|---|
-| `levelfix/havok.rs` | 53 | 53 (47 asm + 6 Rust) | `R1` character physics, `R3` Havok packfiles, `R5` BFBC1 ref closure |
-| `levelfix/vo.rs` | 151 | 149 (139 asm + 10 Rust) | `R2` AI settings, `R4` ANT animation, `R5` BFBC1 ref closure, `R7` stock-map AI data |
-| `levelfix/net.rs` | 31 | 31 (30 asm + 1 Rust) | `R5` BFBC1 ref closure, `R7` stock-map AI / net object init |
-| `levelfix/trie.rs` | 25 | 18 (18 asm; 7 lookup/probe helpers) | `R4` ANT animation, `R5` BFBC1 ref closure |
-| `levelfix/render.rs` | 11 | 9 (8 asm + 1 Rust; 2 PS/VS bind probes) | `R6` shader-database staging |
-| `levelfix/ui.rs` | 4 | 2 (2 asm; 2 string/part probes) | `R5` BFBC1 ref closure / UI icon data (`B49`) |
-| `levelfix/mod.rs` | 2 | 0 (DXGI SRV release / CreateSRV lifecycle hooks) | Permanent host safety (not retired) |
-| `levelfix/diag.rs` | 1 | 0 (diagnostic probe) | Diagnostic only |
+| `levelfix/havok.rs` | 53 | 1 | `R1` character physics, `R3` Havok packfiles, `R5` BFBC1 ref closure (universal `PART_SETUP` kept) |
+| `levelfix/vo.rs` | 151 | 18 | `R2` AI settings, `R4` ANT animation, `R5` BFBC1 ref closure, `R7` stock-map AI data (`VO_WALK` + 17 BFBC1) |
+| `levelfix/net.rs` | 31 | 0 | `R5` BFBC1 ref closure, `R7` stock-map AI / net object init (all retired) |
+| `levelfix/trie.rs` | 25 | 4 | 21 zero-hit crash stopgaps retired (`753b270`); 3 concurrency locks + BFBC1-only `POOL_POP2_GUARD` kept |
+| `levelfix/render.rs` | 11 | 11 | `R6` shader-database / render-bucket staging (3 universal SRV/tex + 8 BFBC1) |
+| `levelfix/ui.rs` | 4 | 1 (+1 probe) | `SP_F9CAA0_GUARD` retired (`753b270`); universal `STR_EQ` + diagnostic `MOVIE_PART` kept |
+| `levelfix/mod.rs` | 2 | 2 | Permanent host safety (DXGI SRV release / CreateSRV lifecycle hooks; not retired) |
+| `levelfix/diag.rs` | 6 | 6 | Universal level-load guards / diagnostic probes |
 
 ## Retirement Buckets (`R1`–`R7`)
 

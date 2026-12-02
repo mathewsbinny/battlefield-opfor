@@ -49,7 +49,7 @@ A retired site keeps its record with `status = "retired"` and its trail section 
 | Article | Sites | Verdicts |
 |---|---|---|
 | [Level-fix guards: the overview, root causes and retirement](levelfix.md) | 275 (in the five lists below) | 203 retire, 47 fix, 15 replace, 10 keep |
-| [Guard retirement manifest (`HK-R1-R7`)](guard-retirement-manifest.md) | 278 detours (telemetry complete) | `R1`–`R7` retirement buckets, gated on `L3` zero-hit telemetry |
+| [Guard retirement manifest (`HK-R1-R7`)](guard-retirement-manifest.md) | 41 active BFBC1 / 15 BF1943 detours (251 retired through `753b270`) | `R1`–`R7` retirement buckets, gated on `L3` zero-hit telemetry |
 | [Host core: the mapping, the frame hook, the menu dispatcher, the start queue](host-core.md) | 25 | 18 keep, 4 fix, 3 retire |
 | [The network guard: loopback only, by import address](network.md) | 20 | 19 keep, 1 fix |
 | [The user-data redirect: folders, registry and mutex names per era](userdata.md) | 9 | 9 keep |
@@ -96,9 +96,7 @@ All 471 records: 239 retire, 93 keep, 63 fix, 46 dev-only, 20 replace, 8 port, 1
   - 0x4CF9A2's 7-byte patch covers the 0x4CF9A6 site, so that guard never installs ([levelfix-trie.md](levelfix-trie.md#lf-trie-sp_pool_4cf9_guard)).
   - The pad aimer's heap scan reads freed pages without fault handling, and forces console mode off after a level
     change ([input.md](input.md#in-padaimer-scan_heap)).
-- **Guard hit counters (HK1b / HK-R1-R7):** **done** — `levelfix/hits.rs` (`opfor_guard_hit` / `note_hit`) now counts
-  hits across all 278 detours and logs cumulative counts at level start and exit, ready for `L3` zero-hit retirement
-  ([guard-retirement-manifest.md](guard-retirement-manifest.md)).
+- **Guard hit counters & retirement (`HK1b` / `HK-R1-R7`):** **in progress** — `levelfix/hits.rs` (`opfor_guard_hit` / `note_hit`) counts hits and logs cumulative counts at level start and exit. Commits `2ce86a9` and `753b270` retired 251 obsolete guards (BFBC1 292 → 41, BF1943 39 → 15, BFBC2/Vietnam 12; 15/15 BFBC1 + 4/4 BF1943 levels verified; `havok.rs` 53→1, `vo.rs` 151→18, `net.rs` 31→0, `trie.rs` 25→4, `ui.rs` 4→1+probe); remaining 25 BFBC1-only guards actively fire pending Frostbite 1.0 → 1.5 converter fixes ([guard-retirement-manifest.md](guard-retirement-manifest.md)).
 
 ## Every site
 

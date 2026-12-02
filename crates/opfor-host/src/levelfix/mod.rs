@@ -87,10 +87,6 @@ fn is_srv_dead(ptr: usize) -> bool {
         .map(|set| set.contains(&ptr))
         .unwrap_or(false)
 }
-pub(super) static ORIG_NODE_WALK: OnceLock<
-    unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize) -> usize,
-> = OnceLock::new();
-
 #[link(name = "kernel32")]
 unsafe extern "system" {
     pub(super) fn GetModuleHandleExA(flags: u32, name: *const c_void, out: *mut *mut c_void)
@@ -105,10 +101,6 @@ pub(super) struct EaString {
     begin: *const u8,
     end: *const u8,
 }
-
-#[cfg(target_arch = "x86")]
-pub(super) type LevelListWalkFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
 
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn detour_srv_release(this: usize) -> u32 {
@@ -358,16 +350,6 @@ pub(super) unsafe extern "cdecl" fn opfor_check_views(
 
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub(super) unsafe extern "cdecl" fn opfor_is_bad_ptr(p: usize) -> u32 {
-    if !ptr::in_user_range(p, 4) || unsafe { IsBadReadPtr(p as *const c_void, 4) } != 0 {
-        1
-    } else {
-        0
-    }
-}
-
-#[cfg(target_arch = "x86")]
-#[unsafe(no_mangle)]
 pub(super) unsafe extern "cdecl" fn opfor_is_bad_pool_ptr(p: usize) -> u32 {
     if !ptr::in_user_range(p, 4) || unsafe { IsBadWritePtr(p as *mut c_void, 4) } != 0 {
         1
@@ -396,17 +378,15 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 pub const fn expected_for(mode: ModeId) -> usize {
     match mode {
         ModeId::Bfbc1 => 41,
-        ModeId::Bf1943 => 16,
+        ModeId::Bf1943 => 15,
         ModeId::Bfbc2 | ModeId::Vietnam => 12,
     }
 }
 
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
-    // every era: OPFOR's six level-load guards / probes (diag) and the VO walk + texture binding guards (3),
-    // which the BFBC2-era Onslaught console ports need as much as BF1943 and BFBC1
-    // HK1b-5 removed four dead guards: 0x4BCBE7, 0x4BCB5D and 0x4C8A70 (BF1943 and BFBC1) and 0x78EDA0 (BFBC1);
-    // bfo-fix4 dropped BF1943's 0x004CF9A6 guard, which sat inside the 0x004CF9A2 one; fix5 added BFBC1's
-    // loading-root guard 0x0074EAB3 (D2); fix6 the HUD icon-set null-group guard 0x00F9CAA0 (both console eras)
+    // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, and the three
+    // D3D11 texture-binding guards (12 total). BF1943 adds only the 3 Trie concurrency locks (15 total).
+    // BFBC1 adds POOL_POP2_GUARD plus the remaining 25 BFBC1-specific render/vo guards (41 total; 251 retired).
     let expected = expected_for(mode);
     let mut installed = 0usize;
     #[cfg(target_arch = "x86")]
