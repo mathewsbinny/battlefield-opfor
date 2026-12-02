@@ -246,6 +246,7 @@ struct BrowserTimers {
     auto_fill_at: Option<(usize, Instant)>,
     repeat_query_end_at: Option<(usize, Instant)>,
     last_fill: Option<Instant>,
+    last_quick_match: Option<Instant>,
 }
 
 static MATCHES: OnceLock<Vec<OfflineMatch>> = OnceLock::new();
@@ -253,6 +254,7 @@ static TIMERS: Mutex<BrowserTimers> = Mutex::new(BrowserTimers {
     auto_fill_at: None,
     repeat_query_end_at: None,
     last_fill: None,
+    last_quick_match: None,
 });
 
 fn classify_era(section: &str, level_path: &str) -> ModeId {
@@ -787,6 +789,25 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         ModeId::Bfbc2 | ModeId::Vietnam | ModeId::Bf1943
     ) && name == "startQuickMatch"
     {
+        // BF1943's `action_quickmatch` page polls `startQuickMatch` again immediately after
+        // entering the page; debounce so only one local match StartRequest is queued.
+        let debounced = TIMERS.lock().is_ok_and(|mut t| {
+            let now = Instant::now();
+            if t.last_quick_match
+                .is_some_and(|prev| now.duration_since(prev) < Duration::from_secs(5))
+            {
+                true
+            } else {
+                t.last_quick_match = Some(now);
+                false
+            }
+        });
+        if debounced {
+            crate::log_line(&format!(
+                "offline matches: quick match '{args}' debounced (already queued)"
+            ));
+            return true;
+        }
         let levels = panel_levels(active_mode);
         match rules::panel_join_level(&levels, "any,0,ANY", random_index) {
             Some(level) => {

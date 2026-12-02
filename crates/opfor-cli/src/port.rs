@@ -750,6 +750,22 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 println!("  [BF1943] warning: era-fix-font-borders failed: {e}");
             }
             let base_startup = opfor_dir.join("cache").join("startup-00.fbrb");
+            // Ensure all 4 BF1943 levels are registered in cache/startup-00.fbrb before building
+            // modules/bf1943/async/startup-00.fbrb; missing LevelDescription entries crash
+            // Frostbite's spec_loading_screen_s_root (0x0074EA9F) when loading from Play Now.
+            if base_startup.is_file() {
+                for lv in ["WAKE_ISLAND_S", "GUADAL_CANAL", "IWO_JIMA_S", "CORAL_SEA"] {
+                    let _ = run_xenolith(
+                        &xenolith,
+                        &[
+                            "register-level".into(),
+                            base_startup.display().to_string(),
+                            lv.into(),
+                            "MP_012CQ".into(),
+                        ],
+                    );
+                }
+            }
             let stock_startup = bfbc2_dir
                 .join("Dist")
                 .join("win32")
