@@ -2,28 +2,26 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 4, Queued: battlefield-opfor's phase 11, Queued later 94, On hold 23, Done 606, Dropped or merged 77.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 3, Queued: battlefield-opfor's phase 11, Queued later 93, On hold 23, Done 608, Dropped or merged 78.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `python <suite>\tasks\build.py show <code>`.
 
-## In progress (1)
+## In progress (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| TK0 | suite, bfo | repos | The progress trackers as one generated system: the task registry, its generator and check: tasks/registry.toml the source of truth; ROADMAP.md, battlefield-opfor docs/tasks/TASKS.md and the board generated; CHANGELOG, BENCHMARKS, PYTHON_STATUS and RELEASING re-scoped; the 46 review decisions applied | tk0 (suite, bfo) |  |
 
 ## Ready to merge (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (4)
+## Queued next (3)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| CL-DEVNOTES | OPFOR, private | repos | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13: DOC1 left it in OPFOR because OR13's branch edits it; it is one of the 8 decompiler-tainted documents. |  |  |
 | AV-P1 | suite | editor | Asset viewer P1: Geometry & LODs: Shows: parts, LOD chain, vertex declaration + stride, topology (strip / list), bounds, index buffer; compare: part table, stride, indices, decoded streams vs the Xbox source / DICE twin / the stock asset a mod ... | AV-P13 |  |
 | AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
 | AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
@@ -44,7 +42,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: the live steps of every round above in one approved session series, in dependency order, with the agent_rules live protocol Live steps: all L-* / LT-* / LX-* steps listed per round Offline proof: |  |  |
 
-## Queued later (94)
+## Queued later (93)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -78,7 +76,6 @@
 | SPG-rests | suite | docs | SPG2-rest7, SPG3-rest2, SPG4-rest2: the spec's static leftovers: Undergrowth sway, particle shaders, menu message ids, anim-tree elements; renderer fallbacks, event factories; sound graph, Jump / InAir, squad readers, kill cam, save body. Playtest items wait. |  |  |
 | UI0-UI3 | suite | menus | APT menu viewer and editor: static RE, formats, viewer, edit + export: Suite half of the UI family, after the OR rounds with the xenolith migration; UI3 is MC0's option 3 back end. The read-only part (UI2's viewer without the wgpu renderer and glyph text: the display list, frame ... |  |  |
 | NK5-rest2 | suite | navai | NavKit build memory if a level outgrows the budget: Conditional round: stage a reduced, stage b traced in sector chunks. |  |  |
-| MG0 | suite, bf1943, all | repos | The multi-game plan around the GameProfile design (MOH 2010, BFBC1, BF3, MOH WF, BF4), and the suite's rename decided: After the BFBC2 editor is complete; keep a game layer meanwhile. bf1943-tool-suite and xenolith's ECOSYSTEM_ROADMAP plan to fold the tool suites into one frostbite-tool-suite with per-game profiles. MOH 2010 ... |  |  |
 | RCX0-RCXn | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. |  |  |
 | VEH-AI | OPFOR, bfo, suite | navai | Vehicle AI (bots driving, flying, seated): Part of the original project outline; partly in AIS-rest2 (a seated driver) and NKG-rest (vehicle D / F); no round of its own. 2026-12-02 (suite d7a4c1d5, 18b7d3ce): k-navbuild now builds naval water navmeshes + ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | AIW | suite, OPFOR | navai | The AI behaviour simulator, bot AI debugger and tactical map authoring as editor workspaces: Named in the ROADMAP's priority text and EDITOR_ARCHITECTURE section 10, but no queued row. Includes OPFOR's planned suite milestones M6 / M7 (bot AI debugger with OPFOR telemetry, tactical authoring, raised 2026-10-26). |  |  |
@@ -171,7 +168,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (606)
+## Done (608)
 
 Most recent first.
 
@@ -183,6 +180,7 @@ Most recent first.
 | WW2-OPTOUT | 2026-12-02 |  | bfo | WW2 (Pacific War) opt-out in battlefield-opfor's installers |  |
 | VR4-ERA-SCR | 2026-12-02 |  | bfo | Live smoke verification of ERA-TAGS + SCR7a/SCR8a/b across BFBC1 SP, BFBC1 MP, and BF1943 |  |
 | UI7 | 2026-12-02 |  | bfo | Console / PC menu variants by input device (extern.opforDevice and its event) |  |
+| TK0 | 2026-12-02 |  | suite, bfo | The progress trackers as one generated system: the task registry, its generator and check |  |
 | SETUP-R1 | 2026-12-02 |  | bfo | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall |  |
 | SCR9-DONORS | 2026-12-02 |  | xenolith, bfo | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity |  |
 | PAC-SYSTEMS-BFO | 2026-12-02 |  | bfo | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO) |  |
@@ -197,6 +195,7 @@ Most recent first.
 | HK2 | 2026-12-02 |  | bfo | Host moves and replacements |  |
 | DL1 | 2026-12-02 |  | suite, bfo, xenolith | The GUIs brought in line with the design tokens |  |
 | CLI-RENAME | 2026-12-02 |  | suite, OPFOR, bfo, xenolith | The suite's CLI binary bfbc2.exe renamed to bc2tools.exe, with a forwarding bfbc2.exe shim for one release |  |
+| CL-DEVNOTES | 2026-12-02 |  | OPFOR, private | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13 |  |
 | BC1-DICE | 2026-12-02 |  | bfo, xenolith | Prove the BFBC1 conversion against DICE's own PC versions of shared assets |  |
 | XM8 | 2026-12-01 |  | xenolith, suite | The BFBC1 upgraders and a versioned CLI contract in xenolith |  |
 | XM7 | 2026-12-01 |  | xenolith, suite | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943 |  |
@@ -784,7 +783,7 @@ Most recent first.
 | OPFOR-CORE | 2026-10-14 |  | OPFOR | Core DLL, launcher and real main menu without Project Rome |  |
 | NAVKIT-START | 2026-10-14 |  | OPFOR, suite | NavKit: path-data format decoded and first generator build |  |
 
-## Dropped or merged (77)
+## Dropped or merged (78)
 
 | Task | Repositories | What | Why |
 |---|---|---|---|
@@ -814,6 +813,7 @@ Most recent first.
 | BFBC-G | all, bfo | BF1943 port gaps G1-G22 | merged into AIRRAID, DX9-PORT, INGAME, PAC-AWARDS, VEH-AI, WW2-DEFERRED, WW2-NAV (split into the cards that own each open gap: G1 WW2-NAV; G2 VEH-AI; G3 AIRRAID; G15 PAC-AWARDS; G22 DX9-PORT; G23 WW2-DEFERRED; G12, G19, G20, G21 (built, not yet seen in game) INGAME. The other gaps of G1-G22 are done (PACIFIC_GAP_ANALYSIS, "Done since 2026-11-09"); G18, the tutorial, is excluded) |
 | NKS-deep-rest | suite | What NKS-deep B, D and E left | merged into NKM0-NKMn (the same open rules, answered by reading the map builder instead of fitting) |
 | NKG-rest | suite | What NKG2 and NKG3 left | merged into NKM0-NKMn, INGAME (the static items to NKM0-NKMn, the sample runs to INGAME) |
+| MG0 | suite, bf1943, all | The multi-game plan around the GameProfile design (MOH 2010, BFBC1, BF3, MOH WF, BF4), and the suite's rename decided | dropped: Cancelled by the user (2026-12-02) |
 | WIKI | suite | The wiki-style docs restructure of the suite's docs | dropped: the knowledge base (battlefield-opfor's docs/) is the wiki |
 | TOOL-VIEWERS | OPFOR, suite | Separate path-data viewer and spawn map tools | dropped: Became Navigation Studio / Map Inspector, retired 11-20 into the map editor |
 | SPEC-L3-4 | suite | Spec layers 3-4: engine subsystems and the suite's transformations | dropped: the layers exist (SP2); "each porting round adds its spec rules" is a standing rule in RELEASING.md |
