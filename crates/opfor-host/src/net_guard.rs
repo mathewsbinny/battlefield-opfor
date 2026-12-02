@@ -66,10 +66,12 @@ pub mod rules {
         (n == 4).then_some(out)
     }
 
-    /// A host name a DNS call may resolve: "localhost" (any case) or a 127.x.x.x literal.
+    /// A host name a DNS call may resolve: "localhost" (any case), a 127.x.x.x literal, or IPv6 `::1`.
     #[must_use]
     pub fn is_local_name(name: &str) -> bool {
-        name.eq_ignore_ascii_case("localhost") || parse_ipv4(name).is_some_and(|a| a[0] == 127)
+        name.eq_ignore_ascii_case("localhost")
+            || name == "::1"
+            || parse_ipv4(name).is_some_and(|a| a[0] == 127)
     }
 
     /// `gethostbyaddr`: only a 4-byte AF_INET loopback address.
@@ -188,13 +190,14 @@ reals!(
     R_GETADDRINFO,
     R_WINHTTPCONNECT,
     R_WINHTTPSENDREQUEST,
+    R_ICMPSENDECHO,
     R_ICMPSENDECHO2,
     R_NETBIOS,
     R_GETPROCADDRESS,
 );
 
 /// The guarded functions: DLL, export name, wrapper, real slot.
-fn guarded() -> [(&'static str, &'static str, usize, &'static AtomicUsize); 20] {
+fn guarded() -> [(&'static str, &'static str, usize, &'static AtomicUsize); 21] {
     [
         (
             "ws2_32.dll",
@@ -282,6 +285,12 @@ fn guarded() -> [(&'static str, &'static str, usize, &'static AtomicUsize); 20] 
             "WinHttpSendRequest",
             my_winhttpsendrequest as *const () as usize,
             &R_WINHTTPSENDREQUEST,
+        ),
+        (
+            "iphlpapi.dll",
+            "IcmpSendEcho",
+            my_icmpsendecho as *const () as usize,
+            &R_ICMPSENDECHO,
         ),
         (
             "iphlpapi.dll",
@@ -450,6 +459,16 @@ type FnClose = unsafe extern "system" fn(usize) -> i32;
 type FnGetHostByName = unsafe extern "system" fn(LPCSTR) -> LPVOID;
 type FnGetHostByAddr = unsafe extern "system" fn(LPCSTR, i32, i32) -> LPVOID;
 type FnGetAddrInfo = unsafe extern "system" fn(LPCSTR, LPCSTR, LPVOID, *mut LPVOID) -> i32;
+type FnIcmp1 = unsafe extern "system" fn(
+    HANDLE,
+    u32,
+    LPVOID,
+    u32,
+    LPVOID,
+    LPVOID,
+    DWORD,
+    DWORD,
+) -> DWORD;
 type FnIcmp = unsafe extern "system" fn(
     HANDLE,
     HANDLE,
@@ -480,17 +499,26 @@ unsafe extern "system" fn my_socket(af: i32, kind: i32, proto: i32) -> usize {
 }
 
 unsafe extern "system" fn my_bind(s: usize, addr: *const c_void, len: i32) -> i32 {
-    let mut local = [0u8; 16];
+    let mut local = [0u8; 28];
     let mut addr = addr;
-    if let Some(b) = unsafe { sockaddr(addr, len) }
-        && b.len() >= 16
-        && u16::from_le_bytes([b[0], b[1]]) == rules::AF_INET
-        && b[4..8] == [0, 0, 0, 0]
-    {
-        // INADDR_ANY -> INADDR_LOOPBACK: keep the in-process server off the LAN
-        local.copy_from_slice(&b[..16]);
-        local[4..8].copy_from_slice(&[127, 0, 0, 1]);
-        addr = local.as_ptr().cast();
+    if let Some(b) = unsafe { sockaddr(addr, len) } {
+        if b.len() >= 16
+            && u16::from_le_bytes([b[0], b[1]]) == rules::AF_INET
+            && b[4..8] == [0, 0, 0, 0]
+        {
+            // INADDR_ANY -> INADDR_LOOPBACK: keep the in-process server off the LAN
+            local[..16].copy_from_slice(&b[..16]);
+            local[4..8].copy_from_slice(&[127, 0, 0, 1]);
+            addr = local.as_ptr().cast();
+        } else if b.len() >= 28
+            && u16::from_le_bytes([b[0], b[1]]) == rules::AF_INET6
+            && b[8..24].iter().all(|&x| x == 0)
+        {
+            // IPv6 unspecified `::` -> `::1`
+            local[..28].copy_from_slice(&b[..28]);
+            local[23] = 1;
+            addr = local.as_ptr().cast();
+        }
     }
     let r = call_real!(R_BIND, FnAddr, SOCKET_ERROR, (s, addr, len));
     let err = if r != 0 {
@@ -765,6 +793,33 @@ unsafe extern "system" fn my_winhttpsendrequest(
     0
 }
 
+unsafe extern "system" fn my_icmpsendecho(
+    icmp: HANDLE,
+    dest: u32,
+    data: LPVOID,
+    size: u32,
+    options: LPVOID,
+    reply: LPVOID,
+    reply_size: DWORD,
+    timeout: DWORD,
+) -> DWORD {
+    if !rules::icmp_dest_allowed(dest) {
+        let b = dest.to_le_bytes();
+        log_blocked(
+            "ICMP ping (v1) to",
+            &format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]),
+        );
+        unsafe { SetLastError(ERROR_NETWORK_UNREACHABLE) };
+        return 0;
+    }
+    call_real!(
+        R_ICMPSENDECHO,
+        FnIcmp1,
+        0,
+        (icmp, dest, data, size, options, reply, reply_size, timeout)
+    )
+}
+
 unsafe extern "system" fn my_icmpsendecho2(
     icmp: HANDLE,
     event: HANDLE,
@@ -906,8 +961,8 @@ mod tests {
         assert!(is_local_name("127.0.0.1"));
         assert!(is_local_name("127.255.0.9"));
         assert!(
-            !is_local_name("::1"),
-            "OPFOR's rule: an IPv4 literal or localhost"
+            is_local_name("::1"),
+            "HK2: IPv6 loopback literal allowed alongside IPv4 loopback and localhost"
         );
         assert!(!is_local_name("127.1"));
         assert!(!is_local_name("127.0.0.01"));

@@ -334,9 +334,31 @@ impl SetupApp {
 
 impl eframe::App for SetupApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // DL1: Tool Suite Design Language Dark tokens
         let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_rgb(15, 18, 22);
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(26, 31, 38);
+        let surface_1 = egui::Color32::from_rgb(0x1C, 0x1C, 0x1C);
+        let surface_2 = egui::Color32::from_rgb(0x26, 0x26, 0x26);
+        let surface_3 = egui::Color32::from_rgb(0x30, 0x30, 0x30);
+        let line = egui::Color32::from_rgb(0x33, 0x33, 0x33);
+        let line_strong = egui::Color32::from_rgb(0x4A, 0x4A, 0x4A);
+        let ink = egui::Color32::from_rgb(0xE3, 0xE3, 0xE3);
+        let accent = egui::Color32::from_rgb(0x34, 0x75, 0xD0);
+        visuals.panel_fill = surface_1;
+        visuals.window_fill = surface_1;
+        visuals.extreme_bg_color = surface_2;
+        visuals.faint_bg_color = surface_2;
+        visuals.selection.bg_fill = egui::Color32::from_rgba_unmultiplied(0x34, 0x75, 0xD0, 0x44);
+        visuals.selection.stroke = egui::Stroke::new(1.0, accent);
+        visuals.window_stroke = egui::Stroke::new(1.0, line);
+        visuals.window_corner_radius = egui::CornerRadius::same(2);
+        visuals.widgets.inactive.bg_fill = surface_2;
+        visuals.widgets.inactive.weak_bg_fill = surface_2;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+        visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, ink);
+        visuals.widgets.hovered.bg_fill = surface_3;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, line_strong);
+        visuals.widgets.active.bg_fill = surface_3;
+        visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, ink);
         ui.ctx().set_visuals(visuals);
 
         let (running, done, succeeded, is_install_run, fraction, status, logs) = self

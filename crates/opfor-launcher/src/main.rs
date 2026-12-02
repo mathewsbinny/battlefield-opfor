@@ -1044,7 +1044,7 @@ impl OpforApp {
 
                     // Discovered Modules
                     cols[1].label(
-                        RichText::new("OPTION B MODULES")
+                        RichText::new("INSTALLED MODULES")
                             .color(ACCENT_TEXT)
                             .strong(),
                     );

@@ -846,11 +846,149 @@ pub fn resolve_start_route(mode: ModeId, cmd: &str, args: &str) -> Option<String
     with_era_mut(mode, |st| st.resolve_start_route(cmd, args)).flatten()
 }
 
+/// `PAC-AWARDS`: BF1943 weapon/kit service star tiers (Bronze/Silver/Gold/Platinum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WeaponStarTier {
+    None,
+    Bronze,
+    Silver,
+    Gold,
+    Platinum,
+}
+
+impl WeaponStarTier {
+    #[must_use]
+    pub const fn for_kills(kills: i32) -> Self {
+        if kills >= 250 {
+            Self::Platinum
+        } else if kills >= 100 {
+            Self::Gold
+        } else if kills >= 50 {
+            Self::Silver
+        } else if kills >= 25 {
+            Self::Bronze
+        } else {
+            Self::None
+        }
+    }
+}
+
+/// `PAC-AWARDS`: One of BF1943's 12 Xbox 360 achievements represented as a local trophy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bf1943Trophy {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub stat_key: &'static str,
+    pub target: i32,
+    pub progress: i32,
+    pub earned: bool,
+}
+
+/// `PAC-AWARDS`: Computed standalone BF1943 career snapshot (50 ranks, 12 trophies, weapon stars).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bf1943CareerSummary {
+    pub score: i32,
+    pub rank: i32,
+    pub next_rank_score: i32,
+    pub trophies: Vec<Bf1943Trophy>,
+    pub weapon_stars: Vec<(String, WeaponStarTier, i32)>,
+}
+
+/// `PAC-AWARDS`: Evaluate BF1943 career progression (50 ranks, 12 Xbox achievements as trophies,
+/// and weapon service stars) from the isolated `user/bf1943/stats.txt` career map.
+#[must_use]
+pub fn evaluate_bf1943_career(
+    stats: &std::collections::BTreeMap<String, f32>,
+) -> Bf1943CareerSummary {
+    let get = |k: &str| stats.get(k).copied().unwrap_or(0.0).max(0.0) as i32;
+    let score = get("score");
+    // 50 ranks: rank 1 starts at 0 XP, each rank steps by 1000 * rank_index (matches bf1943_rank_rows)
+    let mut rank = 1i32;
+    let mut next_rank_score = 1000i32;
+    for r in 1..=BF1943_RANK_COUNT as i32 {
+        let req = (r - 1) * 1000;
+        if score >= req {
+            rank = r;
+            next_rank_score = if r < BF1943_RANK_COUNT as i32 {
+                r * 1000
+            } else {
+                req
+            };
+        }
+    }
+
+    // 12 authentic BF1943 Xbox 360 achievements as local trophies
+    const TROPHY_SPECS: &[(&str, &str, &str, i32)] = &[
+        ("ach_tour_1", "Tour of Duty I", "rounds_played", 30),
+        ("ach_tour_2", "Tour of Duty II", "rounds_played", 100),
+        ("ach_best_squad", "Best Squad", "best_squad", 1),
+        ("ach_veteran", "Veteran", "flags_captured", 25),
+        ("ach_master", "Master of Your Domain", "kills", 100),
+        ("ach_milkrun", "Milkrun", "air_kills", 1),
+        ("ach_parachutist", "Parachutist", "parachute_uses", 1),
+        ("ach_melee", "Melee Man", "melee_kills", 1),
+        ("ach_motorman", "Motorman", "vehicle_kills", 3),
+        ("ach_pacific", "The Pacific Campaign", "wins", 3),
+        ("ach_attacker", "Attacker", "flags_captured", 5),
+        ("ach_defender", "Defender", "flags_defended", 5),
+    ];
+    let trophies: Vec<Bf1943Trophy> = TROPHY_SPECS
+        .iter()
+        .map(|&(id, title, key, target)| {
+            let progress = get(key).min(target);
+            Bf1943Trophy {
+                id,
+                title,
+                stat_key: key,
+                target,
+                progress,
+                earned: progress >= target,
+            }
+        })
+        .collect();
+
+    let mut weapon_stars = Vec::new();
+    for (k, &v) in stats {
+        let kl = k.to_ascii_lowercase();
+        if let Some(wpn) = kl.strip_prefix("kills_")
+            && !wpn.contains("assist")
+            && !wpn.contains("streak")
+        {
+            let kills = v.max(0.0) as i32;
+            let tier = WeaponStarTier::for_kills(kills);
+            if tier != WeaponStarTier::None {
+                weapon_stars.push((wpn.to_string(), tier, kills));
+            }
+        }
+    }
+
+    Bf1943CareerSummary {
+        score,
+        rank,
+        next_rank_score,
+        trophies,
+        weapon_stars,
+    }
+}
+
 /// Look up a list-service `extern.*` value for `mode`.
 #[must_use]
 pub fn lookup_list_extern(mode: ModeId, key: &str) -> Option<ExternValue> {
     let name = crate::profile::current_name();
     let tag = crate::profile::current_tag();
+    if mode == ModeId::Bf1943 && matches!(key, "awardGrid" | "awardGridQuery" | "rankData") {
+        let career = evaluate_bf1943_career(&crate::persistence::snapshot_stats());
+        let _ = with_era_mut(mode, |st| {
+            // Sync the first 12 cells of the 8x6 BF1943 award grid with the 12 trophy achievements
+            for (cell, tr) in st.bf1943_awards.iter_mut().zip(career.trophies.iter()) {
+                cell.id = tr.id.to_string();
+                cell.title = tr.title.to_string();
+                cell.progress = tr.progress;
+                cell.target = tr.target;
+                cell.earned = tr.earned;
+            }
+        });
+    }
     with_era_mut(mode, |st| st.lookup_extern(key, &name, &tag)).flatten()
 }
 
@@ -1046,5 +1184,23 @@ max_players=24
         // TSV round-trip preserves all rows
         let tsv = serialize_dogtag_tsv(&st.dogtags);
         assert_eq!(parse_dogtag_tsv(&tsv), st.dogtags);
+    }
+
+    #[test]
+    fn pac_awards_evaluates_50_ranks_12_trophies_and_weapon_stars() {
+        let mut stats = std::collections::BTreeMap::new();
+        stats.insert("score".to_string(), 49_500.0);
+        stats.insert("rounds_played".to_string(), 35.0);
+        stats.insert("melee_kills".to_string(), 2.0);
+        stats.insert("kills_m1_garand".to_string(), 110.0);
+        stats.insert("kills_thompson".to_string(), 30.0);
+        let career = evaluate_bf1943_career(&stats);
+        assert_eq!(career.rank, 50);
+        assert_eq!(career.trophies.len(), 12);
+        assert!(career.trophies.iter().any(|t| t.id == "ach_tour_1" && t.earned));
+        assert!(career.trophies.iter().any(|t| t.id == "ach_tour_2" && !t.earned && t.progress == 35));
+        assert!(career.trophies.iter().any(|t| t.id == "ach_melee" && t.earned));
+        assert!(career.weapon_stars.contains(&("m1_garand".to_string(), WeaponStarTier::Gold, 110)));
+        assert!(career.weapon_stars.contains(&("thompson".to_string(), WeaponStarTier::Bronze, 30)));
     }
 }

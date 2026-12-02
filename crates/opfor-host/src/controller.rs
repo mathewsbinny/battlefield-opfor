@@ -54,8 +54,32 @@ pub enum PromptPref {
 
 static PROMPT_PREF: AtomicU8 = AtomicU8::new(PromptPref::Auto as u8);
 static SONY_HID_DETECTED: AtomicBool = AtomicBool::new(false);
+static VIRTUAL_PAD_ENABLED: AtomicBool = AtomicBool::new(false);
 static SONY_STATE: Mutex<Option<XInputState>> = Mutex::new(None);
 static SONY_PKT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// `MV0-13`: True when `[dev] virtual_pad = 1` is enabled in `config/opfor.ini`.
+#[must_use]
+pub fn virtual_pad_enabled() -> bool {
+    VIRTUAL_PAD_ENABLED.load(Ordering::Acquire)
+}
+
+/// `MV0-13`: Parse `[dev] virtual_pad` from `opfor.ini` text.
+#[must_use]
+pub fn parse_virtual_pad(ini_text: &str) -> bool {
+    crate::ini::get_bool(ini_text, "dev", "virtual_pad", false)
+}
+
+/// `MV0-13`: Inject a synthetic gamepad state when `[dev] virtual_pad` is active (for automated test runs).
+pub fn inject_virtual_pad(gp: XInputGamepad) {
+    let pkt = SONY_PKT.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut g) = SONY_STATE.lock() {
+        *g = Some(XInputState {
+            packet_number: pkt,
+            gamepad: gp,
+        });
+    }
+}
 
 /// Parse `controller_prompts=` from `opfor.ini` text.
 #[must_use]
@@ -454,11 +478,14 @@ pub fn refresh_sony_hid_presence() -> bool {
 /// Initialize controller prompt preferences from `config/opfor.ini` and scan Sony HID devices.
 pub fn init(opfor_root: &Path) {
     let ini_path = opfor_root.join("config").join("opfor.ini");
-    let pref = parse_prompt_pref(&crate::ini::read(&ini_path));
+    let ini = crate::ini::read(&ini_path);
+    let pref = parse_prompt_pref(&ini);
     PROMPT_PREF.store(pref as u8, Ordering::Release);
     let sony = refresh_sony_hid_presence();
+    let vp = parse_virtual_pad(&ini);
+    VIRTUAL_PAD_ENABLED.store(vp, Ordering::Release);
     crate::log_line(&format!(
-        "controller: initialized (pref={pref:?}, sony_vid_054c_hid={sony}, active_pad={:?})",
+        "controller: initialized (pref={pref:?}, sony_vid_054c_hid={sony}, virtual_pad={vp}, active_pad={:?})",
         active_gamepad_device()
     ));
 }
@@ -525,5 +552,20 @@ mod tests {
         assert_eq!(gp5.buttons, 0x2000 | 0x0010); // B | Start
         assert_eq!(gp5.left_trigger, 10);
         assert_eq!(gp5.right_trigger, 180);
+    }
+
+    #[test]
+    fn mv0_13_virtual_pad_parses_and_injects_state() {
+        assert!(!parse_virtual_pad(""));
+        assert!(parse_virtual_pad("[dev]\nvirtual_pad = 1\n"));
+        assert!(!parse_virtual_pad("[dev]\nvirtual_pad = 0\n"));
+        let gp = XInputGamepad {
+            buttons: 0x1000,
+            right_trigger: 255,
+            ..Default::default()
+        };
+        inject_virtual_pad(gp);
+        let st = SONY_STATE.lock().unwrap().unwrap();
+        assert_eq!(st.gamepad, gp);
     }
 }

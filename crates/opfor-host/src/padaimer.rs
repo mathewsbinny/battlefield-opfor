@@ -292,7 +292,7 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
     let yaw_bits = [50.0f32.to_bits(), 105.0f32.to_bits()];
     let mut addr = 0x10000usize;
     let mut mi: MemoryBasicInformation = unsafe { std::mem::zeroed() };
-    while found.len() < MAX_FOUND && addr < 0x7FFF_0000 {
+    while found.len() < MAX_FOUND && addr < crate::levelfix::ptr::PTR_END {
         let ok = unsafe {
             VirtualQuery(
                 addr as *const c_void,
@@ -308,7 +308,9 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
         if mi.state == MEM_COMMIT && mi.type_ == MEM_PRIVATE && mi.protect == PAGE_READWRITE {
             let mut q = lo.saturating_add(OFF_YAW);
             while q.saturating_add(16) <= next && found.len() < MAX_FOUND {
-                let bits = unsafe { *(q as *const u32) };
+                let Some(bits) = crate::levelfix::seh::read_u32(q) else {
+                    break;
+                };
                 if bits == yaw_bits[0] || bits == yaw_bits[1] {
                     let base = q - OFF_YAW;
                     let pref = found.len() % aimers.len().max(1);

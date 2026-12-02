@@ -115,6 +115,51 @@ pub mod rules {
         }
     }
 
+    /// `MV0-11` / `PERS-SCORE-2` (`C10`): Merge a finalized multiplayer stats handover into the
+    /// persisted career map. Frostbite's offline stats tree can drop or under-report aggregate
+    /// `kills` on round finalize while still recording per-weapon `kills_*` counters (or hand over
+    /// a zeroed subset). This preserves monotonic career totals and reconciles `kills` against the
+    /// sum of per-weapon kill counters so round kills are never lost.
+    #[must_use]
+    pub fn merge_career_snapshot(
+        existing: &std::collections::BTreeMap<String, f32>,
+        incoming: &std::collections::BTreeMap<String, f32>,
+    ) -> std::collections::BTreeMap<String, f32> {
+        let mut merged = existing.clone();
+        for (k, &v) in incoming {
+            if !v.is_finite() || v <= 0.0 {
+                continue;
+            }
+            let prev = merged.get(k).copied().unwrap_or(0.0);
+            merged.insert(k.clone(), prev.max(v));
+        }
+        // Reconcile aggregate `kills` with the sum of per-weapon `kills_*` keys (PERS-SCORE-2 / C10).
+        let weapon_kills: f32 = merged
+            .iter()
+            .filter(|(k, _)| {
+                let kl = k.to_ascii_lowercase();
+                (kl.starts_with("kills_") || kl.ends_with("_kills"))
+                    && kl != "kills"
+                    && !kl.contains("assist")
+                    && !kl.contains("streak")
+            })
+            .map(|(_, &v)| v.max(0.0))
+            .sum();
+        if weapon_kills > 0.0 {
+            let agg = merged.get("kills").copied().unwrap_or(0.0);
+            if weapon_kills > agg {
+                merged.insert("kills".to_string(), weapon_kills);
+            }
+        }
+        merged
+    }
+
+    /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
+    #[must_use]
+    pub fn read_all_progression(ini_text: &str) -> bool {
+        crate::ini::get_bool(ini_text, "unlocks", "all_progression", true)
+    }
+
     /// The session, as the engine tells it: the UI manager's single-player byte (+0x82CC0, read by 0x8FED40), else
     /// the last noted start's type ([`session_of_start`]); `None` when neither is known.
     #[must_use]
@@ -312,6 +357,7 @@ fn current_session() -> Option<Session> {
 
 static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
 static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
+static ALL_PROGRESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_arch = "x86")]
 type UnlocksComputeFn =
@@ -366,11 +412,14 @@ fn is_local_name(name: &str) -> bool {
 }
 
 pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usize {
+    let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
+    let all_prog = rules::read_all_progression(&opfor_ini);
+    ALL_PROGRESSION.store(all_prog, Ordering::Release);
     let (stats_path, campaign_path) = rules::stats_paths_for_era(opfor_root, initial_mode);
     let stats = parse_stats_txt(&crate::ini::read(&stats_path));
     let campaign = parse_stats_txt(&crate::ini::read(&campaign_path));
     crate::log_line(&format!(
-        "persist: loaded {} career stats from {} and {} campaign stats from {}",
+        "persist: loaded {} career stats from {} and {} campaign stats from {} (all_progression={all_prog})",
         stats.len(),
         stats_path.display(),
         campaign.len(),
@@ -489,10 +538,15 @@ fn store_stats(kind: Session, snapshot: BTreeMap<String, f32>) {
         Session::Multiplayer => (&st.stats_path, &mut st.stats),
         Session::Campaign => (&st.campaign_path, &mut st.campaign),
     };
-    match write_stats(path, &snapshot, kind) {
+    let final_snap = if kind == Session::Multiplayer {
+        rules::merge_career_snapshot(map, &snapshot)
+    } else {
+        snapshot
+    };
+    match write_stats(path, &final_snap, kind) {
         Ok(()) => crate::log_line(&format!(
             "persist: saved {} stats to {}",
-            snapshot.len(),
+            final_snap.len(),
             path.display()
         )),
         // the session keeps them either way (the next finalize or the quit path writes them)
@@ -501,7 +555,7 @@ fn store_stats(kind: Session, snapshot: BTreeMap<String, f32>) {
             path.display()
         )),
     }
-    *map = snapshot;
+    *map = final_snap;
 }
 
 /// The listener's slot +0x20 (PERS-SAVE-2): `handover` is 0 for the 300 s checkpoint, 1 for the finalize (a round's
@@ -725,9 +779,11 @@ unsafe extern "fastcall" fn detour_apply_licenses(
     if let Some(&orig) = ORIG_APPLY_LICENSES.get() {
         unsafe { orig(table, edx, player, stats, state) };
     }
-    // Unlock all progression, promo, and licensed items (including SPECACT kits, Limited Edition,
-    // Veteran, Vietnam, kit shortcuts, and WW2 weapons) by default across every era.
-    unsafe { grant_licensed(table, state.cast(), None, true) };
+    // MV0-11: respect `[unlocks] all_progression` (default true). When disabled, grant only
+    // era-required licensed tokens (Vietnam `"nam"`, WW2 licensed weapons) so progression items
+    // unlock naturally from `user/<era>/stats.txt`.
+    let unlock_all = ALL_PROGRESSION.load(Ordering::Acquire);
+    unsafe { grant_licensed(table, state.cast(), None, unlock_all) };
     if !state.is_null() {
         let s = state as *mut u8;
         let words = unsafe { *(s.add(STATE_BITS_OFF) as *const *mut u32) };
@@ -1034,5 +1090,23 @@ mod tests {
             rules::stats_paths_for_era_idx(root, 3),
             rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc1)
         );
+    }
+
+    #[test]
+    fn mv0_11_career_merge_reconciles_weapon_kills_and_preserves_monotonic_totals() {
+        let mut existing = BTreeMap::new();
+        existing.insert("score".to_string(), 1200.0);
+        existing.insert("kills".to_string(), 10.0);
+        let mut incoming = BTreeMap::new();
+        incoming.insert("score".to_string(), 800.0); // lower partial handover must not clobber
+        incoming.insert("kills_m1_garand".to_string(), 14.0);
+        incoming.insert("kills_thompson".to_string(), 9.0);
+        incoming.insert("kills_assist".to_string(), 5.0); // assists excluded
+        let merged = rules::merge_career_snapshot(&existing, &incoming);
+        assert_eq!(merged.get("score"), Some(&1200.0));
+        assert_eq!(merged.get("kills"), Some(&23.0));
+        assert!(rules::read_all_progression(""));
+        assert!(!rules::read_all_progression("[unlocks]\nall_progression = 0\n"));
+        assert!(rules::read_all_progression("[unlocks]\nall_progression = true\n"));
     }
 }
