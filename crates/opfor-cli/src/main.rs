@@ -341,6 +341,15 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     if reg > 0 {
         println!("startup-00.fbrb: registered {reg} missing level description(s).");
     }
+    // Always ensure MatchmakingModID (PACIFIC / BC1) is stamped onto all console level descriptions
+    // in cache/startup-00.fbrb and per-era startup bundles (even after fresh registration or --repair).
+    let tag_rep = era_tags::stamp_root(root, None, false)?;
+    if tag_rep.entries_updated > 0 {
+        println!(
+            "era-tags: stamped {} level description(s) across startup/level bundles.",
+            tag_rep.entries_updated
+        );
+    }
     // the shared startup overlay holds no tombstones (CA0 #13)
     let startup = root.join("cache").join("startup-00.fbrb");
     if startup.is_file() {

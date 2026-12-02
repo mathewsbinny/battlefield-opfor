@@ -624,16 +624,7 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
         let need_inf = force || !inf_hpd.is_file();
         let need_veh = wants_vehicle && (force || !veh_hpd.is_file());
         if need_inf || need_veh {
-            let mut candidates = vec![
-                opfor.join("utility").join("bfbc2.exe"),
-                PathBuf::from(std::env::var("BFBC2_TOOL_SUITE").unwrap_or_default())
-                    .join("bin")
-                    .join("bfbc2.exe"),
-            ];
-            if let Some(parent) = opfor.parent() {
-                candidates.push(parent.join("bfbc2-tool-suite").join("bin").join("bfbc2.exe"));
-            }
-            if let Some(exe) = candidates.into_iter().find(|p| p.is_file())
+            if let Some(exe) = discover_suite_exe(&opfor)
                 && let Ok(nav_root) = ensure_bf1943_navkit_root(&opfor)
             {
                 let nav_root_s = nav_root.to_string_lossy().into_owned();

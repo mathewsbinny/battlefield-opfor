@@ -1172,6 +1172,12 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     )?;
     println!("{msg}");
 
+    // Enrich newly staged Onslaught loader-00.fbrb / ingame-00.fbrb bundles on fresh installs
+    // (stage-engine runs before onslaught-port creates modules/onslaught/levels/ons_mp_*).
+    if let Err(e) = enrich_onslaught_loader_ingame(&bfbc2_dir, &opfor_dir) {
+        println!("  [onslaught] warning: could not enrich loader/ingame bundles: {e}");
+    }
+
     // Stage extracted Onslaught Kynogon HPD v2 navmeshes (present inside 454108A800000003)
     // into `modules/onslaught/ai/levels/ons_mp_*/{infantry,vehicle}/pathdata.hpd`.
     if let Some(ai_src_root) = xb_levels_dir.parent().map(|p| p.join("ai").join("levels"))
