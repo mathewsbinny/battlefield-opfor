@@ -559,6 +559,20 @@ fn ensure_bf1943_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
             {
                 let _ = std::os::unix::fs::symlink(src, dst);
             }
+            // Fallback when junctions are unavailable (e.g. restricted sandbox): mirror the
+            // level directory with zero-copy hard links (or file copy if cross-volume).
+            if !dst.exists()
+                && fs::create_dir_all(dst).is_ok()
+                && let Ok(rd) = fs::read_dir(src)
+            {
+                for ent in rd.flatten() {
+                    let sp = ent.path();
+                    let dp = dst.join(ent.file_name());
+                    if sp.is_file() && !dp.exists() && fs::hard_link(&sp, &dp).is_err() {
+                        let _ = fs::copy(&sp, &dp);
+                    }
+                }
+            }
         }
     };
     let bf1943_levels = opfor.join("modules").join("bf1943").join("levels");
@@ -827,6 +841,20 @@ fn ensure_mp_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
             {
                 let _ = std::os::unix::fs::symlink(src, dst);
             }
+            // Fallback when junctions are unavailable (e.g. restricted sandbox): mirror the
+            // level directory with zero-copy hard links (or file copy if cross-volume).
+            if !dst.exists()
+                && fs::create_dir_all(dst).is_ok()
+                && let Ok(rd) = fs::read_dir(src)
+            {
+                for ent in rd.flatten() {
+                    let sp = ent.path();
+                    let dp = dst.join(ent.file_name());
+                    if sp.is_file() && !dp.exists() && fs::hard_link(&sp, &dp).is_err() {
+                        let _ = fs::copy(&sp, &dp);
+                    }
+                }
+            }
         }
     };
     let link_children = |src_parent: &Path, dst_parent: &Path| {
@@ -847,9 +875,19 @@ fn ensure_mp_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
         &opfor.join("engine").join("Package").join("levels"),
         &pkg_levels,
     );
+    // Package-only levels (e.g. mp_001sdm, mp_sp_002gr, nam_mp_*) also need a Dist/win32/levels/<lv>
+    // entry when absent so `bfbc2.exe navkit prepare` discovers them.
+    link_children(
+        &opfor.join("engine").join("Package").join("levels"),
+        &dist_levels,
+    );
     link_children(
         &opfor.join("modules").join("vietnam").join("levels"),
         &pkg_levels,
+    );
+    link_children(
+        &opfor.join("modules").join("vietnam").join("levels"),
+        &dist_levels,
     );
     link_children(
         &opfor.join("modules").join("bfbc1").join("levels"),
