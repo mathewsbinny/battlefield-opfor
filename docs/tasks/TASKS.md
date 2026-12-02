@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 5, Queued: battlefield-opfor's phase 15, Queued later 96, On hold 23, Done 599, Dropped or merged 77.
+816 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 5, Queued: battlefield-opfor's phase 14, Queued later 96, On hold 23, Done 600, Dropped or merged 77.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -29,7 +29,7 @@
 | AV-P13 | suite | editor | Asset viewer P13: Compare-to-ground-truth mode (all panels) + DBX field diff: Shows: pairing (Xbox source by name, DICE twin, the stock asset a mod replaces, an imported file), field diff, pass / fail per check, JSON report; headless batch (bfbc2 assetaudit) for audit sweeps. Reader: all ... |  |  |
 | AV-P2 | suite | editor | Asset viewer P2: Textures by channel: Shows: format, flags, mips, R / G / B / A, normal maps as the game reads them (BC3 x=alpha, y=green, z rebuilt), mip coherence, decoded diff vs source / twin / imported file. Reader: bc2-convert texcheck + texture ... | AV-P13 |  |
 
-## Queued: battlefield-opfor's phase (15)
+## Queued: battlefield-opfor's phase (14)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -42,7 +42,6 @@
 | AIRRAID | bfo, OPFOR | pacific | Pacific War: the air raid as a battlefield-opfor host round (with BFBC-M4's entity factory), exact BF1943 fidelity: Branch ww2/air-raid parked (34 ahead / 176 behind, last 2026-11-15) with a 19.7 GB game / work copy in _rounds/airraid; next a human run. Repair stations and Air Superiority / Coral Sea were done 2026-11-14 (the ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | BC1-DICE | bfo, xenolith | bfbc1 | Prove the BFBC1 conversion against DICE's own PC versions of shared assets: Three-repo plan step 3 (DICE's PC bc1_* maps as oracle); conversion-depth rule. AUD-CV1's AUD-D1 (2026-11-28): xenolith bfbc1/dedup.rs took a path match with DICE's PC mp_common for a content match, omitting 902 ... |  |  |
 | HUB0-HUB5 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
-| MV0-12 | bfo, suite | editor | The map-editor export install in battlefield-opfor: bfo has no install path for the editor's exports; build on bc2_install::mapedit / IN1. Size M. |  |  |
 | QM | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | UI0-UI3 |  |
 | CV11c | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-CT1 |  |
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
@@ -159,7 +158,7 @@
 | Release | suite | release | The full suite release: The final suite task; ask the user before starting; ships without tests, with the IN1 diagnostics. |  |  |
 | WW2-DEFERRED | OPFOR | pacific | Deferred WW2 asset items: The free BAR / Type 99 glTF models, a fully working Type 38 Arisaka, the install test bed (deferred by the user 2026-10-31). Also: bazooka rendering (G23). Also: destroyer fire support. Also: the US battle chatter ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | WW2-NAV | bfo, suite | navai | WW2 navmesh and bot planning: Don't start; a WW2 mode in the AI toolkit refusing modern kits; planes single-seaters. BF1943 port gap G1 (from BFBC-G). Rescoped to battlefield-opfor and the suite's NavKit WW2 mode |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
-| AURORA | suite, bfo | editor | The first in-game test of an exported Aurora level: Waits for in-game tests. Includes the first in-game test of any exported level (OPFOR, raised 2026-11-19). OPFOR's 2026-11-05 hold (no Aurora reuse until a full map editor) was lifted by the 2026-11-16 editor ruling. ... | MV0-12 |  |
+| AURORA | suite, bfo | editor | The first in-game test of an exported Aurora level: Waits for in-game tests. Includes the first in-game test of any exported level (OPFOR, raised 2026-11-19). OPFOR's 2026-11-05 hold (no Aurora reuse until a full map editor) was lifted by the 2026-11-16 editor ruling. ... |  |  |
 | ONS-FAITHFUL | OPFOR, xenolith, bfo | onslaught | A faithful Xbox Onslaught port without the community mod's work: Keep the mod install and its backups for now; the night lamps of ONS_MP_002 to be converted, not dropped. 2026-12-01/02 (xenolith dac7fee + bfo dbad782): ONS-SIGN1 road-sign decl and ONS-FAITHFUL / OPFOR-CONTENT port ... |  |  |
 | INGAME | all, OPFOR, bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Backlog: terrain_edit section 5 (E5 / E7 / TG), E4's gameplay edits, AIS-rest2 steps 1-10, SPG2-rest7's probes, the stock-MP AI play test and experiment 0, Wake / ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | CRASH-INV | bfo | host | The OPFOREngine.exe crash investigation: Until the user asks. Re-checked after VR-fix4; closed (dropped) if the crash does not reproduce |  |  |
@@ -178,7 +177,7 @@
 | REG-PROBE1 | suite | formats | Registered but absent level bundles: does start-up really crash?: The Mod Loader pre-registered 10 community levels whether or not installed; test a fully absent registered level against a half-present one on a scratch copy (CSUM-CHK-2's open condition). In game, so on hold |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (599)
+## Done (600)
 
 Most recent first.
 
@@ -194,6 +193,7 @@ Most recent first.
 | NAV-SETUP1 | 2026-12-02 |  | bfo | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger |  |
 | MV0-15 | 2026-12-02 |  | bfo, OPFOR | Behaviour tests on battlefield-opfor's Rust host (the C++ test port dropped); the docs condensed |  |
 | MV0-13 | 2026-12-02 |  | bfo, suite | Dev and research hooks; testrun and the crash reader retargeted at bfo |  |
+| MV0-12 | 2026-12-02 |  | bfo, suite | The map-editor export install in battlefield-opfor |  |
 | MV0-11 | 2026-12-02 |  | bfo | Persistence hardening |  |
 | HK2 | 2026-12-02 |  | bfo | Host moves and replacements |  |
 | DL1 | 2026-12-02 |  | suite, bfo, xenolith | The GUIs brought in line with the design tokens |  |

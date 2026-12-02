@@ -20,6 +20,7 @@ mod fn2_fix;
 mod games;
 mod gm3_data;
 mod install;
+mod mapedit_install;
 mod port;
 mod preflight;
 mod refs_case;
@@ -196,6 +197,9 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "write-manifests" => setup_bootstrap::cmd_write_manifests(root, &args[1..]),
         "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(root, &args[1..]),
         "suite-check" => suite_cli::cmd_suite_check(root, &args[1..]),
+        "mapedit-install" => mapedit_install::cmd_mapedit_install(root, &args[1..]),
+        "mapedit-uninstall" => mapedit_install::cmd_mapedit_uninstall(root, &args[1..]),
+        "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
         "install" => install::cmd_install(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     }
