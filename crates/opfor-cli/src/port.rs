@@ -1315,8 +1315,120 @@ pub fn ensure_installed_levels_registered(opfor_dir: &Path) -> Result<usize, Str
                 registered += 1;
             }
         }
+        if want.iter().any(|&(n, _)| n == "CORAL_SEA") && ensure_coral_sea_air_superiority(&st)? {
+            registered += 1;
+        }
     }
     Ok(registered)
+}
+
+/// Ensures `GameModes/AirSuperiority.dbx` exists in `startup_path` (cloned from
+/// `GameModes/NamConquest.dbx` with `ModeID = airsuperiority`, `MatchmakingQueryID = CONQUEST`)
+/// and wires `Levels/CORAL_SEA_description.dbx`'s `GameMode` ref to it.
+fn ensure_coral_sea_air_superiority(startup_path: &Path) -> Result<bool, String> {
+    use x360_frostbite::dbx::edit::{EditDbx, NodeId};
+
+    const AS_PART_GUID: &str = "A1B2C3D4-1943-4A53-8001-C0A15EA00001";
+    const AS_INST_GUID: &str = "A1B2C3D4-1943-4A53-8002-C0A15EA00002";
+
+    fn walk(d: &EditDbx, n: NodeId, out: &mut Vec<NodeId>) {
+        out.push(n);
+        if let Some(children) = d.children(n) {
+            for &c in children {
+                walk(d, c, out);
+            }
+        }
+    }
+
+    let (ver, mut entries) = read_fbrb(startup_path)?;
+    let mut dirty = false;
+
+    let mode_guid_lower = if let Some(existing) = entries
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case("GameModes/AirSuperiority.dbx"))
+    {
+        let d = EditDbx::parse(&existing.data).map_err(|e| format!("AirSuperiority dbx: {e}"))?;
+        d.partition()
+            .and_then(|p| d.attr(p, b"primaryInstance"))
+            .map(|g| String::from_utf8_lossy(g).to_ascii_lowercase())
+            .unwrap_or_else(|| AS_INST_GUID.to_ascii_lowercase())
+    } else {
+        let Some(donor) = entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case("GameModes/NamConquest.dbx"))
+            .cloned()
+        else {
+            return Ok(false);
+        };
+        let mut d = EditDbx::parse(&donor.data).map_err(|e| format!("NamConquest dbx: {e}"))?;
+        if let Some(p) = d.partition() {
+            d.set_attr(p, b"guid", AS_PART_GUID.as_bytes())
+                .map_err(|e| format!("set part guid: {e}"))?;
+            d.set_attr(p, b"primaryInstance", AS_INST_GUID.as_bytes())
+                .map_err(|e| format!("set primaryInstance: {e}"))?;
+        }
+        if let Some(&inst) = d.instances().first() {
+            d.set_attr(inst, b"guid", AS_INST_GUID.as_bytes())
+                .map_err(|e| format!("set inst guid: {e}"))?;
+            d.set_attr(inst, b"id", b"AirSuperiority")
+                .map_err(|e| format!("set inst id: {e}"))?;
+            for (field, val) in [
+                (&b"Name"[..], &b"GameModes/AirSuperiority"[..]),
+                (b"ModeID", b"airsuperiority"),
+                (b"MatchmakingQueryID", b"CONQUEST"),
+                (b"Description", b"MP_GAMEMODE_AIRSUPERIORITY_NAME"),
+            ] {
+                if let Some(ch) = d.child(inst, field) {
+                    d.set_text(ch, val)
+                        .map_err(|e| format!("set {}: {e}", String::from_utf8_lossy(field)))?;
+                }
+            }
+        }
+        let bytes = d.write().map_err(|e| format!("write AirSuperiority: {e}"))?;
+        let mut entry = donor;
+        entry.name = "GameModes/AirSuperiority.dbx".into();
+        entry.data = bytes;
+        entries.push(entry);
+        dirty = true;
+        AS_INST_GUID.to_ascii_lowercase()
+    };
+
+    let want_ref = format!("gamemodes/airsuperiority/{mode_guid_lower}");
+    if let Some(coral) = entries
+        .iter_mut()
+        .find(|e| e.name.eq_ignore_ascii_case("Levels/CORAL_SEA_description.dbx"))
+    {
+        let mut d = EditDbx::parse(&coral.data).map_err(|e| format!("CORAL_SEA desc dbx: {e}"))?;
+        let mut nodes = Vec::new();
+        for &r in d.roots() {
+            walk(&d, r, &mut nodes);
+        }
+        let mut changed_ref = false;
+        for n in nodes {
+            if d.attr(n, b"name").is_some_and(|v| v == b"GameMode") {
+                let cur = d
+                    .attr(n, b"ref")
+                    .map(|v| String::from_utf8_lossy(v).to_ascii_lowercase())
+                    .unwrap_or_default();
+                if cur != want_ref {
+                    d.set_attr(n, b"ref", want_ref.as_bytes())
+                        .map_err(|e| format!("set Coral Sea GameMode ref: {e}"))?;
+                    changed_ref = true;
+                }
+            }
+        }
+        if changed_ref {
+            coral.data = d
+                .write()
+                .map_err(|e| format!("write CORAL_SEA_description: {e}"))?;
+            dirty = true;
+        }
+    }
+
+    if dirty {
+        write_fbrb(startup_path, ver, &entries, true)?;
+    }
+    Ok(dirty)
 }
 
 /// The four BF1943 maps.
