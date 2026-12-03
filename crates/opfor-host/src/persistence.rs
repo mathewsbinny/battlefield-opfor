@@ -412,6 +412,7 @@ fn is_local_name(name: &str) -> bool {
 }
 
 pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usize {
+    crate::opfor_nemesis::set_active_era_mode(initial_mode);
     let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
     let all_prog = rules::read_all_progression(&opfor_ini);
     ALL_PROGRESSION.store(all_prog, Ordering::Release);
@@ -611,6 +612,7 @@ unsafe extern "fastcall" fn detour_stats_commit(
             }
             if c.round_ended {
                 crate::onslaught_hud::on_round_ended();
+                crate::opfor_nemesis::on_mp_round_finalize();
             }
         }
     }

@@ -19,6 +19,7 @@
 
 mod ai_runtime;
 mod apt_addproperty;
+mod bot_roster;
 mod console_hud;
 mod console_input;
 mod console_lists;

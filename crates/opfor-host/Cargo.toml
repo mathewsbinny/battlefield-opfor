@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 opfor-vfs = { path = "../opfor-vfs" }
-nemesis-proto = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "649cacb8a2f8b0c5a3734d42404c0635d67f9a04" }
-nemesis-core = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "649cacb8a2f8b0c5a3734d42404c0635d67f9a04" }
-nemesis-nav = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "649cacb8a2f8b0c5a3734d42404c0635d67f9a04" }
-nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "649cacb8a2f8b0c5a3734d42404c0635d67f9a04" }
+nemesis-proto = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "59aa88202dff734337b942ab81ccc833f356a77b" }
+nemesis-core = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "59aa88202dff734337b942ab81ccc833f356a77b" }
+nemesis-nav = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "59aa88202dff734337b942ab81ccc833f356a77b" }
+nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "59aa88202dff734337b942ab81ccc833f356a77b" }

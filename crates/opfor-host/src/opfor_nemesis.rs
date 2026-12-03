@@ -16,12 +16,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 
 use nemesis_ai::{
-    AgentRole, SensorConfig, SkillTier, TacticalAgentManager, TelemetryMask, ZoneObjective,
+    AgentPerformanceProfile, AgentRole, MemoryError, SensorConfig, SkillTier, TacticalAgentManager,
+    TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
 use nemesis_nav::{NavMesh, PolyFlags, PolyId, WaypointFlags, WaypointGraph, WaypointId};
@@ -77,6 +78,7 @@ const FB_OPERATOR_NEW: usize = 0x0042_0DB0;
 const ENTRY_INPUT_CTOR: usize = 0x0062_3390;
 const ENTRY_INPUT_STATE_CTOR: usize = 0x0061_C790;
 const SOLDIER_SET_AIM_FN: usize = 0x006A_6460;
+const SOLDIER_ON_ENTRY_INPUT_FN: usize = 0x006B_0830;
 const SPAWN_MGR_GET_TEAM_SPAWNS: usize = 0x006F_FE90;
 const SPAWN_ENTITY_GET_ID: usize = 0x0061_0F00;
 const SPAWN_MGR_SPAWN_PLAYER: usize = 0x0072_D910;
@@ -85,10 +87,36 @@ const GET_TEAM_KIT_TABLE: usize = 0x006C_9350;
 const GET_TEAM_KIT: usize = 0x006D_C280;
 const KIT_REGISTRY_GLOBAL: usize = 0x0156_D500;
 const KIT_LOOKUP_FN: usize = 0x005D_EB30;
+const ENTITY_MGR_CREATE_ITER: usize = 0x0102_6AD0;
+const ENTITY_ITER_NEXT: usize = 0x0101_FDA0;
+const CAPTURE_POINT_TYPEINFO: usize = 0x01BF_2E88;
 const SERVER_PLAYER_KIT_OFFSET: usize = 0xD24;
 const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
 const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
+
+// Verified BFBC2 build 795745 `EntryInputAction` enum indices (extracted from `BFBC2Game.exe` TypeInfo).
+const EIA_THROTTLE: usize = 0;
+const EIA_STRAFE: usize = 1;
+const EIA_BRAKE: usize = 2;
+const EIA_YAW: usize = 4;
+const EIA_PITCH: usize = 5;
+const EIA_ROLL: usize = 6;
+const EIA_FIRE: i32 = 8;
+const EIA_ALT_FIRE: i32 = 12;
+const EIA_JUMP: i32 = 15;
+const EIA_CHANGE_VEHICLE: i32 = 16;
+const EIA_CHANGE_ENTRY: i32 = 17;
+const EIA_CHANGE_POSE: i32 = 26;
+const EIA_INTERACT: i32 = 27;
+const EIA_TOGGLE_PARACHUTE: i32 = 28;
+const EIA_RELOAD: i32 = 29;
+const EIA_SPRINT: i32 = 31;
+const EIA_STATIC_GADGET: i32 = 34;
+const EIA_DYNAMIC_GADGET1: i32 = 35;
+const EIA_DYNAMIC_GADGET2: i32 = 36;
+const EIA_THROW_GRENADE: i32 = 38;
+const EIA_ORDER: i32 = 39;
 
 // Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, `spec-task-notes.md`).
 const PLAYER_TEAM_OFFSET: usize = 0xA8;
@@ -99,8 +127,6 @@ const PLAYER_IS_AI_OFFSET: usize = 0xD84;
 const ENTITY_DATA_OFFSET: usize = 0x0C;
 const ENTITY_NAME_SID_OFFSET: usize = 0x210;
 
-/// Verified BFBC2 `EntryInputAction` index for Jump (`spec-task-notes.md` AIS-rest2 step 4).
-const EIA_JUMP: i32 = 9;
 /// Bounded log line budget for `[dev] nemesis_ais_probe = true` (`spec-task-notes.md` step 1).
 const AIS_PROBE_LOG_BUDGET: u32 = 20_000;
 
@@ -617,17 +643,42 @@ pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputSt
             None,
         );
     };
-    // Verified BFBC2 EntryInputAction indices:
-    // EiaJump=9 (spec-task-notes.md AIS-rest2 step 4); Fire=10, Reload=13, Crouch=14, Sprint=16, Interact=18.
-    push_eia(EIA_JUMP, input.jump || input.deploy_parachute);
-    push_eia(10, input.fire_primary);
-    push_eia(13, input.reload);
-    push_eia(14, input.crouch);
-    push_eia(16, input.sprint);
+    // Verified BFBC2 EntryInputAction indices (extracted from BFBC2Game.exe TypeInfo):
+    push_eia(EIA_FIRE, input.fire_primary);
+    push_eia(EIA_ALT_FIRE, input.fire_secondary);
+    push_eia(EIA_JUMP, input.jump);
+    push_eia(EIA_TOGGLE_PARACHUTE, input.deploy_parachute);
+    push_eia(EIA_RELOAD, input.reload);
+    push_eia(EIA_CHANGE_POSE, input.crouch);
+    push_eia(EIA_SPRINT, input.sprint);
+    push_eia(EIA_INTERACT, input.interact);
     push_eia(
-        18,
-        input.interact || !matches!(input.seat_command, SeatCommand::None),
+        EIA_CHANGE_VEHICLE,
+        matches!(
+            input.seat_command,
+            SeatCommand::Mount { .. } | SeatCommand::Dismount
+        ),
     );
+    if let SeatCommand::Mount { preferred_seat, .. } = input.seat_command
+        && preferred_seat < 8
+    {
+        // Verified `EiaSelectEntry0..7` = 18..25.
+        push_eia(18 + i32::from(preferred_seat), true);
+    }
+    push_eia(
+        EIA_STATIC_GADGET,
+        input.use_gadget || input.heal_or_revive || input.repair || input.resupply,
+    );
+    push_eia(EIA_THROW_GRENADE, input.throw_ordnance);
+    push_eia(EIA_ORDER, input.spot_target);
+    if let Some(slot) = input.desired_slot {
+        match slot {
+            2 => push_eia(EIA_STATIC_GADGET, true),
+            3 => push_eia(EIA_DYNAMIC_GADGET1, true),
+            4 => push_eia(EIA_DYNAMIC_GADGET2, true),
+            _ => {}
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -723,8 +774,25 @@ impl OpforNemesisAdapter {
         self.manager.set_skill_tier(agent_index, tier);
     }
 
+    pub fn set_agent_performance_profile(
+        &mut self,
+        agent_index: u32,
+        profile: AgentPerformanceProfile,
+    ) {
+        self.manager.set_performance_profile(agent_index, profile);
+    }
+
     pub fn set_agent_role(&mut self, agent_index: u32, role: AgentRole) {
         self.manager.set_agent_role(agent_index, role);
+    }
+
+    pub fn export_tactical_memory(&self, team_id: u16) -> Option<Vec<u8>> {
+        self.manager.export_tactical_memory(FactionId(team_id))
+    }
+
+    pub fn import_tactical_memory(&mut self, team_id: u16, bytes: &[u8]) -> Result<(), MemoryError> {
+        self.manager
+            .import_tactical_memory(FactionId(team_id), bytes)
     }
 
     /// World Reader entry point: ingests a complete `FrostbiteWorldSnapshot` (entities, flags,
@@ -780,6 +848,16 @@ impl OpforNemesisAdapter {
             }
             if s.is_ai {
                 self.manager.set_agent_role(s.entity_id.index(), s.role);
+                // Ensure newly spawned autonomous bots immediately receive an active map objective.
+                if let Some(obj_pos) = snap
+                    .flags
+                    .first()
+                    .map(|f| f.pos_fb)
+                    .or_else(|| snap.mcoms.iter().find(|m| !m.destroyed).map(|m| m.pos_fb))
+                {
+                    self.manager
+                        .set_objective(s.entity_id.index(), fb_to_nemesis(obj_pos));
+                }
             }
             input.spawns.push(EntitySpawn {
                 entity_id: s.entity_id,
@@ -1373,10 +1451,149 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     if let Ok(mut guard) = FRAME_BATCHER.lock() {
         *guard = Some(batcher);
     }
+    if let Ok(mut root) = OPFOR_ROOT_DIR.lock() {
+        *root = Some(opfor_root.to_path_buf());
+    }
     crate::log_line(&format!(
         "opfor_nemesis: initialized (path={path:?}, probe={}, hold_jump={:?}, push_site={AI_INPUT_PUSH_ADDR:#010X})",
         cfg.nemesis_ais_probe, cfg.ai_hold_jump
     ));
+}
+
+#[derive(Clone, Debug)]
+struct ActiveRosterBot {
+    roster_id: u32,
+    name: String,
+    rank: u8,
+    team_id: u16,
+    preferred_kit: u32,
+    preferred_role: AgentRole,
+    profile: AgentPerformanceProfile,
+    prev_alive: bool,
+    deaths_observed: u32,
+    ticks_alive: u32,
+}
+
+static OPFOR_ROOT_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static ACTIVE_ROSTER: Mutex<Option<crate::bot_roster::BotRoster>> = Mutex::new(None);
+static ACTIVE_MATCH_BOTS: Mutex<BTreeMap<usize, ActiveRosterBot>> = Mutex::new(BTreeMap::new());
+static ACTIVE_MATCH_ERA_NS: Mutex<String> = Mutex::new(String::new());
+static ACTIVE_MATCH_MAP: Mutex<String> = Mutex::new(String::new());
+
+/// Sets the active OPFOR era namespace (`bc2`, `vietnam`, `bc1`, `pacific`) for per-era
+/// `bot_roster.toml` and `TacticalMemory` isolation.
+pub fn set_active_era_mode(mode: opfor_vfs::ModeId) {
+    let ns = match mode {
+        opfor_vfs::ModeId::Bfbc1 => "bc1",
+        opfor_vfs::ModeId::Bf1943 => "pacific",
+        opfor_vfs::ModeId::Vietnam => "vietnam",
+        opfor_vfs::ModeId::Bfbc2 => "bc2",
+    };
+    if let Ok(mut g) = ACTIVE_MATCH_ERA_NS.lock() {
+        *g = ns.to_string();
+    }
+}
+
+fn current_era_namespace() -> String {
+    if let Ok(g) = ACTIVE_MATCH_ERA_NS.lock()
+        && !g.is_empty()
+    {
+        return g.clone();
+    }
+    "bc2".to_string()
+}
+
+fn current_map_slug() -> String {
+    if let Ok(m) = ACTIVE_MATCH_MAP.lock()
+        && !m.is_empty()
+    {
+        return m.clone();
+    }
+    "mp_match".to_string()
+}
+
+/// Persists updated virtual bot XP, rank-ups, career stats, and map `TacticalMemory` on
+/// multiplayer round finalize. Strictly bypassed on Singleplayer campaign sessions.
+pub fn on_mp_round_finalize() {
+    #[cfg(target_arch = "x86")]
+    if matches!(crate::start_queue::last_start_type(), Some(3 | 4)) {
+        return;
+    }
+    let opfor_root = match OPFOR_ROOT_DIR.lock() {
+        Ok(g) => match g.clone() {
+            Some(p) => p,
+            None => return,
+        },
+        Err(_) => return,
+    };
+    let era_ns = ACTIVE_MATCH_ERA_NS
+        .lock()
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| current_era_namespace().to_string(), |s| s.clone());
+
+    let t1_tickets = LIVE_TEAM1_TICKETS.load(Ordering::Relaxed);
+    let t2_tickets = LIVE_TEAM2_TICKETS.load(Ordering::Relaxed);
+    let winning_team: Option<u16> = if t1_tickets > t2_tickets {
+        Some(1)
+    } else if t2_tickets > t1_tickets {
+        Some(2)
+    } else {
+        None
+    };
+
+    // 1. Update & atomically save `bot_roster.toml`.
+    if let (Ok(mut roster_guard), Ok(bots_guard)) =
+        (ACTIVE_ROSTER.lock(), ACTIVE_MATCH_BOTS.lock())
+        && let Some(roster) = roster_guard.as_mut()
+    {
+        roster.match_counter = roster.match_counter.saturating_add(1);
+        let mut updated = 0usize;
+        for bot in bots_guard.values() {
+            if let Some(entry) = roster.get_mut(bot.roster_id) {
+                let won = winning_team == Some(bot.team_id);
+                // Baseline participation score proportional to active combat ticks (until
+                // Frostbite's per-player scoreboard kill/score reader is wired).
+                let score = u64::from(bot.ticks_alive / 30).saturating_mul(10);
+                entry.record_match_result(0, bot.deaths_observed, score, won);
+                updated += 1;
+            }
+        }
+        let path = crate::bot_roster::roster_path_for_era(&opfor_root, &era_ns);
+        match roster.save_atomic(&path) {
+            Ok(()) => crate::log_line(&format!(
+                "opfor_nemesis: finalized MP round #{}, persisted {updated} bot(s) to '{}'",
+                roster.match_counter,
+                path.display()
+            )),
+            Err(e) => crate::log_line(&format!(
+                "opfor_nemesis: failed to save bot_roster.toml '{}': {e}",
+                path.display()
+            )),
+        }
+    }
+
+    // 2. Persist per-team map `TacticalMemory` for cross-match learning.
+    let map_name = current_map_slug();
+    if let Ok(adapter_guard) = GLOBAL_ADAPTER.lock()
+        && let Some(adapter) = adapter_guard.as_ref()
+    {
+        for team in [1u16, 2u16] {
+            if let Some(bytes) = adapter.export_tactical_memory(team) {
+                let mem_path =
+                    crate::bot_roster::tactical_memory_path(&opfor_root, &era_ns, &map_name, team);
+                if let Some(parent) = mem_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if let Err(e) = std::fs::write(&mem_path, &bytes) {
+                    crate::log_line(&format!(
+                        "opfor_nemesis: failed to save TacticalMemory team={team} '{}': {e}",
+                        mem_path.display()
+                    ));
+                }
+            }
+        }
+    }
 }
 
 /// Steps the global `OpforNemesisAdapter` with a live `FrostbiteWorldSnapshot`.
@@ -1617,8 +1834,10 @@ mod ais_hooks {
     }
 
     /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
-    /// into `ServerPlayerManager` (`0x0057_5570`), attaches a fresh `EntryInput` (`0x0062_3390` via
-    /// `0x0053_1C20`), and assigns alternating Team 1 / Team 2 via `0x0053_2F60`.
+    /// into `ServerPlayerManager` (`0x0057_5570`), populated from the per-era persistent `BotRoster`
+    /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
+    /// `AgentPerformanceProfile`, attaches a fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`),
+    /// assigns alternating Team 1 / Team 2 via `0x0053_2F60`, and loads persisted map `TacticalMemory`.
     fn spawn_virtual_server_players(count: u32) {
         let mgr = server_player_manager();
         if mgr == 0 {
@@ -1638,15 +1857,55 @@ mod ais_hooks {
         let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
         let set_team: SetTeamIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_TEAM_ID) };
 
+        // Load per-era persistent BotRoster (and persisted map TacticalMemory if present).
+        let era_ns = current_era_namespace();
+        let opfor_root = OPFOR_ROOT_DIR.lock().ok().and_then(|g| g.clone());
+        let roster = if let Some(ref root) = opfor_root {
+            let path = crate::bot_roster::roster_path_for_era(root, &era_ns);
+            let r = crate::bot_roster::BotRoster::load_or_default(&path, &era_ns);
+            // Load per-team map TacticalMemory if saved from prior MP matches.
+            let map_name = current_map_slug();
+            if let Ok(mut adapter_guard) = GLOBAL_ADAPTER.lock()
+                && let Some(adapter) = adapter_guard.as_mut()
+            {
+                for team in [1u16, 2u16] {
+                    let mem_path =
+                        crate::bot_roster::tactical_memory_path(root, &era_ns, &map_name, team);
+                    if let Ok(bytes) = std::fs::read(&mem_path)
+                        && adapter.import_tactical_memory(team, &bytes).is_ok()
+                    {
+                        crate::log_line(&format!(
+                            "opfor_nemesis: loaded persisted TacticalMemory team={team} ({} bytes)",
+                            bytes.len()
+                        ));
+                    }
+                }
+            }
+            r
+        } else {
+            crate::bot_roster::BotRoster::default_for_era(&era_ns)
+        };
+        let match_id = roster.match_counter;
+        let selected = roster.select_for_match(count as usize);
+        if let Ok(mut rg) = ACTIVE_ROSTER.lock() {
+            *rg = Some(roster);
+        }
+        if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
+            bg.clear();
+        }
+
         let mut created = 0u32;
         for i in 0..count {
-            let name_str = format!("Nemesis_{:02}\0", i + 1);
+            let entry = selected.get(i as usize);
+            let display_name = entry.map_or_else(|| format!("Nemesis_{:02}", i + 1), |e| e.name.clone());
+            let name_str = format!("{display_name}\0");
             let bytes = name_str.as_bytes();
             let view = EastlStringView {
                 begin: bytes.as_ptr(),
                 end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
                 cap: unsafe { bytes.as_ptr().add(bytes.len()) },
             };
+            let team = if (i % 2) == 0 { 1u16 } else { 2u16 };
             let mut player_ptr = 0usize;
             let conn_id = 0x1000u32 + i;
             let _ = crate::levelfix::seh::call(
@@ -1666,8 +1925,7 @@ mod ais_hooks {
                             }
                         }
                         // Assign alternating Team 1 / Team 2.
-                        let team = if (i % 2) == 0 { 1 } else { 2 };
-                        unsafe { set_team(player_ptr, std::ptr::null_mut(), team) };
+                        unsafe { set_team(player_ptr, std::ptr::null_mut(), i32::from(team)) };
                     }
                     1
                 },
@@ -1676,6 +1934,43 @@ mod ais_hooks {
             if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
                 if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
                     set.insert(player_ptr);
+                }
+                let pid = guarded_u32(player_ptr.wrapping_add(PLAYER_ID_OFFSET)).unwrap_or(i + 1);
+                if let Some(e) = entry {
+                    let profile = e.build_performance_profile(WorldSeed(795_745), match_id);
+                    if let Ok(mut ag) = GLOBAL_ADAPTER.lock()
+                        && let Some(adapter) = ag.as_mut()
+                    {
+                        adapter.set_agent_performance_profile(pid, profile);
+                        adapter.set_agent_role(pid, e.preferred_role);
+                    }
+                    if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
+                        bg.insert(
+                            player_ptr,
+                            ActiveRosterBot {
+                                roster_id: e.id,
+                                name: e.name.clone(),
+                                rank: e.rank,
+                                team_id: team,
+                                preferred_kit: e.preferred_kit_index(),
+                                preferred_role: e.preferred_role,
+                                profile,
+                                prev_alive: false,
+                                deaths_observed: 0,
+                                ticks_alive: 0,
+                            },
+                        );
+                    }
+                    crate::log_line(&format!(
+                        "opfor_nemesis: roster bot '{}' (rank={}, role={:?}, base={:.2}, form={:+.2}, eff={:.2}, ready={:.2}) -> pid={pid} team={team}",
+                        e.name,
+                        e.rank,
+                        e.preferred_role,
+                        profile.base_skill,
+                        profile.match_form,
+                        profile.effective_skill(),
+                        profile.effective_readiness(),
+                    ));
                 }
                 created += 1;
             }
@@ -1688,7 +1983,7 @@ mod ais_hooks {
     /// Pushes a `FrostbiteEntryInputState` directly into a virtual `ServerPlayer`'s `EntryInput*`
     /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
     /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
-    fn push_virtual_player_input(player: usize, inp: &FrostbiteEntryInputState) {
+    fn push_virtual_player_input(player: usize, dt: f32, inp: &FrostbiteEntryInputState) {
         let entry_input =
             guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)).unwrap_or(0) as usize;
         if entry_input < 0x1_0000 || entry_input > 0x7FFF_0000 {
@@ -1712,27 +2007,39 @@ mod ais_hooks {
         let state_ctor: StateCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_STATE_CTOR) };
         let push_state: PushStateFn = unsafe { std::mem::transmute(AI_INPUT_PUSH_ADDR) };
 
+        let safe_dt = if dt.is_finite() && dt > 1e-4 {
+            dt.min(0.1)
+        } else {
+            1.0 / 30.0
+        };
         let _ = crate::levelfix::seh::call(
             || {
                 unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
-                // Analog axes live at `state + 0x08 + idx*4` (verified in `0x0061_2A00`).
+                // Analog axes live at `state + 0x08 + idx*4` (verified in `0x0061_2A00` + TypeInfo):
+                // [0]=EiaThrottle, [1]=EiaStrafe, [2]=EiaBrake, [4]=EiaYaw, [5]=EiaPitch, [6]=EiaRoll.
                 let analogs = (state_ptr + 8) as *mut f32;
-                let fwd = if inp.vehicle_throttle.abs() > 1e-3 {
+                let throttle = if inp.vehicle_collective.abs() > 1e-3 {
+                    inp.vehicle_collective
+                } else if inp.vehicle_throttle.abs() > 1e-3 {
                     inp.vehicle_throttle
                 } else {
                     inp.move_forward
                 };
-                let strafe = if inp.vehicle_steer.abs() > 1e-3 {
-                    inp.vehicle_steer
+                let yaw_or_steer = if inp.vehicle_yaw.abs() > 1e-3 {
+                    inp.vehicle_yaw
                 } else {
-                    inp.move_strafe
+                    inp.vehicle_steer
                 };
                 unsafe {
-                    *analogs.add(0) = strafe.clamp(-1.0, 1.0);
-                    *analogs.add(1) = inp.vehicle_pitch.clamp(-1.0, 1.0);
-                    *analogs.add(2) = fwd.clamp(-1.0, 1.0);
-                    *analogs.add(3) = inp.vehicle_brake.clamp(-1.0, 1.0);
-                    *analogs.add(4) = inp.vehicle_yaw.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_THROTTLE) = throttle.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_STRAFE) = inp.move_strafe.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_BRAKE) = inp.vehicle_brake.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_YAW) = yaw_or_steer.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_PITCH) = inp.vehicle_pitch.clamp(-1.0, 1.0);
+                    *analogs.add(EIA_ROLL) = inp.vehicle_roll.clamp(-1.0, 1.0);
+                    // Populate EntryInputState::dt (`+0xA0`, read by `0x0061_C500`) and `+0xA4` (`0x0061_C520`).
+                    *((state_ptr + 0xA0) as *mut f32) = safe_dt;
+                    *((state_ptr + 0xA4) as *mut f32) = safe_dt;
                 }
                 1
             },
@@ -1751,22 +2058,138 @@ mod ais_hooks {
             None,
         );
 
-        // Apply authoritative aim directly to `ServerSoldierEntity` if spawned.
-        if inp.aim_yaw_rad.is_finite() && inp.aim_pitch_rad.is_finite() {
-            let soldier = call_player_soldier(player);
-            if soldier >= 0x1_0000 {
-                type SetAimFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32, f32);
-                let set_aim: SetAimFn = unsafe { std::mem::transmute(SOLDIER_SET_AIM_FN) };
+        // Apply authoritative aim AND dispatch Frostbite's complete per-tick entry-input pipeline
+        // via `ServerControllableEntity::processEntryInput(entryIndex = 0)` (`vtable + 0x110`,
+        // `0x0069_5ED0` on `ServerSoldierEntity`), which atomically runs:
+        //   1. `prePhysicsEntryInput(0, entry_input)` (`vtable + 0x11C`, `0x006B_0780`)
+        //   2. `CharacterPhysicsEntity::step(dt)` (`0x00B1_4D40`)
+        //   3. `postPhysicsEntryInput(0, entry_input)` (`vtable + 0x120`, `0x006B_0830`)
+        //   4. `ServerEntryComponent::postInput()` (`0x006C_F8C0`)
+        let soldier = call_player_soldier(player);
+        let controllable = call_player_controlled_entity(player);
+        if soldier >= 0x1_0000
+            && inp.aim_yaw_rad.is_finite()
+            && inp.aim_pitch_rad.is_finite()
+        {
+            type SetAimFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32, f32);
+            let set_aim: SetAimFn = unsafe { std::mem::transmute(SOLDIER_SET_AIM_FN) };
+            let _ = crate::levelfix::seh::call(
+                || {
+                    unsafe {
+                        set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad)
+                    };
+                    1
+                },
+                None,
+            );
+        }
+        let target_ent = if controllable >= 0x1_0000 {
+            controllable
+        } else {
+            soldier
+        };
+        if target_ent >= 0x1_0000 && target_ent <= 0x7FFF_0000 {
+            type ProcessEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
+            let vtable = guarded_u32(target_ent).unwrap_or(0) as usize;
+            let process_fn_addr = if vtable >= 0x0040_0000 && vtable <= 0x01AF_0000 {
+                guarded_u32(vtable + 0x110).unwrap_or(0) as usize
+            } else {
+                0
+            };
+            if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
+                let process_fn: ProcessEntryInputFn =
+                    unsafe { std::mem::transmute(process_fn_addr) };
                 let _ = crate::levelfix::seh::call(
                     || {
-                        unsafe {
-                            set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad)
-                        };
+                        unsafe { process_fn(target_ent, std::ptr::null_mut(), 0) };
                         1
                     },
                     None,
                 );
             }
+        }
+    }
+
+    /// Discovers live `ServerCapturePointEntity` (`TypeInfo = 0x01BF_2E88`) positions in the active
+    /// `ServerLevel` (`*(ctx + 0x04) + 0x04` = `EntityManager*`) and registers them as Conquest flags
+    /// in `FrameBatcher`. Falls back to the midpoint between US/RU bases if no capture points exist.
+    fn discover_live_capture_points() {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
+        type IterNextFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let create_iter: CreateIterFn = unsafe { std::mem::transmute(ENTITY_MGR_CREATE_ITER) };
+        let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
+
+        let mut flags = Vec::new();
+        let mut iter_buf = [0u32; 8];
+        let _ = crate::levelfix::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if ctx < 0x1_0000 || ctx > 0x7FFF_0000 {
+                    return 1;
+                }
+                let level = unsafe { *((ctx + 0x04) as *const usize) };
+                if level < 0x1_0000 || level > 0x7FFF_0000 {
+                    return 1;
+                }
+                let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
+                if ent_mgr < 0x1_0000 || ent_mgr > 0x7FFF_0000 {
+                    return 1;
+                }
+                unsafe {
+                    create_iter(
+                        ent_mgr,
+                        std::ptr::null_mut(),
+                        iter_buf.as_mut_ptr() as usize,
+                        CAPTURE_POINT_TYPEINFO,
+                    );
+                }
+                for idx in 0..32u32 {
+                    let cp =
+                        unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
+                    if cp < 0x1_0000 || cp > 0x7FFF_0000 {
+                        break;
+                    }
+                    if let Some(pos_fb) = read_entity_pos_fb(cp) {
+                        flags.push(ConquestFlagSnap {
+                            zone_id: idx + 1,
+                            pos_fb,
+                            owner_team: None,
+                            contested: true,
+                        });
+                    }
+                }
+                1
+            },
+            None,
+        );
+
+        // If `ServerCapturePointEntity` iterator returned 0 (e.g. Rush or non-CQ mode), seed a
+        // contested central objective so bots still advance out of spawn immediately.
+        if flags.is_empty() {
+            flags.push(ConquestFlagSnap {
+                zone_id: 1,
+                pos_fb: [-30.0, 145.0, 35.0],
+                owner_team: None,
+                contested: true,
+            });
+            crate::log_line(
+                "opfor_nemesis: 0 ServerCapturePointEntity found; seeded fallback central objective",
+            );
+        } else {
+            crate::log_line(&format!(
+                "opfor_nemesis: discovered {} live Conquest capture point(s) (first={:?})",
+                flags.len(),
+                flags[0].pos_fb
+            ));
+        }
+
+        if let Ok(mut guard) = FRAME_BATCHER.try_lock()
+            && let Some(batcher) = guard.as_mut()
+            && batcher.static_flags.is_empty()
+        {
+            batcher.set_objectives(flags, Vec::new());
         }
     }
 
@@ -1788,6 +2211,7 @@ mod ais_hooks {
                 .is_ok()
         {
             spawn_virtual_server_players(want_bots);
+            discover_live_capture_points();
         }
 
         let Some(ps) = read_player_snapshot(player) else {
@@ -1796,6 +2220,21 @@ mod ais_hooks {
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS
             .try_lock()
             .is_ok_and(|s| s.contains(&player));
+
+        // Track per-match alive ticks & deaths for persistent BotRoster stats, and resolve kit.
+        let mut preferred_kit = ps.pid;
+        if is_virtual_bot
+            && let Ok(mut bg) = ACTIVE_MATCH_BOTS.try_lock()
+            && let Some(bot) = bg.get_mut(&player)
+        {
+            preferred_kit = bot.preferred_kit;
+            if ps.alive {
+                bot.ticks_alive = bot.ticks_alive.saturating_add(1);
+            } else if bot.prev_alive {
+                bot.deaths_observed = bot.deaths_observed.saturating_add(1);
+            }
+            bot.prev_alive = ps.alive;
+        }
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
@@ -1813,7 +2252,7 @@ mod ais_hooks {
                 false
             };
             if should_try {
-                let _ = try_spawn_virtual_bot(player, ps.team_id, ps.pid);
+                let _ = try_spawn_virtual_bot(player, ps.team_id, preferred_kit);
             }
         }
 
@@ -1859,7 +2298,19 @@ mod ais_hooks {
         if is_virtual_bot
             && let Some(BotControlOutput::DirectInput(inp)) = maybe_out
         {
-            push_virtual_player_input(player, &inp);
+            if ps.alive {
+                probe_log(|| {
+                    format!(
+                        "ais_rest2: vbot_cmd pid={} fwd={:.2} str={:.2} yaw={:.2} fire={}",
+                        ps.pid,
+                        inp.move_forward,
+                        inp.move_strafe,
+                        inp.aim_yaw_rad,
+                        u8::from(inp.fire_primary)
+                    )
+                });
+            }
+            push_virtual_player_input(player, dt, &inp);
         }
     }
 
