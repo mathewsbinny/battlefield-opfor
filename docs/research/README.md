@@ -30,7 +30,7 @@ relies on most:
 | GM0 | 2026-11-27 | game modes and eras: 26 mode-id compares, 33 + 8 era reads, the era follows the level | `spec/engine/gamemodes.md` |
 | GM1 | 2026-11-27 | a decision per era read, 45 patch ranges, Vietnam's 10 kept ranges | `spec/engine/eras.md` |
 | GM4 | 2026-11-27 | N eras (up to 125), the tracker pages, the host era table design | `spec/engine/eras_n.md` |
-| DC0 | 2026-11-27 | the private decompiled database: 98,130 functions, classes from reflection | BENCHMARKS "DC0", `tools/decomp/` |
+| DC0 | 2026-11-27 | the private decompiled database: 98,130 functions, classes from reflection | BENCHMARKS "DC0", `tools/exedb/` |
 | NET2 | 2026-11-23 | the network layer to 25 rules (no BENCHMARKS section) | `spec/engine/network.md` |
 | AIS, AIS-rest | 2026-11-22 | the bot AI specification, 57 rules | `spec/engine/bot_ai.md` |
 | SPG, SPG2-4 and their rests | 2026-11-22 to 2026-11-27 | the specification's gap passes, 50 systems covered | `spec/COVERAGE.md` |

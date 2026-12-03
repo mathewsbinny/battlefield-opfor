@@ -8,6 +8,22 @@ bots. Checked 2026-11-28 (KB1).
 BFBC1 runs today under the engine's era value 1 (Vietnam's), with the host redirecting the names it needs; its own
 era value 3 (`BC1`, label `BFBC2Beach`) comes with GM2 ([../engine/eras-and-game-modes.md](../engine/eras-and-game-modes.md)).
 
+## Status 2026-12-03 (audit; supersedes the "not yet proven live" notes below)
+- **FIX7b's live runs (2026-11-28 night):** the menu handshake works: after `startPressed` the host sends `userLogin`
+  then `settingsLoaded`, and BFBC1 shows the auto-save notice, the intro credits and runs `querySavedGames` (input not
+  yet proven: the `newSP 0` that followed came without a deliberate press). A second `startPressed` gets no handshake
+  (sent once per era) and one run hung in host code after `startPressed` (dump kept). The level crash at 0x547FFB was
+  **not** fixed by lower-casing the references (B2): every `LevelData.Objects` entry still read null on Harbour Day 1
+  and SP_01. The lowered bundles were kept (DICE's form).
+- **2026-12-01 / 02 (converter and host work):** xenolith's BFBC1 port gained reference and class fixes
+  (InputMapping references injected, `CameraEntityData` dropped, the HPD C-portal null fixed, the Xbox
+  `WorldRenderSettings` dropped, `ResultAnimTreeData` / `SoldierAnimTree3P` upgraded, `RegroupOrderEntityData` mapped to
+  `AreaOrderEntityData`, `GoldNuggets` to `Consumables`), and 251 obsolete level guards were retired. The
+  [guard-retirement manifest](../engine/host-patching/guard-retirement-manifest.md) records **15/15 BFBC1 and 4/4 BF1943
+  levels verified** live under its zero-hit protocol, with 25 BFBC1-only guards still firing (two converter gaps).
+- **Not re-verified by the audit:** no live run was made on 2026-12-03. The next live block should confirm the 15
+  BFBC1 levels load into gameplay, menu input, and the hang after `startPressed`.
+
 ## Live run and the fixes that followed (rounds VR3, FIX7b, XBM6-0, AUD-CV1; 2026-11-28)
 - **VR3 (live):** the title screen draws (no black screen) and answers `readyToLogin`, but after `startPressed` no menu
   page appears (2 of 2, input has no effect); Harbour Day 1 and SP_01 crash in the level load at 0x547FFB (the earlier

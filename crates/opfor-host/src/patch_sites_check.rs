@@ -97,7 +97,7 @@ const COMPUTED: &[usize] = &[
 /// Fonts: 0x00FA3410 (AptTextRenderer::buildText BF1943 style-string font override),
 ///        0x00F9D0A0 (FontBank::loadFont diagnostic trace under OPFOR_FONT_TRACE=1).
 /// APT-AP1: 0x0130F100 (AptMemberTable::GetMember), 0x01316040 (AptMemberTable::SetMember).
-/// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in FUN_0041afb0).
+/// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in 0x0041AFB0).
 /// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
     0x0041_B07D,

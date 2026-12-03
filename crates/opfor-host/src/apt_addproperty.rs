@@ -425,7 +425,7 @@ unsafe fn get_or_create_add_property_fn() -> *mut c_void {
     if fn_obj.is_null() {
         return std::ptr::null_mut();
     }
-    // Pin refcount so GC never collects our static built-in singleton (matches `DAT_01be91dc`).
+    // Pin refcount so GC never collects our static built-in singleton (matches `0x01BE91DC`).
     unsafe {
         let flags_ptr = (fn_obj as *mut u32).add(1);
         *flags_ptr = (*flags_ptr & 0xFF07_FFFF) | 0x0004_0000;

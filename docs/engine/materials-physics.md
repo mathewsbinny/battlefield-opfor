@@ -71,4 +71,4 @@ keep them (MAT-SLOT-2).
   [HAVOK_AABB_W.md](../research/opfor/HAVOK_AABB_W.md) (2026-11-09).
 - project-opfor-bfbc2 commits 4f2782a and 3201e3d (2026-11-10: the decisions applied) and merge 706b909 (round OR4,
   2026-11-27: physmat on the suite's Rust); the suite's ROADMAP row F2b (2026-11-18).
-- DC0's database (`<suite>/tools/decomp/decomp.py`, read 2026-11-28) for the narrowed open row.
+- DC0's database (`bc2tools exedb`, read 2026-11-28) for the narrowed open row.

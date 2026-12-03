@@ -110,7 +110,7 @@ after its unique content is in the canonical article, and the deletion is record
 [research/opfor/MIGRATION.md](research/opfor/MIGRATION.md#kb1-2026-11-28-moves-and-deletions-inside-the-knowledge-base)
 with where the content went. Round reports are never deleted unless one is an exact copy of another.
 
-Addresses cited in articles are checked against DC0's database (`decomp.py --info <address>`) and, for patch sites,
+Addresses cited in articles are checked against DC0's database (`bc2tools exedb --info <address>`) and, for patch sites,
 the suite's patch-site table (`<suite>/spec/engine/patch_sites/*.toml`, on the suite's `hk0` branch until it merges).
 An address that is not a function start says so (a fault site, a data address, an instruction inside a function).
 
@@ -127,10 +127,25 @@ This repository has a public remote and may be published.
   facts as addresses and plain-language descriptions are fine; the suite's specification publishes the same.
 - Nothing from `<private>/opfor-research/research/notes` (decompiler output), the private decompiled databases
   (`battlefield-decomp-work/bfbc2-decomp`, `bf1943-decomp`), or the archive's former private folder. DC0's lookup tool
-  (`<suite>/tools/decomp/decomp.py`) may be used to check an address; its output is never pasted here.
+  (`bc2tools exedb`) may be used to check an address; its output is never pasted here.
 - No personal details: no user names, e-mail addresses, real names or absolute paths into a user profile. The
   user is "the user" (they / them).
 - No generated binaries. Plain Markdown only (the checker lives outside `docs/`, in `tools/`).
+
+### What changed on 2026-12-03 (the audit)
+- **The decompiled-database tool is renamed `exedb`:** `bc2tools exedb` (the suite's `tools/exedb/`), formerly
+  `bfbc2 decomp` / `decomp.py`; `bc2tools decomp` still forwards for one release. The private database itself
+  (`battlefield-decomp-work`, `BFBC2_DECOMP_DB`) keeps its name.
+- **Round reports:** the round folders under `<rounds>` that this KB cites by round name (results / trace / audit JSON,
+  REPORT copies) were deleted in the 2026-12-01 / 02 clean-up and not archived. Citations by round name stay as the
+  record of where a fact came from; the files themselves are no longer available (`<rounds>\xbm1` and
+  `<rounds>\xbm34-0` remain).
+- **Decompiler names:** the last decompiler auto-names in public text (code comments and this KB) were replaced by
+  plain addresses, per the public-text rule.
+- **BFBC1 status** brought up to date: [eras/bfbc1.md](eras/bfbc1.md) "Status 2026-12-03" (FIX7b's live results; the
+  2026-12-01 / 02 converter and guard work; what the next live block must confirm).
+- **The suite's retired tools:** `tasks/build.py`, `spec/trace.py` and `run_tests.py` were deleted in PX2-PX7 with no
+  Rust replacement yet (suite task TOOLS-RS1); [tasks/TASKS.md](tasks/TASKS.md) is kept in step by hand until then.
 
 ### What changed on 2026-11-28 (round DOC2)
 Brought up to date from the day's rounds, cited by round name: [eras/](eras/README.md) (VR3's first live run: BFBC2

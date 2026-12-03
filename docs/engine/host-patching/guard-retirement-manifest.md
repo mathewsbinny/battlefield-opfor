@@ -37,12 +37,12 @@ All `opfor-host/src/levelfix/` guards are instrumented with `levelfix/hits.rs` (
 
 ## DC0 Root-Cause Map of Final 25 BFBC1-Only Guards (2026-12-02)
 
-Every remaining BFBC1-only active guard clusters into **two** Frostbite 1.0 → 1.5 converter gaps (verified via `bc2tools decomp`):
+Every remaining BFBC1-only active guard clusters into **two** Frostbite 1.0 → 1.5 converter gaps (verified via `bc2tools exedb`):
 
 1. **`VisualTerrain` / `WorldRenderer` `ShaderStateCache` Cluster (8 guards):**
-   - `0x00B85900` (`Mutex::lock`), `0x00B85920` (`Mutex::unlock`), `0x00BB48D0` (`ShaderStateCache::get`), `0x00BB5830` (`ShaderStateCache::getWithBounds`), `0x00A13FCE` (`FUN_00a138d0` `VisualTerrain::drawTiles` lock/bind site), `0x00A073E7` (`FUN_00a073e0` `TerrainStreamingTree::renderNode`), `0x00BB15D2` & `0x00BB19ED` (`FUN_00bb0ea0` `WorldRenderer::buildRenderPasses`, called by `0x00BB4D80`).
-   - Callers: `VisualTerrain::FUN_00a16500`, `FUN_00a138d0`, `FUN_00bb4d80`.
-   - Root cause: When a BFBC1 Frostbite 1.0 terrain shader fails to resolve in the Frostbite 1.5 DX11 shader database, `VisualTerrain`'s `ShaderStateCache` pointer (`+0x70`) and terrain streaming-tree render context (`param_2 + 4`) remain null, cascading into `Mutex::lock`/`ShaderStateCache::get` and `WorldRenderer::buildRenderPasses`. Retirement requires full Frostbite 1.0 → 1.5 terrain shader-state synthesis in `xenolith`.
+   - `0x00B85900` (`Mutex::lock`), `0x00B85920` (`Mutex::unlock`), `0x00BB48D0` (`ShaderStateCache::get`), `0x00BB5830` (`ShaderStateCache::getWithBounds`), `0x00A13FCE` (`0x00A138D0` `VisualTerrain::drawTiles` lock/bind site), `0x00A073E7` (`0x00A073E0` `TerrainStreamingTree::renderNode`), `0x00BB15D2` & `0x00BB19ED` (`0x00BB0EA0` `WorldRenderer::buildRenderPasses`, called by `0x00BB4D80`).
+   - Callers: `VisualTerrain::0x00A16500`, `0x00A138D0`, `0x00BB4D80`.
+   - Root cause: When a BFBC1 Frostbite 1.0 terrain shader fails to resolve in the Frostbite 1.5 DX11 shader database, `VisualTerrain`'s `ShaderStateCache` pointer (`+0x70`) and terrain streaming-tree render context (the second argument, `+4`) remain null, cascading into `Mutex::lock`/`ShaderStateCache::get` and `WorldRenderer::buildRenderPasses`. Retirement requires full Frostbite 1.0 → 1.5 terrain shader-state synthesis in `xenolith`.
 2. **BFBC1 Shader/Material Parameter Binding Cluster (6 guards):**
    - `0x0098BD66` (`RENDER_PARAM_GUARD`, caller `0x009C8400`), `0x009A00E4` (`RENDER_TEX_SLOT_GUARD`, caller `0x009BC230 spec_state_flush`), `0x009A12C0`, `0x009C10A0`, `0x009C28A9`, `0x009CBEE0`.
    - Root cause: BFBC1 mesh `ShaderParameterBlock`s omit vector/texture parameter slots bound by Frostbite 1.5 DX11 shaders.

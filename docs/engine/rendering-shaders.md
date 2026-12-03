@@ -167,7 +167,7 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
   `<suite>/spec/engine/weather.md` (WTH-*), `<suite>/spec/formats/shaderdb.md` (SHDB-*, XENOS-*),
   `<suite>/spec/transforms/shaders.md` (XSH-*), `<suite>/spec/engine/crashes.md`.
 - `<suite>/rust/BENCHMARKS.md`: R5d, R5e, OR3a, OR3b, OR3c, XD2.
-- Addresses checked on 2026-11-28 against DC0 (`<suite>/tools/decomp/decomp.py --info`) and the patch-site table
+- Addresses checked on 2026-11-28 against DC0 (`bc2tools exedb --info`) and the patch-site table
   (`<suite>/spec/engine/patch_sites/era_menus.toml`, suite branch hk0): 0x98BD6E lies in the draw-record builder
   0x98BCE0; 0x921CF7, 0x921CDB and 0x921E29 in the minimap draw 0x921680; 0x921420 is a function start.
 - [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) (2026-11-27) and its

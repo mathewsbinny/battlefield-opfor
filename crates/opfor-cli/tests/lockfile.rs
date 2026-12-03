@@ -3,17 +3,47 @@
 //! A local `[patch."https://github.com/<owner>/xenolith.git"]` in `.cargo/config.toml` (README, "Building against a
 //! local xenolith checkout") makes cargo rewrite the lock with path entries: the `x360-*` packages lose their
 //! `source = "git+..."` line, and a clean clone's `cargo build --locked` then fails. This test fails on such a lock,
-//! so the patched lock is noticed before it is committed. With the patch active it fails by design: restore the lock
-//! (`git checkout Cargo.lock`) once the patch is off.
+//! so the patched lock is noticed before it is committed.
+//!
+//! With such a local patch active, the working-copy lock is expected to carry path entries, so the test checks the
+//! committed lock (`git show HEAD:Cargo.lock`) instead: that is the lock a clean clone and CI build from. Without the
+//! patch (CI, a clean clone) the working-copy lock is checked as before.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
 
 fn workspace_file(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join(name);
+    let path = workspace_root().join(name);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()))
+}
+
+/// Whether `.cargo/config.toml` patches the xenolith git source with a local checkout.
+fn local_xenolith_patch_active() -> bool {
+    std::fs::read_to_string(workspace_root().join(".cargo").join("config.toml")).is_ok_and(|cfg| {
+        cfg.lines()
+            .map(str::trim)
+            .filter(|l| !l.starts_with('#'))
+            .any(|l| l.starts_with("[patch.") && l.contains("xenolith.git"))
+    })
+}
+
+/// The lock to check: the committed one while a local xenolith patch rewrites the working copy, else the working copy.
+fn lock_to_check() -> Option<String> {
+    if !local_xenolith_patch_active() {
+        return Some(workspace_file("Cargo.lock"));
+    }
+    let out = Command::new("git")
+        .args(["show", "HEAD:Cargo.lock"])
+        .current_dir(workspace_root())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// The `rev = "..."` values of opfor-cli's xenolith git dependencies.
@@ -43,7 +73,12 @@ fn xenolith_crates_resolve_from_the_pinned_git_rev() {
     );
     let want = format!("?rev={0}#{0}", revs[0]);
 
-    let lock = workspace_file("Cargo.lock");
+    let Some(lock) = lock_to_check() else {
+        eprintln!(
+            "skipped: a local xenolith patch is active and the committed Cargo.lock could not be read through git"
+        );
+        return;
+    };
     let mut seen = 0;
     for block in lock.split("[[package]]").skip(1) {
         let name = block

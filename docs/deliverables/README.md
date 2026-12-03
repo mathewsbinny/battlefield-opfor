@@ -27,7 +27,7 @@ because in-game tests have been paused since 2026-11-20.
 | `bfbc2 mods` (the mod manager), `bc2_install` (install / revert, one install ledger since OR15), `bfbc2 doctor` / `settings` / `project share` | MM1, OR1, OR6, OR15; proven on scratch copies, not a real install |
 | OPFOR's pipeline in Rust: the WW2 install and level build, the shader glue, material grid and pictures, menus, Onslaught stages 2-13, the rebuild step graph | the WW2 rebuild oracle (7,945 of 7,945 identical) and the install oracle (21,149 of 21,149), qa 8 / 8, last proven by OR15 (2026-11-27); Onslaught stages byte-identical on all four levels (OR9-OR12; OR13 adds stage 14) |
 | The specification: 1,675 rules, 1,007 verified (main); the patch-site table (471 records) on the `hk0` branch | `spec/trace.py --check` in CI; `spec/probes/patch_sites.py` on the branch |
-| The private decompiled database (DC0) | its build scripts and lookup tool in `tools/decomp/`; the database in `<private>` |
+| The private decompiled database (DC0) | its build scripts and lookup tool in `tools/exedb/`; the database in `<private>` |
 
 ## xenolith
 `xenolith.exe` (GUI and CLI) and its crates: STFS / XISO / XEX2, XMA2 (LGPL), Xenos shaders and textures, Havok

@@ -211,4 +211,4 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/userdata.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
 - The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
-- DC0, the private decompiled database: `<suite>/tools/decomp/README.md` (addresses only are quoted here).
+- DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

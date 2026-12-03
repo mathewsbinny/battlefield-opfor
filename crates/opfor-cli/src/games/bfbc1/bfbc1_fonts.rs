@@ -252,7 +252,7 @@ pub(crate) fn build_era_startup_fonts(
 /// Add `<field name="BorderSize">3</field>` to console `UI.UIFontData` (`*_meta.dbx`) partitions
 /// that omit `BorderSize`. BFBC1 and BF1943 baked a 3-pixel glyph border into their font atlases
 /// without serialising `BorderSize`; BFBC2 PC's `UIFontData` constructor defaults `BorderSize` to
-/// 0, clipping 3 px off the right and bottom of every glyph in `FUN_00f9a670`.
+/// 0, clipping 3 px off the right and bottom of every glyph in `0x00F9A670`.
 pub fn add_border_size_xml(xml: &str, border: u32) -> Option<String> {
     if xml.contains("name=\"BorderSize\"") || !xml.contains("type=\"UI.UIFontData\"") {
         return None;

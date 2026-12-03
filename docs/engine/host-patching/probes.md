@@ -80,7 +80,7 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** one direct call at 0x87164B inside 0x871620 (DC0 'found by prologue'); the case for type 0x10 calls the kill handler 0x86DC90 at 0x870121
 - **Why it exists:** root cause **n/a**: diagnostic
 - **A better hook:** the game-message manager subscription (game context 0x547BF0 +0x18, vfunc +8, as airraid.rs's listener) could observe events without a code detour
-- **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-GS-2 (`<suite>/spec/engine/bot_ai.md`); decomp.py 0x870070: 'No function at or named 0x870070'; call 0x870070 at 0x87164B.
+- **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-GS-2 (`<suite>/spec/engine/bot_ai.md`); bc2tools exedb 0x870070: 'No function at or named 0x870070'; call 0x870070 at 0x87164B.
 - **OPFOR:** src/dll/killprobe.cpp: same address and bytes
 - **Risks and defects found by HK0:**
   - DC0 coverage gap: the dispatcher 0x870070 (about 0x1190 bytes, ret 4 at 0x8711F6) is not a DC0 function although spec rules cite it - add it to DC0.
@@ -562,4 +562,4 @@ and check the child index in 0x56C4E0 instead).
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/probes.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
 - The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
-- DC0, the private decompiled database: `<suite>/tools/decomp/README.md` (addresses only are quoted here).
+- DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

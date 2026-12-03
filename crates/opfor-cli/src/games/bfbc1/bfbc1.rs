@@ -1138,7 +1138,7 @@ fn compute_hpd_sector_offsets(hpd_path: &Path) -> Result<(i32, i32), String> {
 // ---------------------------------------------------------------------------
 
 /// Pure-Rust RFC 1321 MD5 returning 32 lowercase hex characters.
-/// Matches Frostbite 1.5 `FUN_0062d8b0` (`async/<level>/cutscene/c_<md5("cutscene_" + lower_name)>`).
+/// Matches Frostbite 1.5 `0x0062D8B0` (`async/<level>/cutscene/c_<md5("cutscene_" + lower_name)>`).
 pub fn md5_hex(input: &[u8]) -> String {
     const K: [u32; 64] = [
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
@@ -1211,7 +1211,7 @@ pub fn md5_hex(input: &[u8]) -> String {
     out
 }
 
-/// Compute DICE's PC async cutscene bundle path (`STRM-ASYNC-1`, `FUN_0062d980`) for a BFBC1
+/// Compute DICE's PC async cutscene bundle path (`STRM-ASYNC-1`, `0x0062D980`) for a BFBC1
 /// Xbox cutscene bundle stem (e.g. `"sp_01_cutscene1"` ->
 /// `"async/levels/sp_01_greenacres/cutscene/c_<md5>-00.fbrb"`).
 #[must_use]

@@ -95,7 +95,10 @@ mod tests {
             .join("config")
             .join("opfor.ini");
         let text = read(&ini_path);
-        assert!(!text.is_empty(), "config/opfor.ini must exist and be non-empty");
+        assert!(
+            !text.is_empty(),
+            "config/opfor.ini must exist and be non-empty"
+        );
 
         let allowed: &[(&str, &str)] = &[
             ("paths", "engine"),
@@ -123,6 +126,16 @@ mod tests {
             ("dev", "level"),
             ("dev", "autostart"),
             ("dev", "autostart_delay_ms"),
+            // start_queue.rs (DevTrigger)
+            ("dev", "start_type"),
+            ("dev", "start_command"),
+            ("dev", "start_args"),
+            // ai_runtime.rs (the Nemesis bots)
+            ("dev", "nemesis_ai"),
+            ("dev", "nemesis_direct_input"),
+            ("dev", "nemesis_ais_probe"),
+            ("dev", "nemesis_bots"),
+            ("dev", "nemesis_hpd"),
             ("debug", "vo_probe"),
             ("debug", "kill_probe"),
         ];

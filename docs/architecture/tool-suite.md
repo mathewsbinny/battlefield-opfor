@@ -16,7 +16,7 @@ install engine (`bc2_install`, with one install ledger since OR15: `bc2_gamefs::
   files, 17 live, 19 partly ported, 56 twins, 24 ported, 3 retired-pending, 81 that stay, 193 tests). The Python
   exit PX1-PX7 (queued 2026-11-27; PX1 **issued**) removes them.
 - `spec/`: the specification ([../goals/specification.md](../goals/specification.md)).
-- `tools/decomp/`: the build scripts and lookup tool (`decomp.py`) for the private decompiled database (DC0); since
+- `tools/exedb/`: the build scripts and lookup tool (`bc2tools exedb`) for the private decompiled database (DC0); since
   DOC1 the database is read from `battlefield-decomp-work/bfbc2-decomp` (or `BFBC2_DECOMP_DB`).
 - Records: `ROADMAP.md` (priorities, queue, done), `CHANGELOG.md` and `VERSION`, `RELEASING.md`, `rust/BENCHMARKS.md`
   (each round's measured result), `RETIRED.md` (retired tools), `PYTHON_STATUS.md`.
@@ -51,5 +51,5 @@ battlefield-opfor (XM5). The spec cites this knowledge base as `bfo:` and the pr
 
 ## Sources
 - `<suite>/ROADMAP.md`, `<suite>/CHANGELOG.md`, `<suite>/VERSION`, `<suite>/PYTHON_STATUS.md`,
-  `<suite>/rust/BENCHMARKS.md`, `<suite>/spec/README.md`, `<suite>/tools/decomp/README.md`.
+  `<suite>/rust/BENCHMARKS.md`, `<suite>/spec/README.md`, `<suite>/tools/exedb/README.md`.
 - The suite's branches and merges on 2026-11-28; [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).

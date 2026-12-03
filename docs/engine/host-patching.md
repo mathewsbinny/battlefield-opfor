@@ -24,7 +24,7 @@ OPFOREngine.exe crash investigation, **on hold** until the user asks.
 - `<suite>/spec/engine/module.md` (MOD-*, the patch-site table rules MOD-SITE-1 - MOD-SITE-4),
   `<suite>/spec/engine/patch_sites/*.toml`, `<suite>/spec/engine/crashes.md`, `<suite>/spec/engine/internals.md`
   (ENG-*), `<suite>/spec/engine/typeinfo/`.
-- `<suite>/tools/decomp/README.md` (DC0).
+- `<suite>/tools/exedb/README.md` (DC0).
 - [../research/rounds/HK0_REPORT_2026-11-27.md](../research/rounds/HK0_REPORT_2026-11-27.md),
   [../research/rounds/MV0_REPORT_2026-11-27.md](../research/rounds/MV0_REPORT_2026-11-27.md).
 - [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../research/bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md).

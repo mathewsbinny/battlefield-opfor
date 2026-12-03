@@ -573,6 +573,6 @@ The notes kept dated estimates (weights from 2026-10-16: Phase 0 5 %, Goal 1 20 
 
 ## Sources
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` (the full notes, private; 2026-10-13 to 2026-11-27).
-- DC0's database (`<suite>/tools/decomp/decomp.py <address> --info`), for the address rechecks of 2026-11-28.
+- DC0's database (`bc2tools exedb <address> --info`), for the address rechecks of 2026-11-28.
 - [MP_APPLICATION_LOG.md](../MP_APPLICATION_LOG.md), [left-out-summaries.md](../left-out-summaries.md),
   [MIGRATION.md](../MIGRATION.md).
