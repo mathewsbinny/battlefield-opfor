@@ -1,12 +1,12 @@
 # Tasks
 
-**Generated** by the suite's `tasks/build.py` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `python <suite>\tasks\build.py`. The suite's `ROADMAP.md` is written from the same registry.
+**Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-816 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 1, Queued: battlefield-opfor's phase 7, Queued later 44, On hold 8, Done 618, Dropped or merged 138.
+847 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 13, Queued: battlefield-opfor's phase 7, Queued later 59, On hold 8, Done 621, Dropped or merged 139.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
-- A task's full scope, its decisions (who ruled, when, where) and its links: `python <suite>\tasks\build.py show <code>`.
+- A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
 ## In progress (0)
 
@@ -18,11 +18,23 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (1)
+## Queued next (13)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | ASSET-VIEWER | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
+| CW1 | causeway | navai | causeway: workspace, .cwscene / .cwnav containers, synthetic corpus, golden ratchet, i686 build: The Rust workspace (causeway-format, -build, -runtime, -steer, -nemesis), the versioned chunked formats of docs/02-integration.md, a synthetic test corpus (stairs, multi-storey house, bridge, destructible wall, pier ... |  |  |
+| CW2 | causeway | navai | causeway: ground voxel pipeline per agent class (rasterise, filters, compact, erode, regions, contours, polys, detail, tiles): Our own implementation of Recast's stages (docs/03-techniques.md 3.2) with per-span part tags, layer regions for stacked floors, infantry 0.25 m cells (0.2 m detailed tiles), vehicle classes at 0.5 m sharing one ... | CW1 |  |
+| CW4 | suite, causeway | navai | bc2-causeway: the BFBC2 adapter (level -> source scene: collision, parts and states, terrain, water, ladders, vehicle seats, spawns) and the bake command: A new suite crate on bc2-scene / bc2-formats / bc2-navbuild's readers writing causeway's source scene (Frostbite Y-up to Z-up once), bfbc2 causeway bake <level>, and the editor (Sandtable) baking in process; all 73 ... | CW2 |  |
+| SPEC-CITES1 | suite | tooling | The specification's citations of files deleted with the suite's Python (about 1,400), so bc2tools spec --check passes: Found by TOOLS-RS1: bc2tools spec --check (spec/trace.py's port, the same answers) reports 1,472 problems on today's spec, nearly all citations of files PX2-PX7 deleted (783 test files, 332 code files, 276 doc ... |  |  |
+| VR4-BC1-1 | bfo, xenolith | bfbc1 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps: Blocker 1 for BFBC1. Every Gold Rush map loads to the in-game menu and kit selection; Deploy crashes in a reference-count release at 0x41B8B0 called from 0x776A8C, inside the HUD command dispatcher the host ... |  |  |
+| VR4-BC1-2 | bfo, xenolith | bfbc1 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute: Blocker 2 for BFBC1, 8 dumps with one signature: the game thread waits forever in 0xA351A0 for a frame job that never finishes (SP_06/07/08, several MP maps, the menu's quick match). Probably the terrain / ... |  |  |
+| VR4-BC1-3 | xenolith, bfo | shaders | BFBC1: world draws without terrain, black untextured meshes and a flat sky: Blocker 3 for BFBC1. RenderDoc: up to 440 draws per frame with an unbound pixel-shader texture; 1.2 M render_tex_slot_guard hits; SP_02 and SP_05 nearly all black; no NaN / inf in the targets checked. Trace the ... |  |  |
+| VR4-BC1-4 | bfo | menus | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01): Blocker 4 for BFBC1. Multiplayer > Play Now > Unranked Quick Match loads the first campaign mission SP_01 (then hangs); Ranked / Join are not served; only the [dev] autostart reaches the MP maps. Route the BFBC1 MP ... |  |  |
+| VR4-BC1-5 | bfo | menus | BFBC1: campaign menu recovery, empty Previous Missions list, SP_03 crash recheck: Blocker 5 for BFBC1. After Resume Game's 'couldn't load saved game' dialog the menu ignores all input until a restart; Previous Missions is empty and shows 'undefined' (mapCompletionName / BFBC1's mapCompletion ... |  |  |
+| VR4-BF43-1 | bfo | bf1943-native | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2: Blocker 1 for BF1943 (Pacific War). Wake, Guadalcanal, Iwo Jima and Coral Sea all crash at 0x980480 (inside 0x9803F0, a null read) about 2 s into the load, from autostart, Play Now and Play Air Superiority, with or ... |  |  |
+| VR4-BF43-2 | bfo | menus | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins): Blocker 2 for BF1943. Xbox Live Arcade quits the game (remove per the console-menu-offline ruling); Achievements opens a trophies overlay that never appears (the offline trophies list, CUI ruling); Leaderboard spins ... |  |  |
+| VR4-RECHECK | bfo | eras | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc: VR4 left these: SP_06, SP_07 and SP_08 got no gameplay input once the run's input was limited to the focused game window (after its keystrokes leaked into the user's windows), and SP_03's crash at 0xF2F6D4 happened ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
@@ -36,7 +48,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (44)
+## Queued later (59)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -50,7 +62,6 @@
 | E6 | suite | terrain | Vegetation in the map editor: what TG4 did not cover (painting, editing the vegetation of existing maps): Custom-model import gives new models their own occlusion data. |  |  |
 | RenderDoc | suite | shaders | The exact sun, exposure and fog from a RenderDoc capture: Also R5d's capture leftovers: StreamInstancingFloat programs, panoramic clouds' composite, MinScreenArea, far-water pixels. |  |  |
 | VW3 | suite | shaders | The weather editor: Editor lighting and weather workspace: edit and export custom weather states beside DICE's. Absorbs VW2-rest (lamp placement tool, rain/snow emitters, VW1 leftovers) and VW2e (night-conversion light-fixtures view and ... |  |  |
-| A3 | suite | editor | Auto layout from 'valid' to 'plays like DICE': Auto-layout generator from structurally valid to DICE-quality gameplay balance (travel-time balance, Rush flow, sightlines, cover, held-out score against DICE layouts). Absorbs A2-rest (sculpted terrain sampled from ... |  |  |
 | AUT0-AUT7 | suite | editor | The authoring block (logic graph, minimap, destruction, prefabs, cross-game picker, factions, strings and presets): After CM0; scope ruled 2026-11-27: vehicles / weapons / fx / sound / anim only chosen and modified; SP missions out. |  |  |
 | WW2-MAP | suite, OPFOR, bfo | editor | A custom WW2 multiplayer map from the collated assets: The original WW2 side goal (Zero, Kurogane, Corsair, Chi-Ha, Bofors, B-25); now an editor job (E-rounds, TG, CM0); includes its navmesh and bots. The acceptance project for the editor's WW2 mode; see CM0 and TG5 |  |  |
 | ER0-ERn | suite | re | The engine's reading side as a second proof of every conversion, and a bc2 check tool: Also answers CA0's ER0 questions (Q9: null assets, package.mft targets, big-endian DB typed Dx9, atlas suffix). |  |  |
@@ -84,6 +95,22 @@
 | WW2-LIVE1 | bfo | navai | WW2 bots live block: carrier to beach by LCVP, pilots, AA: Needs the user's approval. Wake: bots board, drop, land and capture; a pilot takes off, strafes and bails; AA manned. Pass lines: carrier-to-flag time within 1.5x offline, < 0.5 stuck events per bot-minute, a beach ... | WW2-BOTS1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | WW2-PLAN1 | suite | navai | Multimodal planner in Rust: foot + land + boat + air, nearest capable vehicle, seat ledger: navdomains (hierarchical, exact) + rsnvtrip into bc2_navbuild::domains: per-domain transition tables, availability, choice of the nearest available vehicle able to cross to the objective's island, seat-claim API ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | WW2-RE1 | suite | navai | Static RE for WW2 vehicle bots: plane input, air exit, parachute, bot cradle release: Facts and addresses: the ported Zero / Corsair seat input mapping and bomb action; exit in the air and an AI soldier's parachute; a server-side cradle release for a bot driver (boatrelease.cpp triggers only from the ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| CW-RE1 | bfo, private | re | Destruction at run time, statically: the part-state change site and whether craters deform collision: Static RE on the exedb database for causeway's event feed: where a destructible part changes health state (from the part damage paths 0x722990 / 0x8D6730 / 0x6A19A0) so the host can report PartState / ObjectCollapsed ... |  |  |
+| CW10 | causeway | navai | causeway: steering - ORCA with navmesh edges for infantry, pure pursuit / Stanley for vehicles and boats, trajectory tracking for aircraft: causeway-steer; vehicle velocity-obstacle checks that slow or stop only; outputs desired velocities / poses that Nemesis's controllers turn into input axes through a per-vehicle input model calibrated in the host. | CW3 |  |
+| CW11 | causeway | navai | causeway: tactical layer - cover points, visibility clusters, exposure from the voxels, destruction-aware: Half / full cover along navmesh boundaries tagged by the part that provides them, sparse visibility sets per tile pair within 300 m, voxel line of sight at run time; queries for Nemesis's cover, perch and flank logic. | CW5 |  |
+| CW12 | causeway | navai | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays: Needs the user's approval for the nemesis changes: NavWorld in nemesis-nav, TacticalAgentManager on a dyn NavWorld, legs driving SeatCommand / JUMP / DEPLOY_CHUTE / domain-controller swaps, a recorded nav-event ... | CW9, CW10 |  |
+| CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_006 Conquest with boats). | CW12, CW-RE1 |  |
+| CW14 | suite, causeway | navai | causeway validation gates: botmeasure on causeway for all 73 levels, routes vs NavKit and DICE, multimodal scenarios, perf and determinism ratchet: The baseline must meet or beat NavKit's navmp1 baseline on routes found, islands and walkable area; bake time and size budgets; byte-identical rebakes; one-way ratchet like the goldens. | CW4, CW9 |  |
+| CW15 | suite, bfo | navai | Retire NavKit / k-navbuild from OPFOR's multiplayer path (after CW14), freeze the DICE-parity rounds: Per the retired-tools policy for the MP path only: bfo's HPD and traversal-v3 loaders and the stock-MP Kynapse layers leave the MP bot path once CW14 passes. bc2-navbuild's builder and k-navbuild stay frozen as-is ... | CW13, CW14 |  |
+| CW3 | causeway | navai | causeway: run-time queries (tile mesh, BV tree, A* + funnel, nearest, raycast) and HPA* over tile portals: causeway-runtime: loading .cwnav tiles, point location, polygon A* with deterministic tie-breaks, string pulling, on-mesh raycast, the abstract HPA* graph per class with intra-tile costs, cost overlays (Nemesis ... | CW2 |  |
+| CW5 | causeway | navai | causeway: dynamic layer - part-tagged tile cache, PartState / collapse / blocker events, budgeted tile rebuilds, breach links: docs/03-techniques.md 3.4: compressed pre-filter spans with part tags and later-state spans, exact local rebuilds without rasterisation, path invalidation by tile version, Breach links for deliberate route opening ... | CW3, CW4 |  |
+| CW6 | causeway | navai | causeway: ground vehicles - lattice hybrid A* (Rust port of the user's rsnvhybrid) with Reeds-Shepp expansion in a navmesh corridor, speed profiles: Car / tracked (pivot) / boat kinds with BF1943's parameters as the start, receding 60-100 m horizon along the class corridor, analytic Reeds-Shepp / Dubins shots, curvature and slope speed limits; parity tests ... | CW3 |  |
+| CW7 | causeway, suite | navai | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions: BF1943 seanav's rules in causeway: navigable where water depth >= draft and no collision in the waterline band, eroded by the hull; landing zones every 25 m of beachable shore, docks; the boat hybrid kind. | CW4, CW6 |  |
+| CW8 | causeway | navai | causeway: air - 2.5-D flight floor field, helicopter A* on altitude bands, Dubins-airplane for fixed wing, take-off / landing lanes, parachute links: docs/03-techniques.md 3.7; SVO only if a measured map needs free-space obstacles (decided in this round with numbers); landing spots, helipads, carrier decks; BF1943 airnav's lane search and envelope rule. | CW3 |  |
+| CW9 | causeway | navai | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning: Search over (node, mode, vehicle) on the abstract graphs, dynamic board nodes on predicted vehicle poses, reservations with deadlines and deterministic arbitration, lazy leg refinement, invalidation by tile versions ... | CW5, CW6, CW7, CW8 |  |
+| VR4-BC1-6 | xenolith, bfo | bfbc1 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits: Blocker 6 for BFBC1. The MP gameplay data is BFBC2's: kit selection lists BFBC2's 4 kits and their weapons. Port BFBC1's 5 kits and weapons (with BC1-DICE's content-matched dedup and the BFBC1 port rules). |  |  |
+| VR4-BC1-7 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... |  |  |
+| VR4-BF43-3 | bfo | menus | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages): Blocker 3 for BF1943. Raw keys SCOREBOARD_LISTHEADER / MP_NO_FRIENDS_MSG; stats subtitle '5,2,4000'; 'PREFERRED MAPANY' overlap; 'REMAINING TRIAL TIME 166 MINUTES'; Play Tutorial still listed (excluded by the user's ... |  |  |
 
 ## On hold (8)
 
@@ -98,12 +125,15 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (618)
+## Done (621)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
+| TOOLS-RS1 | 2026-12-03 | unreleased | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
+| CW0 | 2026-12-03 |  | causeway | causeway: design and feasibility of a new navmesh tool, and the nemesis integration (design docs in the causeway repo) |  |
 | XM9-XM11 | 2026-12-02 |  | suite, bfo, OPFOR, xenolith | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired |  |
 | WW2B5 | 2026-12-02 |  | bfo | Setup wiring: reassemble the assets, run xenolith ports/bf1943 ww2, install through the ledger, verify |  |
 | WW2B4 | 2026-12-02 |  | bfo | Setup: the Pacific War opt-out UI, presence checks, ledger records for the module and cache writes, uninstall |  |
@@ -723,7 +753,7 @@ Most recent first.
 | OPFOR-CORE | 2026-10-14 |  | OPFOR | Core DLL, launcher and real main menu without Project Rome |  |
 | NAVKIT-START | 2026-10-14 |  | OPFOR, suite | NavKit: path-data format decoded and first generator build |  |
 
-## Dropped or merged (138)
+## Dropped or merged (139)
 
 | Task | Repositories | What | Why |
 |---|---|---|---|
@@ -804,6 +834,7 @@ Most recent first.
 | NKG-rest | suite | What NKG2 and NKG3 left | merged into NKM0-NKMn, INGAME (the static items to NKM0-NKMn, the sample runs to INGAME) |
 | MM1-rest | suite | Editor mod-manager leftovers (Help > Diagnostics, per-level export slots, layer rebasing) | merged into MM-PKG1 (Folded into MM-PKG1 (editor-side diagnostics, per-level export slots, layer rebasing)) |
 | MG0 | suite, bf1943, all | The multi-game plan around the GameProfile design (MOH 2010, BFBC1, BF3, MOH WF, BF4), and the suite's rename decided | dropped: Cancelled by the user (2026-12-02) |
+| A3 | suite | Auto layout from 'valid' to 'plays like DICE' | dropped: DICE-parity work stopped: NavKit / k-navbuild frozen for DICE's campaign and Onslaught AI; MP bots move to causeway (the user, 2026-12-03) |
 | A2-rest | suite | What the auto layout and NK6 left | merged into A3 (Folded into A3 (auto-layout leftovers combined into A3)) |
 | VW2e | suite | Night conversion: the light-fixtures view and lit variants | merged into VW3 (Folded into VW3 (night-conversion fixtures view combined into weather editor)) |
 | VW2-rest | suite | The lamp tool (VW2c), rain and snow (VW2d), VW1's leftovers | merged into VW3 (Folded into VW3 (lamp tool and rain/snow weather combined into weather editor)) |
@@ -865,23 +896,3 @@ Most recent first.
 | OPFOR-INSTALLER | OPFOR, bfo | Installer | dropped: OPFOR's planned installer; superseded by bfo's Setup.exe (2026-11-26) and, for the suite, IN1; OPFOR itself retires (XM11). |
 | NET-WIRESHARK | OPFOR | No-traffic check during a real match | merged into LIVE-RUNS (one traffic check, on battlefield-opfor's live runs) |
 | VEH-AI | OPFOR, bfo, suite | Vehicle AI (bots driving, flying, seated) | merged into VEH-AI-HELI, WW2-BOTS1, WW2-DRIVE1, WW2-FLIGHT1, WW2-RE1, WW2-LIVE1 (Redundant umbrella shell; every concrete vehicle AI deliverable is tracked in VEH-AI-HELI and WW2-BOTS1/DRIVE1/FLIGHT1/RE1/LIVE1) |
-
-## Added 2026-12-03 (hand-synced)
-
-The suite's `tasks/build.py` that writes this page was retired on 2026-12-01; until its Rust replacement (TOOLS-RS1) lands, tasks registered since are listed here by hand. VR4-* are the blockers found by the 2026-12-03 live RenderDoc run (VR4): no BFBC1 or BF1943 level is playable yet.
-
-| Code | Lane | Est. h | Task |
-|---|---|---|---|
-| TOOLS-RS1 | next | 6.0 | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py |
-| VR4 | done | 4.0 | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |
-| VR4-BF43-1 | next | 3.0 | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |
-| VR4-BC1-1 | next | 6.0 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps |
-| VR4-BC1-2 | next | 8.0 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute |
-| VR4-BC1-3 | next | 10.0 | BFBC1: world draws without terrain, black untextured meshes and a flat sky |
-| VR4-BC1-4 | next | 4.0 | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01) |
-| VR4-BC1-5 | next | 4.0 | BFBC1: campaign menu recovery, empty Previous Missions list, SP_03 crash recheck |
-| VR4-RECHECK | next | 1.5 | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc |
-| VR4-BF43-2 | next | 4.0 | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins) |
-| VR4-BC1-6 | later | 8.0 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits |
-| VR4-BC1-7 | later | 6.0 | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background) |
-| VR4-BF43-3 | later | 4.0 | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages) |
