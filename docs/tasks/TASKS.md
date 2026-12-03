@@ -865,3 +865,23 @@ Most recent first.
 | OPFOR-INSTALLER | OPFOR, bfo | Installer | dropped: OPFOR's planned installer; superseded by bfo's Setup.exe (2026-11-26) and, for the suite, IN1; OPFOR itself retires (XM11). |
 | NET-WIRESHARK | OPFOR | No-traffic check during a real match | merged into LIVE-RUNS (one traffic check, on battlefield-opfor's live runs) |
 | VEH-AI | OPFOR, bfo, suite | Vehicle AI (bots driving, flying, seated) | merged into VEH-AI-HELI, WW2-BOTS1, WW2-DRIVE1, WW2-FLIGHT1, WW2-RE1, WW2-LIVE1 (Redundant umbrella shell; every concrete vehicle AI deliverable is tracked in VEH-AI-HELI and WW2-BOTS1/DRIVE1/FLIGHT1/RE1/LIVE1) |
+
+## Added 2026-12-03 (hand-synced)
+
+The suite's `tasks/build.py` that writes this page was retired on 2026-12-01; until its Rust replacement (TOOLS-RS1) lands, tasks registered since are listed here by hand. VR4-* are the blockers found by the 2026-12-03 live RenderDoc run (VR4): no BFBC1 or BF1943 level is playable yet.
+
+| Code | Lane | Est. h | Task |
+|---|---|---|---|
+| TOOLS-RS1 | next | 6.0 | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py |
+| VR4 | done | 4.0 | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |
+| VR4-BF43-1 | next | 3.0 | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |
+| VR4-BC1-1 | next | 6.0 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps |
+| VR4-BC1-2 | next | 8.0 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute |
+| VR4-BC1-3 | next | 10.0 | BFBC1: world draws without terrain, black untextured meshes and a flat sky |
+| VR4-BC1-4 | next | 4.0 | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01) |
+| VR4-BC1-5 | next | 4.0 | BFBC1: campaign menu recovery, empty Previous Missions list, SP_03 crash recheck |
+| VR4-RECHECK | next | 1.5 | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc |
+| VR4-BF43-2 | next | 4.0 | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins) |
+| VR4-BC1-6 | later | 8.0 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits |
+| VR4-BC1-7 | later | 6.0 | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background) |
+| VR4-BF43-3 | later | 4.0 | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages) |
