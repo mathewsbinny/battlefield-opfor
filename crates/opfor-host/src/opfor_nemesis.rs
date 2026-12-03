@@ -2,9 +2,9 @@
 //!
 //! Links `nemesis-proto`, `nemesis-core`, `nemesis-nav`, and `nemesis-ai` directly as Rust crates
 //! and implements the three engine bridges:
-//! 1. **Nav Reader**: Decodes Kynogon `pathdata.hpd` (v1/v2) into `nemesis_nav::WaypointGraph` and
-//!    NavKit / boat-air traversal v3 side-files into `nemesis_nav::NavMesh`, applying Frostbite's
-//!    `SectorOffsetX`/`SectorOffsetZ` and Y-up → Z-up conversion.
+//! 1. **Nav Reader**: Reads the traversal v3 side-file into `nemesis_nav::NavMesh` (preferred) or,
+//!    without one, the level's Kynogon `pathdata.hpd` (v1/v2) route graph (`hpd_nav.rs`: world-space
+//!    nodes, border copies merged, handed to Nemesis as a route `NavMesh`), Y-up → Z-up.
 //! 2. **World Reader**: Ingests Frostbite server entities (health, team, seats, locomotion domain),
 //!    Conquest flags, M-COM armed/destroyed state, and team tickets into `OpforNemesisAdapter`.
 //! 3. **Output Writer**: Dispatches Path A (`HybridOrder`) for DICE's order runtime and Path B
@@ -25,7 +25,7 @@ use nemesis_ai::{
     TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
-use nemesis_nav::{NavMesh, PolyFlags, PolyId, WaypointFlags, WaypointGraph, WaypointId};
+use nemesis_nav::{NavMesh, PolyFlags, PolyId, WaypointGraph};
 use nemesis_proto::{
     Aabb, ActionFlags, AgentCommand, EntityId, EntitySpawn, EntityStateFlags, EntityUpdate,
     FactionId, HighLevelIntent, HostCapabilities, LocomotionDomain, SeatCommand, Tick, Transform,
@@ -130,25 +130,11 @@ const ENTITY_NAME_SID_OFFSET: usize = 0x210;
 /// Bounded log line budget for `[dev] nemesis_ais_probe = true` (`spec-task-notes.md` step 1).
 const AIS_PROBE_LOG_BUDGET: u32 = 20_000;
 
-// Verified Kynogon HPD binary layout constants (matches `xenolith/engines/frostbite/src/bfbc1/hpd.rs`).
-const HPD_V1_MAGIC: u32 = 0x3FA6_6666;
-const HPD_V1_HDR_LEN: usize = 0x84;
-const HPD_V2_HDR_LEN: usize = 0x9C;
-const HPD_SECTOR_ENTRY_LEN: usize = 48;
-const HPD_NODE_LEN: usize = 36;
-const HPD_V1_EDGE_LEN: usize = 20;
-const HPD_V2_EDGE_LEN: usize = 12;
-
 // ---------------------------------------------------------------------------
 // 1. Coordinate Conversion: Frostbite Y-up <-> Nemesis Z-up (Right-Handed)
 // ---------------------------------------------------------------------------
 
-/// Converts Frostbite right-handed Y-up `[x, y_up, z]` into Nemesis right-handed Z-up
-/// (`x' = x, y' = -z, z' = y`, determinant `+1`).
-#[inline]
-pub const fn fb_to_nemesis(fb: [f32; 3]) -> Vec3 {
-    Vec3::new(fb[0], -fb[2], fb[1])
-}
+pub use crate::hpd_nav::fb_to_nemesis;
 
 /// Converts Nemesis right-handed Z-up back into Frostbite right-handed Y-up `[x, y_up, z]`.
 #[inline]
@@ -169,141 +155,24 @@ pub fn nemesis_dir_to_fb_yaw_pitch(dir_nem: Vec3) -> (f32, f32) {
 // ---------------------------------------------------------------------------
 // 2. Nav Reader: pathdata.hpd (v1/v2) + NavKit / Boat-Air Traversal v3
 // ---------------------------------------------------------------------------
+// The route-graph reader lives in `hpd_nav.rs` (round NAV-HPD-FIX); these are its entry points here.
+pub use crate::hpd_nav::{
+    HpdDecodeSummary, HpdLayer, HpdRouteGraph, NavSource, resolve_level_hpds,
+};
 
-/// Summary returned after decoding a Kynogon `pathdata.hpd` file.
-#[derive(Copy, Clone, Eq, PartialEq, Default, Debug)]
-pub struct HpdDecodeSummary {
-    pub sectors: usize,
-    pub nodes: usize,
-    pub edges: usize,
-    pub is_v2: bool,
-}
-
-fn rd_u32_le(buf: &[u8], off: usize) -> Option<u32> {
-    let bytes: [u8; 4] = buf.get(off..off + 4)?.try_into().ok()?;
-    Some(u32::from_le_bytes(bytes))
-}
-
-fn rd_f32_le(buf: &[u8], off: usize) -> Option<f32> {
-    Some(f32::from_bits(rd_u32_le(buf, off)?))
-}
-
-/// Decodes a Kynogon `pathdata.hpd` (v1 or v2) binary buffer into a `nemesis_nav::WaypointGraph`,
-/// applying Frostbite's `SectorOffsetX`/`SectorOffsetZ` and Y-up → Z-up conversion.
+/// Decodes a Kynogon `pathdata.hpd` (v1 or v2) into a `nemesis_nav::WaypointGraph` (Z up, border copies
+/// merged). Node positions are world space: the level's `SectorOffsets` place the sector grid, not the nodes.
 pub fn decode_hpd_to_waypoint_graph(
     data: &[u8],
-    sector_offset_x: f32,
-    sector_offset_z: f32,
     is_vehicle_layer: bool,
 ) -> Result<(WaypointGraph, HpdDecodeSummary), String> {
-    let (is_v2, hdr_len, sector_count, edge_len) = if data.starts_with(b"Kynogon HPD\0") {
-        if data.len() < HPD_V2_HDR_LEN {
-            return Err("HPD v2 header truncated".into());
-        }
-        let sc = rd_u32_le(data, 0x14).unwrap_or(0) as usize;
-        (true, HPD_V2_HDR_LEN, sc, HPD_V2_EDGE_LEN)
+    let graph = crate::hpd_nav::decode_hpd_route_graph(data)?;
+    let layer = if is_vehicle_layer {
+        HpdLayer::Vehicle
     } else {
-        if data.len() < HPD_V1_HDR_LEN {
-            return Err("HPD v1 header truncated".into());
-        }
-        let magic = rd_u32_le(data, 0).unwrap_or(0);
-        if magic != HPD_V1_MAGIC {
-            return Err(format!("invalid HPD magic {magic:#010x}"));
-        }
-        let sc = rd_u32_le(data, 4).unwrap_or(0) as usize;
-        (false, HPD_V1_HDR_LEN, sc, HPD_V1_EDGE_LEN)
+        HpdLayer::Infantry
     };
-
-    let tbl_end = hdr_len
-        .checked_add(sector_count.saturating_mul(HPD_SECTOR_ENTRY_LEN))
-        .ok_or_else(|| "HPD sector table overflow".to_string())?;
-    if tbl_end > data.len() {
-        return Err("HPD sector table exceeds buffer length".into());
-    }
-
-    let pay_base = if sector_count == 0 {
-        tbl_end
-    } else {
-        let last_pos = hdr_len + (sector_count - 1) * HPD_SECTOR_ENTRY_LEN;
-        let last_sz = rd_u32_le(data, last_pos + 0x20).unwrap_or(0) as usize;
-        let last_off = rd_u32_le(data, last_pos + 0x24).unwrap_or(0) as usize;
-        let total = last_off
-            .checked_add(last_sz)
-            .ok_or_else(|| "HPD payload length overflow".to_string())?;
-        if total > data.len() {
-            return Err("HPD payload exceeds file length".into());
-        }
-        data.len() - total
-    };
-
-    let mut graph = WaypointGraph::new();
-    let wp_flags = if is_vehicle_layer {
-        WaypointFlags::VEHICLE_OK
-    } else {
-        WaypointFlags::NONE
-    };
-    let mut summary = HpdDecodeSummary {
-        sectors: sector_count,
-        nodes: 0,
-        edges: 0,
-        is_v2,
-    };
-
-    let mut global_node_base = 0u32;
-    for i in 0..sector_count {
-        let epos = hdr_len + i * HPD_SECTOR_ENTRY_LEN;
-        let sz = rd_u32_le(data, epos + 0x20).unwrap_or(0) as usize;
-        let off = rd_u32_le(data, epos + 0x24).unwrap_or(0) as usize;
-        let Some(sec) = data.get(pay_base + off..pay_base + off + sz).filter(|s| s.len() >= 8)
-        else {
-            continue;
-        };
-        let n_nodes = rd_u32_le(sec, 0).unwrap_or(0) as usize;
-        let n_edges = rd_u32_le(sec, 4).unwrap_or(0) as usize;
-        let nodes_end = 8usize.saturating_add(n_nodes.saturating_mul(HPD_NODE_LEN));
-        let edges_end = nodes_end.saturating_add(n_edges.saturating_mul(edge_len));
-        if edges_end > sec.len() {
-            continue;
-        }
-
-        // Decode 36-byte Kynogon route graph nodes (x, y_up, z at +0x00..+0x0C).
-        for n in 0..n_nodes {
-            let noff = 8 + n * HPD_NODE_LEN;
-            let (Some(x), Some(y), Some(z)) = (
-                rd_f32_le(sec, noff),
-                rd_f32_le(sec, noff + 4),
-                rd_f32_le(sec, noff + 8),
-            ) else {
-                continue;
-            };
-            let pos_nem = fb_to_nemesis([x + sector_offset_x, y, z + sector_offset_z]);
-            graph.add_node(WaypointId(global_node_base + n as u32), pos_nem, wp_flags);
-        }
-
-        // Decode 12/20-byte edges: (tag: u32, from: u32, to: u32).
-        for e in 0..n_edges {
-            let eoff = nodes_end + e * edge_len;
-            let (Some(from_local), Some(to_local)) =
-                (rd_u32_le(sec, eoff + 4), rd_u32_le(sec, eoff + 8))
-            else {
-                continue;
-            };
-            if (from_local as usize) < n_nodes && (to_local as usize) < n_nodes {
-                graph.connect_bidirectional(
-                    WaypointId(global_node_base + from_local),
-                    WaypointId(global_node_base + to_local),
-                    1.0,
-                    wp_flags,
-                );
-                summary.edges += 1;
-            }
-        }
-
-        summary.nodes += n_nodes;
-        global_node_base = global_node_base.saturating_add(n_nodes as u32);
-    }
-
-    Ok((graph, summary))
+    Ok((graph.to_waypoint_graph(layer, 0), graph.summary()))
 }
 
 /// Engine-side polygon record extracted from `pathdata.hpd` / NavKit / traversal v3 side-file.
@@ -686,11 +555,11 @@ pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputSt
 // ---------------------------------------------------------------------------
 
 /// Stateful `opfor-host` adapter owning `NemesisRuntime`, `TacticalAgentManager`, and optional
-/// decoded `WaypointGraph` from `pathdata.hpd`.
+/// decoded `pathdata.hpd` route-graph layers.
 pub struct OpforNemesisAdapter {
     runtime: NemesisRuntime,
     manager: TacticalAgentManager,
-    hpd_graph: Option<WaypointGraph>,
+    hpd_layers: Vec<(HpdRouteGraph, HpdLayer)>,
     default_path: ControlPath,
     tick: u64,
     last_outputs: Vec<BotControlOutput>,
@@ -733,25 +602,60 @@ impl OpforNemesisAdapter {
         Self {
             runtime,
             manager,
-            hpd_graph: None,
+            hpd_layers: Vec::new(),
             default_path,
             tick: 0,
             last_outputs: Vec::new(),
         }
     }
 
-    /// Loads a decoded Kynogon `pathdata.hpd` file into the adapter's `WaypointGraph`.
+    /// Decodes a Kynogon `pathdata.hpd` file and keeps its route graph as one layer of the level's
+    /// navigation (used by [`Self::select_nav_source`] when there is no side file).
     pub fn load_hpd_bytes(
         &mut self,
         data: &[u8],
+        layer: HpdLayer,
+    ) -> Result<HpdDecodeSummary, String> {
+        let graph = crate::hpd_nav::decode_hpd_route_graph(data)?;
+        let summary = graph.summary();
+        self.hpd_layers.push((graph, layer));
+        Ok(summary)
+    }
+
+    /// Picks the level's navigation: the traversal side file when it has polygons, else the decoded
+    /// `pathdata.hpd` route graph(s) as a route `NavMesh`, else Nemesis's flat grid. Returns the source to log.
+    pub fn select_nav_source(
+        &mut self,
+        side: Option<(&[NavKitPoly], &[NavKitPortal])>,
         sector_offset_x: f32,
         sector_offset_z: f32,
-        is_vehicle_layer: bool,
-    ) -> Result<HpdDecodeSummary, String> {
-        let (graph, summary) =
-            decode_hpd_to_waypoint_graph(data, sector_offset_x, sector_offset_z, is_vehicle_layer)?;
-        self.hpd_graph = Some(graph);
-        Ok(summary)
+    ) -> NavSource {
+        if let Some((polys, portals)) = side.filter(|(p, _)| !p.is_empty()) {
+            self.load_navkit_mesh(sector_offset_x, sector_offset_z, polys, portals);
+            return NavSource::TraversalSideFile {
+                polys: polys.len(),
+                portals: portals.len(),
+            };
+        }
+        let layers: Vec<(&HpdRouteGraph, HpdLayer)> = self
+            .hpd_layers
+            .iter()
+            .filter(|(g, _)| !g.nodes.is_empty())
+            .map(|(g, l)| (g, *l))
+            .collect();
+        if layers.is_empty() {
+            return NavSource::FlatGrid;
+        }
+        let (mesh, stats) = crate::hpd_nav::build_route_navmesh(&layers);
+        let counts = layers
+            .iter()
+            .map(|(g, l)| (*l, g.nodes.len(), g.edges.len()))
+            .collect();
+        self.manager.set_navmesh(mesh);
+        NavSource::HpdRouteGraph {
+            layers: counts,
+            mesh: stats,
+        }
     }
 
     /// Loads NavKit / traversal v3 polygons & portals into Nemesis's 3D `NavMesh`.
@@ -1350,6 +1254,8 @@ pub struct AisRest2Config {
     pub ai_hold_throttle: Option<u32>,
     pub nemesis_hpd: Option<String>,
     pub sector_offsets: Option<(i32, i32)>,
+    /// `[dev] level` (the dev start trigger's level): finds its `pathdata.hpd` when `nemesis_hpd` is unset.
+    pub level: Option<String>,
 }
 
 /// Initializes the global `OpforNemesisAdapter` (called from `ai_runtime::install` when
@@ -1387,49 +1293,65 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
-    // Load optional `pathdata.hpd` configured via `[dev] nemesis_hpd = ...`.
-    if let Some(ref hpd_rel) = cfg.nemesis_hpd {
-        let p = Path::new(hpd_rel);
-        let full = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            opfor_root.join(p)
-        };
-        match std::fs::read(&full) {
-            Ok(bytes) => match adapter.load_hpd_bytes(&bytes, off_x as f32, off_z as f32, false) {
-                Ok(summary) => crate::log_line(&format!(
-                    "opfor_nemesis: loaded HPD '{}' (v2={}, sectors={}, nodes={}, edges={})",
-                    full.display(),
-                    summary.is_v2,
-                    summary.sectors,
-                    summary.nodes,
-                    summary.edges
-                )),
-                Err(e) => crate::log_line(&format!(
-                    "opfor_nemesis: HPD decode failed for '{}': {e}",
-                    full.display()
-                )),
-            },
-            Err(e) => crate::log_line(&format!(
-                "opfor_nemesis: could not read HPD '{}': {e}",
-                full.display()
-            )),
-        }
-    }
-
-    // Load optional traversal v3 side-file if present under `config/nemesis_traversal_v3.txt`.
+    // The traversal v3 side-file (`config/nemesis_traversal_v3.txt`) is preferred; without one the level's
+    // `pathdata.hpd` route graph(s) are decoded and handed to Nemesis (round NAV-HPD-FIX).
     let side_path = opfor_root.join("config").join("nemesis_traversal_v3.txt");
-    if let Ok(text) = std::fs::read_to_string(&side_path) {
-        let (polys, portals) = decode_traversal_v3_sidefile(&text);
-        if !polys.is_empty() {
-            adapter.load_navkit_mesh(off_x as f32, off_z as f32, &polys, &portals);
+    let side = std::fs::read_to_string(&side_path)
+        .ok()
+        .map(|text| decode_traversal_v3_sidefile(&text))
+        .filter(|(polys, _)| !polys.is_empty());
+    if side.is_none() {
+        let hpds = resolve_level_hpds(opfor_root, cfg.nemesis_hpd.as_deref(), cfg.level.as_deref());
+        if hpds.is_empty() {
             crate::log_line(&format!(
-                "opfor_nemesis: loaded {} traversal v3 polys, {} portals",
-                polys.len(),
-                portals.len()
+                "opfor_nemesis: no pathdata.hpd for this start (nemesis_hpd={:?}, level={:?})",
+                cfg.nemesis_hpd, cfg.level
             ));
         }
+        for (full, layer) in hpds {
+            match std::fs::read(&full) {
+                Ok(bytes) => match adapter.load_hpd_bytes(&bytes, layer) {
+                    Ok(s) => crate::log_line(&format!(
+                        "opfor_nemesis: loaded HPD '{}' ({}, v2={}, sectors={}, nodes={} of {} records, \
+                         edges={}, heights={:?}, nodes outside their sector={}, bad sectors={}, \
+                         file SectorOffsets={:?} ({} of {} sectors){})",
+                        full.display(),
+                        layer.name(),
+                        s.is_v2,
+                        s.sectors,
+                        s.nodes,
+                        s.raw_nodes,
+                        s.edges,
+                        s.height_range,
+                        s.nodes_outside_sector,
+                        s.bad_sectors,
+                        s.file_sector_offsets,
+                        s.sectors_on_offsets,
+                        s.sectors,
+                        match (cfg.sector_offsets, s.file_sector_offsets) {
+                            (Some(c), Some(f)) if c != f =>
+                                format!(", differs from [dev] sector_offsets {c:?}"),
+                            _ => String::new(),
+                        }
+                    )),
+                    Err(e) => crate::log_line(&format!(
+                        "opfor_nemesis: HPD decode failed for '{}': {e}",
+                        full.display()
+                    )),
+                },
+                Err(e) => crate::log_line(&format!(
+                    "opfor_nemesis: could not read HPD '{}': {e}",
+                    full.display()
+                )),
+            }
+        }
     }
+    let source = adapter.select_nav_source(
+        side.as_ref().map(|(p, q)| (p.as_slice(), q.as_slice())),
+        off_x as f32,
+        off_z as f32,
+    );
+    crate::log_line(&format!("opfor_nemesis: navigation source: {source}"));
 
     if let Ok(mut guard) = GLOBAL_ADAPTER.lock() {
         *guard = Some(adapter);
@@ -3378,45 +3300,72 @@ mod tests {
 
     #[test]
     fn decodes_synthetic_hpd_v2_and_traversal_v3_sidefile() {
-        // Construct a minimal valid HPD v2 buffer with 1 sector, 2 nodes, 1 edge.
-        let mut hpd = vec![0u8; HPD_V2_HDR_LEN];
+        // A minimal HPD v2: 1 sector, 2 nodes (id, then the world position), 1 edge.
+        let mut hpd = vec![0u8; crate::hpd_nav::HPD_V2_HDR_LEN];
         hpd[0..12].copy_from_slice(b"Kynogon HPD\0");
         hpd[0x14..0x18].copy_from_slice(&1u32.to_le_bytes()); // 1 sector
 
-        // Sector payload: 8-byte header + 2 * 36-byte nodes + 1 * 12-byte edge = 92 bytes.
         let mut sec = Vec::new();
         sec.extend_from_slice(&2u32.to_le_bytes()); // 2 nodes
         sec.extend_from_slice(&1u32.to_le_bytes()); // 1 edge
-        // Node 0 at FB (0, 0, 0)
-        for f in [0.0f32, 0.0, 0.0] {
-            sec.extend_from_slice(&f.to_le_bytes());
+        for (id, p) in [(1u32, [0.0f32, 80.0, 0.0]), (2, [10.0, 82.0, 0.0])] {
+            sec.extend_from_slice(&id.to_le_bytes());
+            for f in p {
+                sec.extend_from_slice(&f.to_le_bytes());
+            }
+            sec.extend_from_slice(&[0u8; crate::hpd_nav::HPD_NODE_LEN - 16]);
         }
-        sec.extend_from_slice(&[0u8; HPD_NODE_LEN - 12]);
-        // Node 1 at FB (10, 0, 0)
-        for f in [10.0f32, 0.0, 0.0] {
-            sec.extend_from_slice(&f.to_le_bytes());
-        }
-        sec.extend_from_slice(&[0u8; HPD_NODE_LEN - 12]);
-        // Edge 0: tag=0, from=0, to=1
+        // Edge 0: cost, from 0, to 1
         sec.extend_from_slice(&0u32.to_le_bytes());
         sec.extend_from_slice(&0u32.to_le_bytes());
         sec.extend_from_slice(&1u32.to_le_bytes());
 
-        // 48-byte sector directory entry (size at +0x20, offset=0 at +0x24)
-        let mut entry = [0u8; HPD_SECTOR_ENTRY_LEN];
+        let mut entry = [0u8; crate::hpd_nav::HPD_SECTOR_ENTRY_LEN];
         entry[0x20..0x24].copy_from_slice(&(sec.len() as u32).to_le_bytes());
         entry[0x24..0x28].copy_from_slice(&0u32.to_le_bytes());
         hpd.extend_from_slice(&entry);
         hpd.extend_from_slice(&sec);
 
-        let decoded = decode_hpd_to_waypoint_graph(&hpd, 100.0, -50.0, false);
-        assert!(decoded.is_ok());
-        if let Ok((_graph, summary)) = decoded {
-            assert!(summary.is_v2);
-            assert_eq!(summary.sectors, 1);
-            assert_eq!(summary.nodes, 2);
-            assert_eq!(summary.edges, 1);
-        }
+        let (_graph, summary) = decode_hpd_to_waypoint_graph(&hpd, false).unwrap();
+        assert!(summary.is_v2);
+        assert_eq!(summary.sectors, 1);
+        assert_eq!(summary.nodes, 2);
+        assert_eq!(summary.edges, 1);
+        assert_eq!(summary.height_range, Some((80.0, 82.0)));
+
+        // Navigation source: the side file wins, else the route graph, else the flat grid.
+        let side_polys = vec![NavKitPoly {
+            id: 1,
+            verts_fb: vec![[-10.0, 0.0, -10.0], [10.0, 0.0, -10.0], [10.0, 0.0, 10.0]],
+            walkable: true,
+            vehicle_ok: false,
+            water: false,
+        }];
+        let new_adapter = || {
+            OpforNemesisAdapter::new(
+                1,
+                [-2048.0, -256.0, -2048.0],
+                [2048.0, 2048.0, 2048.0],
+                ControlPath::DirectInput,
+            )
+        };
+        let mut a = new_adapter();
+        a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
+        assert!(matches!(
+            a.select_nav_source(Some((&side_polys, &[])), 0.0, 0.0),
+            NavSource::TraversalSideFile {
+                polys: 1,
+                portals: 0
+            }
+        ));
+        let mut a = new_adapter();
+        a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
+        let src = a.select_nav_source(Some((&[], &[])), 0.0, 0.0);
+        assert!(
+            matches!(&src, NavSource::HpdRouteGraph { layers, .. } if layers == &[(HpdLayer::Infantry, 2, 1)])
+        );
+        let mut a = new_adapter();
+        assert_eq!(a.select_nav_source(None, 0.0, 0.0), NavSource::FlatGrid);
 
         // Verify traversal v3 side-file parser.
         let side = "\

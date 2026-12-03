@@ -36,6 +36,7 @@ mod era_ui;
 mod eras;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
+mod hpd_nav;
 mod imports;
 mod ini;
 mod input_scheme;

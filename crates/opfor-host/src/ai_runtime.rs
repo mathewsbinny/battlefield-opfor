@@ -112,6 +112,7 @@ struct DevConfig {
     ai_hold_jump: Option<u32>,
     ai_hold_throttle: Option<u32>,
     nemesis_hpd: Option<String>,
+    level: Option<String>,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -127,6 +128,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         ai_hold_jump: None,
         ai_hold_throttle: None,
         nemesis_hpd: None,
+        level: None,
     };
     let txt = crate::ini::read(path);
     let mut sec = String::new();
@@ -190,6 +192,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
                     cfg.nemesis_hpd = Some(val.to_string());
                 }
             }
+            "level" if !val.is_empty() => cfg.level = Some(val.to_string()),
             _ => {}
         }
     }
@@ -778,6 +781,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             ai_hold_throttle: cfg.ai_hold_throttle,
             nemesis_hpd: cfg.nemesis_hpd.clone(),
             sector_offsets: cfg.sector_offsets,
+            level: cfg.level.clone(),
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }
