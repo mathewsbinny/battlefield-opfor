@@ -102,6 +102,32 @@ pub const INGAME_FSCOMMAND_DISPATCHER: usize = 0x0077_64F0;
 /// First 6 bytes: `sub esp, 0xB4` (position-independent, verified against `engine/frostbite.bin`).
 pub const INGAME_FSCOMMAND_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xB4, 0x00, 0x00, 0x00];
 
+/// The HUD dispatcher's two-int commands (`zoomMinimap` 0x776570, `selectWeapon` 0x776A2F, `selectGadget`
+/// 0x776AB4, `selectFlynnCrateWeapon` 0x776CF2): each splits its argument on "," with strtok (0x5175F0: empty
+/// fields vanish) and reads field 0 and field 1 (`[v]`, `[v + 0xC]`) with no count check. An argument with fewer
+/// than two fields over-reads the vector and `atoi`s whatever lies past it: a fault in MSVCR80 returning to
+/// 0x776A8C when a kit screen sends `selectWeapon` with one field (VR4-BC1-1 / VR4-BF43-1).
+const HUD_TWO_INT_COMMANDS: [&str; 4] = [
+    "zoomMinimap",
+    "selectWeapon",
+    "selectGadget",
+    "selectFlynnCrateWeapon",
+];
+
+/// The argument a HUD two-int command must get: `None` when it already has two non-empty fields, else the fields
+/// it has padded with `"0"` to two (`"3"` -> `"3,0"`, `""` -> `"0,0"`).
+#[must_use]
+pub fn pad_hud_command(name: &str, args: &str) -> Option<String> {
+    if !HUD_TWO_INT_COMMANDS.contains(&name) {
+        return None;
+    }
+    let fields: Vec<&str> = args.split(',').filter(|f| !f.is_empty()).collect();
+    if fields.len() >= 2 {
+        return None;
+    }
+    Some(format!("{},0", fields.first().copied().unwrap_or("0")))
+}
+
 /// Classification of an era-specific ingame `FSCommand`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShimAction {
@@ -237,6 +263,14 @@ impl EraUiState {
 
 static UI_STATE: Mutex<Option<EraUiState>> = Mutex::new(None);
 
+/// `[debug] hud_command_probe`: log every HUD `FSCommand` the dispatcher detour sees (the first 400).
+static HUD_COMMAND_PROBE: AtomicBool = AtomicBool::new(false);
+
+/// Turn the `[debug] hud_command_probe` log on or off.
+pub fn set_hud_command_probe(on: bool) {
+    HUD_COMMAND_PROBE.store(on, Ordering::Relaxed);
+}
+
 #[cfg(target_arch = "x86")]
 type IngameFsCmdFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, *const u8);
 
@@ -257,6 +291,12 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         .ok()
         .and_then(|g| g.as_ref().map(|s| s.mode))
         .unwrap_or(ModeId::Bfbc2);
+    if HUD_COMMAND_PROBE.load(Ordering::Relaxed) {
+        static PROBE_LINES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if PROBE_LINES.fetch_add(1, Ordering::Relaxed) < 400 {
+            crate::log_line(&format!("hudprobe({mode:?}): FSCommand:{name}('{args}')"));
+        }
+    }
 
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
@@ -275,6 +315,16 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
 
     match classify_fscommand_args(mode, &name, &args) {
         ShimAction::PassThrough => {
+            static PAD_LOGS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let padded = pad_hud_command(&name, &args).and_then(|p| {
+                if PAD_LOGS.fetch_add(1, Ordering::Relaxed) < 40 {
+                    crate::log_line(&format!(
+                        "era_ui({mode:?}): FSCommand:{name}('{args}') has fewer than two fields; sent as '{p}'"
+                    ));
+                }
+                std::ffi::CString::new(p).ok()
+            });
+            let args_ptr = padded.as_ref().map_or(args_ptr, |c| c.as_ptr().cast());
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe { orig(hud_self, edx, name_ptr, args_ptr) };
             }
@@ -402,6 +452,24 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pads_hud_two_int_commands_to_two_fields() {
+        assert_eq!(pad_hud_command("selectWeapon", "3").as_deref(), Some("3,0"));
+        assert_eq!(pad_hud_command("selectWeapon", "").as_deref(), Some("0,0"));
+        assert_eq!(
+            pad_hud_command("selectGadget", ",2").as_deref(),
+            Some("2,0")
+        );
+        assert_eq!(pad_hud_command("zoomMinimap", "1").as_deref(), Some("1,0"));
+        assert_eq!(
+            pad_hud_command("selectFlynnCrateWeapon", "4").as_deref(),
+            Some("4,0")
+        );
+        assert_eq!(pad_hud_command("selectWeapon", "1,5"), None);
+        assert_eq!(pad_hud_command("selectWeapon", "1,5,7"), None);
+        assert_eq!(pad_hud_command("selectSpawnPoint", "1"), None);
+    }
 
     #[test]
     fn classifies_bfbc1_fscommands() {

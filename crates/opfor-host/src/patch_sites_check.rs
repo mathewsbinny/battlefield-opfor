@@ -123,6 +123,8 @@ const PENDING_SUITE: &[usize] = &[
     0x00F9_D0A0,
     0x0130_F100,
     0x0131_6040,
+    // probes.rs movie_probe (round PLAY1): the movie resource's open, [debug] movie_probe only
+    0x0098_2B00,
     // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
     0x0075_FCC0,
     0x0075_FDA4,

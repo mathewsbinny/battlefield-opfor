@@ -615,6 +615,13 @@ fn main() {
         unsafe { win32::timeBeginPeriod(1) };
 
         // Apply all verified Tier 1 build-795745 patches & detours BEFORE Frostbite runs
+        hooks::set_bf1943_engine_mode(ini::get(&opfor_ini, "bf1943", "engine_mode").as_deref());
+        era_ui::set_hud_command_probe(ini::get_bool(
+            &opfor_ini,
+            "debug",
+            "hud_command_probe",
+            false,
+        ));
         let patched = unsafe { hooks::install_all() };
         let sb_hooks = unsafe { server_browser::install_hooks() };
         let prof_hooks = unsafe { profile::install(&root) };

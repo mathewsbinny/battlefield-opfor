@@ -1092,6 +1092,40 @@ pub fn level_era(tag: Option<&str>, session: ModeId) -> ModeId {
     }
 }
 
+/// `[bf1943] engine_mode` (VR4-BF43-1): the engine mode the parser hands a BF1943 level, 2 (its native era, the
+/// default) or 1 (the pre-GM2 fallback: BF1943 rides Vietnam's mode).
+static BF1943_ENGINE_MODE: AtomicUsize = AtomicUsize::new(2);
+
+/// Set `[bf1943] engine_mode` (`"1"` = the Vietnam-mode fallback; anything else keeps the native mode 2).
+pub fn set_bf1943_engine_mode(value: Option<&str>) {
+    let mode = bf1943_engine_mode_from(value);
+    BF1943_ENGINE_MODE.store(mode as usize, Ordering::Release);
+    if mode != 2 {
+        crate::log_line(&format!(
+            "ParseGameMod: [bf1943] engine_mode = {mode}: BF1943 levels load on engine mode {mode}"
+        ));
+    }
+}
+
+/// The engine mode `[bf1943] engine_mode` names: 1 for `"1"`, else 2.
+#[must_use]
+pub fn bf1943_engine_mode_from(value: Option<&str>) -> i32 {
+    match value.map(str::trim) {
+        Some("1") => 1,
+        _ => 2,
+    }
+}
+
+/// The engine mode the level-tag parser returns for an era (`[bf1943] engine_mode` for BF1943).
+#[must_use]
+pub fn level_engine_mode(era: ModeId) -> i32 {
+    if era == ModeId::Bf1943 {
+        BF1943_ENGINE_MODE.load(Ordering::Acquire) as i32
+    } else {
+        era.engine_mode()
+    }
+}
+
 /// The era the mode-1 name buffers (label, menu config, tips, HUD names) were last filled for.
 #[cfg(target_arch = "x86")]
 static BUFFERS_ERA: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -1127,7 +1161,7 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
             .map_or(0, |&orig| unsafe { orig(s) });
     }
     let era = level_era(tag.as_deref(), session);
-    let engine = era.engine_mode();
+    let engine = level_engine_mode(era);
     static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
     let key = ((era as usize) << 8) | usize::from(tag.is_some());
     if LAST.swap(key, Ordering::AcqRel) != key {
