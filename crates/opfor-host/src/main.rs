@@ -42,6 +42,7 @@ mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
 mod net_guard;
+mod opfor_nemesis;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
 #[allow(dead_code)]
@@ -80,13 +81,13 @@ static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
 static LOG_SYNC: Mutex<()> = Mutex::new(());
 static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-// Zero-disk-cost BSS arena spanning ~0x00331000..0x01D31000 (26 MB).
-// Because `OPFOREngine.exe` links at `/BASE:0x00300000 /FIXED`, our host `.text/.rdata/.data`
+// Zero-disk-cost BSS arena spanning ~0x00330000..0x01E30000 (27 MB).
+// Because `OPFOREngine.exe` links at `/BASE:0x00200000 /FIXED`, our host `.text/.rdata/.data`
 // sit safely below `0x00400000`, while this uninitialized BSS block guarantees the Windows
 // kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
 #[cfg(target_arch = "x86")]
 #[used]
-static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01A0_0000]> =
+static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01B0_0000]> =
     std::mem::MaybeUninit::uninit();
 
 // The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the

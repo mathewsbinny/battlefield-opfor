@@ -39,10 +39,10 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     if target_os == "windows" && target_arch == "x86" {
-        // Link at 0x00300000 so host .text/.rdata/.data sit in 0x00301000..0x00335000,
-        // and our zero-disk-size BSS arena spans 0x00335000..0x01D30000, guaranteeing
-        // the Windows kernel reserves 100% of 0x00400000..0x01D13000 before any heap/stack.
-        println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00300000");
+        // Link at 0x00200000 so host .text/.rdata/.data (including linked Nemesis crates) sit
+        // safely below 0x00400000, and our zero-disk-size BSS arena spans ~0x00330000..0x01E30000,
+        // guaranteeing the Windows kernel reserves 100% of 0x00400000..0x01D13000 before any heap/stack.
+        println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00200000");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/DYNAMICBASE:NO");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/FIXED");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/LARGEADDRESSAWARE");

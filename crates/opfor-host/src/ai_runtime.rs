@@ -105,6 +105,13 @@ struct DevConfig {
     sector_offsets: Option<(i32, i32)>,
     unit_counters_dump: bool,
     unit_counters_interval_s: u64,
+    nemesis_ai: bool,
+    nemesis_direct_input: bool,
+    nemesis_ais_probe: bool,
+    nemesis_bots: u32,
+    ai_hold_jump: Option<u32>,
+    ai_hold_throttle: Option<u32>,
+    nemesis_hpd: Option<String>,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -113,6 +120,13 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         sector_offsets: None,
         unit_counters_dump: false,
         unit_counters_interval_s: 60,
+        nemesis_ai: false,
+        nemesis_direct_input: false,
+        nemesis_ais_probe: false,
+        nemesis_bots: 0,
+        ai_hold_jump: None,
+        ai_hold_throttle: None,
+        nemesis_hpd: None,
     };
     let txt = crate::ini::read(path);
     let mut sec = String::new();
@@ -151,6 +165,29 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             "unit_counters_interval_s" => {
                 if let Ok(s) = val.parse::<u64>() {
                     cfg.unit_counters_interval_s = s.max(5);
+                }
+            }
+            "nemesis_ai" => cfg.nemesis_ai = truthy,
+            "nemesis_direct_input" => cfg.nemesis_direct_input = truthy,
+            "nemesis_ais_probe" => cfg.nemesis_ais_probe = truthy,
+            "nemesis_bots" => {
+                if let Ok(n) = val.parse::<u32>() {
+                    cfg.nemesis_bots = n.min(31);
+                }
+            }
+            "ai_hold_jump" => {
+                if let Ok(pid) = val.parse::<u32>() {
+                    cfg.ai_hold_jump = Some(pid);
+                }
+            }
+            "ai_hold_throttle" => {
+                if let Ok(pid) = val.parse::<u32>() {
+                    cfg.ai_hold_throttle = Some(pid);
+                }
+            }
+            "nemesis_hpd" => {
+                if !val.is_empty() {
+                    cfg.nemesis_hpd = Some(val.to_string());
                 }
             }
             _ => {}
@@ -730,6 +767,19 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 "ai_runtime: unit_counters active (interval={interval}s)"
             ));
         }
+    }
+    if cfg.nemesis_ai || cfg.nemesis_ais_probe || cfg.nemesis_bots > 0 {
+        let ais_cfg = crate::opfor_nemesis::AisRest2Config {
+            nemesis_ai: cfg.nemesis_ai,
+            nemesis_direct_input: cfg.nemesis_direct_input,
+            nemesis_ais_probe: cfg.nemesis_ais_probe,
+            nemesis_bots: cfg.nemesis_bots,
+            ai_hold_jump: cfg.ai_hold_jump,
+            ai_hold_throttle: cfg.ai_hold_throttle,
+            nemesis_hpd: cfg.nemesis_hpd.clone(),
+            sector_offsets: cfg.sector_offsets,
+        };
+        installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }
     let _ = &cfg;
     installed

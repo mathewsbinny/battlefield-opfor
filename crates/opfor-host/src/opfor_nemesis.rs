@@ -1,0 +1,3183 @@
+//! Frostbite 1.5 ↔ Nemesis live adapter inside `opfor-host`.
+//!
+//! Links `nemesis-proto`, `nemesis-core`, `nemesis-nav`, and `nemesis-ai` directly as Rust crates
+//! and implements the three engine bridges:
+//! 1. **Nav Reader**: Decodes Kynogon `pathdata.hpd` (v1/v2) into `nemesis_nav::WaypointGraph` and
+//!    NavKit / boat-air traversal v3 side-files into `nemesis_nav::NavMesh`, applying Frostbite's
+//!    `SectorOffsetX`/`SectorOffsetZ` and Y-up → Z-up conversion.
+//! 2. **World Reader**: Ingests Frostbite server entities (health, team, seats, locomotion domain),
+//!    Conquest flags, M-COM armed/destroyed state, and team tickets into `OpforNemesisAdapter`.
+//! 3. **Output Writer**: Dispatches Path A (`HybridOrder`) for DICE's order runtime and Path B
+//!    (`DirectInput` / `FrostbiteEntryInputState`) via verified `SetEntryInput` (`0x0061_2A00`)
+//!    under `levelfix::seh` fault guards (with live per-bot input-object hook gated on AIS-rest2
+//!    confirmation before `0x0062_34B0`).
+
+#![allow(dead_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::c_void;
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
+
+use nemesis_ai::{
+    AgentRole, SensorConfig, SkillTier, TacticalAgentManager, TelemetryMask, ZoneObjective,
+};
+use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
+use nemesis_nav::{NavMesh, PolyFlags, PolyId, WaypointFlags, WaypointGraph, WaypointId};
+use nemesis_proto::{
+    Aabb, ActionFlags, AgentCommand, EntityId, EntitySpawn, EntityStateFlags, EntityUpdate,
+    FactionId, HighLevelIntent, HostCapabilities, LocomotionDomain, SeatCommand, Tick, Transform,
+    Vec3, WorldEvent, WorldSeed, WorldStepInput, ZoneId,
+};
+
+/// Verified BFBC2 build 795745 `EntryInputState::set` (`bf1943.rs`: `STATE_SET_FN`).
+const STATE_SET_FN: usize = 0x0061_2A00;
+/// Verified BFBC2 build 795745 `SpatialEntity::getTransform` (`bf1943.rs`: `TRANSFORM_FN`).
+const TRANSFORM_FN: usize = 0x0061_0A20;
+/// Verified BFBC2 build 795745 per-frame AI input push site (`ai-navkit.md` §1; AIS-rest2 target).
+pub const AI_INPUT_PUSH_ADDR: usize = 0x0062_34B0;
+
+// Verified BFBC2 build 795745 AIS-rest2 hook sites & exact x86 prologues (checked against BFBC2Game.exe).
+const AIS_SLOT7_PUSH: usize = 0x0058_6F30;
+const AIS_SLOT7_PUSH_PROLOGUE: [u8; 6] = [0xF3, 0x0F, 0x10, 0x44, 0x24, 0x04];
+const AIS_SLOT2_ACTION: usize = 0x0058_6EE0;
+const AIS_SLOT2_ACTION_PROLOGUE: [u8; 6] = [0x8B, 0x44, 0x24, 0x04, 0x53, 0x56];
+const AIS_SLOT3_ANALOG: usize = 0x0058_6DC0;
+const AIS_SLOT3_ANALOG_PROLOGUE: [u8; 7] = [0x83, 0xEC, 0x08, 0x8B, 0x44, 0x24, 0x0C];
+const AIS_SLOT4_AIM: usize = 0x0058_6E30;
+const AIS_SLOT4_AIM_PROLOGUE: [u8; 6] = [0x51, 0xD9, 0x44, 0x24, 0x08, 0x56];
+const AIS_SLOT15_MOVE: usize = 0x0058_DF80;
+const AIS_SLOT15_MOVE_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0];
+const AIS_SOLDIER_POSE: usize = 0x0058_DAB0;
+const AIS_SOLDIER_POSE_PROLOGUE: [u8; 5] = [0x8B, 0x49, 0x04, 0x8B, 0x01];
+const AIS_CONQUEST_TICKETS: usize = 0x0068_1A70;
+const AIS_CONQUEST_TICKETS_PROLOGUE: [u8; 10] = [
+    0x56, 0x8B, 0xF1, 0x83, 0xBE, 0x8C, 0x00, 0x00, 0x00, 0x00,
+];
+const AIS_RUSH_LIVES: usize = 0x0068_9200;
+const AIS_RUSH_LIVES_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x34, 0x56, 0x8B, 0xF1];
+const AIS_RUSH_EVENT: usize = 0x0068_97D0;
+const AIS_RUSH_EVENT_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xF0, 0x00, 0x00, 0x00];
+const AIS_BFIRE_SLOT5: usize = 0x00EC_4FE0;
+const AIS_BFIRE_SLOT5_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x14, 0x56, 0x8B, 0xF1];
+const AIS_BFIRE_SLOT10: usize = 0x00EC_0C10;
+const AIS_BFIRE_SLOT10_PROLOGUE: [u8; 5] = [0x8B, 0x49, 0x10, 0x8B, 0x01];
+const AIS_BFIRE_SLOT13: usize = 0x00EC_AA90;
+const AIS_BFIRE_SLOT13_PROLOGUE: [u8; 6] = [0x56, 0x57, 0x8B, 0xF1, 0x33, 0xFF];
+
+// Verified BFBC2 build 795745 virtual-ServerPlayer (CreateFakeClient) engine addresses:
+const SERVER_PLAYER_UPDATE: usize = 0x0057_8960;
+const SERVER_PLAYER_UPDATE_PROLOGUE: [u8; 6] = [0xD9, 0x44, 0x24, 0x04, 0x56, 0x51];
+const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
+const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
+const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
+const SERVER_PLAYER_SET_TEAM_ID: usize = 0x0053_2F60;
+const FB_OPERATOR_NEW: usize = 0x0042_0DB0;
+const ENTRY_INPUT_CTOR: usize = 0x0062_3390;
+const ENTRY_INPUT_STATE_CTOR: usize = 0x0061_C790;
+const SOLDIER_SET_AIM_FN: usize = 0x006A_6460;
+const SPAWN_MGR_GET_TEAM_SPAWNS: usize = 0x006F_FE90;
+const SPAWN_ENTITY_GET_ID: usize = 0x0061_0F00;
+const SPAWN_MGR_SPAWN_PLAYER: usize = 0x0072_D910;
+const CLIENT_GAME_CONTEXT_INSTANCE: usize = 0x007F_F060;
+const GET_TEAM_KIT_TABLE: usize = 0x006C_9350;
+const GET_TEAM_KIT: usize = 0x006D_C280;
+const KIT_REGISTRY_GLOBAL: usize = 0x0156_D500;
+const KIT_LOOKUP_FN: usize = 0x005D_EB30;
+const SERVER_PLAYER_KIT_OFFSET: usize = 0xD24;
+const ENTRY_INPUT_SIZE: usize = 0x1A8;
+const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
+const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
+
+// Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, `spec-task-notes.md`).
+const PLAYER_TEAM_OFFSET: usize = 0xA8;
+const PLAYER_ID_OFFSET: usize = 0x154;
+const PLAYER_ENTITY_OFFSET: usize = 0xC68;
+const PLAYER_VEHICLE_OFFSET: usize = 0xC6C;
+const PLAYER_IS_AI_OFFSET: usize = 0xD84;
+const ENTITY_DATA_OFFSET: usize = 0x0C;
+const ENTITY_NAME_SID_OFFSET: usize = 0x210;
+
+/// Verified BFBC2 `EntryInputAction` index for Jump (`spec-task-notes.md` AIS-rest2 step 4).
+const EIA_JUMP: i32 = 9;
+/// Bounded log line budget for `[dev] nemesis_ais_probe = true` (`spec-task-notes.md` step 1).
+const AIS_PROBE_LOG_BUDGET: u32 = 20_000;
+
+// Verified Kynogon HPD binary layout constants (matches `xenolith/engines/frostbite/src/bfbc1/hpd.rs`).
+const HPD_V1_MAGIC: u32 = 0x3FA6_6666;
+const HPD_V1_HDR_LEN: usize = 0x84;
+const HPD_V2_HDR_LEN: usize = 0x9C;
+const HPD_SECTOR_ENTRY_LEN: usize = 48;
+const HPD_NODE_LEN: usize = 36;
+const HPD_V1_EDGE_LEN: usize = 20;
+const HPD_V2_EDGE_LEN: usize = 12;
+
+// ---------------------------------------------------------------------------
+// 1. Coordinate Conversion: Frostbite Y-up <-> Nemesis Z-up (Right-Handed)
+// ---------------------------------------------------------------------------
+
+/// Converts Frostbite right-handed Y-up `[x, y_up, z]` into Nemesis right-handed Z-up
+/// (`x' = x, y' = -z, z' = y`, determinant `+1`).
+#[inline]
+pub const fn fb_to_nemesis(fb: [f32; 3]) -> Vec3 {
+    Vec3::new(fb[0], -fb[2], fb[1])
+}
+
+/// Converts Nemesis right-handed Z-up back into Frostbite right-handed Y-up `[x, y_up, z]`.
+#[inline]
+pub const fn nemesis_to_fb(n: Vec3) -> [f32; 3] {
+    [n.x, n.z, -n.y]
+}
+
+/// Converts a Nemesis world-space aim direction vector into Frostbite `(yaw_rad, pitch_rad)`.
+#[inline]
+pub fn nemesis_dir_to_fb_yaw_pitch(dir_nem: Vec3) -> (f32, f32) {
+    let fb = nemesis_to_fb(dir_nem.normalize_or_zero());
+    let horiz = (fb[0] * fb[0] + fb[2] * fb[2]).sqrt();
+    let yaw = fb[0].atan2(-fb[2]);
+    let pitch = fb[1].atan2(horiz.max(1e-6));
+    (yaw, pitch)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Nav Reader: pathdata.hpd (v1/v2) + NavKit / Boat-Air Traversal v3
+// ---------------------------------------------------------------------------
+
+/// Summary returned after decoding a Kynogon `pathdata.hpd` file.
+#[derive(Copy, Clone, Eq, PartialEq, Default, Debug)]
+pub struct HpdDecodeSummary {
+    pub sectors: usize,
+    pub nodes: usize,
+    pub edges: usize,
+    pub is_v2: bool,
+}
+
+fn rd_u32_le(buf: &[u8], off: usize) -> Option<u32> {
+    let bytes: [u8; 4] = buf.get(off..off + 4)?.try_into().ok()?;
+    Some(u32::from_le_bytes(bytes))
+}
+
+fn rd_f32_le(buf: &[u8], off: usize) -> Option<f32> {
+    Some(f32::from_bits(rd_u32_le(buf, off)?))
+}
+
+/// Decodes a Kynogon `pathdata.hpd` (v1 or v2) binary buffer into a `nemesis_nav::WaypointGraph`,
+/// applying Frostbite's `SectorOffsetX`/`SectorOffsetZ` and Y-up → Z-up conversion.
+pub fn decode_hpd_to_waypoint_graph(
+    data: &[u8],
+    sector_offset_x: f32,
+    sector_offset_z: f32,
+    is_vehicle_layer: bool,
+) -> Result<(WaypointGraph, HpdDecodeSummary), String> {
+    let (is_v2, hdr_len, sector_count, edge_len) = if data.starts_with(b"Kynogon HPD\0") {
+        if data.len() < HPD_V2_HDR_LEN {
+            return Err("HPD v2 header truncated".into());
+        }
+        let sc = rd_u32_le(data, 0x14).unwrap_or(0) as usize;
+        (true, HPD_V2_HDR_LEN, sc, HPD_V2_EDGE_LEN)
+    } else {
+        if data.len() < HPD_V1_HDR_LEN {
+            return Err("HPD v1 header truncated".into());
+        }
+        let magic = rd_u32_le(data, 0).unwrap_or(0);
+        if magic != HPD_V1_MAGIC {
+            return Err(format!("invalid HPD magic {magic:#010x}"));
+        }
+        let sc = rd_u32_le(data, 4).unwrap_or(0) as usize;
+        (false, HPD_V1_HDR_LEN, sc, HPD_V1_EDGE_LEN)
+    };
+
+    let tbl_end = hdr_len
+        .checked_add(sector_count.saturating_mul(HPD_SECTOR_ENTRY_LEN))
+        .ok_or_else(|| "HPD sector table overflow".to_string())?;
+    if tbl_end > data.len() {
+        return Err("HPD sector table exceeds buffer length".into());
+    }
+
+    let pay_base = if sector_count == 0 {
+        tbl_end
+    } else {
+        let last_pos = hdr_len + (sector_count - 1) * HPD_SECTOR_ENTRY_LEN;
+        let last_sz = rd_u32_le(data, last_pos + 0x20).unwrap_or(0) as usize;
+        let last_off = rd_u32_le(data, last_pos + 0x24).unwrap_or(0) as usize;
+        let total = last_off
+            .checked_add(last_sz)
+            .ok_or_else(|| "HPD payload length overflow".to_string())?;
+        if total > data.len() {
+            return Err("HPD payload exceeds file length".into());
+        }
+        data.len() - total
+    };
+
+    let mut graph = WaypointGraph::new();
+    let wp_flags = if is_vehicle_layer {
+        WaypointFlags::VEHICLE_OK
+    } else {
+        WaypointFlags::NONE
+    };
+    let mut summary = HpdDecodeSummary {
+        sectors: sector_count,
+        nodes: 0,
+        edges: 0,
+        is_v2,
+    };
+
+    let mut global_node_base = 0u32;
+    for i in 0..sector_count {
+        let epos = hdr_len + i * HPD_SECTOR_ENTRY_LEN;
+        let sz = rd_u32_le(data, epos + 0x20).unwrap_or(0) as usize;
+        let off = rd_u32_le(data, epos + 0x24).unwrap_or(0) as usize;
+        let Some(sec) = data.get(pay_base + off..pay_base + off + sz).filter(|s| s.len() >= 8)
+        else {
+            continue;
+        };
+        let n_nodes = rd_u32_le(sec, 0).unwrap_or(0) as usize;
+        let n_edges = rd_u32_le(sec, 4).unwrap_or(0) as usize;
+        let nodes_end = 8usize.saturating_add(n_nodes.saturating_mul(HPD_NODE_LEN));
+        let edges_end = nodes_end.saturating_add(n_edges.saturating_mul(edge_len));
+        if edges_end > sec.len() {
+            continue;
+        }
+
+        // Decode 36-byte Kynogon route graph nodes (x, y_up, z at +0x00..+0x0C).
+        for n in 0..n_nodes {
+            let noff = 8 + n * HPD_NODE_LEN;
+            let (Some(x), Some(y), Some(z)) = (
+                rd_f32_le(sec, noff),
+                rd_f32_le(sec, noff + 4),
+                rd_f32_le(sec, noff + 8),
+            ) else {
+                continue;
+            };
+            let pos_nem = fb_to_nemesis([x + sector_offset_x, y, z + sector_offset_z]);
+            graph.add_node(WaypointId(global_node_base + n as u32), pos_nem, wp_flags);
+        }
+
+        // Decode 12/20-byte edges: (tag: u32, from: u32, to: u32).
+        for e in 0..n_edges {
+            let eoff = nodes_end + e * edge_len;
+            let (Some(from_local), Some(to_local)) =
+                (rd_u32_le(sec, eoff + 4), rd_u32_le(sec, eoff + 8))
+            else {
+                continue;
+            };
+            if (from_local as usize) < n_nodes && (to_local as usize) < n_nodes {
+                graph.connect_bidirectional(
+                    WaypointId(global_node_base + from_local),
+                    WaypointId(global_node_base + to_local),
+                    1.0,
+                    wp_flags,
+                );
+                summary.edges += 1;
+            }
+        }
+
+        summary.nodes += n_nodes;
+        global_node_base = global_node_base.saturating_add(n_nodes as u32);
+    }
+
+    Ok((graph, summary))
+}
+
+/// Engine-side polygon record extracted from `pathdata.hpd` / NavKit / traversal v3 side-file.
+#[derive(Clone, Debug)]
+pub struct NavKitPoly {
+    pub id: u32,
+    pub verts_fb: Vec<[f32; 3]>,
+    pub walkable: bool,
+    pub vehicle_ok: bool,
+    pub water: bool,
+}
+
+/// Shared portal edge between two `NavKitPoly` polygons in Frostbite Y-up coordinates.
+#[derive(Copy, Clone, Debug)]
+pub struct NavKitPortal {
+    pub poly_a: u32,
+    pub poly_b: u32,
+    pub left_fb: [f32; 3],
+    pub right_fb: [f32; 3],
+    pub cost_multiplier: f32,
+}
+
+/// Decodes a lightweight line-oriented traversal v3 side-file (for boat/water & air corridors):
+/// - `POLY <id> <flags:W|V|S> <x,y,z> <x,y,z> <x,y,z> ...`
+/// - `PORTAL <poly_a> <poly_b> <lx,ly,lz> <rx,ry,rz> <cost>`
+pub fn decode_traversal_v3_sidefile(text: &str) -> (Vec<NavKitPoly>, Vec<NavKitPortal>) {
+    let parse_vec3 = |s: &str| -> Option<[f32; 3]> {
+        let mut it = s.split(',');
+        let x = it.next()?.trim().parse::<f32>().ok()?;
+        let y = it.next()?.trim().parse::<f32>().ok()?;
+        let z = it.next()?.trim().parse::<f32>().ok()?;
+        Some([x, y, z])
+    };
+
+    let mut polys = Vec::new();
+    let mut portals = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.first().copied() {
+            Some("POLY") if parts.len() >= 6 => {
+                let Ok(id) = parts[1].parse::<u32>() else {
+                    continue;
+                };
+                let flags = parts[2];
+                let verts_fb: Vec<[f32; 3]> =
+                    parts[3..].iter().filter_map(|p| parse_vec3(p)).collect();
+                if verts_fb.len() >= 3 {
+                    polys.push(NavKitPoly {
+                        id,
+                        verts_fb,
+                        walkable: flags.contains('W'),
+                        vehicle_ok: flags.contains('V'),
+                        water: flags.contains('S'),
+                    });
+                }
+            }
+            Some("PORTAL") if parts.len() >= 6 => {
+                if let (Ok(poly_a), Ok(poly_b), Some(left_fb), Some(right_fb), Ok(cost_multiplier)) = (
+                    parts[1].parse::<u32>(),
+                    parts[2].parse::<u32>(),
+                    parse_vec3(parts[3]),
+                    parse_vec3(parts[4]),
+                    parts[5].parse::<f32>(),
+                ) {
+                    portals.push(NavKitPortal {
+                        poly_a,
+                        poly_b,
+                        left_fb,
+                        right_fb,
+                        cost_multiplier,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    (polys, portals)
+}
+
+/// Builds a Nemesis 3D `NavMesh` from NavKit/`pathdata.hpd` polygons & portals, applying
+/// Frostbite's `SectorOffsetX`/`SectorOffsetZ` and converting Y-up -> Z-up.
+pub fn build_nemesis_navmesh(
+    sector_offset_x: f32,
+    sector_offset_z: f32,
+    polys: &[NavKitPoly],
+    portals: &[NavKitPortal],
+) -> NavMesh {
+    let mut mesh = NavMesh::new(2.0);
+    let offset_fb = |p: [f32; 3]| [p[0] + sector_offset_x, p[1], p[2] + sector_offset_z];
+
+    for poly in polys {
+        let mut flags = 0u32;
+        if poly.walkable {
+            flags |= PolyFlags::WALKABLE.0;
+        }
+        if poly.vehicle_ok {
+            flags |= PolyFlags::VEHICLE_OK.0;
+        }
+        if poly.water {
+            flags |= PolyFlags::WATER.0;
+        }
+        let verts: Vec<Vec3> = poly
+            .verts_fb
+            .iter()
+            .map(|&v| fb_to_nemesis(offset_fb(v)))
+            .collect();
+        mesh.add_polygon(PolyId(poly.id), verts, PolyFlags(flags));
+    }
+
+    for portal in portals {
+        mesh.connect_portal_edge(
+            PolyId(portal.poly_a),
+            PolyId(portal.poly_b),
+            fb_to_nemesis(offset_fb(portal.left_fb)),
+            fb_to_nemesis(offset_fb(portal.right_fb)),
+            portal.cost_multiplier,
+        );
+    }
+
+    mesh
+}
+
+// ---------------------------------------------------------------------------
+// 3. World Reader: Live Server Entities, Conquest Flags, M-COMs & Tickets
+// ---------------------------------------------------------------------------
+
+/// Per-entity live server snapshot read from Frostbite (Y-up meters).
+#[derive(Copy, Clone, Debug)]
+pub struct ServerEntitySnap {
+    pub entity_id: EntityId,
+    pub team_id: u16,
+    pub domain: LocomotionDomain,
+    pub role: AgentRole,
+    pub pos_fb: [f32; 3],
+    pub vel_fb: [f32; 3],
+    pub health: f32,
+    pub max_health: f32,
+    pub alive: bool,
+    pub is_ai: bool,
+    pub in_vehicle: bool,
+}
+
+/// Live Conquest flag state read from Frostbite.
+#[derive(Copy, Clone, Debug)]
+pub struct ConquestFlagSnap {
+    pub zone_id: u32,
+    pub pos_fb: [f32; 3],
+    pub owner_team: Option<u16>,
+    pub contested: bool,
+}
+
+/// Live Rush M-COM objective state read from Frostbite.
+#[derive(Copy, Clone, Debug)]
+pub struct McomSnap {
+    pub zone_id: u32,
+    pub pos_fb: [f32; 3],
+    pub defender_team: u16,
+    pub armed: bool,
+    pub destroyed: bool,
+}
+
+/// Complete per-frame Frostbite server world snapshot fed into `OpforNemesisAdapter`.
+#[derive(Clone, Default, Debug)]
+pub struct FrostbiteWorldSnapshot {
+    pub dt_seconds: f32,
+    pub spawns: Vec<ServerEntitySnap>,
+    pub updates: Vec<ServerEntitySnap>,
+    pub despawns: Vec<EntityId>,
+    pub events: Vec<WorldEvent>,
+    pub flags: Vec<ConquestFlagSnap>,
+    pub mcoms: Vec<McomSnap>,
+    pub team1_tickets: i32,
+    pub team2_tickets: i32,
+}
+
+// ---------------------------------------------------------------------------
+// 4. Output Writer: Path A (Hybrid Orders) & Path B (Direct EntryInputState)
+// ---------------------------------------------------------------------------
+
+/// Selects how a bot's Nemesis `AgentCommand` is applied to Frostbite.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum ControlPath {
+    /// Path A (Hybrid): Feed high-level order/waypoint into DICE's campaign/Kynapse AI.
+    HybridOrder,
+    /// Path B (Direct): Write per-bot `EntryInputState` directly (boats, planes, boarding, full control).
+    DirectInput,
+}
+
+/// Path A (Hybrid) order payload in Frostbite Y-up coordinates for DICE's order system.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct FrostbiteOrderDispatch {
+    pub entity_id: EntityId,
+    pub intent: HighLevelIntent,
+    pub target_pos_fb: [f32; 3],
+    pub target_entity: Option<EntityId>,
+    pub spot_target: bool,
+}
+
+/// Path B (Direct) Frostbite per-bot `EntryInputState` staging payload (ready for AIS-rest2's
+/// confirmed input object hook prior to `0x6234B0`).
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct FrostbiteEntryInputState {
+    pub entity_id: EntityId,
+    pub move_forward: f32,
+    pub move_strafe: f32,
+    pub aim_yaw_rad: f32,
+    pub aim_pitch_rad: f32,
+    pub fire_primary: bool,
+    pub fire_secondary: bool,
+    pub reload: bool,
+    pub crouch: bool,
+    pub prone: bool,
+    pub sprint: bool,
+    pub jump: bool,
+    pub deploy_parachute: bool,
+    pub interact: bool,
+    pub use_gadget: bool,
+    pub throw_ordnance: bool,
+    pub heal_or_revive: bool,
+    pub repair: bool,
+    pub resupply: bool,
+    pub spot_target: bool,
+    pub desired_slot: Option<u8>,
+    pub vehicle_throttle: f32,
+    pub vehicle_steer: f32,
+    pub vehicle_brake: f32,
+    pub vehicle_pitch: f32,
+    pub vehicle_roll: f32,
+    pub vehicle_yaw: f32,
+    pub vehicle_collective: f32,
+    pub seat_command: SeatCommand,
+}
+
+/// Dispatched per-bot control output from `OpforNemesisAdapter`.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub enum BotControlOutput {
+    HybridOrder(FrostbiteOrderDispatch),
+    DirectInput(FrostbiteEntryInputState),
+}
+
+/// Maps a Nemesis `AgentCommand` into Path A (`HybridOrder`) or Path B (`DirectInput`).
+///
+/// Boats, aircraft, parachute drops, support actions, and vehicle mount/dismount commands
+/// automatically escalate to `DirectInput` because DICE's campaign AI does not drive them.
+pub fn map_command_to_frostbite(
+    cmd: &AgentCommand,
+    domain: LocomotionDomain,
+    entity_yaw_nem: f32,
+    preferred_path: ControlPath,
+) -> BotControlOutput {
+    let requires_direct = matches!(
+        domain,
+        LocomotionDomain::Naval | LocomotionDomain::RotaryAir | LocomotionDomain::FixedWingAir
+    ) || !matches!(cmd.seat_command, SeatCommand::None)
+        || cmd.actions.contains(ActionFlags::DEPLOY_CHUTE)
+        || cmd.actions.contains(ActionFlags::HEAL_OR_REVIVE)
+        || cmd.actions.contains(ActionFlags::REPAIR)
+        || cmd.actions.contains(ActionFlags::RESUPPLY);
+
+    let effective_path = if requires_direct {
+        ControlPath::DirectInput
+    } else {
+        preferred_path
+    };
+
+    match effective_path {
+        ControlPath::HybridOrder => BotControlOutput::HybridOrder(FrostbiteOrderDispatch {
+            entity_id: cmd.entity_id,
+            intent: cmd.intent,
+            target_pos_fb: nemesis_to_fb(cmd.intent_target_pos),
+            target_entity: cmd.intent_target_entity,
+            spot_target: cmd.actions.contains(ActionFlags::SPOT_TARGET),
+        }),
+        ControlPath::DirectInput => {
+            let fwd = Vec3::new(entity_yaw_nem.cos(), entity_yaw_nem.sin(), 0.0);
+            let right = Vec3::new(entity_yaw_nem.sin(), -entity_yaw_nem.cos(), 0.0);
+            let speed_scale = if cmd.desired_speed > 0.1 { 1.0 } else { 0.0 };
+            let (aim_yaw_rad, aim_pitch_rad) = nemesis_dir_to_fb_yaw_pitch(cmd.aim_dir);
+
+            BotControlOutput::DirectInput(FrostbiteEntryInputState {
+                entity_id: cmd.entity_id,
+                move_forward: (cmd.move_dir.dot(fwd) * speed_scale).clamp(-1.0, 1.0),
+                move_strafe: (cmd.move_dir.dot(right) * speed_scale).clamp(-1.0, 1.0),
+                aim_yaw_rad,
+                aim_pitch_rad,
+                fire_primary: cmd.actions.contains(ActionFlags::FIRE_PRIMARY),
+                fire_secondary: cmd.actions.contains(ActionFlags::FIRE_SECONDARY),
+                reload: cmd.actions.contains(ActionFlags::RELOAD),
+                crouch: cmd.actions.contains(ActionFlags::CROUCH),
+                prone: cmd.actions.contains(ActionFlags::PRONE),
+                sprint: cmd.actions.contains(ActionFlags::SPRINT),
+                jump: cmd.actions.contains(ActionFlags::JUMP),
+                deploy_parachute: cmd.actions.contains(ActionFlags::DEPLOY_CHUTE),
+                interact: cmd.actions.contains(ActionFlags::INTERACT),
+                use_gadget: cmd.actions.contains(ActionFlags::USE_GADGET),
+                throw_ordnance: cmd.actions.contains(ActionFlags::THROW_ORDNANCE),
+                heal_or_revive: cmd.actions.contains(ActionFlags::HEAL_OR_REVIVE),
+                repair: cmd.actions.contains(ActionFlags::REPAIR),
+                resupply: cmd.actions.contains(ActionFlags::RESUPPLY),
+                spot_target: cmd.actions.contains(ActionFlags::SPOT_TARGET),
+                desired_slot: cmd.desired_slot,
+                vehicle_throttle: cmd.vehicle_controls.throttle,
+                vehicle_steer: cmd.vehicle_controls.steer,
+                vehicle_brake: cmd.vehicle_controls.brake,
+                vehicle_pitch: cmd.vehicle_controls.pitch,
+                vehicle_roll: cmd.vehicle_controls.roll,
+                vehicle_yaw: cmd.vehicle_controls.yaw_rate,
+                vehicle_collective: cmd.vehicle_controls.collective,
+                seat_command: cmd.seat_command,
+            })
+        }
+    }
+}
+
+/// Applies discrete `FrostbiteEntryInputState` actions to a live Frostbite `EntryInputState*`
+/// using the verified `SetEntryInput` (`0x0061_2A00`) function under `levelfix::seh`.
+///
+/// Only called once AIS-rest2 provides a verified per-bot `EntryInputState*` pointer.
+#[cfg(target_arch = "x86")]
+pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputState) {
+    use std::ffi::c_void;
+    if state_ptr < 0x1_0000 {
+        return;
+    }
+    type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
+    let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
+    let push_eia = |eia: i32, on: bool| {
+        let _ = crate::levelfix::seh::call(
+            || {
+                unsafe { set_input(state_ptr as *mut c_void, std::ptr::null_mut(), eia, i32::from(on)) };
+                0
+            },
+            None,
+        );
+    };
+    // Verified BFBC2 EntryInputAction indices:
+    // EiaJump=9 (spec-task-notes.md AIS-rest2 step 4); Fire=10, Reload=13, Crouch=14, Sprint=16, Interact=18.
+    push_eia(EIA_JUMP, input.jump || input.deploy_parachute);
+    push_eia(10, input.fire_primary);
+    push_eia(13, input.reload);
+    push_eia(14, input.crouch);
+    push_eia(16, input.sprint);
+    push_eia(
+        18,
+        input.interact || !matches!(input.seat_command, SeatCommand::None),
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 5. Stateful Adapter & Global Host Lifecycle Hook (wired from `ai_runtime.rs`)
+// ---------------------------------------------------------------------------
+
+/// Stateful `opfor-host` adapter owning `NemesisRuntime`, `TacticalAgentManager`, and optional
+/// decoded `WaypointGraph` from `pathdata.hpd`.
+pub struct OpforNemesisAdapter {
+    runtime: NemesisRuntime,
+    manager: TacticalAgentManager,
+    hpd_graph: Option<WaypointGraph>,
+    default_path: ControlPath,
+    tick: u64,
+    last_outputs: Vec<BotControlOutput>,
+}
+
+impl OpforNemesisAdapter {
+    pub fn new(
+        seed: u64,
+        bounds_min_fb: [f32; 3],
+        bounds_max_fb: [f32; 3],
+        default_path: ControlPath,
+    ) -> Self {
+        let runtime = NemesisRuntime::new(RuntimeConfig {
+            seed: WorldSeed(seed),
+            capabilities: HostCapabilities {
+                provides_spatial_proxy: true,
+                supports_host_raycasts: false,
+                supports_dynamic_obstacles: true,
+                supports_vehicles: true,
+                ..HostCapabilities::default()
+            },
+            replan_budget: WorkBudget {
+                max_items_per_tick: 16,
+            },
+            record_replay: false,
+        });
+        let bounds = Aabb::new(fb_to_nemesis(bounds_min_fb), fb_to_nemesis(bounds_max_fb));
+        let mut manager = TacticalAgentManager::new(
+            bounds,
+            2.0,
+            0.5,
+            0.0,
+            SensorConfig::default(),
+            TelemetryMask::NONE,
+        );
+        // Create symmetric theatre commanders for Team 1 (US/Allies) and Team 2 (RU/Axis).
+        let _ = manager.create_commander(FactionId(1));
+        let _ = manager.create_commander(FactionId(2));
+
+        Self {
+            runtime,
+            manager,
+            hpd_graph: None,
+            default_path,
+            tick: 0,
+            last_outputs: Vec::new(),
+        }
+    }
+
+    /// Loads a decoded Kynogon `pathdata.hpd` file into the adapter's `WaypointGraph`.
+    pub fn load_hpd_bytes(
+        &mut self,
+        data: &[u8],
+        sector_offset_x: f32,
+        sector_offset_z: f32,
+        is_vehicle_layer: bool,
+    ) -> Result<HpdDecodeSummary, String> {
+        let (graph, summary) =
+            decode_hpd_to_waypoint_graph(data, sector_offset_x, sector_offset_z, is_vehicle_layer)?;
+        self.hpd_graph = Some(graph);
+        Ok(summary)
+    }
+
+    /// Loads NavKit / traversal v3 polygons & portals into Nemesis's 3D `NavMesh`.
+    pub fn load_navkit_mesh(
+        &mut self,
+        sector_offset_x: f32,
+        sector_offset_z: f32,
+        polys: &[NavKitPoly],
+        portals: &[NavKitPortal],
+    ) {
+        let mesh = build_nemesis_navmesh(sector_offset_x, sector_offset_z, polys, portals);
+        self.manager.set_navmesh(mesh);
+    }
+
+    pub fn set_agent_objective_fb(&mut self, agent_index: u32, pos_fb: [f32; 3]) {
+        self.manager.set_objective(agent_index, fb_to_nemesis(pos_fb));
+    }
+
+    pub fn set_agent_skill(&mut self, agent_index: u32, tier: SkillTier) {
+        self.manager.set_skill_tier(agent_index, tier);
+    }
+
+    pub fn set_agent_role(&mut self, agent_index: u32, role: AgentRole) {
+        self.manager.set_agent_role(agent_index, role);
+    }
+
+    /// World Reader entry point: ingests a complete `FrostbiteWorldSnapshot` (entities, flags,
+    /// M-COMs, tickets), steps Nemesis, and returns mapped Path A / Path B outputs.
+    pub fn ingest_world_snapshot(
+        &mut self,
+        snap: &FrostbiteWorldSnapshot,
+    ) -> &[BotControlOutput] {
+        self.tick += 1;
+        let mut input = WorldStepInput::empty(Tick(self.tick), snap.dt_seconds.max(1.0 / 120.0));
+
+        // Update Conquest flags & emit ZoneControlChanged events.
+        for flag in &snap.flags {
+            self.manager.upsert_zone_objective(ZoneObjective {
+                zone_id: ZoneId(flag.zone_id),
+                position: fb_to_nemesis(flag.pos_fb),
+                owner: flag.owner_team.map(FactionId),
+                strategic_value: if snap.team1_tickets < 25 || snap.team2_tickets < 25 {
+                    1.5 // Urgent endgame ticket pressure
+                } else {
+                    1.0
+                },
+                contested: flag.contested,
+            });
+            input.events.push(WorldEvent::ZoneControlChanged {
+                zone: ZoneId(flag.zone_id),
+                owner: flag.owner_team.map(FactionId),
+            });
+        }
+
+        // Update Rush M-COMs (armed M-COMs get urgent strategic priority).
+        for mcom in &snap.mcoms {
+            if mcom.destroyed {
+                continue;
+            }
+            self.manager.upsert_zone_objective(ZoneObjective {
+                zone_id: ZoneId(mcom.zone_id),
+                position: fb_to_nemesis(mcom.pos_fb),
+                owner: Some(FactionId(mcom.defender_team)),
+                strategic_value: if mcom.armed { 2.0 } else { 1.2 },
+                contested: mcom.armed,
+            });
+        }
+
+        for s in &snap.spawns {
+            let mut flags = if s.alive {
+                EntityStateFlags::ALIVE.0
+            } else {
+                0
+            };
+            if s.in_vehicle {
+                flags |= EntityStateFlags::IN_VEHICLE.0;
+            }
+            if s.is_ai {
+                self.manager.set_agent_role(s.entity_id.index(), s.role);
+            }
+            input.spawns.push(EntitySpawn {
+                entity_id: s.entity_id,
+                faction: FactionId(s.team_id),
+                domain: s.domain,
+                transform: Transform::from_position(fb_to_nemesis(s.pos_fb)),
+                velocity: fb_to_nemesis(s.vel_fb),
+                health: s.health,
+                max_health: s.max_health,
+                flags: EntityStateFlags(flags),
+                autonomous: s.is_ai,
+            });
+        }
+
+        for u in &snap.updates {
+            let mut flags = if u.alive {
+                EntityStateFlags::ALIVE.0
+            } else {
+                0
+            };
+            if u.in_vehicle {
+                flags |= EntityStateFlags::IN_VEHICLE.0;
+            }
+            input.updates.push(EntityUpdate {
+                entity_id: u.entity_id,
+                transform: Transform::from_position(fb_to_nemesis(u.pos_fb)),
+                velocity: fb_to_nemesis(u.vel_fb),
+                health: u.health,
+                flags: EntityStateFlags(flags),
+            });
+        }
+
+        input.despawns.extend_from_slice(&snap.despawns);
+        input.events.extend_from_slice(&snap.events);
+
+        // Feed live human movement directly into Phoenix human-route learning.
+        for u in snap.updates.iter().chain(snap.spawns.iter()) {
+            if !u.is_ai && u.alive && (u.team_id == 1 || u.team_id == 2) {
+                let speed_sq = u.vel_fb[0] * u.vel_fb[0] + u.vel_fb[2] * u.vel_fb[2];
+                if speed_sq > 0.25 {
+                    self.manager
+                        .tactical_memory_mut(FactionId(u.team_id))
+                        .record_human_route(fb_to_nemesis(u.pos_fb), 0.15);
+                }
+            }
+        }
+
+        let out = self.runtime.step(&input, &mut self.manager);
+        let components = self.runtime.components();
+        self.last_outputs.clear();
+        self.last_outputs.extend(out.commands.iter().map(|cmd| {
+            let domain = components
+                .domains
+                .get(cmd.entity_id)
+                .copied()
+                .unwrap_or(LocomotionDomain::Foot);
+            let yaw = components
+                .transforms
+                .get(cmd.entity_id)
+                .map_or(0.0, |t| t.yaw_rad);
+            map_command_to_frostbite(cmd, domain, yaw, self.default_path)
+        }));
+        &self.last_outputs
+    }
+}
+
+static GLOBAL_ADAPTER: Mutex<Option<OpforNemesisAdapter>> = Mutex::new(None);
+static NEMESIS_AI_ACTIVE: AtomicBool = AtomicBool::new(false);
+static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
+static AIS_HOLD_JUMP_PID: AtomicU32 = AtomicU32::new(u32::MAX);
+static AIS_HOLD_THROTTLE_PID: AtomicU32 = AtomicU32::new(u32::MAX);
+static NEMESIS_VIRTUAL_BOT_COUNT: AtomicU32 = AtomicU32::new(0);
+static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
+static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+/// Cached verified `SoldierKit*` pointers observed by `levelfix::diag::detour_team_kit` (`0x006D_C280`):
+/// indexed by `[team_id 0..4][kit_idx 0..4]`.
+static CACHED_TEAM_KITS: [[AtomicUsize; 4]; 4] = [
+    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
+    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
+    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
+    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
+];
+
+/// Records a verified `SoldierKit*` pointer returned by Frostbite's `team_kit` (`0x006D_C280`).
+pub fn record_team_kit(team: i32, kit: i32, ptr: usize) {
+    if (0..4).contains(&team) && (0..4).contains(&kit) && ptr >= 0x1_0000 {
+        CACHED_TEAM_KITS[team as usize][kit as usize].store(ptr, Ordering::Release);
+    }
+}
+
+// Live ticket/mode counters populated by `AIS_CONQUEST_TICKETS` (`0x0068_1A70`),
+// `AIS_RUSH_LIVES` (`0x0068_9200`), and `AIS_RUSH_EVENT` (`0x0068_97D0`).
+static TICKET_OWNER_1: AtomicUsize = AtomicUsize::new(0);
+static TICKET_OWNER_2: AtomicUsize = AtomicUsize::new(0);
+static LIVE_TEAM1_TICKETS: AtomicI32 = AtomicI32::new(100);
+static LIVE_TEAM2_TICKETS: AtomicI32 = AtomicI32::new(100);
+static LIVE_RUSH_MCOMS_LEFT: AtomicI32 = AtomicI32::new(-1);
+
+/// Classifies a Frostbite vehicle `NameSid` (`EntityData + 0x210`) into Nemesis `LocomotionDomain`
+/// when the controlled entity is a vehicle (returns `None` for infantry/unknown).
+pub fn classify_vehicle_domain_opt(name_sid: &str) -> Option<LocomotionDomain> {
+    let s = name_sid.to_ascii_lowercase();
+    if s.contains("corsair")
+        || s.contains("zero")
+        || s.contains("f4u")
+        || s.contains("a6m")
+        || s.contains("plane")
+        || s.contains("fighter")
+        || s.contains("bomber")
+        || s.contains("mig")
+        || s.contains("jet")
+    {
+        Some(LocomotionDomain::FixedWingAir)
+    } else if s.contains("uh60")
+        || s.contains("ah64")
+        || s.contains("mi24")
+        || s.contains("mi28")
+        || s.contains("havoc")
+        || s.contains("apache")
+        || s.contains("blackhawk")
+        || s.contains("huey")
+        || s.contains("cobra")
+        || s.contains("hind")
+        || s.contains("heli")
+        || s.contains("chopper")
+        || s.contains("uav")
+    {
+        Some(LocomotionDomain::RotaryAir)
+    } else if s.contains("pbr")
+        || s.contains("lcvp")
+        || s.contains("boat")
+        || s.contains("landing")
+        || s.contains("craft")
+        || s.contains("patrol")
+        || s.contains("jetski")
+        || s.contains("ship")
+    {
+        Some(LocomotionDomain::Naval)
+    } else if s.contains("sherman")
+        || s.contains("chi-ha")
+        || s.contains("chiha")
+        || s.contains("m1a2")
+        || s.contains("abrams")
+        || s.contains("t90")
+        || s.contains("t54")
+        || s.contains("bradley")
+        || s.contains("bmd")
+        || s.contains("m3a3")
+        || s.contains("tank")
+        || s.contains("tracked")
+        || s.contains("apc")
+        || s.contains("ifv")
+    {
+        Some(LocomotionDomain::Tracked)
+    } else if s.contains("humvee")
+        || s.contains("hmmwv")
+        || s.contains("vodnik")
+        || s.contains("quad")
+        || s.contains("jeep")
+        || s.contains("truck")
+        || s.contains("car")
+        || s.contains("buggy")
+    {
+        Some(LocomotionDomain::Wheeled)
+    } else {
+        None
+    }
+}
+
+/// Classifies a Frostbite vehicle `NameSid` (`EntityData + 0x210`) into Nemesis `LocomotionDomain`
+/// (defaulting to `Wheeled` when already known to be a vehicle).
+pub fn classify_vehicle_domain(name_sid: &str) -> LocomotionDomain {
+    classify_vehicle_domain_opt(name_sid).unwrap_or(LocomotionDomain::Wheeled)
+}
+
+/// Classifies a Frostbite soldier/kit `NameSid` into Nemesis `AgentRole`.
+pub fn classify_agent_role(name_sid: &str) -> AgentRole {
+    let s = name_sid.to_ascii_lowercase();
+    if s.contains("medic") || s.contains("corpsman") {
+        AgentRole::Medic
+    } else if s.contains("engineer") || s.contains("mechanic") {
+        AgentRole::Engineer
+    } else if s.contains("antitank") || s.contains("_at") || s.contains("demolition") {
+        AgentRole::AntiArmor
+    } else if s.contains("support") || s.contains("machinegun") || s.contains("_mg") {
+        AgentRole::Support
+    } else {
+        AgentRole::Rifleman
+    }
+}
+
+#[derive(Copy, Clone)]
+struct LiveEntityState {
+    spawned: bool,
+    has_pos: bool,
+    last_pos_fb: [f32; 3],
+    last_move_target_fb: [f32; 3],
+    vel_fb: [f32; 3],
+    alive: bool,
+    in_vehicle: bool,
+    domain: LocomotionDomain,
+    role: AgentRole,
+    team_id: u16,
+    is_ai: bool,
+}
+
+impl Default for LiveEntityState {
+    fn default() -> Self {
+        Self {
+            spawned: false,
+            has_pos: false,
+            last_pos_fb: [0.0; 3],
+            last_move_target_fb: [0.0; 3],
+            vel_fb: [0.0; 3],
+            alive: false,
+            in_vehicle: false,
+            domain: LocomotionDomain::Foot,
+            role: AgentRole::Rifleman,
+            team_id: 0,
+            is_ai: false,
+        }
+    }
+}
+
+/// Accumulates per-entity observations (both AI bots and human players) across a single server
+/// frame and flushes ONE `OpforNemesisAdapter::ingest_world_snapshot()` step per frame boundary.
+pub struct FrameBatcher {
+    entities: BTreeMap<u32, LiveEntityState>,
+    seen_this_frame: BTreeSet<u32>,
+    pending_events: Vec<WorldEvent>,
+    static_flags: Vec<ConquestFlagSnap>,
+    static_mcoms: Vec<McomSnap>,
+    cached_outputs: BTreeMap<u32, BotControlOutput>,
+    frame_dt: f32,
+    frames_stepped: u64,
+}
+
+impl FrameBatcher {
+    pub fn new() -> Self {
+        Self {
+            entities: BTreeMap::new(),
+            seen_this_frame: BTreeSet::new(),
+            pending_events: Vec::new(),
+            static_flags: Vec::new(),
+            static_mcoms: Vec::new(),
+            cached_outputs: BTreeMap::new(),
+            frame_dt: 1.0 / 30.0,
+            frames_stepped: 0,
+        }
+    }
+
+    pub fn set_objectives(&mut self, flags: Vec<ConquestFlagSnap>, mcoms: Vec<McomSnap>) {
+        self.static_flags = flags;
+        self.static_mcoms = mcoms;
+    }
+
+    /// Syncs live Rush M-COM remaining count (`*(counter + 0x9C)`) from `on_rush_event`:
+    /// marks leading active M-COMs destroyed whenever fewer remain than are currently active.
+    pub fn sync_rush_mcoms_left(&mut self, mcoms_left: i32) {
+        if mcoms_left < 0 || self.static_mcoms.is_empty() {
+            return;
+        }
+        let target_alive = mcoms_left as usize;
+        let active = self.static_mcoms.iter().filter(|m| !m.destroyed).count();
+        if active > target_alive {
+            let mut to_destroy = active - target_alive;
+            for m in &mut self.static_mcoms {
+                if !m.destroyed && to_destroy > 0 {
+                    m.destroyed = true;
+                    m.armed = false;
+                    to_destroy -= 1;
+                }
+            }
+        }
+    }
+
+    pub fn frames_stepped(&self) -> u64 {
+        self.frames_stepped
+    }
+
+    pub fn update_move_target(&mut self, pid: u32, pos_fb: [f32; 3]) {
+        self.entities.entry(pid).or_default().last_move_target_fb = pos_fb;
+    }
+
+    /// Records a live entity observation (AI or human). If `pid` was already seen in the current
+    /// frame, flushes the accumulated frame to `adapter` first (1 Nemesis step per server frame).
+    #[allow(clippy::too_many_arguments)]
+    pub fn observe_and_maybe_step(
+        &mut self,
+        adapter: &mut OpforNemesisAdapter,
+        pid: u32,
+        team_id: u16,
+        is_ai: bool,
+        alive: bool,
+        in_vehicle: bool,
+        domain: LocomotionDomain,
+        role: AgentRole,
+        live_pos_fb: Option<[f32; 3]>,
+        dt_seconds: f32,
+        team1_tickets: i32,
+        team2_tickets: i32,
+    ) -> Option<BotControlOutput> {
+        let dt = if dt_seconds.is_finite() && dt_seconds > 1e-4 {
+            dt_seconds.min(0.25)
+        } else {
+            1.0 / 30.0
+        };
+
+        // Frame boundary: the same entity is reporting again -> step Nemesis ONCE for the whole frame.
+        if self.seen_this_frame.contains(&pid) {
+            self.flush_frame(adapter, team1_tickets, team2_tickets);
+        }
+
+        self.frame_dt = dt;
+        self.seen_this_frame.insert(pid);
+
+        let entry = self.entities.entry(pid).or_default();
+        let was_alive = entry.alive;
+        entry.team_id = team_id;
+        entry.is_ai = is_ai;
+        entry.alive = alive;
+        entry.in_vehicle = in_vehicle;
+        entry.domain = domain;
+        entry.role = role;
+
+        if let Some(p) = live_pos_fb {
+            if entry.has_pos {
+                let raw_v = [
+                    (p[0] - entry.last_pos_fb[0]) / dt,
+                    (p[1] - entry.last_pos_fb[1]) / dt,
+                    (p[2] - entry.last_pos_fb[2]) / dt,
+                ];
+                // Clamp finite-difference velocity to guard against spawn/teleport spikes.
+                let spd_sq = raw_v[0] * raw_v[0] + raw_v[1] * raw_v[1] + raw_v[2] * raw_v[2];
+                entry.vel_fb = if spd_sq <= 120.0 * 120.0 {
+                    raw_v
+                } else {
+                    [0.0; 3]
+                };
+            }
+            entry.last_pos_fb = p;
+            entry.has_pos = true;
+        }
+
+        // Emit DamageTaken on alive -> dead transition so TacticalMemory records real kill zones.
+        if was_alive && !alive {
+            self.pending_events.push(WorldEvent::DamageTaken {
+                victim: EntityId::new(pid, 0),
+                attacker: None,
+                amount: 100.0,
+                impact_pos: fb_to_nemesis(entry.last_pos_fb),
+            });
+        }
+
+        if is_ai {
+            self.cached_outputs.get(&pid).copied()
+        } else {
+            None
+        }
+    }
+
+    /// Flushes all accumulated entities & events into a single `OpforNemesisAdapter` step.
+    pub fn flush_frame(
+        &mut self,
+        adapter: &mut OpforNemesisAdapter,
+        team1_tickets: i32,
+        team2_tickets: i32,
+    ) {
+        if self.entities.is_empty() {
+            self.seen_this_frame.clear();
+            return;
+        }
+        let mut snap = FrostbiteWorldSnapshot {
+            dt_seconds: self.frame_dt,
+            team1_tickets,
+            team2_tickets,
+            flags: self.static_flags.clone(),
+            mcoms: self.static_mcoms.clone(),
+            ..FrostbiteWorldSnapshot::default()
+        };
+        snap.events.append(&mut self.pending_events);
+
+        for (&pid, ent) in &mut self.entities {
+            let pos_fb = if ent.has_pos {
+                ent.last_pos_fb
+            } else {
+                ent.last_move_target_fb
+            };
+            let rec = ServerEntitySnap {
+                entity_id: EntityId::new(pid, 0),
+                team_id: ent.team_id,
+                domain: ent.domain,
+                role: ent.role,
+                pos_fb,
+                vel_fb: ent.vel_fb,
+                health: if ent.alive { 100.0 } else { 0.0 },
+                max_health: 100.0,
+                alive: ent.alive,
+                is_ai: ent.is_ai,
+                in_vehicle: ent.in_vehicle,
+            };
+            if !ent.spawned {
+                ent.spawned = true;
+                snap.spawns.push(rec);
+            } else {
+                snap.updates.push(rec);
+            }
+        }
+
+        let outputs = adapter.ingest_world_snapshot(&snap);
+        self.cached_outputs.clear();
+        for &out in outputs {
+            let pid = match out {
+                BotControlOutput::HybridOrder(h) => h.entity_id.index(),
+                BotControlOutput::DirectInput(d) => d.entity_id.index(),
+            };
+            self.cached_outputs.insert(pid, out);
+        }
+        self.seen_this_frame.clear();
+        self.frames_stepped += 1;
+    }
+}
+
+/// Decodes optional `config/nemesis_objectives.txt` for Conquest flags and Rush M-COMs:
+/// - `FLAG <id> <owner_team:0|1|2> <x,y,z>`
+/// - `MCOM <id> <defender_team:1|2> <x,y,z>`
+pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<McomSnap>) {
+    let parse_vec3 = |s: &str| -> Option<[f32; 3]> {
+        let mut it = s.split(',');
+        let x = it.next()?.trim().parse::<f32>().ok()?;
+        let y = it.next()?.trim().parse::<f32>().ok()?;
+        let z = it.next()?.trim().parse::<f32>().ok()?;
+        Some([x, y, z])
+    };
+    let mut flags = Vec::new();
+    let mut mcoms = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.first().copied() {
+            Some("FLAG") if parts.len() >= 4 => {
+                if let (Ok(zone_id), Ok(owner), Some(pos_fb)) = (
+                    parts[1].parse::<u32>(),
+                    parts[2].parse::<u16>(),
+                    parse_vec3(parts[3]),
+                ) {
+                    flags.push(ConquestFlagSnap {
+                        zone_id,
+                        pos_fb,
+                        owner_team: (owner == 1 || owner == 2).then_some(owner),
+                        contested: false,
+                    });
+                }
+            }
+            Some("MCOM") if parts.len() >= 4 => {
+                if let (Ok(zone_id), Ok(defender_team), Some(pos_fb)) = (
+                    parts[1].parse::<u32>(),
+                    parts[2].parse::<u16>(),
+                    parse_vec3(parts[3]),
+                ) {
+                    mcoms.push(McomSnap {
+                        zone_id,
+                        pos_fb,
+                        defender_team,
+                        armed: false,
+                        destroyed: false,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    (flags, mcoms)
+}
+
+static FRAME_BATCHER: Mutex<Option<FrameBatcher>> = Mutex::new(None);
+
+/// Configuration for the Nemesis + virtual ServerPlayer runtime hooks (parsed from `[dev]` in `config/opfor.ini`).
+#[derive(Clone, Default, Debug)]
+pub struct AisRest2Config {
+    pub nemesis_ai: bool,
+    pub nemesis_direct_input: bool,
+    pub nemesis_ais_probe: bool,
+    pub nemesis_bots: u32,
+    pub ai_hold_jump: Option<u32>,
+    pub ai_hold_throttle: Option<u32>,
+    pub nemesis_hpd: Option<String>,
+    pub sector_offsets: Option<(i32, i32)>,
+}
+
+/// Initializes the global `OpforNemesisAdapter` (called from `ai_runtime::install` when
+/// `[dev] nemesis_ai = true`, `nemesis_bots > 0`, or `nemesis_ais_probe = true`).
+pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
+    let active = cfg.nemesis_ai || cfg.nemesis_bots > 0;
+    NEMESIS_AI_ACTIVE.store(active, Ordering::Release);
+    AIS_PROBE_ACTIVE.store(cfg.nemesis_ais_probe, Ordering::Release);
+    AIS_PROBE_LINES.store(0, Ordering::Release);
+    AIS_HOLD_JUMP_PID.store(cfg.ai_hold_jump.unwrap_or(u32::MAX), Ordering::Release);
+    AIS_HOLD_THROTTLE_PID.store(cfg.ai_hold_throttle.unwrap_or(u32::MAX), Ordering::Release);
+    NEMESIS_VIRTUAL_BOT_COUNT.store(cfg.nemesis_bots.min(31), Ordering::Release);
+    VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
+
+    if !active {
+        crate::log_line(&format!(
+            "opfor_nemesis: AIS-rest2 probe active (hold_jump={:?}, hold_throttle={:?})",
+            cfg.ai_hold_jump, cfg.ai_hold_throttle
+        ));
+        return;
+    }
+
+    // Virtual ServerPlayers always use DirectInput (`EntryInputState`).
+    let path = if cfg.nemesis_direct_input || cfg.nemesis_bots > 0 {
+        ControlPath::DirectInput
+    } else {
+        ControlPath::HybridOrder
+    };
+    let mut adapter = OpforNemesisAdapter::new(
+        795_745,
+        [-2048.0, -256.0, -2048.0],
+        [2048.0, 2048.0, 2048.0],
+        path,
+    );
+
+    let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
+
+    // Load optional `pathdata.hpd` configured via `[dev] nemesis_hpd = ...`.
+    if let Some(ref hpd_rel) = cfg.nemesis_hpd {
+        let p = Path::new(hpd_rel);
+        let full = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            opfor_root.join(p)
+        };
+        match std::fs::read(&full) {
+            Ok(bytes) => match adapter.load_hpd_bytes(&bytes, off_x as f32, off_z as f32, false) {
+                Ok(summary) => crate::log_line(&format!(
+                    "opfor_nemesis: loaded HPD '{}' (v2={}, sectors={}, nodes={}, edges={})",
+                    full.display(),
+                    summary.is_v2,
+                    summary.sectors,
+                    summary.nodes,
+                    summary.edges
+                )),
+                Err(e) => crate::log_line(&format!(
+                    "opfor_nemesis: HPD decode failed for '{}': {e}",
+                    full.display()
+                )),
+            },
+            Err(e) => crate::log_line(&format!(
+                "opfor_nemesis: could not read HPD '{}': {e}",
+                full.display()
+            )),
+        }
+    }
+
+    // Load optional traversal v3 side-file if present under `config/nemesis_traversal_v3.txt`.
+    let side_path = opfor_root.join("config").join("nemesis_traversal_v3.txt");
+    if let Ok(text) = std::fs::read_to_string(&side_path) {
+        let (polys, portals) = decode_traversal_v3_sidefile(&text);
+        if !polys.is_empty() {
+            adapter.load_navkit_mesh(off_x as f32, off_z as f32, &polys, &portals);
+            crate::log_line(&format!(
+                "opfor_nemesis: loaded {} traversal v3 polys, {} portals",
+                polys.len(),
+                portals.len()
+            ));
+        }
+    }
+
+    if let Ok(mut guard) = GLOBAL_ADAPTER.lock() {
+        *guard = Some(adapter);
+    }
+
+    let mut batcher = FrameBatcher::new();
+    let obj_path = opfor_root.join("config").join("nemesis_objectives.txt");
+    if let Ok(text) = std::fs::read_to_string(&obj_path) {
+        let (flags, mcoms) = decode_objectives_sidefile(&text);
+        if !flags.is_empty() || !mcoms.is_empty() {
+            crate::log_line(&format!(
+                "opfor_nemesis: loaded {} flags, {} M-COMs from nemesis_objectives.txt",
+                flags.len(),
+                mcoms.len()
+            ));
+            batcher.set_objectives(flags, mcoms);
+        }
+    }
+    if let Ok(mut guard) = FRAME_BATCHER.lock() {
+        *guard = Some(batcher);
+    }
+    crate::log_line(&format!(
+        "opfor_nemesis: initialized (path={path:?}, probe={}, hold_jump={:?}, push_site={AI_INPUT_PUSH_ADDR:#010X})",
+        cfg.nemesis_ais_probe, cfg.ai_hold_jump
+    ));
+}
+
+/// Steps the global `OpforNemesisAdapter` with a live `FrostbiteWorldSnapshot`.
+pub fn step_global(snap: &FrostbiteWorldSnapshot) -> Vec<BotControlOutput> {
+    if let Ok(mut guard) = GLOBAL_ADAPTER.lock()
+        && let Some(adapter) = guard.as_mut()
+    {
+        return adapter.ingest_world_snapshot(snap).to_vec();
+    }
+    Vec::new()
+}
+
+// ---------------------------------------------------------------------------
+// 6. Live AIS-rest2 x86 Detour Hooks (BFBC2 build 795745)
+// ---------------------------------------------------------------------------
+
+#[cfg(target_arch = "x86")]
+mod ais_hooks {
+    use super::*;
+
+    static mut TRAMP_SLOT7: usize = 0;
+    static mut TRAMP_SLOT2: usize = 0;
+    static mut TRAMP_SLOT3: usize = 0;
+    static mut TRAMP_SLOT4: usize = 0;
+    static mut TRAMP_SLOT15: usize = 0;
+    static mut TRAMP_POSE: usize = 0;
+    static mut TRAMP_TICKETS: usize = 0;
+    static mut TRAMP_RUSH_LIVES: usize = 0;
+    static mut TRAMP_RUSH_EVENT: usize = 0;
+    static mut TRAMP_BFIRE_S5: usize = 0;
+    static mut TRAMP_BFIRE_S10: usize = 0;
+    static mut TRAMP_BFIRE_S13: usize = 0;
+    static mut TRAMP_SERVER_PLAYER_UPDATE: usize = 0;
+
+    #[repr(C)]
+    struct EastlStringView {
+        begin: *const u8,
+        end: *const u8,
+        cap: *const u8,
+    }
+
+    /// Returns `(server_game_mode_holder_ptr, server_player_manager_ptr)` from
+    /// `ServerGameContext::instance()` (`0x0054_7BF0`):
+    /// - `ServerPlayerManager*` = `*(ctx + 0x2C)`
+    /// - `holder` = `*(*(ctx + 0x30) + 0x78)` where `*(holder + 0x04) = TeamKitTable*` (`0x0066_E7B8`)
+    ///   and `*(holder + 0x08) = ServerSpawnManager*` (`0x0055_59E9`).
+    fn server_context_ptrs() -> (usize, usize) {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let mut holder = 0usize;
+        let mut player_mgr = 0usize;
+        let _ = crate::levelfix::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if ctx >= 0x1_0000 && ctx <= 0x7FFF_0000 {
+                    player_mgr = unsafe { *((ctx + 0x2C) as *const usize) };
+                    let a = unsafe { *((ctx + 0x30) as *const usize) };
+                    if a >= 0x1_0000 && a <= 0x7FFF_0000 {
+                        holder = unsafe { *((a + 0x78) as *const usize) };
+                    }
+                }
+                1
+            },
+            None,
+        );
+        let ok_h = if holder >= 0x1_0000 && holder <= 0x7FFF_0000 {
+            holder
+        } else {
+            0
+        };
+        let ok_p = if player_mgr >= 0x1_0000 && player_mgr <= 0x7FFF_0000 {
+            player_mgr
+        } else {
+            0
+        };
+        (ok_h, ok_p)
+    }
+
+    fn server_player_manager() -> usize {
+        server_context_ptrs().1
+    }
+
+    /// Looks up a team kit (`0=Assault, 1=Engineer, 2=Medic, 3=Recon`) from the server-side
+    /// `TeamKitTable` (`*(holder + 0x04)` via `0x006C_9350` -> `0x006D_C280(team, kit_idx)`,
+    /// verified in `0x0066_E7B0..0x0066_E7C4`) and assigns it to `player + 0xD24` with `AddRef`.
+    fn ensure_virtual_bot_kit(holder: usize, player: usize, team_id: u16, kit_idx: u32) -> usize {
+        let existing = guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
+        if existing >= 0x1_0000 && existing <= 0x7FFF_0000 {
+            return existing;
+        }
+        type GetKitTableFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        type GetTeamKitFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32) -> u32;
+        type KitLookupFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
+        type AddRefFn = unsafe extern "fastcall" fn(usize, *mut c_void);
+
+        let get_tbl: GetKitTableFn = unsafe { std::mem::transmute(GET_TEAM_KIT_TABLE) };
+        let get_kit_id: GetTeamKitFn = unsafe { std::mem::transmute(GET_TEAM_KIT) };
+        let kit_lookup: KitLookupFn = unsafe { std::mem::transmute(KIT_LOOKUP_FN) };
+
+        let mut kit_ptr = 0usize;
+        let _ = crate::levelfix::seh::call(
+            || {
+                let tbl = unsafe { get_tbl(holder, std::ptr::null_mut()) };
+                if tbl < 0x1_0000 || tbl > 0x7FFF_0000 {
+                    return 1;
+                }
+                // `0x006D_C280` returns the kit asset ID; `0x005D_EB30` on `*[0x0156_D500]` resolves it to `SoldierKit*`.
+                let kit_id =
+                    unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit_idx % 4) };
+                let kit_reg = unsafe { *(KIT_REGISTRY_GLOBAL as *const usize) };
+                if kit_reg < 0x1_0000 || kit_reg > 0x7FFF_0000 {
+                    return 1;
+                }
+                let kit = unsafe { kit_lookup(kit_reg, std::ptr::null_mut(), kit_id) };
+                if kit >= 0x1_0000 && kit <= 0x7FFF_0000 {
+                    let vt = unsafe { *(kit as *const usize) };
+                    if vt >= 0x0040_0000 && vt <= 0x01D2_0000 {
+                        let add_ref_addr = unsafe { *(vt as *const usize) };
+                        if add_ref_addr >= 0x0040_0000 && add_ref_addr <= 0x01D2_0000 {
+                            let add_ref: AddRefFn = unsafe { std::mem::transmute(add_ref_addr) };
+                            unsafe { add_ref(kit, std::ptr::null_mut()) };
+                        }
+                    }
+                    unsafe { *((player + SERVER_PLAYER_KIT_OFFSET) as *mut usize) = kit };
+                    kit_ptr = kit;
+                }
+                1
+            },
+            None,
+        );
+        kit_ptr
+    }
+
+    /// Spawns a dead virtual `ServerPlayer` onto the active stock MP map via Frostbite's exact
+    /// verified `ServerSpawnManager` chain (`0x0055_59D5..0x0055_5A10`):
+    /// `0x006F_FE90(spawn_mgr, team_id)` -> `0x0061_0F00(spawn_ent)` -> `0x0072_D910(spawn_mgr, player, spawn_id)`.
+    fn try_spawn_virtual_bot(player: usize, team_id: u16, slot_hint: u32) -> bool {
+        let (holder, _) = server_context_ptrs();
+        if holder == 0 || (team_id != 1 && team_id != 2) {
+            return false;
+        }
+        let spawn_mgr = guarded_u32(holder.wrapping_add(0x08)).unwrap_or(0) as usize;
+        if spawn_mgr < 0x1_0000 || spawn_mgr > 0x7FFF_0000 {
+            return false;
+        }
+        let kit_ptr = ensure_virtual_bot_kit(holder, player, team_id, slot_hint);
+        if kit_ptr == 0 {
+            return false;
+        }
+
+        type GetTeamSpawnsFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
+        type GetSpawnIdFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> u32;
+        type SpawnPlayerFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, u32) -> u8;
+        let get_spawns: GetTeamSpawnsFn = unsafe { std::mem::transmute(SPAWN_MGR_GET_TEAM_SPAWNS) };
+        let get_id: GetSpawnIdFn = unsafe { std::mem::transmute(SPAWN_ENTITY_GET_ID) };
+        let spawn_player: SpawnPlayerFn = unsafe { std::mem::transmute(SPAWN_MGR_SPAWN_PLAYER) };
+
+        let mut ok_spawn = 0u8;
+        let mut chosen_id = 0u32;
+        let mut list_count = 0usize;
+
+        let seh_res = crate::levelfix::seh::call(
+            || {
+                let vec_ptr = unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
+                if vec_ptr < 0x1_0000 || vec_ptr > 0x7FFF_0000 {
+                    return 1;
+                }
+                let begin = unsafe { *(vec_ptr as *const usize) };
+                let end = unsafe { *((vec_ptr + 4) as *const usize) };
+                if begin < 0x1_0000 || end <= begin || (end - begin) > 4096 {
+                    return 1;
+                }
+                list_count = (end - begin) / 4;
+                // Try spawn entities starting from `slot_hint % list_count` until one succeeds.
+                for step in 0..list_count.min(8) {
+                    let idx = (slot_hint as usize + step) % list_count;
+                    let ent_slot = unsafe { *((begin + idx * 4) as *const usize) };
+                    if ent_slot < 0x1_0000 || ent_slot > 0x7FFF_0000 {
+                        continue;
+                    }
+                    let id = unsafe { get_id(ent_slot, std::ptr::null_mut()) };
+                    let res = unsafe { spawn_player(spawn_mgr, std::ptr::null_mut(), player, id) };
+                    if res != 0 {
+                        chosen_id = id;
+                        ok_spawn = res;
+                        break;
+                    }
+                }
+                1
+            },
+            None,
+        );
+
+        if ok_spawn != 0 {
+            crate::log_line(&format!(
+                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} (from {list_count} team spawns)"
+            ));
+            true
+        } else {
+            if slot_hint <= 2 {
+                crate::log_line(&format!(
+                    "opfor_nemesis: spawn retry player={player:#010X} team={team_id} spawn_mgr={spawn_mgr:#010X} count={list_count} seh={seh_res:?}"
+                ));
+            }
+            false
+        }
+    }
+
+    /// Calls `Player::getSoldier()` (vtable slot 12 = `+0x30`, verified in `0x0058_6EB3` / `0x0057_89B5`).
+    fn call_player_soldier(player: usize) -> usize {
+        let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
+            return 0;
+        };
+        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+            return 0;
+        }
+        let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x30)).map(|v| v as usize) else {
+            return 0;
+        };
+        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+            return 0;
+        }
+        type GetSoldierFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let f: GetSoldierFn = unsafe { std::mem::transmute(fn_addr) };
+        let mut out = 0usize;
+        let _ = crate::levelfix::seh::call(
+            || {
+                out = unsafe { f(player, std::ptr::null_mut()) };
+                1
+            },
+            None,
+        );
+        if out >= 0x1_0000 && out <= 0x7FFF_0000 {
+            out
+        } else {
+            0
+        }
+    }
+
+    /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
+    /// into `ServerPlayerManager` (`0x0057_5570`), attaches a fresh `EntryInput` (`0x0062_3390` via
+    /// `0x0053_1C20`), and assigns alternating Team 1 / Team 2 via `0x0053_2F60`.
+    fn spawn_virtual_server_players(count: u32) {
+        let mgr = server_player_manager();
+        if mgr == 0 {
+            return;
+        }
+        type CreatePlayerFn =
+            unsafe extern "fastcall" fn(usize, *mut c_void, u32, *const EastlStringView) -> usize;
+        type OpNewFn = unsafe extern "cdecl" fn(usize) -> usize;
+        type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
+
+        let create_player: CreatePlayerFn =
+            unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
+        let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
+        let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
+        let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
+        let set_team: SetTeamIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_TEAM_ID) };
+
+        let mut created = 0u32;
+        for i in 0..count {
+            let name_str = format!("Nemesis_{:02}\0", i + 1);
+            let bytes = name_str.as_bytes();
+            let view = EastlStringView {
+                begin: bytes.as_ptr(),
+                end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
+                cap: unsafe { bytes.as_ptr().add(bytes.len()) },
+            };
+            let mut player_ptr = 0usize;
+            let conn_id = 0x1000u32 + i;
+            let _ = crate::levelfix::seh::call(
+                || {
+                    player_ptr = unsafe {
+                        create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
+                    };
+                    if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
+                        // Attach EntryInput (0x1A8 bytes) if not already present.
+                        let existing_ei =
+                            unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
+                        if existing_ei < 0x1_0000 {
+                            let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
+                            if mem >= 0x1_0000 {
+                                let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
+                                unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
+                            }
+                        }
+                        // Assign alternating Team 1 / Team 2.
+                        let team = if (i % 2) == 0 { 1 } else { 2 };
+                        unsafe { set_team(player_ptr, std::ptr::null_mut(), team) };
+                    }
+                    1
+                },
+                None,
+            );
+            if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
+                if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
+                    set.insert(player_ptr);
+                }
+                created += 1;
+            }
+        }
+        crate::log_line(&format!(
+            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X})"
+        ));
+    }
+
+    /// Pushes a `FrostbiteEntryInputState` directly into a virtual `ServerPlayer`'s `EntryInput*`
+    /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
+    /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
+    fn push_virtual_player_input(player: usize, inp: &FrostbiteEntryInputState) {
+        let entry_input =
+            guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)).unwrap_or(0) as usize;
+        if entry_input < 0x1_0000 || entry_input > 0x7FFF_0000 {
+            return;
+        }
+
+        // Reset AFK idle timer (`player + 0xD70 = 0.0f`) so virtual bots are never idle-kicked.
+        let _ = crate::levelfix::seh::call(
+            || {
+                unsafe { *((player + SERVER_PLAYER_IDLE_TIMER_OFFSET) as *mut f32) = 0.0 };
+                1
+            },
+            None,
+        );
+
+        // Construct a clean 208-byte `EntryInputState` on stack via `0x0061_C790`.
+        let mut state_buf = [0u32; 52]; // 208 bytes >= 0xCC
+        let state_ptr = state_buf.as_mut_ptr() as usize;
+        type StateCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        type PushStateFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        let state_ctor: StateCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_STATE_CTOR) };
+        let push_state: PushStateFn = unsafe { std::mem::transmute(AI_INPUT_PUSH_ADDR) };
+
+        let _ = crate::levelfix::seh::call(
+            || {
+                unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
+                // Analog axes live at `state + 0x08 + idx*4` (verified in `0x0061_2A00`).
+                let analogs = (state_ptr + 8) as *mut f32;
+                let fwd = if inp.vehicle_throttle.abs() > 1e-3 {
+                    inp.vehicle_throttle
+                } else {
+                    inp.move_forward
+                };
+                let strafe = if inp.vehicle_steer.abs() > 1e-3 {
+                    inp.vehicle_steer
+                } else {
+                    inp.move_strafe
+                };
+                unsafe {
+                    *analogs.add(0) = strafe.clamp(-1.0, 1.0);
+                    *analogs.add(1) = inp.vehicle_pitch.clamp(-1.0, 1.0);
+                    *analogs.add(2) = fwd.clamp(-1.0, 1.0);
+                    *analogs.add(3) = inp.vehicle_brake.clamp(-1.0, 1.0);
+                    *analogs.add(4) = inp.vehicle_yaw.clamp(-1.0, 1.0);
+                }
+                1
+            },
+            None,
+        );
+
+        // Populate discrete button bits via verified `STATE_SET_FN` (`0x0061_2A00`).
+        write_entry_input_guarded(state_ptr, inp);
+
+        // Push state into `ServerPlayer`'s `EntryInput` double-buffer (`0x0062_34B0`).
+        let _ = crate::levelfix::seh::call(
+            || {
+                unsafe { push_state(entry_input, std::ptr::null_mut(), state_ptr) };
+                1
+            },
+            None,
+        );
+
+        // Apply authoritative aim directly to `ServerSoldierEntity` if spawned.
+        if inp.aim_yaw_rad.is_finite() && inp.aim_pitch_rad.is_finite() {
+            let soldier = call_player_soldier(player);
+            if soldier >= 0x1_0000 {
+                type SetAimFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32, f32);
+                let set_aim: SetAimFn = unsafe { std::mem::transmute(SOLDIER_SET_AIM_FN) };
+                let _ = crate::levelfix::seh::call(
+                    || {
+                        unsafe {
+                            set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad)
+                        };
+                        1
+                    },
+                    None,
+                );
+            }
+        }
+    }
+
+    static SPAWN_COOLDOWN_TICKS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+
+    /// Per-server-frame hook on `ServerPlayer::update(float dt)` (`0x0057_8960`).
+    /// Completely bypassed on Singleplayer (`start_type == 3 | 4`).
+    unsafe extern "cdecl" fn on_server_player_update(player: usize, dt_bits: u32, _ret_addr: usize) {
+        if is_singleplayer_session() || !NEMESIS_AI_ACTIVE.load(Ordering::Relaxed) {
+            return;
+        }
+        let dt = f32::from_bits(dt_bits);
+
+        // Once the first MP ServerPlayer ticks, spawn our requested virtual ServerPlayers once.
+        let want_bots = NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed);
+        if want_bots > 0
+            && VIRTUAL_BOTS_SPAWNED
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            spawn_virtual_server_players(want_bots);
+        }
+
+        let Some(ps) = read_player_snapshot(player) else {
+            return;
+        };
+        let is_virtual_bot = VIRTUAL_BOT_PLAYERS
+            .try_lock()
+            .is_ok_and(|s| s.contains(&player));
+
+        // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
+        // (rate-limited to once every 90 ticks ≈ 3 seconds).
+        if is_virtual_bot && !ps.alive && (ps.team_id == 1 || ps.team_id == 2) {
+            let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
+                let c = cd.entry(player).or_insert(0);
+                if *c == 0 {
+                    *c = 90;
+                    true
+                } else {
+                    *c -= 1;
+                    false
+                }
+            } else {
+                false
+            };
+            if should_try {
+                let _ = try_spawn_virtual_bot(player, ps.team_id, ps.pid);
+            }
+        }
+
+        probe_log(|| {
+            let p = ps.pos_fb.unwrap_or([0.0; 3]);
+            format!(
+                "ais_rest2: srv_upd pid={} vbot={} ai={} team={} alive={} dom={:?} pos=({:.1},{:.1},{:.1}) dt={dt:.4}",
+                ps.pid,
+                u8::from(is_virtual_bot),
+                u8::from(ps.is_ai),
+                ps.team_id,
+                u8::from(ps.alive),
+                ps.domain,
+                p[0],
+                p[1],
+                p[2],
+            )
+        });
+
+        let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
+            (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
+            && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
+        {
+            batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
+            batcher.observe_and_maybe_step(
+                adapter,
+                ps.pid,
+                ps.team_id,
+                is_virtual_bot, // Virtual bots are autonomous; human players are observation-only.
+                ps.alive,
+                ps.in_vehicle,
+                ps.domain,
+                ps.role,
+                ps.pos_fb,
+                dt,
+                LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
+                LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
+            )
+        } else {
+            None
+        };
+
+        if is_virtual_bot
+            && let Some(BotControlOutput::DirectInput(inp)) = maybe_out
+        {
+            push_virtual_player_input(player, &inp);
+        }
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn server_player_update_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_server_player_update,
+            tramp = sym TRAMP_SERVER_PLAYER_UPDATE,
+        );
+    }
+
+    #[inline]
+    fn probe_log(msg: impl FnOnce() -> String) {
+        if !AIS_PROBE_ACTIVE.load(Ordering::Relaxed) {
+            return;
+        }
+        let n = AIS_PROBE_LINES.fetch_add(1, Ordering::Relaxed);
+        if n < AIS_PROBE_LOG_BUDGET {
+            crate::log_line(&msg());
+        } else if n == AIS_PROBE_LOG_BUDGET {
+            crate::log_line("ais_rest2: probe log budget (20000) reached; silencing further lines");
+        }
+    }
+
+    #[inline]
+    fn guarded_u32(addr: usize) -> Option<u32> {
+        if addr < 0x1_0000 || addr > 0x7FFF_0000 {
+            return None;
+        }
+        let mut out = 0u32;
+        let ok = crate::levelfix::seh::call(
+            || {
+                out = unsafe { *(addr as *const u32) };
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        (ok != 0).then_some(out)
+    }
+
+    #[inline]
+    fn guarded_u8(addr: usize) -> Option<u8> {
+        if addr < 0x1_0000 || addr > 0x7FFF_0000 {
+            return None;
+        }
+        let mut out = 0u8;
+        let ok = crate::levelfix::seh::call(
+            || {
+                out = unsafe { *(addr as *const u8) };
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        (ok != 0).then_some(out)
+    }
+
+    /// Reads printable ASCII `NameSid` from an entity's `EntityData` (`*(ent + 0x0C) + 0x210`),
+    /// matching the verified reader in `eras/bf1943.rs`.
+    fn read_entity_name_sid(ent: usize) -> Option<String> {
+        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+            return None;
+        }
+        let data = guarded_u32(ent.wrapping_add(ENTITY_DATA_OFFSET)).unwrap_or(0) as usize;
+        if data < 0x1_0000 || data > 0x7FFF_0000 {
+            return None;
+        }
+        let ptr = guarded_u32(data.wrapping_add(ENTITY_NAME_SID_OFFSET)).unwrap_or(0) as usize;
+        if ptr < 0x1_0000 || ptr > 0x7FFF_0000 {
+            return None;
+        }
+        let s = crate::levelfix::seh::read_cstr(ptr, 64)?;
+        (!s.is_empty() && s.bytes().all(|b| (0x20..0x7F).contains(&b))).then_some(s)
+    }
+
+    pub(super) struct PlayerSnapRaw {
+        pub pid: u32,
+        pub team_id: u16,
+        pub alive: bool,
+        pub in_vehicle: bool,
+        pub is_ai: bool,
+        pub domain: LocomotionDomain,
+        pub role: AgentRole,
+        pub pos_fb: Option<[f32; 3]>,
+    }
+
+    /// Calls `Player::getControlledControllable()` (vtable slot 11 = `+0x2C`, verified in
+    /// `0x0058_DF80` and `0x0058_DAB0`) under `levelfix::seh`. Works on both `ServerPlayer` and `ClientPlayer`.
+    fn call_player_controlled_entity(player: usize) -> usize {
+        let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
+            return 0;
+        };
+        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+            return 0;
+        }
+        let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x2C)).map(|v| v as usize) else {
+            return 0;
+        };
+        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+            return 0;
+        }
+        type GetControlledFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let f: GetControlledFn = unsafe { std::mem::transmute(fn_addr) };
+        let mut out = 0usize;
+        let _ = crate::levelfix::seh::call(
+            || {
+                out = unsafe { f(player, std::ptr::null_mut()) };
+                1
+            },
+            None,
+        );
+        if out >= 0x1_0000 && out <= 0x7FFF_0000 {
+            out
+        } else {
+            0
+        }
+    }
+
+    /// Reads live `ServerPlayer` / `ClientPlayer` fields directly under `levelfix::seh`.
+    /// Note: `pid == 0` is valid in Frostbite MP (the local human player holds slot 0).
+    pub(super) fn read_player_snapshot(player: usize) -> Option<PlayerSnapRaw> {
+        if player < 0x1_0000 || player > 0x7FFF_0000 {
+            return None;
+        }
+        let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET))?;
+        let raw_team = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
+        let team_id = if raw_team == 1 || raw_team == 2 {
+            raw_team as u16
+        } else {
+            0 // Never fabricate team IDs from pid parity.
+        };
+        // Verified Player::getControlledControllable() (vtable + 0x2C) works on both ServerPlayer and ClientPlayer.
+        let ent = call_player_controlled_entity(player);
+        let alive = ent >= 0x1_0000;
+        let is_ai = guarded_u8(player.wrapping_add(PLAYER_IS_AI_OFFSET)).unwrap_or(0) != 0;
+        let pos_fb = if alive { read_entity_pos_fb(ent) } else { None };
+        let sid = if alive { read_entity_name_sid(ent) } else { None };
+        let (in_vehicle, domain) = if let Some(ref s) = sid {
+            if let Some(veh_dom) = classify_vehicle_domain_opt(s) {
+                (true, veh_dom)
+            } else {
+                (false, LocomotionDomain::Foot)
+            }
+        } else {
+            (false, LocomotionDomain::Foot)
+        };
+        let role = if !in_vehicle {
+            sid.as_deref()
+                .map(classify_agent_role)
+                .unwrap_or(AgentRole::Rifleman)
+        } else {
+            AgentRole::Rifleman
+        };
+        Some(PlayerSnapRaw {
+            pid,
+            team_id,
+            alive,
+            in_vehicle,
+            is_ai,
+            domain,
+            role,
+            pos_fb,
+        })
+    }
+
+    fn read_input_player(input_obj: usize) -> Option<PlayerSnapRaw> {
+        let player = guarded_u32(input_obj.wrapping_add(0x24)).unwrap_or(0) as usize;
+        read_player_snapshot(player)
+    }
+
+    /// Reads a controlled entity's world position (Y-up) via verified `TRANSFORM_FN` (`0x0061_0A20`).
+    fn read_entity_pos_fb(ent: usize) -> Option<[f32; 3]> {
+        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+            return None;
+        }
+        type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
+        let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
+        let mut pos = [0.0f32; 3];
+        let ok = crate::levelfix::seh::call(
+            || {
+                let m = unsafe { get_transform(ent, std::ptr::null_mut()) };
+                if m.is_null() {
+                    return 0;
+                }
+                pos[0] = unsafe { *m.add(12) };
+                pos[1] = unsafe { *m.add(13) };
+                pos[2] = unsafe { *m.add(14) };
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        (ok != 0 && pos.iter().all(|v| v.is_finite())).then_some(pos)
+    }
+
+    fn set_entry_input_eia(state_ptr: usize, eia: i32, on: i32) {
+        if state_ptr < 0x1_0000 || state_ptr > 0x7FFF_0000 {
+            return;
+        }
+        type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
+        let f: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
+        let _ = crate::levelfix::seh::call(
+            || {
+                unsafe { f(state_ptr as *mut c_void, std::ptr::null_mut(), eia, on) };
+                0
+            },
+            None,
+        );
+    }
+
+    fn record_ticket_owner(obj: usize, value: i32) {
+        let t1 = TICKET_OWNER_1.load(Ordering::Relaxed);
+        if t1 == 0 {
+            if TICKET_OWNER_1
+                .compare_exchange(0, obj, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+            {
+                LIVE_TEAM1_TICKETS.store(value, Ordering::Relaxed);
+                return;
+            }
+        }
+        if TICKET_OWNER_1.load(Ordering::Relaxed) == obj {
+            LIVE_TEAM1_TICKETS.store(value, Ordering::Relaxed);
+            return;
+        }
+        let t2 = TICKET_OWNER_2.load(Ordering::Relaxed);
+        if t2 == 0 {
+            let _ = TICKET_OWNER_2.compare_exchange(0, obj, Ordering::AcqRel, Ordering::Relaxed);
+        }
+        if TICKET_OWNER_2.load(Ordering::Relaxed) == obj {
+            LIVE_TEAM2_TICKETS.store(value, Ordering::Relaxed);
+        }
+    }
+
+    /// Dispatches a Nemesis `BotControlOutput` directly to a live Frostbite AI input object
+    /// using the verified original trampolines (avoiding detour re-entrancy) under SEH.
+    fn apply_nemesis_output(
+        input_obj: usize,
+        pos_fb: Option<[f32; 3]>,
+        in_vehicle: bool,
+        output: &BotControlOutput,
+    ) {
+        match output {
+            BotControlOutput::HybridOrder(ord) => {
+                let tramp = unsafe { TRAMP_SLOT15 };
+                if tramp != 0 && ord.target_pos_fb.iter().all(|v| v.is_finite()) {
+                    type Slot15Fn =
+                        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const [f32; 3]);
+                    let f: Slot15Fn = unsafe { std::mem::transmute(tramp) };
+                    let target = ord.target_pos_fb;
+                    let _ = crate::levelfix::seh::call(
+                        || {
+                            unsafe {
+                                f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
+                            };
+                            0
+                        },
+                        None,
+                    );
+                }
+            }
+            BotControlOutput::DirectInput(inp) => {
+                // 1. Infantry movement projection onto verified Slot 15 when on foot.
+                if !in_vehicle
+                    && let Some(p) = pos_fb
+                    && (inp.move_forward.abs() > 0.05 || inp.move_strafe.abs() > 0.05)
+                {
+                    let tramp15 = unsafe { TRAMP_SLOT15 };
+                    if tramp15 != 0 {
+                        let (sy, cy) = inp.aim_yaw_rad.sin_cos();
+                        // Forward in FB Y-up matches `nemesis_dir_to_fb_yaw_pitch`: (sin(yaw), 0, -cos(yaw)).
+                        let dx = sy * inp.move_forward + cy * inp.move_strafe;
+                        let dz = -cy * inp.move_forward + sy * inp.move_strafe;
+                        let target = [p[0] + dx * 3.0, p[1], p[2] + dz * 3.0];
+                        if target.iter().all(|v| v.is_finite()) {
+                            type Slot15Fn = unsafe extern "fastcall" fn(
+                                *mut c_void,
+                                *mut c_void,
+                                *const [f32; 3],
+                            );
+                            let f: Slot15Fn = unsafe { std::mem::transmute(tramp15) };
+                            let _ = crate::levelfix::seh::call(
+                                || {
+                                    unsafe {
+                                        f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
+                                    };
+                                    0
+                                },
+                                None,
+                            );
+                        }
+                    }
+                }
+                // 2. Aim yaw/pitch via verified Slot 4.
+                let tramp4 = unsafe { TRAMP_SLOT4 };
+                if tramp4 != 0 && inp.aim_yaw_rad.is_finite() && inp.aim_pitch_rad.is_finite() {
+                    type Slot4Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, f32, f32);
+                    let f: Slot4Fn = unsafe { std::mem::transmute(tramp4) };
+                    let _ = crate::levelfix::seh::call(
+                        || {
+                            unsafe {
+                                f(
+                                    input_obj as *mut c_void,
+                                    std::ptr::null_mut(),
+                                    inp.aim_yaw_rad,
+                                    inp.aim_pitch_rad,
+                                )
+                            };
+                            0
+                        },
+                        None,
+                    );
+                }
+                // 3. Discrete combat actions via verified Slot 2 (6 = fire, 11 = reload).
+                let tramp2 = unsafe { TRAMP_SLOT2 };
+                if tramp2 != 0 {
+                    type Slot2Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
+                    let f: Slot2Fn = unsafe { std::mem::transmute(tramp2) };
+                    let _ = crate::levelfix::seh::call(
+                        || {
+                            unsafe {
+                                f(
+                                    input_obj as *mut c_void,
+                                    std::ptr::null_mut(),
+                                    6,
+                                    i32::from(inp.fire_primary),
+                                );
+                                f(
+                                    input_obj as *mut c_void,
+                                    std::ptr::null_mut(),
+                                    11,
+                                    i32::from(inp.reload),
+                                );
+                            };
+                            0
+                        },
+                        None,
+                    );
+                }
+                // 4. Vehicle & aircraft 6-DOF analog axes via verified Slot 3.
+                let tramp3 = unsafe { TRAMP_SLOT3 };
+                let steer_or_roll = if inp.vehicle_roll.abs() > 1e-3 {
+                    inp.vehicle_roll
+                } else {
+                    inp.vehicle_steer
+                };
+                let throttle_or_coll = if inp.vehicle_collective.abs() > 1e-3 {
+                    inp.vehicle_collective
+                } else {
+                    inp.vehicle_throttle
+                };
+                if tramp3 != 0
+                    && (steer_or_roll.abs() > 1e-3
+                        || inp.vehicle_pitch.abs() > 1e-3
+                        || throttle_or_coll.abs() > 1e-3
+                        || inp.vehicle_brake.abs() > 1e-3
+                        || inp.vehicle_yaw.abs() > 1e-3)
+                {
+                    type Slot3Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, f32);
+                    let f: Slot3Fn = unsafe { std::mem::transmute(tramp3) };
+                    let _ = crate::levelfix::seh::call(
+                        || {
+                            unsafe {
+                                // Driver/flight axes: 0=steer/roll, 1=pitch, 2=throttle/collective, 3=brake, 4=yaw.
+                                f(input_obj as *mut c_void, std::ptr::null_mut(), 0, steer_or_roll);
+                                if inp.vehicle_pitch.abs() > 1e-3 {
+                                    f(input_obj as *mut c_void, std::ptr::null_mut(), 1, inp.vehicle_pitch);
+                                }
+                                f(input_obj as *mut c_void, std::ptr::null_mut(), 2, throttle_or_coll);
+                                f(input_obj as *mut c_void, std::ptr::null_mut(), 3, inp.vehicle_brake);
+                                if inp.vehicle_yaw.abs() > 1e-3 {
+                                    f(input_obj as *mut c_void, std::ptr::null_mut(), 4, inp.vehicle_yaw);
+                                }
+                            };
+                            0
+                        },
+                        None,
+                    );
+                }
+                // 5. Discrete EntryInputState actions (jump/chute, fire, reload, crouch, sprint, interact/seat).
+                write_entry_input_guarded(input_obj.wrapping_add(0x28), inp);
+            }
+        }
+    }
+
+    /// Returns `true` when the active session is Singleplayer/Campaign (`start_type == 3 | 4`),
+    /// so DICE's campaign AI always runs 100% natively untouched.
+    #[inline]
+    pub(super) fn is_singleplayer_session() -> bool {
+        matches!(crate::start_queue::last_start_type(), Some(3 | 4))
+    }
+
+    unsafe extern "cdecl" fn on_slot7_push(input_obj: usize, dt_bits: u32, ret_addr: usize) {
+        if is_singleplayer_session() {
+            return;
+        }
+        let dt = f32::from_bits(dt_bits);
+        let Some(ps) = read_input_player(input_obj) else {
+            return;
+        };
+        let pid = ps.pid;
+        probe_log(|| {
+            let p = ps.pos_fb.unwrap_or([0.0; 3]);
+            format!(
+                "ais_rest2: slot7 pid={pid} ai={} team={} alive={} veh={} dom={:?} pos=({:.1},{:.1},{:.1}) dt={dt:.4} obj={input_obj:#010X} ret={ret_addr:#010X}",
+                u8::from(ps.is_ai),
+                ps.team_id,
+                u8::from(ps.alive),
+                u8::from(ps.in_vehicle),
+                ps.domain,
+                p[0],
+                p[1],
+                p[2],
+            )
+        });
+
+        // AIS-rest2 step 4 write tests: `[dev] ai_hold_jump = <pid>` and `ai_hold_throttle = <pid>`.
+        let hold_pid = AIS_HOLD_JUMP_PID.load(Ordering::Relaxed);
+        if hold_pid != u32::MAX && pid == hold_pid {
+            set_entry_input_eia(input_obj.wrapping_add(0x28), EIA_JUMP, 1);
+        }
+        let throttle_pid = AIS_HOLD_THROTTLE_PID.load(Ordering::Relaxed);
+        if throttle_pid != u32::MAX && pid == throttle_pid {
+            let tramp3 = unsafe { TRAMP_SLOT3 };
+            if tramp3 != 0 {
+                type Slot3Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, f32);
+                let f: Slot3Fn = unsafe { std::mem::transmute(tramp3) };
+                let _ = crate::levelfix::seh::call(
+                    || {
+                        unsafe { f(input_obj as *mut c_void, std::ptr::null_mut(), 2, 1.0) };
+                        0
+                    },
+                    None,
+                );
+            }
+        }
+
+        if !NEMESIS_AI_ACTIVE.load(Ordering::Relaxed) {
+            return;
+        }
+
+        // Ingest ALL players (AI + human) into the per-frame batcher (1 Nemesis step per server frame).
+        let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
+            (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
+            && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
+        {
+            batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
+            batcher.observe_and_maybe_step(
+                adapter,
+                pid,
+                ps.team_id,
+                ps.is_ai,
+                ps.alive,
+                ps.in_vehicle,
+                ps.domain,
+                ps.role,
+                ps.pos_fb,
+                dt,
+                LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
+                LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
+            )
+        } else {
+            None
+        };
+
+        // Only apply control outputs to AI bots; human players are observation-only.
+        if ps.is_ai && let Some(out) = maybe_out {
+            apply_nemesis_output(input_obj, ps.pos_fb, ps.in_vehicle, &out);
+        }
+    }
+
+    unsafe extern "cdecl" fn on_slot2_action(
+        input_obj: usize,
+        action_idx: i32,
+        value: i32,
+        ret_addr: usize,
+    ) {
+        let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
+        probe_log(|| {
+            format!(
+                "ais_rest2: slot2 pid={pid} ai={} act={action_idx} val={value} ret={ret_addr:#010X}",
+                u8::from(is_ai)
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_slot3_analog(
+        input_obj: usize,
+        index: i32,
+        level_bits: u32,
+        ret_addr: usize,
+    ) {
+        let level = f32::from_bits(level_bits);
+        let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
+        probe_log(|| {
+            format!(
+                "ais_rest2: slot3 pid={pid} ai={} idx={index} lvl={level:.3} ret={ret_addr:#010X}",
+                u8::from(is_ai)
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_slot4_aim(
+        input_obj: usize,
+        yaw_bits: u32,
+        pitch_bits: u32,
+        ret_addr: usize,
+    ) {
+        let yaw = f32::from_bits(yaw_bits);
+        let pitch = f32::from_bits(pitch_bits);
+        let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
+        probe_log(|| {
+            format!(
+                "ais_rest2: slot4 pid={pid} ai={} yaw={yaw:.3} pitch={pitch:.3} ret={ret_addr:#010X}",
+                u8::from(is_ai)
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_slot15_move(input_obj: usize, pos_ptr: usize, ret_addr: usize) {
+        let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
+        let mut pos = [0.0f32; 3];
+        if pos_ptr >= 0x1_0000 && pos_ptr <= 0x7FFF_0000 {
+            let _ = crate::levelfix::seh::call(
+                || {
+                    let p = pos_ptr as *const f32;
+                    pos[0] = unsafe { *p };
+                    pos[1] = unsafe { *p.add(1) };
+                    pos[2] = unsafe { *p.add(2) };
+                    0
+                },
+                None,
+            );
+            if is_ai && pid != 0 && pos.iter().all(|v| v.is_finite()) {
+                if let Ok(mut guard) = FRAME_BATCHER.try_lock()
+                    && let Some(batcher) = guard.as_mut()
+                {
+                    batcher.update_move_target(pid, pos);
+                }
+            }
+        }
+        probe_log(|| {
+            format!(
+                "ais_rest2: slot15 pid={pid} ai={} pos=({:.1},{:.1},{:.1}) ret={ret_addr:#010X}",
+                u8::from(is_ai),
+                pos[0],
+                pos[1],
+                pos[2]
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_soldier_pose(iface_obj: usize, pose: i32, ret_addr: usize) {
+        probe_log(|| {
+            format!("ais_rest2: pose iface={iface_obj:#010X} pose={pose} ret={ret_addr:#010X}")
+        });
+    }
+
+    unsafe extern "cdecl" fn on_conquest_tickets(
+        counter_obj: usize,
+        new_val_bits: u32,
+        ret_addr: usize,
+    ) {
+        let val = f32::from_bits(new_val_bits);
+        if val.is_finite() {
+            record_ticket_owner(counter_obj, val.round() as i32);
+        }
+        probe_log(|| {
+            format!(
+                "ais_rest2: tickets obj={counter_obj:#010X} val={val:.2} ret={ret_addr:#010X}"
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_rush_lives(counter_obj: usize, amount: i32, ret_addr: usize) {
+        let cur = guarded_u32(counter_obj.wrapping_add(0x84)).unwrap_or(0) as i32;
+        record_ticket_owner(counter_obj, cur.saturating_add(amount));
+        probe_log(|| {
+            format!(
+                "ais_rest2: rush_lives obj={counter_obj:#010X} cur={cur} delta={amount} ret={ret_addr:#010X}"
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_rush_event(counter_obj: usize, event_ptr: usize, ret_addr: usize) {
+        let mcoms_left = guarded_u32(counter_obj.wrapping_add(0x9C)).unwrap_or(0) as i32;
+        let event_hash = guarded_u32(event_ptr).unwrap_or(event_ptr as u32);
+        LIVE_RUSH_MCOMS_LEFT.store(mcoms_left, Ordering::Relaxed);
+        probe_log(|| {
+            format!(
+                "ais_rest2: rush_event obj={counter_obj:#010X} hash={event_hash:#010X} mcoms_left={mcoms_left} ret={ret_addr:#010X}"
+            )
+        });
+    }
+
+    unsafe extern "cdecl" fn on_bfire(bfire_obj: usize, slot: u32, ret_addr: usize) {
+        let action_obj = guarded_u32(bfire_obj.wrapping_add(0x10)).unwrap_or(0) as usize;
+        let action_vt = if action_obj >= 0x1_0000 {
+            guarded_u32(action_obj).unwrap_or(0)
+        } else {
+            0
+        };
+        probe_log(|| {
+            format!(
+                "ais_rest2: bfire_s{slot} obj={bfire_obj:#010X} act={action_obj:#010X} vt={action_vt:#010X} ret={ret_addr:#010X}"
+            )
+        });
+    }
+
+    // Naked x86 trampolines: `pushad` (32B) + `pushfd` (4B) = 0x24 bytes above caller return address.
+    // Original stack layout before call: [esp+0x24] = ret_addr, [esp+0x28] = arg1, [esp+0x2C] = arg2.
+    #[unsafe(naked)]
+    unsafe extern "C" fn slot7_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_slot7_push,
+            tramp = sym TRAMP_SLOT7,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn slot2_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "mov ebx, [esp + 0x2C]",
+            "push eax",
+            "push ebx",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 16",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_slot2_action,
+            tramp = sym TRAMP_SLOT2,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn slot3_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "mov ebx, [esp + 0x2C]",
+            "push eax",
+            "push ebx",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 16",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_slot3_analog,
+            tramp = sym TRAMP_SLOT3,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn slot4_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "mov ebx, [esp + 0x2C]",
+            "push eax",
+            "push ebx",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 16",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_slot4_aim,
+            tramp = sym TRAMP_SLOT4,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn slot15_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_slot15_move,
+            tramp = sym TRAMP_SLOT15,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn pose_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_soldier_pose,
+            tramp = sym TRAMP_POSE,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn tickets_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_conquest_tickets,
+            tramp = sym TRAMP_TICKETS,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn rush_lives_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_rush_lives,
+            tramp = sym TRAMP_RUSH_LIVES,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn rush_event_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "mov edx, [esp + 0x28]",
+            "push eax",
+            "push edx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_rush_event,
+            tramp = sym TRAMP_RUSH_EVENT,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn bfire_s5_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "push eax",
+            "push 5",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_bfire,
+            tramp = sym TRAMP_BFIRE_S5,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn bfire_s10_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "push eax",
+            "push 10",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_bfire,
+            tramp = sym TRAMP_BFIRE_S10,
+        );
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn bfire_s13_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "mov eax, [esp + 0x24]",
+            "push eax",
+            "push 13",
+            "push ecx",
+            "call {cb}",
+            "add esp, 12",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_bfire,
+            tramp = sym TRAMP_BFIRE_S13,
+        );
+    }
+
+    pub fn install() -> usize {
+        let mut installed = 0usize;
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SLOT7_PUSH,
+                &AIS_SLOT7_PUSH_PROLOGUE,
+                slot7_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SLOT7 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SLOT2_ACTION,
+                &AIS_SLOT2_ACTION_PROLOGUE,
+                slot2_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SLOT2 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SLOT3_ANALOG,
+                &AIS_SLOT3_ANALOG_PROLOGUE,
+                slot3_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SLOT3 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SLOT4_AIM,
+                &AIS_SLOT4_AIM_PROLOGUE,
+                slot4_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SLOT4 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SLOT15_MOVE,
+                &AIS_SLOT15_MOVE_PROLOGUE,
+                slot15_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SLOT15 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_SOLDIER_POSE,
+                &AIS_SOLDIER_POSE_PROLOGUE,
+                pose_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_POSE = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_CONQUEST_TICKETS,
+                &AIS_CONQUEST_TICKETS_PROLOGUE,
+                tickets_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_TICKETS = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_RUSH_LIVES,
+                &AIS_RUSH_LIVES_PROLOGUE,
+                rush_lives_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_RUSH_LIVES = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_RUSH_EVENT,
+                &AIS_RUSH_EVENT_PROLOGUE,
+                rush_event_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_RUSH_EVENT = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_BFIRE_SLOT5,
+                &AIS_BFIRE_SLOT5_PROLOGUE,
+                bfire_s5_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_BFIRE_S5 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_BFIRE_SLOT10,
+                &AIS_BFIRE_SLOT10_PROLOGUE,
+                bfire_s10_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_BFIRE_S10 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                AIS_BFIRE_SLOT13,
+                &AIS_BFIRE_SLOT13_PROLOGUE,
+                bfire_s13_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_BFIRE_S13 = t as usize };
+            installed += 1;
+        }
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                SERVER_PLAYER_UPDATE,
+                &SERVER_PLAYER_UPDATE_PROLOGUE,
+                server_player_update_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SERVER_PLAYER_UPDATE = t as usize };
+            installed += 1;
+        }
+        crate::log_line(&format!(
+            "opfor_nemesis: installed {installed}/13 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960)"
+        ));
+        installed
+    }
+}
+
+/// Observes the local human player each frame (called from `eras/bf1943.rs::detour_restrict_input`)
+/// so Nemesis bots can see/track human players and Phoenix human-route learning receives human samples.
+#[cfg(target_arch = "x86")]
+pub fn observe_local_human_player(player_ptr: usize) {
+    if !NEMESIS_AI_ACTIVE.load(Ordering::Relaxed) || ais_hooks::is_singleplayer_session() {
+        return;
+    }
+    let Some(ps) = ais_hooks::read_player_snapshot(player_ptr) else {
+        return;
+    };
+    if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
+        (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
+        && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
+    {
+        let _ = batcher.observe_and_maybe_step(
+            adapter,
+            ps.pid,
+            ps.team_id,
+            false, // Human player: observation-only (`autonomous: false`).
+            ps.alive,
+            ps.in_vehicle,
+            ps.domain,
+            ps.role,
+            ps.pos_fb,
+            1.0 / 30.0,
+            LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
+            LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
+        );
+    }
+}
+
+/// Installs the live Nemesis/AIS-rest2 x86 detours when `nemesis_ai`, `nemesis_bots > 0`, or `nemesis_ais_probe` is active.
+pub fn install_hooks(opfor_root: &Path, cfg: &AisRest2Config) -> usize {
+    if !cfg.nemesis_ai && !cfg.nemesis_ais_probe && cfg.nemesis_bots == 0 {
+        return 0;
+    }
+    init_global(opfor_root, cfg);
+    #[cfg(target_arch = "x86")]
+    {
+        ais_hooks::install()
+    }
+    #[cfg(not(target_arch = "x86"))]
+    {
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yup_zup_conversion_roundtrips_and_preserves_right_handedness() {
+        let fb = [12.5, 85.0, -40.0];
+        let nem = fb_to_nemesis(fb);
+        assert_eq!(nem, Vec3::new(12.5, 40.0, 85.0));
+        assert_eq!(nemesis_to_fb(nem), fb);
+    }
+
+    #[test]
+    fn decodes_synthetic_hpd_v2_and_traversal_v3_sidefile() {
+        // Construct a minimal valid HPD v2 buffer with 1 sector, 2 nodes, 1 edge.
+        let mut hpd = vec![0u8; HPD_V2_HDR_LEN];
+        hpd[0..12].copy_from_slice(b"Kynogon HPD\0");
+        hpd[0x14..0x18].copy_from_slice(&1u32.to_le_bytes()); // 1 sector
+
+        // Sector payload: 8-byte header + 2 * 36-byte nodes + 1 * 12-byte edge = 92 bytes.
+        let mut sec = Vec::new();
+        sec.extend_from_slice(&2u32.to_le_bytes()); // 2 nodes
+        sec.extend_from_slice(&1u32.to_le_bytes()); // 1 edge
+        // Node 0 at FB (0, 0, 0)
+        for f in [0.0f32, 0.0, 0.0] {
+            sec.extend_from_slice(&f.to_le_bytes());
+        }
+        sec.extend_from_slice(&[0u8; HPD_NODE_LEN - 12]);
+        // Node 1 at FB (10, 0, 0)
+        for f in [10.0f32, 0.0, 0.0] {
+            sec.extend_from_slice(&f.to_le_bytes());
+        }
+        sec.extend_from_slice(&[0u8; HPD_NODE_LEN - 12]);
+        // Edge 0: tag=0, from=0, to=1
+        sec.extend_from_slice(&0u32.to_le_bytes());
+        sec.extend_from_slice(&0u32.to_le_bytes());
+        sec.extend_from_slice(&1u32.to_le_bytes());
+
+        // 48-byte sector directory entry (size at +0x20, offset=0 at +0x24)
+        let mut entry = [0u8; HPD_SECTOR_ENTRY_LEN];
+        entry[0x20..0x24].copy_from_slice(&(sec.len() as u32).to_le_bytes());
+        entry[0x24..0x28].copy_from_slice(&0u32.to_le_bytes());
+        hpd.extend_from_slice(&entry);
+        hpd.extend_from_slice(&sec);
+
+        let decoded = decode_hpd_to_waypoint_graph(&hpd, 100.0, -50.0, false);
+        assert!(decoded.is_ok());
+        if let Ok((_graph, summary)) = decoded {
+            assert!(summary.is_v2);
+            assert_eq!(summary.sectors, 1);
+            assert_eq!(summary.nodes, 2);
+            assert_eq!(summary.edges, 1);
+        }
+
+        // Verify traversal v3 side-file parser.
+        let side = "\
+            # Boat/Air traversal v3
+            POLY 1 WVS -10,0,-10 10,0,-10 10,0,10 -10,0,10
+            POLY 2 WVS 10,0,-10 30,0,-10 30,0,10 10,0,10
+            PORTAL 1 2 10,0,-10 10,0,10 1.0
+        ";
+        let (polys, portals) = decode_traversal_v3_sidefile(side);
+        assert_eq!(polys.len(), 2);
+        assert_eq!(portals.len(), 1);
+        assert!(polys[0].water && polys[0].walkable);
+    }
+
+    #[test]
+    fn world_snapshot_ingests_flags_mcoms_tickets_and_dispatches_hybrid_vs_direct() {
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        adapter.set_agent_objective_fb(0, [25.0, 0.0, 0.0]);
+        adapter.set_agent_objective_fb(1, [25.0, 90.0, 0.0]);
+
+        let snap = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: vec![
+                ServerEntitySnap {
+                    entity_id: EntityId::new(0, 0),
+                    team_id: 1,
+                    domain: LocomotionDomain::Foot,
+                    role: AgentRole::Rifleman,
+                    pos_fb: [0.0, 0.0, 0.0],
+                    vel_fb: [0.0, 0.0, 0.0],
+                    health: 100.0,
+                    max_health: 100.0,
+                    alive: true,
+                    is_ai: true,
+                    in_vehicle: false,
+                },
+                ServerEntitySnap {
+                    entity_id: EntityId::new(1, 0),
+                    team_id: 1,
+                    domain: LocomotionDomain::FixedWingAir,
+                    role: AgentRole::Rifleman,
+                    pos_fb: [0.0, 90.0, 0.0],
+                    vel_fb: [20.0, 0.0, 0.0],
+                    health: 100.0,
+                    max_health: 100.0,
+                    alive: true,
+                    is_ai: true,
+                    in_vehicle: true,
+                },
+            ],
+            updates: Vec::new(),
+            despawns: Vec::new(),
+            events: Vec::new(),
+            flags: vec![ConquestFlagSnap {
+                zone_id: 1,
+                pos_fb: [25.0, 0.0, 0.0],
+                owner_team: None,
+                contested: true,
+            }],
+            mcoms: vec![McomSnap {
+                zone_id: 2,
+                pos_fb: [40.0, 0.0, 0.0],
+                defender_team: 2,
+                armed: true,
+                destroyed: false,
+            }],
+            team1_tickets: 15,
+            team2_tickets: 40,
+        };
+
+        let outputs = adapter.ingest_world_snapshot(&snap);
+        assert_eq!(outputs.len(), 2);
+        assert!(matches!(outputs[0], BotControlOutput::HybridOrder(_)));
+        assert!(matches!(outputs[1], BotControlOutput::DirectInput(_)));
+    }
+
+    #[test]
+    fn frame_batcher_steps_once_per_frame_ingests_humans_and_parses_objectives() {
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let mut batcher = FrameBatcher::new();
+        let (flags, mcoms) = decode_objectives_sidefile(
+            "\
+            # Objectives
+            FLAG 1 0 25.0,0.0,10.0
+            MCOM 2 2 -15.0,0.0,30.0
+            ",
+        );
+        assert_eq!(flags.len(), 1);
+        assert_eq!(mcoms.len(), 1);
+        batcher.set_objectives(flags, mcoms);
+
+        let dt = 1.0 / 30.0;
+        // Frame 1: 16 bots + 1 moving human (pid 100) report -> 0 flushes until frame 2 starts.
+        for pid in 1..=16u32 {
+            let team = if pid <= 8 { 1 } else { 2 };
+            let out = batcher.observe_and_maybe_step(
+                &mut adapter,
+                pid,
+                team,
+                true,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([pid as f32, 0.0, 0.0]),
+                dt,
+                100,
+                100,
+            );
+            assert!(out.is_none());
+        }
+        let human_out = batcher.observe_and_maybe_step(
+            &mut adapter,
+            100,
+            1,
+            false,
+            true,
+            false,
+            LocomotionDomain::Foot,
+            AgentRole::Rifleman,
+            Some([0.0, 0.0, 0.0]),
+            dt,
+            100,
+            100,
+        );
+        assert!(human_out.is_none());
+        assert_eq!(batcher.frames_stepped(), 0);
+
+        // Frame 2: pid 1 reports again -> flushes Frame 1 ONCE (not 17 times!), and bot gets output.
+        let bot1_out = batcher.observe_and_maybe_step(
+            &mut adapter,
+            1,
+            1,
+            true,
+            true,
+            false,
+            LocomotionDomain::Foot,
+            AgentRole::Rifleman,
+            Some([1.2, 0.0, 0.0]),
+            dt,
+            100,
+            100,
+        );
+        assert_eq!(batcher.frames_stepped(), 1);
+        assert!(bot1_out.is_some());
+
+        // Human moves 1m in 1/30s (30 m/s) -> next flush feeds Phoenix human-route learning.
+        let _ = batcher.observe_and_maybe_step(
+            &mut adapter,
+            100,
+            1,
+            false,
+            true,
+            false,
+            LocomotionDomain::Foot,
+            AgentRole::Rifleman,
+            Some([1.0, 0.0, 0.0]),
+            dt,
+            100,
+            100,
+        );
+        // Bot 2 dies (`alive: true -> false`) -> emits DamageTaken on next flush.
+        let _ = batcher.observe_and_maybe_step(
+            &mut adapter,
+            2,
+            1,
+            true,
+            false,
+            false,
+            LocomotionDomain::Foot,
+            AgentRole::Rifleman,
+            None,
+            dt,
+            99,
+            100,
+        );
+        batcher.sync_rush_mcoms_left(0);
+        assert!(batcher.static_mcoms[0].destroyed);
+        batcher.flush_frame(&mut adapter, 99, 100);
+        assert_eq!(batcher.frames_stepped(), 2);
+        let heat = adapter
+            .manager
+            .tactical_memory_mut(FactionId(1))
+            .human_route_heat_at(fb_to_nemesis([1.0, 0.0, 0.0]));
+        assert!(heat > 0.0, "human movement should heat Phoenix human-route memory");
+    }
+
+    #[test]
+    fn classifies_frostbite_vehicle_domains_and_kit_roles() {
+        assert_eq!(classify_vehicle_domain("Corsair"), LocomotionDomain::FixedWingAir);
+        assert_eq!(classify_vehicle_domain("Zero"), LocomotionDomain::FixedWingAir);
+        assert_eq!(classify_vehicle_domain("UH60_Blackhawk"), LocomotionDomain::RotaryAir);
+        assert_eq!(classify_vehicle_domain("PBR_PatrolBoat"), LocomotionDomain::Naval);
+        assert_eq!(classify_vehicle_domain("LCVP_LandingCraft"), LocomotionDomain::Naval);
+        assert_eq!(classify_vehicle_domain("Sherman"), LocomotionDomain::Tracked);
+        assert_eq!(classify_vehicle_domain("M1A2_Abrams"), LocomotionDomain::Tracked);
+        assert_eq!(classify_vehicle_domain("Humvee"), LocomotionDomain::Wheeled);
+
+        assert_eq!(classify_agent_role("US_Medic"), AgentRole::Medic);
+        assert_eq!(classify_agent_role("RU_Engineer"), AgentRole::Engineer);
+        assert_eq!(classify_agent_role("US_AntiTank"), AgentRole::AntiArmor);
+        assert_eq!(classify_agent_role("US_Support_MG"), AgentRole::Support);
+        assert_eq!(classify_agent_role("US_Assault"), AgentRole::Rifleman);
+    }
+}

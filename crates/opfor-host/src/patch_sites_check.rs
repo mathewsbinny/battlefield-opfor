@@ -41,6 +41,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
+    ("opfor_nemesis.rs", include_str!("opfor_nemesis.rs")),
     ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
@@ -157,6 +158,20 @@ const PENDING_SUITE: &[usize] = &[
     0x0093_C561,
     0x0093_C568,
     0x0093_C56F,
+    // AIS-rest2 Nemesis live hooks & probes (opfor_nemesis.rs, prologues verified against BFBC2Game.exe 795745)
+    0x0058_6F30,
+    0x0058_6EE0,
+    0x0058_6DC0,
+    0x0058_6E30,
+    0x0058_DF80,
+    0x0058_DAB0,
+    0x0068_1A70,
+    0x0068_9200,
+    0x0068_97D0,
+    0x00EC_4FE0,
+    0x00EC_0C10,
+    0x00EC_AA90,
+    0x0057_8960,
 ];
 
 #[test]

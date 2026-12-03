@@ -402,6 +402,9 @@ unsafe extern "fastcall" fn detour_team_kit(
         return std::ptr::null_mut();
     };
     let r = unsafe { orig(this, edx, team, kit) };
+    if !r.is_null() {
+        crate::opfor_nemesis::record_team_kit(team, kit, r as usize);
+    }
     if r.is_null() && (0..8).contains(&team) && (0..8).contains(&kit) {
         let bit = 1u32 << kit;
         if TEAM_KIT_SEEN[team as usize].fetch_or(bit, Ordering::Relaxed) & bit == 0 {

@@ -283,7 +283,11 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     let orig: RestrictFn = unsafe { std::mem::transmute(RESTRICT_FN) };
     unsafe { orig(player, edx) };
 
-    if player.is_null() || !is_pacific_active() {
+    if player.is_null() {
+        return;
+    }
+    crate::opfor_nemesis::observe_local_human_player(player as usize);
+    if !is_pacific_active() {
         return;
     }
     let Some(state) = rd_ptr(player as usize + 0xC74) else {
