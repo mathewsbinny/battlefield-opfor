@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-847 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 13, Queued: battlefield-opfor's phase 7, Queued later 59, On hold 8, Done 621, Dropped or merged 139.
+849 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 14, Queued: battlefield-opfor's phase 7, Queued later 59, On hold 8, Done 622, Dropped or merged 139.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (13)
+## Queued next (14)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -26,6 +26,7 @@
 | CW1 | causeway | navai | causeway: workspace, .cwscene / .cwnav containers, synthetic corpus, golden ratchet, i686 build: The Rust workspace (causeway-format, -build, -runtime, -steer, -nemesis), the versioned chunked formats of docs/02-integration.md, a synthetic test corpus (stairs, multi-storey house, bridge, destructible wall, pier ... |  |  |
 | CW2 | causeway | navai | causeway: ground voxel pipeline per agent class (rasterise, filters, compact, erode, regions, contours, polys, detail, tiles): Our own implementation of Recast's stages (docs/03-techniques.md 3.2) with per-span part tags, layer regions for stacked floors, infantry 0.25 m cells (0.2 m detailed tiles), vehicle classes at 0.5 m sharing one ... | CW1 |  |
 | CW4 | suite, causeway | navai | bc2-causeway: the BFBC2 adapter (level -> source scene: collision, parts and states, terrain, water, ladders, vehicle seats, spawns) and the bake command: A new suite crate on bc2-scene / bc2-formats / bc2-navbuild's readers writing causeway's source scene (Frostbite Y-up to Z-up once), bfbc2 causeway bake <level>, and the editor (Sandtable) baking in process; all 73 ... | CW2 |  |
+| NAV-HPD-2 | bfo | navai | NAV-HPD-FIX follow-ups: path data per level at level start, side-file sector units, off-mesh snapping, planning off the game thread: Left by NAV-HPD-FIX: (1) the path data is picked once at start-up from [dev] nemesis_hpd / [dev] level, so levels started from the menu still get the flat grid: re-pick at each level start; (2) bfo reads only the ... |  |  |
 | SPEC-CITES1 | suite | tooling | The specification's citations of files deleted with the suite's Python (about 1,400), so bc2tools spec --check passes: Found by TOOLS-RS1: bc2tools spec --check (spec/trace.py's port, the same answers) reports 1,472 problems on today's spec, nearly all citations of files PX2-PX7 deleted (783 test files, 332 code files, 276 doc ... |  |  |
 | VR4-BC1-1 | bfo, xenolith | bfbc1 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps: Blocker 1 for BFBC1. Every Gold Rush map loads to the in-game menu and kit selection; Deploy crashes in a reference-count release at 0x41B8B0 called from 0x776A8C, inside the HUD command dispatcher the host ... |  |  |
 | VR4-BC1-2 | bfo, xenolith | bfbc1 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute: Blocker 2 for BFBC1, 8 dumps with one signature: the game thread waits forever in 0xA351A0 for a frame job that never finishes (SP_06/07/08, several MP maps, the menu's quick match). Probably the terrain / ... |  |  |
@@ -125,7 +126,7 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | WW2-KYBOAT | suite, bfo | navai | Experiment: a third Kynapse world for boats: The runtime builds one database per PathfindingTypes entry (0xF2EFF0 / 0xF1B980 loop the list), but no behaviour drives a boat by Kynapse (PBL is NTNone). One live check whether a boat PathfindingType plus a PBL-like ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 
-## Done (621)
+## Done (622)
 
 Most recent first.
 
@@ -133,6 +134,7 @@ Most recent first.
 |---|---|---|---|---|---|
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | unreleased | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
+| NAV-HPD-FIX | 2026-12-03 |  | bfo | Nemesis bots plan on the level's pathdata.hpd route graph at real heights when no side file exists |  |
 | CW0 | 2026-12-03 |  | causeway | causeway: design and feasibility of a new navmesh tool, and the nemesis integration (design docs in the causeway repo) |  |
 | XM9-XM11 | 2026-12-02 |  | suite, bfo, OPFOR, xenolith | The suite stops locating OPFOR, bfo builds from the ports, OPFOR retired |  |
 | WW2B5 | 2026-12-02 |  | bfo | Setup wiring: reassemble the assets, run xenolith ports/bf1943 ww2, install through the ledger, verify |  |
