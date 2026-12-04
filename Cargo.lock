@@ -1653,6 +1653,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "nemesis-ai"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+dependencies = [
+ "nemesis-core",
+ "nemesis-nav",
+ "nemesis-proto",
+]
+
+[[package]]
+name = "nemesis-core"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+dependencies = [
+ "nemesis-proto",
+]
+
+[[package]]
+name = "nemesis-nav"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+dependencies = [
+ "nemesis-core",
+ "nemesis-proto",
+]
+
+[[package]]
+name = "nemesis-proto"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+
+[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2026,6 +2058,10 @@ dependencies = [
 name = "opfor-host"
 version = "0.1.0"
 dependencies = [
+ "nemesis-ai",
+ "nemesis-core",
+ "nemesis-nav",
+ "nemesis-proto",
  "opfor-vfs",
 ]
 
