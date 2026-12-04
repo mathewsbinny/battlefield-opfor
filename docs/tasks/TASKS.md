@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-918 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 42, Queued: battlefield-opfor's phase 7, Queued later 60, On hold 5, Done 653, Dropped or merged 151.
+920 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 44, Queued: battlefield-opfor's phase 7, Queued later 60, On hold 5, Done 653, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,12 +18,13 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (42)
+## Queued next (44)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | BOT-MOVE1 | bfo, nemesis, causeway | navai | Bots move on battlefield-opfor: Nemesis emits movement and asks causeway for paths; EntryInputState reaches the soldier; MP_012GR score-award crash diagnosed: CW13-LIVE: bots spawn but do not move on either backend (legacy at most 7.5 m in 240 s on MP_005, causeway 0 m in 600 s). Nemesis outputs zero movement for most bots and never asks causeway for a path; the non-zero ... | CW13 |  |
 | NAV-05 | bfo, causeway | navai | Collision ground truth for causeway: rewrite OPFOR's in-game navsample recorder as a bfo host [dev] probe in Rust that samples the loaded level's Havok world: OPFOR-EXIT0 (2026-12-04) evaluated OPFOR's three in-game recorders for causeway. navgen (runs DICE's orphaned Kynapse generator) stops at a FLEXnet developer-licence check, a dead end under the no-bypass rule ... |  |  |
+| NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
 | ONS-PORT-01 | xenolith, bfo | onslaught | A faithful Xbox Onslaught port without the community mod's work: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
@@ -63,6 +64,7 @@
 | REPO-06 | bfo | repos | battlefield-opfor runs and installs without the editor suite: no bc2tools.exe / bfbc2.exe at install or run time: Baseline dependency audit (2026-12-04): bfo needs the editor suite at run time. Current uses: preflight.rs fails without bfbc2.exe; suite_cli.rs looks up bc2tools.exe / bfbc2.exe; opfor-cli causeway-bake and the ... |  |  |
 | REPO-07 | bfo, suite, xenolith | repos | One xenolith version for battlefield-opfor: crates and the bundled xenolith.exe from the same pinned rev, a CI check, and the suite on a tagged release: Baseline dependency audit (2026-12-04) found disagreeing xenolith pins: bfo's root Cargo.toml uses tag v0.3.0, opfor-cli uses rev 09d2c9a (PORT-FRESH1 moves it to 248b668), the suite uses tag v0.3.0, and bfo runs ... |  |  |
 | BC1-PORT-03 | xenolith | formats | xenolith builds BFBC1's 3.2 GB streaming bundle in one memory buffer: stream it to disk: PORT-FRESH1 (2026-12-04): port-bfbc1-streaming died without output under RAM pressure; bfo now frees its own 1.4 GB first, but the root cause is in xenolith, which builds the whole streaming bundle in one buffer. ... |  |  |
+| TOOL-11 | suite | editor | The editor's and levelwrite's export reader see only bfo's engine folder, not its modules: read the same layered view the game does: BFO-DATA7: on battlefield-opfor the export reader opens only engine/ and misses modules/<era>, which fails ex1's diff panel. The tests now build a flat view (bc2_gamefs::game::flat_view, hard links in %TEMP%), which ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
