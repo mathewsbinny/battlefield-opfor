@@ -58,8 +58,12 @@ battlefield-opfor/
   `utility\opfor-cli.exe install --only bfbc1,bf1943 --bfbc2 <BFBC2> --bfbc1-iso <iso> --bf1943-xbla <pkg>`.
   `--only` runs just those eras' steps (plus preflight, `sync-cache`, and `mp-navmeshes` to re-wire BFBC1's MP
   navmeshes); the step cache re-runs every step whose tool changed. Manifests, menus and the other modules are left
-  alone. BF1943 levels: a fresh install builds them from the XBLA (`port-fbrb`); an install that already holds a WW2
-  pipeline level keeps it (`level-00.fbrb.ww2base`) and only rebuilds its shader databases.
+  alone. BF1943 levels: an install that already holds a WW2 pipeline level keeps it (`level-00.fbrb.ww2base`) and
+  only rebuilds its shader databases; a fresh install cannot build them yet (the WW2 pipeline's levels are not
+  ported to Rust: `bf1943-level-shaders` stops with "no Dx9 database" in the raw XBLA port).
+  Times measured on the 15 GB development PC (2026-12-04): BFBC1 about 4.6 min per level (all 15: about 70 min),
+  its era steps about 13 min, streaming sounds 2-3 min (needs about 5 GB of free RAM: xenolith builds the 3.2 GB
+  bundle in memory); BF1943 re-import about 17 min (level shaders about 3 min per level).
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands
