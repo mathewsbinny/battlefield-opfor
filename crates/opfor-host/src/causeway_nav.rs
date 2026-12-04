@@ -646,6 +646,8 @@ impl NavHandle {
             .map_err(|e| format!("{}: {e:?}", cwnav.display()))?
             .with_rebuilder(Box::new(Rebuilder::new(&classes.all)));
         Ok(Self {
+            // Send is asserted by `NavHandle` (server thread only); upstream `+ Send` would remove it.
+            #[allow(clippy::arc_with_non_send_sync)]
             inner: Arc::new(Mutex::new(nav)),
             level: Arc::new(LoadedLevel {
                 cwnav: cwnav.to_path_buf(),

@@ -2503,7 +2503,7 @@ mod ais_hooks {
 
     /// Reads an entity's Frostbite world matrix (16 floats) via `TRANSFORM_FN` (`0x0061_0A20`).
     fn read_entity_matrix_fb(ent: usize) -> Option<[f32; 16]> {
-        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+        if !(0x1_0000..=0x7FFF_0000).contains(&ent) {
             return None;
         }
         type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
@@ -2540,15 +2540,15 @@ mod ais_hooks {
         let _ = crate::levelfix::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if ctx < 0x1_0000 || ctx > 0x7FFF_0000 {
+                if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
                     return 1;
                 }
                 let level = unsafe { *((ctx + 0x04) as *const usize) };
-                if level < 0x1_0000 || level > 0x7FFF_0000 {
+                if !(0x1_0000..=0x7FFF_0000).contains(&level) {
                     return 1;
                 }
                 let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
-                if ent_mgr < 0x1_0000 || ent_mgr > 0x7FFF_0000 {
+                if !(0x1_0000..=0x7FFF_0000).contains(&ent_mgr) {
                     return 1;
                 }
                 unsafe {
@@ -2561,7 +2561,7 @@ mod ais_hooks {
                 }
                 for _ in 0..256u32 {
                     let v = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
-                    if v < 0x1_0000 || v > 0x7FFF_0000 {
+                    if !(0x1_0000..=0x7FFF_0000).contains(&v) {
                         break;
                     }
                     found.push(v);
@@ -2626,7 +2626,7 @@ mod ais_hooks {
                     batcher.push_nav_events(events);
                 }
             }
-            if frame % 900 == 0
+            if frame.is_multiple_of(900)
                 && let Some(nav) = adapter.causeway()
             {
                 let c = nav.counters();
@@ -2648,7 +2648,7 @@ mod ais_hooks {
             }
             // Live-run telemetry (docs/plans/causeway-live-run.md): every occupied vehicle's pose twice a second;
             // speeds, rates and braking come from consecutive lines offline.
-            if cfg.event_log && frame % 15 == 0 {
+            if cfg.event_log && frame.is_multiple_of(15) {
                 for v in batcher.tracker_mut().vehicles().filter(|v| !v.seats.is_empty()) {
                     crate::log_line(&format!(
                         "causeway: veh frame={frame} ent={:?} sid={} team={} pos=({:.2},{:.2},{:.2}) yaw={:.4} seats={:?}",
