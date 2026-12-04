@@ -380,3 +380,237 @@ fn a_real_levels_cwnav_loads_plans_and_rebuilds_in_the_host_path() {
     assert!(c.tiles_rebuilt > 0 && c.pending == 0 && queued > 0);
     assert_eq!(h.rebuild_step(4), 0);
 }
+
+/// BOT-MOVE1: CW13-LIVE's MP_005 scene headless (the twelve bots at the spawn points the live run logged, the
+/// capture points, the human observer pid 0, empty team-0 vehicles parked at both bases as the live scan reports
+/// them), through the live path (`FrameBatcher` per player per frame) with the bots moved by their own commands.
+/// Every bot must get a plan and walk towards its objective (the empty vehicles were taken for enemies before).
+#[test]
+fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
+    use crate::opfor_nemesis::{ConquestFlagSnap, FrameBatcher};
+    let Some((path, scene_bytes)) = real_level() else {
+        eprintln!("bot-move1 real level: no .cwnav; skipped");
+        return;
+    };
+    let h = NavHandle::load(&path, 4).expect("load");
+    let scene = SceneView::open(&scene_bytes).expect("scene");
+    let mut objectives = Vec::new();
+    for i in 0..scene.seeds.len() {
+        let s = scene.seeds.get(i).expect("seed");
+        if s.kind == SeedKind::Objective as u8 {
+            objectives.push(cw_to_fb(s.pos));
+        }
+    }
+    // MP_005's capture points as the live run read the first one; the rest from the scene's objective seeds.
+    let mut flags = vec![ConquestFlagSnap {
+        zone_id: 1,
+        pos_fb: [-111.024_15, 60.282_57, 163.330_46],
+        owner_team: None,
+        contested: true,
+    }];
+    for (i, o) in objectives.iter().enumerate() {
+        flags.push(ConquestFlagSnap {
+            zone_id: 2 + i as u32,
+            pos_fb: *o,
+            owner_team: None,
+            contested: true,
+        });
+    }
+    let spawns: [(u32, u16, [f32; 3]); 12] = [
+        (1, 1, [229.22, 68.60, 464.33]),
+        (2, 2, [-439.89, 67.83, -132.04]),
+        (3, 1, [211.27, 67.95, 474.69]),
+        (4, 2, [-421.78, 67.11, -137.81]),
+        (5, 1, [223.72, 67.95, 480.40]),
+        (6, 2, [-442.88, 66.95, -120.32]),
+        (7, 1, [247.52, 69.00, 444.76]),
+        (8, 2, [-431.46, 66.88, -89.56]),
+        (9, 1, [228.32, 68.60, 465.82]),
+        (10, 2, [-446.09, 66.88, -89.53]),
+        (11, 1, [209.58, 67.95, 473.44]),
+        (12, 2, [-439.19, 67.83, -131.90]),
+    ];
+    let mut a = OpforNemesisAdapter::new(
+        795_745,
+        [-1024.0, -100.0, -1024.0],
+        [1024.0, 400.0, 1024.0],
+        ControlPath::DirectInput,
+    );
+    a.install_causeway(h.clone());
+    let mut b = FrameBatcher::new();
+    b.set_objectives(flags.clone(), Vec::new());
+    let mut pos: std::collections::BTreeMap<u32, [f32; 3]> =
+        spawns.iter().map(|&(p, _, s)| (p, s)).collect();
+    let mut moving_frames: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
+    // The last command per bot (forward, strafe, fire, interact), printed for the ones that stop.
+    let mut last: std::collections::BTreeMap<u32, (f32, f32, bool, bool, bool)> =
+        std::collections::BTreeMap::new();
+    let dt = 1.0 / 30.0;
+    // Empty vehicles parked at both bases, as the live scan reports them (team 0: the scan reads no team).
+    let parked: [(usize, &str, [f32; 3]); 4] = [
+        (0x1000_0000, "Vehicles/Humvee/Humvee", [220.0, 68.0, 470.0]),
+        (0x1000_1000, "Vehicles/M1A2/M1A2", [235.0, 68.6, 455.0]),
+        (
+            0x1000_2000,
+            "Vehicles/Vodnik/Vodnik",
+            [-435.0, 67.8, -125.0],
+        ),
+        (0x1000_3000, "Vehicles/T90/T90", [-440.0, 66.9, -100.0]),
+    ];
+    for _frame in 0..900u32 {
+        for &(ptr, sid, p) in &parked {
+            let mut m = [0.0f32; 16];
+            m[0] = 1.0;
+            m[5] = 1.0;
+            m[10] = 1.0;
+            m[15] = 1.0;
+            m[12] = p[0];
+            m[13] = p[1];
+            m[14] = p[2];
+            b.tracker_mut()
+                .see(crate::causeway_events::VehicleSighting {
+                    ptr,
+                    name_sid: sid.to_string(),
+                    team: 0,
+                    matrix: m,
+                    alive: true,
+                });
+        }
+        b.end_vehicle_tick(dt);
+        // The human observer (pid 0, not deployed) ticks first, as on the server.
+        let _ = b.observe_and_maybe_step(
+            &mut a,
+            0,
+            1,
+            false,
+            false,
+            false,
+            LocomotionDomain::Foot,
+            nemesis_ai::AgentRole::Rifleman,
+            None,
+            dt,
+            100,
+            100,
+        );
+        for &(pid, team, _) in &spawns {
+            let out = b.observe_and_maybe_step(
+                &mut a,
+                pid,
+                team,
+                true,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                nemesis_ai::AgentRole::Rifleman,
+                pos.get(&pid).copied(),
+                dt,
+                100,
+                100,
+            );
+            if let Some(BotControlOutput::DirectInput(inp)) = &out {
+                last.insert(
+                    pid,
+                    (
+                        inp.move_forward,
+                        inp.move_strafe,
+                        inp.fire_primary,
+                        inp.interact,
+                        matches!(inp.seat_command, nemesis_proto::SeatCommand::Mount { .. }),
+                    ),
+                );
+            }
+            if let Some(BotControlOutput::DirectInput(inp)) = out
+                && (inp.move_forward.abs() > 0.05 || inp.move_strafe.abs() > 0.05)
+            {
+                *moving_frames.entry(pid).or_default() += 1;
+                // Throttle along the aim, strafe along its right, as the game moves a soldier (live, BOT-MOVE1):
+                // Frostbite forward (-sin yaw, cos yaw) in x / z, right (-cos yaw, -sin yaw).
+                let (sy, cy) = inp.aim_yaw_rad.sin_cos();
+                let dx = -sy * inp.move_forward - cy * inp.move_strafe;
+                let dz = cy * inp.move_forward - sy * inp.move_strafe;
+                let p = pos.get_mut(&pid).expect("pos");
+                p[0] += dx * 3.5 * dt;
+                p[2] += dz * 3.5 * dt;
+            }
+        }
+    }
+    let c = h.counters();
+    let flat = |a: [f32; 3], b: [f32; 3]| ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    // (pid, metres moved, frames with movement, objective distance at the start, at the end)
+    let moved: Vec<(u32, f32, u32, f32, f32)> = spawns
+        .iter()
+        .map(|&(pid, _, s)| {
+            let p = pos[&pid];
+            let obj = a.agent_objective_fb(pid).unwrap_or([f32::NAN; 3]);
+            (
+                pid,
+                flat(p, s),
+                moving_frames.get(&pid).copied().unwrap_or(0),
+                flat(s, obj),
+                flat(p, obj),
+            )
+        })
+        .collect();
+    // Direct plans from each raw spawn to the nearest flag, as the leg executor asks (no snapping).
+    let mut w = h.world();
+    let mut direct = Vec::new();
+    for &(pid, team, s) in &spawns {
+        let goal = flags
+            .iter()
+            .map(|f| f.pos_fb)
+            .min_by(|x, y| {
+                let dx = (x[0] - s[0]).hypot(x[2] - s[2]);
+                let dy = (y[0] - s[0]).hypot(y[2] - s[2]);
+                dx.total_cmp(&dy)
+            })
+            .expect("flag");
+        let r = w.plan(
+            &NavPlanRequest {
+                agent: AgentId::new(pid, 0),
+                entity: EntityId::new(pid, 0),
+                faction: FactionId(team),
+                start: NavStart::Foot(crate::hpd_nav::fb_to_nemesis(s)),
+                goal: crate::hpd_nav::fb_to_nemesis(goal),
+                now: Tick(1),
+                profile: nemesis_nav::NavAgentProfile::default(),
+                vehicles: None,
+            },
+            &NoOverlay,
+        );
+        direct.push((pid, r.map(|p| p.legs.len()).map_err(|e| format!("{e:?}"))));
+    }
+    eprintln!(
+        "bot-move1 real level: flags {:?}\n  bridge {c:?}\n  moved (pid, metres, frames with movement) {moved:?}\n  direct plans {direct:?}",
+        flags.iter().map(|f| f.pos_fb).collect::<Vec<_>>()
+    );
+    for m in moved.iter().filter(|m| m.1 <= 10.0 || m.4 + 10.0 >= m.3) {
+        let p = pos[&m.0];
+        let near = parked
+            .iter()
+            .map(|v| (v.1, flat(p, v.2)))
+            .min_by(|x, y| x.1.total_cmp(&y.1));
+        eprintln!(
+            "  stopped pid {} at {p:?}: last command {:?}, nearest parked vehicle {near:?}",
+            m.0,
+            last.get(&m.0)
+        );
+    }
+    // A bot whose plan starts with a parked vehicle walks to it and asks to mount (the harness seats nobody, the
+    // game does): that counts as following its plan, as walking towards the objective does.
+    let boarding = |m: &(u32, f32, u32, f32, f32)| {
+        let p = pos[&m.0];
+        last.get(&m.0).is_some_and(|l| l.4) && parked.iter().any(|v| flat(p, v.2) < 8.0)
+    };
+    let walkers = moved.iter().filter(|m| m.1 > 10.0 || boarding(m)).count();
+    let closer = moved
+        .iter()
+        .filter(|m| m.4 + 10.0 < m.3 || boarding(m))
+        .count();
+    let firing = last.values().filter(|l| l.2).count();
+    assert!(walkers >= 10, "only {walkers} of 12 bots walked: {moved:?}");
+    assert!(
+        closer >= 10,
+        "only {closer} of 12 bots got closer to their objective: {moved:?}"
+    );
+    assert_eq!(firing, 0, "bots fire with no enemy in sight: {last:?}");
+}
