@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-892 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 30, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 647, Dropped or merged 146.
+893 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 29, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 649, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (30)
+## Queued next (29)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -37,7 +37,6 @@
 | VR4-BF43-1 | bfo | bf1943-native | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2: Blocker 1 for BF1943 (Pacific War). Wake, Guadalcanal, Iwo Jima and Coral Sea all crash at 0x980480 (inside 0x9803F0, a null read) about 2 s into the load, from autostart, Play Now and Play Air Superiority, with or ... |  |  |
 | VR4-BF43-2 | bfo | menus | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins): Blocker 2 for BF1943. Xbox Live Arcade quits the game (remove per the console-menu-offline ruling); Achievements opens a trophies overlay that never appears (the offline trophies list, CUI ruling); Leaderboard spins ... |  |  |
 | VR4-RECHECK | bfo | eras | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc: VR4 left these: SP_06, SP_07 and SP_08 got no gameplay input once the run's input was limited to the focused game window (after its keystrokes leaked into the user's windows), and SP_03's crash at 0xF2F6D4 happened ... |  |  |
-| BFO-DATA2 | suite, OPFOR | repos | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle): BFO-DATA1's inventory: the only data that exists solely in project-opfor-bfbc2 is work\navsample (12.7 GB of DLL play recordings: the 165-file spec corpus, f3_golden_navsample), work\onslaught (17.5 GB of Onslaught ... |  |  |
 | RX-BC1-3 | xenolith, bfo | shaders | BFBC1 emitters: translate BFBC1's own emitter VTex by default (12 Systems/Emitter entries ship mixed): AUD-BC1 cluster C-EMIT, item E1: all 12 Systems/Emitter entries ship DICE's BFBC2 PC VTex programs (compiler 9.27.952.3022) mixed with our ShaderFragment programs on all three APIs, although port.rs runs ... |  |  |
 | RX-BC1-4 | xenolith, bfo, suite | shaders | BFBC1 Dx9 terrain: binding renumbering, two-pass for the 20-sampler Harbour patches (host detour), no silent base programs: AUD-BC1 cluster C-DX9-TERR, items T2-T4 (236 unique entries). Dx9 patches draw false colour / magenta / black on Harbour, Ignition, Monastery and SP_03 (208 entries); Harbour's 4 twenty-sampler patches drop a colour ... |  |  |
 | RX-BC1-5 | xenolith | shaders | BFBC1: 23 meshes render black offline (CAV, cockpits, SPAS15 3p, MEC/US heads, edge models): AUD-BC1 cluster C-BLACK, item V1 (57 entries, 23 meshes): renderqa apicompare draws the CAV 82% black on Dx9/10/11 where DICE's PC CAV is bright (mean luminance 134). The offline half of VR4-BC1-3. Blocks play ... |  |  |
@@ -48,9 +47,9 @@
 | RX-BF43-2 | xenolith, suite | shaders | BF1943 engine-contract systems: translate its own 12 emitter programs, WaterOcean and 3 weather Environment programs: AUD-BF43 cluster CL2: Systems/Emitter/Shaders/* (12), Shaders/WaterOcean and Systems/Weather/Shaders/Surface/Environment{Main,CubemapMain,HalfResMain} are kept on DICE's BFBC2 programs: the xenolith log says 'system ... |  |  |
 | RX-BF43-3 | bfo, xenolith | pacific | BF1943 far ocean: deep water near-black and no ocean beyond the terrain square: AUD-BF43 cluster CL3, item W-ocean-far: bc2-render World draws the deep water near-black (Wake: 48.8% of the overview frame, 58.3% of the carrier frame) and the sky past the terrain edge; this matches PLAY1's live ... | RX-BF43-2 |  |
 | RX-BF43-6 | bfo, xenolith | pacific | BF1943: port its own buildings and 56 smaller objects (drop the BFBC2 look-alike swap): AUD-BF43 cluster CL6 (items B-buildings-substituted, X-not-converted): Airtower, Hangar, Factory, Storeroom, BeachHouse_t01, GuardTower, Warehouse, Bunker_1, RepairPlatform and 56 smaller objects (JettyBig ... |  |  |
-| RX-TOOLS-1 | suite, xenolith | shaders | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes: Tooling gaps of AUD-BC1 (C-TOOLS) and AUD-BF43 (CL8): bc2-render has no loader for battlefield-opfor's modules layout (the audit's bc1view shows the fix: Files::bundles + missed() / fetch() + scene placements from ... |  |  |
-| RX-TOOLS-2 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. | RX-TOOLS-1 |  |
-| RX-TOOLS-3 | suite | shaders | bc2-render: emitter / particle renderer for offline emitter checks: No offline particle path exists, so neither audit could verify emitters (BFBC1's 12 Systems/Emitter entries, BF1943's 12 emitter programs, houseeffects fire / fog / smoke). Blocks play: no. | RX-TOOLS-1 |  |
+| RX-TOOLS-2 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. |  |  |
+| RX-TOOLS-3 | suite | shaders | bc2-render: emitter / particle renderer for offline emitter checks: No offline particle path exists, so neither audit could verify emitters (BFBC1's 12 Systems/Emitter entries, BF1943's 12 emitter programs, houseeffects fire / fog / smoke). Blocks play: no. |  |  |
+| RX-TOOLS-6 | suite | tooling | RX-TOOLS-1's data findings: nam_mp_002cq prepared without weather; renderqa's instanced undergrowth drawn without ugCacheColormap: RX-TOOLS-1 (2026-12-04): (1) the game-tier test stock_levels_resolve_as_their_folder_did fails on bfo because the prepared nam_mp_002cq copy has no weather data: find why prepare_level drops the Vietnam level's ... |  |  |
 | RX-XENIA-1 | bfo | pacific | BF1943 Xenia reference captures: console truth for the audit's in-game / no-reference items (the user drives): No BF1943 console reference exists for sky, ocean, emitters, tree cards, dragon-teeth LOD, undergrowth, scopes, minimap and the no-reference meshes. The user captures them in Xenia with their own BF1943 copy, from ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -121,8 +120,8 @@
 | RX-BF43-11 | xenolith | pacific | BF1943 mesh converter keeps the binormal sign (position.w) on mirrored UVs: RX-BF43-A computes the missing binormal for DICE's skinned layout as cross(tangent, normal) * position.w, as DICE's shaders do; it matches the Xbox binormal on 98% of 2,994 matched M1 Garand vertices. The converter ... |  |  |
 | RX-BF43-8 | xenolith | shaders | BF1943 depth-only programs and billboards: distant tree cards drawn as squares: AUD-BF43 items V-tree-cards and D-kind9-layout-depth: 107 / 117 / 122 / 81 translated entries per level have no depth-only program (MatMask bricks, mesh-particle fronds, palm / acacia fronds, billboards, decals) ... |  |  |
 | RX-BF43-9 | bfo, xenolith | pacific | BF1943 minimap ocean image: the console shader has no PC entry (streaked image): AUD-BF43 item W-minimap: PLAY1's live log 'Wake ocean minimap shader unavailable; native image retained'; the minimap image is streaked on Wake, Guadalcanal and Iwo Jima. Blocks play: no. |  |  |
-| RX-TOOLS-4 | suite | shaders | bc2-render: real shadow maps (cascades) instead of the 1x1 always-lit map: bc2-render's shadow map is 1x1 and always lit, so shadows (and the depth-only programs RX-BF43-8 adds) cannot be checked offline. Blocks play: no. | RX-TOOLS-1 |  |
-| RX-TOOLS-5 | suite | shaders | bc2-render: LOD and impostor switching by distance: bc2-render stays on LOD0, so LOD1 faults (dragon-teeth streaks), distant tree cards and impostors cannot be seen offline. Blocks play: no. | RX-TOOLS-1 |  |
+| RX-TOOLS-4 | suite | shaders | bc2-render: real shadow maps (cascades) instead of the 1x1 always-lit map: bc2-render's shadow map is 1x1 and always lit, so shadows (and the depth-only programs RX-BF43-8 adds) cannot be checked offline. Blocks play: no. |  |  |
+| RX-TOOLS-5 | suite | shaders | bc2-render: LOD and impostor switching by distance: bc2-render stays on LOD0, so LOD1 faults (dragon-teeth streaks), distant tree cards and impostors cannot be seen offline. Blocks play: no. |  |  |
 
 ## On hold (8)
 
@@ -137,13 +136,14 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | RX-LIVE-1 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 
-## Done (647)
+## Done (649)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | TEST-PRUNE1 | 2026-12-04 | 0.39.0 | suite, xenolith, bfo | Prune the tests that slow the suite down: duplicates, screenshot-only tests, the kill sweeps run side by side |  |
+| RX-TOOLS-1 | 2026-12-04 | unreleased | suite, xenolith | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes |  |
 | RX-BF43-7 | 2026-12-04 |  | bfo | BF1943: 32 DICE textures missing from the WW2 level stack (hedgehogs black) |  |
 | RX-BF43-5 | 2026-12-04 |  | xenolith | BF1943 weapons translated mode: M1 Garand 3p family pass 5 vs pass 0; non-BF1943 weapons native on the BFBC2 shader |  |
 | RX-BF43-4 | 2026-12-04 |  | xenolith | BF1943 matched donors: DragonTeeth, Pillbox, WallWooden, House_06 bricks, ConcreteShard, Coral boulders |  |
@@ -160,6 +160,7 @@ Most recent first.
 | BFO-DATA5 | 2026-12-04 |  | xenolith | xenolith: the shader ratchet and corpus tests off OPFOR's paths |  |
 | BFO-DATA4 | 2026-12-04 | 0.39.0 | suite, bfo | The other NavKit / nav / harness / stockmp tools on game_dir / work_dir, --opfor renamed --root |  |
 | BFO-DATA3 | 2026-12-04 | 0.39.0 | suite | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout |  |
+| BFO-DATA2 | 2026-12-04 | unreleased | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
 | BFO-DATA1 | 2026-12-04 | 0.39.0 | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | 0.39.0 | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
