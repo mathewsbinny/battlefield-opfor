@@ -94,7 +94,10 @@ const KIT_REGISTRY_GLOBAL: usize = 0x0156_D500;
 const KIT_LOOKUP_FN: usize = 0x005D_EB30;
 const ENTITY_MGR_CREATE_ITER: usize = 0x0102_6AD0;
 const ENTITY_ITER_NEXT: usize = 0x0101_FDA0;
-const CAPTURE_POINT_TYPEINFO: usize = 0x01BF_2E88;
+/// `ServerCapturePointEntity`'s run-time type object, as its getType (0x6F6BA0) returns it and the entity iterator
+/// matches it (cw13-live; `0x01BF_2E88` is the class's static record with the name, which the iterator never
+/// matches, so no capture point was ever found).
+const CAPTURE_POINT_TYPEINFO: usize = 0x01BF_3478;
 const SERVER_PLAYER_KIT_OFFSET: usize = 0xD24;
 const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
@@ -979,6 +982,10 @@ static GLOBAL_ADAPTER: Mutex<Option<AdapterSlot>> = Mutex::new(None);
 static NEMESIS_AI_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The level runs its bots on causeway (round CW13): the vehicle / seat / destruction feed is on.
 static CAUSEWAY_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// `[dev] causeway_pose_log` (cw13-live): log every player's pose every N frames (0 = off).
+static POSE_LOG_EVERY: AtomicU32 = AtomicU32::new(0);
+/// The frame each player's pose was last logged at (cw13-live).
+static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> = Mutex::new(std::collections::BTreeMap::new());
 static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
@@ -1619,6 +1626,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
         crate::log_line(&format!("opfor_nemesis: navigation source: {source}"));
     }
     CAUSEWAY_ACTIVE.store(causeway.is_ok(), Ordering::Release);
+    POSE_LOG_EVERY.store(cfg.causeway.pose_log_every, Ordering::Release);
     if let Ok(mut c) = CAUSEWAY_CFG.lock() {
         *c = Some(cfg.causeway.clone());
     }
@@ -2350,7 +2358,7 @@ mod ais_hooks {
         if flags.is_empty() {
             flags.push(ConquestFlagSnap {
                 zone_id: 1,
-                pos_fb: [-30.0, 145.0, 35.0],
+                pos_fb: FALLBACK_FLAG_FB,
                 owner_team: None,
                 contested: true,
             });
@@ -2365,13 +2373,23 @@ mod ais_hooks {
             ));
         }
 
+        let live = !LIVE_FLAGS_FOUND.load(Ordering::Relaxed) && flags.first().is_some_and(|f| f.pos_fb != FALLBACK_FLAG_FB);
         if let Ok(mut guard) = FRAME_BATCHER.try_lock()
             && let Some(batcher) = guard.as_mut()
-            && batcher.static_flags.is_empty()
+            && (batcher.static_flags.is_empty() || live)
         {
             batcher.set_objectives(flags, Vec::new());
+            if live {
+                LIVE_FLAGS_FOUND.store(true, Ordering::Relaxed);
+            }
         }
     }
+
+    /// cw13-live: the live capture points replace the fallback once the level's entities exist (the first discovery
+    /// runs at the first server tick, during the level load, and finds none).
+    static LIVE_FLAGS_FOUND: AtomicBool = AtomicBool::new(false);
+    const FALLBACK_FLAG_FB: [f32; 3] = [-30.0, 145.0, 35.0];
+    static REDISCOVER_TICKS: AtomicU32 = AtomicU32::new(0);
 
     static SPAWN_COOLDOWN_TICKS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
 
@@ -2391,6 +2409,14 @@ mod ais_hooks {
                 .is_ok()
         {
             spawn_virtual_server_players(want_bots);
+            LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
+            discover_live_capture_points();
+        }
+        // cw13-live: retry the capture points about every 10 s (server ticks of all players) until live ones exist.
+        if want_bots > 0
+            && !LIVE_FLAGS_FOUND.load(Ordering::Relaxed)
+            && REDISCOVER_TICKS.fetch_add(1, Ordering::Relaxed) % 4000 == 3999
+        {
             discover_live_capture_points();
         }
 
@@ -2473,6 +2499,33 @@ mod ais_hooks {
             );
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
+            }
+            let every = POSE_LOG_EVERY.load(Ordering::Relaxed);
+            let frame = batcher.frames_stepped();
+            let due = every > 0
+                && POSE_LOG_LAST.try_lock().is_ok_and(|mut m| {
+                    let last = m.entry(ps.pid).or_insert(0);
+                    if frame >= *last + u64::from(every) || frame < *last {
+                        *last = frame;
+                        true
+                    } else {
+                        false
+                    }
+                });
+            if due {
+                let p = ps.pos_fb.unwrap_or([0.0; 3]);
+                crate::log_line(&format!(
+                    "causeway: pose frame={frame} pid={} vbot={} team={} alive={} veh={} dom={:?} pos=({:.2},{:.2},{:.2})",
+                    ps.pid,
+                    u8::from(is_virtual_bot),
+                    ps.team_id,
+                    u8::from(ps.alive),
+                    u8::from(ps.in_vehicle),
+                    ps.domain,
+                    p[0],
+                    p[1],
+                    p[2],
+                ));
             }
             out
         } else {
