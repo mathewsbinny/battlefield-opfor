@@ -743,15 +743,6 @@ mod tests {
         assert_eq!(st.functions, 2);
     }
 
-    /// `OPFOR_DUMP_MOUSE_BLOB=<file>`: write the program assembled at 0 (for a disassembly diff).
-    #[test]
-    fn dump_for_review() {
-        if let Some(p) = std::env::var_os("OPFOR_DUMP_MOUSE_BLOB") {
-            let asm = avm::assemble(&program(), 0, &[0; 24]).unwrap();
-            std::fs::write(p, &asm.bytes).unwrap();
-        }
-    }
-
     #[test]
     fn function_bodies_hold_no_end() {
         // decode each function body: an End only at the top level

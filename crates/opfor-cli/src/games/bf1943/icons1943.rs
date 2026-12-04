@@ -587,39 +587,6 @@ mod tests {
         );
     }
 
-    /// `OPFOR_ICONS_DUMP=<dir>` with `OPFOR_ICONS_DUMP_IN=<bundle>[;<bundle>...]` and `OPFOR_ICONS_DUMP_MATCH=<part
-    /// of an entry name>` (default icons_data): each bundle's matching entries as `<n>_<name>` (and `.xml` for a
-    /// `.dbx`), for the field-for-field comparison of round FIX7a.
-    #[test]
-    fn dump_icons_data() {
-        let (Some(dir), Some(inputs)) = (
-            std::env::var_os("OPFOR_ICONS_DUMP"),
-            std::env::var("OPFOR_ICONS_DUMP_IN").ok(),
-        ) else {
-            return;
-        };
-        let want = std::env::var("OPFOR_ICONS_DUMP_MATCH")
-            .unwrap_or_else(|_| "menu/minimap/icons_data".into())
-            .to_ascii_lowercase();
-        let dir = std::path::Path::new(&dir);
-        std::fs::create_dir_all(dir).unwrap();
-        for (n, p) in inputs.split(';').filter(|p| !p.is_empty()).enumerate() {
-            let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap();
-            for e in entries
-                .into_iter()
-                .filter(|e| e.name.to_ascii_lowercase().contains(&want))
-            {
-                let file = format!("{n}_{}", e.name.replace(['/', '\\'], "_"));
-                std::fs::write(dir.join(&file), &e.data).unwrap();
-                if e.name.to_ascii_lowercase().ends_with(".dbx")
-                    && let Ok(x) = dbx::to_xml(&e.data)
-                {
-                    std::fs::write(dir.join(format!("{file}.xml")), x).unwrap();
-                }
-            }
-        }
-    }
-
     /// `OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb>`: DICE's own lists follow [`frame_times`] (every
     /// MaxTime / MaxTimeBlink and frame Time); with `OPFOR_ICONS_BF1943=<a BF1943 ingame-00.fbrb>` too, its
     /// icons_data translates to classes whose shape is DICE's, every group ref resolving to a group; with
