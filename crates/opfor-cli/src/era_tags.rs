@@ -127,6 +127,58 @@ pub fn set_matchmaking_mod_id(dbx: &[u8], expected_tag: &str) -> Result<Option<V
         .map_err(|e| format!("dbx write: {e}"))
 }
 
+/// Clear the donor's `LoadingMovie` reference (`ref="null"`) in every `LevelDescriptionAsset.Description` of
+/// the partition (VR4-BF43-1).
+///
+/// BF1943's own level descriptions (`levels/<lv>_description.dbx` in the Xbox 360 `ui/multiplayer-00.fbrb`)
+/// carry no loading movie: their loading screen is the `LoadingScreens` still (`load_image_<lv>`). The BFBC2 donor
+/// the descriptions are cloned from (`MP_012CQ`, `xenolith register-level`) names
+/// `levels/mp_012/ui/mp12_cq`, a Bink movie in MP_012's own bundles, which no BF1943 session mounts. The loading
+/// screen opens it (0x920220 -> 0x919020 -> 0xF82100 -> the movie resource's open 0x982B00) and builds its Bink
+/// player (0x9803F0) on the null stream it gets: a null read at 0x980480, 2 s into every BF1943 level load. BFBC1's
+/// port clears the same donor field (`port.rs`).
+///
+/// Returns `Ok(None)` when no description names a movie, `Ok(Some(bytes))` with the updated binary DBX otherwise.
+pub fn clear_loading_movie(dbx: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
+    let mut changed = false;
+    for inst in d.instances() {
+        let ty = d.attr(inst, b"type").unwrap_or_default();
+        if !ty.ends_with(b".LevelDescriptionAsset") {
+            continue;
+        }
+        let Some(desc) = d.child(inst, b"Description") else {
+            continue;
+        };
+        let Some(field) = d.child(desc, b"LoadingMovie") else {
+            continue;
+        };
+        if d.attr(field, b"ref").is_some_and(|r| r != b"null") {
+            d.set_attr(field, b"ref", b"null")
+                .map_err(|e| format!("clear LoadingMovie: {e}"))?;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write().map(Some).map_err(|e| format!("dbx write: {e}"))
+}
+
+/// The era fix-ups of one console level entry: its `MatchmakingModID` tag and, for BF1943, no donor loading movie
+/// ([`clear_loading_movie`]). `Ok(None)` when the entry already has both.
+pub fn fix_level_entry(dbx: &[u8], tag: &str) -> Result<Option<Vec<u8>>, String> {
+    let stamped = set_matchmaking_mod_id(dbx, tag)?;
+    if tag != "PACIFIC" {
+        return Ok(stamped);
+    }
+    let base = stamped.as_deref().unwrap_or(dbx);
+    match clear_loading_movie(base)? {
+        Some(cleared) => Ok(Some(cleared)),
+        None => Ok(stamped),
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct BundleReport {
     pub checked: usize,
@@ -155,7 +207,7 @@ pub fn stamp_bundle(
             continue;
         }
         rep.checked += 1;
-        match set_matchmaking_mod_id(&e.data, tag) {
+        match fix_level_entry(&e.data, tag) {
             Ok(Some(bytes)) => {
                 rep.updated += 1;
                 if check {
@@ -388,5 +440,79 @@ mod tests {
         let field_lv = parsed_lv.child(desc_lv, b"MatchmakingModID").unwrap();
         assert_eq!(parsed_lv.text(field_lv), Some(&b"PACIFIC"[..]));
         assert_eq!(set_matchmaking_mod_id(&stamped_lv, "PACIFIC").unwrap(), None);
+    }
+
+    /// A `LevelDescriptionAsset` partition as `xenolith register-level` clones it from MP_012CQ: tag `BC2` and the
+    /// donor's `LoadingMovie` reference.
+    fn make_donor_desc(inst_type: &str, movie_ref: &str) -> Vec<u8> {
+        let mut f = DbxFile::default();
+        let children = vec![
+            Element::text(&mut f, "field", &[("name", "Name")], "Levels/WAKE_ISLAND_S"),
+            Element::text(
+                &mut f,
+                "field",
+                &[("name", "LoadingMovie"), ("ref", movie_ref)],
+                "",
+            ),
+            Element::text(&mut f, "field", &[("name", "MatchmakingModID")], "BC2"),
+        ];
+        let desc = Element::container(&mut f, "complex", &[("name", "Description")], children);
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "00000000-0000-0000-0000-000000000002"),
+                ("type", inst_type),
+            ],
+            vec![desc],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![inst]);
+        f.roots.push(part);
+        dbx::write(&f).expect("write test dbx")
+    }
+
+    fn loading_movie_ref(dbx: &[u8]) -> Vec<u8> {
+        let d = EditDbx::parse(dbx).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        let field = d.child(desc, b"LoadingMovie").unwrap();
+        d.attr(field, b"ref").unwrap().to_vec()
+    }
+
+    #[test]
+    fn bf1943_descriptions_lose_the_donor_loading_movie_idempotently() {
+        let donor_ref = "levels/mp_012/ui/mp12_cq/178f1ad3-ccdd-455c-8337-7d7c5464b12f";
+        let raw = make_donor_desc("GameSharedResources.LevelDescriptionAsset", donor_ref);
+        assert_eq!(loading_movie_ref(&raw), donor_ref.as_bytes());
+
+        let fixed = fix_level_entry(&raw, "PACIFIC")
+            .unwrap()
+            .expect("tag and movie both change");
+        assert_eq!(loading_movie_ref(&fixed), b"null");
+        let d = EditDbx::parse(&fixed).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        let tag = d.child(desc, b"MatchmakingModID").unwrap();
+        assert_eq!(d.text(tag), Some(&b"PACIFIC"[..]));
+        // a second pass changes nothing
+        assert_eq!(fix_level_entry(&fixed, "PACIFIC").unwrap(), None);
+
+        // an already-tagged description whose only fault is the movie is still fixed
+        let tagged = set_matchmaking_mod_id(&raw, "PACIFIC").unwrap().unwrap();
+        let movie_only = fix_level_entry(&tagged, "PACIFIC")
+            .unwrap()
+            .expect("movie cleared");
+        assert_eq!(loading_movie_ref(&movie_only), b"null");
+    }
+
+    #[test]
+    fn bfbc1_and_level_data_keep_their_loading_movie() {
+        let donor_ref = "levels/mp_012/ui/mp12_gr/00000000-0000-0000-0000-000000000003";
+        // BFBC1's port owns its own LoadingMovie handling (port.rs); era-tags only stamps BC1
+        let raw = make_donor_desc("GameSharedResources.LevelDescriptionAsset", donor_ref);
+        let fixed = fix_level_entry(&raw, "BC1").unwrap().expect("tag changes");
+        assert_eq!(loading_movie_ref(&fixed), donor_ref.as_bytes());
+        // the clear touches only LevelDescriptionAsset partitions
+        let level_data = make_donor_desc("GameSharedResources.LevelData", donor_ref);
+        assert_eq!(clear_loading_movie(&level_data).unwrap(), None);
+        assert!(clear_loading_movie(&fixed).unwrap().is_some());
     }
 }

@@ -184,8 +184,86 @@ pub fn find_menu_root() -> Option<usize> {
     }
 }
 
-/// Install optional `[debug]` probes (`kill_probe = true`).
+// --- movie_probe target: the movie-texture resource's open (vtable 0x1441FE4 slot 3), which opens the
+// named file and builds the Bink player 0x9803F0 on the stream it got (a null stream faults at 0x980480).
+const MP_OPEN: usize = 0x0098_2B00;
+const MP_OPEN_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x10, 0x57, 0x8B, 0xF9];
+const MAX_MOVIE_LINES: u32 = 200;
+static MOVIE_LINES: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(target_arch = "x86")]
+type MovieOpenFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8) -> u32;
+#[cfg(target_arch = "x86")]
+static ORIG_MOVIE_OPEN: OnceLock<MovieOpenFn> = OnceLock::new();
+
+/// The text of an `eastl::string` (begin, end) in game memory, at most 160 bytes; `None` on a fault.
+#[cfg(target_arch = "x86")]
+fn read_ea_string(s: usize) -> Option<String> {
+    use crate::levelfix::seh;
+    let begin = seh::read_u32(s)? as usize;
+    let end = seh::read_u32(s + 4)? as usize;
+    if end < begin || end - begin > 160 {
+        return None;
+    }
+    seh::read_cstr(begin, end - begin)
+}
+
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_movie_open(
+    this: *mut c_void,
+    edx: *mut c_void,
+    name: *const u8,
+) -> u32 {
+    if MOVIE_LINES.fetch_add(1, Ordering::Relaxed) < MAX_MOVIE_LINES {
+        let text = read_ea_string(name as usize).unwrap_or_else(|| "(unreadable)".into());
+        let esp: usize;
+        unsafe {
+            std::arch::asm!("mov {}, esp", out(reg) esp, options(nomem, nostack, preserves_flags));
+        }
+        // the first code addresses of the exe's .text on the stack: the callers' return addresses
+        let mut rets = Vec::new();
+        let mut off = 0;
+        while off < 0x400 && rets.len() < 8 {
+            if let Some(v) = crate::levelfix::seh::read_u32(esp + off)
+                && (0x0040_1000..0x0124_F000).contains(&v)
+            {
+                rets.push(format!("0x{v:08X}"));
+            }
+            off += 4;
+        }
+        crate::log_line(&format!(
+            "movieprobe: open '{text}' (resource {this:p}) stack code addresses [{}]",
+            rets.join(" ")
+        ));
+    }
+    ORIG_MOVIE_OPEN
+        .get()
+        .map_or(0, |&orig| unsafe { orig(this, edx, name) })
+}
+
+/// Install optional `[debug]` probes (`kill_probe = true`, `movie_probe = true`).
 pub unsafe fn install(opfor_root: &Path) -> usize {
+    let text = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
+    let mut installed = 0usize;
+    if crate::ini::get_bool(&text, "debug", "movie_probe", false) {
+        #[cfg(target_arch = "x86")]
+        if let Some(t) = unsafe {
+            crate::hooks::install_detour(
+                MP_OPEN,
+                &MP_OPEN_PROLOGUE,
+                detour_movie_open as *const c_void,
+            )
+        } {
+            let _ = ORIG_MOVIE_OPEN
+                .set(unsafe { std::mem::transmute::<*const c_void, MovieOpenFn>(t) });
+            installed += 1;
+        }
+        crate::log_line(&format!("probes: movie_probe active ({installed}/1 hooks)"));
+    }
+    installed + unsafe { install_kill_probe(opfor_root) }
+}
+
+unsafe fn install_kill_probe(opfor_root: &Path) -> usize {
     let mut kill_probe = false;
     {
         let txt = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
