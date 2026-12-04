@@ -12,10 +12,14 @@ use std::process::Command;
 
 use crate::bfbc1::flag_val;
 
-/// Contract schema version between `battlefield-opfor` and `bfbc2-tool-suite`.
-pub const SUITE_CONTRACT_VERSION: u32 = 1;
-/// Minimum required suite binary version (`0.38.0`).
-pub const MIN_SUITE_VERSION: (u32, u32, u32) = (0, 38, 0);
+/// Contract schema version between `battlefield-opfor` and `bfbc2-tool-suite`. Version 2 (round BFO-DATA4): the root
+/// is named with `--root` (the suite still takes `--opfor`) and is battlefield-opfor itself - no legacy-shaped NavKit
+/// roots (`work\navkit_mp`, `work\navkit_bf1943`); where the suite keeps its prepared levels and NavKit's outputs is
+/// asked with `navkit where`.
+pub const SUITE_CONTRACT_VERSION: u32 = 2;
+/// Minimum required suite binary version: the first with contract 2 (`--root` on every tool battlefield-opfor runs,
+/// `navkit where`, module levels by name) - round BFO-DATA4's merge; the coordinator sets the number it merges as.
+pub const MIN_SUITE_VERSION: (u32, u32, u32) = (0, 39, 0);
 
 /// Parsed version from `<bfbc2|bc2tools> --version` (e.g. `bfbc2 0.38.0`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -136,19 +140,19 @@ impl SuiteTool {
         Ok(ver)
     }
 
-    /// Build contracted arguments for `navkit prepare <level> --opfor <root>`.
+    /// Build contracted arguments for `navkit prepare <level> --root <root>`.
     #[must_use]
     pub fn navkit_prepare_args(opfor_root: &Path, level: &str) -> Vec<String> {
         vec![
             "navkit".into(),
             "prepare".into(),
             level.into(),
-            "--opfor".into(),
+            "--root".into(),
             opfor_root.display().to_string(),
         ]
     }
 
-    /// Build contracted arguments for `navkit sample <level> --offline [--vehicle] --opfor <root>`.
+    /// Build contracted arguments for `navkit sample <level> --offline [--vehicle] --root <root>`.
     #[must_use]
     pub fn navkit_sample_offline_args(
         opfor_root: &Path,
@@ -164,21 +168,88 @@ impl SuiteTool {
         if vehicle {
             a.push("--vehicle".into());
         }
-        a.push("--opfor".into());
+        a.push("--root".into());
         a.push(opfor_root.display().to_string());
         a
     }
 
-    /// Build contracted arguments for `navkit build <level> --opfor <root>`.
+    /// Build contracted arguments for `navkit build <level> --root <root>`.
     #[must_use]
     pub fn navkit_build_args(opfor_root: &Path, level: &str) -> Vec<String> {
         vec![
             "navkit".into(),
             "build".into(),
             level.into(),
-            "--opfor".into(),
+            "--root".into(),
             opfor_root.display().to_string(),
         ]
+    }
+
+    /// Build contracted arguments for `navvehicle build <level> --sectors all --root <root>` (contract 2).
+    #[must_use]
+    pub fn navvehicle_build_args(opfor_root: &Path, level: &str) -> Vec<String> {
+        vec![
+            "navvehicle".into(),
+            "build".into(),
+            level.into(),
+            "--sectors".into(),
+            "all".into(),
+            "--root".into(),
+            opfor_root.display().to_string(),
+        ]
+    }
+
+    /// Build contracted arguments for `navkit where --root <root>` (contract 2): one line of JSON,
+    /// `{"root": .., "game": .., "work": ..}` ([`SuiteTool::work_of`] reads `work`).
+    #[must_use]
+    pub fn navkit_where_args(opfor_root: &Path) -> Vec<String> {
+        vec![
+            "navkit".into(),
+            "where".into(),
+            "--root".into(),
+            opfor_root.display().to_string(),
+        ]
+    }
+
+    /// The `work` folder of `navkit where`'s JSON line: where the suite keeps the root's prepared levels and
+    /// NavKit's outputs (`levels\<lv>`, `navkit\<lv>\pathdata.hpd`, `navvehicle\<lv>\pathdata.hpd`, `navsample\`,
+    /// `navsample_offline\`) - for battlefield-opfor, the suite's data root (`work\prepared-levels\bfo`).
+    #[must_use]
+    pub fn work_of(where_json: &str) -> Option<PathBuf> {
+        let key = "\"work\"";
+        let at = where_json.find(key)? + key.len();
+        let rest = where_json[at..].trim_start().strip_prefix(':')?.trim_start();
+        let rest = rest.strip_prefix('"')?;
+        let mut out = String::new();
+        let mut chars = rest.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => return (!out.is_empty()).then(|| PathBuf::from(out)),
+                '\\' => match chars.next()? {
+                    'u' => {
+                        let hex: String = chars.by_ref().take(4).collect();
+                        out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                    }
+                    'n' => out.push('\n'),
+                    't' => out.push('\t'),
+                    other => out.push(other),
+                },
+                c => out.push(c),
+            }
+        }
+        None
+    }
+
+    /// Ask the suite where it keeps the root's prepared levels and NavKit's outputs (`navkit where`).
+    pub fn work_dir(&self, opfor_root: &Path) -> Result<PathBuf, String> {
+        let out = self.run(&Self::navkit_where_args(opfor_root))?;
+        Self::work_of(&out).ok_or_else(|| {
+            format!(
+                "{} navkit where: no work folder in `{}` (suite older than contract 2?)",
+                self.exe.display(),
+                out.trim()
+            )
+        })
     }
 
     /// Build contracted arguments for `stockmp all <level> --bots <n> --work <dir>`.
@@ -231,7 +302,7 @@ impl SuiteTool {
             .join(format!("{level}.cwnav"))
     }
 
-    /// Build contracted arguments for `causeway bake <level> --out <file.cwnav> --opfor <root>`.
+    /// Build contracted arguments for `causeway bake <level> --out <file.cwnav> --root <root>`.
     #[must_use]
     pub fn causeway_bake_args(bfo_root: &Path, era: &str, level: &str) -> Vec<String> {
         vec![
@@ -240,7 +311,7 @@ impl SuiteTool {
             level.into(),
             "--out".into(),
             Self::cwnav_path(bfo_root, era, level).display().to_string(),
-            "--opfor".into(),
+            "--root".into(),
             bfo_root.display().to_string(),
         ]
     }
@@ -381,7 +452,7 @@ mod tests {
                 "mp_005".into(),
                 "--out".into(),
                 nav.display().to_string(),
-                "--opfor".into(),
+                "--root".into(),
                 r"C:fo".into()
             ]
         );
@@ -392,7 +463,7 @@ mod tests {
         let root = Path::new(r"C:\OPFOR");
         assert_eq!(
             SuiteTool::navkit_prepare_args(root, "mp_005"),
-            ["navkit", "prepare", "mp_005", "--opfor", r"C:\OPFOR"]
+            ["navkit", "prepare", "mp_005", "--root", r"C:\OPFOR"]
         );
         assert_eq!(
             SuiteTool::navkit_sample_offline_args(root, "mp_005", true),
@@ -402,13 +473,13 @@ mod tests {
                 "mp_005",
                 "--offline",
                 "--vehicle",
-                "--opfor",
+                "--root",
                 r"C:\OPFOR"
             ]
         );
         assert_eq!(
             SuiteTool::navkit_build_args(root, "mp_005"),
-            ["navkit", "build", "mp_005", "--opfor", r"C:\OPFOR"]
+            ["navkit", "build", "mp_005", "--root", r"C:\OPFOR"]
         );
         assert_eq!(
             SuiteTool::stockmp_all_args(root, "mp_002", 8),
@@ -430,5 +501,27 @@ mod tests {
             SuiteTool::botmeasure_args(root, "mp_002"),
             ["botmeasure", "mp_002", "--work", r"C:\OPFOR"]
         );
+    }
+
+    /// Contract 2 (round BFO-DATA4): the root by `--root`, `navvehicle build`, and `navkit where`'s work folder.
+    #[test]
+    fn builds_contract_2_args_and_reads_the_work_folder() {
+        let root = Path::new(r"C:\bfo");
+        assert_eq!(
+            SuiteTool::navvehicle_build_args(root, "wake_island_s"),
+            ["navvehicle", "build", "wake_island_s", "--sectors", "all", "--root", r"C:\bfo"]
+        );
+        assert_eq!(
+            SuiteTool::navkit_where_args(root),
+            ["navkit", "where", "--root", r"C:\bfo"]
+        );
+        let line = r#"{"game":"C:\\bfo\\engine","root":"C:\\bfo","work":"D:\\data\\work\\prepared-levels\\bfo"}"#;
+        assert_eq!(
+            SuiteTool::work_of(line),
+            Some(PathBuf::from(r"D:\data\work\prepared-levels\bfo"))
+        );
+        assert_eq!(SuiteTool::work_of(r#"{"work": "caf\u00e9"}"#), Some(PathBuf::from("café")));
+        assert_eq!(SuiteTool::work_of("usage: navkit ..."), None);
+        assert_eq!(SuiteTool::work_of(r#"{"work":""}"#), None);
     }
 }

@@ -20,6 +20,7 @@ use x360_frostbite::bfbc1::build_sector_offsets_dbx;
 
 use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 use crate::era_parity::deterministic_guid;
+use crate::suite_cli::SuiteTool;
 
 const GRUNT_TEMPLATE_REF: &str =
     "objects/soldiers/templates/spawntemplate_enemy_grunt/2eedbef1-52de-4b20-819c-e71097c15cbe";
@@ -512,80 +513,6 @@ pub fn set_level_pathfinding_types_xml(xml: &str, include_vehicle: bool) -> (Str
     (out, changed)
 }
 
-/// Create a lightweight `work/navkit_bf1943` root with `game/Dist/win32/levels` junctions
-/// pointing at `modules/bf1943/levels/*` plus stock `mp_common` / `sp_common` so `bfbc2.exe navkit`
-/// can prepare, sample, and build BF1943 levels offline on a fresh install.
-fn ensure_bf1943_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
-    let root = opfor.join("work").join("navkit_bf1943");
-    let g2 = root.join("game");
-    let dist_levels = g2.join("Dist").join("win32").join("levels");
-    for d in [
-        dist_levels.clone(),
-        g2.join("Output").join("win32").join("ai").join("levels"),
-        g2.join("Package").join("levels"),
-        root.join("work").join("navkit").join("common"),
-        root.join("work").join("levels"),
-        root.join("work").join("navsample"),
-    ] {
-        fs::create_dir_all(&d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
-    }
-    let exe_dst = g2.join("BFBC2Game.exe");
-    if !exe_dst.is_file() {
-        let exe_src = [
-            opfor.join("engine").join("frostbite.bin"),
-            opfor.join("engine").join("BFBC2Game.exe"),
-        ]
-        .into_iter()
-        .find(|p| p.is_file());
-        if let Some(src) = exe_src {
-            let _ = fs::copy(&src, &exe_dst);
-        }
-    }
-    let link_dir = |dst: &Path, src: &Path| {
-        if !dst.exists() && src.is_dir() {
-            #[cfg(windows)]
-            {
-                let _ = std::process::Command::new("cmd")
-                    .args([
-                        "/C",
-                        "mklink",
-                        "/J",
-                        &dst.to_string_lossy(),
-                        &src.to_string_lossy(),
-                    ])
-                    .output();
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = std::os::unix::fs::symlink(src, dst);
-            }
-            // Fallback when junctions are unavailable (e.g. restricted sandbox): mirror the
-            // level directory with zero-copy hard links (or file copy if cross-volume).
-            if !dst.exists()
-                && fs::create_dir_all(dst).is_ok()
-                && let Ok(rd) = fs::read_dir(src)
-            {
-                for ent in rd.flatten() {
-                    let sp = ent.path();
-                    let dp = dst.join(ent.file_name());
-                    if sp.is_file() && !dp.exists() && fs::hard_link(&sp, &dp).is_err() {
-                        let _ = fs::copy(&sp, &dp);
-                    }
-                }
-            }
-        }
-    };
-    let bf1943_levels = opfor.join("modules").join("bf1943").join("levels");
-    for &lv in BF1943_LEVELS {
-        link_dir(&dist_levels.join(lv), &bf1943_levels.join(lv));
-    }
-    link_dir(&dist_levels.join("ww2_common"), &bf1943_levels.join("ww2_common"));
-    let engine_levels = opfor.join("engine").join("Dist").join("win32").join("levels");
-    link_dir(&dist_levels.join("mp_common"), &engine_levels.join("mp_common"));
-    link_dir(&dist_levels.join("sp_common"), &engine_levels.join("sp_common"));
-    Ok(root)
-}
-
 /// `opfor-cli bf1943-navmeshes [--opfor <dir>]`
 ///
 /// Wires all installed BF1943 Pacific levels (`wake_island_s`, `iwo_jima_s`, `guadal_canal`,
@@ -625,11 +552,11 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
         let need_veh = wants_vehicle && (force || !veh_hpd.is_file());
         if (need_inf || need_veh)
             && let Some(exe) = discover_suite_exe(&opfor)
-            && let Ok(nav_root) = ensure_bf1943_navkit_root(&opfor)
+            && let Some(work) = suite_work(&exe, &opfor)
         {
-                let nav_root_s = nav_root.to_string_lossy().into_owned();
-                let off_dir = nav_root.join("work").join("navsample_offline");
-                let samp_dir = nav_root.join("work").join("navsample");
+                let off_dir = work.join("navsample_offline");
+                let samp_dir = work.join("navsample");
+                let _ = fs::create_dir_all(&samp_dir);
                 let sample_bin = samp_dir.join(format!("{lv}_navkit.bin"));
                 let mut samp_ok = sample_bin.is_file();
                 if !samp_ok {
@@ -637,15 +564,9 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
                         "[bf1943-nav] Preparing and sampling {lv} offline via {}...",
                         exe.display()
                     );
-                    let prep_ok = std::process::Command::new(&exe)
-                        .args(["navkit", "prepare", lv, "--opfor", &nav_root_s])
-                        .status()
-                        .is_ok_and(|s| s.success());
+                    let prep_ok = run_suite(&exe, &SuiteTool::navkit_prepare_args(&opfor, lv));
                     samp_ok = prep_ok
-                        && std::process::Command::new(&exe)
-                            .args(["navkit", "sample", lv, "--offline", "--opfor", &nav_root_s])
-                            .status()
-                            .is_ok_and(|s| s.success());
+                        && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, lv, false));
                     if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
                         for entry in rd.flatten() {
                             let name = entry.file_name();
@@ -658,12 +579,8 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
                 }
                 if samp_ok && need_inf {
                     println!("[bf1943-nav] Building infantry navmesh for {lv}...");
-                    let build_ok = std::process::Command::new(&exe)
-                        .args(["navkit", "build", lv, "--opfor", &nav_root_s])
-                        .status()
-                        .is_ok_and(|s| s.success());
-                    let built = nav_root
-                        .join("work")
+                    let build_ok = run_suite(&exe, &SuiteTool::navkit_build_args(&opfor, lv));
+                    let built = work
                         .join("navkit")
                         .join(lv)
                         .join("pathdata.hpd");
@@ -676,20 +593,8 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
                 }
                 if samp_ok && need_veh {
                     println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
-                    let veh_ok = std::process::Command::new(exe)
-                        .args([
-                            "navvehicle",
-                            "build",
-                            lv,
-                            "--sectors",
-                            "all",
-                            "--opfor",
-                            &nav_root_s,
-                        ])
-                        .status()
-                        .is_ok_and(|s| s.success());
-                    let built_veh = nav_root
-                        .join("work")
+                    let veh_ok = run_suite(&exe, &SuiteTool::navvehicle_build_args(&opfor, lv));
+                    let built_veh = work
                         .join("navvehicle")
                         .join(lv)
                         .join("pathdata.hpd");
@@ -759,6 +664,27 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
     Ok(())
 }
 
+/// Run one contracted suite command (its output passes through); whether it succeeded.
+fn run_suite(exe: &Path, args: &[String]) -> bool {
+    std::process::Command::new(exe)
+        .args(args)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Where the suite keeps battlefield-opfor's prepared levels and NavKit's outputs (`navkit where`, contract 2; round
+/// BFO-DATA4 - before it, battlefield-opfor built legacy-shaped roots in `work\navkit_mp` / `work\navkit_bf1943`).
+fn suite_work(exe: &Path, opfor: &Path) -> Option<PathBuf> {
+    let out = std::process::Command::new(exe)
+        .args(SuiteTool::navkit_where_args(opfor))
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    SuiteTool::work_of(&String::from_utf8_lossy(&out.stdout))
+}
+
 /// Locate the pinned `bfbc2.exe` / `bc2tools.exe` binary (utility/, env, or sibling suite checkout).
 fn discover_suite_exe(opfor: &Path) -> Option<PathBuf> {
     if let Some(tool) = crate::suite_cli::SuiteTool::discover(opfor, None) {
@@ -781,109 +707,6 @@ fn discover_suite_exe(opfor: &Path) -> Option<PathBuf> {
         candidates.push(parent.join("bfbc2-tool-suite").join("bin").join("bfbc2.exe"));
     }
     candidates.into_iter().find(|p| p.is_file())
-}
-
-/// Create a lightweight `work/navkit_mp` junction root exposing stock `engine/Dist/win32/levels/*`,
-/// `engine/Package/levels/*`, `modules/vietnam/levels/*`, and `modules/bfbc1/levels/*` so
-/// `bfbc2.exe navkit` / `navvehicle` can build MP navmeshes for BFBC2, Vietnam, and BFBC1 offline.
-fn ensure_mp_navkit_root(opfor: &Path) -> Result<PathBuf, String> {
-    let root = opfor.join("work").join("navkit_mp");
-    let g2 = root.join("game");
-    let dist_levels = g2.join("Dist").join("win32").join("levels");
-    let pkg_levels = g2.join("Package").join("levels");
-    for d in [
-        dist_levels.clone(),
-        pkg_levels.clone(),
-        g2.join("Output").join("win32").join("ai").join("levels"),
-        root.join("work").join("navkit").join("common"),
-        root.join("work").join("levels"),
-        root.join("work").join("navsample"),
-    ] {
-        fs::create_dir_all(&d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
-    }
-    let exe_dst = g2.join("BFBC2Game.exe");
-    if !exe_dst.is_file() {
-        let exe_src = [
-            opfor.join("engine").join("frostbite.bin"),
-            opfor.join("engine").join("BFBC2Game.exe"),
-        ]
-        .into_iter()
-        .find(|p| p.is_file());
-        if let Some(src) = exe_src {
-            let _ = fs::copy(&src, &exe_dst);
-        }
-    }
-    let link_dir = |dst: &Path, src: &Path| {
-        if !dst.exists() && src.is_dir() {
-            #[cfg(windows)]
-            {
-                let _ = std::process::Command::new("cmd")
-                    .args([
-                        "/C",
-                        "mklink",
-                        "/J",
-                        &dst.to_string_lossy(),
-                        &src.to_string_lossy(),
-                    ])
-                    .output();
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = std::os::unix::fs::symlink(src, dst);
-            }
-            // Fallback when junctions are unavailable (e.g. restricted sandbox): mirror the
-            // level directory with zero-copy hard links (or file copy if cross-volume).
-            if !dst.exists()
-                && fs::create_dir_all(dst).is_ok()
-                && let Ok(rd) = fs::read_dir(src)
-            {
-                for ent in rd.flatten() {
-                    let sp = ent.path();
-                    let dp = dst.join(ent.file_name());
-                    if sp.is_file() && !dp.exists() && fs::hard_link(&sp, &dp).is_err() {
-                        let _ = fs::copy(&sp, &dp);
-                    }
-                }
-            }
-        }
-    };
-    let link_children = |src_parent: &Path, dst_parent: &Path| {
-        if let Ok(rd) = fs::read_dir(src_parent) {
-            for ent in rd.flatten() {
-                let p = ent.path();
-                if p.is_dir() {
-                    link_dir(&dst_parent.join(ent.file_name()), &p);
-                }
-            }
-        }
-    };
-    link_children(
-        &opfor.join("engine").join("Dist").join("win32").join("levels"),
-        &dist_levels,
-    );
-    link_children(
-        &opfor.join("engine").join("Package").join("levels"),
-        &pkg_levels,
-    );
-    // Package-only levels (e.g. mp_001sdm, mp_sp_002gr, nam_mp_*) also need a Dist/win32/levels/<lv>
-    // entry when absent so `bfbc2.exe navkit prepare` discovers them.
-    link_children(
-        &opfor.join("engine").join("Package").join("levels"),
-        &dist_levels,
-    );
-    link_children(
-        &opfor.join("modules").join("vietnam").join("levels"),
-        &pkg_levels,
-    );
-    link_children(
-        &opfor.join("modules").join("vietnam").join("levels"),
-        &dist_levels,
-    );
-    link_children(
-        &opfor.join("modules").join("bfbc1").join("levels"),
-        &dist_levels,
-    );
-    Ok(root)
 }
 
 /// Discover MP level directories for an era (`bfbc2`, `vietnam`, or `bfbc1`).
@@ -979,10 +802,18 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
         );
         return Ok(());
     };
-    let nav_root = ensure_mp_navkit_root(&opfor)?;
-    let nav_root_s = nav_root.to_string_lossy().into_owned();
-    let off_dir = nav_root.join("work").join("navsample_offline");
-    let samp_dir = nav_root.join("work").join("navsample");
+    // round BFO-DATA4: the suite reads battlefield-opfor itself (engine\, modules\: every era's levels by name)
+    // and keeps the prepared levels and NavKit's outputs in its work folder, which it names (`navkit where`)
+    let work = suite_work(&exe, &opfor).ok_or_else(|| {
+        format!(
+            "[mp-nav] {} navkit where --root {} failed (a suite older than contract 2?)",
+            exe.display(),
+            opfor.display()
+        )
+    })?;
+    let off_dir = work.join("navsample_offline");
+    let samp_dir = work.join("navsample");
+    fs::create_dir_all(&samp_dir).map_err(|e| format!("mkdir {}: {e}", samp_dir.display()))?;
 
     let mut built_inf = 0usize;
     let mut built_veh = 0usize;
@@ -1022,15 +853,9 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
             let mut samp_ok = !force && sample_bin.is_file();
             if !samp_ok {
                 println!("[mp-nav] ({era}) Preparing & sampling {lv}...");
-                let prep_ok = std::process::Command::new(&exe)
-                    .args(["navkit", "prepare", &lv, "--opfor", &nav_root_s])
-                    .status()
-                    .is_ok_and(|s| s.success());
+                let prep_ok = run_suite(&exe, &SuiteTool::navkit_prepare_args(&opfor, &lv));
                 samp_ok = prep_ok
-                    && std::process::Command::new(&exe)
-                        .args(["navkit", "sample", &lv, "--offline", "--opfor", &nav_root_s])
-                        .status()
-                        .is_ok_and(|s| s.success());
+                    && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, &lv, false));
                 if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
                     for entry in rd.flatten() {
                         let name = entry.file_name();
@@ -1049,12 +874,8 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
 
             if need_inf {
                 println!("[mp-nav] ({era}) Building infantry navmesh for {lv}...");
-                let ok = std::process::Command::new(&exe)
-                    .args(["navkit", "build", &lv, "--opfor", &nav_root_s])
-                    .status()
-                    .is_ok_and(|s| s.success());
-                let built = nav_root
-                    .join("work")
+                let ok = run_suite(&exe, &SuiteTool::navkit_build_args(&opfor, &lv));
+                let built = work
                     .join("navkit")
                     .join(&lv)
                     .join("pathdata.hpd");
@@ -1073,20 +894,8 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
 
             if need_veh {
                 println!("[mp-nav] ({era}) Building vehicle navmesh for {lv}...");
-                let ok = std::process::Command::new(&exe)
-                    .args([
-                        "navvehicle",
-                        "build",
-                        &lv,
-                        "--sectors",
-                        "all",
-                        "--opfor",
-                        &nav_root_s,
-                    ])
-                    .status()
-                    .is_ok_and(|s| s.success());
-                let built = nav_root
-                    .join("work")
+                let ok = run_suite(&exe, &SuiteTool::navvehicle_build_args(&opfor, &lv));
+                let built = work
                     .join("navvehicle")
                     .join(&lv)
                     .join("pathdata.hpd");
@@ -1145,9 +954,9 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
 
             // Reclaim per-level temporary unpacked XMLs and sample bins so multi-era MP builds
             // stay bounded in disk usage on end-user machines (avoids 80+ GB scratch growth).
-            let _ = fs::remove_dir_all(nav_root.join("work").join("levels").join(&lv));
-            let _ = fs::remove_dir_all(nav_root.join("work").join("navkit").join(&lv));
-            let _ = fs::remove_dir_all(nav_root.join("work").join("navvehicle").join(&lv));
+            let _ = fs::remove_dir_all(work.join("levels").join(&lv));
+            let _ = fs::remove_dir_all(work.join("navkit").join(&lv));
+            let _ = fs::remove_dir_all(work.join("navvehicle").join(&lv));
             for sdir in [&off_dir, &samp_dir] {
                 if let Ok(rd) = fs::read_dir(sdir) {
                     for ent in rd.flatten() {
