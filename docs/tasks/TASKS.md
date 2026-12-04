@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-917 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 41, Queued: battlefield-opfor's phase 7, Queued later 60, On hold 5, Done 653, Dropped or merged 151.
+918 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 42, Queued: battlefield-opfor's phase 7, Queued later 60, On hold 5, Done 653, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (41)
+## Queued next (42)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -54,6 +54,7 @@
 | SHD-01 | xenolith | shaders | Translated emitter shaders: feed the real vertex-shadow factor per API, read PC linear depth, drop invScreenSize, fix Wake's Dx9 emitter VS (BFBC1 and BF1943): RX-REND1 (bc2-render particle A/B): factor 0 removes the warm key light from the plume (display brightness x0.44-0.52), so the user's condition for 0 fails. On PC, Dx10/11 draw the ShaderFragment layout and DICE's PC ... |  |  |
 | BF43-SHD-06 | xenolith | shaders | BF1943 Dx9 sky: xenolith's translated Dx9 sky program is a 1-instruction stub that draws solid green: RX-REND1: the sky passes on Dx10/11 for Wake, Iwo, Guadalcanal and Coral Sea (clouds with the skydome mesh), but on Dx9 the translated sky program is a 1-instruction stub drawing solid green. Also open from RX-REND1 ... |  |  |
 | ONS-PORT-03 | bfo | onslaught | Onslaught personal bests and profile flags on the faithful Xbox port: keep them local and updated, wired to the port's own best-time UI: OPFOR-EXIT0 item B5. OPFOR's game copy kept Onslaught best times (onslaught_times.ini [best] Levels_ONS_MP_008 / _002) and profile flags ([redeemed] f2000, [unlocks] all_progression, [gamemode] pacific); archived in ... |  |  |
+| MENU-06 | bfo | menus | A real mouse pointer in the console-ported menus (BFBC1, BF1943, Onslaught's Xbox front end): hover focuses the item under the cursor, click activates it: Today the console menus get keyboard and mouse only as Xbox pad presses (XBM7, opfor-host console_input.rs into UIManager::SendAptInput 0x00F82020): arrows move, Enter / left click = A, Esc / right click = B, wheel = ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
