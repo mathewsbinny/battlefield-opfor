@@ -11,15 +11,15 @@ path = "src/main.rs"
 
 [dependencies]
 opfor-vfs = { path = "../opfor-vfs" }
-nemesis-proto = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "e19edf4897547381b273c0b104076c3c3bee22c4" }
-nemesis-core = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "e19edf4897547381b273c0b104076c3c3bee22c4" }
-nemesis-nav = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "e19edf4897547381b273c0b104076c3c3bee22c4" }
-nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "e19edf4897547381b273c0b104076c3c3bee22c4" }
+nemesis-proto = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "0cebf0fef96793b164cc7703c8ee6a5624c26a20" }
+nemesis-core = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "0cebf0fef96793b164cc7703c8ee6a5624c26a20" }
+nemesis-nav = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "0cebf0fef96793b164cc7703c8ee6a5624c26a20" }
+nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "0cebf0fef96793b164cc7703c8ee6a5624c26a20" }
 # causeway (round CW13): the MP bots' navigation (.cwnav worlds, the nemesis NavWorld bridge, steering output,
 # budgeted destruction rebuilds); run-time crates only, no external dependencies (causeway-build without its
 # `parallel` feature is the tile rebuilder).
-causeway-format = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e107316c35e920cab2a1ca8db8b48f58f28de8a4" }
-causeway-runtime = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e107316c35e920cab2a1ca8db8b48f58f28de8a4" }
-causeway-steer = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e107316c35e920cab2a1ca8db8b48f58f28de8a4" }
-causeway-nemesis = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e107316c35e920cab2a1ca8db8b48f58f28de8a4" }
-causeway-build = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e107316c35e920cab2a1ca8db8b48f58f28de8a4", default-features = false }
+causeway-format = { git = "https://github.com/mathewsbinny/causeway.git", rev = "97855664fd48abfa3bc559fa2437c53b44388cd1" }
+causeway-runtime = { git = "https://github.com/mathewsbinny/causeway.git", rev = "97855664fd48abfa3bc559fa2437c53b44388cd1" }
+causeway-steer = { git = "https://github.com/mathewsbinny/causeway.git", rev = "97855664fd48abfa3bc559fa2437c53b44388cd1" }
+causeway-nemesis = { git = "https://github.com/mathewsbinny/causeway.git", rev = "97855664fd48abfa3bc559fa2437c53b44388cd1" }
+causeway-build = { git = "https://github.com/mathewsbinny/causeway.git", rev = "97855664fd48abfa3bc559fa2437c53b44388cd1", default-features = false }

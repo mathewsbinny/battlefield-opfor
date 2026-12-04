@@ -582,8 +582,17 @@ pub fn steer_output_for(inp: &FrostbiteEntryInputState) -> causeway_steer::Steer
 /// using the verified `SetEntryInput` (`0x0061_2A00`) function under `levelfix::seh`.
 ///
 /// Only called once AIS-rest2 provides a verified per-bot `EntryInputState*` pointer.
+///
+/// `seat_press`: whether a seat command presses ChangeVehicle this frame. The game enters or leaves a vehicle on
+/// the press, not while the button is held, so a bot that asks to mount from the moment it starts walking to the
+/// vehicle (BOT-MOVE1 live: 6 bots stood at their vehicles for the whole session, 0 mounts) has to press again once
+/// it is in reach: the caller pulses it.
 #[cfg(target_arch = "x86")]
-pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputState) {
+pub fn write_entry_input_guarded(
+    state_ptr: usize,
+    input: &FrostbiteEntryInputState,
+    seat_press: bool,
+) {
     use std::ffi::c_void;
     if state_ptr < 0x1_0000 {
         return;
@@ -610,10 +619,11 @@ pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputSt
     push_eia(EIA_INTERACT, input.interact);
     push_eia(
         EIA_CHANGE_VEHICLE,
-        matches!(
-            input.seat_command,
-            SeatCommand::Mount { .. } | SeatCommand::Dismount
-        ),
+        seat_press
+            && matches!(
+                input.seat_command,
+                SeatCommand::Mount { .. } | SeatCommand::Dismount
+            ),
     );
     if let SeatCommand::Mount { preferred_seat, .. } = input.seat_command
         && preferred_seat < 8
@@ -1436,13 +1446,12 @@ impl FrameBatcher {
         self.static_mcoms = mcoms;
         // Every known bot picks again from the new set (the first set is often the fallback before the level's
         // capture points exist).
-        let bots: Vec<u32> = self
-            .entities
-            .iter()
-            .filter(|(_, e)| e.is_ai)
-            .map(|(&p, _)| p)
-            .collect();
-        self.retarget.extend(bots);
+        // Every entity is marked, not only the ones last observed as AI: the second observer (the AIS hook) passes
+        // the player's own `is_ai`, so a virtual bot's entry can read false at this moment; one bot missed here
+        // kept the fallback objective for the whole session (BOT-MOVE1 live, MP_005 pid 2). The retarget itself
+        // only happens on an AI observation.
+        let all: Vec<u32> = self.entities.keys().copied().collect();
+        self.retarget.extend(all);
     }
 
     /// Syncs live Rush M-COM remaining count (`*(counter + 0x9C)`) from `on_rush_event`:
@@ -2504,7 +2513,8 @@ mod ais_hooks {
         );
 
         // Populate discrete button bits via verified `STATE_SET_FN` (`0x0061_2A00`).
-        write_entry_input_guarded(state_ptr, inp);
+        // Seat commands press ChangeVehicle for 2 of every 15 server frames (a press edge twice a second).
+        write_entry_input_guarded(state_ptr, inp, tick.is_none_or(|t| t % 15 < 2));
 
         // Push state into `ServerPlayer`'s `EntryInput` double-buffer (`0x0062_34B0`).
         let _ = crate::levelfix::seh::call(
@@ -3546,7 +3556,7 @@ mod ais_hooks {
                     );
                 }
                 // 5. Discrete EntryInputState actions (jump/chute, fire, reload, crouch, sprint, interact/seat).
-                write_entry_input_guarded(input_obj.wrapping_add(0x28), inp);
+                write_entry_input_guarded(input_obj.wrapping_add(0x28), inp, true);
             }
         }
     }
