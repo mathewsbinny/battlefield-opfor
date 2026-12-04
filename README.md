@@ -52,6 +52,14 @@ battlefield-opfor/
 
 ## Ecosystem & Standalone Packaging
 - **End Users:** Download the prebuilt zip from **GitHub Releases** (published automatically by `.github/workflows/release.yml` on `v*` tags or manual `workflow_dispatch`), extract it, and run **`Setup.exe`** with your own legal copies of BFBC2 PC, BFBC1 Xbox 360 ISO, and/or BF1943 XBLA. The release zip bundles `Setup.exe`, `OPFOR.exe`, `OPFOREngine.exe`, `utility/opfor-cli.exe`, `utility/xenolith.exe`, `config/`, `assets/`, and licences. **No `bfbc2-tool-suite`, Python, or .NET/C# runtime is required.**
+- **Re-porting an era after a xenolith change (round PORT-FRESH1):** put the new `utility/xenolith.exe` (built from
+  the rev pinned in `crates/opfor-cli/Cargo.toml`, `--no-default-features --features frostbite,xma`) and
+  `utility/opfor-cli.exe` in place, then
+  `utility\opfor-cli.exe install --only bfbc1,bf1943 --bfbc2 <BFBC2> --bfbc1-iso <iso> --bf1943-xbla <pkg>`.
+  `--only` runs just those eras' steps (plus preflight, `sync-cache`, and `mp-navmeshes` to re-wire BFBC1's MP
+  navmeshes); the step cache re-runs every step whose tool changed. Manifests, menus and the other modules are left
+  alone. BF1943 levels: a fresh install builds them from the XBLA (`port-fbrb`); an install that already holds a WW2
+  pipeline level keeps it (`level-00.fbrb.ww2base`) and only rebuilds its shader databases.
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands

@@ -34,12 +34,13 @@ pub fn projects(checkout: &Path) -> Option<PathBuf> {
     Some(parent.to_path_buf())
 }
 
-/// The BFBC1 disc image (the suite registry's `sources/bfbc1-iso`): its home when there, else the old place in
-/// `project-opfor-bfbc`; None when neither exists (then `--iso` is needed).
+/// The BFBC1 disc image (the suite registry's `sources/bfbc1-iso`) when it is in the data root; None otherwise (then
+/// `--iso` is needed, as Setup always passes it). A developer convenience only: the old fallback to a
+/// `project-opfor-bfbc` folder beside the checkout was dropped (round PORT-FRESH1: nothing reads a local repository).
 pub fn bfbc1_iso(checkout: &Path) -> Option<PathBuf> {
-    let home = data_root(checkout).map(|r| r.join("sources").join("bfbc1").join(BFBC1_ISO));
-    let old = projects(checkout).map(|p| p.join("project-opfor-bfbc").join(BFBC1_ISO));
-    [home, old].into_iter().flatten().find(|p| p.is_file())
+    data_root(checkout)
+        .map(|r| r.join("sources").join("bfbc1").join(BFBC1_ISO))
+        .filter(|p| p.is_file())
 }
 
 #[cfg(test)]

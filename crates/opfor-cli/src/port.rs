@@ -1943,7 +1943,9 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
             );
             // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
             // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
-            // DICE-style shaders.dbx; every console database stripped.
+            // DICE-style shaders.dbx; every console database stripped. The stock donor databases are cached once in
+            // work\shader_donors, the folder bfbc1-mainmenu's Gunrack build uses too (round PORT-FRESH1: the two
+            // identical 1 GB caches, work\bfbc1\shader_donors and work\shader_donors, are one).
             let out_sh = run_xenolith(
                 &xenolith,
                 &[
@@ -1951,7 +1953,11 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     raw_lvl.display().to_string(),
                     lv_bundle.display().to_string(),
                     bfbc2_dir.display().to_string(),
-                    work_dir.join("shader_donors").display().to_string(),
+                    opfor_dir
+                        .join("work")
+                        .join("shader_donors")
+                        .display()
+                        .to_string(),
                     lv_bundle.display().to_string(),
                 ],
             )?;
@@ -2129,7 +2135,14 @@ fn port_bfbc1_streaming(
     );
     let sub_sns =
         std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
-    write_fbrb(&sub_sns, ver_s, &filtered, false)?;
+    if let Err(e) = write_fbrb(&sub_sns, ver_s, &filtered, false) {
+        let _ = fs::remove_file(&sub_sns);
+        return Err(e);
+    }
+    // PORT-FRESH1: free the ~1.4 GB of kept streams before xenolith starts; xenolith builds the ~3.2 GB PC bundle
+    // in memory, and on a 15 GB machine under load the two together ran out (allocation failure, no output)
+    drop(filtered);
+    drop(wanted);
     let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
     for lp in &wave_bundles {
         cmd.push("--waves".into());

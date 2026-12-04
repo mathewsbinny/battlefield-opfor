@@ -257,7 +257,7 @@ fn print_usage() {
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
-           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
