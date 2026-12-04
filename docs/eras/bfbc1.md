@@ -32,6 +32,11 @@ bundles draw terrain and lit objects.
   the six two-part HUD commands (`zoomMinimap`, `addEvent`, `selectWeapon`, `selectGadget`, `setVignette`,
   `selectFlynnCrateWeapon`) sent with fewer than two parts in BFBC1 / BF1943, and keeps BFBC1's weapon choice for when
   BFBC1's own kits land (VR4 blocker 6).
+- **Quick match (BC1-MENU-01, round LIVE-CRASH1):** Multiplayer > Play Now sends `startQuickMatch "0"` (unranked) or
+  `"1"` (ranked). The host matched that flag as a level name, and "0" is in `Levels/SP_01_GreenAcres`, so the campaign
+  started. `server_browser.rs` now sends BFBC1's quick match the same way as the other eras': one of the era's Gold
+  Rush maps from `maps.ini`, hosted locally. A number is never matched as a map name, and the host / join commands keep
+  to multiplayer levels.
 
 ## Status 2026-12-03 (audit; supersedes the "not yet proven live" notes below)
 - **FIX7b's live runs (2026-11-28 night):** the menu handshake works: after `startPressed` the host sends `userLogin`
