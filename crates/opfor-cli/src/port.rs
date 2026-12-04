@@ -1452,26 +1452,24 @@ fn translate_bf1943_levels(
     weapons: bool,
 ) -> Result<(), String> {
     let mod_levels = opfor_dir.join("modules").join("bf1943").join("levels");
-    let shared: Vec<String> = [
-        mod_levels.join("ww2_common").join("level-00.fbrb"),
-        opfor_dir
-            .join("engine")
-            .join("Dist")
-            .join("win32")
-            .join("levels")
-            .join("mp_common")
-            .join("level-00.fbrb"),
-        opfor_dir
-            .join("engine")
-            .join("Dist")
-            .join("win32")
-            .join("async")
-            .join("startup-00.fbrb"),
-    ]
-    .iter()
-    .filter(|p| p.is_file())
-    .map(|p| p.display().to_string())
-    .collect();
+    let win32 = opfor_dir.join("engine").join("Dist").join("win32");
+    let mp_common = win32.join("levels").join("mp_common").join("level-00.fbrb");
+    let mut shared: Vec<String> = Vec::new();
+    let ww2_common = mod_levels.join("ww2_common").join("level-00.fbrb");
+    if ww2_common.is_file() {
+        shared.push(ww2_common.display().to_string());
+    }
+    if mp_common.is_file() {
+        // DICE's own mp_common: the meshes a level draws as DICE's copies (hash or field proof) keep DICE's shaders
+        // and textures (RX-BF43-4/-7: no BF1943 material, and no BF1943 texture, on a DICE twin). An xenolith
+        // without --dice reads the flag as a bundle it cannot open and the path after it as shared, as before.
+        shared.push("--dice".into());
+        shared.push(mp_common.display().to_string());
+    }
+    let startup = win32.join("async").join("startup-00.fbrb");
+    if startup.is_file() {
+        shared.push(startup.display().to_string());
+    }
     for lv in BF1943_LEVELS {
         if !only.is_empty() && !only.iter().any(|o| o.eq_ignore_ascii_case(lv)) {
             continue;
@@ -1501,11 +1499,33 @@ fn translate_bf1943_levels(
             pc.display().to_string(),
         ];
         a.extend(shared.iter().cloned());
+        // RX-BF43-7: the BF1943 textures the level's materials bind that its stack (level, ww2_common, mp_common)
+        // does not hold come from port-fbrb's conversion of the user's own XBLA data (stage 2), copied into the
+        // level by xenolith; nothing of EA's ships with bfo
+        let ported = mod_levels
+            .parent()
+            .unwrap_or(&mod_levels)
+            .join("ported")
+            .join("dist")
+            .join("xenon")
+            .join("levels");
+        for from in [
+            ported.join(lv).join("level-00.fbrb"),
+            ported.join(lv).join("reduced-level-00.fbrb"),
+            ported.join("levels-common-00.fbrb"),
+        ] {
+            if from.is_file() {
+                a.push("--textures-from".into());
+                a.push(from.display().to_string());
+            }
+        }
         if weapons {
             a.push("--weapons".into());
         }
         let out = run_xenolith(xenolith, &a)?;
-        for l in out.lines().filter(|l| l.contains(" programs | ")) {
+        for l in out.lines().filter(|l| {
+            l.contains(" programs | ") || l.starts_with("DICE twins:") || l.starts_with("textures:")
+        }) {
             println!("  [BF1943 shaders] {lv} {l}");
         }
         let kept = out.lines().filter(|l| l.contains("kept on donor")).count();

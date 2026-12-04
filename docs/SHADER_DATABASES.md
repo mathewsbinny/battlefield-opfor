@@ -17,6 +17,24 @@ undergrowth mask), rotors / propellers / glass on vehicles (they need engine val
 the hardware model cannot hold (a Dx9 terrain patch past shader model 3's 32 temporaries; a material whose pixel
 shader reads more than 40 interpolated values). The build reports every entry kept on its donor and why.
 
+## BF1943 levels: DICE's own meshes and BF1943's textures (RX-BF43-4 / RX-BF43-7)
+
+A BF1943 level draws many of DICE's own meshes: the hedgehogs, `House_06_8x8`, the `ConcreteShard` mesh particle and
+most of the ~750 meshes the level's stack (level, `ww2_common`, `mp_common`) resolves to DICE's `mp_common` copy.
+`bf1943-level-shaders` is given DICE's `mp_common` with `--dice`. A mesh whose resolved copy is DICE's (or is
+byte-identical to it, LOD data included, or keeps DICE's LOD data and every one of DICE's shader sets) keeps DICE's
+shaders, which are the ground truth for it. No BF1943 material of a similar name is put on it.
+
+Before this, nothing named the twins. The translator gave the hedgehogs BF1943's material, and that material binds
+BF1943 textures (`Textures/Street_Objects/Metal_Hedgehog_t01v01_C`, ...) that no bundle of the stack holds, so the
+hedgehogs drew black.
+
+The textures BF1943's own materials bind that the stack does not hold still have to resolve. The step passes
+port-fbrb's conversion of the user's own XBLA data (`modules/bf1943/ported/.../<level>/reduced-level-00.fbrb` and
+`levels-common-00.fbrb`) with `--textures-from`, and xenolith copies each missing texture into the level. It prints
+`textures: N copied ..., M still unresolved`; the unresolved ones belong to DICE entries of meshes the level never
+loads. bfo ships none of these files: they are made on the user's machine from the user's own copy.
+
 ## `ww2_weapon_shaders` (`config/opfor.ini`, `[bf1943]`)
 
 | Value | The WW2 hand-held weapons |
