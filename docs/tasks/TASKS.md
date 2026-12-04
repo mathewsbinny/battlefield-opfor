@@ -2,18 +2,16 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-887 tasks; the suite at version 0.38.0. Lanes: In progress 2, Ready to merge 0, Queued next 36, Queued: battlefield-opfor's phase 7, Queued later 56, On hold 8, Done 632, Dropped or merged 146.
+887 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 36, Queued: battlefield-opfor's phase 7, Queued later 56, On hold 8, Done 634, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (2)
+## In progress (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| CW7 | causeway, suite | navai | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions: BF1943 seanav's rules in causeway: navigable where water depth >= draft and no collision in the waterline band, eroded by the hull; landing zones every 25 m of beachable shore, docks; the boat hybrid kind. |  |  |
-| BFO-DATA1 | suite | repos | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root: The user's request (2026-12-04), after AUD-BF43 had to take WW2 placements from OPFOR's work\editor\levels and AUD-BC1 found bc2-render could not load bfo's module levels. bc2_gamefs::game: find_opfor never discovers ... |  |  |
 
 ## Ready to merge (0)
 
@@ -41,7 +39,7 @@
 | VR4-BF43-1 | bfo | bf1943-native | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2: Blocker 1 for BF1943 (Pacific War). Wake, Guadalcanal, Iwo Jima and Coral Sea all crash at 0x980480 (inside 0x9803F0, a null read) about 2 s into the load, from autostart, Play Now and Play Air Superiority, with or ... |  |  |
 | VR4-BF43-2 | bfo | menus | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins): Blocker 2 for BF1943. Xbox Live Arcade quits the game (remove per the console-menu-offline ruling); Achievements opens a trophies overlay that never appears (the offline trophies list, CUI ruling); Leaderboard spins ... |  |  |
 | VR4-RECHECK | bfo | eras | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc: VR4 left these: SP_06, SP_07 and SP_08 got no gameplay input once the run's input was limited to the focused game window (after its keystrokes leaked into the user's windows), and SP_03's crash at 0xF2F6D4 happened ... |  |  |
-| BFO-DATA2 | suite, OPFOR | repos | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle): BFO-DATA1's inventory: the only data that exists solely in project-opfor-bfbc2 is work\navsample (12.7 GB of DLL play recordings: the 165-file spec corpus, f3_golden_navsample), work\onslaught (17.5 GB of Onslaught ... | BFO-DATA1 |  |
+| BFO-DATA2 | suite, OPFOR | repos | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle): BFO-DATA1's inventory: the only data that exists solely in project-opfor-bfbc2 is work\navsample (12.7 GB of DLL play recordings: the 165-file spec corpus, f3_golden_navsample), work\onslaught (17.5 GB of Onslaught ... |  |  |
 | RX-BC1-3 | xenolith, bfo | shaders | BFBC1 emitters: translate BFBC1's own emitter VTex by default (12 Systems/Emitter entries ship mixed): AUD-BC1 cluster C-EMIT, item E1: all 12 Systems/Emitter entries ship DICE's BFBC2 PC VTex programs (compiler 9.27.952.3022) mixed with our ShaderFragment programs on all three APIs, although port.rs runs ... |  |  |
 | RX-BC1-4 | xenolith, bfo, suite | shaders | BFBC1 Dx9 terrain: binding renumbering, two-pass for the 20-sampler Harbour patches (host detour), no silent base programs: AUD-BC1 cluster C-DX9-TERR, items T2-T4 (236 unique entries). Dx9 patches draw false colour / magenta / black on Harbour, Ignition, Monastery and SP_03 (208 entries); Harbour's 4 twenty-sampler patches drop a colour ... |  |  |
 | RX-BC1-5 | xenolith | shaders | BFBC1: 23 meshes render black offline (CAV, cockpits, SPAS15 3p, MEC/US heads, edge models): AUD-BC1 cluster C-BLACK, item V1 (57 entries, 23 meshes): renderqa apicompare draws the CAV 82% black on Dx9/10/11 where DICE's PC CAV is bright (mean luminance 134). The offline half of VR4-BC1-3. Blocks play ... |  |  |
@@ -123,11 +121,11 @@
 | VR4-BC1-6 | xenolith, bfo | bfbc1 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits: Blocker 6 for BFBC1. The MP gameplay data is BFBC2's: kit selection lists BFBC2's 4 kits and their weapons. Port BFBC1's 5 kits and weapons (with BC1-DICE's content-matched dedup and the BFBC1 port rules). |  |  |
 | VR4-BC1-7 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... |  |  |
 | VR4-BF43-3 | bfo | menus | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages): Blocker 3 for BF1943. Raw keys SCOREBOARD_LISTHEADER / MP_NO_FRIENDS_MSG; stats subtitle '5,2,4000'; 'PREFERRED MAPANY' overlap; 'REMAINING TRIAL TIME 166 MINUTES'; Play Tutorial still listed (excluded by the user's ... |  |  |
-| BFO-DATA3 | suite | docs | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout: bc2-devtools spec.rs resolves opfor: citations to <projects>\project-opfor-bfbc2 (spec/README.md:95): about 1,300 in 77 spec files (src/tools 506, docs/engine 474 - deleted in DOC1, src/dll 298). Re-cite to ... | BFO-DATA1 |  |
-| BFO-DATA4 | suite, bfo | tooling | The other NavKit / nav / harness / stockmp tools on game_dir / work_dir, --opfor renamed --root: BFO-DATA1 repointed NavKit's prepare / Project, bc2-navbuild's inputs, the editor, bc2-render and bc2-causeway. Still joining <root>\game and <root>\work directly: bc2-cli navtools (navvehicle, navair, navnaval ... | BFO-DATA1 |  |
-| BFO-DATA5 | xenolith | shaders | xenolith: the shader ratchet and corpus tests off OPFOR's paths: engines/frostbite-shaders/tests/shader_ratchet.rs:391-406 defaults to project-opfor-bfbc2\game\Package\levels\{wake_island_s,ww2_common} (the only hard-coded OPFOR default left in the three repos): point it at ... | BFO-DATA1 |  |
-| BFO-DATA6 | suite, bfo | docs | Docs: NavKit QUICKSTART, the editor's README / EDITOR_ARCHITECTURE, bfo README on bfo + the data root: Still telling users to find project-opfor-bfbc2 / run its setup_game.bat / cache into OPFOR's work\: docs/navkit/QUICKSTART.md (30-32, 169-175, 207-210), docs/editor/README.md (50, 259-292), EDITOR_ARCHITECTURE.md ... | BFO-DATA1 |  |
-| INSP-ONS1 | suite | editor | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity: BFO-DATA1 made ons_mp_004 resolve from battlefield-opfor's onslaught module, so bc2-editor's inspector_parity test reached it for the first time and found 6,575 entities against the 7,100 in ... | BFO-DATA1 |  |
+| BFO-DATA3 | suite | docs | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout: bc2-devtools spec.rs resolves opfor: citations to <projects>\project-opfor-bfbc2 (spec/README.md:95): about 1,300 in 77 spec files (src/tools 506, docs/engine 474 - deleted in DOC1, src/dll 298). Re-cite to ... |  |  |
+| BFO-DATA4 | suite, bfo | tooling | The other NavKit / nav / harness / stockmp tools on game_dir / work_dir, --opfor renamed --root: BFO-DATA1 repointed NavKit's prepare / Project, bc2-navbuild's inputs, the editor, bc2-render and bc2-causeway. Still joining <root>\game and <root>\work directly: bc2-cli navtools (navvehicle, navair, navnaval ... |  |  |
+| BFO-DATA5 | xenolith | shaders | xenolith: the shader ratchet and corpus tests off OPFOR's paths: engines/frostbite-shaders/tests/shader_ratchet.rs:391-406 defaults to project-opfor-bfbc2\game\Package\levels\{wake_island_s,ww2_common} (the only hard-coded OPFOR default left in the three repos): point it at ... |  |  |
+| BFO-DATA6 | suite, bfo | docs | Docs: NavKit QUICKSTART, the editor's README / EDITOR_ARCHITECTURE, bfo README on bfo + the data root: Still telling users to find project-opfor-bfbc2 / run its setup_game.bat / cache into OPFOR's work\: docs/navkit/QUICKSTART.md (30-32, 169-175, 207-210), docs/editor/README.md (50, 259-292), EDITOR_ARCHITECTURE.md ... |  |  |
+| INSP-ONS1 | suite | editor | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity: BFO-DATA1 made ons_mp_004 resolve from battlefield-opfor's onslaught module, so bc2-editor's inspector_parity test reached it for the first time and found 6,575 entities against the 7,100 in ... |  |  |
 | RX-BF43-10 | bfo, xenolith | terrain | BF1943 terrain decals disabled (27 spline, 69 quad, 60 strips) and dead MP_005 entries: AUD-BF43 item T-terrain: terrain patches and masks render plausibly on all 4 levels (Dx11 pass), but terrain decals are not converted (27 spline decals, 69 quad decals, 60 strips disabled) and Terrains/MP_005 ... |  |  |
 | RX-BF43-8 | xenolith | shaders | BF1943 depth-only programs and billboards: distant tree cards drawn as squares: AUD-BF43 items V-tree-cards and D-kind9-layout-depth: 107 / 117 / 122 / 81 translated entries per level have no depth-only program (MatMask bricks, mesh-particle fronds, palm / acacia fronds, billboards, decals) ... |  |  |
 | RX-BF43-9 | bfo, xenolith | pacific | BF1943 minimap ocean image: the console shader has no PC entry (streaked image): AUD-BF43 item W-minimap: PLAY1's live log 'Wake ocean minimap shader unavailable; native image retained'; the minimap image is streaked on Wake, Guadalcanal and Iwo Jima. Blocks play: no. |  |  |
@@ -147,15 +145,17 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | RX-LIVE-1 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 
-## Done (632)
+## Done (634)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | CW9 | 2026-12-04 |  | causeway | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning |  |
+| CW7 | 2026-12-04 |  | causeway, suite | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions |  |
 | CW12 | 2026-12-04 |  | causeway | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays |  |
 | CW11 | 2026-12-04 |  | causeway | causeway: tactical layer - cover points, visibility clusters, exposure, role-scored vantage points and baked spawn-to-objective lanes, destruction-aware |  |
+| BFO-DATA1 | 2026-12-04 | unreleased | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | unreleased | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
 | SPEC-CITES1 | 2026-12-03 |  | suite | The specification's citations of files deleted with the suite's Python (about 1,400), so bc2tools spec --check passes |  |
