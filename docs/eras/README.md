@@ -12,6 +12,7 @@ battlefield-opfor runs five bodies of content in the BFBC2 PC engine. "Era" is t
 | Onslaught (BFBC2 era) | the user's Xbox 360 files, plus a community mod for one map | 4 console maps, 1 mod map | ported; **VR3 (2026-11-28): ONS_MP_002 hangs in the level load**, cause found and fixed in code by FIX7b (the levels' base bundles were not copied; not yet proven live); OR13 (the last Rust stage) **issued**, its branch complete | [onslaught.md](onslaught.md) |
 
 Open work per era, with its task codes, is in the generated task list [../tasks/TASKS.md](../tasks/TASKS.md).
+The render audit of the BFBC1 and BF1943 ports (2026-12-04) is [render-audit-2026-12-04.md](render-audit-2026-12-04.md).
 
 ## Shared rules
 - Never ship EA content; every era is built from the user's own copies.

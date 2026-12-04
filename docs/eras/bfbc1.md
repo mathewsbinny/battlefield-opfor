@@ -8,6 +8,15 @@ bots. Checked 2026-11-28 (KB1).
 BFBC1 runs today under the engine's era value 1 (Vietnam's), with the host redirecting the names it needs; its own
 era value 3 (`BC1`, label `BFBC2Beach`) comes with GM2 ([../engine/eras-and-game-modes.md](../engine/eras-and-game-modes.md)).
 
+## Rendering (render audit, 2026-12-04)
+[render-audit-2026-12-04.md](render-audit-2026-12-04.md) (round AUD-BC1): of 5,765 unique shader entries per API,
+38.2% (Dx9) and 44.8% (Dx10 / 11) are translated and verified offline. Two play blockers: no water on any level or
+API (RX-BC1-2) and terrain holes on 9 levels from a translated patch input layout D3D11 refuses (RX-BC1-1); then the
+emitters' faithful default (RX-BC1-3), Dx9 terrain with a two-pass detour for Harbour (RX-BC1-4), 23 black meshes
+(RX-BC1-5), Dx9 meshes and donors (RX-BC1-6, RX-BC1-7), layouts (RX-BC1-8) and BFBC1's own WorldRenderSettings
+(RX-BC1-9). The in-game "no terrain / black meshes" of VR4-BC1-3 is mostly runtime: offline renders of the same
+bundles draw terrain and lit objects.
+
 ## Status 2026-12-03 (audit; supersedes the "not yet proven live" notes below)
 - **FIX7b's live runs (2026-11-28 night):** the menu handshake works: after `startPressed` the host sends `userLogin`
   then `settingsLoaded`, and BFBC1 shows the auto-save notice, the intro credits and runs `querySavedGames` (input not

@@ -128,6 +128,13 @@ throttle, and the out-of-bounds shelling.
   without fault guards. OPFOR's `[gamemode]` switches are gone, so the keys are fixed to H and G.
 
 ## Shaders
+> **Render audit (2026-12-04):** this section predates it. Current truth:
+> [render-audit-2026-12-04.md](render-audit-2026-12-04.md) (round AUD-BF43): of BF1943's own 163 rendered meshes,
+> 45.4% (Dx9) and 55.2% (Dx10 / 11) are translated and verified; Dx9 no longer keeps donors wholesale, but SM3
+> sampler allocation breaks the soldiers (RX-BF43-1); emitters, WaterOcean and the weather Environment programs run
+> DICE donors (RX-BF43-2); the far ocean draws near-black (RX-BF43-3); BF1943's buildings and 56 objects were swapped
+> for BFBC2 twins (RX-BF43-6; the user's ruling: port BF1943's own). Rendering does not block play.
+
 - **Dx10 / 11** run BF1943's own shader code, translated from Xenos microcode by the suite. Dx9 kept DICE donor
   programs with BF1943 textures (the plan of 2026-11-15).
 - **CA0 (2026-11-27)** found battlefield-opfor's installed BF1943 levels (written 2026-11-26) newer than OPFOR's.

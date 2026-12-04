@@ -132,6 +132,14 @@ This repository has a public remote and may be published.
   user is "the user" (they / them).
 - No generated binaries. Plain Markdown only (the checker lives outside `docs/`, in `tools/`).
 
+### What changed on 2026-12-04 (the render audits)
+- **Render audit of BFBC1 and BF1943:** [eras/render-audit-2026-12-04.md](eras/render-audit-2026-12-04.md): the
+  per-API numbers of rounds AUD-BC1 and AUD-BF43, their clusters with the new task codes (`RX-BC1-*`, `RX-BF43-*`,
+  `RX-TOOLS-*`, `RX-LIVE-1`, `RX-XENIA-1`), the user's rulings of 2026-12-04, what is verified offline and what only
+  in game, the Xenia shot list, and the tracker corrections (SCR4b, SCR9-DONORS, SC1b-1, SCR7a, SCR7b reopened).
+  Linked from [eras/bfbc1.md](eras/bfbc1.md) and [eras/bf1943-pacific-war.md](eras/bf1943-pacific-war.md); the
+  rulings are in [decisions/README.md](decisions/README.md).
+
 ### What changed on 2026-12-03 (the audit)
 - **The decompiled-database tool is renamed `exedb`:** `bc2tools exedb` (the suite's `tools/exedb/`), formerly
   `bfbc2 decomp` / `decomp.py`; `bc2tools decomp` still forwards for one release. The private database itself
