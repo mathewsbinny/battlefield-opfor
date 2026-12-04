@@ -413,10 +413,13 @@ mod tests {
 
     #[test]
     fn parses_bfbc2_and_bc2tools_versions_and_enforces_minimum() {
-        let v1 = SuiteVersion::parse("bfbc2 0.38.0\n").unwrap();
+        let v1 = SuiteVersion::parse("bfbc2 0.39.0\n").unwrap();
         assert_eq!(v1.binary_name, "bfbc2");
-        assert_eq!(v1.as_semver(), "0.38.0");
+        assert_eq!(v1.as_semver(), "0.39.0");
         assert!(v1.meets_minimum());
+
+        // contract 2 (--root, navkit where): the 0.38 releases are too old
+        assert!(!SuiteVersion::parse("bfbc2 0.38.0").unwrap().meets_minimum());
 
         let v2 = SuiteVersion::parse("bc2tools 0.39.2-dev").unwrap();
         assert_eq!(v2.binary_name, "bc2tools");
