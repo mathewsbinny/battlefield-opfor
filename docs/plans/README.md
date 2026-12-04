@@ -42,6 +42,7 @@ generated from it (round TK0, 2026-11-28). This page keeps the families and wher
 | LS (list screens) | LS0-LS7 | bfo | [bfo-phase.md](bfo-phase.md) |
 | LV (Live and sign-in removal) | LV0-LV4 | bfo | [bfo-phase.md](bfo-phase.md) |
 | SC (shader coverage) | SC1, SC1-SM3 | bfo / xenolith, suite | [bfo-phase.md](bfo-phase.md) |
+| CW (causeway in the host) | CW13 (offline done), its live run, CW15 (the legacy path removed) | bfo, causeway | [causeway-live-run.md](causeway-live-run.md), [../architecture/causeway-navigation.md](../architecture/causeway-navigation.md) |
 | Bots (battlefield-opfor) | STOCKMP-NEXT with BOTS-SCOREBOARD, BOTS-KITS, BOTS-BREACH, BOTS-COMMAND | bfo | `<suite>/tasks/registry.toml` (the family, TK0 decision) |
 | ER, RC, RCX, NKM | ER0-ERn, RC0-RC3, RCX0-RCXn, NKM0-NKMn | suite | each task's scope in the registry (`python <suite>/tasks/build.py show <code>`) |
 | AUT, CM, RD, VW, E6, TG5 | | suite (editor) | each task's scope in the registry |

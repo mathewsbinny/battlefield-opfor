@@ -557,6 +557,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "causeway-build"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=dea1d594607d698af70cddc0f5fce88b9b07aea8#dea1d594607d698af70cddc0f5fce88b9b07aea8"
+dependencies = [
+ "causeway-format",
+ "causeway-runtime",
+ "causeway-steer",
+]
+
+[[package]]
+name = "causeway-format"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=dea1d594607d698af70cddc0f5fce88b9b07aea8#dea1d594607d698af70cddc0f5fce88b9b07aea8"
+
+[[package]]
+name = "causeway-nemesis"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=dea1d594607d698af70cddc0f5fce88b9b07aea8#dea1d594607d698af70cddc0f5fce88b9b07aea8"
+dependencies = [
+ "causeway-format",
+ "causeway-runtime",
+ "causeway-steer",
+ "nemesis-nav",
+ "nemesis-proto",
+]
+
+[[package]]
+name = "causeway-runtime"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=dea1d594607d698af70cddc0f5fce88b9b07aea8#dea1d594607d698af70cddc0f5fce88b9b07aea8"
+dependencies = [
+ "causeway-format",
+]
+
+[[package]]
+name = "causeway-steer"
+version = "0.1.0"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=dea1d594607d698af70cddc0f5fce88b9b07aea8#dea1d594607d698af70cddc0f5fce88b9b07aea8"
+dependencies = [
+ "causeway-format",
+ "causeway-runtime",
+]
+
+[[package]]
 name = "cc"
 version = "1.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1655,7 +1699,7 @@ dependencies = [
 [[package]]
 name = "nemesis-ai"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7#2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7"
 dependencies = [
  "nemesis-core",
  "nemesis-nav",
@@ -1665,7 +1709,7 @@ dependencies = [
 [[package]]
 name = "nemesis-core"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7#2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7"
 dependencies = [
  "nemesis-proto",
 ]
@@ -1673,7 +1717,7 @@ dependencies = [
 [[package]]
 name = "nemesis-nav"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7#2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7"
 dependencies = [
  "nemesis-core",
  "nemesis-proto",
@@ -1682,7 +1726,7 @@ dependencies = [
 [[package]]
 name = "nemesis-proto"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=59aa88202dff734337b942ab81ccc833f356a77b#59aa88202dff734337b942ab81ccc833f356a77b"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7#2af9c0f87d89d3ce2fa3a3253b60fc82689acbc7"
 
 [[package]]
 name = "nohash-hasher"
@@ -2058,6 +2102,11 @@ dependencies = [
 name = "opfor-host"
 version = "0.1.0"
 dependencies = [
+ "causeway-build",
+ "causeway-format",
+ "causeway-nemesis",
+ "causeway-runtime",
+ "causeway-steer",
  "nemesis-ai",
  "nemesis-core",
  "nemesis-nav",

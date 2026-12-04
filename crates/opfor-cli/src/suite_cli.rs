@@ -218,6 +218,33 @@ impl SuiteTool {
         ]
     }
 
+    /// Where a level's causeway nav file lives in battlefield-opfor (round CW13):
+    /// `modules/<era>/ai/levels/<level>/<level>.cwnav`. The bake writes the `.cwscene` beside it.
+    #[must_use]
+    pub fn cwnav_path(bfo_root: &Path, era: &str, level: &str) -> PathBuf {
+        bfo_root
+            .join("modules")
+            .join(era)
+            .join("ai")
+            .join("levels")
+            .join(level)
+            .join(format!("{level}.cwnav"))
+    }
+
+    /// Build contracted arguments for `causeway bake <level> --out <file.cwnav> --opfor <root>`.
+    #[must_use]
+    pub fn causeway_bake_args(bfo_root: &Path, era: &str, level: &str) -> Vec<String> {
+        vec![
+            "causeway".into(),
+            "bake".into(),
+            level.into(),
+            "--out".into(),
+            Self::cwnav_path(bfo_root, era, level).display().to_string(),
+            "--opfor".into(),
+            bfo_root.display().to_string(),
+        ]
+    }
+
     /// Execute a contracted suite command and return its stdout on exit 0.
     pub fn run(&self, args: &[String]) -> Result<String, String> {
         let out = Command::new(&self.exe)
@@ -277,6 +304,38 @@ pub fn cmd_suite_check(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// CLI entrypoint: `opfor-cli causeway-bake <level> [--era <era>] [--opfor <dir>] [--suite-cli <exe>]`.
+///
+/// Bakes the level's causeway nav file (and its `.cwscene`) from the locally prepared level through the suite
+/// (`bc2tools causeway bake`) into `modules/<era>/ai/levels/<level>/`, where the host finds it
+/// (docs/architecture/causeway-navigation.md). Nothing baked is committed: the files come from the user's game data.
+pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
+    // the level is the first argument (every flag takes a value)
+    let level = args
+        .first()
+        .filter(|a| !a.starts_with("--"))
+        .ok_or("usage: opfor-cli causeway-bake <level> [--era <era>] [--opfor <dir>] [--suite-cli <exe>]")?
+        .to_ascii_lowercase();
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let era =
+        flag_val(args, "--era").map_or_else(|| "bfbc2".to_owned(), |p| p.display().to_string());
+    let tool = SuiteTool::discover(&opfor, flag_val(args, "--suite-cli")).ok_or_else(|| {
+        format!(
+            "suite CLI (bfbc2.exe / bc2tools.exe) not found in {}\\utility (or pass --suite-cli)",
+            opfor.display()
+        )
+    })?;
+    tool.probe_version()?;
+    let out = SuiteTool::cwnav_path(&opfor, &era, &level);
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let stdout = tool.run(&SuiteTool::causeway_bake_args(&opfor, &era, &level))?;
+    print!("{stdout}");
+    println!("[causeway-bake] {level}: {}", out.display());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,6 +356,35 @@ mod tests {
 
         assert!(SuiteVersion::parse("").is_err());
         assert!(SuiteVersion::parse("bfbc2 notaversion").is_err());
+    }
+
+    #[test]
+    fn builds_the_causeway_bake_args_and_the_cwnav_path() {
+        let root = Path::new(r"C:fo");
+        let nav = [
+            r"C:fo",
+            "modules",
+            "bfbc2",
+            "ai",
+            "levels",
+            "mp_005",
+            "mp_005.cwnav",
+        ]
+        .iter()
+        .collect::<PathBuf>();
+        assert_eq!(SuiteTool::cwnav_path(root, "bfbc2", "mp_005"), nav);
+        assert_eq!(
+            SuiteTool::causeway_bake_args(root, "bfbc2", "mp_005"),
+            [
+                "causeway".to_owned(),
+                "bake".into(),
+                "mp_005".into(),
+                "--out".into(),
+                nav.display().to_string(),
+                "--opfor".into(),
+                r"C:fo".into()
+            ]
+        );
     }
 
     #[test]

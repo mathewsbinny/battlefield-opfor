@@ -113,6 +113,7 @@ struct DevConfig {
     ai_hold_throttle: Option<u32>,
     nemesis_hpd: Option<String>,
     level: Option<String>,
+    causeway: crate::causeway_nav::CausewayConfig,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -129,6 +130,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         ai_hold_throttle: None,
         nemesis_hpd: None,
         level: None,
+        causeway: crate::causeway_nav::CausewayConfig::default(),
     };
     let txt = crate::ini::read(path);
     let mut sec = String::new();
@@ -193,7 +195,9 @@ fn parse_dev_config(path: &Path) -> DevConfig {
                 }
             }
             "level" if !val.is_empty() => cfg.level = Some(val.to_string()),
-            _ => {}
+            other => {
+                let _ = cfg.causeway.apply_key(other, val);
+            }
         }
     }
     cfg
@@ -782,6 +786,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             nemesis_hpd: cfg.nemesis_hpd.clone(),
             sector_offsets: cfg.sector_offsets,
             level: cfg.level.clone(),
+            causeway: cfg.causeway.clone(),
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }

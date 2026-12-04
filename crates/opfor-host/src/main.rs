@@ -20,6 +20,10 @@
 mod ai_runtime;
 mod apt_addproperty;
 mod bot_roster;
+mod causeway_events;
+mod causeway_nav;
+#[cfg(test)]
+mod causeway_tests;
 mod console_hud;
 mod console_input;
 mod console_lists;
