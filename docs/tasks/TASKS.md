@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-932 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 52, Queued: battlefield-opfor's phase 7, Queued later 64, On hold 5, Done 653, Dropped or merged 151.
+934 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 50, Queued: battlefield-opfor's phase 7, Queued later 64, On hold 5, Done 657, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (52)
+## Queued next (50)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -34,13 +34,9 @@
 | RX-BC1-7 | xenolith | shaders | BFBC1 Dx9 donors: MatMask (41), UgMask (16), Lotus_01, Smallstones, Debug entries: AUD-BC1 cluster C-DX9-DONOR, items M1, U1, D1 (61 entries): the Dx9 path keeps DICE / base programs for 41 MatMask overlays (200 level instances), 16 UgMask entries (SP_05, SP_06, Ignition), Lotus_01 (no main-pass ... |  |  |
 | BC1-SHD-05 | xenolith, bfo | shaders | BFBC1 layouts: programs for every PC layout, SP_01 _Keep_Shader_Green as the Xbox draws it, missing _JUNGLE textures: AUD-BC1 clusters C-LAYOUT and C-TEX, items O1-O3: about 30 shared materials per level have no program for another mesh's vertex layout (Sandbags_Top, FenceCattle_Wood, Harbour_01, ExplosiveCrate; bc1view ... |  |  |
 | BC1-HOST-01 | bfo | shaders | bfo host applies a BFBC1 level's translated WorldRenderSettings at level load (BFBC2 PC never reads the partition's copy): RX-BC1-A (wrs.json D4): the 92 translated BFBC1 WorldRenderSettings fields are inert on PC. BFBC2 PC never reads a level partition's WorldRenderSettings; the main view runs on code-made settings plus the user's ... | BC1-PORT-01 |  |
-| BC1-FIX-01 | bfo, xenolith | bfbc1 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps: Blocker 1 for BFBC1. Every Gold Rush map loads to the in-game menu and kit selection; Deploy crashes in a reference-count release at 0x41B8B0 called from 0x776A8C, inside the HUD command dispatcher the host ... |  |  |
-| BC1-FIX-02 | bfo, xenolith | bfbc1 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute: Blocker 2 for BFBC1, 8 dumps with one signature: the game thread waits forever in 0xA351A0 for a frame job that never finishes (SP_06/07/08, several MP maps, the menu's quick match). Probably the terrain / ... |  |  |
 | BC1-FIX-03 | xenolith, bfo | shaders | BFBC1: world draws without terrain, black untextured meshes and a flat sky: Blocker 3 for BFBC1. RenderDoc: up to 440 draws per frame with an unbound pixel-shader texture; 1.2 M render_tex_slot_guard hits; SP_02 and SP_05 nearly all black; no NaN / inf in the targets checked. Trace the ... |  |  |
-| BC1-MENU-01 | bfo | menus | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01): Blocker 4 for BFBC1. Multiplayer > Play Now > Unranked Quick Match loads the first campaign mission SP_01 (then hangs); Ranked / Join are not served; only the [dev] autostart reaches the MP maps. Route the BFBC1 MP ... |  |  |
 | BC1-MENU-02 | bfo | menus | BFBC1: campaign menu recovery, empty Previous Missions list, SP_03 crash recheck: Blocker 5 for BFBC1. After Resume Game's 'couldn't load saved game' dialog the menu ignores all input until a restart; Previous Missions is empty and shows 'undefined' (mapCompletionName / BFBC1's mapCompletion ... |  |  |
 | BC1-LIVE-01 | bfo | eras | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc: VR4 left these: SP_06, SP_07 and SP_08 got no gameplay input once the run's input was limited to the focused game window (after its keystrokes leaked into the user's windows), and SP_03's crash at 0xF2F6D4 happened ... |  |  |
-| BF43-FIX-01 | bfo | bf1943-native | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2: Blocker 1 for BF1943 (Vanilla and BF1943+). Wake, Guadalcanal, Iwo Jima and Coral Sea all crash at 0x980480 (inside 0x9803F0, a null read) about 2 s into the load, from autostart, Play Now and Play Air Superiority ... |  |  |
 | BF43-MENU-01 | bfo | menus | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins): Blocker 2 for BF1943. Xbox Live Arcade quits the game; Achievements opens a trophies overlay that never appears; Leaderboard spins forever (requestFLList unanswered). Each of these Xbox-specific entries is rewired or ... | USER-01 |  |
 | BF43-SHD-01 | xenolith | shaders | BF1943 Dx9: SM3 sampler allocation and silent Dx9 donor fallbacks (soldiers, trees, cliffs, trenches, godrays): AUD-BF43 cluster CL1: Dx9 fails the Dx11 comparison on 3p / 1p soldiers (SSIM 0.03-0.88 against the DICE donor baseline p10 0.933), fill_tree, beech_01, cliff_01, poleground / stoneground, straight_18m trench and ... |  |  |
 | BF43-SHD-02 | bfo, xenolith | pacific | BF1943 far ocean: deep water near-black and no ocean beyond the terrain square: AUD-BF43 cluster CL3, item W-ocean-far: bc2-render World draws the deep water near-black (Wake: 48.8% of the overview frame, 58.3% of the carrier frame) and the sky past the terrain edge; this matches PLAY1's live ... |  |  |
@@ -63,6 +59,8 @@
 | MENU-07 | bfo | menus | Console menus by keyboard: Q / E send LT / RT, no key reaches LB / RB / Start / RS, translated keys also reach the game, BFBC1's input dead-lock after the failed-load dialog: INPUT-INV G6 (functional, BFBC1 and BF1943): Checked against the engine's code table at 0x8FE38C: XBM7 (console_input.rs) sends LT / RT for Q / E while its comments say LB / RB; LB 0x134 / RB 0x135, Start outside ... |  |  |
 | HOST-04 | bfo | input | INP0-INP6 was marked done but never wired: connect input_scheme's presets, dead zones, trigger split, era profiles and rumble to HOST-02's read, or delete them: INPUT-INV G2 (process / functional, all eras): In opfor-host input_scheme.rs only init is ever called; presets, the radial dead zone, the trigger split, the per-era profiles (scheme = faithful \| standard) and rumble ... |  |  |
 | BF43-HOST-02 | bfo | input | BF1943 horn and landing gear: hard-coded H / G keys read even when the game is not focused, no pad binding, not rebindable: INPUT-INV G8 (functional, BF1943): eras/bf1943.rs reads H and G through GetAsyncKeyState. |  |  |
+| BF43-FIX-03 | bfo | pacific | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load: LIVE-CRASH1: with BF43-FIX-01 fixed, Wake loads on engine mode 2 to the kit / spawn screen, but deploying fails: the HUD sends selectKit('undefined'). Likely the kit list the BF1943 spawn screen reads is empty or ... |  |  |
+| BC1-FIX-04 | bfo | eras | BFBC1: Monastery Day2, Ignition Day1 and the quick-match game stay on kit selection; the play driver's deploy keys do not work on two maps: LIVE-CRASH1: after the deploy-crash fix a player spawned on Harbour Day1 and Beachhead Day1, but on Monastery Day2, Ignition Day1 and the quick-match game the session stayed on kit selection (no crash). It may be the ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -166,7 +164,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (653)
+## Done (657)
 
 Most recent first.
 
@@ -196,6 +194,10 @@ Most recent first.
 | BFO-DATA3 | 2026-12-04 | 0.39.0 | suite | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout |  |
 | BFO-DATA2 | 2026-12-04 | unreleased | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
 | BFO-DATA1 | 2026-12-04 | 0.39.0 | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
+| BF43-FIX-01 | 2026-12-04 |  | bfo | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |  |
+| BC1-MENU-01 | 2026-12-04 |  | bfo | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01) |  |
+| BC1-FIX-02 | 2026-12-04 |  | bfo, xenolith | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute |  |
+| BC1-FIX-01 | 2026-12-04 |  | bfo, xenolith | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps |  |
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | 0.39.0 | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
 | SPEC-CITES1 | 2026-12-03 |  | suite | The specification's citations of files deleted with the suite's Python (about 1,400), so bc2tools spec --check passes |  |
