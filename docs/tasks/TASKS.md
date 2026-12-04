@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-892 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 30, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 647, Dropped or merged 146.
+893 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 31, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 647, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (30)
+## Queued next (31)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -51,6 +51,7 @@
 | RX-TOOLS-1 | suite, xenolith | shaders | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes: Tooling gaps of AUD-BC1 (C-TOOLS) and AUD-BF43 (CL8): bc2-render has no loader for battlefield-opfor's modules layout (the audit's bc1view shows the fix: Files::bundles + missed() / fetch() + scene placements from ... |  |  |
 | RX-TOOLS-2 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. | RX-TOOLS-1 |  |
 | RX-TOOLS-3 | suite | shaders | bc2-render: emitter / particle renderer for offline emitter checks: No offline particle path exists, so neither audit could verify emitters (BFBC1's 12 Systems/Emitter entries, BF1943's 12 emitter programs, houseeffects fire / fog / smoke). Blocks play: no. | RX-TOOLS-1 |  |
+| RX-TOOLS-6 | suite | tooling | RX-TOOLS-1's data findings: nam_mp_002cq prepared without weather; renderqa's instanced undergrowth drawn without ugCacheColormap: RX-TOOLS-1 (2026-12-04): (1) the game-tier test stock_levels_resolve_as_their_folder_did fails on bfo because the prepared nam_mp_002cq copy has no weather data: find why prepare_level drops the Vietnam level's ... | RX-TOOLS-1 |  |
 | RX-XENIA-1 | bfo | pacific | BF1943 Xenia reference captures: console truth for the audit's in-game / no-reference items (the user drives): No BF1943 console reference exists for sky, ocean, emitters, tree cards, dragon-teeth LOD, undergrowth, scopes, minimap and the no-reference meshes. The user captures them in Xenia with their own BF1943 copy, from ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
