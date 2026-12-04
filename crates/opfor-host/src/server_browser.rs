@@ -40,6 +40,16 @@ pub mod rules {
         (engine_result.is_empty() && !level_name.is_empty()).then(|| level_name.to_string())
     }
 
+    /// The map or level a BFBC1 menu start names (`hostMultiplayer` / `joinMultiplayer` / `joinSession`): the first
+    /// comma field when it is a name, `None` when it is empty or a number. BFBC1's Play Now sends
+    /// `startQuickMatch "0"` (unranked) or `"1"` (ranked): a flag, not a map; matched as a name, "0" picked the first
+    /// level path holding a 0, `Levels/SP_01_GreenAcres` (round VR4, BC1-MENU-01).
+    #[must_use]
+    pub fn bfbc1_level_token(args: &str) -> Option<&str> {
+        let t = args.split(',').next().unwrap_or("").trim();
+        (!t.is_empty() && !t.chars().all(|c| c.is_ascii_digit() || c == '-')).then_some(t)
+    }
+
     /// `startFindServer "<level>,0,0"` from the Offline Matches panel: the level part.
     #[must_use]
     pub fn panel_level(args: &str) -> &str {
@@ -680,25 +690,27 @@ unsafe fn join_offline_match(ui: *mut c_void, args: &str) -> bool {
     false
 }
 
-/// Pick a BFBC1 offline level to launch for Quick Match / Host / Campaign commands.
+/// Pick a BFBC1 offline level to launch for the Host / Join commands: the level or map the argument names (of the
+/// wanted kind, campaign or multiplayer), else the first of that kind.
 #[cfg(target_arch = "x86")]
 fn resolve_bfbc1_level(args: &str, want_sp: bool) -> String {
-    let trimmed = args.split(',').next().unwrap_or("").trim();
+    let is_sp = |m: &OfflineMatch| m.level_path.to_ascii_lowercase().contains("/sp_");
     if let Some(matches) = MATCHES.get() {
-        if !trimmed.is_empty() {
-            let needle = trimmed.to_ascii_lowercase();
+        if let Some(token) = rules::bfbc1_level_token(args) {
+            let needle = token.to_ascii_lowercase();
             if let Some(m) = matches.iter().find(|m| {
                 m.era == ModeId::Bfbc1
+                    && is_sp(m) == want_sp
                     && (m.level_path.to_ascii_lowercase().contains(&needle)
                         || m.map_name.to_ascii_lowercase().contains(&needle))
             }) {
                 return m.level_path.clone();
             }
         }
-        if let Some(m) = matches.iter().find(|m| {
-            let is_sp = m.level_path.to_ascii_lowercase().contains("/sp_");
-            m.era == ModeId::Bfbc1 && is_sp == want_sp
-        }) {
+        if let Some(m) = matches
+            .iter()
+            .find(|m| m.era == ModeId::Bfbc1 && is_sp(m) == want_sp)
+        {
             return m.level_path.clone();
         }
     }
@@ -729,7 +741,8 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                 unsafe { fill_server_list(ui) };
                 return true;
             }
-            "startQuickMatch" | "hostMultiplayer" | "joinMultiplayer" | "joinSession" => {
+            // Play Now's `startQuickMatch` (a ranked flag, no map) takes the quick match below, as in the other eras
+            "hostMultiplayer" | "joinMultiplayer" | "joinSession" => {
                 let lvl = resolve_bfbc1_level(args, false);
                 crate::log_line(&format!(
                     "server browser(BFBC1): '{name}' -> host local '{lvl}'"
@@ -783,10 +796,11 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     // the era's levels of that mode at random
     // Play Now / quick match (BF1943's PLAY NOW row sends startQuickMatch "1"; FIX7a session e2): the engine's case
     // starts the same online matchmaking and crashes at 0x5FD30A offline; until the authored mode / map picker (QM),
-    // one of the era's levels starts, as All maps does
+    // one of the era's levels starts, as All maps does (BFBC1: one of its Gold Rush maps; its campaign levels are
+    // not in the panel's list)
     if matches!(
         active_mode,
-        ModeId::Bfbc2 | ModeId::Vietnam | ModeId::Bf1943
+        ModeId::Bfbc2 | ModeId::Vietnam | ModeId::Bf1943 | ModeId::Bfbc1
     ) && name == "startQuickMatch"
     {
         // BF1943's `action_quickmatch` page polls `startQuickMatch` again immediately after
@@ -1260,6 +1274,21 @@ mod tests {
             .map(String::from)
         );
         assert_eq!(level_folder("Levels/ONS_MP_005GR"), "ons_mp_005gr");
+    }
+
+    /// BC1-MENU-01: BFBC1's Play Now flag ("0" / "1") names no map, so it never matches a level path holding a digit.
+    #[test]
+    fn bfbc1_start_tokens() {
+        use super::rules::bfbc1_level_token;
+        assert_eq!(bfbc1_level_token("0"), None);
+        assert_eq!(bfbc1_level_token("1"), None);
+        assert_eq!(bfbc1_level_token(""), None);
+        assert_eq!(bfbc1_level_token(" 0 ,x"), None);
+        assert_eq!(
+            bfbc1_level_token("MP_Harbour_Day1,0"),
+            Some("MP_Harbour_Day1")
+        );
+        assert_eq!(bfbc1_level_token("Oasis"), Some("Oasis"));
     }
 
     /// VR3's A1: what the panel's JOIN GAME starts (main_root writes `<level>,0,<MODE>`; the catalogue's level is the
