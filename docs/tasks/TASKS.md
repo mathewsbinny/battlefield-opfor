@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-880 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 35, Queued: battlefield-opfor's phase 7, Queued later 52, On hold 8, Done 631, Dropped or merged 146.
+880 tasks; the suite at version 0.38.0. Lanes: In progress 1, Ready to merge 0, Queued next 35, Queued: battlefield-opfor's phase 7, Queued later 51, On hold 8, Done 632, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -71,7 +71,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (52)
+## Queued later (51)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -112,13 +112,12 @@
 | WW2-LEARN1 | bfo | navai | Per-map learning for WW2 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | WW2-LIVE1, CW13 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | WW2-LIVE1 | bfo | navai | WW2 bots live block (Nemesis on causeway): carrier to beach by LCVP, pilots, AA: Needs the user's approval. Wake: Nemesis bots board, drop, land and capture; a pilot takes off, strafes and bails; AA manned. Pass lines: carrier-to-flag time within 1.5x offline, < 0.5 stuck events per bot-minute, a ... | WW2-BOTS1 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | WW2-RE1 | suite | navai | Static RE for WW2 vehicle bots: plane input, air exit, parachute, bot cradle release: Facts and addresses: the ported Zero / Corsair seat input mapping and bomb action; exit in the air and an AI soldier's parachute; a server-side cradle release for a bot driver (boatrelease.cpp triggers only from the ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| CW12 | causeway | navai | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays: Needs the user's approval for the nemesis changes: NavWorld in nemesis-nav, TacticalAgentManager on a dyn NavWorld, legs driving SeatCommand / JUMP / DEPLOY_CHUTE / domain-controller swaps, a recorded nav-event ... |  |  |
-| CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_004 Isla Inocentes for boats ... | CW12 |  |
+| CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_004 Isla Inocentes for boats ... |  |  |
 | CW14 | suite, causeway | navai | causeway validation gates: botmeasure on causeway for all 73 levels, routes vs NavKit and DICE, multimodal scenarios, perf and determinism ratchet: The baseline must meet or beat NavKit's navmp1 baseline on routes found, islands and walkable area; bake time and size budgets; byte-identical rebakes; one-way ratchet like the goldens. Added 2026-12-03 (the user) ... |  |  |
 | CW15 | suite, bfo | navai | Retire NavKit / k-navbuild from OPFOR's multiplayer path (after CW14), freeze the DICE-parity rounds: Per the retired-tools policy for the MP path only: bfo's HPD and traversal-v3 loaders and the stock-MP Kynapse layers leave the MP bot path once CW14 passes. bc2-navbuild's builder and k-navbuild stay frozen as-is ... | CW13, CW14 |  |
-| NEM-FIRE1 | nemesis | navai | Nemesis targeting per seat and weapon: every vehicle seat and hand-held weapon picks, leads and engages its own targets: The user (2026-12-03): each crew member targets on its own. Per seat and weapon: target selection by capability and threat (tank main gun vs armour, coax / MG vs infantry, AA vs aircraft, helicopter gunner vs ground ... | CW12 |  |
-| NEM-SUP1 | nemesis | navai | Nemesis support fire and gadgets: air raids (when and where), mortar strikes, UAV, tracer darts, mines, C4, repair, medkits, ammo, motion sensors: The user (2026-12-03): bots decide when to call support and where to aim it. Target choice from nemesis's influence maps, CW11's visibility and exposure, the team's spotted enemies and objective state (clusters of ... | CW12 |  |
-| NEM-VEH1 | nemesis | navai | Nemesis combined arms: when to take, crew and leave every vehicle - tanks, APCs, boats, helicopters, planes, stationary weapons - with escorts and bail-out: The user (2026-12-03): bots decide vehicle use themselves, in any combination of domains. Vehicle utility (a vehicle spawning or idle near an objective or hotspot, the role it fills, travel time and danger saved via ... | CW12 |  |
+| NEM-FIRE1 | nemesis | navai | Nemesis targeting per seat and weapon: every vehicle seat and hand-held weapon picks, leads and engages its own targets: The user (2026-12-03): each crew member targets on its own. Per seat and weapon: target selection by capability and threat (tank main gun vs armour, coax / MG vs infantry, AA vs aircraft, helicopter gunner vs ground ... |  |  |
+| NEM-SUP1 | nemesis | navai | Nemesis support fire and gadgets: air raids (when and where), mortar strikes, UAV, tracer darts, mines, C4, repair, medkits, ammo, motion sensors: The user (2026-12-03): bots decide when to call support and where to aim it. Target choice from nemesis's influence maps, CW11's visibility and exposure, the team's spotted enemies and objective state (clusters of ... |  |  |
+| NEM-VEH1 | nemesis | navai | Nemesis combined arms: when to take, crew and leave every vehicle - tanks, APCs, boats, helicopters, planes, stationary weapons - with escorts and bail-out: The user (2026-12-03): bots decide vehicle use themselves, in any combination of domains. Vehicle utility (a vehicle spawning or idle near an objective or hotspot, the role it fills, travel time and danger saved via ... |  |  |
 | VR4-BC1-6 | xenolith, bfo | bfbc1 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits: Blocker 6 for BFBC1. The MP gameplay data is BFBC2's: kit selection lists BFBC2's 4 kits and their weapons. Port BFBC1's 5 kits and weapons (with BC1-DICE's content-matched dedup and the BFBC1 port rules). |  |  |
 | VR4-BC1-7 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... |  |  |
 | VR4-BF43-3 | bfo | menus | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages): Blocker 3 for BF1943. Raw keys SCOREBOARD_LISTHEADER / MP_NO_FRIENDS_MSG; stats subtitle '5,2,4000'; 'PREFERRED MAPANY' overlap; 'REMAINING TRIAL TIME 166 MINUTES'; Play Tutorial still listed (excluded by the user's ... |  |  |
@@ -141,13 +140,14 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | RX-LIVE-1 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 
-## Done (631)
+## Done (632)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | CW9 | 2026-12-04 |  | causeway | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning |  |
+| CW12 | 2026-12-04 |  | causeway | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays |  |
 | CW11 | 2026-12-04 |  | causeway | causeway: tactical layer - cover points, visibility clusters, exposure, role-scored vantage points and baked spawn-to-objective lanes, destruction-aware |  |
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | unreleased | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
