@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-897 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 32, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 650, Dropped or merged 146.
+898 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 33, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 8, Done 650, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (32)
+## Queued next (33)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -37,6 +37,7 @@
 | VR4-BF43-1 | bfo | bf1943-native | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2: Blocker 1 for BF1943 (Pacific War). Wake, Guadalcanal, Iwo Jima and Coral Sea all crash at 0x980480 (inside 0x9803F0, a null read) about 2 s into the load, from autostart, Play Now and Play Air Superiority, with or ... |  |  |
 | VR4-BF43-2 | bfo | menus | BF1943: native menu services (XLA quits, Achievements overlay invisible, Leaderboard spins): Blocker 2 for BF1943. Xbox Live Arcade quits the game (remove per the console-menu-offline ruling); Achievements opens a trophies overlay that never appears (the offline trophies list, CUI ruling); Leaderboard spins ... |  |  |
 | VR4-RECHECK | bfo | eras | Live recheck: BFBC1 SP_06/07/08 with gameplay input, SP_03 without RenderDoc: VR4 left these: SP_06, SP_07 and SP_08 got no gameplay input once the run's input was limited to the focused game window (after its keystrokes leaked into the user's windows), and SP_03's crash at 0xF2F6D4 happened ... |  |  |
+| BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | BOT-MOVE1 | bfo, nemesis, causeway | navai | Bots move on battlefield-opfor: Nemesis emits movement and asks causeway for paths; EntryInputState reaches the soldier; MP_012GR score-award crash diagnosed: CW13-LIVE: bots spawn but do not move on either backend (legacy at most 7.5 m in 240 s on MP_005, causeway 0 m in 600 s). Nemesis outputs zero movement for most bots and never asks causeway for a path; the non-zero ... | CW13 |  |
 | LIVE-SKY1 | bfo | shaders | Live check of BF1943's translated sky (and emitters) on battlefield-opfor: RX-BF43-2 (xenolith f0284ec) translates BF1943's own sky Environment programs; they rely on the converted DynamicCloudLayerData carrying the volumetric-cloud values the PC engine writes at 0x00BDDA10. Check in game ... |  |  |
 | RX-BC1-11 | bfo | shaders | bfo host applies a BFBC1 level's translated WorldRenderSettings at level load (BFBC2 PC never reads the partition's copy): RX-BC1-A (wrs.json D4): the 92 translated BFBC1 WorldRenderSettings fields are inert on PC. BFBC2 PC never reads a level partition's WorldRenderSettings; the main view runs on code-made settings plus the user's ... | RX-BC1-10 |  |
