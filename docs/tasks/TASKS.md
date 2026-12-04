@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-931 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 51, Queued: battlefield-opfor's phase 7, Queued later 64, On hold 5, Done 653, Dropped or merged 151.
+932 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 52, Queued: battlefield-opfor's phase 7, Queued later 64, On hold 5, Done 653, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (51)
+## Queued next (52)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -72,6 +72,7 @@
 | REPO-07 | bfo, suite, xenolith | repos | One xenolith version for battlefield-opfor: crates and the bundled xenolith.exe from the same pinned rev, a CI check, and the suite on a tagged release: Baseline dependency audit (2026-12-04) found disagreeing xenolith pins: bfo's root Cargo.toml uses tag v0.3.0, opfor-cli uses rev 09d2c9a (PORT-FRESH1 moves it to 248b668), the suite uses tag v0.3.0, and bfo runs ... |  |  |
 | BC1-PORT-03 | xenolith | formats | xenolith builds BFBC1's 3.2 GB streaming bundle in one memory buffer: stream it to disk: PORT-FRESH1 (2026-12-04): port-bfbc1-streaming died without output under RAM pressure; bfo now frees its own 1.4 GB first, but the root cause is in xenolith, which builds the whole streaming bundle in one buffer. ... |  |  |
 | TOOL-11 | suite | editor | The editor's and levelwrite's export reader see only bfo's engine folder, not its modules: read the same layered view the game does: BFO-DATA7: on battlefield-opfor the export reader opens only engine/ and misses modules/<era>, which fails ex1's diff panel. The tests now build a flat view (bc2_gamefs::game::flat_view, hard links in %TEMP%), which ... |  |  |
+| REPO-09 | bfo, suite | repos | The standard bfo layout for BFBC2: engine/ keeps only the runtime and the shared base, BFBC2's own content moves to modules/bfbc2 (stockmp folded in), BFBC1 entries leave engine/: Every other era is self-contained under modules/<era>, but BFBC2's own content lives in engine/ (10 GB: OPFOREngine.exe, frostbite.bin and DLLs together with every BFBC2 MP and campaign level, its menus, VO and ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
