@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-911 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 37, Queued: battlefield-opfor's phase 7, Queued later 57, On hold 6, Done 653, Dropped or merged 151.
+917 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 41, Queued: battlefield-opfor's phase 7, Queued later 60, On hold 5, Done 653, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (37)
+## Queued next (41)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -58,6 +58,10 @@
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
 | REPO-05 | suite | repos | Stop the suite reading OPFOR's working folder: spec citations from a clone of the archived bundle, then repoint or remove the about 55 OPFOR fallbacks and the retired data-registry entries: OPFOR-EXIT0 item B4. The spec pins 390 citations to opfor@5d0feba and reads them with git cat-file from OPFOR's checkout; about 55 suite code paths still fall back to OPFOR's folder. Also retired since 2026-12-04 ... |  |  |
+| SETUP-04 | bfo | release | Prove the install model: Setup and every era at run time never write the player's BFBC2 install, its settings or saves, or its registry key: Baseline: bfo's Setup.exe extracts, converts and organises the player's games into its own Battlefield: OPFOR folder wherever the player chooses, and never overrides or affects the player's BFBC2 install, settings or ... |  |  |
+| REPO-06 | bfo | repos | battlefield-opfor runs and installs without the editor suite: no bc2tools.exe / bfbc2.exe at install or run time: Baseline dependency audit (2026-12-04): bfo needs the editor suite at run time. Current uses: preflight.rs fails without bfbc2.exe; suite_cli.rs looks up bc2tools.exe / bfbc2.exe; opfor-cli causeway-bake and the ... |  |  |
+| REPO-07 | bfo, suite, xenolith | repos | One xenolith version for battlefield-opfor: crates and the bundled xenolith.exe from the same pinned rev, a CI check, and the suite on a tagged release: Baseline dependency audit (2026-12-04) found disagreeing xenolith pins: bfo's root Cargo.toml uses tag v0.3.0, opfor-cli uses rev 09d2c9a (PORT-FRESH1 moves it to 248b668), the suite uses tag v0.3.0, and bfo runs ... |  |  |
+| BC1-PORT-03 | xenolith | formats | xenolith builds BFBC1's 3.2 GB streaming bundle in one memory buffer: stream it to disk: PORT-FRESH1 (2026-12-04): port-bfbc1-streaming died without output under RAM pressure; bfo now frees its own 1.4 GB first, but the root cause is in xenolith, which builds the whole streaming bundle in one buffer. ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -72,7 +76,7 @@
 | HOST-01 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LIVE-03 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (57)
+## Queued later (60)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -105,9 +109,11 @@
 | BF43-LIVE-02 | bfo | navai | BF1943 bots live block (Nemesis on causeway): carrier to beach by LCVP, pilots, AA: Needs the user's approval. Wake: Nemesis bots board, drop, land and capture; a pilot takes off, strafes and bails; AA manned. Pass lines: carrier-to-flag time within 1.5x offline, < 0.5 stuck events per bot-minute, a ... | BF43-BOT-01 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | BF43-BOT-02 | bfo | navai | Per-map learning for BF1943 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | BF43-LIVE-02, CW13 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
 | BF43-NAV-01 | suite | navai | botmeasure on causeway: multimodal routes (carrier to objective by craft) and their gate: The BOTM-GATE idea kept, measured on causeway's .cwnav and multimodal planner (CW9, folded into CW14's gate): per team carrier spawn x objective, found by foot / craft, trip split walk1 / ride / walk2, alight zones ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | MENU-01 | bfo | menus | Console controller-UI polish pass (strings, HUD layers, era extras, per-device controls page, Hub button-art setting): Remaining console controller-look UI polish after CUI1/CUI2/CUI-PS: Xbox/PS3 controller strings per era (controls page, reconnect dialog, prompts), controller-look HUD layers (absorbs CUI-HUD), BFBC1/BF1943 per-era ... |  |  |
 | TOOL-05 | suite | shaders | The exact sun, exposure and fog from a RenderDoc capture: Also R5d's capture leftovers: StreamInstancingFloat programs, panoramic clouds' composite, MinScreenArea, far-water pixels. |  |  |
 | MENU-05 | bfo | menus | Feasibility: offer both console and PC menus / UI, switched by the player's current input method (controller vs keyboard and mouse): The user (2026-12-04): it would be interesting to provide both console and PC menus / UI depending on the player's input method; that would make keyboard / mouse and controller integration easier. Inputs: the console ... |  |  |
+| ONS-BOT-01 | bfo, nemesis, causeway | navai | Onslaught: inject friendly bots to fill the co-op squad, Nemesis on causeway, beside the stock enemies on DICE's .hpd: Ruling 2026-12-04 (NAV-02): Onslaught's stock enemy bots keep reading their own .hpd as designed; the friendly bots we inject to fill out the squad use causeway's navmeshes. Nothing injects friendlies yet (ONS-BOTS ... |  |  |
 | SETUP-02 | bfo | release | Clean-machine rehearsal of the whole Setup into a scratch root with hash comparison against today's install: Clean-machine rehearsal of Setup.exe into a scratch root (empty modules/cache/work, full run, verify-module, hash comparison against today's install). Absorbs SETUP-DRY1 (matrix.json scratch dry run) and WW2B6 ... | SETUP-01 |  |
 | BFO-DATA7 | suite | tooling | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again: TEST-PRUNE1 found tests that only skip today because they look for OPFOR's game\ or work\ folders. They are repairs, not removals: the ~35 OPFOR-only game-tier tests resolve their levels from battlefield-opfor or a ... |  |  |
 | REPO-03 | suite | release | Pre-release Rust naming hygiene: remove round codes from public names and rename wake_* -> ww2_*: Rescoped (2026-12-02): Python/hpdview deletion finished in PX2-PX7 and CLI rename finished in CLI-RENAME; remaining scope is removing internal round codes from public Rust names and standardizing wake_* -> ww2_*. |  |  |
@@ -119,6 +125,7 @@
 | RE-04 | private, suite | re | The decompiled database deepened: DC0 left: names on 1.8 % of functions (reflection getters / setters, EASTL / CRT signatures, the WW2 DLL hook tables), 596 signatures, RecoverClassesFromRTTI not run, 27,050 unconfirmed functions. Feeds NKM / ER / RCX. |  |  |
 | TOOL-07 | suite | shaders | bc2-render: real shadow maps (cascades) instead of the 1x1 always-lit map: bc2-render's shadow map is 1x1 and always lit, so shadows (and the depth-only programs BF43-SHD-03 adds) cannot be checked offline. Blocks play: no. |  |  |
 | TOOL-08 | suite | shaders | bc2-render: LOD and impostor switching by distance: bc2-render stays on LOD0, so LOD1 faults (dragon-teeth streaks), distant tree cards and impostors cannot be seen offline. Blocks play: no. |  |  |
+| REPO-08 | causeway, nemesis, bfo | repos | Make causeway and nemesis game- and engine-agnostic: audit for Frostbite / BFBC2 specifics and move that glue into battlefield-opfor's host: Baseline: causeway (navmesh) and nemesis (bots) are bfo dependencies meant to become game- and engine-agnostic, with the game-specific glue in bfo's host. |  |  |
 | EDIT-01 | suite | terrain | Vegetation in the map editor: what TG4 did not cover (painting, editing the vegetation of existing maps): Custom-model import gives new models their own occlusion data. |  |  |
 | EDIT-02 | suite | shaders | The weather editor: Editor lighting and weather workspace: edit and export custom weather states beside DICE's. Absorbs VW2-rest (lamp placement tool, rain/snow emitters, VW1 leftovers) and VW2e (night-conversion light-fixtures view and ... |  |  |
 | EDIT-03 | suite | editor | The authoring block (logic graph, minimap, destruction, prefabs, cross-game picker, factions, strings and presets): After EDIT-05; scope ruled 2026-11-27: vehicles / weapons / fx / sound / anim only chosen and modified; SP missions out. |  |  |
@@ -134,11 +141,10 @@
 | TOOL-10 | suite | tooling | The full conversion audit sweep through the asset viewer's headless batch: Every AUD-CV1 check on every one of the 985 tracker items (MESH / TEX / DBX first with P1, P2, P13; then the other panels' checks), renders on two build slots, results merged into the tracker as proofs. | EDIT-07 |  |
 | RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. |  |  |
 
-## On hold (6)
+## On hold (5)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | LIVE-01 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 | BC2-LIVE-01 | suite, bfo | editor | The first in-game test of an exported Aurora level: Waits for in-game tests. Includes the first in-game test of any exported level (OPFOR, raised 2026-11-19). OPFOR's 2026-11-05 hold (no Aurora reuse until a full map editor) was lifted by the 2026-11-16 editor ruling. ... |  |  |
 | REL-01 | suite | release | The full suite release: The final suite task; ask the user before starting; ships without tests, with the IN1 diagnostics. |  |  |
