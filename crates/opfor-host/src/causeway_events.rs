@@ -451,15 +451,24 @@ pub mod live {
     unsafe impl Sync for Listener {}
 
     /// Slot 0 is taken as MSVC's scalar deleting destructor (one flags argument; INF-4: never seen called), slot 4
-    /// `onMessage`; the rest are spare no-ops.
+    /// `onMessage`, slot 8 the listener's priority: `register` (0x426E70) calls it with no arguments before it takes
+    /// the manager's lock and keys the listener by it (DICE's AI listener, vtable 0x1419CD0, has 0x40D140 there,
+    /// returning 100). cw13-live: a one-argument thiscall no-op in that slot popped 4 bytes too many, the
+    /// registration faulted inside the manager's lock and the level load stalled.
     #[repr(C)]
     struct VTable {
         destroy: unsafe extern "thiscall" fn(*const Listener, u32),
         on_message: unsafe extern "thiscall" fn(*const Listener, u32, u32, usize, usize),
-        spare: [unsafe extern "thiscall" fn(*const Listener, u32); 2],
+        priority: unsafe extern "thiscall" fn(*const Listener) -> u32,
+        spare: unsafe extern "thiscall" fn(*const Listener, u32),
     }
 
     unsafe extern "thiscall" fn destroy(_this: *const Listener, _flags: u32) {}
+
+    /// DICE's AI listener's priority (0x40D140).
+    unsafe extern "thiscall" fn priority(_this: *const Listener) -> u32 {
+        100
+    }
 
     /// `onMessage(channel, type, message, extra)`: decode at once (the message may not outlive the call) and queue.
     unsafe extern "thiscall" fn on_message(
@@ -493,7 +502,8 @@ pub mod live {
     static VTABLE: VTable = VTable {
         destroy,
         on_message,
-        spare: [destroy, destroy],
+        priority,
+        spare: destroy,
     };
     static LISTENER: Listener = Listener { vtable: &VTABLE };
 
@@ -524,8 +534,26 @@ pub mod live {
         if mm == 0 || REGISTERED_WITH.load(Ordering::Relaxed) == mm {
             return None;
         }
-        let vt = GameMem.ptr(mm)?;
-        let reg = GameMem.u32(vt + super::MM_REGISTER_SLOT)? as usize;
+        // cw13-live diagnostics: each manager's first attempt is logged
+        static DIAG_MM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let first = DIAG_MM.swap(mm, Ordering::Relaxed) != mm;
+        let Some(vt) = GameMem.ptr(mm) else {
+            if first {
+                crate::log_line(&format!("causeway: listener: manager {mm:#010X} has no readable vtable"));
+            }
+            return None;
+        };
+        let Some(reg) = GameMem.u32(vt + super::MM_REGISTER_SLOT).map(|r| r as usize) else {
+            if first {
+                crate::log_line(&format!("causeway: listener: manager {mm:#010X} vtable {vt:#010X} slot unreadable"));
+            }
+            return None;
+        };
+        if first {
+            crate::log_line(&format!(
+                "causeway: listener: manager {mm:#010X} vtable {vt:#010X} register slot -> {reg:#010X}"
+            ));
+        }
         if !(0x0040_0000..=0x01D2_0000).contains(&reg) {
             return None;
         }
@@ -540,6 +568,12 @@ pub mod live {
             None,
         )
         .unwrap_or(0);
+        if ok == 0 {
+            // never call it again on this manager: a fault inside its lock leaves the lock held
+            REGISTERED_WITH.store(mm, Ordering::Relaxed);
+            crate::log_line(&format!("causeway: listener: register call on {mm:#010X} faulted; not retried"));
+            return None;
+        }
         (ok != 0).then(|| {
             REGISTERED_WITH.store(mm, Ordering::Relaxed);
             mm

@@ -42,7 +42,7 @@ fn main() {
         // Link at 0x00200000 so host .text/.rdata/.data (including linked Nemesis crates) sit
         // safely below 0x00400000, and our zero-disk-size BSS arena spans ~0x00330000..0x01E30000,
         // guaranteeing the Windows kernel reserves 100% of 0x00400000..0x01D13000 before any heap/stack.
-        println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00200000");
+        println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00100000");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/DYNAMICBASE:NO");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/FIXED");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/LARGEADDRESSAWARE");
