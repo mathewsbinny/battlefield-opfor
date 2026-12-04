@@ -22,7 +22,7 @@ Nemesis is a git dependency at the same rev for the host and for causeway (one `
 battlefield-opfor ships the recipe, never the file: a `.cwnav` is built from the user's own game data.
 
 1. The level is prepared from the user's install (`bfbc2 prepare_level`, round BFO-DATA1).
-2. The suite builds the level's scene and bakes it: `bc2tools causeway bake <level> --out <file.cwnav> --opfor <root>`
+2. The suite builds the level's scene and bakes it: `bc2tools causeway bake <level> --out <file.cwnav> --root <root>` (suite contract 2; `--opfor` still works)
    (the suite's `bc2-causeway` adapter). `opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>]` runs that
    command with the output set to the place below; Setup is to call it per installed level.
 3. The output is `modules/<era>/ai/levels/<level>/<level>.cwnav`, with `<level>.cwscene` written beside it. Both are
