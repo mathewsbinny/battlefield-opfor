@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-900 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 35, Queued: battlefield-opfor's phase 7, Queued later 54, On hold 7, Done 651, Dropped or merged 146.
+902 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 36, Queued: battlefield-opfor's phase 7, Queued later 55, On hold 7, Done 651, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (35)
+## Queued next (36)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -55,6 +55,7 @@
 | RX-TOOLS-2 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. |  |  |
 | RX-TOOLS-3 | suite | shaders | bc2-render: emitter / particle renderer for offline emitter checks: No offline particle path exists, so neither audit could verify emitters (BFBC1's 12 Systems/Emitter entries, BF1943's 12 emitter programs, houseeffects fire / fog / smoke). Blocks play: no. |  |  |
 | RX-TOOLS-6 | suite | tooling | RX-TOOLS-1's data findings: nam_mp_002cq prepared without weather; renderqa's instanced undergrowth drawn without ugCacheColormap: RX-TOOLS-1 (2026-12-04): (1) the game-tier test stock_levels_resolve_as_their_folder_did fails on bfo because the prepared nam_mp_002cq copy has no weather data: find why prepare_level drops the Vietnam level's ... |  |  |
+| BF43-TUTORIAL | bfo, xenolith | pacific | Vanilla BF1943: port the Wake Island tutorial (wake_island_tutorial: level, plank, target balloon, invisible wall, practice targets, VO, tips): The 2026-11-15 ruling left the tutorial out of Pacific War. Under the baseline, Vanilla BF1943 is a 100% faithful reconstruction, and the user ruled on 2026-12-04 that it includes the tutorial. | BF43-VARIANTS |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | ASSET-VIEWER | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
@@ -70,7 +71,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (54)
+## Queued later (55)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -85,6 +86,7 @@
 | VEH-AI-HELI | OPFOR, bfo, suite | navai | Helicopter bots for BFBC2 and Vietnam as Nemesis air controllers on causeway's air domain: Nemesis virtual players fly the helicopters (AH60, AH64, Mi28, Huey) through player input, on causeway's air layer (CW8 flight floor and helicopter A*, CW10 steering, CW13 host events). No seat-flag route: DICE's ... | CW13 |  |
 | BOT-GATE1 | bfo | release | The causeway navigation gate per level in Setup (BOT-MEAS1's gate idea), logged and shown: Setup runs the navigation measurement gate per level on the baked causeway data (CW14's gates; routes found, islands, walkable area, bake time and size) before installing it, logged and shown. The .hpd gate stays ... |  |  |
 | AIS-rest2-RE3 | suite | navai | The M-COM's armed and destroyed state: Bot RE item 3: the M-COM's arming interaction (BOT-GS-9), its armed state and timer, and the event graph from OnInteraction to onDestroyed; static first, step 9 of the play test as the check. Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| CW17 | causeway | navai | causeway quality bar: audit and close the gaps to a professional, industry-standard navmesh toolkit: The user (2026-12-04): NavKit / DICE parity is retired as a desired outcome; causeway must be a good navkit built to professional, industry-standard quality. causeway replaces the RE'd NavKit / k-navbuild in bfo's ... |  |  |
 | ONS-M2 | bfo | onslaught | Original Xbox Onslaught front end, host answering startPeerHostedGame: The original Xbox Onslaught front end with the host answering startPeerHostedGame, done with the faithful Onslaught port; hours a placeholder. |  |  |
 | ONS-HAND1 | xenolith | onslaught | Turn the hand-made Onslaught state into data: the ONS_MP_004 Dx9 hand edit as a rule, Nelson Bay stage 2, work/xbox_dlc extracts: turn the hand-made state into data: the ONS_MP_004 Dx9 hand edit as a recorded rule, Nelson Bay's stage 2 as a stage, work/xbox_dlc extracts from the STFS |  |  |
 | RX-BC1-10 | bfo, xenolith | shaders | Re-port the 15 BFBC1 levels with xenolith 48d9a63 (RX-BC1-1/2/9) and settle RX-BC1-A's WorldRenderSettings decisions: RX-BC1-A fixed the terrain holes (patch stream per vertex: D3D11 refused draws to 0 on all 15 levels), cloned + translated 36 water / undergrowth-cache entries, and translates WorldRenderSettings (92 fields kept, 4 ... |  |  |
