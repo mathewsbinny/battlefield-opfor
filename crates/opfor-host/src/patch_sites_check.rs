@@ -50,6 +50,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("probes.rs", include_str!("probes.rs")),
     ("profile.rs", include_str!("profile.rs")),
     ("prompts.rs", include_str!("prompts.rs")),
+    ("render_sync.rs", include_str!("render_sync.rs")),
     ("server_browser.rs", include_str!("server_browser.rs")),
     ("start_queue.rs", include_str!("start_queue.rs")),
     ("stats_screens.rs", include_str!("stats_screens.rs")),
@@ -100,6 +101,8 @@ const COMPUTED: &[usize] = &[
 /// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in 0x0041AFB0).
 /// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
+    // BC1FIX1: 0x005CA178 (renderDispatch UI wait moved out of the display lock, render_sync.rs).
+    0x005C_A178,
     0x0041_B07D,
     0x005A_C4C0,
     0x0078_EDA0,

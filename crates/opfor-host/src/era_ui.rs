@@ -115,12 +115,43 @@ pub enum ShimAction {
     HandleAward,
     /// Intercept BF1943-only menu/list/music/tutorial commands and acknowledge cleanly.
     HandleBf1943Legacy,
+    /// A HUD command whose native case reads two comma-separated parts, sent with fewer (BFBC1's one-argument
+    /// `selectWeapon`): tracked and acknowledged, never passed on (the native case would read past its one part).
+    HandleShortArgs,
+}
+
+/// The HUD dispatcher's cases (0x7764F0) that split the argument at commas (0x5175F0) and read the second part
+/// unconditionally (`[parts + 0xC]`): `zoomMinimap` 0x776592, `addEvent` 0x7767CB, `selectWeapon` 0x776A2F,
+/// `selectGadget` 0x776AB4, `setVignette` 0x776C0B, `selectFlynnCrateWeapon` 0x776D14 (round BC1FIX1).
+pub const TWO_PART_HUD_COMMANDS: [&str; 6] = [
+    "zoomMinimap",
+    "addEvent",
+    "selectWeapon",
+    "selectGadget",
+    "setVignette",
+    "selectFlynnCrateWeapon",
+];
+
+/// True when a two-part HUD command's argument has fewer than two non-empty comma-separated parts.
+#[must_use]
+pub fn is_short_two_part(name: &str, args: &str) -> bool {
+    TWO_PART_HUD_COMMANDS.contains(&name)
+        && args.split(',').filter(|p| !p.trim().is_empty()).count() < 2
 }
 
 /// Classify an ingame `FSCommand` for the given active era.
 #[must_use]
 pub fn classify_fscommand(mode: ModeId, name: &str) -> ShimAction {
+    classify_fscommand_args(mode, name, "1,0")
+}
+
+/// Classify an ingame `FSCommand` with its argument (the two-part cases need it).
+#[must_use]
+pub fn classify_fscommand_args(mode: ModeId, name: &str, args: &str) -> ShimAction {
     match mode {
+        ModeId::Bfbc1 | ModeId::Bf1943 if is_short_two_part(name, args) => {
+            ShimAction::HandleShortArgs
+        }
         ModeId::Bfbc1 | ModeId::Bf1943 => match name {
             "setArray" | "setArrayCount" | "setArrayIndex" | "refreshArray" => {
                 ShimAction::HandleArray
@@ -149,6 +180,8 @@ pub struct EraUiState {
     pub active_award_id: String,
     pub fl_page: i32,
     pub lb_page: i32,
+    /// BFBC1's one-argument `selectWeapon` (its kit's weapon choice), kept for when BFBC1's kits land.
+    pub era_weapon_choice: String,
     pub logged_cmds: HashSet<String>,
 }
 
@@ -163,6 +196,7 @@ impl EraUiState {
             active_award_id: String::new(),
             fl_page: 0,
             lb_page: 0,
+            era_weapon_choice: String::new(),
             logged_cmds: HashSet::new(),
         }
     }
@@ -182,6 +216,13 @@ impl EraUiState {
     pub fn apply_award_cmd(&mut self, args: &str) -> bool {
         self.active_award_id = args.to_string();
         self.logged_cmds.insert("setActiveAwardInRound".to_string())
+    }
+
+    pub fn apply_short_args(&mut self, name: &str, args: &str) -> bool {
+        if name == "selectWeapon" {
+            self.era_weapon_choice = args.trim().to_string();
+        }
+        self.logged_cmds.insert(format!("short:{name}"))
     }
 
     pub fn apply_bf1943_legacy(&mut self, name: &str, args: &str) -> bool {
@@ -232,7 +273,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         _ => {}
     }
 
-    match classify_fscommand(mode, &name) {
+    match classify_fscommand_args(mode, &name, &args) {
         ShimAction::PassThrough => {
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe { orig(hud_self, edx, name_ptr, args_ptr) };
@@ -289,6 +330,18 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             if should_log {
                 crate::log_line(&format!(
                     "era_ui({mode:?}): shimmed FSCommand:setActiveAwardInRound('{args}')"
+                ));
+            }
+        }
+        ShimAction::HandleShortArgs => {
+            let should_log = UI_STATE
+                .lock()
+                .ok()
+                .and_then(|mut g| g.as_mut().map(|s| s.apply_short_args(&name, &args)))
+                .unwrap_or(false);
+            if should_log {
+                crate::log_line(&format!(
+                    "era_ui({mode:?}): FSCommand:{name}('{args}') has fewer than the two parts the HUD case reads; acknowledged, not passed on"
                 ));
             }
         }
@@ -419,6 +472,40 @@ mod tests {
             classify_fscommand(ModeId::Bfbc2, "setArray"),
             ShimAction::PassThrough
         );
+    }
+
+    #[test]
+    fn short_two_part_hud_commands_are_shimmed() {
+        // BFBC1's kit screen sends `selectWeapon` with one part (VR4-BC1-1: atoi on the missing second part)
+        for (name, args) in [
+            ("selectWeapon", "2"),
+            ("selectGadget", "1"),
+            ("zoomMinimap", ""),
+            ("setVignette", "1,"),
+        ] {
+            assert_eq!(
+                classify_fscommand_args(ModeId::Bfbc1, name, args),
+                ShimAction::HandleShortArgs,
+                "{name}('{args}')"
+            );
+        }
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bfbc1, "selectWeapon", "0,3"),
+            ShimAction::PassThrough
+        );
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bfbc1, "selectKit", "2"),
+            ShimAction::PassThrough
+        );
+        // BFBC2's own HUD is never touched
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bfbc2, "selectWeapon", "2"),
+            ShimAction::PassThrough
+        );
+        let mut st = EraUiState::new(ModeId::Bfbc1);
+        assert!(st.apply_short_args("selectWeapon", "2"));
+        assert!(!st.apply_short_args("selectWeapon", "3"));
+        assert_eq!(st.era_weapon_choice, "3");
     }
 
     #[test]
