@@ -2,9 +2,11 @@
 //!
 //! Links `nemesis-proto`, `nemesis-core`, `nemesis-nav`, and `nemesis-ai` directly as Rust crates
 //! and implements the three engine bridges:
-//! 1. **Nav Reader**: Reads the traversal v3 side-file into `nemesis_nav::NavMesh` (preferred) or,
-//!    without one, the level's Kynogon `pathdata.hpd` (v1/v2) route graph (`hpd_nav.rs`: world-space
-//!    nodes, border copies merged, handed to Nemesis as a route `NavMesh`), Y-up → Z-up.
+//! 1. **Nav Reader**: causeway's `.cwnav` world as Nemesis's `NavWorld` (round CW13, `causeway_nav.rs`;
+//!    destruction, vehicles and seats fed by `causeway_events.rs`). The legacy path stays behind
+//!    `[dev] nav_backend = legacy` (and for levels without a `.cwnav`) until CW15: the traversal v3 side-file into
+//!    `nemesis_nav::NavMesh` (preferred) or, without one, the level's Kynogon `pathdata.hpd` (v1/v2) route graph
+//!    (`hpd_nav.rs`: world-space nodes, border copies merged, handed to Nemesis as a route `NavMesh`), Y-up → Z-up.
 //! 2. **World Reader**: Ingests Frostbite server entities (health, team, seats, locomotion domain),
 //!    Conquest flags, M-COM armed/destroyed state, and team tickets into `OpforNemesisAdapter`.
 //! 3. **Output Writer**: Dispatches Path A (`HybridOrder`) for DICE's order runtime and Path B
@@ -25,7 +27,10 @@ use nemesis_ai::{
     TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
-use nemesis_nav::{NavMesh, PolyFlags, PolyId, WaypointGraph};
+use nemesis_nav::{NavEvent, NavMesh, PolyFlags, PolyId, WaypointGraph};
+
+use crate::causeway_events::{FeedCounters, VehicleTracker};
+use crate::causeway_nav::{Bc2Vehicle, CausewayConfig, NavBackendChoice, NavHandle};
 use nemesis_proto::{
     Aabb, ActionFlags, AgentCommand, EntityId, EntitySpawn, EntityStateFlags, EntityUpdate,
     FactionId, HighLevelIntent, HostCapabilities, LocomotionDomain, SeatCommand, Tick, Transform,
@@ -350,6 +355,22 @@ pub struct FrostbiteWorldSnapshot {
     pub mcoms: Vec<McomSnap>,
     pub team1_tickets: i32,
     pub team2_tickets: i32,
+    /// Vehicles (causeway: Nemesis entities with a vehicle domain, so the bridge sees their poses).
+    pub vehicles: Vec<VehicleSnap>,
+    /// Navigation events (destruction, seats, vehicles gone), recorded in replays as `WorldEvent::Nav`.
+    pub nav_events: Vec<NavEvent>,
+}
+
+/// One vehicle per frame (Frostbite Y-up position; heading in the host's Nemesis frame).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct VehicleSnap {
+    pub entity_id: EntityId,
+    pub kind: Bc2Vehicle,
+    pub team_id: u16,
+    pub pos_fb: [f32; 3],
+    pub vel_fb: [f32; 3],
+    pub yaw_nem: f32,
+    pub alive: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -380,6 +401,8 @@ pub struct FrostbiteOrderDispatch {
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub struct FrostbiteEntryInputState {
     pub entity_id: EntityId,
+    /// The seat's domain (which controller's axes the analog values are, causeway-steer's table).
+    pub domain: LocomotionDomain,
     pub move_forward: f32,
     pub move_strafe: f32,
     pub aim_yaw_rad: f32,
@@ -458,6 +481,7 @@ pub fn map_command_to_frostbite(
 
             BotControlOutput::DirectInput(FrostbiteEntryInputState {
                 entity_id: cmd.entity_id,
+                domain,
                 move_forward: (cmd.move_dir.dot(fwd) * speed_scale).clamp(-1.0, 1.0),
                 move_strafe: (cmd.move_dir.dot(right) * speed_scale).clamp(-1.0, 1.0),
                 aim_yaw_rad,
@@ -489,6 +513,35 @@ pub fn map_command_to_frostbite(
             })
         }
     }
+}
+
+/// A virtual player's analog axes this tick as causeway-steer's `SteerOutput`: the command's values read by the
+/// seat's controller (foot: move; ground vehicles and boats: throttle / brake / steer; helicopters: collective /
+/// pedals / cyclic; aeroplanes: throttle / rudder / pitch / roll), with the vehicle's input model (gains and signs
+/// [E], identified in the live run).
+pub fn steer_output_for(inp: &FrostbiteEntryInputState) -> causeway_steer::SteerOutput {
+    let c = crate::causeway_nav::AxisCommand {
+        move_forward: inp.move_forward,
+        move_strafe: inp.move_strafe,
+        throttle: inp.vehicle_throttle,
+        steer: inp.vehicle_steer,
+        brake: inp.vehicle_brake,
+        pitch: inp.vehicle_pitch,
+        roll: inp.vehicle_roll,
+        yaw: inp.vehicle_yaw,
+        collective: inp.vehicle_collective,
+        jump: inp.jump,
+        crouch: inp.crouch,
+        prone: inp.prone,
+        sprint: inp.sprint,
+        interact: inp.interact,
+        parachute: inp.deploy_parachute,
+    };
+    crate::causeway_nav::steer_output(
+        &c,
+        crate::causeway_nav::controller_for(inp.domain),
+        crate::causeway_nav::InputModel::default(),
+    )
 }
 
 /// Applies discrete `FrostbiteEntryInputState` actions to a live Frostbite `EntryInputState*`
@@ -563,6 +616,31 @@ pub struct OpforNemesisAdapter {
     default_path: ControlPath,
     tick: u64,
     last_outputs: Vec<BotControlOutput>,
+    /// causeway's bridge when the level runs on it (round CW13).
+    nav: Option<NavHandle>,
+    /// Vehicle entities already spawned into Nemesis.
+    vehicles_in_nemesis: BTreeSet<u32>,
+}
+
+/// The adapter in the process-wide slot. `TacticalAgentManager` holds its navigation as a `Box<dyn NavWorld>`
+/// (no `Send` bound), so the adapter is not `Send` by type.
+struct AdapterSlot(OpforNemesisAdapter);
+
+// SAFETY: the adapter is only reached through `GLOBAL_ADAPTER`'s mutex. The one `NavWorld` the host installs is
+// `causeway_nav::SharedNav` (plain data behind its own mutex, see `NavHandle`); nothing in it is thread-bound.
+unsafe impl Send for AdapterSlot {}
+
+impl std::ops::Deref for AdapterSlot {
+    type Target = OpforNemesisAdapter;
+    fn deref(&self) -> &OpforNemesisAdapter {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for AdapterSlot {
+    fn deref_mut(&mut self) -> &mut OpforNemesisAdapter {
+        &mut self.0
+    }
 }
 
 impl OpforNemesisAdapter {
@@ -606,7 +684,25 @@ impl OpforNemesisAdapter {
             default_path,
             tick: 0,
             last_outputs: Vec::new(),
+            nav: None,
+            vehicles_in_nemesis: BTreeSet::new(),
         }
+    }
+
+    /// Runs the level's bots on causeway: the bridge becomes the manager's `NavWorld` (round CW13).
+    pub fn install_causeway(&mut self, nav: NavHandle) {
+        self.manager.set_nav_world(Box::new(nav.world()));
+        self.nav = Some(nav);
+    }
+
+    /// causeway's bridge, when installed.
+    pub fn causeway(&self) -> Option<&NavHandle> {
+        self.nav.as_ref()
+    }
+
+    /// The manager (tests, probes).
+    pub fn manager(&self) -> &TacticalAgentManager {
+        &self.manager
     }
 
     /// Decodes a Kynogon `pathdata.hpd` file and keeps its route graph as one layer of the level's
@@ -797,6 +893,57 @@ impl OpforNemesisAdapter {
         input.despawns.extend_from_slice(&snap.despawns);
         input.events.extend_from_slice(&snap.events);
 
+        // causeway: vehicles as Nemesis entities (the bridge reads their poses in `observe`), registered with the
+        // bridge when first seen; navigation events as recorded `WorldEvent::Nav`s.
+        if let Some(nav) = self.nav.as_ref() {
+            for v in &snap.vehicles {
+                let id = v.entity_id.index();
+                let pos = fb_to_nemesis(v.pos_fb);
+                let transform = Transform { yaw_rad: v.yaw_nem, ..Transform::from_position(pos) };
+                let flags = EntityStateFlags(if v.alive { EntityStateFlags::ALIVE.0 } else { 0 });
+                let health = if v.alive { 100.0 } else { 0.0 };
+                if self.vehicles_in_nemesis.insert(id) {
+                    let lv = &nav.level;
+                    let pos_cw = crate::causeway_nav::fb_to_cw(v.pos_fb);
+                    let team = u8::try_from(v.team_id).unwrap_or(0);
+                    match crate::causeway_nav::vehicle_template(v.kind, &lv.classes, team, pos_cw, &lv.sites) {
+                        Some(t) => nav.register_vehicle(v.entity_id, t),
+                        None => crate::log_line(&format!(
+                            "causeway: vehicle {id:#x} ({:?}) has no class on this level; not plannable",
+                            v.kind
+                        )),
+                    }
+                    input.spawns.push(EntitySpawn {
+                        entity_id: v.entity_id,
+                        faction: FactionId(v.team_id),
+                        domain: v.kind.domain(),
+                        transform,
+                        velocity: fb_to_nemesis(v.vel_fb),
+                        health,
+                        max_health: 100.0,
+                        flags,
+                        autonomous: false,
+                    });
+                } else {
+                    input.updates.push(EntityUpdate {
+                        entity_id: v.entity_id,
+                        transform,
+                        velocity: fb_to_nemesis(v.vel_fb),
+                        health,
+                        flags,
+                    });
+                }
+            }
+            for ev in &snap.nav_events {
+                if let NavEvent::VehicleGone { vehicle } = ev
+                    && self.vehicles_in_nemesis.remove(&vehicle.index())
+                {
+                    input.despawns.push(*vehicle);
+                }
+                input.events.push(ev.to_world_event());
+            }
+        }
+
         // Feed live human movement directly into Phoenix human-route learning.
         for u in snap.updates.iter().chain(snap.spawns.iter()) {
             if !u.is_ai && u.alive && (u.team_id == 1 || u.team_id == 2) {
@@ -828,8 +975,11 @@ impl OpforNemesisAdapter {
     }
 }
 
-static GLOBAL_ADAPTER: Mutex<Option<OpforNemesisAdapter>> = Mutex::new(None);
+static GLOBAL_ADAPTER: Mutex<Option<AdapterSlot>> = Mutex::new(None);
 static NEMESIS_AI_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The level runs its bots on causeway (round CW13): the vehicle / seat / destruction feed is on.
+static CAUSEWAY_ACTIVE: AtomicBool = AtomicBool::new(false);
+static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
 static AIS_HOLD_JUMP_PID: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -998,6 +1148,17 @@ pub struct FrameBatcher {
     cached_outputs: BTreeMap<u32, BotControlOutput>,
     frame_dt: f32,
     frames_stepped: u64,
+    /// causeway (CW13): vehicles and seats across frames, this frame's vehicles and navigation events.
+    tracker: VehicleTracker,
+    vehicles: Vec<VehicleSnap>,
+    pending_nav: Vec<NavEvent>,
+    feed: FeedCounters,
+}
+
+impl Default for FrameBatcher {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FrameBatcher {
@@ -1011,7 +1172,58 @@ impl FrameBatcher {
             cached_outputs: BTreeMap::new(),
             frame_dt: 1.0 / 30.0,
             frames_stepped: 0,
+            tracker: VehicleTracker::default(),
+            vehicles: Vec::new(),
+            pending_nav: Vec::new(),
+            feed: FeedCounters::default(),
         }
+    }
+
+    /// The vehicle and seat tracker (fed by the live hooks between frames).
+    pub fn tracker_mut(&mut self) -> &mut VehicleTracker {
+        &mut self.tracker
+    }
+
+    /// The destruction feed's counters.
+    pub fn feed_mut(&mut self) -> &mut FeedCounters {
+        &mut self.feed
+    }
+
+    /// Queues navigation events for the next step.
+    pub fn push_nav_events(&mut self, events: impl IntoIterator<Item = NavEvent>) {
+        self.pending_nav.extend(events);
+    }
+
+    /// Ends the tracker's tick: its seat / gone events are queued and this frame's vehicles staged (positions from
+    /// the sightings, velocity from the last two, `dt` seconds apart).
+    pub fn end_vehicle_tick(&mut self, dt: f32) {
+        let t = self.tracker.end_tick();
+        self.pending_nav.extend(t.events);
+        for e in t.new {
+            self.tracker.mark_registered(e);
+        }
+        let dt = if dt.is_finite() && dt > 1e-4 { dt } else { 1.0 / 30.0 };
+        self.vehicles = self
+            .tracker
+            .vehicles()
+            .filter_map(|v| {
+                let kind = Bc2Vehicle::from_name_sid(&v.name_sid)?;
+                let p = [v.matrix[12], v.matrix[13], v.matrix[14]];
+                let vel = v.prev_pos.map_or([0.0; 3], |q| {
+                    let d = [(p[0] - q[0]) / dt, (p[1] - q[1]) / dt, (p[2] - q[2]) / dt];
+                    if d.iter().all(|x| x.is_finite() && x.abs() < 150.0) { d } else { [0.0; 3] }
+                });
+                Some(VehicleSnap {
+                    entity_id: v.entity,
+                    kind,
+                    team_id: v.team,
+                    pos_fb: p,
+                    vel_fb: vel,
+                    yaw_nem: -crate::causeway_nav::fb_matrix_yaw_cw(&v.matrix),
+                    alive: v.alive,
+                })
+            })
+            .collect();
     }
 
     pub fn set_objectives(&mut self, flags: Vec<ConquestFlagSnap>, mcoms: Vec<McomSnap>) {
@@ -1144,6 +1356,8 @@ impl FrameBatcher {
             ..FrostbiteWorldSnapshot::default()
         };
         snap.events.append(&mut self.pending_events);
+        snap.vehicles = std::mem::take(&mut self.vehicles);
+        snap.nav_events.append(&mut self.pending_nav);
 
         for (&pid, ent) in &mut self.entities {
             let pos_fb = if ent.has_pos {
@@ -1254,8 +1468,50 @@ pub struct AisRest2Config {
     pub ai_hold_throttle: Option<u32>,
     pub nemesis_hpd: Option<String>,
     pub sector_offsets: Option<(i32, i32)>,
-    /// `[dev] level` (the dev start trigger's level): finds its `pathdata.hpd` when `nemesis_hpd` is unset.
+    /// `[dev] level` (the dev start trigger's level): finds its `.cwnav` (or, legacy, its `pathdata.hpd` when
+    /// `nemesis_hpd` is unset).
     pub level: Option<String>,
+    /// causeway settings (`[dev] nav_backend`, `cwnav`, `causeway_*`; round CW13).
+    pub causeway: CausewayConfig,
+}
+
+/// Loads the level's `.cwnav` and installs it as the manager's navigation (`Err`: why the legacy path runs).
+pub fn install_causeway_for_level(
+    adapter: &mut OpforNemesisAdapter,
+    opfor_root: &Path,
+    cfg: &CausewayConfig,
+    level: Option<&str>,
+) -> Result<String, String> {
+    if cfg.backend != NavBackendChoice::Causeway {
+        return Err("[dev] nav_backend = legacy".into());
+    }
+    let path = crate::causeway_nav::resolve_level_cwnav(opfor_root, cfg.cwnav.as_deref(), level).ok_or_else(|| {
+        format!(
+            "no .cwnav for level {level:?} (cwnav={:?}; build it: opfor-cli causeway-bake <level>)",
+            cfg.cwnav
+        )
+    })?;
+    let t0 = std::time::Instant::now();
+    let nav = NavHandle::load(&path, cfg.rebuild_tiles_per_tick)?;
+    let lv = std::sync::Arc::clone(&nav.level);
+    adapter.install_causeway(nav);
+    Ok(format!(
+        "causeway '{}' ({} bytes, {} classes, foot={:?} light={:?} heavy={:?} boat={:?} heli={:?} plane={:?}, {} destructible objects / {} parts, {} vehicle spawners from the .cwscene, rebuild {} tiles/tick, loaded in {:.0} ms)",
+        lv.cwnav.display(),
+        lv.bytes,
+        lv.classes.all.len(),
+        lv.classes.foot.map(|c| c.0),
+        lv.classes.light.map(|c| c.0),
+        lv.classes.heavy.map(|c| c.0),
+        lv.classes.boat.map(|c| c.0),
+        lv.classes.heli.map(|c| c.0),
+        lv.classes.plane.map(|c| c.0),
+        lv.parts.objects(),
+        lv.parts.parts(),
+        lv.sites.len(),
+        cfg.rebuild_tiles_per_tick,
+        t0.elapsed().as_secs_f64() * 1000.0
+    ))
 }
 
 /// Initializes the global `OpforNemesisAdapter` (called from `ai_runtime::install` when
@@ -1293,14 +1549,22 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
+    // causeway first (round CW13); the legacy navigation below runs only when it cannot.
+    let causeway = install_causeway_for_level(&mut adapter, opfor_root, &cfg.causeway, cfg.level.as_deref());
+    match &causeway {
+        Ok(msg) => crate::log_line(&format!("opfor_nemesis: navigation source: {msg}")),
+        Err(why) => crate::log_line(&format!("opfor_nemesis: causeway not used ({why}); legacy navigation")),
+    }
+
     // The traversal v3 side-file (`config/nemesis_traversal_v3.txt`) is preferred; without one the level's
     // `pathdata.hpd` route graph(s) are decoded and handed to Nemesis (round NAV-HPD-FIX).
     let side_path = opfor_root.join("config").join("nemesis_traversal_v3.txt");
     let side = std::fs::read_to_string(&side_path)
         .ok()
+        .filter(|_| causeway.is_err())
         .map(|text| decode_traversal_v3_sidefile(&text))
         .filter(|(polys, _)| !polys.is_empty());
-    if side.is_none() {
+    if side.is_none() && causeway.is_err() {
         let hpds = resolve_level_hpds(opfor_root, cfg.nemesis_hpd.as_deref(), cfg.level.as_deref());
         if hpds.is_empty() {
             crate::log_line(&format!(
@@ -1346,15 +1610,21 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
             }
         }
     }
-    let source = adapter.select_nav_source(
-        side.as_ref().map(|(p, q)| (p.as_slice(), q.as_slice())),
-        off_x as f32,
-        off_z as f32,
-    );
-    crate::log_line(&format!("opfor_nemesis: navigation source: {source}"));
+    if causeway.is_err() {
+        let source = adapter.select_nav_source(
+            side.as_ref().map(|(p, q)| (p.as_slice(), q.as_slice())),
+            off_x as f32,
+            off_z as f32,
+        );
+        crate::log_line(&format!("opfor_nemesis: navigation source: {source}"));
+    }
+    CAUSEWAY_ACTIVE.store(causeway.is_ok(), Ordering::Release);
+    if let Ok(mut c) = CAUSEWAY_CFG.lock() {
+        *c = Some(cfg.causeway.clone());
+    }
 
     if let Ok(mut guard) = GLOBAL_ADAPTER.lock() {
-        *guard = Some(adapter);
+        *guard = Some(AdapterSlot(adapter));
     }
 
     let mut batcher = FrameBatcher::new();
@@ -1939,26 +2209,14 @@ mod ais_hooks {
                 unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
                 // Analog axes live at `state + 0x08 + idx*4` (verified in `0x0061_2A00` + TypeInfo):
                 // [0]=EiaThrottle, [1]=EiaStrafe, [2]=EiaBrake, [4]=EiaYaw, [5]=EiaPitch, [6]=EiaRoll.
+                // The axes by the seat's controller, through causeway-steer's `SteerOutput` (round CW13; its
+                // `EntryInputAction` indices are the ones above, its per-controller meaning causeway docs/03 3.9.1).
                 let analogs = (state_ptr + 8) as *mut f32;
-                let throttle = if inp.vehicle_collective.abs() > 1e-3 {
-                    inp.vehicle_collective
-                } else if inp.vehicle_throttle.abs() > 1e-3 {
-                    inp.vehicle_throttle
-                } else {
-                    inp.move_forward
-                };
-                let yaw_or_steer = if inp.vehicle_yaw.abs() > 1e-3 {
-                    inp.vehicle_yaw
-                } else {
-                    inp.vehicle_steer
-                };
+                let steer = super::steer_output_for(inp);
                 unsafe {
-                    *analogs.add(EIA_THROTTLE) = throttle.clamp(-1.0, 1.0);
-                    *analogs.add(EIA_STRAFE) = inp.move_strafe.clamp(-1.0, 1.0);
-                    *analogs.add(EIA_BRAKE) = inp.vehicle_brake.clamp(-1.0, 1.0);
-                    *analogs.add(EIA_YAW) = yaw_or_steer.clamp(-1.0, 1.0);
-                    *analogs.add(EIA_PITCH) = inp.vehicle_pitch.clamp(-1.0, 1.0);
-                    *analogs.add(EIA_ROLL) = inp.vehicle_roll.clamp(-1.0, 1.0);
+                    for (idx, v) in steer.eia_analogs() {
+                        *analogs.add(idx) = v;
+                    }
                     // Populate EntryInputState::dt (`+0xA0`, read by `0x0061_C500`) and `+0xA4` (`0x0061_C520`).
                     *((state_ptr + 0xA0) as *mut f32) = safe_dt;
                     *((state_ptr + 0xA4) as *mut f32) = safe_dt;
@@ -2199,7 +2457,7 @@ mod ais_hooks {
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
             batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
-            batcher.observe_and_maybe_step(
+            let out = batcher.observe_and_maybe_step(
                 adapter,
                 ps.pid,
                 ps.team_id,
@@ -2212,7 +2470,11 @@ mod ais_hooks {
                 dt,
                 LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
-            )
+            );
+            if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
+                causeway_after_observe(batcher, adapter, player, &ps, dt);
+            }
+            out
         } else {
             None
         };
@@ -2233,6 +2495,194 @@ mod ais_hooks {
                 });
             }
             push_virtual_player_input(player, dt, &inp);
+        }
+    }
+
+    static CAUSEWAY_POLLED_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+    static CAUSEWAY_LOGGED_REGISTER: AtomicBool = AtomicBool::new(false);
+
+    /// Reads an entity's Frostbite world matrix (16 floats) via `TRANSFORM_FN` (`0x0061_0A20`).
+    fn read_entity_matrix_fb(ent: usize) -> Option<[f32; 16]> {
+        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+            return None;
+        }
+        type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
+        let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
+        let mut m = [0.0f32; 16];
+        let ok = crate::levelfix::seh::call(
+            || {
+                let p = unsafe { get_transform(ent, std::ptr::null_mut()) };
+                if p.is_null() {
+                    return 0;
+                }
+                for (i, v) in m.iter_mut().enumerate() {
+                    *v = unsafe { *p.add(i) };
+                }
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        (ok != 0 && m.iter().all(|v| v.is_finite())).then_some(m)
+    }
+
+    /// Every live `ServerVehicleEntity` of the server level (TypeInfo `0x01BF_2400`, the entity manager's iterator
+    /// as `discover_live_capture_points` uses it; INF-5: that the iterator lists this class's instances is inferred).
+    fn scan_vehicles(tracker: &mut VehicleTracker) -> usize {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
+        type IterNextFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let create_iter: CreateIterFn = unsafe { std::mem::transmute(ENTITY_MGR_CREATE_ITER) };
+        let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
+        let mut found = Vec::new();
+        let mut iter_buf = [0u32; 8];
+        let _ = crate::levelfix::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if ctx < 0x1_0000 || ctx > 0x7FFF_0000 {
+                    return 1;
+                }
+                let level = unsafe { *((ctx + 0x04) as *const usize) };
+                if level < 0x1_0000 || level > 0x7FFF_0000 {
+                    return 1;
+                }
+                let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
+                if ent_mgr < 0x1_0000 || ent_mgr > 0x7FFF_0000 {
+                    return 1;
+                }
+                unsafe {
+                    create_iter(
+                        ent_mgr,
+                        std::ptr::null_mut(),
+                        iter_buf.as_mut_ptr() as usize,
+                        crate::causeway_events::SERVER_VEHICLE_TYPEINFO,
+                    );
+                }
+                for _ in 0..256u32 {
+                    let v = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
+                    if v < 0x1_0000 || v > 0x7FFF_0000 {
+                        break;
+                    }
+                    found.push(v);
+                }
+                1
+            },
+            None,
+        );
+        let mut n = 0;
+        for v in found {
+            let (Some(sid), Some(m)) = (read_entity_name_sid(v), read_entity_matrix_fb(v)) else { continue };
+            if Bc2Vehicle::from_name_sid(&sid).is_none() {
+                continue;
+            }
+            tracker.see(crate::causeway_events::VehicleSighting { ptr: v, name_sid: sid, team: 0, matrix: m, alive: true });
+            n += 1;
+        }
+        n
+    }
+
+    /// causeway's per-frame feed (round CW13), after a player's observation:
+    /// - on the first player of a new frame: the vehicle scan, the tracker's tick (seats, vehicles gone), the
+    ///   destruction listener's registration and queue;
+    /// - for this player: its vehicle (the controlled entity) and seat (`ServerPlayer` +0xC5C / +0xC58).
+    fn causeway_after_observe(
+        batcher: &mut FrameBatcher,
+        adapter: &mut OpforNemesisAdapter,
+        player: usize,
+        ps: &PlayerSnapRaw,
+        dt: f32,
+    ) {
+        let cfg = CAUSEWAY_CFG.try_lock().ok().and_then(|g| g.clone()).unwrap_or_default();
+        let frame = batcher.frames_stepped() as u32;
+        if CAUSEWAY_POLLED_FRAME.swap(frame, Ordering::AcqRel) != frame {
+            let scanned = if cfg.vehicle_scan { scan_vehicles(batcher.tracker_mut()) } else { 0 };
+            batcher.end_vehicle_tick(dt);
+            if cfg.events {
+                if let Some(mm) = crate::causeway_events::live::ensure_registered(cfg.state_from_component, cfg.event_log)
+                {
+                    crate::log_line(&format!("causeway: channel-0x23 listener registered with message manager {mm:#010X}"));
+                    CAUSEWAY_LOGGED_REGISTER.store(true, Ordering::Relaxed);
+                }
+                let reports = crate::causeway_events::live::drain();
+                if cfg.event_log {
+                    for (ty, msg) in crate::causeway_events::live::drain_raw() {
+                        crate::log_line(&format!("causeway: 0x23 type={ty:#04x} msg={msg:#010X}"));
+                    }
+                    for r in &reports {
+                        crate::log_line(&format!("causeway: report {r:?}"));
+                    }
+                }
+                if !reports.is_empty()
+                    && let Some(nav) = adapter.causeway()
+                {
+                    let lv = std::sync::Arc::clone(&nav.level);
+                    let events = crate::causeway_events::reports_to_events(&reports, &lv.parts, batcher.feed_mut());
+                    if cfg.event_log {
+                        for e in &events {
+                            crate::log_line(&format!("causeway: nav event {e:?}"));
+                        }
+                    }
+                    batcher.push_nav_events(events);
+                }
+            }
+            if frame % 900 == 0
+                && let Some(nav) = adapter.causeway()
+            {
+                let c = nav.counters();
+                let f = *batcher.feed_mut();
+                crate::log_line(&format!(
+                    "causeway: frame {frame}: plans={} events={} tiles_rebuilt={} pending={} version={} | \
+                     0x23 messages={} part_events={} object_events={} unknown_objects={} ambiguous={} | vehicles scanned={scanned}",
+                    c.plans,
+                    c.events,
+                    c.tiles_rebuilt,
+                    c.pending,
+                    c.version,
+                    crate::causeway_events::live::messages(),
+                    f.part_events,
+                    f.object_events,
+                    f.unknown_objects,
+                    f.ambiguous,
+                ));
+            }
+            // Live-run telemetry (docs/plans/causeway-live-run.md): every occupied vehicle's pose twice a second;
+            // speeds, rates and braking come from consecutive lines offline.
+            if cfg.event_log && frame % 15 == 0 {
+                for v in batcher.tracker_mut().vehicles().filter(|v| !v.seats.is_empty()) {
+                    crate::log_line(&format!(
+                        "causeway: veh frame={frame} ent={:?} sid={} team={} pos=({:.2},{:.2},{:.2}) yaw={:.4} seats={:?}",
+                        v.entity,
+                        v.name_sid,
+                        v.team,
+                        v.matrix[12],
+                        v.matrix[13],
+                        v.matrix[14],
+                        crate::causeway_nav::fb_matrix_yaw_cw(&v.matrix),
+                        v.seats,
+                    ));
+                }
+            }
+        }
+        if ps.alive && ps.in_vehicle {
+            let ent = call_player_controlled_entity(player);
+            let seated_vehicle = guarded_u32(player.wrapping_add(crate::causeway_events::PLAYER_SEATED_VEHICLE))
+                .map(|v| v as usize)
+                .filter(|&v| (0x1_0000..=0x7FFF_0000).contains(&v))
+                .unwrap_or(ent);
+            let seat = guarded_u32(player.wrapping_add(crate::causeway_events::PLAYER_SEATED_SEAT)).unwrap_or(0);
+            if let (Some(sid), Some(m)) = (read_entity_name_sid(seated_vehicle), read_entity_matrix_fb(seated_vehicle)) {
+                batcher.tracker_mut().see(crate::causeway_events::VehicleSighting {
+                    ptr: seated_vehicle,
+                    name_sid: sid,
+                    team: ps.team_id,
+                    matrix: m,
+                    alive: true,
+                });
+            }
+            if seat < 32 {
+                batcher.tracker_mut().seat(seated_vehicle, seat as u8, ps.pid);
+            }
         }
     }
 
@@ -3439,6 +3889,7 @@ mod tests {
             }],
             team1_tickets: 15,
             team2_tickets: 40,
+            ..FrostbiteWorldSnapshot::default()
         };
 
         let outputs = adapter.ingest_world_snapshot(&snap);

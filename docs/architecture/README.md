@@ -23,6 +23,8 @@ Per-repository articles:
 - [tool-suite.md](tool-suite.md)
 - [project-opfor-bfbc2.md](project-opfor-bfbc2.md)
 - [retired-and-planned.md](retired-and-planned.md)
+- [causeway-navigation.md](causeway-navigation.md): the host's MP bots on causeway (CW13): the `.cwnav`'s place and bake,
+  the `[dev]` switches, frames, engine events, vehicles and steering.
 - [OPFOR_README.md](../research/opfor/OPFOR_README.md): project-opfor-bfbc2's README body of 2026-11-27, a dated source (not current
   truth).
 

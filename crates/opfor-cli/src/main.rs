@@ -199,6 +199,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "write-manifests" => setup_bootstrap::cmd_write_manifests(root, &args[1..]),
         "vietnam-toggle" => setup_bootstrap::cmd_vietnam_toggle(root, &args[1..]),
         "suite-check" => suite_cli::cmd_suite_check(root, &args[1..]),
+        "causeway-bake" => suite_cli::cmd_causeway_bake(root, &args[1..]),
         "mapedit-install" => mapedit_install::cmd_mapedit_install(root, &args[1..]),
         "mapedit-uninstall" => mapedit_install::cmd_mapedit_uninstall(root, &args[1..]),
         "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
@@ -255,6 +256,7 @@ fn print_usage() {
            opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
+           opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
            opfor-cli sync-cache\n\
