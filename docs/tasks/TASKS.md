@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-889 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 36, Queued: battlefield-opfor's phase 7, Queued later 57, On hold 8, Done 635, Dropped or merged 146.
+890 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 33, Queued: battlefield-opfor's phase 7, Queued later 58, On hold 8, Done 638, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (36)
+## Queued next (33)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -29,7 +29,7 @@
 | SCR4b | xenolith | shaders | SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out): SC1-rest: BF1943 undergrowth from its own Xbox entries (O6 out). CT1 impact: donor; when: after SCR4a; 3 tracker items; groups: undergrowth-translate. With AUD-CV1's AUD-D5 (2026-11-28): the installed Beach_grass_01 ... |  |  |
 | SCR7a | xenolith | shaders | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9: SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9. CT1 impact: donor; when: after SC1; 48 tracker items; groups: sm3-interpolator-packing. Reopened 2026-12-04 (AUD-BC1): the ... | SC1b-1, RX-BC1-7 |  |
 | SCR7b | xenolith | shaders | SC1-rest: interpolator packing, the 47 objects compiled + render QA: SC1-rest: interpolator packing, the 47 objects compiled + render QA. CT1 impact: donor; when: after SCR7a; 48 tracker items; groups: sm3-interpolator-packing. Reopened 2026-12-04 (AUD-BC1): as SCR7a: the MatMask ... | SCR7a, RX-BC1-7 |  |
-| SCR9-DONORS | xenolith, bfo | shaders | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity: Completed (xenolith de56612, ccf8ec4, c90e062 + bfo dbad782): retired BF1943_KEEP_DONOR ([], rotors/propellers/glass translate natively across Dx9/Dx10/Dx11), landed SCR9a/b/c 4-tier SM3.0 Dx9 sampler ladder, wired ... | RX-BC1-3, RX-BC1-4, RX-BC1-7, RX-BF43-2, RX-BF43-4 |  |
+| SCR9-DONORS | xenolith, bfo | shaders | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity: Completed (xenolith de56612, ccf8ec4, c90e062 + bfo dbad782): retired BF1943_KEEP_DONOR ([], rotors/propellers/glass translate natively across Dx9/Dx10/Dx11), landed SCR9a/b/c 4-tier SM3.0 Dx9 sampler ladder, wired ... | RX-BC1-3, RX-BC1-4, RX-BC1-7, RX-BF43-2 |  |
 | NAV-HPD-2 | bfo | navai | NAV-HPD-FIX follow-ups: path data per level at level start, side-file sector units, off-mesh snapping, planning off the game thread: Left by NAV-HPD-FIX: (1) the path data is picked once at start-up from [dev] nemesis_hpd / [dev] level, so levels started from the menu still get the flat grid: re-pick at each level start; (2) bfo reads only the ... |  |  |
 | VR4-BC1-1 | bfo, xenolith | bfbc1 | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps: Blocker 1 for BFBC1. Every Gold Rush map loads to the in-game menu and kit selection; Deploy crashes in a reference-count release at 0x41B8B0 called from 0x776A8C, inside the HUD command dispatcher the host ... |  |  |
 | VR4-BC1-2 | bfo, xenolith | bfbc1 | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute: Blocker 2 for BFBC1, 8 dumps with one signature: the game thread waits forever in 0xA351A0 for a frame job that never finishes (SP_06/07/08, several MP maps, the menu's quick match). Probably the terrain / ... |  |  |
@@ -50,10 +50,7 @@
 | RX-BF43-1 | xenolith | shaders | BF1943 Dx9: SM3 sampler allocation and silent Dx9 donor fallbacks (soldiers, trees, cliffs, trenches, godrays): AUD-BF43 cluster CL1: Dx9 fails the Dx11 comparison on 3p / 1p soldiers (SSIM 0.03-0.88 against the DICE donor baseline p10 0.933), fill_tree, beech_01, cliff_01, poleground / stoneground, straight_18m trench and ... |  |  |
 | RX-BF43-2 | xenolith, suite | shaders | BF1943 engine-contract systems: translate its own 12 emitter programs, WaterOcean and 3 weather Environment programs: AUD-BF43 cluster CL2: Systems/Emitter/Shaders/* (12), Shaders/WaterOcean and Systems/Weather/Shaders/Surface/Environment{Main,CubemapMain,HalfResMain} are kept on DICE's BFBC2 programs: the xenolith log says 'system ... |  |  |
 | RX-BF43-3 | bfo, xenolith | pacific | BF1943 far ocean: deep water near-black and no ocean beyond the terrain square: AUD-BF43 cluster CL3, item W-ocean-far: bc2-render World draws the deep water near-black (Wake: 48.8% of the overview frame, 58.3% of the carrier frame) and the sky past the terrain edge; this matches PLAY1's live ... | RX-BF43-2 |  |
-| RX-BF43-4 | xenolith | shaders | BF1943 matched donors: DragonTeeth, Pillbox, WallWooden, House_06 bricks, ConcreteShard, Coral boulders: AUD-BF43 cluster CL4 without its undergrowth part (that stays SCR4b, reopened): DragonTeeth (LOD1 has no program: streaks), PillboxBunker, WallWooden_t01v01_Br (DICE names on modified meshes), House_06_8x8 MatMask ... |  |  |
-| RX-BF43-5 | xenolith | shaders | BF1943 weapons translated mode: M1 Garand 3p family pass 5 vs pass 0; non-BF1943 weapons native on the BFBC2 shader: AUD-BF43 cluster CL5: with --weapons, 49 BF1943 weapon entries stay donor on Wake: 19 'would lose a permutation' (the M1 Garand 3p family draws pass 0 instanced; the translator offers pass 5 only), 30 have no BF1943 ... |  |  |
 | RX-BF43-6 | bfo, xenolith | pacific | BF1943: port its own buildings and 56 smaller objects (drop the BFBC2 look-alike swap): AUD-BF43 cluster CL6 (items B-buildings-substituted, X-not-converted): Airtower, Hangar, Factory, Storeroom, BeachHouse_t01, GuardTower, Warehouse, Bunker_1, RepairPlatform and 56 smaller objects (JettyBig ... |  |  |
-| RX-BF43-7 | bfo | pacific | BF1943: 32 DICE textures missing from the WW2 level stack (hedgehogs black): AUD-BF43 cluster CL7, item O-missing-textures: 32 textures (Metal_Hedgehog, Oildrum, Pallet, GardenFurniture, Tire, PilePlanks, LadderMetal, harbour fences ...) are not found through bfo's package.mft stack; the ... |  |  |
 | RX-TOOLS-1 | suite, xenolith | shaders | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes: Tooling gaps of AUD-BC1 (C-TOOLS) and AUD-BF43 (CL8): bc2-render has no loader for battlefield-opfor's modules layout (the audit's bc1view shows the fix: Files::bundles + missed() / fetch() + scene placements from ... |  |  |
 | RX-TOOLS-2 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. | RX-TOOLS-1 |  |
 | RX-TOOLS-3 | suite | shaders | bc2-render: emitter / particle renderer for offline emitter checks: No offline particle path exists, so neither audit could verify emitters (BFBC1's 12 Systems/Emitter entries, BF1943's 12 emitter programs, houseeffects fire / fog / smoke). Blocks play: no. | RX-TOOLS-1 |  |
@@ -71,7 +68,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (57)
+## Queued later (58)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -128,6 +125,7 @@
 | BFO-DATA7 | suite | tooling | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again: TEST-PRUNE1 found tests that only skip today because they look for OPFOR's game\ or work\ folders. They are repairs, not removals: the ~35 OPFOR-only game-tier tests resolve their levels from battlefield-opfor or a ... |  |  |
 | INSP-ONS1 | suite | editor | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity: BFO-DATA1 made ons_mp_004 resolve from battlefield-opfor's onslaught module, so bc2-editor's inspector_parity test reached it for the first time and found 6,575 entities against the 7,100 in ... |  |  |
 | RX-BF43-10 | bfo, xenolith | terrain | BF1943 terrain decals disabled (27 spline, 69 quad, 60 strips) and dead MP_005 entries: AUD-BF43 item T-terrain: terrain patches and masks render plausibly on all 4 levels (Dx11 pass), but terrain decals are not converted (27 spline decals, 69 quad decals, 60 strips disabled) and Terrains/MP_005 ... |  |  |
+| RX-BF43-11 | xenolith | pacific | BF1943 mesh converter keeps the binormal sign (position.w) on mirrored UVs: RX-BF43-A computes the missing binormal for DICE's skinned layout as cross(tangent, normal) * position.w, as DICE's shaders do; it matches the Xbox binormal on 98% of 2,994 matched M1 Garand vertices. The converter ... |  |  |
 | RX-BF43-8 | xenolith | shaders | BF1943 depth-only programs and billboards: distant tree cards drawn as squares: AUD-BF43 items V-tree-cards and D-kind9-layout-depth: 107 / 117 / 122 / 81 translated entries per level have no depth-only program (MatMask bricks, mesh-particle fronds, palm / acacia fronds, billboards, decals) ... |  |  |
 | RX-BF43-9 | bfo, xenolith | pacific | BF1943 minimap ocean image: the console shader has no PC entry (streaked image): AUD-BF43 item W-minimap: PLAY1's live log 'Wake ocean minimap shader unavailable; native image retained'; the minimap image is streaked on Wake, Guadalcanal and Iwo Jima. Blocks play: no. |  |  |
 | RX-TOOLS-4 | suite | shaders | bc2-render: real shadow maps (cascades) instead of the 1x1 always-lit map: bc2-render's shadow map is 1x1 and always lit, so shadows (and the depth-only programs RX-BF43-8 adds) cannot be checked offline. Blocks play: no. | RX-TOOLS-1 |  |
@@ -146,13 +144,16 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | RX-LIVE-1 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 
-## Done (635)
+## Done (638)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | TEST-PRUNE1 | 2026-12-04 | unreleased | suite, xenolith, bfo | Prune the tests that slow the suite down: duplicates, screenshot-only tests, the kill sweeps run side by side |  |
+| RX-BF43-7 | 2026-12-04 |  | bfo | BF1943: 32 DICE textures missing from the WW2 level stack (hedgehogs black) |  |
+| RX-BF43-5 | 2026-12-04 |  | xenolith | BF1943 weapons translated mode: M1 Garand 3p family pass 5 vs pass 0; non-BF1943 weapons native on the BFBC2 shader |  |
+| RX-BF43-4 | 2026-12-04 |  | xenolith | BF1943 matched donors: DragonTeeth, Pillbox, WallWooden, House_06 bricks, ConcreteShard, Coral boulders |  |
 | CW9 | 2026-12-04 |  | causeway | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning |  |
 | CW7 | 2026-12-04 |  | causeway, suite | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions |  |
 | CW12 | 2026-12-04 |  | causeway | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays |  |
