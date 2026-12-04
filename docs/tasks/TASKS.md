@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-891 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 30, Queued: battlefield-opfor's phase 7, Queued later 58, On hold 8, Done 642, Dropped or merged 146.
+891 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 30, Queued: battlefield-opfor's phase 7, Queued later 57, On hold 8, Done 643, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -65,7 +65,7 @@
 | HK-R1-R7 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LV4 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (58)
+## Queued later (57)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -115,7 +115,6 @@
 | VR4-BC1-6 | xenolith, bfo | bfbc1 | BFBC1: MP kit selection shows BFBC2's 4 kits and weapons instead of BFBC1's 5 kits: Blocker 6 for BFBC1. The MP gameplay data is BFBC2's: kit selection lists BFBC2's 4 kits and their weapons. Port BFBC1's 5 kits and weapons (with BC1-DICE's content-matched dedup and the BFBC1 port rules). |  |  |
 | VR4-BC1-7 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... |  |  |
 | VR4-BF43-3 | bfo | menus | BF1943: menu polish (raw keys, stats subtitle, overlaps, trial time, tutorial listed, settings pages): Blocker 3 for BF1943. Raw keys SCOREBOARD_LISTHEADER / MP_NO_FRIENDS_MSG; stats subtitle '5,2,4000'; 'PREFERRED MAPANY' overlap; 'REMAINING TRIAL TIME 166 MINUTES'; Play Tutorial still listed (excluded by the user's ... |  |  |
-| BFO-DATA3 | suite | docs | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout: bc2-devtools spec.rs resolves opfor: citations to <projects>\project-opfor-bfbc2 (spec/README.md:95): about 1,300 in 77 spec files (src/tools 506, docs/engine 474 - deleted in DOC1, src/dll 298). Re-cite to ... |  |  |
 | BFO-DATA4 | suite, bfo | tooling | The other NavKit / nav / harness / stockmp tools on game_dir / work_dir, --opfor renamed --root: BFO-DATA1 repointed NavKit's prepare / Project, bc2-navbuild's inputs, the editor, bc2-render and bc2-causeway. Still joining <root>\game and <root>\work directly: bc2-cli navtools (navvehicle, navair, navnaval ... |  |  |
 | BFO-DATA5 | xenolith | shaders | xenolith: the shader ratchet and corpus tests off OPFOR's paths: engines/frostbite-shaders/tests/shader_ratchet.rs:391-406 defaults to project-opfor-bfbc2\game\Package\levels\{wake_island_s,ww2_common} (the only hard-coded OPFOR default left in the three repos): point it at ... |  |  |
 | BFO-DATA7 | suite | tooling | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again: TEST-PRUNE1 found tests that only skip today because they look for OPFOR's game\ or work\ folders. They are repairs, not removals: the ~35 OPFOR-only game-tier tests resolve their levels from battlefield-opfor or a ... |  |  |
@@ -141,7 +140,7 @@
 | LIC-DEFER | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 | RX-LIVE-1 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 
-## Done (642)
+## Done (643)
 
 Most recent first.
 
@@ -159,6 +158,7 @@ Most recent first.
 | CW12 | 2026-12-04 |  | causeway | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays |  |
 | CW11 | 2026-12-04 |  | causeway | causeway: tactical layer - cover points, visibility clusters, exposure, role-scored vantage points and baked spawn-to-objective lanes, destruction-aware |  |
 | BFO-DATA6 | 2026-12-04 | unreleased | suite, bfo | Docs: NavKit QUICKSTART, the editor's README / EDITOR_ARCHITECTURE, bfo README on bfo + the data root |  |
+| BFO-DATA3 | 2026-12-04 | unreleased | suite | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout |  |
 | BFO-DATA1 | 2026-12-04 | unreleased | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
 | VR4 | 2026-12-03 |  | bfo | VR4: live RenderDoc run on every BFBC1 and BF1943 level and menu (2026-12-03) |  |
 | TOOLS-RS1 | 2026-12-03 | unreleased | suite | Rust replacements for the retired tasks/build.py, spec/trace.py and run_tests.py | `<suite>/rust/BENCHMARKS.md` "TOOLS-RS1" |
