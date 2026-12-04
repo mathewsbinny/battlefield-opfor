@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-849 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 12, Queued: battlefield-opfor's phase 7, Queued later 53, On hold 7, Done 624, Dropped or merged 146.
+850 tasks; the suite at version 0.38.0. Lanes: In progress 0, Ready to merge 0, Queued next 13, Queued: battlefield-opfor's phase 7, Queued later 53, On hold 7, Done 624, Dropped or merged 146.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,11 +18,12 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (12)
+## Queued next (13)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | ASSET-VIEWER | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
+| CW-RE2 | causeway, suite, private | re | DICE vehicle physics for causeway: turning radius, top speed, acceleration, braking, reverse and input response per BFBC2 vehicle: CW6 found DICE's vehicle files carry slope grip and wheel spans but no turning radius or top speed, so causeway's vehicle classes use rsnvhybrid's 4.5 m radius and estimated speeds. Read the vehicle physics DBX data ... | CW6 |  |
 | CW1 | causeway | navai | causeway: workspace, .cwscene / .cwnav containers, synthetic corpus, golden ratchet, i686 build: The Rust workspace (causeway-format, -build, -runtime, -steer, -nemesis), the versioned chunked formats of docs/02-integration.md, a synthetic test corpus (stairs, multi-storey house, bridge, destructible wall, pier ... |  |  |
 | CW2 | causeway | navai | causeway: ground voxel pipeline per agent class (rasterise, filters, compact, erode, regions, contours, polys, detail, tiles): Our own implementation of Recast's stages (docs/03-techniques.md 3.2) with per-span part tags, layer regions for stacked floors, infantry 0.25 m cells (0.2 m detailed tiles), vehicle classes at 0.5 m sharing one ... | CW1 |  |
 | NAV-HPD-2 | bfo | navai | NAV-HPD-FIX follow-ups: path data per level at level start, side-file sector units, off-mesh snapping, planning off the game thread: Left by NAV-HPD-FIX: (1) the path data is picked once at start-up from [dev] nemesis_hpd / [dev] level, so levels started from the menu still get the flat grid: re-pick at each level start; (2) bfo reads only the ... |  |  |
@@ -92,7 +93,7 @@
 | CW10 | causeway | navai | causeway: steering - ORCA with navmesh edges for infantry, pure pursuit / Stanley for vehicles and boats, trajectory tracking for aircraft: causeway-steer; vehicle velocity-obstacle checks that slow or stop only; outputs desired velocities / poses that Nemesis's controllers turn into input axes through a per-vehicle input model calibrated in the host. | CW3 |  |
 | CW11 | causeway | navai | causeway: tactical layer - cover points, visibility clusters, exposure, role-scored vantage points and baked spawn-to-objective lanes, destruction-aware: Half / full cover along navmesh boundaries tagged by the part that provides them, sparse visibility sets per tile pair within 300 m, voxel line of sight at run time; queries for Nemesis's cover, perch and flank ... | CW5 |  |
 | CW12 | causeway | navai | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays: Needs the user's approval for the nemesis changes: NavWorld in nemesis-nav, TacticalAgentManager on a dyn NavWorld, legs driving SeatCommand / JUMP / DEPLOY_CHUTE / domain-controller swaps, a recorded nav-event ... | CW9, CW10 |  |
-| CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_006 Conquest with boats). | CW12, CW-RE1 |  |
+| CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_006 Conquest with boats). ... | CW12, CW-RE1, CW-RE2 |  |
 | CW14 | suite, causeway | navai | causeway validation gates: botmeasure on causeway for all 73 levels, routes vs NavKit and DICE, multimodal scenarios, perf and determinism ratchet: The baseline must meet or beat NavKit's navmp1 baseline on routes found, islands and walkable area; bake time and size budgets; byte-identical rebakes; one-way ratchet like the goldens. Added 2026-12-03 (the user) ... | CW9 |  |
 | CW15 | suite, bfo | navai | Retire NavKit / k-navbuild from OPFOR's multiplayer path (after CW14), freeze the DICE-parity rounds: Per the retired-tools policy for the MP path only: bfo's HPD and traversal-v3 loaders and the stock-MP Kynapse layers leave the MP bot path once CW14 passes. bc2-navbuild's builder and k-navbuild stay frozen as-is ... | CW13, CW14 |  |
 | CW3 | causeway | navai | causeway: run-time queries (tile mesh, BV tree, A* + funnel, nearest, raycast) and HPA* over tile portals: causeway-runtime: loading .cwnav tiles, point location, polygon A* with deterministic tie-breaks, string pulling, on-mesh raycast, the abstract HPA* graph per class with intra-tile costs, cost overlays (Nemesis ... | CW2 |  |
