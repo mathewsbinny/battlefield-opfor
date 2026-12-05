@@ -59,9 +59,34 @@ modes. All 73 MP rows of BFBC2, Vietnam, BFBC1 and BF1943 match (Coral Sea's des
 - ONS_MP_005GR (the community mod's own level) is not listed and not registered, on purpose. The Onslaught rows
   carry mode key RUSH, but ONS_MP_005's description is Conquest. Both: **ONS-PORT-05**. Faithful port: **ONS-PORT-01**.
 - BF1943 no spawn: **BF43-FIX-03**. BFBC1 stuck on kit selection: **BC1-FIX-04**.
+- ONS_MP_005GR is still in the merged `package.mft`, because the Onslaught module ships its bundles. Since this
+  change, `sync-cache` also names its 3 base bundles in `bundleManifest`, by the same generic rule. It has no
+  `maps.ini` row, so no menu offers it. Whether to drop it from the module: **ONS-PORT-05**.
+
+## Result (live, 2026-12-04, worktree build of `menu-09`)
+Each level was started once through the dev autostart (`[dev] level` / `start_type`) in a worktree live root. The
+host log was followed to the in-level marker, then a screenshot and a RenderDoc capture were taken about 75 s in.
+There were 98 sessions; the evidence is in round MENU-09's `sessions/` and `results.json`.
+
+| Era | Levels run | Loads | Screen at about 75 to 90 s |
+|---|---|---|---|
+| BFBC2 MP | 41 | 41 | SELECT SPAWN POINT in each mode's layout (Conquest, Rush, Squad Rush, SQDM) |
+| BFBC2 SP | 13 | 13 | game world on 7; black on SP_005, SP_007, SP_008, SP_01, SP_02, SP_03 (in match, no crash; probably the intro movie, which no key could skip) |
+| Vietnam | 20 | 20 | SELECT SPAWN POINT |
+| BFBC1 MP | 8 | 8 | in-game menu (ENTER BATTLE) |
+| BFBC1 SP | 7 | 0 | **crash in the load**: a null+0x24 read at eip `0x58FA09` (SP_01, 02, 03, 07) or `0x5AC4DD` (SP_05, 06, 08). It also happens without RenderDoc. Proposed: a dedicated crash round. |
+| BF1943 | 4 | 4 | CHOOSE KIT / AUTO-SPAWN. The loading screen names the donor level ("PORT VALDEZ"), and Coral Sea shows "Missing GM tag: airsuperiority" (proposed: BF43-LOADSCREEN) |
+| Onslaught | 4 | 4 | SELECT SPAWN POINT (US ARMY), after `sync-cache` added the base bundles |
+
+Not tested live: spawning (`spawns` is null) and walking the menu pages. A Windows Firewall prompt for the
+worktree's `OPFOREngine.exe` held input focus for the whole run; answering it was left to the user. The host only
+sends keys to a focused game, so the menu paths rest on the static model above. The captures were triggered
+through RenderDoc's target control, which needs no focus.
 
 ## Reproduce
 `_rounds/menu-09/scripts/static_scan.py <bfo root> static.json` (read-only, about 40 s), then `build_results.py`.
+Live (needs `LIVE.lock`): `setup_live.sh up`, `mkplans.py`, `batch.sh <deadline epoch>`, `setup_live.sh down`,
+then `rdrun.sh`, `collect_live.py . visual.json` and `build_results.py`.
 
 ## Sources
 - Round MENU-09's `results.json` and `static.json`.
