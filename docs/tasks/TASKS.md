@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-934 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 50, Queued: battlefield-opfor's phase 7, Queued later 64, On hold 5, Done 657, Dropped or merged 151.
+936 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 51, Queued: battlefield-opfor's phase 7, Queued later 65, On hold 5, Done 657, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (50)
+## Queued next (51)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -47,7 +47,6 @@
 | TOOL-02 | suite | shaders | bc2-render: whole-level World path on Dx9 and Dx10: bc2-render's World is Dx11 only; Dx9 is checked only per mesh (renderqa render / apicompare / patches on D3D9Ex), so the audits could not verify whole levels on Dx9 (BF1943 item Dx9-whole) or Dx10. Blocks play: no. |  |  |
 | TOOL-04 | suite | tooling | RX-TOOLS-1's data findings: nam_mp_002cq prepared without weather; renderqa's instanced undergrowth drawn without ugCacheColormap: RX-TOOLS-1 (2026-12-04): (1) the game-tier test stock_levels_resolve_as_their_folder_did fails on bfo because the prepared nam_mp_002cq copy has no weather data: find why prepare_level drops the Vietnam level's ... |  |  |
 | BF43-PORT-07 | bfo, xenolith | pacific | Vanilla BF1943: port the Wake Island tutorial (wake_island_tutorial: level, plank, target balloon, invisible wall, practice targets, VO, tips): The 2026-11-15 ruling left the tutorial out of Pacific War. Under the baseline, Vanilla BF1943 is a 100% faithful reconstruction, and the user ruled on 2026-12-04 that it includes the tutorial. USER-01-PREP ... | BF43-SETUP-01 |  |
-| ONS-REPO-01 | bfo, xenolith | onslaught | Remove Napisal's Onslaught work from battlefield-opfor, xenolith and the data root, and delete it from project-opfor-bfbc2: Baseline 2026-12-04: Napisal's Onslaught work is retired; the faithful port from Xbox data (ONS-PORT-01) is the only path. Known traces: _data/sources/opfor/napisal_ons_2026-10-29 ... |  |  |
 | SHD-01 | xenolith | shaders | Translated emitter shaders: feed the real vertex-shadow factor per API, read PC linear depth, drop invScreenSize, fix Wake's Dx9 emitter VS (BFBC1 and BF1943): RX-REND1 (bc2-render particle A/B): factor 0 removes the warm key light from the plume (display brightness x0.44-0.52), so the user's condition for 0 fails. On PC, Dx10/11 draw the ShaderFragment layout and DICE's PC ... |  |  |
 | BF43-SHD-06 | xenolith | shaders | BF1943 Dx9 sky: xenolith's translated Dx9 sky program is a 1-instruction stub that draws solid green: RX-REND1: the sky passes on Dx10/11 for Wake, Iwo, Guadalcanal and Coral Sea (clouds with the skydome mesh), but on Dx9 the translated sky program is a 1-instruction stub drawing solid green. Also open from RX-REND1 ... |  |  |
 | ONS-PORT-03 | bfo | onslaught | Onslaught personal bests and profile flags on the faithful Xbox port: keep them local and updated, wired to the port's own best-time UI: OPFOR-EXIT0 item B5. OPFOR's game copy kept Onslaught best times (onslaught_times.ini [best] Levels_ONS_MP_008 / _002) and profile flags ([redeemed] f2000, [unlocks] all_progression, [gamemode] pacific); archived in ... |  |  |
@@ -61,6 +60,8 @@
 | BF43-HOST-02 | bfo | input | BF1943 horn and landing gear: hard-coded H / G keys read even when the game is not focused, no pad binding, not rebindable: INPUT-INV G8 (functional, BF1943): eras/bf1943.rs reads H and G through GetAsyncKeyState. |  |  |
 | BF43-FIX-03 | bfo | pacific | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load: LIVE-CRASH1: with BF43-FIX-01 fixed, Wake loads on engine mode 2 to the kit / spawn screen, but deploying fails: the HUD sends selectKit('undefined'). Likely the kit list the BF1943 spawn screen reads is empty or ... |  |  |
 | BC1-FIX-04 | bfo | eras | BFBC1: Monastery Day2, Ignition Day1 and the quick-match game stay on kit selection; the play driver's deploy keys do not work on two maps: LIVE-CRASH1: after the deploy-crash fix a player spawned on Harbour Day1 and Beachhead Day1, but on Monastery Day2, Ignition Day1 and the quick-match game the session stayed on kit selection (no crash). It may be the ... |  |  |
+| ONS-PORT-04 | bfo, xenolith | onslaught | Onslaught method study: recipe on a copied PC level vs a full port of the Xbox level, decided per level by evidence: The user (2026-12-04): two viable ways to build Onslaught without Napisal's files. (A) Recipe: each Onslaught level reworks an MP level the player already has on PC; copy it from their BFBC2 install and apply a fixed ... |  |  |
+| ONS-PORT-05 | bfo | onslaught | Interim Onslaught: the Xbox data rides on all four of Napisal's levels (Napisal as stand-in base, Xbox data on top): The user (2026-12-04): keep Napisal's levels in as stand-ins for now, with the Xbox data riding on all his Onslaught levels. Today modules/onslaught/dist serves his base bundles (FIX7b, code-only, VR3 hung live); how ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -85,7 +86,7 @@
 | HOST-01 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LIVE-03 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (64)
+## Queued later (65)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -121,6 +122,7 @@
 | BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | MENU-01 | bfo | menus | Console controller-UI polish pass (strings, HUD layers, era extras, per-device controls page, Hub button-art setting): Remaining console controller-look UI polish after CUI1/CUI2/CUI-PS: Xbox/PS3 controller strings per era (controls page, reconnect dialog, prompts), controller-look HUD layers (absorbs CUI-HUD), BFBC1/BF1943 per-era ... |  |  |
 | TOOL-05 | suite | shaders | The exact sun, exposure and fog from a RenderDoc capture: Also R5d's capture leftovers: StreamInstancingFloat programs, panoramic clouds' composite, MinScreenArea, far-water pixels. |  |  |
+| ONS-REPO-01 | bfo, xenolith | onslaught | Retire Napisal's Onslaught levels once the generated path (ONS-PORT-01) replaces them; until then they stay as developer stand-ins under the Xbox data: Baseline 2026-12-04: Napisal's Onslaught work is retired; the faithful port from Xbox data (ONS-PORT-01) is the only path. Known traces: _data/sources/opfor/napisal_ons_2026-10-29 ... | ONS-PORT-01 |  |
 | MENU-05 | bfo | menus | Feasibility: offer both console and PC menus / UI, switched by the player's current input method (controller vs keyboard and mouse): The user (2026-12-04): it would be interesting to provide both console and PC menus / UI depending on the player's input method; that would make keyboard / mouse and controller integration easier. Inputs: the console ... |  |  |
 | ONS-BOT-01 | bfo, nemesis, causeway | navai | Onslaught: inject friendly bots to fill the co-op squad, Nemesis on causeway, beside the stock enemies on DICE's .hpd: Ruling 2026-12-04 (NAV-02): Onslaught's stock enemy bots keep reading their own .hpd as designed; the friendly bots we inject to fill out the squad use causeway's navmeshes. Nothing injects friendlies yet (ONS-BOTS ... |  |  |
 | HOST-05 | bfo | input | Pad aimer swap: walk the pointers instead of scanning the heap, per-era aimer sets, keep console tuning across level changes, pass the joystick scale: INPUT-INV G12 (polish, all eras): The console aim-assist swap is off without a user aimer file, its heap scan is unsafe (HK0's defects), Sensitivity3-5 are ignored, the console tuning is dropped after a level change ... |  |  |
