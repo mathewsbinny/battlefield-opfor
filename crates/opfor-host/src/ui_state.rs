@@ -626,12 +626,27 @@ pub fn current_era() -> ModeId {
         .unwrap_or(ModeId::Bfbc2)
 }
 
-pub fn note_kbm_input() {
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
+/// Keyboard or mouse input seen (the window procedure, `dx_overlay::note_input`): the active device becomes
+/// keyboard / mouse. Never waits for the lock (the window procedure must not: a contended frame drops one note, the
+/// next input makes it). Returns whether the device changed.
+pub fn note_kbm_input() -> bool {
+    let changed = match UI_STATE.try_lock() {
+        Ok(mut g) => g.as_mut().is_some_and(|st| {
+            let changed = st.input_device != InputDevice::KeyboardMouse;
             st.input_device = InputDevice::KeyboardMouse;
-        }
+            changed
+        }),
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner().as_mut().is_some_and(|st| {
+            let changed = st.input_device != InputDevice::KeyboardMouse;
+            st.input_device = InputDevice::KeyboardMouse;
+            changed
+        }),
+        Err(std::sync::TryLockError::WouldBlock) => false,
+    };
+    if changed {
+        crate::dx_overlay::mark_dirty();
     }
+    changed
 }
 
 pub fn note_playstation_input() {
@@ -688,6 +703,7 @@ pub fn poll_gamepad() {
         b != 0 || stick_y != 0 || stick_x != 0 || gp.left_trigger > 30 || gp.right_trigger > 30;
 
     let mut dirty = false;
+    let mut pad_took_over = false;
     let mut console_menu = false;
     if let Ok(mut g) = UI_STATE.lock() {
         if let Some(st) = g.as_mut() {
@@ -707,6 +723,7 @@ pub fn poll_gamepad() {
                 if st.input_device != pad_dev {
                     st.input_device = pad_dev;
                     dirty = true;
+                    pad_took_over = true;
                 }
             }
             if st.custom_menu_active() {
@@ -759,6 +776,10 @@ pub fn poll_gamepad() {
     }
     if dirty {
         crate::dx_overlay::mark_dirty();
+    }
+    if pad_took_over {
+        // CUR-01 / MENU-06: the pointer hides at the pad's first touch, not at the next mouse move
+        crate::dx_overlay::refresh_cursor();
     }
     // HOST-02: the console eras' native menus take the pad's buttons (left stick as the D-pad).
     let mut menu_buttons = b;

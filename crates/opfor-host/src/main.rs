@@ -19,6 +19,7 @@
 
 mod ai_runtime;
 mod apt_addproperty;
+mod apt_tree;
 mod bot_roster;
 mod causeway_events;
 mod causeway_nav;
@@ -32,6 +33,7 @@ mod console_menu_hooks;
 mod console_services;
 mod controller;
 mod crash_record;
+mod cursor;
 mod display_mode;
 mod dx_overlay;
 mod era_names;
@@ -47,6 +49,7 @@ mod input_scheme;
 mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
+mod menu_mouse;
 mod net_guard;
 mod opfor_nemesis;
 mod pad;
@@ -636,6 +639,8 @@ fn main() {
             "hud_command_probe",
             false,
         ));
+        // MENU-06: `[dev] menu_tree_probe = true` logs the console menus' display tree (user/logs/menu06_tree.log)
+        menu_mouse::set_probe(ini::get_bool(&opfor_ini, "dev", "menu_tree_probe", false));
         era_ui::set_dev_deploy(
             ini::get(&opfor_ini, "dev", "deploy_kit")
                 .and_then(|v| v.trim().trim_matches('"').parse().ok())

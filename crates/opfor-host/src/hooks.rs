@@ -928,6 +928,31 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     unsafe { crate::profile::after_menu_command(&cname) };
 }
 
+/// MENU-06: the pointer in a console era's menu, once per UI frame (after the pad's poll).
+#[cfg(target_arch = "x86")]
+fn menu_pointer_frame() {
+    let mode = STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(ModeId::Bfbc2);
+    let (in_menu, mouse) = crate::ui_state::UI_STATE
+        .lock()
+        .ok()
+        .and_then(|g| {
+            g.as_ref().map(|st| {
+                (
+                    !st.custom_menu_active()
+                        && (st.scene == crate::ui_state::GameScene::InMenu
+                            || crate::era_ui::is_ingame_menu_open()),
+                    st.input_device == crate::ui_state::InputDevice::KeyboardMouse,
+                )
+            })
+        })
+        .unwrap_or((false, false));
+    crate::menu_mouse::on_ui_frame(mode, in_menu, mouse);
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     if let Some(&orig) = ORIG_UI_FLAGS.get() {
@@ -943,6 +968,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::persistence::ensure_commit_hook();
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
+        menu_pointer_frame();
         apply_held_resolution();
         run_intro_watchdog();
     }

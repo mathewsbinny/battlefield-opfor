@@ -145,6 +145,9 @@ pub fn resolve_override(
         match func_name {
             "CreateWindowExA" => return hook_create_window_a as *const c_void,
             "CreateWindowExW" => return hook_create_window_w as *const c_void,
+            // CUR-01: the window class's cursor 103 from the mapped game image (BFBC2's own)
+            #[cfg(target_arch = "x86")]
+            "LoadCursorA" => return crate::cursor::override_load_cursor_a(real_proc),
             _ => {}
         }
     }

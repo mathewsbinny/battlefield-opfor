@@ -11,6 +11,10 @@
 //!   - `A` = `0x12E`, `B` = `0x12F`, `X` = `0x130`, `Y` = `0x131`
 //!   - `D-pad Up` = `0x0E`, `Down` = `0x0F`, `Left` = `0x01`, `Right` = `0x02`
 //!   - `LB` = `0x132`, `RB` = `0x133`, `Start` = `0x12C`, `Back` = `0x12D`
+//!
+//! The left mouse button is not translated here (MENU-06): `menu_mouse` owns it, hovering
+//! and clicking against the live APT display tree, so a click lands on the item under the
+//! cursor instead of whatever the movie has focused.
 
 #![allow(dead_code)]
 
@@ -144,8 +148,8 @@ pub fn translate_wnd_msg(
             let code = vk_to_apt_pad(wparam)?;
             Some(PadAction::Edge(AptPadEvent::new(code, false)))
         }
-        WM_LBUTTONDOWN => Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, true))),
-        WM_LBUTTONUP => Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, false))),
+        // MENU-06: the left button is the pointer's (menu_mouse: hover focuses, a click activates what it is on)
+        WM_LBUTTONDOWN | WM_LBUTTONUP => None,
         WM_RBUTTONDOWN => Some(PadAction::Edge(AptPadEvent::new(APT_PAD_B, true))),
         WM_RBUTTONUP => Some(PadAction::Edge(AptPadEvent::new(APT_PAD_B, false))),
         WM_MOUSEWHEEL => {
@@ -338,9 +342,10 @@ mod tests {
             translate_wnd_msg(ModeId::Bfbc1, true, WM_KEYDOWN, VK_RETURN, 0),
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, true)))
         );
+        // MENU-06: the left button is the pointer's, not a pad A
         assert_eq!(
             translate_wnd_msg(ModeId::Bf1943, true, WM_LBUTTONDOWN, 0, 0),
-            Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, true)))
+            None
         );
         assert_eq!(
             translate_wnd_msg(ModeId::Bfbc1, true, WM_RBUTTONDOWN, 0, 0),
