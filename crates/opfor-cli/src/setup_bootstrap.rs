@@ -65,15 +65,17 @@ pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<P
 /// - `cache/startup-00.fbrb` <- `engine/Package/async/startup-00.fbrb`
 /// - `cache/build_overlay-00.fbrb` <- `engine/Dist/win32/build_overlay-00.fbrb`
 /// - `cache/bundleManifest` <- `engine/Dist/win32/bundleManifest`
+/// - `cache/overlay-00.fbrb` <- `engine/Dist/win32/overlay-00.fbrb` (the BFBC1 and BF1943 English strings are merged
+///   into it; a fresh install had none, so bfbc1-ui-parity failed and the BF1943 LOC1 merge was skipped: PORT-FRESH1)
 ///
-/// Fails loudly if `engine/` lacks any of the three required seed files (no silent skips).
+/// Fails loudly if `engine/` lacks any of the four required seed files (no silent skips).
 /// Existing cache files are preserved unless `force == true`.
 pub fn bootstrap_cache(root: &Path, force: bool) -> Result<Vec<String>, String> {
     let engine = root.join("engine");
     let cache = root.join("cache");
     fs::create_dir_all(&cache).map_err(|e| format!("mkdir {}: {e}", cache.display()))?;
 
-    let seeds: [(&str, PathBuf); 3] = [
+    let seeds: [(&str, PathBuf); 4] = [
         (
             "startup-00.fbrb",
             engine.join("Package").join("async").join("startup-00.fbrb"),
@@ -88,6 +90,10 @@ pub fn bootstrap_cache(root: &Path, force: bool) -> Result<Vec<String>, String> 
         (
             "bundleManifest",
             engine.join("Dist").join("win32").join("bundleManifest"),
+        ),
+        (
+            "overlay-00.fbrb",
+            engine.join("Dist").join("win32").join("overlay-00.fbrb"),
         ),
     ];
 
@@ -238,9 +244,11 @@ mod tests {
         fs::write(eng.join("Package/async/startup-00.fbrb"), b"startup").unwrap();
         fs::write(eng.join("Dist/win32/build_overlay-00.fbrb"), b"overlay").unwrap();
         fs::write(eng.join("Dist/win32/bundleManifest"), b"manifest").unwrap();
+        assert!(bootstrap_cache(&t.0, false).is_err());
+        fs::write(eng.join("Dist/win32/overlay-00.fbrb"), b"strings").unwrap();
 
         let first = bootstrap_cache(&t.0, false).unwrap();
-        assert_eq!(first.len(), 3);
+        assert_eq!(first.len(), 4);
         assert_eq!(
             fs::read(t.0.join("cache/startup-00.fbrb")).unwrap(),
             b"startup"
@@ -252,7 +260,7 @@ mod tests {
 
         // Overwrites with --force
         let forced = bootstrap_cache(&t.0, true).unwrap();
-        assert_eq!(forced.len(), 3);
+        assert_eq!(forced.len(), 4);
     }
 
     #[test]

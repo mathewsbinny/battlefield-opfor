@@ -233,9 +233,54 @@ pub struct InstallOpts {
     pub enable_bfbc1: bool,
     pub enable_bf1943: bool,
     pub enable_onslaught: bool,
+    /// `--only <era,...>` (round PORT-FRESH1): re-port these eras into an existing install and leave the rest alone.
+    /// Empty: every step. Otherwise only the listed eras' steps run, plus `preflight`, `sync-cache` and, with `bfbc1`,
+    /// `mp-navmeshes` for BFBC1's MP levels (it wires their navmeshes into the re-ported level bundles); the core
+    /// staging steps and the other eras are skipped, so manifests, menus and other modules stay as they are.
+    pub only: Vec<EraScope>,
     pub repair: bool,
     pub dry_run: bool,
     pub json: bool,
+}
+
+/// Whether `--only` leaves `step` out (see [`InstallOpts::only`]).
+fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
+    if only.is_empty() {
+        return false;
+    }
+    match step.era {
+        EraScope::Core => match step.id {
+            "preflight" | "sync-cache" => false,
+            "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
+            _ => true,
+        },
+        era => !only.contains(&era),
+    }
+}
+
+/// `--only bfbc1,bf1943`: the era names of [`EraScope`] other than `core`.
+fn parse_only(v: &str) -> Result<Vec<EraScope>, String> {
+    let mut out = Vec::new();
+    for name in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let era = match name.to_ascii_lowercase().as_str() {
+            "vietnam" => EraScope::Vietnam,
+            "bfbc1" => EraScope::Bfbc1,
+            "bf1943" => EraScope::Bf1943,
+            "onslaught" => EraScope::Onslaught,
+            other => {
+                return Err(format!(
+                    "--only: unknown era `{other}` (expected vietnam|bfbc1|bf1943|onslaught)"
+                ));
+            }
+        };
+        if !out.contains(&era) {
+            out.push(era);
+        }
+    }
+    if out.is_empty() {
+        return Err("--only needs at least one era".into());
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone)]
@@ -419,6 +464,7 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             outputs.push(opts.opfor.join("cache").join("startup-00.fbrb"));
             outputs.push(opts.opfor.join("cache").join("build_overlay-00.fbrb"));
             outputs.push(opts.opfor.join("cache").join("bundleManifest"));
+            outputs.push(opts.opfor.join("cache").join("overlay-00.fbrb"));
         }
         "build-hub" => {
             outputs.push(opts.opfor.join("modules").join("hub").join("layout.toml"));
@@ -684,6 +730,7 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
     for spec in INSTALL_GRAPH {
         let (input_hash, outputs) = step_hash_and_outputs(spec, opts);
         let action = match spec.era {
+            _ if only_skips(spec, &opts.only) => StepAction::SkipOptOut,
             EraScope::Bfbc1 if !opts.enable_bfbc1 => StepAction::SkipOptOut,
             EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
             EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
@@ -1014,8 +1061,12 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             crate::cmd_sync_cache(&opts.opfor)
         }
         "mp-navmeshes" => {
-            let mut eras = vec!["bfbc2"];
-            if opts.enable_vietnam {
+            let mut eras = if opts.only.is_empty() {
+                vec!["bfbc2"]
+            } else {
+                Vec::new()
+            };
+            if opts.enable_vietnam && opts.only.is_empty() {
                 eras.push("vietnam");
             }
             if opts.enable_bfbc1 {
@@ -1176,7 +1227,7 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
 /// CLI entrypoint:
 /// `opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--host <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>]`
 /// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated]`
-/// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]`
+/// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only <era,...>] [--repair] [--dry-run] [--json]`
 /// `opfor-cli install --status [--opfor <dir>] [--json]`
 /// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run]`
 pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
@@ -1248,6 +1299,10 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         enable_bfbc1: !args.iter().any(|a| a == "--no-bfbc1"),
         enable_bf1943: !args.iter().any(|a| a == "--no-bf1943"),
         enable_onslaught: !args.iter().any(|a| a == "--no-onslaught"),
+        only: match flag_val(args, "--only") {
+            Some(v) => parse_only(&v.to_string_lossy())?,
+            None => Vec::new(),
+        },
         repair: args.iter().any(|a| a == "--repair"),
         dry_run,
         json,
@@ -1347,10 +1402,50 @@ mod tests {
             enable_bfbc1: true,
             enable_bf1943: true,
             enable_onslaught: true,
+            only: Vec::new(),
             repair: false,
             dry_run: true,
             json: false,
         }
+    }
+
+    #[test]
+    fn only_reports_the_listed_eras_and_leaves_the_rest() {
+        let t = tmp("only");
+        let mut opts = base_opts(&t.0);
+        opts.bfbc1_iso = Some(t.0.join("bfbc1.iso"));
+        opts.bf1943_xbla = Some(t.0.join("bf1943.xbla"));
+        opts.only = parse_only("bfbc1").unwrap();
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+        let action = |id: &str| plan.iter().find(|s| s.spec.id == id).unwrap().action;
+        for id in [
+            "bfbc1-port",
+            "bfbc1-navmeshes",
+            "bfbc1-era-parity",
+            "sync-cache",
+            "mp-navmeshes",
+        ] {
+            assert_eq!(action(id), StepAction::Run, "{id}");
+        }
+        for id in [
+            "stage-engine",
+            "write-manifests",
+            "bootstrap-cache",
+            "bfbc2-menus",
+            "bf1943-port",
+            "bf1943-navmeshes",
+            "mp-bots",
+        ] {
+            assert_eq!(action(id), StepAction::SkipOptOut, "{id}");
+        }
+        opts.only = parse_only("bf1943").unwrap();
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+        let action = |id: &str| plan.iter().find(|s| s.spec.id == id).unwrap().action;
+        assert_eq!(action("bf1943-port"), StepAction::Run);
+        assert_eq!(action("mp-navmeshes"), StepAction::SkipOptOut);
+        assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
+        assert!(parse_only("core").is_err());
+        assert!(parse_only("").is_err());
     }
 
     #[test]

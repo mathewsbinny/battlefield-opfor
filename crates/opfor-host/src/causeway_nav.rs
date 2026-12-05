@@ -104,6 +104,11 @@ pub struct CausewayConfig {
     /// `causeway_pose_log`: every N frames, log every player's pose (both backends; the live run's lane / perch
     /// checks); 0 = off.
     pub pose_log_every: u32,
+    /// `bot_input_probe`: every N input pushes per virtual bot, log what reached its soldier (BOT-MOVE1); 0 = off.
+    pub bot_input_probe_every: u32,
+    /// `bot_scoring_join`: join each virtual bot to the server's scoring as a client join does (BOT-MOVE1; default on;
+    /// off reproduces MP_012GR's null-record crash for the A/B check).
+    pub bot_scoring_join: bool,
 }
 
 impl Default for CausewayConfig {
@@ -117,6 +122,8 @@ impl Default for CausewayConfig {
             state_from_component: false,
             event_log: false,
             pose_log_every: 0,
+            bot_input_probe_every: 0,
+            bot_scoring_join: true,
         }
     }
 }
@@ -145,6 +152,10 @@ impl CausewayConfig {
             "causeway_state_from_component" => self.state_from_component = truthy,
             "causeway_event_log" => self.event_log = truthy,
             "causeway_pose_log" => self.pose_log_every = val.trim().parse::<u32>().unwrap_or(0),
+            "bot_input_probe" => {
+                self.bot_input_probe_every = val.trim().parse::<u32>().unwrap_or(0)
+            }
+            "bot_scoring_join" => self.bot_scoring_join = truthy,
             _ => return false,
         }
         true
