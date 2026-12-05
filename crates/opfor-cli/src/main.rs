@@ -29,7 +29,7 @@ mod split_store;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, fonts1943, icons1943, kits1943, loc1, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, fonts1943, icons1943, kits1943, loc1, recipe_cli, ww2_assets, xbm5, xbm9};
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
 
@@ -191,6 +191,8 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
+        "bf1943-recipe" => recipe_cli::cmd_bf1943_recipe(&args[1..]),
+        "bf1943-assemble" => recipe_cli::cmd_bf1943_assemble(root, &args[1..]),
         "verify-module" => verify_module::cmd_verify_module(root, &args[1..]),
         "capture-baseline" => verify_module::cmd_capture_baseline(root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
@@ -248,6 +250,8 @@ fn print_usage() {
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
+           opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
+           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\
            opfor-cli bundle-hashes <bundle.fbrb> [--prefix <oracle folder>] [--out <file.json>]\n\
