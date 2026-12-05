@@ -390,6 +390,22 @@ pub fn init(opfor_root: &Path) {
     let _ = MATCHES.set(list);
 }
 
+/// A `maps.ini` campaign entry (`Campaign=`): a single-player level, never a server or match row.
+#[must_use]
+pub fn is_campaign(m: &OfflineMatch) -> bool {
+    m.mode_name.eq_ignore_ascii_case("Campaign")
+}
+
+/// The `maps.ini` entries of `era`, in file order (empty before [`init`]): the console list pages' rows
+/// (`console_lists`, MENU-09).
+#[must_use]
+pub fn era_matches(era: ModeId) -> Vec<OfflineMatch> {
+    MATCHES
+        .get()
+        .map(|v| v.iter().filter(|m| m.era == era).cloned().collect())
+        .unwrap_or_default()
+}
+
 /// The installed Onslaught maps of `maps.ini`: (section, level).
 static ONSLAUGHT_PANEL: OnceLock<Vec<(String, String)>> = OnceLock::new();
 
@@ -521,7 +537,8 @@ pub unsafe fn fill_server_list(ui: *mut c_void) {
 
     let mut listed = 0usize;
     for (idx, m) in matches.iter().enumerate() {
-        if m.era != active_mode {
+        // a campaign level is no server (MENU-09: BFBC1's seven missions were listed as multiplayer rows)
+        if m.era != active_mode || is_campaign(m) {
             continue;
         }
         listed += 1;
@@ -743,7 +760,15 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
             }
             // Play Now's `startQuickMatch` (a ranked flag, no map) takes the quick match below, as in the other eras
             "hostMultiplayer" | "joinMultiplayer" | "joinSession" => {
-                let lvl = resolve_bfbc1_level(args, false);
+                // a row index or no argument names no map: the console list page's row (serverList / mapList,
+                // console_lists), else the first Gold Rush map; MENU-09 (an index always started Beachhead Day1)
+                let lvl = if rules::bfbc1_level_token(args).is_none() {
+                    crate::console_lists::resolve_start_route(ModeId::Bfbc1, name, args)
+                        .filter(|l| !l.to_ascii_lowercase().contains("/sp_"))
+                        .unwrap_or_else(|| resolve_bfbc1_level(args, false))
+                } else {
+                    resolve_bfbc1_level(args, false)
+                };
                 crate::log_line(&format!(
                     "server browser(BFBC1): '{name}' -> host local '{lvl}'"
                 ));
@@ -759,12 +784,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                     "server browser(BFBC1): 'newSP'('{args}') -> start SP '{lvl}' (type=3, diff={diff})"
                 ));
                 unsafe {
-                    queue_start_with_difficulty(
-                        ui,
-                        lvl,
-                        Some(START_TYPE_SINGLEPLAYER),
-                        Some(diff),
-                    );
+                    queue_start_with_difficulty(ui, lvl, Some(START_TYPE_SINGLEPLAYER), Some(diff));
                 }
                 return true;
             }

@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use opfor_apt::hub::{HubPalette, write_hub_chrome_tga, write_hub_layout_toml};
-use opfor_vfs::{discover_modules, merge_package_mft};
+use opfor_vfs::{discover_modules, merge_bundle_manifest, merge_package_mft};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -336,6 +336,13 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
+    }
+    // the modules' base layers (served as Dist\win32) in the engine's Dist bundle list, as package.mft's
+    // `BundleTarget game:` lines name them (MENU-09: the Onslaught bases)
+    let bm_added = merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules)
+        .map_err(|e| e.to_string())?;
+    if bm_added > 0 {
+        println!("cache/bundleManifest: registered {bm_added} module base-layer bundle(s).");
     }
     // Ensure all installed console/addon levels (BFBC1, BF1943, Onslaught) are registered across
     // cache/startup-00.fbrb and per-era startup bundles (self-heals after --repair or era toggles).
