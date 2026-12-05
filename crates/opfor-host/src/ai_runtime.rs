@@ -816,3 +816,28 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     let _ = &cfg;
     installed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_dev_config;
+
+    fn parse(body: &str) -> super::DevConfig {
+        let dir = std::env::temp_dir().join(format!("opfor-ai-runtime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let p = dir.join(format!("opfor-{}.ini", body.len()));
+        std::fs::write(&p, body).expect("write ini");
+        let cfg = parse_dev_config(&p);
+        let _ = std::fs::remove_file(&p);
+        cfg
+    }
+
+    /// The user's ruling 2026-12-05: the seat takeover is on unless `[dev] bot_seat_takeover = false`.
+    #[test]
+    fn seat_takeover_is_on_by_default_and_the_ini_turns_it_off() {
+        assert!(parse("[dev]\nnemesis_ai = true\n").seat_takeover);
+        assert!(!parse("[dev]\nbot_seat_takeover = false\n").seat_takeover);
+        assert!(parse("[dev]\nbot_seat_takeover = true\n").seat_takeover);
+        assert!(!parse("[dev]\n").human_ride_request);
+        assert!(parse("[dev]\nhuman_ride_request = true\n").human_ride_request);
+    }
+}
