@@ -32,6 +32,11 @@ pub const MSG_GROUP_PART: u32 = 0x13;
 /// A static-model object destroyed (0x71F1AF).
 pub const MSG_OBJECT_DESTROYED: u32 = 0x14;
 
+/// The bake's tag on a model-group member's object reference (bc2-causeway `REF_GROUP_MEMBER`): the bake keys a
+/// member as `tag | member Enumeration`, a placed object by its bare `Enumeration`. Type 0x13 reports carry the bare
+/// member id, so the host adds the tag (live check, round BOT-MOVE1: all 25 member ids MP_005 reported during the
+/// load match bake references once tagged, none untagged).
+pub const REF_GROUP_MEMBER: u32 = 0x4000_0000;
 /// `ServerGameContext::instance()`.
 pub const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 /// Context offset of the server message manager.
@@ -140,7 +145,11 @@ pub fn decode_message(
                 (mem.u32(msg + 0x28), mem.u32(msg + 0x2C), mem.u8(msg + 0x60))
             {
                 out.push(PartReport::Part {
-                    object,
+                    object: if object < REF_GROUP_MEMBER {
+                        REF_GROUP_MEMBER | object
+                    } else {
+                        object
+                    },
                     part: part.min(u32::from(u16::MAX)) as u16,
                     destroyed: d != 0,
                     game_index: None,
@@ -689,7 +698,7 @@ mod tests {
         assert!(matches!(
             r[0],
             PartReport::Part {
-                object: 77,
+                object: 0x4000_004D,
                 part: 3,
                 destroyed: true,
                 ..

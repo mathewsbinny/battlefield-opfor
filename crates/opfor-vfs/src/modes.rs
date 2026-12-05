@@ -159,9 +159,10 @@ impl ModeTable {
                 game_tips: "Menu/GameTips/pacific_GameTips",
                 minimap_icons: "menu/minimap/icons_pacific0",
                 minimap_icons_data: "menu/minimap/icons_pacific_data",
-                // BFBC2's four classes a side (Assault, Demolition, Support, Recon), not BF1943's own three:
-                // the user's ruling (2026-10-30, restated 2026-11-28) and the installed WW2_US / WW2_JP kits
-                kit_count: 4,
+                // BF1943 Vanilla's kit set (the default): BF1943's own three kits a side (Infantry, Rifleman, Scout;
+                // the user's baseline of 2026-12-04), read from its data (BF43-FIX-03); an install with the Pacific
+                // War's set has four ([`ModeTable::apply_installed_kit_set`], BF43-SETUP-03)
+                kit_count: crate::kitsets::bf1943_vanilla().kit_count(),
                 accent_hex: "#3ba6a8",
             },
             ModeSpec {
@@ -198,6 +199,18 @@ impl ModeTable {
     #[must_use]
     pub const fn is_installed(&self, id: ModeId) -> bool {
         (self.installed_mask & id.bit()) != 0
+    }
+
+    /// The kits a team of mode `id` offers set to `n` (BF1943's follow its installed kit set, BF43-SETUP-03).
+    pub fn set_kit_count(&mut self, id: ModeId, n: u8) {
+        self.specs[id as usize].kit_count = n;
+    }
+
+    /// BF1943's kit count set from the kit set installed under `root` (`modules/bf1943/manifest.toml`).
+    pub fn apply_installed_kit_set(&mut self, root: &std::path::Path) {
+        let n = crate::kitsets::by_id(crate::kitsets::installed_bf1943(root))
+            .map_or(3, |s| s.kit_count());
+        self.set_kit_count(ModeId::Bf1943, n);
     }
 
     /// Resolve a requested mode; if not installed, safely falls back to BFBC2.
@@ -310,7 +323,8 @@ mod tests {
         assert_eq!(table.spec(ModeId::Bfbc1).kit_count, 5);
     }
 
-    /// The Pacific War uses BFBC2's four kit classes a side (the user, 2026-11-28; contradiction K29).
+    /// BF1943 Vanilla has BF1943's own three kits a side (the user's baseline of 2026-12-04; it supersedes the
+    /// Pacific War's four, contradiction K29), from its kit set (BF43-FIX-03).
     #[test]
     fn kit_counts_per_era() {
         let t = ModeTable::new(0x0F);
@@ -321,6 +335,6 @@ mod tests {
             ModeId::Bfbc1,
         ];
         let counts: Vec<u8> = ids.into_iter().map(|id| t.spec(id).kit_count).collect();
-        assert_eq!(counts, [4, 4, 4, 5]);
+        assert_eq!(counts, [4, 4, 3, 5]);
     }
 }

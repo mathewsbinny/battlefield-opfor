@@ -39,6 +39,15 @@ use nemesis_proto::{
 
 /// Verified BFBC2 build 795745 `EntryInputState::set` (`bf1943.rs`: `STATE_SET_FN`).
 const STATE_SET_FN: usize = 0x0061_2A00;
+/// `EntryInputState`: mark an analog action set (`+0x98` bit; thiscall `(eia, on)`), as DICE's AI input slot 3
+/// (0x586DC0) does before the level (BOT-MOVE1).
+const STATE_MARK_ANALOG_FN: usize = 0x0061_2810;
+/// `EntryInputState`: an analog action's level, clamped to [-1, 1] (thiscall `(eia, level)`, BOT-CTL-3).
+const STATE_SET_LEVEL_FN: usize = 0x0061_C7E0;
+/// `EntryInputState`: the input tick (`+0xB8`; thiscall `(frame)`), stamped by 0x586DC0 from the server's frame.
+const STATE_SET_TICK_FN: usize = 0x0061_2EC0;
+/// `EntryInputState`: the frame time (`+0xA0`; thiscall `(dt)`), as DICE's AI push (0x586F30) sets it.
+const STATE_SET_DT_FN: usize = 0x0061_2B60;
 /// Verified BFBC2 build 795745 `SpatialEntity::getTransform` (`bf1943.rs`: `TRANSFORM_FN`).
 const TRANSFORM_FN: usize = 0x0061_0A20;
 /// Verified BFBC2 build 795745 per-frame AI input push site (`ai-navkit.md` §1; AIS-rest2 target).
@@ -79,6 +88,12 @@ const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
 const SERVER_PLAYER_SET_TEAM_ID: usize = 0x0053_2F60;
+/// The server's scoring join (thiscall on `*(ServerGameContext + 0x48)`, argument the player): creates the
+/// player's scoring record (0x8634E0 into the scorer's `+8[player id]`) and stats object, as the client-join path
+/// (0x653930, at 0x653C31) does for every joining human. A player made with 0x575570 skips it, and every score award
+/// to it then reads a null record (0x86A82D: MP_012GR's crash, BOT-MOVE1). It returns at once for an AI player.
+const SERVER_SCORING_JOIN: usize = 0x0086_5D70;
+const SERVER_CTX_SCORING_OFFSET: usize = 0x48;
 const FB_OPERATOR_NEW: usize = 0x0042_0DB0;
 const ENTRY_INPUT_CTOR: usize = 0x0062_3390;
 const ENTRY_INPUT_STATE_CTOR: usize = 0x0061_C790;
@@ -151,11 +166,15 @@ pub const fn nemesis_to_fb(n: Vec3) -> [f32; 3] {
 }
 
 /// Converts a Nemesis world-space aim direction vector into Frostbite `(yaw_rad, pitch_rad)`.
+///
+/// A soldier with yaw `y` faces Frostbite `(-sin y, 0, cos y)` and walks there on positive throttle; the aim setter
+/// (0x6A6460) clamps yaw to `[0, 2 pi]` (a negative yaw becomes 0). Measured live (BOT-MOVE1, 21 of 22 clean
+/// samples on MP_005) and as Project Phoenix's notes state the heading (`atan2(fx, fz) = -yaw`).
 #[inline]
 pub fn nemesis_dir_to_fb_yaw_pitch(dir_nem: Vec3) -> (f32, f32) {
     let fb = nemesis_to_fb(dir_nem.normalize_or_zero());
     let horiz = (fb[0] * fb[0] + fb[2] * fb[2]).sqrt();
-    let yaw = fb[0].atan2(-fb[2]);
+    let yaw = (-fb[0]).atan2(fb[2]).rem_euclid(std::f32::consts::TAU);
     let pitch = fb[1].atan2(horiz.max(1e-6));
     (yaw, pitch)
 }
@@ -477,10 +496,22 @@ pub fn map_command_to_frostbite(
             spot_target: cmd.actions.contains(ActionFlags::SPOT_TARGET),
         }),
         ControlPath::DirectInput => {
-            let fwd = Vec3::new(entity_yaw_nem.cos(), entity_yaw_nem.sin(), 0.0);
-            let right = Vec3::new(entity_yaw_nem.sin(), -entity_yaw_nem.cos(), 0.0);
+            // BOT-MOVE1: the soldier walks along the aim it is given this same tick (the movement builder 0x6A57F0
+            // takes its forward axis from the aim yaw, soldier +0x29C +4), so throttle and strafe are the move
+            // direction in the aim's frame, not in the entity transform's (the host's transforms carry no yaw, so
+            // that frame was always yaw 0). An agent without an aim faces where it moves.
+            let flat = |v: Vec3| Vec3::new(v.x, v.y, 0.0);
+            let aim_dir = if flat(cmd.aim_dir).length_sq() > 1e-6 {
+                cmd.aim_dir
+            } else if flat(cmd.move_dir).length_sq() > 1e-6 {
+                flat(cmd.move_dir)
+            } else {
+                Vec3::new(entity_yaw_nem.cos(), entity_yaw_nem.sin(), 0.0)
+            };
+            let fwd = flat(aim_dir).normalize_or_zero();
+            let right = Vec3::new(fwd.y, -fwd.x, 0.0);
             let speed_scale = if cmd.desired_speed > 0.1 { 1.0 } else { 0.0 };
-            let (aim_yaw_rad, aim_pitch_rad) = nemesis_dir_to_fb_yaw_pitch(cmd.aim_dir);
+            let (aim_yaw_rad, aim_pitch_rad) = nemesis_dir_to_fb_yaw_pitch(aim_dir);
 
             BotControlOutput::DirectInput(FrostbiteEntryInputState {
                 entity_id: cmd.entity_id,
@@ -551,8 +582,17 @@ pub fn steer_output_for(inp: &FrostbiteEntryInputState) -> causeway_steer::Steer
 /// using the verified `SetEntryInput` (`0x0061_2A00`) function under `levelfix::seh`.
 ///
 /// Only called once AIS-rest2 provides a verified per-bot `EntryInputState*` pointer.
+///
+/// `seat_press`: whether a seat command presses ChangeVehicle this frame. The game enters or leaves a vehicle on
+/// the press, not while the button is held, so a bot that asks to mount from the moment it starts walking to the
+/// vehicle (BOT-MOVE1 live: 6 bots stood at their vehicles for the whole session, 0 mounts) has to press again once
+/// it is in reach: the caller pulses it.
 #[cfg(target_arch = "x86")]
-pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputState) {
+pub fn write_entry_input_guarded(
+    state_ptr: usize,
+    input: &FrostbiteEntryInputState,
+    seat_press: bool,
+) {
     use std::ffi::c_void;
     if state_ptr < 0x1_0000 {
         return;
@@ -579,10 +619,11 @@ pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputSt
     push_eia(EIA_INTERACT, input.interact);
     push_eia(
         EIA_CHANGE_VEHICLE,
-        matches!(
-            input.seat_command,
-            SeatCommand::Mount { .. } | SeatCommand::Dismount
-        ),
+        seat_press
+            && matches!(
+                input.seat_command,
+                SeatCommand::Mount { .. } | SeatCommand::Dismount
+            ),
     );
     if let SeatCommand::Mount { preferred_seat, .. } = input.seat_command
         && preferred_seat < 8
@@ -623,6 +664,21 @@ pub struct OpforNemesisAdapter {
     nav: Option<NavHandle>,
     /// Vehicle entities already spawned into Nemesis.
     vehicles_in_nemesis: BTreeSet<u32>,
+    /// Per-bot settings by the host's entity index (the `ServerPlayer` id), applied to the bot's Nemesis agent once
+    /// the runtime has registered it (BOT-MOVE1): the manager keys objectives, roles and profiles by `AgentId`
+    /// index, which is Nemesis's spawn order (0, 1, ...), not the player id.
+    entity_setup: BTreeMap<u32, EntitySetup>,
+}
+
+/// What the host asked for one bot, by entity index, until (and after) it reaches the bot's agent.
+#[derive(Copy, Clone, Debug, Default)]
+struct EntitySetup {
+    objective: Option<Vec3>,
+    role: Option<AgentRole>,
+    skill: Option<SkillTier>,
+    profile: Option<AgentPerformanceProfile>,
+    /// Applied to the agent since the last change.
+    applied: bool,
 }
 
 /// The adapter in the process-wide slot. `TacticalAgentManager` holds its navigation as a `Box<dyn NavWorld>`
@@ -689,7 +745,92 @@ impl OpforNemesisAdapter {
             last_outputs: Vec::new(),
             nav: None,
             vehicles_in_nemesis: BTreeSet::new(),
+            entity_setup: BTreeMap::new(),
         }
+    }
+
+    /// The Nemesis agent index of the host's entity (`None` until the runtime has registered it).
+    pub fn agent_index_of(&self, entity_index: u32) -> Option<u32> {
+        self.runtime
+            .agents()
+            .agent_for_entity(EntityId::new(entity_index, 0))
+            .map(|a| a.index())
+    }
+
+    /// Hands every changed per-entity setting to its agent, once the agent exists.
+    fn apply_entity_setup(&mut self) {
+        for (&entity, setup) in &mut self.entity_setup {
+            if setup.applied {
+                continue;
+            }
+            let Some(agent) = self
+                .runtime
+                .agents()
+                .agent_for_entity(EntityId::new(entity, 0))
+                .map(|a| a.index())
+            else {
+                continue;
+            };
+            if let Some(tier) = setup.skill {
+                self.manager.set_skill_tier(agent, tier);
+            }
+            if let Some(p) = setup.profile {
+                self.manager.set_performance_profile(agent, p);
+            }
+            if let Some(r) = setup.role {
+                self.manager.set_agent_role(agent, r);
+            }
+            if let Some(o) = setup.objective {
+                self.manager.set_objective(agent, o);
+            }
+            setup.applied = true;
+        }
+    }
+
+    /// `[dev] bot_input_probe = N` (BOT-MOVE1): every `N * 5` steps, each agent's command and navigation state
+    /// (intent, move, speed, seat command, contacts, leg phase and plan, the executor's counters, objective).
+    fn log_decisions(&self, commands: &[AgentCommand]) {
+        let every = BOT_INPUT_PROBE_EVERY.load(Ordering::Relaxed);
+        if every == 0
+            || !self.tick.is_multiple_of(u64::from(every) * 5)
+            || BOT_DECIDE_LINES.fetch_add(commands.len() as u32, Ordering::Relaxed) >= 6000
+        {
+            return;
+        }
+        for cmd in commands {
+            let e = cmd.entity_id.index();
+            let nav = self.manager.nav_status(cmd.agent_id);
+            let contacts = self
+                .manager
+                .belief_for(cmd.agent_id)
+                .map_or(0, |b| b.contact_count());
+            let threat = self
+                .manager
+                .belief_for(cmd.agent_id)
+                .and_then(|b| b.primary_threat())
+                .map(|c| c.entity_id.index());
+            crate::log_line(&format!(
+                "bot_decide: tick={} pid={e} agent={} intent={:?} move=({:.2},{:.2}) speed={:.2} seat={:?}                  contacts={contacts} threat={threat:?} phase={:?} leg={}/{:?} stats={:?} objective={:?}",
+                self.tick,
+                cmd.agent_id.index(),
+                cmd.intent,
+                cmd.move_dir.x,
+                cmd.move_dir.y,
+                cmd.desired_speed,
+                cmd.seat_command,
+                nav.as_ref().map(|n| n.phase),
+                nav.as_ref().map_or(0, |n| n.leg_index),
+                nav.as_ref().map(|n| n.legs.clone()).unwrap_or_default(),
+                nav.as_ref().map(|n| n.stats),
+                self.agent_objective_fb(e),
+            ));
+        }
+    }
+
+    fn setup_mut(&mut self, entity_index: u32) -> &mut EntitySetup {
+        let s = self.entity_setup.entry(entity_index).or_default();
+        s.applied = false;
+        s
     }
 
     /// Runs the level's bots on causeway: the bridge becomes the manager's `NavWorld` (round CW13).
@@ -769,24 +910,42 @@ impl OpforNemesisAdapter {
         self.manager.set_navmesh(mesh);
     }
 
-    pub fn set_agent_objective_fb(&mut self, agent_index: u32, pos_fb: [f32; 3]) {
-        self.manager.set_objective(agent_index, fb_to_nemesis(pos_fb));
+    /// A bot's objective, by the host's entity index (the player id; reaches the agent once it exists).
+    pub fn set_agent_objective_fb(&mut self, entity_index: u32, pos_fb: [f32; 3]) {
+        self.setup_mut(entity_index).objective = Some(fb_to_nemesis(pos_fb));
+        self.apply_entity_setup();
     }
 
-    pub fn set_agent_skill(&mut self, agent_index: u32, tier: SkillTier) {
-        self.manager.set_skill_tier(agent_index, tier);
+    /// A bot's objective (Frostbite position), if one was set.
+    pub fn agent_objective_fb(&self, entity_index: u32) -> Option<[f32; 3]> {
+        self.entity_setup
+            .get(&entity_index)
+            .and_then(|s| s.objective)
+            .map(nemesis_to_fb)
     }
 
+    /// A bot's skill tier, by entity index.
+    pub fn set_agent_skill(&mut self, entity_index: u32, tier: SkillTier) {
+        let s = self.setup_mut(entity_index);
+        s.skill = Some(tier);
+        s.profile = None;
+        self.apply_entity_setup();
+    }
+
+    /// A bot's performance profile, by entity index.
     pub fn set_agent_performance_profile(
         &mut self,
-        agent_index: u32,
+        entity_index: u32,
         profile: AgentPerformanceProfile,
     ) {
-        self.manager.set_performance_profile(agent_index, profile);
+        self.setup_mut(entity_index).profile = Some(profile);
+        self.apply_entity_setup();
     }
 
-    pub fn set_agent_role(&mut self, agent_index: u32, role: AgentRole) {
-        self.manager.set_agent_role(agent_index, role);
+    /// A bot's role, by entity index.
+    pub fn set_agent_role(&mut self, entity_index: u32, role: AgentRole) {
+        self.setup_mut(entity_index).role = Some(role);
+        self.apply_entity_setup();
     }
 
     pub fn export_tactical_memory(&self, team_id: u16) -> Option<Vec<u8>> {
@@ -850,16 +1009,15 @@ impl OpforNemesisAdapter {
                 flags |= EntityStateFlags::IN_VEHICLE.0;
             }
             if s.is_ai {
-                self.manager.set_agent_role(s.entity_id.index(), s.role);
+                let e = s.entity_id.index();
+                let setup = self.setup_mut(e);
+                setup.role = Some(s.role);
                 // Ensure newly spawned autonomous bots immediately receive an active map objective.
-                if let Some(obj_pos) = snap
-                    .flags
-                    .first()
-                    .map(|f| f.pos_fb)
-                    .or_else(|| snap.mcoms.iter().find(|m| !m.destroyed).map(|m| m.pos_fb))
+                if setup.objective.is_none()
+                    && let Some(obj_pos) =
+                        pick_objective_fb(&snap.flags, &snap.mcoms, s.team_id, s.pos_fb, e)
                 {
-                    self.manager
-                        .set_objective(s.entity_id.index(), fb_to_nemesis(obj_pos));
+                    setup.objective = Some(fb_to_nemesis(obj_pos));
                 }
             }
             input.spawns.push(EntitySpawn {
@@ -959,7 +1117,12 @@ impl OpforNemesisAdapter {
             }
         }
 
+        // Settings for agents registered in earlier steps, then (after the step registered this one's spawns) for
+        // the new ones: they decide without them for their first tick only.
+        self.apply_entity_setup();
         let out = self.runtime.step(&input, &mut self.manager);
+        self.apply_entity_setup();
+        self.log_decisions(&out.commands);
         let components = self.runtime.components();
         self.last_outputs.clear();
         self.last_outputs.extend(out.commands.iter().map(|cmd| {
@@ -978,14 +1141,56 @@ impl OpforNemesisAdapter {
     }
 }
 
+/// A bot's objective (BOT-MOVE1): the live M-COMs when the level has any (Rush: its capture points are only the
+/// sides' spawn bases), else the Conquest flags its team does not hold (all flags when it holds every one); the
+/// nearest to `pos_fb`, spread over the three nearest by the entity index so a team's bots do not all queue on one.
+/// `None` without objectives.
+pub fn pick_objective_fb(
+    flags: &[ConquestFlagSnap],
+    mcoms: &[McomSnap],
+    team_id: u16,
+    pos_fb: [f32; 3],
+    entity_index: u32,
+) -> Option<[f32; 3]> {
+    let mut cands: Vec<[f32; 3]> = mcoms
+        .iter()
+        .filter(|m| !m.destroyed)
+        .map(|m| m.pos_fb)
+        .collect();
+    if cands.is_empty() {
+        cands = flags
+            .iter()
+            .filter(|f| f.owner_team != Some(team_id))
+            .map(|f| f.pos_fb)
+            .collect();
+    }
+    if cands.is_empty() {
+        cands = flags.iter().map(|f| f.pos_fb).collect();
+    }
+    if cands.is_empty() {
+        return None;
+    }
+    let d2 = |p: &[f32; 3]| (p[0] - pos_fb[0]).powi(2) + (p[2] - pos_fb[2]).powi(2);
+    cands.sort_by(|a, b| d2(a).total_cmp(&d2(b)));
+    let spread = cands.len().min(3);
+    Some(cands[(entity_index as usize / 2) % spread])
+}
+
 static GLOBAL_ADAPTER: Mutex<Option<AdapterSlot>> = Mutex::new(None);
 static NEMESIS_AI_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The level runs its bots on causeway (round CW13): the vehicle / seat / destruction feed is on.
 static CAUSEWAY_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// `[dev] causeway_pose_log` (cw13-live): log every player's pose every N frames (0 = off).
 static POSE_LOG_EVERY: AtomicU32 = AtomicU32::new(0);
+/// `[dev] bot_input_probe` (BOT-MOVE1): log what one push did to a virtual bot's soldier every N pushes (0 = off).
+static BOT_INPUT_PROBE_EVERY: AtomicU32 = AtomicU32::new(0);
+/// Lines `bot_decide` has written (capped).
+static BOT_DECIDE_LINES: AtomicU32 = AtomicU32::new(0);
+/// `[dev] bot_scoring_join` (BOT-MOVE1, default on).
+static BOT_SCORING_JOIN: AtomicBool = AtomicBool::new(true);
 /// The frame each player's pose was last logged at (cw13-live).
-static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> = Mutex::new(std::collections::BTreeMap::new());
+static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> =
+    Mutex::new(std::collections::BTreeMap::new());
 static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
@@ -1160,6 +1365,8 @@ pub struct FrameBatcher {
     vehicles: Vec<VehicleSnap>,
     pending_nav: Vec<NavEvent>,
     feed: FeedCounters,
+    /// Bots whose objective is picked again at their next live observation (a new life, new objectives).
+    retarget: BTreeSet<u32>,
 }
 
 impl Default for FrameBatcher {
@@ -1183,6 +1390,7 @@ impl FrameBatcher {
             vehicles: Vec::new(),
             pending_nav: Vec::new(),
             feed: FeedCounters::default(),
+            retarget: BTreeSet::new(),
         }
     }
 
@@ -1236,6 +1444,14 @@ impl FrameBatcher {
     pub fn set_objectives(&mut self, flags: Vec<ConquestFlagSnap>, mcoms: Vec<McomSnap>) {
         self.static_flags = flags;
         self.static_mcoms = mcoms;
+        // Every known bot picks again from the new set (the first set is often the fallback before the level's
+        // capture points exist).
+        // Every entity is marked, not only the ones last observed as AI: the second observer (the AIS hook) passes
+        // the player's own `is_ai`, so a virtual bot's entry can read false at this moment; one bot missed here
+        // kept the fallback objective for the whole session (BOT-MOVE1 live, MP_005 pid 2). The retarget itself
+        // only happens on an AI observation.
+        let all: Vec<u32> = self.entities.keys().copied().collect();
+        self.retarget.extend(all);
     }
 
     /// Syncs live Rush M-COM remaining count (`*(counter + 0x9C)`) from `on_rush_event`:
@@ -1324,6 +1540,17 @@ impl FrameBatcher {
             }
             entry.last_pos_fb = p;
             entry.has_pos = true;
+        }
+
+        // A new life (or new objectives): pick the bot's objective from where it stands.
+        if is_ai && alive && (!was_alive || self.retarget.contains(&pid)) {
+            if let Some(p) = live_pos_fb
+                && let Some(obj) =
+                    pick_objective_fb(&self.static_flags, &self.static_mcoms, team_id, p, pid)
+            {
+                adapter.set_agent_objective_fb(pid, obj);
+                self.retarget.remove(&pid);
+            }
         }
 
         // Emit DamageTaken on alive -> dead transition so TacticalMemory records real kill zones.
@@ -1627,6 +1854,8 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     }
     CAUSEWAY_ACTIVE.store(causeway.is_ok(), Ordering::Release);
     POSE_LOG_EVERY.store(cfg.causeway.pose_log_every, Ordering::Release);
+    BOT_INPUT_PROBE_EVERY.store(cfg.causeway.bot_input_probe_every, Ordering::Release);
+    BOT_SCORING_JOIN.store(cfg.causeway.bot_scoring_join, Ordering::Release);
     if let Ok(mut c) = CAUSEWAY_CFG.lock() {
         *c = Some(cfg.causeway.clone());
     }
@@ -2131,6 +2360,12 @@ mod ais_hooks {
                 },
                 None,
             );
+            if player_ptr >= 0x1_0000
+                && player_ptr <= 0x7FFF_0000
+                && BOT_SCORING_JOIN.load(Ordering::Relaxed)
+            {
+                join_scoring(player_ptr);
+            }
             if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
                 if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
                     set.insert(player_ptr);
@@ -2180,6 +2415,34 @@ mod ais_hooks {
         ));
     }
 
+    /// Joins a virtual player to the server's scoring the way a joining client is (0x865D70 on
+    /// `*(ServerGameContext + 0x48)`), so score awards to it find its record.
+    fn join_scoring(player: usize) {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        type JoinFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let join: JoinFn = unsafe { std::mem::transmute(SERVER_SCORING_JOIN) };
+        let mut scorer = 0usize;
+        let r = crate::levelfix::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
+                    return 0;
+                }
+                scorer = unsafe { *((ctx + SERVER_CTX_SCORING_OFFSET) as *const usize) };
+                if !(0x1_0000..=0x7FFF_0000).contains(&scorer) {
+                    return 0;
+                }
+                unsafe { join(scorer, std::ptr::null_mut(), player) };
+                1
+            },
+            None,
+        );
+        crate::log_line(&format!(
+            "opfor_nemesis: scoring join player={player:#010X} scorer={scorer:#010X} -> {r:?}"
+        ));
+    }
+
     /// Pushes a `FrostbiteEntryInputState` directly into a virtual `ServerPlayer`'s `EntryInput*`
     /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
     /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
@@ -2212,22 +2475,37 @@ mod ais_hooks {
         } else {
             1.0 / 30.0
         };
+        // BOT-MOVE1: the state is filled the way DICE's AI input object fills its own (BOT-CTL-3): each analog
+        // through the slot-3 pair (0x612810 marks the action set, 0x61C7E0 clamps and stores the level at
+        // `+0x08 + eia*4`), the frame time through 0x612B60 (`+0xA0`) and the input tick through 0x612EC0 (`+0xB8`
+        // = the server's current frame, `**(ServerGameContext + 0xC)`, as 0x586DC0 stamps it; it was left 0).
+        type MarkAnalogFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32);
+        type SetLevelFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, f32);
+        type SetU32Fn = unsafe extern "fastcall" fn(usize, *mut c_void, u32);
+        type SetF32Fn = unsafe extern "fastcall" fn(usize, *mut c_void, f32);
+        let mark_analog: MarkAnalogFn = unsafe { std::mem::transmute(STATE_MARK_ANALOG_FN) };
+        let set_level: SetLevelFn = unsafe { std::mem::transmute(STATE_SET_LEVEL_FN) };
+        let set_tick: SetU32Fn = unsafe { std::mem::transmute(STATE_SET_TICK_FN) };
+        let set_dt: SetF32Fn = unsafe { std::mem::transmute(STATE_SET_DT_FN) };
+        let tick = server_frame();
+        let steer = super::steer_output_for(inp);
         let _ = crate::levelfix::seh::call(
             || {
                 unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
-                // Analog axes live at `state + 0x08 + idx*4` (verified in `0x0061_2A00` + TypeInfo):
-                // [0]=EiaThrottle, [1]=EiaStrafe, [2]=EiaBrake, [4]=EiaYaw, [5]=EiaPitch, [6]=EiaRoll.
                 // The axes by the seat's controller, through causeway-steer's `SteerOutput` (round CW13; its
-                // `EntryInputAction` indices are the ones above, its per-controller meaning causeway docs/03 3.9.1).
-                let analogs = (state_ptr + 8) as *mut f32;
-                let steer = super::steer_output_for(inp);
+                // `EntryInputAction` indices: 0 throttle, 1 strafe, 2 brake, 4 yaw, 5 pitch, 6 roll; per-controller
+                // meaning causeway docs/03 3.9.1).
                 unsafe {
                     for (idx, v) in steer.eia_analogs() {
-                        *analogs.add(idx) = v;
+                        mark_analog(state_ptr, std::ptr::null_mut(), idx as u32, 1);
+                        set_level(state_ptr, std::ptr::null_mut(), idx as u32, v);
                     }
-                    // Populate EntryInputState::dt (`+0xA0`, read by `0x0061_C500`) and `+0xA4` (`0x0061_C520`).
-                    *((state_ptr + 0xA0) as *mut f32) = safe_dt;
+                    set_dt(state_ptr, std::ptr::null_mut(), safe_dt);
+                    // `+0xA4` (read by 0x61C520 into the soldier's weapon timing), as before.
                     *((state_ptr + 0xA4) as *mut f32) = safe_dt;
+                    if let Some(t) = tick {
+                        set_tick(state_ptr, std::ptr::null_mut(), t);
+                    }
                 }
                 1
             },
@@ -2235,7 +2513,8 @@ mod ais_hooks {
         );
 
         // Populate discrete button bits via verified `STATE_SET_FN` (`0x0061_2A00`).
-        write_entry_input_guarded(state_ptr, inp);
+        // Seat commands press ChangeVehicle for 2 of every 15 server frames (a press edge twice a second).
+        write_entry_input_guarded(state_ptr, inp, tick.is_none_or(|t| t % 15 < 2));
 
         // Push state into `ServerPlayer`'s `EntryInput` double-buffer (`0x0062_34B0`).
         let _ = crate::levelfix::seh::call(
@@ -2284,19 +2563,142 @@ mod ais_hooks {
             } else {
                 0
             };
+            let probe = bot_input_probe_due(player);
+            let before = if probe {
+                read_entity_pos_fb(target_ent)
+            } else {
+                None
+            };
+            let mut called = false;
             if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
                 let process_fn: ProcessEntryInputFn =
                     unsafe { std::mem::transmute(process_fn_addr) };
                 let _ = crate::levelfix::seh::call(
                     || {
                         unsafe { process_fn(target_ent, std::ptr::null_mut(), 0) };
+                        called = true;
                         1
                     },
                     None,
                 );
             }
+            if probe {
+                log_bot_input_probe(
+                    player,
+                    entry_input,
+                    target_ent,
+                    process_fn_addr,
+                    called,
+                    before,
+                    &steer,
+                    tick,
+                );
+            }
         }
     }
+
+    /// The server's current frame (`**(ServerGameContext::instance() + 0xC)`), as DICE's AI input slot 3 stamps
+    /// its state's tick (0x586DC0 -> 0x547BF0, `+0xC`, 0x6CA470).
+    fn server_frame() -> Option<u32> {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let mut ctx = 0usize;
+        let _ = crate::levelfix::seh::call(
+            || {
+                ctx = unsafe { get_ctx() };
+                1
+            },
+            None,
+        );
+        if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
+            return None;
+        }
+        let clock = guarded_u32(ctx + 0xC)? as usize;
+        if !(0x1_0000..=0x7FFF_0000).contains(&clock) {
+            return None;
+        }
+        guarded_u32(clock)
+    }
+
+    /// `[dev] bot_input_probe = N` (BOT-MOVE1): every N pushes per virtual bot, log what reached the soldier.
+    fn bot_input_probe_due(player: usize) -> bool {
+        let every = BOT_INPUT_PROBE_EVERY.load(Ordering::Relaxed);
+        if every == 0 || BOT_INPUT_PROBE_LINES.load(Ordering::Relaxed) >= 6000 {
+            return false;
+        }
+        BOT_INPUT_PROBE_COUNT.try_lock().is_ok_and(|mut m| {
+            let c = m.entry(player).or_insert(0);
+            *c += 1;
+            *c % every == 1
+        })
+    }
+
+    /// One probe line: the controllable-entity update's gate (0x695ED0: entry 0's player +0xE8, that player's
+    /// controllable), the handler's current state (throttle `+0x08`, strafe `+0x0C`, dt `+0xA0`, tick `+0xB8`), the
+    /// character physics (`soldier + 0x120`: the step gate `+0x5C`, `+0xBC`, the AI / stepped flags `+0xDC..+0xDF`,
+    /// the input block from `+0x120`) and the position before and after the call.
+    #[allow(clippy::too_many_arguments)]
+    fn log_bot_input_probe(
+        player: usize,
+        entry_input: usize,
+        ent: usize,
+        process_fn: usize,
+        called: bool,
+        before: Option<[f32; 3]>,
+        steer: &causeway_steer::SteerOutput,
+        tick: Option<u32>,
+    ) {
+        BOT_INPUT_PROBE_LINES.fetch_add(1, Ordering::Relaxed);
+        let rd = |a: usize| guarded_u32(a).unwrap_or(0xDEAD_BEEF);
+        let rf = |a: usize| f32::from_bits(rd(a));
+        let pid = rd(player + PLAYER_ID_OFFSET);
+        let after = read_entity_pos_fb(ent);
+        let eb = rd(ent + 0x90) as usize;
+        let ee = rd(ent + 0x94) as usize;
+        let entry0 = if ee > eb { rd(eb) as usize } else { 0 };
+        let entry_player = if entry0 > 0x1_0000 {
+            rd(entry0 + 0xE8) as usize
+        } else {
+            0
+        };
+        let cur = rd(entry_input + 0x1A0) as usize;
+        let phys = rd(ent + 0x120) as usize;
+        let pb = |o: usize| guarded_u8(phys + o).map_or(-1, i32::from);
+        let input_block: Vec<String> = (0..20)
+            .map(|i| format!("{:.2}", rf(phys + 0x120 + i * 4)))
+            .collect();
+        let d = match (before, after) {
+            (Some(a), Some(b)) => ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt(),
+            _ => -1.0,
+        };
+        crate::log_line(&format!(
+            "bot_input: pid={pid} ent={ent:#x} vt110={process_fn:#x} called={} entries={} entry0_player_ok={} \
+             steer=({:.2},{:.2}) tick={tick:?} | cur thr={:.2} str={:.2} dt={:.4} tick={} bits98={:#x} | \
+             phys={phys:#x} p5c={} pbc={:#x} dc={} dd={} de={} df={} in=[{}] | aim_yaw={:.3} | moved={d:.3} pos={:?}",
+            u8::from(called),
+            ee.saturating_sub(eb) / 4,
+            u8::from(entry_player == player),
+            steer.throttle,
+            steer.strafe,
+            rf(cur + 0x08),
+            rf(cur + 0x0C),
+            rf(cur + 0xA0),
+            rd(cur + 0xB8),
+            rd(cur + 0x98),
+            pb(0x5C),
+            rd(phys + 0xBC),
+            pb(0xDC),
+            pb(0xDD),
+            pb(0xDE),
+            pb(0xDF),
+            input_block.join(","),
+            rf((rd(ent + 0x29C) as usize).wrapping_add(4)),
+            after,
+        ));
+    }
+
+    static BOT_INPUT_PROBE_COUNT: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+    static BOT_INPUT_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
 
     /// Discovers live `ServerCapturePointEntity` (`TypeInfo = 0x01BF_2E88`) positions in the active
     /// `ServerLevel` (`*(ctx + 0x04) + 0x04` = `EntityManager*`) and registers them as Conquest flags
@@ -2340,11 +2742,35 @@ mod ais_hooks {
                         break;
                     }
                     if let Some(pos_fb) = read_entity_pos_fb(cp) {
+                        // BOT-MOVE1: the point's data (entity +0xC) names its initial owner (+0x120) and the one team
+                        // that may take it (+0x84; field table of CapturePointEntityData at 0x1C25798 / 0x1C25870).
+                        // A team's base point (owned by it and takeable only by it) is nobody's objective; any other
+                        // point starts owned by its initial owner.
+                        let data = guarded_u32(cp + 0x0C).unwrap_or(0) as usize;
+                        let side = |v: Option<u32>| {
+                            v.and_then(|t| u16::try_from(t).ok())
+                                .filter(|t| (1..=2).contains(t))
+                        };
+                        let (initial, only_by) = if (0x1_0000..=0x7FFF_0000).contains(&data) {
+                            (
+                                side(guarded_u32(data + 0x120)),
+                                side(guarded_u32(data + 0x84)),
+                            )
+                        } else {
+                            (None, None)
+                        };
+                        crate::log_line(&format!(
+                            "opfor_nemesis: capture point {idx} at {pos_fb:?}: initial owner {initial:?}, takeable only by                              {only_by:?}, owner now {:?}",
+                            guarded_u32(cp + 0x7C)
+                        ));
+                        if initial.is_some() && initial == only_by {
+                            continue;
+                        }
                         flags.push(ConquestFlagSnap {
                             zone_id: idx + 1,
                             pos_fb,
-                            owner_team: None,
-                            contested: true,
+                            owner_team: initial,
+                            contested: initial.is_none(),
                         });
                     }
                 }
@@ -3019,9 +3445,10 @@ mod ais_hooks {
                     let tramp15 = unsafe { TRAMP_SLOT15 };
                     if tramp15 != 0 {
                         let (sy, cy) = inp.aim_yaw_rad.sin_cos();
-                        // Forward in FB Y-up matches `nemesis_dir_to_fb_yaw_pitch`: (sin(yaw), 0, -cos(yaw)).
-                        let dx = sy * inp.move_forward + cy * inp.move_strafe;
-                        let dz = -cy * inp.move_forward + sy * inp.move_strafe;
+                        // Forward in FB Y-up matches `nemesis_dir_to_fb_yaw_pitch`: (-sin(yaw), 0, cos(yaw)); right
+                        // (-cos(yaw), 0, -sin(yaw)).
+                        let dx = -sy * inp.move_forward - cy * inp.move_strafe;
+                        let dz = cy * inp.move_forward - sy * inp.move_strafe;
                         let target = [p[0] + dx * 3.0, p[1], p[2] + dz * 3.0];
                         if target.iter().all(|v| v.is_finite()) {
                             type Slot15Fn = unsafe extern "fastcall" fn(
@@ -3129,7 +3556,7 @@ mod ais_hooks {
                     );
                 }
                 // 5. Discrete EntryInputState actions (jump/chute, fire, reload, crouch, sprint, interact/seat).
-                write_entry_input_guarded(input_obj.wrapping_add(0x28), inp);
+                write_entry_input_guarded(input_obj.wrapping_add(0x28), inp, true);
             }
         }
     }

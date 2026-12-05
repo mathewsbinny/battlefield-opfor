@@ -6,6 +6,7 @@
 //! launcher and `opfor-cli`).
 
 pub mod config;
+pub mod kitsets;
 pub mod manifest;
 pub mod modes;
 pub mod router;

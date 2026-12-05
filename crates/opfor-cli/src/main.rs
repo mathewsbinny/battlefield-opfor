@@ -29,7 +29,7 @@ mod split_store;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, fonts1943, icons1943, loc1, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, ww2_assets, xbm5, xbm9};
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
 
@@ -162,6 +162,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "bfbc1-navmeshes" => bfbc1::cmd_bfbc1_navmeshes(root, &args[1..]),
         "bfbc1-level-gamemode" => level_gamemode::cmd_bfbc1_level_gamemode(root, &args[1..]),
         "era-tags" => era_tags::cmd_era_tags(root, &args[1..]),
+        "kitset-capture" => kits1943::cmd_kitset_capture(&args[1..]),
         "gm3-data" => gm3_data::cmd_gm3_data(root, &args[1..]),
         "era-ui-input-parity" => era_parity::cmd_era_ui_input_parity(root, &args[1..]),
         "apt-mouse-fix" => era_parity::cmd_apt_mouse_fix(&args[1..]),
@@ -226,7 +227,8 @@ fn print_usage() {
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli bfbc1-level-gamemode [--check] [--opfor <dir>]\n\
-           opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--opfor <dir>]\n\
+           opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--kitset bf1943-vanilla|bf1943-pacific] [--opfor <dir>]\n\
+           opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <id>] [--team <TeamData partition>]...   (the kit set a level holds, as a .kits file)\n\
            opfor-cli gm3-data [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
@@ -257,7 +259,7 @@ fn print_usage() {
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
-           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
@@ -352,7 +354,7 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     // Always ensure MatchmakingModID (PACIFIC / BC1) is stamped onto all console level descriptions
     // in cache/startup-00.fbrb and per-era startup bundles (even after fresh registration or --repair).
-    let tag_rep = era_tags::stamp_root(root, None, false)?;
+    let tag_rep = era_tags::stamp_root(root, None, false, None)?;
     if tag_rep.entries_updated > 0 {
         println!(
             "era-tags: stamped {} level description(s) across startup/level bundles.",
