@@ -3123,7 +3123,7 @@ mod ais_hooks {
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS
             .try_lock()
             .is_ok_and(|s| s.contains(&player));
-        if human && ps.alive && SEAT_TAKEOVER.load(Ordering::Relaxed) {
+        if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
         }
 
@@ -3290,6 +3290,8 @@ mod ais_hooks {
     static GUN_AIM: Mutex<BTreeMap<usize, (f32, f32, u32)>> = Mutex::new(BTreeMap::new());
     /// Per human: the last takeover attempt (seconds).
     static TAKEOVER_LAST: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
+    /// Per human: alive since (seconds), for the takeover test aid.
+    static TAKEOVER_ALIVE_SINCE: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
 
     #[derive(Clone, Debug)]
     struct GunSnap {
@@ -3464,7 +3466,18 @@ mod ais_hooks {
         let is_bot = |p: usize| VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&p));
         // `[dev] human_takeover_test` (a test aid, one-shot): the human on foot takes the first bot-held seat of any
         // vehicle, wherever it is, once the round has run 30 s.
-        let forced = ps.seat.is_none() && HUMAN_TAKEOVER_TEST.load(Ordering::Relaxed) && now >= 30.0;
+        let alive_s = TAKEOVER_ALIVE_SINCE.try_lock().ok().map_or(0.0, |mut m| {
+            if ps.alive {
+                now - *m.entry(player).or_insert(now)
+            } else {
+                m.remove(&player);
+                0.0
+            }
+        });
+        if !ps.alive {
+            return;
+        }
+        let forced = ps.seat.is_none() && HUMAN_TAKEOVER_TEST.load(Ordering::Relaxed) && alive_s >= 20.0;
         let every = if forced { 2.0 } else { 0.5 };
         let due = TAKEOVER_LAST
             .try_lock()
@@ -3521,6 +3534,8 @@ mod ais_hooks {
                 );
             }
             near.into_iter()
+                // Only vehicles a bot sits in get the seat table (its entry-point calls run engine code).
+                .filter(|&v| crate::bot_seats::occupants(&LiveMemory, v).into_iter().any(|o| o != 0 && is_bot(o)))
                 .find_map(|v| {
                     let seats = live_seats(v);
                     // The test aid stands the human at the first seat's entry point (the reach rule is unit-tested).

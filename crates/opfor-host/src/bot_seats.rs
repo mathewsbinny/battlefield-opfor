@@ -177,6 +177,30 @@ fn ptr_ok(p: usize) -> bool {
     (0x1_0000..=0x7FFF_0000).contains(&p)
 }
 
+/// A vehicle's seat occupants by memory reads only (no engine calls): the cheap, safe test before
+/// [`read_seats`], whose entry-point calls run engine code.
+pub fn occupants(mem: &dyn GameMemory, vehicle: usize) -> Vec<usize> {
+    let (Some(b), Some(e)) = (
+        mem.read_u32(vehicle + VEHICLE_SEATS_BEGIN),
+        mem.read_u32(vehicle + VEHICLE_SEATS_END),
+    ) else {
+        return Vec::new();
+    };
+    let (b, e) = (b as usize, e as usize);
+    if !ptr_ok(b) || e < b || (e - b) % 4 != 0 {
+        return Vec::new();
+    }
+    (0..((e - b) / 4).min(MAX_SEATS))
+        .map(|i| {
+            mem.read_u32(b + 4 * i)
+                .map(|v| v as usize)
+                .filter(|&p| ptr_ok(p))
+                .and_then(|s| mem.read_u32(s + SEAT_OCCUPANT))
+                .map_or(0, |v| v as usize)
+        })
+        .collect()
+}
+
 /// A vehicle's seats (at most [`MAX_SEATS`]; none when the vector does not read).
 pub fn read_seats(mem: &dyn GameMemory, probe: &dyn SeatProbe, vehicle: usize) -> Vec<SeatInfo> {
     let (Some(b), Some(e)) = (
@@ -1012,6 +1036,18 @@ mod tests {
                 input_update: false,
                 process_entry: None
             }
+        );
+    }
+
+    #[test]
+    fn occupants_read_memory_only_and_match_the_seat_table() {
+        let (m, p) = jeep([0x5000_0000, 0, 0x5100_0000, 0]);
+        assert_eq!(occupants(&m, VEH), vec![0x5000_0000, 0, 0x5100_0000, 0]);
+        let table: Vec<usize> = read_seats(&m, &p, VEH).iter().map(|s| s.occupant).collect();
+        assert_eq!(occupants(&m, VEH), table);
+        assert!(
+            occupants(&m, 0x3000_0000).is_empty(),
+            "no seat vector: no occupants"
         );
     }
 
