@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-980 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 84, Queued: battlefield-opfor's phase 7, Queued later 68, On hold 5, Done 665, Dropped or merged 151.
+981 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 83, Queued: battlefield-opfor's phase 7, Queued later 68, On hold 5, Done 667, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (84)
+## Queued next (83)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -75,14 +75,13 @@
 | BF43-FIX-08 | bfo, xenolith | pacific | BF1943 in-game HUD text draws as blank grey boxes: BF43-LIVE-03 screenshots: after spawning, BF1943's in-game HUD text renders as blank grey boxes (pre-existing). |  |  |
 | MENU-01 | bfo | menus | Console controller-UI polish pass (strings, HUD layers, era extras, per-device controls page, Hub button-art setting): Remaining console controller-look UI polish after CUI1/CUI2/CUI-PS: Xbox/PS3 controller strings per era (controls page, reconnect dialog, prompts), controller-look HUD layers (absorbs CUI-HUD), BFBC1/BF1943 per-era ... |  |  |
 | MENU-05 | bfo | menus | Feasibility: offer both console and PC menus / UI, switched by the player's current input method (controller vs keyboard and mouse): The user (2026-12-04): it would be interesting to provide both console and PC menus / UI depending on the player's input method; that would make keyboard / mouse and controller integration easier. Inputs: the console ... |  |  |
-| MENU-06 | bfo | menus | A real mouse pointer in the console-ported menus (BFBC1, BF1943, Onslaught's Xbox front end): hover focuses the item under the cursor, click activates it: Today the console menus get keyboard and mouse only as Xbox pad presses (XBM7, opfor-host console_input.rs into UIManager::SendAptInput 0x00F82020): arrows move, Enter / left click = A, Esc / right click = B, wheel = ... |  |  |
 | MENU-08 | bfo | menus | HUD key names and key-caps per device: port the two key-name hooks, KBM key-caps in the console eras, a listener for opforDeviceChanged, refresh art on switch: INPUT-INV G11 (polish, all eras): Keyboard / mouse in the console eras shows Xbox art (the ruling wants BFBC2 key-caps); the HUD key-name functions (0x59F6C0, 0x758800) are not ported; on-screen art does not refresh ... |  |  |
 | HOST-06 | bfo | input | Faithful per-era pad layouts and presets (BFBC1 2, BF1943 4, Onslaught 16) behind the scheme switch: INPUT-INV G10 (polish, fidelity): The console originals' layouts differ from BFBC2's (weapon cycle on RB / LB, Y melee, D-pad camera / snap / radio); BF1943 had 4 presets, BFBC1 2, Onslaught 16. INPUT-INV read them ... |  |  |
 | HOST-05 | bfo | input | Pad aimer swap: walk the pointers instead of scanning the heap, per-era aimer sets, keep console tuning across level changes, pass the joystick scale: INPUT-INV G12 (polish, all eras): The console aim-assist swap is off without a user aimer file, its heap scan is unsafe (HK0's defects), Sensitivity3-5 are ignored, the console tuning is dropped after a level change ... |  |  |
 | HOST-04 | bfo | input | INP0-INP6 was marked done but never wired: connect input_scheme's presets, dead zones, trigger split, era profiles and rumble to HOST-02's read, or delete them: INPUT-INV G2 (process / functional, all eras): In opfor-host input_scheme.rs only init is ever called; presets, the radial dead zone, the trigger split, the per-era profiles (scheme = faithful \| standard) and rumble ... |  |  |
 | HOST-08 | bfo | input | BFBC2 / Vietnam's PC spawn and kit screen has no pad path: a pad player cannot deploy: HOST-02 live: BFBC2's PC deploy screen is mouse-driven; with only a pad, the player cannot pick a kit or spawn point or deploy. User 2026-12-05: controller and keyboard / mouse integration must feel flawless, the ... |  |  |
-| CUR-01 | bfo | eras | Per-era menu cursors from BFBC2's own cursor: BFBC2 / Vietnam / Onslaught unchanged, BF1943 white with a green interior, BFBC1 black and white: User 2026-12-05: controller and keyboard / mouse integration must feel flawless, the best possible: dynamic UI switching in game, PC <-> console menu swap where clean (MENU-05 approved), real mouse hover / click in ... |  |  |
 | MENU-10 | bfo | eras | BFBC2 / Vietnam PC menus by pad: real focus navigation (D-pad / stick moves a highlight item to item, A selects, B backs) replacing the stick-driven virtual mouse: User 2026-12-05: controller and keyboard / mouse integration must feel flawless, the best possible: dynamic UI switching in game, PC <-> console menu swap where clean (MENU-05 approved), real mouse hover / click in ... |  |  |
+| MENU-11 | bfo | eras | Console-menu mouse follow-up: focus stays put after a click opens a page until the mouse moves, BFBC1 slider drag overshoot, live pass on in-game menus and Onslaught's front end: MENU-06 (bfo 96b8248) rough edges: when a click opens a page the focus jumps to the row under the still pointer (PC convention: hover only follows real mouse motion); a BFBC1 slider drag can overshoot one step before ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -202,13 +201,15 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (665)
+## Done (667)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | NET-01 | 2026-12-05 |  | bfo | OPFOREngine never triggers the Windows Firewall prompt: find the socket that gets past the offline network guard and close the gap at the guard |  |
+| MENU-06 | 2026-12-05 |  | bfo | A real mouse pointer in the console-ported menus (BFBC1, BF1943, Onslaught's Xbox front end): hover focuses the item under the cursor, click activates it |  |
+| CUR-01 | 2026-12-05 |  | bfo | Per-era menu cursors from BFBC2's own cursor: BFBC2 / Vietnam / Onslaught unchanged, BF1943 white with a green interior, BFBC1 black and white |  |
 | BF43-FIX-04 | 2026-12-05 |  | bfo | BF1943: the in-process server refuses every spawn request (all kits, all spawn points, all four levels) |  |
 | TOOL-12 | 2026-12-04 | unreleased | suite | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones | `<suite>/rust/BENCHMARKS.md` "TOOL-12" |
 | TOOL-03 | 2026-12-04 | unreleased | suite | bc2-render: emitter / particle renderer for offline emitter checks |  |
