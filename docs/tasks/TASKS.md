@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-937 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 52, Queued: battlefield-opfor's phase 7, Queued later 65, On hold 5, Done 657, Dropped or merged 151.
+943 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 54, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 660, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (52)
+## Queued next (54)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -27,11 +27,10 @@
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
-| ONS-PORT-01 | xenolith, bfo | onslaught | A faithful Xbox Onslaught port without the community mod's work: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
+| ONS-PORT-01 | xenolith, bfo | onslaught | Onslaught for the end user from the player's own files: generated recipes on the PC MP levels, plus the Xbox-only parts ported when the DLC file is present: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
 | BC1-SHD-01 | xenolith, bfo, suite | shaders | BFBC1 Dx9 terrain: binding renumbering, two-pass for the 20-sampler Harbour patches (host detour), no silent base programs: AUD-BC1 cluster C-DX9-TERR, items T2-T4 (236 unique entries). Dx9 patches draw false colour / magenta / black on Harbour, Ignition, Monastery and SP_03 (208 entries); Harbour's 4 twenty-sampler patches drop a colour ... |  |  |
 | BC1-SHD-02 | xenolith | shaders | BFBC1: 23 meshes render black offline (CAV, cockpits, SPAS15 3p, MEC/US heads, edge models): AUD-BC1 cluster C-BLACK, item V1 (57 entries, 23 meshes): renderqa apicompare draws the CAV 82% black on Dx9/10/11 where DICE's PC CAV is bright (mean luminance 134). The offline half of BC1-FIX-03. Blocks play ... |  |  |
 | BC1-SHD-03 | xenolith, suite | shaders | BFBC1 Dx9 meshes: 96 meshes differ from Dx11 (47 with SSIM < 0.8): AUD-BC1 cluster C-DX9-MESH, item V2 (474 entries): renderqa apicompare Dx9 vs Dx11 fails 96 of 735 meshes (vegetation alpha, backdrops, screens / billboards); Dx10 vs Dx11 passes 735 / 735. Blocks play: Dx9 only. |  |  |
-| RX-BC1-7 | xenolith | shaders | BFBC1 Dx9 donors: MatMask (41), UgMask (16), Lotus_01, Smallstones, Debug entries: AUD-BC1 cluster C-DX9-DONOR, items M1, U1, D1 (61 entries): the Dx9 path keeps DICE / base programs for 41 MatMask overlays (200 level instances), 16 UgMask entries (SP_05, SP_06, Ignition), Lotus_01 (no main-pass ... |  |  |
 | BC1-SHD-05 | xenolith, bfo | shaders | BFBC1 layouts: programs for every PC layout, SP_01 _Keep_Shader_Green as the Xbox draws it, missing _JUNGLE textures: AUD-BC1 clusters C-LAYOUT and C-TEX, items O1-O3: about 30 shared materials per level have no program for another mesh's vertex layout (Sandbags_Top, FenceCattle_Wood, Harbour_01, ExplosiveCrate; bc1view ... |  |  |
 | BC1-HOST-01 | bfo | shaders | bfo host applies a BFBC1 level's translated WorldRenderSettings at level load (BFBC2 PC never reads the partition's copy): RX-BC1-A (wrs.json D4): the 92 translated BFBC1 WorldRenderSettings fields are inert on PC. BFBC2 PC never reads a level partition's WorldRenderSettings; the main view runs on code-made settings plus the user's ... | BC1-PORT-01 |  |
 | BC1-FIX-03 | xenolith, bfo | shaders | BFBC1: world draws without terrain, black untextured meshes and a flat sky: Blocker 3 for BFBC1. RenderDoc: up to 440 draws per frame with an unbound pixel-shader texture; 1.2 M render_tex_slot_guard hits; SP_02 and SP_05 nearly all black; no NaN / inf in the targets checked. Trace the ... |  |  |
@@ -60,9 +59,11 @@
 | BF43-HOST-02 | bfo | input | BF1943 horn and landing gear: hard-coded H / G keys read even when the game is not focused, no pad binding, not rebindable: INPUT-INV G8 (functional, BF1943): eras/bf1943.rs reads H and G through GetAsyncKeyState. |  |  |
 | BF43-FIX-03 | bfo | pacific | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load: LIVE-CRASH1: with BF43-FIX-01 fixed, Wake loads on engine mode 2 to the kit / spawn screen, but deploying fails: the HUD sends selectKit('undefined'). Likely the kit list the BF1943 spawn screen reads is empty or ... |  |  |
 | BC1-FIX-04 | bfo | eras | BFBC1: Monastery Day2, Ignition Day1 and the quick-match game stay on kit selection; the play driver's deploy keys do not work on two maps: LIVE-CRASH1: after the deploy-crash fix a player spawned on Harbour Day1 and Beachhead Day1, but on Monastery Day2, Ignition Day1 and the quick-match game the session stayed on kit selection (no crash). It may be the ... |  |  |
-| ONS-PORT-04 | bfo, xenolith | onslaught | Onslaught method study: recipe on a copied PC level vs a full port of the Xbox level, decided per level by evidence: The user (2026-12-04): two viable ways to build Onslaught without Napisal's files. (A) Recipe: each Onslaught level reworks an MP level the player already has on PC; copy it from their BFBC2 install and apply a fixed ... |  |  |
 | ONS-PORT-05 | bfo | onslaught | Interim Onslaught: the Xbox data rides on all four of Napisal's levels (Napisal as stand-in base, Xbox data on top): The user (2026-12-04): keep Napisal's levels in as stand-ins for now, with the Xbox data riding on all his Onslaught levels. Today modules/onslaught/dist serves his base bundles (FIX7b, code-only, VR3 hung live); how ... |  |  |
 | MENU-09 | bfo | menus | Every level reachable from each era's own menus and server browser, proven live with RenderDoc captures: The user (2026-12-04): a RenderDoc round to ensure every level is accessible from each era's menu and server browser. Eras: BFBC2 (MP levels x modes, campaign), Vietnam, BFBC1 (Gold Rush MP + campaign), BF1943 ... |  |  |
+| BC1-SHD-06 | xenolith | shaders | BFBC1 Dx9: the last 58 MatMask donors (41-42 lanes): prove how BFBC2Game.exe fills pixel-shader constants, then recompute lanes in the pixel shader: RX-BC1-7 cut MatMask donors 200 -> 58; the rest exceed Dx9's interpolators at 41 (23) or 42 (35) lanes. Recomputing lanes in the pixel shader needs worldTrans1..3 / outdoorLightShadowTransform0 there, which no DICE ... |  |  |
+| BC1-SHD-07 | xenolith | shaders | BFBC1 Lotus_01 (SP_02): an instancing adapter so a non-instanced layout gets a program from DICE's instanced-only template: RX-BC1-7: Lotus_01 is still a donor on every API: its PC data has only non-instanced Standard parts (layout 931d0e3f), DICE's PC template entry has only instanced programs (key byte 4 = 1 or 2), and the planner wants ... |  |  |
+| SETUP-05 | bfo | release | Setup's Onslaught flow: detect what the player has, check the PC build, apply the recipes, port the DLC parts, label the edition: The user (2026-12-04): every Onslaught decision is accounted for in Setup. Decisions it must carry: recipes ship in bfo and apply to the player's PC MP levels (ONS-PORT-01); recipes accept only BFBC2's final PC build ... | ONS-PORT-01 |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -73,6 +74,7 @@
 | BC1-PORT-03 | xenolith | formats | xenolith builds BFBC1's 3.2 GB streaming bundle in one memory buffer: stream it to disk: PORT-FRESH1 (2026-12-04): port-bfbc1-streaming died without output under RAM pressure; bfo now frees its own 1.4 GB first, but the root cause is in xenolith, which builds the whole streaming bundle in one buffer. ... |  |  |
 | TOOL-11 | suite | editor | The editor's and levelwrite's export reader see only bfo's engine folder, not its modules: read the same layered view the game does: BFO-DATA7: on battlefield-opfor the export reader opens only engine/ and misses modules/<era>, which fails ex1's diff panel. The tests now build a flat view (bc2_gamefs::game::flat_view, hard links in %TEMP%), which ... |  |  |
 | REPO-09 | bfo, suite | repos | The standard bfo layout: BFBC2's own content to modules/bfbc2 (stockmp folded in), BFBC1 entries out of engine/, layer stacking declared in the module manifests, conversion intermediates out of modules/: Every other era is self-contained under modules/<era>, but BFBC2's own content lives in engine/ (10 GB: OPFOREngine.exe, frostbite.bin and DLLs together with every BFBC2 MP and campaign level, its menus, VO and ... |  |  |
+| TOOL-12 | suite | tooling | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones: BFO-DATA7: inputs identical to the record, but 194 graft answers differ; likely since 7221e524 (EditDbx arena merge, 2026-11-22: graft's model rewritten) the day after the answers were recorded (04da7174). Ignored ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -87,7 +89,7 @@
 | HOST-01 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LIVE-03 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (65)
+## Queued later (66)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -131,7 +133,6 @@
 | BF43-PORT-08 | bfo, xenolith | input | BF1943 plane controls and the bombing-raid input: planes use BFBC2's helicopter-shaped Air concepts; the raid's remote entry map is not served: INPUT-INV G9 (functional, fidelity, BF1943): BF1943's original had separate Xbox maps for soldier, ground vehicle, plane, bombing raid and gunner seats; bfo serves BFBC2's Air concepts for planes and no bombing-raid map. |  |  |
 | HOST-06 | bfo | input | Faithful per-era pad layouts and presets (BFBC1 2, BF1943 4, Onslaught 16) behind the scheme switch: INPUT-INV G10 (polish, fidelity): The console originals' layouts differ from BFBC2's (weapon cycle on RB / LB, Y melee, D-pad camera / snap / radio); BF1943 had 4 presets, BFBC1 2, Onslaught 16. INPUT-INV read them ... |  |  |
 | SETUP-02 | bfo | release | Clean-machine rehearsal of the whole Setup into a scratch root with hash comparison against today's install: Clean-machine rehearsal of Setup.exe into a scratch root (empty modules/cache/work, full run, verify-module, hash comparison against today's install). Absorbs SETUP-DRY1 (matrix.json scratch dry run) and WW2B6 ... | SETUP-01 |  |
-| BFO-DATA7 | suite | tooling | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again: TEST-PRUNE1 found tests that only skip today because they look for OPFOR's game\ or work\ folders. They are repairs, not removals: the ~35 OPFOR-only game-tier tests resolve their levels from battlefield-opfor or a ... |  |  |
 | REPO-03 | suite | release | Pre-release Rust naming hygiene: remove round codes from public names and rename wake_* -> ww2_*: Rescoped (2026-12-02): Python/hpdview deletion finished in PX2-PX7 and CLI rename finished in CLI-RENAME; remaining scope is removing internal round codes from public Rust names and standardizing wake_* -> ww2_*. |  |  |
 | TOOL-06 | suite, xenolith, bfo | tooling | Audit: algorithm and speed improvements across the suite, xenolith and battlefield-opfor: Read-only, after PR1a-c and NK2-NK5. Rescoped to the suite, xenolith and battlefield-opfor; it runs after PX7, from its measured baselines |  |  |
 | SPEC-01 | suite | re | The engine's reading side as a second proof of every conversion, and a bc2 check tool: Also answers CA0's ER0 questions (Q9: null assets, package.mft targets, big-endian DB typed Dx9, atlas suffix). |  |  |
@@ -156,6 +157,8 @@
 | EDIT-12 | suite, bfo | navai | The AI behaviour simulator, Nemesis bot debugger and tactical map authoring as editor workspaces: Named in the ROADMAP's priority text and EDITOR_ARCHITECTURE section 10, but no queued row. Now built on Nemesis replays and causeway's data: the bot debugger reads Nemesis telemetry and recorded nav events (CW12) ... |  |  |
 | TOOL-10 | suite | tooling | The full conversion audit sweep through the asset viewer's headless batch: Every AUD-CV1 check on every one of the 985 tracker items (MESH / TEX / DBX first with P1, P2, P13; then the other panels' checks), renders on two build slots, results merged into the tracker as proofs. | EDIT-07 |  |
 | RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. |  |  |
+| NAV-07 | causeway, bfo | navai | Onslaught without the DLC: path data for DICE's stock enemies from causeway (in the form their AI reads): ONS-PORT-04: without the Xbox DLC the four Onslaught levels have no .hpd, so the stock enemies cannot navigate; the user chose to wait for causeway rather than bake with the retiring NavKit. NAV-02's rule stays: with ... |  |  |
+| ONS-PORT-06 | bfo | onslaught | Onslaught 'PC assets edition' without the Xbox DLC: recipes only, labelled gaps, PBL for the Mark V: The user (2026-12-04): recipes could recreate Onslaught without the hard-to-find DLC file, shipping no assets. ONS-PORT-04 measured 97.5-99.9 % reach by instance; the gaps: path data (NAV-07), 4 music stingers ... | ONS-PORT-01, NAV-07 |  |
 
 ## On hold (5)
 
@@ -167,7 +170,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (657)
+## Done (660)
 
 Most recent first.
 
@@ -185,6 +188,8 @@ Most recent first.
 | RX-BC1-3 | 2026-12-04 |  | xenolith, bfo | BFBC1 emitters: translate BFBC1's own emitter VTex by default (12 Systems/Emitter entries ship mixed) |  |
 | RX-BC1-2 | 2026-12-04 |  | xenolith, bfo | BFBC1 water and undergrowth-cache system entries missing on every level and API |  |
 | RX-BC1-1 | 2026-12-04 |  | xenolith, bfo | BFBC1 terrain holes: translated patch VS reads TEXCOORD2 per-instance from stream 2 (9 levels, Dx10/11) |  |
+| REPO-01 | 2026-12-04 | unreleased | suite | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again |  |
+| ONS-PORT-04 | 2026-12-04 |  | bfo, xenolith | Onslaught method study: recipe on a copied PC level vs a full port of the Xbox level, decided per level by evidence |  |
 | INSP-ONS1 | 2026-12-04 | unreleased | suite | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity |  |
 | CW9 | 2026-12-04 |  | causeway | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning |  |
 | CW7 | 2026-12-04 |  | causeway, suite | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions |  |
@@ -198,6 +203,7 @@ Most recent first.
 | BFO-DATA2 | 2026-12-04 | unreleased | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
 | BFO-DATA1 | 2026-12-04 | 0.39.0 | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
 | BF43-FIX-01 | 2026-12-04 |  | bfo | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |  |
+| BC1-SHD-04 | 2026-12-04 |  | xenolith | BFBC1 Dx9 donors: MatMask (41), UgMask (16), Lotus_01, Smallstones, Debug entries |  |
 | BC1-MENU-01 | 2026-12-04 |  | bfo | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01) |  |
 | BC1-FIX-02 | 2026-12-04 |  | bfo, xenolith | BFBC1: game-thread freeze in the frame-job wait 0xA351A0 within about a minute |  |
 | BC1-FIX-01 | 2026-12-04 |  | bfo, xenolith | BFBC1: deploying from kit selection crashes (0x41B8B0 from 0x776A8C) or freezes on all 8 Gold Rush maps |  |
@@ -836,7 +842,7 @@ Most recent first.
 | Task | Repositories | What | Why |
 |---|---|---|---|
 | NAV-HPD-2 | bfo | NAV-HPD-FIX follow-ups: path data per level at level start, side-file sector units, off-mesh snapping, planning off the game thread | merged into CW13 (Merged by TASKS-TIDY1 (2026-12-04): the .hpd / traversal-v3 / flat-grid path it fixes is replaced by causeway in CW13 (CW12's NavWorld landed 2026-12-04) and retires with NavKit (CW15, the user's ruling of 2026-12-04); the causeway equivalents (per-level load at level start, planning off the game thread) belong to CW13.) |
-| SCR9-DONORS | xenolith, bfo | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity | merged into BC1-SHD-01, RX-BC1-7 (Merged by TASKS-TIDY1 (2026-12-04): an umbrella that closes with RX-BC1-3, RX-BC1-4, RX-BC1-7, RX-BF43-2 and RX-BF43-4; RX-BC1-3, RX-BF43-2 and RX-BF43-4 are done, so its rest is RX-BC1-4 and RX-BC1-7.) |
+| SCR9-DONORS | xenolith, bfo | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity | merged into BC1-SHD-01, BC1-SHD-04 (Merged by TASKS-TIDY1 (2026-12-04): an umbrella that closes with RX-BC1-3, RX-BC1-4, RX-BC1-7, RX-BF43-2 and RX-BF43-4; RX-BC1-3, RX-BF43-2 and RX-BF43-4 are done, so its rest is RX-BC1-4 and RX-BC1-7.) |
 | XM7-W9 | xenolith | the meshview renderer; pictures + weapon_icons + type95_icon | merged into XM7 |
 | XM7-W8 | xenolith | grime --apply | merged into XM7 |
 | XM7-W7 | xenolith | kits + names | merged into XM7 |
@@ -856,8 +862,8 @@ Most recent first.
 | WW2-CRADLE1 | bfo, OPFOR | Defect: a bot driver cannot release a landing craft from its carrier cradle | merged into BF43-RE-01, BF43-BOT-01 (Duplicate defect already covered by WW2-RE1 (server-side cradle release RE) and WW2-BOTS1 (LCVP bot cradle release)) |
 | SPL-PROBE1 | suite | Terrain spline planes: PlaneType census and lake / road geometry against DICE's water | merged into EDIT-09 (Folded into SPL1 (PlaneType census probe for SPL1)) |
 | SETUP-DRY1 | bfo | The deferred scratch dry run of Setup (matrix.json dry_run), one build slot | merged into SETUP-02 (Folded into SETUP-REH (scratch dry run is a subset of full clean-machine rehearsal)) |
-| SCR7b | xenolith | SC1-rest: interpolator packing, the 47 objects compiled + render QA | merged into RX-BC1-7 (Merged by TASKS-TIDY1 (2026-12-04): reopened by AUD-BC1 as the same MatMask Dx9 donor work, and its own body says it closes with RX-BC1-7.) |
-| SCR7a | xenolith | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9 | merged into RX-BC1-7 (Merged by TASKS-TIDY1 (2026-12-04): reopened by AUD-BC1 as the same MatMask Dx9 donor work, and its own body says it closes with RX-BC1-7.) |
+| SCR7b | xenolith | SC1-rest: interpolator packing, the 47 objects compiled + render QA | merged into BC1-SHD-04 (Merged by TASKS-TIDY1 (2026-12-04): reopened by AUD-BC1 as the same MatMask Dx9 donor work, and its own body says it closes with RX-BC1-7.) |
+| SCR7a | xenolith | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9 | merged into BC1-SHD-04 (Merged by TASKS-TIDY1 (2026-12-04): reopened by AUD-BC1 as the same MatMask Dx9 donor work, and its own body says it closes with RX-BC1-7.) |
 | SC1b-1 | xenolith, suite | SC1b-1: the BFBC1 level shaders' remaining causes A-H and the FB1.0 emitter / weather decisions | merged into BC1-SHD-01 (Merged by TASKS-TIDY1 (2026-12-04): A-H is done; its reopened parts are RX-BC1-3's emitters (done 2026-12-04) and RX-BC1-4's two-pass Dx9 split, so it closes with RX-BC1-4. The 'Running' owner was stale (no sc1b-1 round folder).) |
 | REG-PROBE1 | suite | Registered but absent level bundles: does start-up really crash? | merged into LIVE-02 (Folded into INGAME (on-hold in-game absent-level registration probe)) |
 | PT-VEGETATION | suite, bfo | Pending playtests: vegetation | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
