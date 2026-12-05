@@ -125,10 +125,80 @@ pub enum ShimAction {
     Bf1943AutoSpawnPoint,
 }
 
-/// The spawn point index BF1943's auto-spawn is given: the first of the team's spawn points (0x749660's list).
+/// The spawn point index BF1943's auto-spawn falls back to when the spawn list or the local player can't be read.
 /// The Xbox engine's own auto-spawn choice is not known yet (MENU-X360).
 pub const BF1943_AUTO_SPAWN_POINT: &str = "0";
-const BF1943_AUTO_SPAWN_POINT_C: &[u8] = b"0\0";
+
+/// The client's conquest spawn list (0x740B10: returns the `{begin, end}` pair 0x749660 indexes by HUD +0x271F4).
+const CLIENT_SPAWN_LIST_FN: usize = 0x0074_0B10;
+/// The client game context (returns the context; +0x2C holds the player manager, whose +0xB4 is the local player).
+const CLIENT_GAME_CONTEXT_FN: usize = 0x007F_F060;
+const CONTEXT_PLAYER_MANAGER_OFFSET: usize = 0x2C;
+const PLAYER_MANAGER_LOCAL_PLAYER_OFFSET: usize = 0xB4;
+/// A player's team (1 or 2), client and server alike.
+const PLAYER_TEAM_OFFSET: usize = 0xA8;
+/// A spawn entity's data, and the data's `Team` field (0 = neutral; the HUD filter 0x8D8B50 reads the same).
+const ENTITY_DATA_OFFSET: usize = 0xC;
+const SPAWN_DATA_TEAM_OFFSET: usize = 0x88;
+/// The list bound the game's own loops use (0x7773B0 and the HUD's spawn list loop).
+const SPAWN_LIST_MAX: usize = 0x7FF;
+
+/// The auto-spawn's spawn point: the first spawner whose data team is the player's own.
+///
+/// BF1943's conquest spawners in capture points are neutral in the data (team 0): the HUD lists them for both
+/// teams, but the server gives each one the team of its capture point (0x711C50 -> 0x70BAE0 -> vtable +0xD0), which
+/// is 0 until captured, and 0x72D910 refuses a spawn whose spawner team differs from the player's (+0xA8). Index 0
+/// on Wake is such a neutral flag, so the old fixed "0" was always refused. The team's own spawner (each HQ's,
+/// owned from the start) is chosen instead; a neutral one only if no own one is listed (BF43-FIX-04).
+#[must_use]
+pub fn pick_auto_spawn_index(spawner_teams: &[u32], player_team: u32) -> Option<usize> {
+    if player_team == 0 {
+        return None;
+    }
+    spawner_teams
+        .iter()
+        .position(|&t| t == player_team)
+        .or_else(|| spawner_teams.iter().position(|&t| t == 0))
+}
+
+/// Read the client conquest spawn list's data teams and the local player's team (`None` if anything is unreadable).
+#[cfg(target_arch = "x86")]
+fn read_spawn_teams() -> Option<(Vec<u32>, u32)> {
+    use crate::levelfix::seh;
+    let rd = |a: usize| seh::read_u32(a).map(|v| v as usize);
+    let ctx = seh::call(
+        || unsafe {
+            let f: extern "C" fn() -> usize = std::mem::transmute(CLIENT_GAME_CONTEXT_FN);
+            f()
+        },
+        None,
+    )
+    .ok()
+    .filter(|&c| c != 0)?;
+    let player = rd(rd(ctx + CONTEXT_PLAYER_MANAGER_OFFSET)? + PLAYER_MANAGER_LOCAL_PLAYER_OFFSET)?;
+    let team = seh::read_u32(player + PLAYER_TEAM_OFFSET)?;
+    let list = seh::call(
+        || unsafe {
+            let f: extern "C" fn() -> usize = std::mem::transmute(CLIENT_SPAWN_LIST_FN);
+            f()
+        },
+        None,
+    )
+    .ok()
+    .filter(|&l| l != 0)?;
+    let (begin, end) = (rd(list)?, rd(list + 4)?);
+    if end < begin {
+        return None;
+    }
+    let n = ((end - begin) / 4).min(SPAWN_LIST_MAX);
+    let mut teams = Vec::with_capacity(n);
+    for i in 0..n {
+        let entity = rd(begin + 4 * i)?;
+        let data = rd(entity + ENTITY_DATA_OFFSET)?;
+        teams.push(seh::read_u32(data + SPAWN_DATA_TEAM_OFFSET)?);
+    }
+    Some((teams, team))
+}
 
 /// The HUD dispatcher's cases (0x7764F0) that split the argument at commas (0x5175F0) and read the second part
 /// unconditionally (`[parts + 0xC]`): `zoomMinimap` 0x776592, `addEvent` 0x7767CB, `selectWeapon` 0x776A2F,
@@ -394,19 +464,35 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             }
         }
         ShimAction::Bf1943AutoSpawnPoint => {
+            // the deploy screen resends this every frame: the list is read each time (a few entries), logged once
+            // per chosen point
+            let read = read_spawn_teams();
+            let picked = read
+                .as_ref()
+                .and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));
+            let point =
+                picked.map_or_else(|| BF1943_AUTO_SPAWN_POINT.to_owned(), |i| i.to_string());
             let should_log = UI_STATE
                 .lock()
                 .ok()
-                .and_then(|mut g| g.as_mut().map(|s| s.logged_cmds.insert(name.clone())))
+                .and_then(|mut g| {
+                    g.as_mut()
+                        .map(|s| s.logged_cmds.insert(format!("{name}->{point}")))
+                })
                 .unwrap_or(false);
             if should_log {
+                let seen = read.as_ref().map_or_else(
+                    || "spawn list or local player unreadable".to_owned(),
+                    |(teams, team)| format!("player team {team}, spawner data teams {teams:?}"),
+                );
                 crate::log_line(&format!(
-                    "era_ui({mode:?}): FSCommand:{name}('{args}') is BF1943's auto-spawn; passed on as spawn point {BF1943_AUTO_SPAWN_POINT}"
+                    "era_ui({mode:?}): FSCommand:{name}('{args}') is BF1943's auto-spawn; passed on as spawn point {point} ({seen})"
                 ));
             }
+            let arg = std::ffi::CString::new(point).unwrap_or_default();
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe {
-                    orig(hud_self, edx, name_ptr, BF1943_AUTO_SPAWN_POINT_C.as_ptr());
+                    orig(hud_self, edx, name_ptr, arg.as_ptr().cast());
                 }
             }
         }
@@ -571,6 +657,19 @@ mod tests {
         assert!(st.apply_short_args("selectWeapon", "2"));
         assert!(!st.apply_short_args("selectWeapon", "3"));
         assert_eq!(st.era_weapon_choice, "3");
+    }
+
+    #[test]
+    fn bf1943_auto_spawn_picks_the_players_own_spawner() {
+        // Wake's list order: five neutral flags, the Allies carrier (team 1), the Axis carrier (team 2)
+        let wake = [0, 0, 0, 0, 0, 1, 2];
+        assert_eq!(pick_auto_spawn_index(&wake, 1), Some(5));
+        assert_eq!(pick_auto_spawn_index(&wake, 2), Some(6));
+        // no own spawner listed: the first neutral one; nothing usable or no team yet: the fixed fallback
+        assert_eq!(pick_auto_spawn_index(&[2, 0, 2], 1), Some(1));
+        assert_eq!(pick_auto_spawn_index(&[2, 2], 1), None);
+        assert_eq!(pick_auto_spawn_index(&wake, 0), None);
+        assert_eq!(pick_auto_spawn_index(&[], 1), None);
     }
 
     #[test]

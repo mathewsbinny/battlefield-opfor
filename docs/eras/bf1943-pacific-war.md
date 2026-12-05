@@ -62,13 +62,19 @@
   - Weapon substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons are listed in that file.
   - Auto-spawn: the screen sends `selectSpawnPoint('-1')` when no spawn point is picked (the Xbox engine chose
     one). BFBC2's case (0x76DDA0) stores it at HUD +0x271F4 and `doSpawn` (0x764020) asks 0x749660 for that spawn
-    point, which gives none below 0, so the request was dropped. The host passes it on as spawn point 0
-    (`era_ui`, BF43-FIX-03); which point the Xbox picked is still open (MENU-X360).
+    point, which gives none below 0, so the request was dropped. The host passes it on as the first spawn point
+    whose data team is the player's own (`era_ui`, BF43-FIX-04; BF43-FIX-03 passed 0). The capture points'
+    spawners are neutral in BF1943's data: the HUD lists them for both teams, but the server gives each the team
+    of its capture point (0 until captured) and refuses a spawn whose spawner team differs from the player's
+    (0x72D910). Index 0 on Wake is the neutral airfield, so 0 was always refused; the team's HQ spawner (Wake: 5
+    for the Allies, 6 for the Axis) is chosen now. Which point the Xbox picked is still open (MENU-X360).
   - Still open (live, 2026-12-04): on all four levels the screen now sends `selectKit('0'/'1'/'2')` and `doSpawn`
     (0x764020 returns 1, the spawn request is sent), but no soldier spawns. The same happens with the levels'
     original Pacific War data, and with spawn points 0-5, so neither the kit set nor the spawn point is the cause.
     BFBC1 spawns with the same commands (one-part `selectWeapon`, empty weapon choice). The request (message type
     0x23, vtable 0x141DE50) is refused after it is sent; that refusal is the next round's (BF43-SPAWN-01).
+    BF43-FIX-04 (static) found the neutral-spawn-point refusal above; a picked own-team point (the carrier, 5)
+    was refused too, so a second check refuses as well: its candidates and live probes are in BF43-FIX-04's notes.
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).
