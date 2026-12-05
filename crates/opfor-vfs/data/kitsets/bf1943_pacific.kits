@@ -1,0 +1,310 @@
+# The Pacific War's kit set: the retired Pacific War's four BFBC2-style kits a side (BF43-SETUP-03). It belongs to
+# BF1943+; BF1943 Vanilla's kit set (bf1943_vanilla.kits, BF1943's original three kits) is the default.
+#
+# Source: read from the installed BF1943 level bundles the Pacific War (the WW2 rebuild) built, on 2026-12-04, with
+# `opfor-cli kitset-capture --bundle <level-00.fbrb> --id bf1943-pacific`: Coral Sea, Guadalcanal, Iwo Jima and Wake
+# Island hold this same set. Partition names only; the partitions themselves come from the WW2 rebuild (the
+# soldiers, the BF1943 weapons it converts and the BFBC2 Vietnam donor gadgets), which a fresh install builds only
+# once BF43-SETUP-01 ports it.
+#
+# Format: as bf1943_vanilla.kits (`kitset`, `team`, `kit <SoldierEntityData.Name> <soldier partition>`, `slot <BFBC2
+# weapon slot> <SoldierWeaponAsset partition>`), plus `unlock <slot> <SoldierWeaponAsset partition> [selectable]
+# [bundled]`: one SoldierEntityData.WeaponUnlocks entry, in order (IsSelectable, IsBundledWithSelectable). These kits
+# reproduce no BF1943 kit, so their `kit` lines name no source kit.
+#
+# The names are the ones the 4-card deploy path knows: BFBC2's deploy screen (installed as Menu/igm_mp with this
+# set) and the KIT_*_NAM kit portraits.
+
+kitset bf1943-pacific
+
+team Objects/Teams/WW2_US
+kit KIT_ASSAULT_NAM Objects/Soldiers/WW2_US/Assault
+slot 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2
+slot 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Ammobox/NAM_Gadget_Ammobox_WW2
+slot 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee
+slot 8 Objects/Weapons/Handheld/Beach/US_Pineapple_Gren/Mk2_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Beach/M1Garand_rgl/M1Garand_rgl bundled
+unlock 2 Objects/Weapons/Handheld/Beach/M1Garand_rgl_M9A1/M1Garand_rgl_M9A1 bundled
+unlock 2 Objects/Weapons/Handheld/Beach/M1Garand_rgl_M22/M1Garand_rgl_M22 bundled
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Scoped/M1Garand_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Iron/Springfield1903_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903/springfield1903 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Thompson/Thompson_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_shg_M1897/US_shg_M1897 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_Flamethrower_M1/NAM_Flamethower_M1_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Ammobox/NAM_Gadget_Ammobox_WW2 selectable
+kit KIT_ENGINEER_NAM Objects/Soldiers/WW2_US/Demolition
+slot 0 Objects/Weapons/Handheld/Beach/Thompson/Thompson_WW2
+slot 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2
+slot 2 Objects/Weapons/Handheld/Beach/M18/m18
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Wrench/NAM_Gadget_Wrench_WW2
+slot 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife
+slot 8 Objects/Weapons/Handheld/Beach/US_Pineapple_Gren/Mk2_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Scoped/M1Garand_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Iron/Springfield1903_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903/springfield1903 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Thompson/Thompson_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_shg_M1897/US_shg_M1897 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_Flamethrower_M1/NAM_Flamethower_M1_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Beach/M18/m18 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_AT_Mine/NAM_AT_Mine_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Wrench/NAM_Gadget_Wrench_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Beach/Wrench/wrench selectable
+kit KIT_MEDIC_NAM Objects/Soldiers/WW2_US/Support
+slot 0 Objects/Weapons/Handheld/Beach/US_shg_M1897/US_shg_M1897
+slot 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Defib/NAM_Gadget_Defib_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Medkit/NAM_Gadget_Medkit_WW2
+slot 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife
+slot 8 Objects/Weapons/Handheld/Beach/US_Pineapple_Gren/Mk2_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Scoped/M1Garand_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Iron/Springfield1903_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903/springfield1903 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Thompson/Thompson_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_shg_M1897/US_shg_M1897 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_Flamethrower_M1/NAM_Flamethower_M1_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Defib/NAM_Gadget_Defib_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Medkit/NAM_Gadget_Medkit_WW2 selectable
+kit KIT_RECON_NAM Objects/Soldiers/WW2_US/Recon
+slot 0 Objects/Weapons/Handheld/Beach/US_Springfield1903/springfield1903
+slot 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Mortar/NAM_Gadget_Mortar_WW2
+slot 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee
+slot 8 Objects/Weapons/Handheld/Beach/US_Pineapple_Gren/Mk2_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/M1Garand_Scoped/M1Garand_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/M1Garand_Bayonet/M1Garand_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Iron/Springfield1903_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/US_Springfield1903/springfield1903 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_Springfield1903_Bayonet/Springfield1903_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/US_LongKnife_knife/us_longknife_knife bundled
+unlock 1 Objects/Weapons/Handheld/Beach/M1911A1/M1911A1_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Mortar/NAM_Gadget_Mortar_WW2 selectable
+
+team Objects/Teams/WW2_JP
+kit KIT_ASSAULT_NAM Objects/Soldiers/WW2_JP/Assault
+slot 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle
+slot 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Ammobox/NAM_Gadget_Ammobox_WW2
+slot 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee
+slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle selectable
+unlock 2 Objects/Weapons/Handheld/Beach/Type5_rgl/Type5_rgl_Type97 bundled
+unlock 2 Objects/Weapons/Handheld/Beach/Type5_rgl_Type2/Type5_rgl_Type2 bundled
+unlock 2 Objects/Weapons/Handheld/Beach/Type5_rgl_Type94/Type5_rgl_Type94 bundled
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Scoped/Type5_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Nambu100/Nambu100_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type100_Flamethrower/Type100_Flamethrower selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Ammobox/NAM_Gadget_Ammobox_WW2 selectable
+kit KIT_ENGINEER_NAM Objects/Soldiers/WW2_JP/Demolition
+slot 0 Objects/Weapons/Handheld/Beach/Nambu100/Nambu100_WW2
+slot 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2
+slot 2 Objects/Weapons/Handheld/Beach/M18/M18_jap_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Wrench/NAM_Gadget_Wrench_WW2
+slot 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2
+slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Scoped/Type5_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Nambu100/Nambu100_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type100_Flamethrower/Type100_Flamethrower selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Beach/M18/M18_jap_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_AT_Mine/NAM_AT_Mine_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Wrench/NAM_Gadget_Wrench_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Beach/Wrench/wrench_jap selectable
+kit KIT_MEDIC_NAM Objects/Soldiers/WW2_JP/Support
+slot 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38
+slot 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Defib/NAM_Gadget_Defib_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Medkit/NAM_Gadget_Medkit_WW2
+slot 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee
+slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Scoped/Type5_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Nambu100/Nambu100_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type100_Flamethrower/Type100_Flamethrower selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Defib/NAM_Gadget_Defib_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Medkit/NAM_Gadget_Medkit_WW2 selectable
+kit KIT_RECON_NAM Objects/Soldiers/WW2_JP/Recon
+slot 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped
+slot 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2
+slot 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2
+slot 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Mortar/NAM_Gadget_Mortar_WW2
+slot 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee
+slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type5_Scoped/Type5_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Iron/K98_Iron selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98/k98 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet selectable
+unlock 7 Objects/Weapons/Handheld/Beach/K98_Bayonet/K98_Bayonet_Melee bundled
+unlock 0 Objects/Weapons/Handheld/Vietnam/NAM_smg_PPSH/NAM_smg_PPSH_WW2 selectable
+unlock 7 Objects/Weapons/Handheld/Beach/Jap_Shingunto_Knife/Jap_Shingunto_Knife_WW2 bundled
+unlock 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_Pistol/Nambu_Pistol_WW2 selectable
+unlock 1 Objects/Weapons/Handheld/Vietnam/NAM_hg_TT33/NAM_hg_TT33_WW2 selectable
+unlock 2 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_TNT/NAM_Gadget_TNT_WW2 selectable
+unlock 5 Objects/Weapons/Handheld/Vietnam/NAM_Gadget_Mortar/NAM_Gadget_Mortar_WW2 selectable

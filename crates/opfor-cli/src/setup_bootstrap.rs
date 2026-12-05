@@ -11,10 +11,17 @@ use opfor_vfs::{ModeId, ModeTable, discover_modules, merge_package_mft};
 
 use crate::bfbc1::flag_val;
 
-/// Render a canonical `modules/<slug>/manifest.toml` directly from [`ModeTable`].
+/// Render a canonical `modules/<slug>/manifest.toml` directly from [`ModeTable`]. BF1943's names its kit set
+/// `kit_set` (`bf1943-vanilla` or `bf1943-pacific`, BF43-SETUP-03) and takes that set's kit count; other modes
+/// ignore it.
 #[must_use]
-pub fn render_mode_manifest(mode: ModeId, enabled: bool) -> String {
-    let table = ModeTable::new(0x0F);
+pub fn render_mode_manifest(mode: ModeId, enabled: bool, kit_set: &str) -> String {
+    let mut table = ModeTable::new(0x0F);
+    let set = (mode == ModeId::Bf1943)
+        .then(|| opfor_vfs::kitsets::by_id(kit_set).unwrap_or_else(opfor_vfs::kitsets::bf1943_vanilla));
+    if let Some(set) = &set {
+        table.set_kit_count(mode, set.kit_count());
+    }
     let spec = table.spec(mode);
     let label = spec.label;
     let era_order = ModeId::HUB_ORDER
@@ -45,7 +52,7 @@ pub fn render_mode_manifest(mode: ModeId, enabled: bool) -> String {
         spec.hud_config,
         spec.game_tips,
         spec.kit_count,
-    )
+    ) + &set.map_or_else(String::new, |s| format!("kit_set = \"{}\"\r\n", s.id))
 }
 
 /// Atomically write `modules/<slug>/manifest.toml` for `mode`.
@@ -55,7 +62,8 @@ pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<P
     let dir = root.join("modules").join(slug);
     fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let path = dir.join("manifest.toml");
-    let text = render_mode_manifest(mode, enabled);
+    // the kit set the install records stays (BF43-SETUP-03)
+    let text = render_mode_manifest(mode, enabled, opfor_vfs::kitsets::installed_bf1943(root));
     xenolith_ledger::atomic::write(&path, &[text.as_bytes()])
         .map_err(|e| format!("write {}: {e}", path.display()))?;
     Ok(path)
@@ -65,15 +73,17 @@ pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<P
 /// - `cache/startup-00.fbrb` <- `engine/Package/async/startup-00.fbrb`
 /// - `cache/build_overlay-00.fbrb` <- `engine/Dist/win32/build_overlay-00.fbrb`
 /// - `cache/bundleManifest` <- `engine/Dist/win32/bundleManifest`
+/// - `cache/overlay-00.fbrb` <- `engine/Dist/win32/overlay-00.fbrb` (the BFBC1 and BF1943 English strings are merged
+///   into it; a fresh install had none, so bfbc1-ui-parity failed and the BF1943 LOC1 merge was skipped: PORT-FRESH1)
 ///
-/// Fails loudly if `engine/` lacks any of the three required seed files (no silent skips).
+/// Fails loudly if `engine/` lacks any of the four required seed files (no silent skips).
 /// Existing cache files are preserved unless `force == true`.
 pub fn bootstrap_cache(root: &Path, force: bool) -> Result<Vec<String>, String> {
     let engine = root.join("engine");
     let cache = root.join("cache");
     fs::create_dir_all(&cache).map_err(|e| format!("mkdir {}: {e}", cache.display()))?;
 
-    let seeds: [(&str, PathBuf); 3] = [
+    let seeds: [(&str, PathBuf); 4] = [
         (
             "startup-00.fbrb",
             engine.join("Package").join("async").join("startup-00.fbrb"),
@@ -88,6 +98,10 @@ pub fn bootstrap_cache(root: &Path, force: bool) -> Result<Vec<String>, String> 
         (
             "bundleManifest",
             engine.join("Dist").join("win32").join("bundleManifest"),
+        ),
+        (
+            "overlay-00.fbrb",
+            engine.join("Dist").join("win32").join("overlay-00.fbrb"),
         ),
     ];
 
@@ -238,9 +252,11 @@ mod tests {
         fs::write(eng.join("Package/async/startup-00.fbrb"), b"startup").unwrap();
         fs::write(eng.join("Dist/win32/build_overlay-00.fbrb"), b"overlay").unwrap();
         fs::write(eng.join("Dist/win32/bundleManifest"), b"manifest").unwrap();
+        assert!(bootstrap_cache(&t.0, false).is_err());
+        fs::write(eng.join("Dist/win32/overlay-00.fbrb"), b"strings").unwrap();
 
         let first = bootstrap_cache(&t.0, false).unwrap();
-        assert_eq!(first.len(), 3);
+        assert_eq!(first.len(), 4);
         assert_eq!(
             fs::read(t.0.join("cache/startup-00.fbrb")).unwrap(),
             b"startup"
@@ -252,7 +268,7 @@ mod tests {
 
         // Overwrites with --force
         let forced = bootstrap_cache(&t.0, true).unwrap();
-        assert_eq!(forced.len(), 3);
+        assert_eq!(forced.len(), 4);
     }
 
     #[test]

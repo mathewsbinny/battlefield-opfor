@@ -7,6 +7,8 @@
 
 pub mod config;
 pub mod inputmap;
+pub mod kitsets;
+
 pub mod manifest;
 pub mod modes;
 pub mod router;

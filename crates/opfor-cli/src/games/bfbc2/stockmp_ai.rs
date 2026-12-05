@@ -800,6 +800,19 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
         println!(
             "[mp-nav] suite binary (bfbc2.exe / bc2tools.exe) not found; skipping offline MP navmesh build"
         );
+        // navmeshes built earlier are still wired into a re-ported BFBC1 level
+        if eras.contains(&"bfbc1") {
+            let era_dir = opfor.join("modules").join("bfbc1");
+            for lv in discover_mp_levels_for_era(&opfor, "bfbc1") {
+                let ai = era_dir.join("ai").join("levels").join(&lv);
+                wire_bfbc1_mp_level(
+                    &era_dir,
+                    &lv,
+                    &ai.join("infantry").join("pathdata.hpd"),
+                    &ai.join("vehicle").join("pathdata.hpd"),
+                )?;
+            }
+        }
         return Ok(());
     };
     // round BFO-DATA4: the suite reads battlefield-opfor itself (engine\, modules\: every era's levels by name)
@@ -845,6 +858,11 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
             let need_inf = force || !inf_hpd.is_file();
             let need_veh = force || !veh_hpd.is_file();
             if !need_inf && !need_veh {
+                // the navmeshes are built, but a re-port (port-bfbc1) rewrote the level bundle: wire them again
+                // (round PORT-FRESH1: re-running the BFBC1 steps lost HasAI / PathfindingTypes / SectorOffsets)
+                if era == "bfbc1" {
+                    wire_bfbc1_mp_level(&era_dir, &lv, &inf_hpd, &veh_hpd)?;
+                }
                 skipped += 1;
                 continue;
             }
@@ -914,42 +932,7 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
 
             // For BFBC1 MP levels, also wire HasAI + PathfindingTypes + SectorOffsets into level-00.fbrb.
             if era == "bfbc1" {
-                let level_fbrb = era_dir.join("levels").join(&lv).join("level-00.fbrb");
-                let mut layers: Vec<(&str, PathBuf)> = Vec::new();
-                if inf_hpd.is_file() {
-                    layers.push(("Infantry", inf_hpd.clone()));
-                }
-                if veh_hpd.is_file() {
-                    layers.push(("Vehicle", veh_hpd.clone()));
-                }
-                if level_fbrb.is_file() && !layers.is_empty() {
-                    let include_vehicle = layers.iter().any(|(l, _)| *l == "Vehicle");
-                    let (ver, mut entries) = read_fbrb(&level_fbrb)?;
-                    let lv_dbx_want = format!("levels/{lv}.dbx");
-                    for e in &mut entries {
-                        if e.name.eq_ignore_ascii_case(&lv_dbx_want) {
-                            let xml = crate::dbxio::to_xml(&e.data)?;
-                            let (updated, changed) =
-                                set_level_pathfinding_types_xml(&xml, include_vehicle);
-                            if changed {
-                                e.data = crate::dbxio::reimport(&updated, &e.data)?;
-                            }
-                        }
-                    }
-                    for (layer, hpd_path) in &layers {
-                        let hpd_bytes = fs::read(hpd_path)
-                            .map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
-                        let (sx, sz) = compute_hpd_v2_sector_origin(&hpd_bytes)?;
-                        let dbx_bytes = build_sector_offsets_dbx(&lv, layer, sx, sz);
-                        let entry_name =
-                            format!("Levels/{lv}/Precomputed/{layer}/SectorOffsets.dbx");
-                        upsert_entry(
-                            &mut entries,
-                            FbrbEntry::new(entry_name, "<non-resource>", dbx_bytes),
-                        );
-                    }
-                    write_fbrb(&level_fbrb, ver, &entries, true)?;
-                }
+                wire_bfbc1_mp_level(&era_dir, &lv, &inf_hpd, &veh_hpd)?;
             }
 
             // Reclaim per-level temporary unpacked XMLs and sample bins so multi-era MP builds
@@ -977,6 +960,52 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
         println!("[mp-nav] Failed: {}", failed.join(", "));
     }
     Ok(())
+}
+
+/// A BFBC1 MP level's navmeshes wired into its `level-00.fbrb`: `HasAI` + `PathfindingTypes` on `Levels/<lv>.dbx` and
+/// one `Precomputed/<layer>/SectorOffsets.dbx` per built layer. Idempotent (the entries are replaced), so it runs
+/// on every `mp-navmeshes`, also when the navmeshes were built earlier and only the level was ported again.
+fn wire_bfbc1_mp_level(
+    era_dir: &Path,
+    lv: &str,
+    inf_hpd: &Path,
+    veh_hpd: &Path,
+) -> Result<(), String> {
+    let level_fbrb = era_dir.join("levels").join(lv).join("level-00.fbrb");
+    let mut layers: Vec<(&str, &Path)> = Vec::new();
+    if inf_hpd.is_file() {
+        layers.push(("Infantry", inf_hpd));
+    }
+    if veh_hpd.is_file() {
+        layers.push(("Vehicle", veh_hpd));
+    }
+    if !level_fbrb.is_file() || layers.is_empty() {
+        return Ok(());
+    }
+    let include_vehicle = layers.iter().any(|(l, _)| *l == "Vehicle");
+    let (ver, mut entries) = read_fbrb(&level_fbrb)?;
+    let lv_dbx_want = format!("levels/{lv}.dbx");
+    for e in &mut entries {
+        if e.name.eq_ignore_ascii_case(&lv_dbx_want) {
+            let xml = crate::dbxio::to_xml(&e.data)?;
+            let (updated, changed) = set_level_pathfinding_types_xml(&xml, include_vehicle);
+            if changed {
+                e.data = crate::dbxio::reimport(&updated, &e.data)?;
+            }
+        }
+    }
+    for (layer, hpd_path) in &layers {
+        let hpd_bytes =
+            fs::read(hpd_path).map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
+        let (sx, sz) = compute_hpd_v2_sector_origin(&hpd_bytes)?;
+        let dbx_bytes = build_sector_offsets_dbx(lv, layer, sx, sz);
+        let entry_name = format!("Levels/{lv}/Precomputed/{layer}/SectorOffsets.dbx");
+        upsert_entry(
+            &mut entries,
+            FbrbEntry::new(entry_name, "<non-resource>", dbx_bytes),
+        );
+    }
+    write_fbrb(&level_fbrb, ver, &entries, true)
 }
 
 /// `opfor-cli mp-bots [--opfor <dir>] [--era bfbc2,vietnam,bfbc1|all] [--bots-per-team 8] [--force]`

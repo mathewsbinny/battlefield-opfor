@@ -48,9 +48,45 @@
 - **Factions.** BF1943's own texts name them **US MARINES** and **IMPERIAL NAVY**; its data calls the Japanese team
   `ru`. The port's texts show **US MARINES** and **IMPERIAL JAPANESE NAVY**, short US / IJN (`<opfor>/src/tools/ww2/names.py`).
   The user's kit plan calls the Japanese side the IJN Special Naval Landing Forces (SNLF), the navy's infantry.
-- **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The port uses BFBC2's four classes by the
-  user's choice ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)): Assault, Demolition, Support and Recon, restated
-  2026-11-28. battlefield-opfor's mode table said 3 until WW2B2 set it to 4 (contradiction K29).
+- **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The retired Pacific War used BFBC2's four
+  classes ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)): Assault, Demolition, Support and Recon (contradiction K29).
+  Since the baseline of 2026-12-04, BF1943 Vanilla has BF1943's own three kits and BF1943+ four (BF43-SETUP-01).
+  - BF43-FIX-03 (2026-12-04): BF1943's own deploy screen (`Menu/igm_mp_cq`, the ported Xbox 360 HUD) lists a kit
+    only when the team kit's `SoldierEntityData.Name` is `Infantry`, `Rifleman` or `Scout` (its `extern.kits`, which
+    the HUD getter answers at case 0x778553 with `[name, index]` per team kit). The installed levels' Pacific War
+    kits (`KIT_ASSAULT_NAM` ...) matched none, so the screen sent `selectKit('undefined')` and nobody spawned.
+  - The kit set is data: `crates/opfor-vfs/data/kitsets/bf1943_vanilla.kits` (names, order, weapons by slot, the
+    BF1943 kit each reproduces). `opfor-cli era-tags` writes it into every installed BF1943 level (the teams list
+    the three kits; each kit's soldier gets its name and weapons); the mode table's `kit_count` (3) comes from it.
+    A BF1943+ set is a second file of the same form.
+  - Weapon substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons are listed in that file.
+  - Auto-spawn: the screen sends `selectSpawnPoint('-1')` when no spawn point is picked (the Xbox engine chose
+    one). BFBC2's case (0x76DDA0) stores it at HUD +0x271F4 and `doSpawn` (0x764020) asks 0x749660 for that spawn
+    point, which gives none below 0, so the request was dropped. The host passes it on as spawn point 0
+    (`era_ui`, BF43-FIX-03); which point the Xbox picked is still open (MENU-X360).
+  - Still open (live, 2026-12-04): on all four levels the screen now sends `selectKit('0'/'1'/'2')` and `doSpawn`
+    (0x764020 returns 1, the spawn request is sent), but no soldier spawns. The same happens with the levels'
+    original Pacific War data, and with spawn points 0-5, so neither the kit set nor the spawn point is the cause.
+    BFBC1 spawns with the same commands (one-part `selectWeapon`, empty weapon choice). The request (message type
+    0x23, vtable 0x141DE50) is refused after it is sent; that refusal is the next round's (BF43-SPAWN-01).
+  - BF43-SETUP-03 (2026-12-04): **two kit sets**, chosen in Setup (BF1943 Vanilla by default) and recorded as
+    `kit_set` in `modules/bf1943/manifest.toml` (written through the install ledger by `write-manifests`):
+    - `bf1943-vanilla`: BF1943's original three kits, shown by BF1943's own deploy screen (`Menu/igm_mp_cq` laid
+      over `Menu/igm_mp`).
+    - `bf1943-pacific` (BF1943+): the retired Pacific War's four kits a side (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`,
+      `KIT_MEDIC_NAM`, `KIT_RECON_NAM`, BFBC2-donor weapons and their weapon unlocks), captured from the four
+      installed levels (identical on all four) into `crates/opfor-vfs/data/kitsets/bf1943_pacific.kits` with
+      `opfor-cli kitset-capture`. Its deploy screen is BFBC2's 4-card one: stock `Menu/igm_mp` from BFBC2's
+      `mp_common` ingame bundle, with the CV10b kit portraits.
+    - `opfor-cli era-tags --kitset <id>` writes a set into the BF1943 levels (kits), the two BF1943 ingame bundles
+      (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; both ways, idempotent,
+      `--check` aware. Without `--kitset` it keeps the installed set (`sync-cache` and `era-ui-input-parity` do the
+      same), so a repair keeps the choice. A manifest from before kit sets with `kit_count = 4` counts as the
+      Pacific set. The host's `opforKitCount` and the launcher's kit list follow the installed set.
+    - A fresh install still lacks the Pacific set's content: its soldier partitions (`Objects/Soldiers/WW2_US|JP/*`
+      as the Pacific War built them), the WW2 weapons and the Vietnam donor gadgets come from the WW2 rebuild,
+      which BF43-SETUP-01 ports; until then `era-tags --kitset bf1943-pacific` stops with "not in the bundle" on
+      a level without them.
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).
