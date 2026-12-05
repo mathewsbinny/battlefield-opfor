@@ -159,8 +159,9 @@ impl ModeTable {
                 game_tips: "Menu/GameTips/pacific_GameTips",
                 minimap_icons: "menu/minimap/icons_pacific0",
                 minimap_icons_data: "menu/minimap/icons_pacific_data",
-                // BF1943 Vanilla's kit set: BF1943's own three kits a side (Infantry, Rifleman, Scout; the
-                // user's baseline of 2026-12-04, BF43-SETUP-01), read from its data (BF43-FIX-03)
+                // BF1943 Vanilla's kit set (the default): BF1943's own three kits a side (Infantry, Rifleman, Scout;
+                // the user's baseline of 2026-12-04), read from its data (BF43-FIX-03); an install with the Pacific
+                // War's set has four ([`ModeTable::apply_installed_kit_set`], BF43-SETUP-03)
                 kit_count: crate::kitsets::bf1943_vanilla().kit_count(),
                 accent_hex: "#3ba6a8",
             },
@@ -198,6 +199,18 @@ impl ModeTable {
     #[must_use]
     pub const fn is_installed(&self, id: ModeId) -> bool {
         (self.installed_mask & id.bit()) != 0
+    }
+
+    /// The kits a team of mode `id` offers set to `n` (BF1943's follow its installed kit set, BF43-SETUP-03).
+    pub fn set_kit_count(&mut self, id: ModeId, n: u8) {
+        self.specs[id as usize].kit_count = n;
+    }
+
+    /// BF1943's kit count set from the kit set installed under `root` (`modules/bf1943/manifest.toml`).
+    pub fn apply_installed_kit_set(&mut self, root: &std::path::Path) {
+        let n = crate::kitsets::by_id(crate::kitsets::installed_bf1943(root))
+            .map_or(3, |s| s.kit_count());
+        self.set_kit_count(ModeId::Bf1943, n);
     }
 
     /// Resolve a requested mode; if not installed, safely falls back to BFBC2.

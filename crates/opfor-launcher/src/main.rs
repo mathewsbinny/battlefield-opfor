@@ -119,13 +119,16 @@ impl OpforApp {
         opfor_vfs::ensure_launch_ini(&root);
         let (player_name, clan_tag) = load_profile(&root.join("user").join("profile.ini"));
         let ui_state = GlobalUiState::new(&root);
+        // BF1943's kit count is its installed kit set's (BF43-SETUP-03)
+        let mut table = ModeTable::new(mask);
+        table.apply_installed_kit_set(&root);
         let mut app = Self {
             root,
             ui_state,
             input_monitor: InputMonitor::new(),
             focused_blade: 3, // default highlight on BFBC2
             modules,
-            table: ModeTable::new(mask),
+            table,
             levels_cache: Vec::new(),
             selected_level: None,
             player_name,

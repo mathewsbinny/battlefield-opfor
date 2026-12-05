@@ -69,6 +69,24 @@
     original Pacific War data, and with spawn points 0-5, so neither the kit set nor the spawn point is the cause.
     BFBC1 spawns with the same commands (one-part `selectWeapon`, empty weapon choice). The request (message type
     0x23, vtable 0x141DE50) is refused after it is sent; that refusal is the next round's (BF43-SPAWN-01).
+  - BF43-SETUP-03 (2026-12-04): **two kit sets**, chosen in Setup (BF1943 Vanilla by default) and recorded as
+    `kit_set` in `modules/bf1943/manifest.toml` (written through the install ledger by `write-manifests`):
+    - `bf1943-vanilla`: BF1943's original three kits, shown by BF1943's own deploy screen (`Menu/igm_mp_cq` laid
+      over `Menu/igm_mp`).
+    - `bf1943-pacific` (BF1943+): the retired Pacific War's four kits a side (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`,
+      `KIT_MEDIC_NAM`, `KIT_RECON_NAM`, BFBC2-donor weapons and their weapon unlocks), captured from the four
+      installed levels (identical on all four) into `crates/opfor-vfs/data/kitsets/bf1943_pacific.kits` with
+      `opfor-cli kitset-capture`. Its deploy screen is BFBC2's 4-card one: stock `Menu/igm_mp` from BFBC2's
+      `mp_common` ingame bundle, with the CV10b kit portraits.
+    - `opfor-cli era-tags --kitset <id>` writes a set into the BF1943 levels (kits), the two BF1943 ingame bundles
+      (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; both ways, idempotent,
+      `--check` aware. Without `--kitset` it keeps the installed set (`sync-cache` and `era-ui-input-parity` do the
+      same), so a repair keeps the choice. A manifest from before kit sets with `kit_count = 4` counts as the
+      Pacific set. The host's `opforKitCount` and the launcher's kit list follow the installed set.
+    - A fresh install still lacks the Pacific set's content: its soldier partitions (`Objects/Soldiers/WW2_US|JP/*`
+      as the Pacific War built them), the WW2 weapons and the Vietnam donor gadgets come from the WW2 rebuild,
+      which BF43-SETUP-01 ports; until then `era-tags --kitset bf1943-pacific` stops with "not in the bundle" on
+      a level without them.
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).

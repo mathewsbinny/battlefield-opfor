@@ -22,6 +22,8 @@ pub struct ModuleManifest {
     pub hud_config: String,
     pub game_tips: String,
     pub kit_count: u8,
+    /// The installed kit set (`kit_set`, BF1943 only, BF43-SETUP-03; empty when the manifest names none).
+    pub kit_set: String,
     pub root_dir: PathBuf,
 }
 
@@ -41,6 +43,7 @@ impl ModuleManifest {
             hud_config: "hudConfig".to_string(),
             game_tips: "Menu/GameTips/GameTips".to_string(),
             kit_count: 4,
+            kit_set: String::new(),
             root_dir,
         };
 
@@ -67,6 +70,7 @@ impl ModuleManifest {
                 "hud_config" => m.hud_config = val,
                 "game_tips" => m.game_tips = val,
                 "kit_count" => m.kit_count = val.parse().unwrap_or(4),
+                "kit_set" => m.kit_set = val,
                 _ => {}
             }
         }

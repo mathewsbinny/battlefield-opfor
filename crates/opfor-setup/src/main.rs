@@ -71,6 +71,49 @@ impl WeaponShaders {
     }
 }
 
+/// BF1943's kit set (BF43-SETUP-03): BF1943's original kits (the default) or the retired Pacific War's four.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bf1943KitSet {
+    Vanilla,
+    Pacific,
+}
+
+impl Bf1943KitSet {
+    const fn as_arg(self) -> &'static str {
+        match self {
+            Self::Vanilla => opfor_vfs::kitsets::BF1943_VANILLA,
+            Self::Pacific => opfor_vfs::kitsets::BF1943_PACIFIC,
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Vanilla => "BF1943 Vanilla kits: BF1943's original 3 kits a side (default)",
+            Self::Pacific => "Pacific War kits (BF1943+): 4 BFBC2-style kits a side",
+        }
+    }
+
+    /// What the choice needs that a fresh install does not build yet.
+    const fn note(self) -> &'static str {
+        match self {
+            Self::Vanilla => "",
+            Self::Pacific => {
+                "Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 rebuild). A fresh \
+                 install does not build them yet (BF43-SETUP-01), so this choice works on an install that has them."
+            }
+        }
+    }
+
+    /// The kit set installed under `opfor` (its BF1943 manifest), so a repair keeps it.
+    fn installed(opfor: &Path) -> Self {
+        if opfor_vfs::kitsets::installed_bf1943(opfor) == opfor_vfs::kitsets::BF1943_PACIFIC {
+            Self::Pacific
+        } else {
+            Self::Vanilla
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UninstallScope {
     All,
@@ -125,6 +168,7 @@ struct SetupApp {
     enable_onslaught: bool,
     bfbc1_mode: Bfbc1Mode,
     weapon_shaders: WeaponShaders,
+    bf1943_kit_set: Bf1943KitSet,
     uninstall_scope: UninstallScope,
     launch_after: bool,
     auto_launched: bool,
@@ -168,6 +212,7 @@ impl Default for SetupApp {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
+            bf1943_kit_set: Bf1943KitSet::installed(&exe_dir),
             uninstall_scope: UninstallScope::All,
             launch_after: true,
             auto_launched: false,
@@ -225,9 +270,13 @@ impl SetupApp {
         }
         if !self.enable_bf1943 {
             args.push("--no-bf1943".to_owned());
-        } else if !self.bf1943_xbla.trim().is_empty() {
-            args.push("--bf1943-xbla".to_owned());
-            args.push(self.bf1943_xbla.trim().to_owned());
+        } else {
+            if !self.bf1943_xbla.trim().is_empty() {
+                args.push("--bf1943-xbla".to_owned());
+                args.push(self.bf1943_xbla.trim().to_owned());
+            }
+            args.push("--bf1943-kitset".to_owned());
+            args.push(self.bf1943_kit_set.as_arg().to_owned());
         }
         if !self.enable_onslaught {
             args.push("--no-onslaught".to_owned());
@@ -578,6 +627,25 @@ impl eframe::App for SetupApp {
                             );
                         });
                 });
+                ui.horizontal(|ui| {
+                    ui.add_enabled_ui(self.enable_bf1943, |ui| {
+                        ui.label("BF1943 kit set:");
+                        egui::ComboBox::from_id_salt("bf1943_kit_set")
+                            .selected_text(self.bf1943_kit_set.label())
+                            .show_ui(ui, |ui| {
+                                for k in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
+                                    ui.selectable_value(&mut self.bf1943_kit_set, k, k.label());
+                                }
+                            });
+                    });
+                });
+                if self.enable_bf1943 && !self.bf1943_kit_set.note().is_empty() {
+                    ui.label(
+                        egui::RichText::new(self.bf1943_kit_set.note())
+                            .small()
+                            .color(egui::Color32::from_rgb(220, 170, 60)),
+                    );
+                }
                 ui.checkbox(
                     &mut self.enable_onslaught,
                     "Enable Onslaught Co-op module (Xbox DLC)",
@@ -750,6 +818,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
+            bf1943_kit_set: Bf1943KitSet::Vanilla,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,
@@ -764,10 +833,32 @@ mod tests {
         assert!(args.contains(&"--repair".to_string()));
         assert!(args.contains(&"--dry-run".to_string()));
 
+        assert!(
+            !args.contains(&"--bf1943-kitset".to_string()),
+            "no kit set without BF1943"
+        );
+
         app.enable_bfbc1 = false;
         let args2 = app.build_install_args(false, false);
         assert!(args2.contains(&"--no-bfbc1".to_string()));
         assert!(!args2.contains(&"--bfbc1-iso".to_string()));
+
+        // BF1943's kit set goes to install and repair alike (BF43-SETUP-03)
+        app.enable_bf1943 = true;
+        for repair in [false, true] {
+            let a = app.build_install_args(repair, false);
+            let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
+            assert_eq!(a[i + 1], "bf1943-vanilla");
+        }
+        app.bf1943_kit_set = Bf1943KitSet::Pacific;
+        let a = app.build_install_args(true, false);
+        let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
+        assert_eq!(a[i + 1], "bf1943-pacific");
+        assert!(!Bf1943KitSet::Pacific.note().is_empty());
+        assert_eq!(
+            Bf1943KitSet::installed(Path::new("no/such/root")),
+            Bf1943KitSet::Vanilla
+        );
     }
 
     #[test]
@@ -784,6 +875,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
+            bf1943_kit_set: Bf1943KitSet::Vanilla,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,
