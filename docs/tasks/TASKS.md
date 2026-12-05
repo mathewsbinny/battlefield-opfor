@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-964 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 65, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
+965 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 66, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (65)
+## Queued next (66)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -86,6 +86,7 @@
 | REPO-10 | bfo | repos | Remove the retired Pacific War's dead leftovers from bfo: EP2 redirect, opforKitCount, the launcher's PACIFIC_KITS, the Pacific main-menu bundle, pacific HUD config and icons: BF43-FIX-03 listed Pacific War leftovers in bfo that nothing in BF1943 Vanilla needs: the EP2 redirect, opforKitCount, the launcher's PACIFIC_KITS, the Pacific main-menu bundle, the pacific HUD config and its icons. ... |  |  |
 | TOOL-13 | suite | tooling | Prepared work levels hold the shipped (Dist) copy, not the patched Package copy the game loads first: tools may read unpatched levels: TOOL-12: the data root's prepared work/opfor-bfbc2/levels/mp_005/dist/levels/MP_005.dbx (Dec 1) is Dist/win32's shipped copy (1,278,046 bytes), while the game loads Package/levels/mp_005/level-00.fbrb first ... |  |  |
 | TOOL-14 | suite | tooling | bc2-editor vw2::weather_states_in_both_views fails (brightness correlation 0.41, needs over 0.8) on battlefield-opfor's live mp_002sr: TOOL-12's test run: vw2 failed twice with no editor code change since bfo-data7, where it passed. It renders mp_002sr from bfo's live install, which other rounds were changing at the time. |  |  |
+| SETUP-06 | bfo | release | Setup accepts exactly the console and DLC file versions bfo uses today: record their hashes and refuse others with a clear message: User 2026-12-04: the supported versions of the player-supplied files are the ones the project uses right now (BFBC2 PC build 795745 already ruled). One version per input keeps Setup's detection and testing small. |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -174,7 +175,7 @@
 | GFX-02 | xenolith, bfo, suite | shaders | Medium term: faithful Dx9 for the ported games (BFBC1, BF1943, Onslaught): the Dx9 shader tasks parked on 2026-12-04: User 2026-12-04: faithful shaders are scoped to Dx10 and Dx11 for bfo's completion; Dx9 parity for the ported games is a medium-term goal (GFX-02). Umbrella for the parked Dx9 work: BC1-SHD-01 (Dx9 terrain, 20 h) ... |  |  |
 | GFX-03 | bfo | shaders | Medium term study: Vulkan for bfo by intercepting the graphics API (DXVK as an opt-in D3D9/10/11 -> Vulkan layer), and what a deeper Vulkan path would take: User 2026-12-04: could bfo intercept the graphics API and support Vulkan? DXVK (zlib licence, MIT-compatible with its notice) translates D3D9 / 10 / 11 to Vulkan as drop-in DLLs beside the exe; Proton already runs ... |  |  |
 | BF43-BOT-02 | bfo | navai | Per-map learning for BF1943 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | BF43-LIVE-02, CW13 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. |  |  |
+| RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. User 2026-12-04: confirmed long term. |  |  |
 | NAV-07 | causeway, bfo | navai | Onslaught without the DLC: path data for DICE's stock enemies from causeway (in the form their AI reads): ONS-PORT-04: without the Xbox DLC the four Onslaught levels have no .hpd, so the stock enemies cannot navigate; the user chose to wait for causeway rather than bake with the retiring NavKit. NAV-02's rule stays: with ... |  |  |
 | ONS-PORT-06 | bfo | onslaught | Onslaught 'PC assets edition' without the Xbox DLC: recipes only, labelled gaps, PBL for the Mark V: The user (2026-12-04): recipes could recreate Onslaught without the hard-to-find DLC file, shipping no assets. ONS-PORT-04 measured 97.5-99.9 % reach by instance; the gaps: path data (NAV-07), 4 music stingers ... | ONS-PORT-01, NAV-07 |  |
 
