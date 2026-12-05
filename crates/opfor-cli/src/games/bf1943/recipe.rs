@@ -32,6 +32,7 @@
 //! ```
 
 use std::cell::RefCell;
+use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -379,14 +380,19 @@ pub fn made_group(name: &str) -> &'static str {
     }
 }
 
+/// Takes an entry's bytes as they stream past (entry index, bytes).
+type ByteSink<'a> = dyn FnMut(usize, &[u8]) -> Result<(), String> + 'a;
+/// Told when an entry's last byte has streamed past.
+type DoneSink<'a> = dyn FnMut(usize) -> Result<(), String> + 'a;
+
 /// Streams the payload of the bundle `r` (its `header` read), giving the bytes of each wanted entry (indexes into
 /// `header.entries`) to `sink` in order; `done(i)` once an entry's last byte was given. Holds about one chunk.
 fn stream_entries<R: Read + Seek>(
     r: &mut R,
     header: &Header,
     wanted: &[usize],
-    sink: &mut dyn FnMut(usize, &[u8]) -> Result<(), String>,
-    done: &mut dyn FnMut(usize) -> Result<(), String>,
+    sink: &mut ByteSink<'_>,
+    done: &mut DoneSink<'_>,
 ) -> Result<(), String> {
     let mut order: Vec<usize> = wanted
         .iter()
@@ -828,12 +834,12 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
             let stage = roots.stage;
             let mut sink = |ei: usize, d: &[u8]| -> Result<(), String> {
                 let mut writers = writers.borrow_mut();
-                if !writers.contains_key(&ei) {
+                if let MapEntry::Vacant(v) = writers.entry(ei) {
                     let p = stage.join(format!("{si}_{ei}.bin"));
                     let w = BufWriter::new(
                         File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?,
                     );
-                    writers.insert(ei, (w, sha1_smol::Sha1::new()));
+                    v.insert((w, sha1_smol::Sha1::new()));
                 }
                 if let Some((w, h)) = writers.get_mut(&ei) {
                     w.write_all(d).map_err(|e| e.to_string())?;
@@ -979,14 +985,14 @@ pub fn extract_made(recipe: &Recipe, installed: &Path, made: &Path) -> Result<us
     let mut writers: HashMap<usize, (BufWriter<File>, sha1_smol::Sha1, PathBuf)> = HashMap::new();
     let mut n = 0usize;
     let mut sink = |ei: usize, d: &[u8]| -> Result<(), String> {
-        if !writers.contains_key(&ei) {
+        if let MapEntry::Vacant(v) = writers.entry(ei) {
             let l = want.get(&ei).ok_or("entry")?;
             let p = made_path(made, &l.sha1);
             if let Some(d) = p.parent() {
                 fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
             }
             let w = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
-            writers.insert(ei, (w, sha1_smol::Sha1::new(), p));
+            v.insert((w, sha1_smol::Sha1::new(), p));
         }
         if let Some((w, h, _)) = writers.get_mut(&ei) {
             w.write_all(d).map_err(|e| e.to_string())?;
