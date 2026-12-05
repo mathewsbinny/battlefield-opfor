@@ -44,7 +44,8 @@ struct KitSpec {
     gadgets: &'static str,
 }
 
-const PACIFIC_KITS: &[KitSpec] = &[
+/// BF1943 Vanilla's kits: BF1943's original three kits a side (the default kit set).
+const VANILLA_KITS: &[KitSpec] = &[
     KitSpec {
         name: "RIFLEMAN",
         role: "Medium-range semi-auto precision & rifle grenades",
@@ -69,15 +70,53 @@ const PACIFIC_KITS: &[KitSpec] = &[
         sidearm: "M1911A1 / Nambu",
         gadgets: "TNT Detpack · Combat Knife / Katana · Binoculars",
     },
+];
+
+/// The Pacific War's kits: four BFBC2-style kits a side with BFBC2-donor gadgets (the `bf1943-pacific` kit set,
+/// `opfor-vfs/data/kitsets/bf1943_pacific.kits`, BF43-SETUP-03).
+const PACIFIC_KITS: &[KitSpec] = &[
     KitSpec {
-        name: "SUPPORT (OPFOR EXPANDED)",
-        role: "Suppressive LMG fire, ammo supply & fortification",
-        usmc_primary: "BAR M1918A2",
-        ijn_primary: "Type 99 LMG",
+        name: "ASSAULT",
+        role: "Semi-auto rifleman who keeps the squad supplied",
+        usmc_primary: "M1 Garand",
+        ijn_primary: "Type 5 Semi-Auto",
         sidearm: "M1911A1 / Nambu",
-        gadgets: "Ammo Box · Anti-Tank Mines · Smoke Grenades",
+        gadgets: "Ammo Box · TNT · Bayonet · Frag Grenades",
+    },
+    KitSpec {
+        name: "ENGINEER",
+        role: "Close-quarters SMG, anti-armor & vehicle repair",
+        usmc_primary: "M1A1 Thompson",
+        ijn_primary: "Type 100 SMG",
+        sidearm: "M1911A1 / Nambu",
+        gadgets: "Bazooka · Repair Wrench · Knife / Shin-gunto · Frag Grenades",
+    },
+    KitSpec {
+        name: "MEDIC",
+        role: "Healing and revives at close range",
+        usmc_primary: "M1897 Trench Gun",
+        ijn_primary: "Type 38 Arisaka",
+        sidearm: "M1911A1 / Nambu",
+        gadgets: "Medkit · Defibrillator · Frag Grenades",
+    },
+    KitSpec {
+        name: "RECON",
+        role: "Long-range sniping, mortar strikes & sabotage",
+        usmc_primary: "M1903 Springfield",
+        ijn_primary: "Type 38 Arisaka Scoped",
+        sidearm: "M1911A1 / Nambu",
+        gadgets: "Mortar Strike · TNT · Bayonet · Frag Grenades",
     },
 ];
+
+/// The kits of BF1943's installed kit set.
+fn installed_kits(kit_set: &str) -> &'static [KitSpec] {
+    if kit_set == opfor_vfs::kitsets::BF1943_PACIFIC {
+        PACIFIC_KITS
+    } else {
+        VANILLA_KITS
+    }
+}
 
 pub fn render_bf1943_menu(
     ui: &mut egui::Ui,
@@ -615,7 +654,7 @@ fn render_kits_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) {
 
     ui.add_space(14.0);
 
-    for (i, kit) in PACIFIC_KITS.iter().enumerate() {
+    for (i, kit) in installed_kits(state.bf1943_kit_set).iter().enumerate() {
         let selected = state.bf1943_selected_kit == i;
         let primary = match state.bf1943_faction {
             PacificFaction::Usmc => kit.usmc_primary,

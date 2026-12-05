@@ -284,11 +284,29 @@ fn collect_level_bundles(levels_dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Stamp (or verify with `check = true`) all console level bundles and startup bundles under
 /// `opfor`. `filter_era` may be `None` (both eras), `Some("bfbc1")`, or `Some("bf1943")`.
+///
+/// BF1943's kit set (BF43-SETUP-03): `kit_set` (`bf1943-vanilla` or `bf1943-pacific`), or `None` for the one the
+/// install records (`modules/bf1943/manifest.toml`, [`opfor_vfs::kitsets::installed_bf1943`]). Its kits go into the
+/// BF1943 level bundles, its deploy screen into the BF1943 ingame bundles ([`crate::deploy1943`]), and its id and
+/// kit count into the manifest.
 pub fn stamp_root(
     opfor: &Path,
     filter_era: Option<&str>,
     check: bool,
+    kit_set: Option<&str>,
 ) -> Result<RunReport, String> {
+    let kit_set_id = match kit_set {
+        Some(id) => opfor_vfs::kitsets::BF1943_KIT_SETS
+            .into_iter()
+            .find(|k| k.eq_ignore_ascii_case(id.trim()))
+            .ok_or_else(|| {
+                format!(
+                    "unknown --kitset `{id}` (expected {})",
+                    opfor_vfs::kitsets::BF1943_KIT_SETS.join(" or ")
+                )
+            })?,
+        None => opfor_vfs::kitsets::installed_bf1943(opfor),
+    };
     let filter_tag = match filter_era {
         None => None,
         Some("bfbc1") => Some("BC1"),
@@ -314,7 +332,7 @@ pub fn stamp_root(
         }
     }
     if matches!(filter_era, None | Some("bf1943")) {
-        // BF1943 Vanilla's kits: BF1943's own three a side, which its deploy screen lists (BF43-FIX-03)
+        // the BF1943 kit set's kits: Vanilla's three a side (BF43-FIX-03) or the Pacific War's four (BF43-SETUP-03)
         collect_level_bundles(
             &opfor.join("modules").join("bf1943").join("levels"),
             &mut kit_targets,
@@ -334,10 +352,10 @@ pub fn stamp_root(
         targets.push(cache_startup);
     }
 
-    let vanilla = opfor_vfs::kitsets::bf1943_vanilla();
+    let set = opfor_vfs::kitsets::by_id(kit_set_id).ok_or("a shipped kit set")?;
     let mut total = RunReport::default();
     for path in &targets {
-        let kits = kit_targets.contains(path).then_some(&vanilla);
+        let kits = kit_targets.contains(path).then_some(&set);
         let rep = stamp_bundle(path, filter_tag, check, kits)?;
         total.bundles_scanned += 1;
         total.entries_checked += rep.checked;
@@ -345,17 +363,48 @@ pub fn stamp_root(
         total.entries_updated += rep.updated;
         total.mismatches.extend(rep.mismatches);
     }
+    if matches!(filter_era, None | Some("bf1943")) {
+        // the kit set's deploy screen: BF1943's own for Vanilla, BFBC2's 4-card one for the Pacific War
+        let d = crate::deploy1943::apply_deploy_screens(opfor, kit_set_id, check)?;
+        total.bundles_scanned += d.updated + d.already_ok;
+        total.entries_checked += d.updated + d.already_ok;
+        total.entries_ok += d.already_ok;
+        total.entries_updated += d.updated;
+        total.mismatches.extend(d.mismatches);
+        // the manifest names the installed kit set (the host's and launcher's kit count follow it)
+        let manifest = opfor.join("modules").join("bf1943").join("manifest.toml");
+        if let Ok(text) = std::fs::read_to_string(&manifest) {
+            let want = opfor_vfs::kitsets::with_manifest_kit_set(&text, &set);
+            if want != text {
+                total.entries_updated += 1;
+                if check {
+                    total.mismatches.push(format!(
+                        "{}: does not name kit set {kit_set_id}",
+                        manifest.display()
+                    ));
+                } else {
+                    xenolith_ledger::atomic::write(&manifest, &[want.as_bytes()])
+                        .map_err(|e| format!("write {}: {e}", manifest.display()))?;
+                }
+            } else {
+                total.entries_ok += 1;
+            }
+            total.entries_checked += 1;
+        }
+    }
     Ok(total)
 }
 
-/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--opfor <dir>]`
+/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--kitset bf1943-vanilla|bf1943-pacific] [--opfor <dir>]`
+/// (`--kitset`: the BF1943 kit set to install; without it, the one the install records)
 pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
     let opfor = flag_val(args, "--opfor")
         .map_or_else(|| default_root.to_path_buf(), PathBuf::from);
     let era = flag_val(args, "--era").map(|p| p.to_string_lossy().to_ascii_lowercase());
 
-    let rep = stamp_root(&opfor, era.as_deref(), check)?;
+    let kit_set = flag_val(args, "--kitset").map(|p| p.to_string_lossy().into_owned());
+    let rep = stamp_root(&opfor, era.as_deref(), check, kit_set.as_deref())?;
     if check {
         println!(
             "era-tags --check: {} bundles scanned, {} entries checked, {} ok, {} mismatched",
@@ -366,7 +415,7 @@ pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> 
                 eprintln!("  mismatch: {m}");
             }
             return Err(format!(
-                "{} level description(s) or BF1943 kit sets differ from their era's (MatchmakingModID tag, kits)",
+                "{} level description(s) or BF1943 kit set parts differ from their era's (MatchmakingModID tag, kits, deploy screen, manifest)",
                 rep.mismatches.len()
             ));
         }

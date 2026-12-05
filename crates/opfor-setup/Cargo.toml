@@ -10,4 +10,5 @@ name = "Setup"
 path = "src/main.rs"
 
 [dependencies]
+opfor-vfs = { path = "../opfor-vfs" }
 eframe = { version = "=0.36.2", default-features = false, features = ["accesskit", "default_fonts", "wgpu"] }
