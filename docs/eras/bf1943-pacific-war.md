@@ -104,11 +104,13 @@ throttle, and the out-of-bounds shelling.
 ## The air raid
 - **What the user ruled (2026-11-12):** it must look and work exactly as BF1943's, through DLL / reverse-engineering
   work rather than substitute mechanics. Bots may use the bunker.
-- **Content:** on project-opfor-bfbc2's branch `ww2/air-raid`, 34 commits ahead of main, never merged and never run
-  by a human. Main was merged into it on 2026-11-15. Wake loads with the raid classes registered. Guadalcanal's and
-  Iwo Jima's bunkers are not started.
+- **The old branch is retired (2026-12-04):** project-opfor-bfbc2's `ww2/air-raid` (never merged, never run by a
+  human) was deleted; its history stays in the archived OPFOR bundle. Its specification and reverse engineering
+  moved here: [../research/bf1943/air-raid-spec.md](../research/bf1943/air-raid-spec.md). Its Python data half is
+  not ported: the raid's level data is to be rewritten in Rust from BF1943's own entries (task BF43-HOST-01).
+  Guadalcanal's and Iwo Jima's bunkers are not started.
 - **battlefield-opfor's host** already carries the raid's runtime, ported from that branch's module
-  (`crates/opfor-host/src/airraid.rs`):
+  (`crates/opfor-host/src/eras/airraid.rs`):
   - it registers the three BF1943-only classes (TeamVehicleProjectileEntityData, AirRaidEffectsData,
     ScorePartComponentData) before the type map is built (0x004872C0);
   - it gives the bombers and bunkers their minimap icons (0x0090A920);

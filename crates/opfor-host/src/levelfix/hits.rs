@@ -120,6 +120,8 @@ pub fn report_lines(why: &str) -> Vec<String> {
         let id = site_name(site).unwrap_or("?");
         out.push(format!("levelfix hit 0x{site:08X} {id}: {n}"));
     }
+    // not a guard (never retired): the BC1FIX1 lock-order fix's count, logged with the guards' report
+    out.extend(crate::render_sync::report_line());
     out
 }
 
