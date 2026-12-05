@@ -21,6 +21,7 @@ mod ai_runtime;
 mod apt_addproperty;
 mod apt_tree;
 mod bot_roster;
+mod bot_squads;
 mod causeway_events;
 mod causeway_nav;
 #[cfg(test)]

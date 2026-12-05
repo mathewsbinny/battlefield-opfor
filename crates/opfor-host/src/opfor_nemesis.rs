@@ -23,8 +23,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 
 use nemesis_ai::{
-    AgentPerformanceProfile, AgentRole, MemoryError, SensorConfig, SkillTier, TacticalAgentManager,
-    TelemetryMask, ZoneObjective,
+    AgentPerformanceProfile, AgentRole, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
+    SquadAction, TacticalAgentManager, TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
 use nemesis_nav::{NavEvent, NavMesh, PolyFlags, PolyId, WaypointGraph};
@@ -732,9 +732,10 @@ impl OpforNemesisAdapter {
             SensorConfig::default(),
             TelemetryMask::NONE,
         );
-        // Create symmetric theatre commanders for Team 1 (US/Allies) and Team 2 (RU/Axis).
-        let _ = manager.create_commander(FactionId(1));
-        let _ = manager.create_commander(FactionId(2));
+        // Theatre commanders for teams 1 and 2; teams 3 and 4 (Squad Deathmatch) get theirs when their squads are
+        // first seen (`sync_squads`; round BOT-SQ1).
+        let _ = manager.ensure_commander(FactionId(1));
+        let _ = manager.ensure_commander(FactionId(2));
 
         Self {
             runtime,
@@ -847,6 +848,35 @@ impl OpforNemesisAdapter {
     /// The manager (tests, probes).
     pub fn manager(&self) -> &TacticalAgentManager {
         &self.manager
+    }
+
+    /// Hands the polled squads to nemesis (one squad node per game squad under its team's commander; round
+    /// BOT-SQ1) and returns every squad action for the game: joins and leaders from this sync, bot leaders'
+    /// orders from the command layer's steps since the last call.
+    pub fn sync_squads(&mut self, poller: &crate::bot_squads::SquadPoller, now_s: f32) -> Vec<SquadAction> {
+        let observed = poller.observations(|pid| self.agent_index_of(pid));
+        let mut actions = self.manager.sync_game_squads(&observed, now_s);
+        actions.extend(self.manager.take_squad_actions());
+        actions
+    }
+
+    /// A squad order the game shows (the squad's newest member order).
+    pub fn observe_squad_order(&mut self, o: &crate::bot_squads::ObservedOrder, now_s: f32) -> OrderVerdict {
+        self.manager.game_squads_mut().observe_order(
+            FactionId(o.team),
+            o.squad,
+            MemberId(o.leader),
+            ZoneId(o.zone),
+            fb_to_nemesis(o.pos_fb),
+            o.kind,
+            o.seq,
+            now_s,
+        )
+    }
+
+    /// Decision B2's switch: a bot squad leader hands the lead to a human who joins (on by default).
+    pub fn set_squad_lead_to_human(&mut self, on: bool) {
+        self.manager.game_squads_mut().config_mut().hand_lead_to_human = on;
     }
 
     /// Decodes a Kynogon `pathdata.hpd` file and keeps its route graph as one layer of the level's
@@ -1107,7 +1137,7 @@ impl OpforNemesisAdapter {
 
         // Feed live human movement directly into Phoenix human-route learning.
         for u in snap.updates.iter().chain(snap.spawns.iter()) {
-            if !u.is_ai && u.alive && (u.team_id == 1 || u.team_id == 2) {
+            if !u.is_ai && u.alive && crate::bot_squads::is_playing_team(u.team_id) {
                 let speed_sq = u.vel_fb[0] * u.vel_fb[0] + u.vel_fb[2] * u.vel_fb[2];
                 if speed_sq > 0.25 {
                     self.manager
@@ -1200,8 +1230,9 @@ static NEMESIS_VIRTUAL_BOT_COUNT: AtomicU32 = AtomicU32::new(0);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// Cached verified `SoldierKit*` pointers observed by `levelfix::diag::detour_team_kit` (`0x006D_C280`):
-/// indexed by `[team_id 0..4][kit_idx 0..4]`.
-static CACHED_TEAM_KITS: [[AtomicUsize; 4]; 4] = [
+/// indexed by `[team_id 0..=4][kit_idx 0..4]`.
+static CACHED_TEAM_KITS: [[AtomicUsize; 4]; 5] = [
+    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
     [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
     [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
     [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
@@ -1210,7 +1241,7 @@ static CACHED_TEAM_KITS: [[AtomicUsize; 4]; 4] = [
 
 /// Records a verified `SoldierKit*` pointer returned by Frostbite's `team_kit` (`0x006D_C280`).
 pub fn record_team_kit(team: i32, kit: i32, ptr: usize) {
-    if (0..4).contains(&team) && (0..4).contains(&kit) && ptr >= 0x1_0000 {
+    if (0..=4).contains(&team) && (0..4).contains(&kit) && ptr >= 0x1_0000 {
         CACHED_TEAM_KITS[team as usize][kit as usize].store(ptr, Ordering::Release);
     }
 }
@@ -1707,6 +1738,24 @@ pub struct AisRest2Config {
     pub level: Option<String>,
     /// causeway settings (`[dev] nav_backend`, `cwnav`, `causeway_*`; round CW13).
     pub causeway: CausewayConfig,
+    /// `[dev] bot_squad_lead_to_human` (decision B2; on unless set false): a bot squad leader hands the lead to a
+    /// human who joins its squad.
+    pub squad_lead_to_human: bool,
+    /// `[dev] bot_teams` (1..=4, default 2): the teams the virtual bots are dealt to (4 for Squad Deathmatch until
+    /// BOT-12's mode detection sets it).
+    pub bot_teams: u16,
+}
+
+/// The teams the virtual bots are dealt to (`[dev] bot_teams`).
+static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(2);
+
+/// The active era's kit count (BOT-10): the mode table's (BF1943 Vanilla: 3), else BFBC2's 4.
+fn active_kit_count() -> u8 {
+    crate::hooks::STATE
+        .try_lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|st| st.table.spec(st.active).kit_count))
+        .unwrap_or(4)
 }
 
 /// Loads the level's `.cwnav` and installs it as the manager's navigation (`Err`: why the legacy path runs).
@@ -1758,6 +1807,10 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     AIS_HOLD_JUMP_PID.store(cfg.ai_hold_jump.unwrap_or(u32::MAX), Ordering::Release);
     AIS_HOLD_THROTTLE_PID.store(cfg.ai_hold_throttle.unwrap_or(u32::MAX), Ordering::Release);
     NEMESIS_VIRTUAL_BOT_COUNT.store(cfg.nemesis_bots.min(31), Ordering::Release);
+    BOT_TEAM_COUNT.store(
+        u32::from(cfg.bot_teams.clamp(1, crate::bot_squads::MAX_TEAMS)),
+        Ordering::Release,
+    );
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
 
     if !active {
@@ -1780,6 +1833,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
         [2048.0, 2048.0, 2048.0],
         path,
     );
+    adapter.set_squad_lead_to_human(cfg.squad_lead_to_human);
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
@@ -2123,6 +2177,8 @@ mod ais_hooks {
         let kit_lookup: KitLookupFn = unsafe { std::mem::transmute(KIT_LOOKUP_FN) };
 
         let mut kit_ptr = 0usize;
+        // BOT-10: never a kit index past the era's kit set (BF1943 Vanilla has 3 a side).
+        let kit = crate::bot_squads::clamp_kit_index(kit_idx, active_kit_count());
         let _ = crate::levelfix::seh::call(
             || {
                 let tbl = unsafe { get_tbl(holder, std::ptr::null_mut()) };
@@ -2131,7 +2187,7 @@ mod ais_hooks {
                 }
                 // `0x006D_C280` returns the kit asset ID; `0x005D_EB30` on `*[0x0156_D500]` resolves it to `SoldierKit*`.
                 let kit_id =
-                    unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit_idx % 4) };
+                    unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit) };
                 let kit_reg = unsafe { *(KIT_REGISTRY_GLOBAL as *const usize) };
                 if kit_reg < 0x1_0000 || kit_reg > 0x7FFF_0000 {
                     return 1;
@@ -2161,7 +2217,7 @@ mod ais_hooks {
     /// `0x006F_FE90(spawn_mgr, team_id)` -> `0x0061_0F00(spawn_ent)` -> `0x0072_D910(spawn_mgr, player, spawn_id)`.
     fn try_spawn_virtual_bot(player: usize, team_id: u16, slot_hint: u32) -> bool {
         let (holder, _) = server_context_ptrs();
-        if holder == 0 || (team_id != 1 && team_id != 2) {
+        if holder == 0 || !crate::bot_squads::is_playing_team(team_id) {
             return false;
         }
         let spawn_mgr = guarded_u32(holder.wrapping_add(0x08)).unwrap_or(0) as usize;
@@ -2334,7 +2390,7 @@ mod ais_hooks {
                 end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
                 cap: unsafe { bytes.as_ptr().add(bytes.len()) },
             };
-            let team = if (i % 2) == 0 { 1u16 } else { 2u16 };
+            let team = crate::bot_squads::team_for_bot(i, BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16);
             let mut player_ptr = 0usize;
             let conn_id = 0x1000u32 + i;
             let _ = crate::levelfix::seh::call(
@@ -2353,7 +2409,7 @@ mod ais_hooks {
                                 unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
                             }
                         }
-                        // Assign alternating Team 1 / Team 2.
+                        // Deal the bots round-robin over the playing teams (1..=bot_teams).
                         unsafe { set_team(player_ptr, std::ptr::null_mut(), i32::from(team)) };
                     }
                     1
@@ -2772,6 +2828,10 @@ mod ais_hooks {
                             owner_team: initial,
                             contested: initial.is_none(),
                         });
+                        // A squad order names its target entity: the point is zone idx + 1 (BOT-SQ1).
+                        if let Ok(mut g) = SQUAD_POLLER.try_lock() {
+                            g.get_or_insert_with(SquadPoller::new).set_target(cp as u32, idx + 1, pos_fb);
+                        }
                     }
                 }
                 1
@@ -2819,6 +2879,117 @@ mod ais_hooks {
 
     static SPAWN_COOLDOWN_TICKS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
 
+    // ---- Game squads (round BOT-SQ1) -------------------------------------------------------------------------
+
+    use crate::bot_squads::{CommandDisplay, GameMemory, SquadCalls, SquadPoller};
+
+    /// Every player's squad fields, polled each server frame (`on_server_player_update`).
+    static SQUAD_POLLER: Mutex<Option<SquadPoller>> = Mutex::new(None);
+    /// The last batcher frame the squads were synced on.
+    static SQUAD_SYNC_FRAME: AtomicU32 = AtomicU32::new(0);
+    /// Squads sync every this many batcher frames (about 1 s).
+    const SQUAD_SYNC_EVERY: u64 = 30;
+
+    /// Live game memory: SEH-guarded reads.
+    struct LiveMemory;
+
+    impl GameMemory for LiveMemory {
+        fn read_u32(&self, addr: usize) -> Option<u32> {
+            guarded_u32(addr)
+        }
+
+        fn read_u8(&self, addr: usize) -> Option<u8> {
+            guarded_u8(addr)
+        }
+    }
+
+    /// The game's squad calls, SEH-guarded: the capped join 0x54F430 (cdecl: player, squad, 1, 0) and make leader
+    /// 0x548E60 (thiscall on the player: leader 1, private 0).
+    struct LiveSquadCalls;
+
+    impl SquadCalls for LiveSquadCalls {
+        fn join_squad(&mut self, player: usize, squad: u8) -> bool {
+            if !(0x1_0000..=0x7FFF_0000).contains(&player) {
+                return false;
+            }
+            type JoinFn = unsafe extern "C" fn(usize, u32, u32, u32) -> u32;
+            let join: JoinFn = unsafe { std::mem::transmute(crate::bot_squads::SQUAD_JOIN_FN) };
+            crate::levelfix::seh::call(
+                || {
+                    let _ = unsafe { join(player, u32::from(squad), 1, 0) };
+                    1
+                },
+                None,
+            )
+            .unwrap_or(0)
+                != 0
+        }
+
+        fn make_leader(&mut self, player: usize) -> bool {
+            if !(0x1_0000..=0x7FFF_0000).contains(&player) {
+                return false;
+            }
+            type LeaderFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32);
+            let lead: LeaderFn = unsafe { std::mem::transmute(crate::bot_squads::SQUAD_SET_LEADER_FN) };
+            crate::levelfix::seh::call(
+                || {
+                    unsafe { lead(player, std::ptr::null_mut(), 1, 0) };
+                    1
+                },
+                None,
+            )
+            .unwrap_or(0)
+                != 0
+        }
+    }
+
+    /// About once a second: the polled squads go to nemesis, its joins and leaders go into the game, bot leaders'
+    /// orders are logged (`bot_cmd` lines for BOT-13's runner; placing them in the game waits for R1), and squad
+    /// orders the game shows (a human leader's, or a bot's echo) come back to nemesis.
+    fn squad_tick(adapter: &mut OpforNemesisAdapter, frame: u64) {
+        if frame == 0 || !frame.is_multiple_of(SQUAD_SYNC_EVERY) {
+            return;
+        }
+        if SQUAD_SYNC_FRAME.swap(frame as u32, Ordering::Relaxed) == frame as u32 {
+            return;
+        }
+        let Ok(mut g) = SQUAD_POLLER.try_lock() else {
+            return;
+        };
+        let Some(poller) = g.as_mut() else {
+            return;
+        };
+        let now_s = adapter.manager().clock_s();
+        let actions = adapter.sync_squads(poller, now_s);
+        let display = era_command_display();
+        for e in poller.execute(&actions, &mut LiveSquadCalls, display) {
+            crate::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        for o in poller.new_orders(&LiveMemory) {
+            let verdict = adapter.observe_squad_order(&o, now_s);
+            crate::log_line(&format!(
+                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"order_seen","team":{},"squad":{},"leader":{},"zone":{},"attack":{},"seq":{},"verdict":"{verdict:?}"}}"#,
+                o.team,
+                o.squad,
+                o.leader,
+                o.zone,
+                o.kind == nemesis_ai::OrderKind::Attack,
+                o.seq,
+            ));
+        }
+        poller.end_poll();
+    }
+
+    /// The display of squad commands for the active era (BOT-14 will read the user's choice; until then B1's
+    /// defaults).
+    fn era_command_display() -> CommandDisplay {
+        crate::hooks::STATE
+            .try_lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|st| CommandDisplay::default_for(st.active)))
+            .unwrap_or(CommandDisplay::Bfbc2Style)
+    }
+
     /// Per-server-frame hook on `ServerPlayer::update(float dt)` (`0x0057_8960`).
     /// Completely bypassed on Singleplayer (`start_type == 3 | 4`).
     unsafe extern "cdecl" fn on_server_player_update(player: usize, dt_bits: u32, _ret_addr: usize) {
@@ -2849,6 +3020,14 @@ mod ais_hooks {
         let Some(ps) = read_player_snapshot(player) else {
             return;
         };
+        let human = !ps.is_ai
+            && !VIRTUAL_BOT_PLAYERS
+                .try_lock()
+                .is_ok_and(|s| s.contains(&player));
+        if let Ok(mut g) = SQUAD_POLLER.try_lock() {
+            g.get_or_insert_with(SquadPoller::new)
+                .observe(&LiveMemory, player, ps.pid, human);
+        }
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS
             .try_lock()
             .is_ok_and(|s| s.contains(&player));
@@ -2870,7 +3049,7 @@ mod ais_hooks {
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
-        if is_virtual_bot && !ps.alive && (ps.team_id == 1 || ps.team_id == 2) {
+        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
             let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {
@@ -2926,6 +3105,7 @@ mod ais_hooks {
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
             }
+            squad_tick(adapter, batcher.frames_stepped());
             let every = POSE_LOG_EVERY.load(Ordering::Relaxed);
             let frame = batcher.frames_stepped();
             let due = every > 0
@@ -3301,11 +3481,8 @@ mod ais_hooks {
         }
         let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET))?;
         let raw_team = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
-        let team_id = if raw_team == 1 || raw_team == 2 {
-            raw_team as u16
-        } else {
-            0 // Never fabricate team IDs from pid parity.
-        };
+        // Teams 1..=4 (Squad Deathmatch has four); never made up from pid parity.
+        let team_id = crate::bot_squads::team_from_raw(raw_team).unwrap_or(0);
         // Verified Player::getControlledControllable() (vtable + 0x2C) works on both ServerPlayer and ClientPlayer.
         let ent = call_player_controlled_entity(player);
         let alive = ent >= 0x1_0000;
@@ -4510,5 +4687,55 @@ mod tests {
         assert_eq!(classify_agent_role("US_AntiTank"), AgentRole::AntiArmor);
         assert_eq!(classify_agent_role("US_Support_MG"), AgentRole::Support);
         assert_eq!(classify_agent_role("US_Assault"), AgentRole::Rifleman);
+    }
+
+    /// Synthetic server player memory for the squad poller (BOT-SQ1): exact u32 / u8 cells.
+    struct SquadMem(BTreeMap<usize, u32>);
+
+    impl crate::bot_squads::GameMemory for SquadMem {
+        fn read_u32(&self, addr: usize) -> Option<u32> {
+            self.0.get(&addr).copied()
+        }
+
+        fn read_u8(&self, addr: usize) -> Option<u8> {
+            self.0.get(&addr).map(|v| *v as u8)
+        }
+    }
+
+    #[test]
+    fn squads_of_four_teams_reach_nemesis_through_the_adapter() {
+        use crate::bot_squads::{self as bs, SquadPoller};
+        let mut mem = BTreeMap::new();
+        let mut poller = SquadPoller::new();
+        for pid in 0..16u32 {
+            let base = 0x1000_0000 + pid as usize * 0x2000;
+            let team = pid / 4 + 1;
+            mem.insert(base + bs::PLAYER_TEAM_OFFSET, team);
+            // Squad Deathmatch: everyone in squad 0 of their team, no leaders yet; one bot squadless in team 1.
+            mem.insert(base + bs::PLAYER_SQUAD_OFFSET, if pid == 3 { bs::NO_SQUAD } else { 0 });
+            mem.insert(base + bs::PLAYER_SQUAD_FLAGS_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_TARGET_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_SEQ_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_ATTACK_OFFSET, 0);
+            poller.observe(&SquadMem(mem.clone()), base, pid, pid == 0);
+        }
+        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 50.0, 100.0], ControlPath::DirectInput);
+        let actions = adapter.sync_squads(&poller, 0.0);
+        let gs = adapter.manager().game_squads();
+        assert_eq!(gs.teams().count(), 4, "a commander and squads for each of the four teams");
+        for t in 1..=4u16 {
+            assert!(gs.commander(FactionId(t)).is_some());
+        }
+        // The squadless bot joins team 1's squad 0; the human in team 1's squad takes the lead (B2); the bot
+        // squads get their first bot as leader.
+        assert!(actions.contains(&SquadAction::Join { member: MemberId(3), team: FactionId(1), squad: 0 }));
+        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(0), team: FactionId(1), squad: 0 }));
+        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(12), team: FactionId(4), squad: 0 }));
+        // B2's switch off: the bot leader of a squad a human joins keeps the lead.
+        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 50.0, 100.0], ControlPath::DirectInput);
+        adapter.set_squad_lead_to_human(false);
+        let actions = adapter.sync_squads(&poller, 0.0);
+        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(1), team: FactionId(1), squad: 0 }));
+        assert!(!actions.iter().any(|a| matches!(a, SquadAction::MakeLeader { member: MemberId(0), .. })));
     }
 }

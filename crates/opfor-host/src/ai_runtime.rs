@@ -114,6 +114,8 @@ struct DevConfig {
     nemesis_hpd: Option<String>,
     level: Option<String>,
     causeway: crate::causeway_nav::CausewayConfig,
+    squad_lead_to_human: bool,
+    bot_teams: u16,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -131,6 +133,8 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         nemesis_hpd: None,
         level: None,
         causeway: crate::causeway_nav::CausewayConfig::default(),
+        squad_lead_to_human: true,
+        bot_teams: 2,
     };
     let txt = crate::ini::read(path);
     let mut sec = String::new();
@@ -174,6 +178,13 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             "nemesis_ai" => cfg.nemesis_ai = truthy,
             "nemesis_direct_input" => cfg.nemesis_direct_input = truthy,
             "nemesis_ais_probe" => cfg.nemesis_ais_probe = truthy,
+            // Decision B2: a bot squad leader hands the lead to a joining human unless this is false (BOT-SQ1).
+            "bot_squad_lead_to_human" => cfg.squad_lead_to_human = truthy,
+            "bot_teams" => {
+                if let Ok(n) = val.parse::<u16>() {
+                    cfg.bot_teams = n.clamp(1, 4);
+                }
+            }
             "nemesis_bots" => {
                 if let Ok(n) = val.parse::<u32>() {
                     cfg.nemesis_bots = n.min(31);
@@ -787,6 +798,8 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             sector_offsets: cfg.sector_offsets,
             level: cfg.level.clone(),
             causeway: cfg.causeway.clone(),
+            squad_lead_to_human: cfg.squad_lead_to_human,
+            bot_teams: cfg.bot_teams,
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }
