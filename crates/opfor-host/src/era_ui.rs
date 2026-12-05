@@ -469,6 +469,52 @@ pub fn set_dev_enter_battle(kit: i32, delay_ms: u32) {
     }
 }
 
+/// `[dev] idle_kick_off`: the server kicks a player whose input stays under `Game.NoInteractivityThresholdLimit` for
+/// `Game.NoInteractivityTimeoutTime` seconds (300 by default) back to the menus ("Idle timeout"); the virtual pad
+/// does not count, so unattended runs left the level after five minutes. With this set the host zeroes the timeout
+/// (0 = never) once a match is up.
+static DEV_IDLE_KICK_OFF: AtomicBool = AtomicBool::new(false);
+#[cfg(target_arch = "x86")]
+static DEV_IDLE_KICK_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Set `[dev] idle_kick_off` (from `opfor.ini`).
+pub fn set_dev_idle_kick_off(on: bool) {
+    DEV_IDLE_KICK_OFF.store(on, Ordering::Relaxed);
+}
+
+/// The engine settings registry (SET-ENG-1), its by-name field lookup and the Uint32 type object.
+#[cfg(target_arch = "x86")]
+const SETTINGS_REGISTRY_PTR: usize = 0x0155_CFDC;
+#[cfg(target_arch = "x86")]
+const SETTINGS_LOOKUP_FN: usize = 0x004F_4C40;
+#[cfg(target_arch = "x86")]
+const SETTINGS_TYPE_UINT32: usize = 0x01BF_03A4;
+
+#[cfg(target_arch = "x86")]
+fn dev_idle_kick_tick() {
+    if !DEV_IDLE_KICK_OFF.load(Ordering::Relaxed) || DEV_IDLE_KICK_DONE.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    type LookupFn = unsafe extern "fastcall" fn(usize, usize, *const u8, usize) -> *mut u32;
+    let name = b"Game.NoInteractivityTimeoutTime\0";
+    unsafe {
+        let registry = *(SETTINGS_REGISTRY_PTR as *const usize);
+        if registry == 0 {
+            DEV_IDLE_KICK_DONE.store(false, Ordering::Relaxed);
+            return;
+        }
+        let lookup: LookupFn = std::mem::transmute(SETTINGS_LOOKUP_FN);
+        let field = lookup(registry, 0, name.as_ptr(), SETTINGS_TYPE_UINT32);
+        if field.is_null() {
+            crate::log_line("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime not found");
+            return;
+        }
+        let was = *field;
+        *field = 0;
+        crate::log_line(&format!("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime {was} -> 0"));
+    }
+}
+
 /// The dispatcher detour's half: note the command (and a new HUD).
 #[cfg(target_arch = "x86")]
 fn enter_battle_note(hud_self: *mut c_void, name: &str) {
@@ -492,9 +538,11 @@ fn enter_battle_note(hud_self: *mut c_void, name: &str) {
 /// BFBC1 match.
 #[cfg(target_arch = "x86")]
 pub fn enter_battle_tick() {
-    if crate::ui_state::current_scene() != crate::ui_state::GameScene::InMatch
-        || crate::ui_state::current_era() != ModeId::Bfbc1
-    {
+    if crate::ui_state::current_scene() != crate::ui_state::GameScene::InMatch {
+        return;
+    }
+    dev_idle_kick_tick();
+    if crate::ui_state::current_era() != ModeId::Bfbc1 {
         return;
     }
     let hud = ENTER_BATTLE_HUD.load(Ordering::Acquire);
