@@ -13,6 +13,9 @@
 //! both `LevelDescriptionAsset.Description` (`levels/<lv>_description.dbx`) and
 //! `LevelData.LevelDescription` (`levels/<lv>.dbx`) in the level bundles and startup bundles,
 //! leaving stock BFBC2 and Vietnam entries untouched.
+//!
+//! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03): the
+//! teams list BF1943's own three kits, whose names BF1943's deploy screen matches (`kits1943`).
 
 use std::path::{Path, PathBuf};
 
@@ -20,6 +23,8 @@ use x360_frostbite::dbx::TEXT;
 use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
+use crate::kits1943::apply_kit_set;
+use opfor_vfs::kitsets::KitSet;
 
 /// The 15 ported BFBC1 levels (8 MP + 7 SP) that carry `MatchmakingModID = BC1`.
 pub const BFBC1_LEVELS: [&str; 15] = [
@@ -187,11 +192,13 @@ pub struct BundleReport {
     pub mismatches: Vec<String>,
 }
 
-/// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle.
+/// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle, and write `kits` (an
+/// era's kit set, BF43-FIX-03) into its teams and soldiers when given.
 pub fn stamp_bundle(
     bundle_path: &Path,
     filter_tag: Option<&str>,
     check: bool,
+    kits: Option<&KitSet>,
 ) -> Result<BundleReport, String> {
     let (ver, mut entries) = read_fbrb(bundle_path)?;
     let mut rep = BundleReport::default();
@@ -223,6 +230,25 @@ pub fn stamp_bundle(
             }
             Err(err) => {
                 return Err(format!("{}:{}: {err}", bundle_path.display(), e.name));
+            }
+        }
+    }
+
+    if let Some(set) = kits {
+        let k = apply_kit_set(&mut entries, set).map_err(|e| format!("{}: kit set {}: {e}", bundle_path.display(), set.id))?;
+        rep.checked += k.updated + k.already_ok;
+        rep.already_ok += k.already_ok;
+        rep.updated += k.updated;
+        if k.updated > 0 {
+            if check {
+                rep.mismatches.push(format!(
+                    "{}: {} team / kit partitions differ from kit set {}",
+                    bundle_path.display(),
+                    k.updated,
+                    set.id
+                ));
+            } else {
+                dirty = true;
             }
         }
     }
@@ -274,6 +300,7 @@ pub fn stamp_root(
     };
 
     let mut targets: Vec<PathBuf> = Vec::new();
+    let mut kit_targets: Vec<PathBuf> = Vec::new();
     if matches!(filter_era, None | Some("bfbc1")) {
         collect_level_bundles(&opfor.join("modules").join("bfbc1").join("levels"), &mut targets);
         let bc1_startup = opfor
@@ -286,7 +313,9 @@ pub fn stamp_root(
         }
     }
     if matches!(filter_era, None | Some("bf1943")) {
-        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut targets);
+        // BF1943 Vanilla's kits: BF1943's own three a side, which its deploy screen lists (BF43-FIX-03)
+        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut kit_targets);
+        targets.extend(kit_targets.iter().cloned());
         let ww2_startup = opfor
             .join("modules")
             .join("bf1943")
@@ -301,9 +330,11 @@ pub fn stamp_root(
         targets.push(cache_startup);
     }
 
+    let vanilla = opfor_vfs::kitsets::bf1943_vanilla();
     let mut total = RunReport::default();
     for path in &targets {
-        let rep = stamp_bundle(path, filter_tag, check)?;
+        let kits = kit_targets.contains(path).then_some(&vanilla);
+        let rep = stamp_bundle(path, filter_tag, check, kits)?;
         total.bundles_scanned += 1;
         total.entries_checked += rep.checked;
         total.entries_ok += rep.already_ok;
@@ -331,7 +362,7 @@ pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> 
                 eprintln!("  mismatch: {m}");
             }
             return Err(format!(
-                "{} level description(s) do not carry their era MatchmakingModID tag",
+                "{} level description(s) or BF1943 kit sets differ from their era's (MatchmakingModID tag, kits)",
                 rep.mismatches.len()
             ));
         }

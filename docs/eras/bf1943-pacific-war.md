@@ -48,9 +48,18 @@
 - **Factions.** BF1943's own texts name them **US MARINES** and **IMPERIAL NAVY**; its data calls the Japanese team
   `ru`. The port's texts show **US MARINES** and **IMPERIAL JAPANESE NAVY**, short US / IJN (`<opfor>/src/tools/ww2/names.py`).
   The user's kit plan calls the Japanese side the IJN Special Naval Landing Forces (SNLF), the navy's infantry.
-- **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The port uses BFBC2's four classes by the
-  user's choice ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)): Assault, Demolition, Support and Recon, restated
-  2026-11-28. battlefield-opfor's mode table said 3 until WW2B2 set it to 4 (contradiction K29).
+- **Kits.** BF1943 has three kits a side (Rifleman, Infantry, Scout). The retired Pacific War used BFBC2's four
+  classes ([WW2_KITS.md](../plans/opfor/WW2_KITS.md)): Assault, Demolition, Support and Recon (contradiction K29).
+  Since the baseline of 2026-12-04, BF1943 Vanilla has BF1943's own three kits and BF1943+ four (BF43-SETUP-01).
+  - BF43-FIX-03 (2026-12-04): BF1943's own deploy screen (`Menu/igm_mp_cq`, the ported Xbox 360 HUD) lists a kit
+    only when the team kit's `SoldierEntityData.Name` is `Infantry`, `Rifleman` or `Scout` (its `extern.kits`, which
+    the HUD getter answers at case 0x778553 with `[name, index]` per team kit). The installed levels' Pacific War
+    kits (`KIT_ASSAULT_NAM` ...) matched none, so the screen sent `selectKit('undefined')` and nobody spawned.
+  - The kit set is data: `crates/opfor-vfs/data/kitsets/bf1943_vanilla.kits` (names, order, weapons by slot, the
+    BF1943 kit each reproduces). `opfor-cli era-tags` writes it into every installed BF1943 level (the teams list
+    the three kits; each kit's soldier gets its name and weapons); the mode table's `kit_count` (3) comes from it.
+    A BF1943+ set is a second file of the same form.
+  - Weapon substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons are listed in that file.
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).

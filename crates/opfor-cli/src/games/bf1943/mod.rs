@@ -3,6 +3,7 @@
 pub mod bf1943_menu;
 pub mod fonts1943;
 pub mod icons1943;
+pub mod kits1943;
 pub mod loc1;
 pub mod ww2_assets;
 pub mod xbm5;
