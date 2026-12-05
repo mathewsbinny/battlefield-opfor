@@ -158,9 +158,8 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
 - The Dx9 decisions D1 - D3 (the user's). The hand-held weapons are settled (K26, 2026-11-28): donors stay the
   default, the translations are switchable output.
 - RNDR-CRASH-1, RNDR-CRASH-2, RNDR-SKY-3, and the open questions at the end of each spec chapter.
-- The spec rule XSH-DX-1 ("Dx9 keeps donors") describes OPFOR's pipeline, not battlefield-opfor's installed content;
-  it needs revising when SC1 merges. The exact suite edits (XSH-DX-1, XSH-SCOPE-1) are listed under K27 in
-  [../issues/contradictions.md](../issues/contradictions.md).
+- The spec rules XSH-DX-1 and XSH-SCOPE-1 were corrected to the shaders-100% facts (Dx9 translated through xenolith's
+  SM3 mode) by BFO-TIDY1a, 2026-12-04; see K27 in [../issues/contradictions.md](../issues/contradictions.md).
 
 ## Sources
 - `<suite>/spec/engine/rendering.md` (RNDR-*, 45 rules), `<suite>/spec/engine/lighting.md` (LIGHT-*),

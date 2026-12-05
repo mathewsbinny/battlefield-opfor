@@ -101,6 +101,9 @@ pub struct CausewayConfig {
     pub state_from_component: bool,
     /// `causeway_event_log`: log every channel-0x23 message and vehicle / seat change (the live run's checks).
     pub event_log: bool,
+    /// `causeway_pose_log`: every N frames, log every player's pose (both backends; the live run's lane / perch
+    /// checks); 0 = off.
+    pub pose_log_every: u32,
 }
 
 impl Default for CausewayConfig {
@@ -113,6 +116,7 @@ impl Default for CausewayConfig {
             vehicle_scan: true,
             state_from_component: false,
             event_log: false,
+            pose_log_every: 0,
         }
     }
 }
@@ -140,6 +144,7 @@ impl CausewayConfig {
             "causeway_vehicle_scan" => self.vehicle_scan = truthy,
             "causeway_state_from_component" => self.state_from_component = truthy,
             "causeway_event_log" => self.event_log = truthy,
+            "causeway_pose_log" => self.pose_log_every = val.trim().parse::<u32>().unwrap_or(0),
             _ => return false,
         }
         true
