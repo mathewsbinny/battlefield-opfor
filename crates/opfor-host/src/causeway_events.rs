@@ -326,6 +326,11 @@ impl VehicleTracker {
         self.by_ptr.get(&ptr).map(|&id| EntityId::new(id, 0))
     }
 
+    /// The engine address of a tracked vehicle.
+    pub fn ptr_of(&self, entity: EntityId) -> Option<usize> {
+        self.vehicles.get(&entity.index()).map(|v| v.ptr)
+    }
+
     /// Marks a vehicle registered with the bridge.
     pub fn mark_registered(&mut self, entity: EntityId) {
         if let Some(v) = self.vehicles.get_mut(&entity.index()) {

@@ -116,6 +116,8 @@ struct DevConfig {
     causeway: crate::causeway_nav::CausewayConfig,
     squad_lead_to_human: bool,
     bot_teams: u16,
+    seat_takeover: bool,
+    human_ride_request: bool,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -135,6 +137,8 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         causeway: crate::causeway_nav::CausewayConfig::default(),
         squad_lead_to_human: true,
         bot_teams: 2,
+        seat_takeover: true,
+        human_ride_request: false,
     };
     let txt = crate::ini::read(path);
     let mut sec = String::new();
@@ -180,6 +184,10 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             "nemesis_ais_probe" => cfg.nemesis_ais_probe = truthy,
             // Decision B2: a bot squad leader hands the lead to a joining human unless this is false (BOT-SQ1).
             "bot_squad_lead_to_human" => cfg.squad_lead_to_human = truthy,
+            // The user's ruling 2026-12-05: a human may take any seat a bot holds, unless this is false (BOT-LIVE1).
+            "bot_seat_takeover" => cfg.seat_takeover = truthy,
+            // A test aid (BOT-LIVE1): the local human asks for a ride every 10 s while on foot.
+            "human_ride_request" => cfg.human_ride_request = truthy,
             "bot_teams" => {
                 if let Ok(n) = val.parse::<u16>() {
                     cfg.bot_teams = n.clamp(1, 4);
@@ -800,6 +808,8 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             causeway: cfg.causeway.clone(),
             squad_lead_to_human: cfg.squad_lead_to_human,
             bot_teams: cfg.bot_teams,
+            seat_takeover: cfg.seat_takeover,
+            human_ride_request: cfg.human_ride_request,
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }
