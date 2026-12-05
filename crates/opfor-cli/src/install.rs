@@ -104,6 +104,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["stage-engine"],
     },
     StepSpec {
+        id: "input-maps",
+        label: "Build per-user input map bases (pad layouts, HOST-02)",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
+    StepSpec {
         id: "build-hub",
         label: "Build Hub chrome & layout",
         era: EraScope::Core,
@@ -406,6 +412,28 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("onslaught")
                     .join("manifest.toml"),
             );
+        }
+        "input-maps" => {
+            for p in [
+                opts.opfor
+                    .join("engine")
+                    .join("Package")
+                    .join("async")
+                    .join("startup-00.fbrb"),
+                opts.opfor
+                    .join("engine")
+                    .join("Dist")
+                    .join("win32")
+                    .join("async")
+                    .join("startup-00.fbrb"),
+            ] {
+                material.push_str(&fingerprint_path(&p));
+                material.push('|');
+            }
+            let base = crate::input_maps::base_dir(&opts.opfor);
+            for m in opfor_vfs::inputmap::USER_MAPS {
+                outputs.push(base.join(format!("{m}.dbx")));
+            }
         }
         "bootstrap-cache" => {
             material.push_str(&fingerprint_path(
@@ -825,6 +853,10 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             let _ = crate::setup_bootstrap::bootstrap_cache(&opts.opfor, opts.repair)?;
             Ok(())
         }
+        "input-maps" => {
+            crate::input_maps::build(&opts.opfor, &crate::input_maps::base_dir(&opts.opfor))
+                .map(|_| ())
+        }
         "build-hub" => crate::cmd_build_hub(&opts.opfor),
         "bfbc2-menus" => {
             let mut eras = vec!["bfbc2"];
@@ -961,17 +993,9 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_bf1943(&opts.opfor, &a)?;
             // WW2B5: run WW2B3 verify-module gate on the installed bf1943 module when configured
-            let verify_cfg = opts
-                .opfor
-                .join("config")
-                .join("verify_bf1943.toml");
+            let verify_cfg = opts.opfor.join("config").join("verify_bf1943.toml");
             if verify_cfg.is_file() {
-                let va = vec![
-                    "--era".into(),
-                    "bf1943".into(),
-                    "--opfor".into(),
-                    opfor_s,
-                ];
+                let va = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
                 crate::verify_module::cmd_verify_module(&opts.opfor, &va)?;
             }
             Ok(())
@@ -1021,12 +1045,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             if opts.enable_bfbc1 {
                 eras.push("bfbc1");
             }
-            let mut a = vec![
-                "--opfor".into(),
-                opfor_s,
-                "--era".into(),
-                eras.join(","),
-            ];
+            let mut a = vec!["--opfor".into(), opfor_s, "--era".into(), eras.join(",")];
             if opts.repair {
                 a.push("--force".into());
             }

@@ -199,6 +199,23 @@ pub fn parse_button_preset(ini: &str) -> ButtonPreset {
     }
 }
 
+/// `INP6`: the stick and button presets read at start.
+#[must_use]
+pub fn presets() -> (StickPreset, ButtonPreset) {
+    let stick = match STICK_PRESET.load(Ordering::Acquire) {
+        1 => StickPreset::Southpaw,
+        2 => StickPreset::Legacy,
+        3 => StickPreset::LegacySouthpaw,
+        _ => StickPreset::Default,
+    };
+    let button = if BUTTON_PRESET.load(Ordering::Acquire) == ButtonPreset::Tactical as u8 {
+        ButtonPreset::Tactical
+    } else {
+        ButtonPreset::Default
+    };
+    (stick, button)
+}
+
 /// Initialize `[input]` settings (`scheme`, `stick_preset`, `button_preset`, `rumble`) from `config/opfor.ini`.
 pub fn init(opfor_root: &Path) {
     let ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
@@ -233,7 +250,11 @@ pub fn set_rumble(user_index: u32, left_motor: u16, right_motor: u16, device: In
             right: u16,
         }
         type SetStateFn = unsafe extern "system" fn(u32, *const XInputVibration) -> u32;
-        for dll in [b"xinput1_4.dll\0".as_slice(), b"xinput1_3.dll\0", b"xinput9_1_0.dll\0"] {
+        for dll in [
+            b"xinput1_4.dll\0".as_slice(),
+            b"xinput1_3.dll\0",
+            b"xinput9_1_0.dll\0",
+        ] {
             let h = unsafe { crate::win32::LoadLibraryA(dll.as_ptr()) };
             if !h.is_null() {
                 let p = unsafe { crate::win32::GetProcAddress(h, b"XInputSetState\0".as_ptr()) };
@@ -302,15 +323,30 @@ mod tests {
             ..Default::default()
         };
         let sp = remap_gamepad(gp, StickPreset::Southpaw, ButtonPreset::Tactical);
-        assert_eq!((sp.thumb_lx, sp.thumb_ly, sp.thumb_rx, sp.thumb_ry), (-3000, -4000, 1000, 2000));
+        assert_eq!(
+            (sp.thumb_lx, sp.thumb_ly, sp.thumb_rx, sp.thumb_ry),
+            (-3000, -4000, 1000, 2000)
+        );
         assert_eq!(sp.buttons, BTN_RIGHT_THUMB);
 
         let leg = remap_gamepad(gp, StickPreset::Legacy, ButtonPreset::Default);
-        assert_eq!((leg.thumb_lx, leg.thumb_ly, leg.thumb_rx, leg.thumb_ry), (-3000, 2000, 1000, -4000));
+        assert_eq!(
+            (leg.thumb_lx, leg.thumb_ly, leg.thumb_rx, leg.thumb_ry),
+            (-3000, 2000, 1000, -4000)
+        );
         assert_eq!(leg.buttons, BTN_B);
 
-        assert_eq!(parse_scheme("[input]\nscheme = standard\n"), InputSchemeMode::Standard);
-        assert_eq!(parse_stick_preset("[input]\nstick_preset = southpaw\n"), StickPreset::Southpaw);
-        assert_eq!(parse_button_preset("[input]\nbutton_preset = tactical\n"), ButtonPreset::Tactical);
+        assert_eq!(
+            parse_scheme("[input]\nscheme = standard\n"),
+            InputSchemeMode::Standard
+        );
+        assert_eq!(
+            parse_stick_preset("[input]\nstick_preset = southpaw\n"),
+            StickPreset::Southpaw
+        );
+        assert_eq!(
+            parse_button_preset("[input]\nbutton_preset = tactical\n"),
+            ButtonPreset::Tactical
+        );
     }
 }

@@ -193,6 +193,71 @@ pub const fn bf1943_ui_sfx_for_pad(code: u32) -> Option<&'static str> {
     }
 }
 
+/// One press or release into a console menu, with BF1943's UI sounds and its "Press Start" mirror.
+#[cfg(target_arch = "x86")]
+pub fn send_edge(mode: ModeId, evt: AptPadEvent) -> bool {
+    unsafe {
+        if mode == ModeId::Bf1943
+            && evt.state == 1
+            && let Some(wav) = bf1943_ui_sfx_for_pad(evt.code)
+        {
+            crate::dx_overlay::play_ui_sfx(wav);
+        }
+        // BF1943's pristine Xbox "Press Start" screen listens for START (0x12C) in addition
+        // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
+        if mode == ModeId::Bf1943
+            && evt.code == APT_PAD_A
+            && !crate::console_menu::is_bf1943_menu_ready()
+        {
+            let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
+        }
+        send_pad_event(evt)
+    }
+}
+
+/// HOST-02: XInput buttons to the console menus' pad codes (the left stick counts as the D-pad).
+pub const PAD_TO_APT: [(u16, u32); 12] = [
+    (0x0001, APT_PAD_UP),
+    (0x0002, APT_PAD_DOWN),
+    (0x0004, APT_PAD_LEFT),
+    (0x0008, APT_PAD_RIGHT),
+    (0x1000, APT_PAD_A),
+    (0x2000, APT_PAD_B),
+    (0x4000, APT_PAD_X),
+    (0x8000, APT_PAD_Y),
+    (0x0010, APT_PAD_START),
+    (0x0020, APT_PAD_BACK),
+    (0x0100, APT_PAD_LB),
+    (0x0200, APT_PAD_RB),
+];
+
+/// The presses and releases between two pad button states, in [`PAD_TO_APT`] order.
+#[must_use]
+pub fn pad_edges(prev: u16, cur: u16) -> Vec<AptPadEvent> {
+    PAD_TO_APT
+        .iter()
+        .filter(|(bit, _)| (prev ^ cur) & bit != 0)
+        .map(|&(bit, code)| AptPadEvent::new(code, cur & bit != 0))
+        .collect()
+}
+
+static MENU_PAD_PREV: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// HOST-02: a pad in a console era's native menus (BFBC1 / BF1943): its button edges as the console's pad events.
+/// `buttons` carries the left stick as D-pad bits. Outside a menu the state is only remembered.
+pub fn feed_menu_pad(mode: ModeId, in_menu: bool, buttons: u16) {
+    let prev = MENU_PAD_PREV.swap(buttons, std::sync::atomic::Ordering::AcqRel);
+    if !in_menu || !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+        return;
+    }
+    for evt in pad_edges(prev, buttons) {
+        #[cfg(target_arch = "x86")]
+        let _ = send_edge(mode, evt);
+        #[cfg(not(target_arch = "x86"))]
+        let _ = evt;
+    }
+}
+
 /// Handle a Win32 message from `dx_overlay.rs` WndProc when the native console APT menu is active.
 #[cfg(target_arch = "x86")]
 pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
@@ -200,23 +265,7 @@ pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lpar
         return false;
     };
     match action {
-        PadAction::Edge(evt) => unsafe {
-            if mode == ModeId::Bf1943
-                && evt.state == 1
-                && let Some(wav) = bf1943_ui_sfx_for_pad(evt.code)
-            {
-                crate::dx_overlay::play_ui_sfx(wav);
-            }
-            // BF1943's pristine Xbox "Press Start" screen listens for START (0x12C) in addition
-            // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
-            if mode == ModeId::Bf1943
-                && evt.code == APT_PAD_A
-                && !crate::console_menu::is_bf1943_menu_ready()
-            {
-                let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
-            }
-            send_pad_event(evt)
-        },
+        PadAction::Edge(evt) => send_edge(mode, evt),
         PadAction::Tap(code) => unsafe {
             if mode == ModeId::Bf1943
                 && let Some(wav) = bf1943_ui_sfx_for_pad(code)
@@ -238,6 +287,24 @@ pub fn handle_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lpar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pad_edges_press_and_release_in_order() {
+        let e = pad_edges(0, 0x1000 | 0x0002);
+        assert_eq!(
+            e,
+            vec![
+                AptPadEvent::new(APT_PAD_DOWN, true),
+                AptPadEvent::new(APT_PAD_A, true)
+            ]
+        );
+        let e = pad_edges(0x1000 | 0x0002, 0x0002);
+        assert_eq!(e, vec![AptPadEvent::new(APT_PAD_A, false)]);
+        assert!(
+            pad_edges(0x0080, 0x0080 | 0x0040).is_empty(),
+            "stick clicks are not menu buttons"
+        );
+    }
 
     #[test]
     fn xbm7_keyboard_and_mouse_map_to_verified_apt_pad_codes() {

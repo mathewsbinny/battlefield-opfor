@@ -498,7 +498,7 @@ unsafe extern "system" fn hook_bink_open(name: LPCSTR, flags: u32) -> *mut c_voi
     }
 }
 
-// --- Native Sony DualShock 4 / DualSense HID -> XInput Bridge (`XInputGetState`) ---
+// --- The host's pad behind `XInputGetState` slot 0 (virtual / PlayStation pads) ---
 
 unsafe extern "system" fn hook_xinput_get_state(
     user_index: u32,
@@ -510,13 +510,20 @@ unsafe extern "system" fn hook_xinput_get_state(
             return 0;
         }
     }
-    // If no XInput pad is connected on slot 0, fall back to native Sony VID_054C HID translation
-    if user_index == 0 && !state.is_null() {
-        let mut translated = crate::controller::XInputState::default();
-        if crate::controller::poll_sony_xinput(&mut translated) {
-            unsafe { *state = translated };
-            return 0; // ERROR_SUCCESS
+    // No XInput pad on slot 0: the host's pad (the virtual pad or a PlayStation pad, HOST-02) answers for it.
+    if user_index == 0
+        && !state.is_null()
+        && let Some((gp, src)) = crate::pad::read_pad()
+        && src != crate::pad::Source::XInput
+    {
+        let packet = unsafe { (*state).packet_number }.wrapping_add(1);
+        unsafe {
+            *state = crate::controller::XInputState {
+                packet_number: packet,
+                gamepad: gp,
+            };
         }
+        return 0; // ERROR_SUCCESS
     }
     1167 // ERROR_DEVICE_NOT_CONNECTED
 }

@@ -208,6 +208,7 @@ const WM_LBUTTONDBLCLK: u32 = 0x0203;
 const WM_RBUTTONDOWN: u32 = 0x0204;
 const WM_MOUSEWHEEL: u32 = 0x020A;
 const WM_INPUT: u32 = 0x00FF;
+const WM_INPUT_DEVICE_CHANGE: u32 = 0x00FE;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_CHAR: u32 = 0x0102;
 const VK_LEFT: usize = 0x25;
@@ -1091,6 +1092,8 @@ unsafe extern "system" fn hook_wndproc(
     };
     if msg == WM_INPUT {
         crate::controller::handle_wm_input(lparam);
+    } else if msg == WM_INPUT_DEVICE_CHANGE {
+        crate::controller::handle_device_change(wparam, lparam);
     } else if matches!(
         msg,
         WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MOUSEWHEEL | WM_KEYDOWN
@@ -1291,13 +1294,7 @@ unsafe extern "system" fn hook_wndproc(
                     || crate::era_ui::is_ingame_menu_open()
             })
             .unwrap_or(false);
-            let _ = crate::console_input::handle_wnd_msg(
-                active_mode,
-                in_menu,
-                msg,
-                wparam,
-                lparam,
-            );
+            let _ = crate::console_input::handle_wnd_msg(active_mode, in_menu, msg, wparam, lparam);
         }
     }
 

@@ -19,6 +19,7 @@ mod era_tags;
 mod fn2_fix;
 mod games;
 mod gm3_data;
+mod input_maps;
 mod install;
 mod mapedit_install;
 mod port;
@@ -203,6 +204,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mapedit-install" => mapedit_install::cmd_mapedit_install(root, &args[1..]),
         "mapedit-uninstall" => mapedit_install::cmd_mapedit_uninstall(root, &args[1..]),
         "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
+        "input-maps" => input_maps::cmd_input_maps(root, &args[1..]),
         "install" => install::cmd_install(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     }
@@ -255,6 +257,7 @@ fn print_usage() {
            opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\
            opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
+           opfor-cli input-maps [--opfor <dir>] [--out <dir>]   (per-user input map bases from the staged engine, HOST-02)\n\
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]\n\
