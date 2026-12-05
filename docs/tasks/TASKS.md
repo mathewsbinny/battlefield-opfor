@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-965 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 66, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
+971 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 72, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (66)
+## Queued next (72)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -87,6 +87,12 @@
 | TOOL-13 | suite | tooling | Prepared work levels hold the shipped (Dist) copy, not the patched Package copy the game loads first: tools may read unpatched levels: TOOL-12: the data root's prepared work/opfor-bfbc2/levels/mp_005/dist/levels/MP_005.dbx (Dec 1) is Dist/win32's shipped copy (1,278,046 bytes), while the game loads Package/levels/mp_005/level-00.fbrb first ... |  |  |
 | TOOL-14 | suite | tooling | bc2-editor vw2::weather_states_in_both_views fails (brightness correlation 0.41, needs over 0.8) on battlefield-opfor's live mp_002sr: TOOL-12's test run: vw2 failed twice with no editor code change since bfo-data7, where it passed. It renders mp_002sr from bfo's live install, which other rounds were changing at the time. |  |  |
 | SETUP-06 | bfo | release | Setup accepts exactly the console and DLC file versions bfo uses today: record their hashes and refuse others with a clear message: User 2026-12-04: the supported versions of the player-supplied files are the ones the project uses right now (BFBC2 PC build 795745 already ruled). One version per input keeps Setup's detection and testing small. |  |  |
+| BF43-PORT-09 | xenolith, bfo | pacific | BF1943 fresh install, producers P1: small shared pieces (menu and loading music, game tips, stings, terrain, UI): BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
+| BF43-PORT-10 | xenolith, bfo | pacific | BF1943 fresh install, producers P2: voice-over (1,912 entries): BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
+| BF43-PORT-11 | xenolith, bfo | pacific | BF1943 fresh install, producers P3: pictures (254, loading pictures), needs the meshview renderer: BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
+| BF43-PORT-12 | xenolith, bfo | pacific | BF1943 fresh install, producers P4: the level build (weapons, vehicles, objects, fx, sounds, soldiers, weather, shaders), several rounds; moves the suite's bc2-convert code into xenolith: BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
+| BF43-SETUP-04 | xenolith, bfo | pacific | BF1943 Vanilla's own recipe set and producers: Vanilla built from BF1943's own content (no Vietnam sea mist or Isla Inocentes shoreline, BF1943's own weapons and balance): BF43-SETUP-01: the installed BF1943 and its recipes are BF1943+ content (Vietnam sea mist and the Isla Inocentes shoreline on Wake, BFBC2-aligned weapons). Vanilla must be 100% faithful, so it needs its own recipe set. |  |  |
+| BF43-SETUP-05 | bfo | pacific | Setup's BF1943 Vanilla / BF1943+ choice selects the recipe set and kit set; repair re-assembles: BF43-SETUP-01 + BF43-SETUP-03: the recipe assembler and the kit-set choice exist; Setup must tie them to the install-time variant choice. |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
