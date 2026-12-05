@@ -71,7 +71,7 @@ There were 98 sessions; the evidence is in round MENU-09's `sessions/` and `resu
 | Era | Levels run | Loads | Screen at about 75 to 90 s |
 |---|---|---|---|
 | BFBC2 MP | 41 | 41 | SELECT SPAWN POINT in each mode's layout (Conquest, Rush, Squad Rush, SQDM) |
-| BFBC2 SP | 13 | 13 | game world on 7; black on SP_005, SP_007, SP_008, SP_01, SP_02, SP_03 (in match, no crash; probably the intro movie, which no key could skip) |
+| BFBC2 SP | 13 | 13 | game world on 7; black on SP_005, SP_007, SP_008, SP_01, SP_02, SP_03 (in match, no crash; the captures still draw 490 to 1215 calls; probably the intro movie or a fade, which no key could skip) |
 | Vietnam | 20 | 20 | SELECT SPAWN POINT |
 | BFBC1 MP | 8 | 8 | in-game menu (ENTER BATTLE) |
 | BFBC1 SP | 7 | 0 | **crash in the load**: a null+0x24 read at eip `0x58FA09` (SP_01, 02, 03, 07) or `0x5AC4DD` (SP_05, 06, 08). It also happens without RenderDoc. Proposed: a dedicated crash round. |
