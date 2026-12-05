@@ -128,6 +128,9 @@ mod tests {
             ("dev", "level"),
             ("dev", "autostart"),
             ("dev", "autostart_delay_ms"),
+            // era_ui.rs (the host's own deploy, BF43-LIVE-03)
+            ("dev", "deploy_kit"),
+            ("dev", "deploy_delay_ms"),
             // start_queue.rs (DevTrigger)
             ("dev", "start_type"),
             ("dev", "start_command"),

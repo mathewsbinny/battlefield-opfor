@@ -393,10 +393,15 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
         detour_ingame_fscommand(
             hud_self,
             edx,
-            b"selectKit\0".as_ptr(),
+            c"selectKit".as_ptr().cast(),
             kit_c.as_ptr().cast(),
         );
-        detour_ingame_fscommand(hud_self, edx, b"doSpawn\0".as_ptr(), b"\0".as_ptr());
+        detour_ingame_fscommand(
+            hud_self,
+            edx,
+            c"doSpawn".as_ptr().cast(),
+            c"".as_ptr().cast(),
+        );
     }
     IN_DEPLOY.store(false, Ordering::Relaxed);
 }
