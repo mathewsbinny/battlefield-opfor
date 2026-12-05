@@ -17,6 +17,27 @@ emitters' faithful default (RX-BC1-3), Dx9 terrain with a two-pass detour for Ha
 (RX-BC1-9). The in-game "no terrain / black meshes" of VR4-BC1-3 is mostly runtime: offline renders of the same
 bundles draw terrain and lit objects.
 
+## BC1FIX1 (2026-12-03): the frame freeze and the deploy crash
+- **Freeze (VR4-BC1-2):** all nine VR4 freezes (SP_06 - SP_08, Harbour, Ignition, Monastery, the menu's quick match)
+  are one lock-order deadlock in DICE's own frame, not the terrain / ShaderStateCache guards: the `renderDispatch` job
+  takes the display object's lock (0x1572A60, vtable +0x18) at 0x5CA178 and, inside it, the UI layer's draw 0x8FEB30
+  spins until the `uiUpdate` job is done; `uiUpdate`'s HUD update (0x785140 -> 0x94F4E0) takes the same lock at
+  0x94F9CB every frame. In all three dumps the lock's owner is the dispatch's worker and the `uiUpdate` worker waits on
+  it; the main thread waits for the dispatch. Fix: `opfor-host` `render_sync.rs` runs 0x8FEB30's wait before the lock
+  (detour at 0x5CA178, every era; `render_sync: ...` counts the frames that needed it). The 0xB85900 / 0xB85920 guards
+  were balanced (663 / 663 hits) and are not involved.
+- **Deploy crash (VR4-BC1-1):** BFBC1's kit screen sends `FSCommand:selectWeapon` with one part (its kit's weapon
+  choice); BFBC2's HUD case 0x776A2F splits at commas and `atoi`s the second part unconditionally (0x776A8A), reading
+  past the one part (VR4's targets 0x14, 0x2, `sp_s`, `MG3_`). `era_ui.rs` now acknowledges, without passing on, any of
+  the six two-part HUD commands (`zoomMinimap`, `addEvent`, `selectWeapon`, `selectGadget`, `setVignette`,
+  `selectFlynnCrateWeapon`) sent with fewer than two parts in BFBC1 / BF1943, and keeps BFBC1's weapon choice for when
+  BFBC1's own kits land (VR4 blocker 6).
+- **Quick match (BC1-MENU-01, round LIVE-CRASH1):** Multiplayer > Play Now sends `startQuickMatch "0"` (unranked) or
+  `"1"` (ranked). The host matched that flag as a level name, and "0" is in `Levels/SP_01_GreenAcres`, so the campaign
+  started. `server_browser.rs` now sends BFBC1's quick match the same way as the other eras': one of the era's Gold
+  Rush maps from `maps.ini`, hosted locally. A number is never matched as a map name, and the host / join commands keep
+  to multiplayer levels.
+
 ## Status 2026-12-03 (audit; supersedes the "not yet proven live" notes below)
 - **FIX7b's live runs (2026-11-28 night):** the menu handshake works: after `startPressed` the host sends `userLogin`
   then `settingsLoaded`, and BFBC1 shows the auto-save notice, the intro credits and runs `querySavedGames` (input not

@@ -115,6 +115,8 @@ mod tests {
             ("modes", "bfbc1"),
             ("bf1943", "native_menu"),
             ("bf1943", "ww2_weapon_shaders"),
+            // hooks.rs (detour_parse_game_mod: VR4-BF43-1 fallback)
+            ("bf1943", "engine_mode"),
             ("patches", "offline_network_guard"),
             ("patches", "window_thread"),
             ("vo", "multikill_count"),
@@ -138,6 +140,8 @@ mod tests {
             ("dev", "nemesis_hpd"),
             ("debug", "vo_probe"),
             ("debug", "kill_probe"),
+            ("debug", "movie_probe"),
+            ("debug", "hud_command_probe"),
         ];
 
         let mut sec = String::new();
