@@ -403,6 +403,21 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     ));
     IN_DEPLOY.store(true, Ordering::Relaxed);
     let kit_c = std::ffi::CString::new(kit.to_string()).unwrap_or_default();
+    if !resends {
+        // BFBC2's doSpawn takes the screen's chosen spawn point (HUD +0x271F4): pick the team's own first.
+        let read = read_spawn_teams();
+        let picked = read.as_ref().and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));
+        crate::log_line(&format!(
+            "era_ui: [dev] deploy_kit: spawn point {picked:?} (spawner teams {:?})",
+            read.as_ref().map(|(t, team)| (t.clone(), *team))
+        ));
+        if let Some(i) = picked {
+            let p = std::ffi::CString::new(i.to_string()).unwrap_or_default();
+            unsafe {
+                detour_ingame_fscommand(hud_self, edx, c"selectSpawnPoint".as_ptr().cast(), p.as_ptr().cast());
+            }
+        }
+    }
     unsafe {
         detour_ingame_fscommand(
             hud_self,
