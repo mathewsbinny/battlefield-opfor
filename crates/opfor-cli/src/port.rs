@@ -1052,7 +1052,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     });
     crate::fn2_fix::fix_bundles(&bundles, false)?;
     // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup
-    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false)?;
+    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false, None)?;
     println!(
         "  era-tags (PACIFIC): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
@@ -2053,7 +2053,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     // of them, so every LevelData.Objects entry read null and the AI level load faulted at 0x547FFB)
     crate::refs_case::fix_bundles(&bundles, false)?;
     // ERA-TAGS: stamp MatchmakingModID = BC1 onto all BFBC1 level descriptions + startup
-    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bfbc1"), false)?;
+    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bfbc1"), false, None)?;
     println!(
         "  era-tags (BC1): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated

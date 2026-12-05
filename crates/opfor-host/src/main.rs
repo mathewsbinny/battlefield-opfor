@@ -494,7 +494,15 @@ fn main() {
             }
         }
         if let Ok(mut guard) = hooks::STATE.lock() {
-            *guard = Some(hooks::GameModeState::new(installed_mask));
+            let mut st = hooks::GameModeState::new(installed_mask);
+            // BF1943's kit count (`opforKitCount`) is its installed kit set's (BF43-SETUP-03)
+            st.table.apply_installed_kit_set(&root);
+            log_line(&format!(
+                "BF1943 kit set {} ({} kits a side)",
+                opfor_vfs::kitsets::installed_bf1943(&root),
+                st.table.spec(ModeId::Bf1943).kit_count
+            ));
+            *guard = Some(st);
         }
 
         // Read handoff from OPFOR.exe (`config/launch.ini`)

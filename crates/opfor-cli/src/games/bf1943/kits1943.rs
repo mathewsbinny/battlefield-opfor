@@ -1,20 +1,25 @@
-//! BF1943's kits in the installed BF1943 level bundles (BF43-FIX-03).
+//! BF1943's kits in the installed BF1943 level bundles (BF43-FIX-03, BF43-SETUP-03).
 //!
 //! BF1943's own deploy screen (`Menu/igm_mp_cq`, ported from the Xbox 360 HUD bundle) builds its kit list from
 //! `extern.kits`, which the HUD getter answers (case 0x778553) with one `[SoldierEntityData.Name, index]` pair per
 //! kit of the player's `TeamData`. The movie keeps only the names `Infantry`, `Rifleman` and `Scout` (BF1943's own
-//! kits' names) and sends `selectKit(<index>)` from them. The levels installed from the retired Pacific War carry its
-//! four BFBC2-style kits (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`, `KIT_MEDIC_NAM`, `KIT_RECON_NAM`), none of which the
-//! movie knows: its kit list stays empty and it sends `selectKit('undefined')`.
+//! kits' names) and sends `selectKit(<index>)` from them. The retired Pacific War's four BFBC2-style kits
+//! (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`, `KIT_MEDIC_NAM`, `KIT_RECON_NAM`) are shown by the 4-card deploy path
+//! instead (BFBC2's deploy screen, `era_parity`).
 //!
-//! [`apply_kit_set`] writes an era's kit set ([`opfor_vfs::kitsets`]) into one level bundle: each kit's soldier
-//! partition gets the kit's name, its weapons by slot and no weapon unlocks, and each team's `Kits` list becomes the
-//! set's kits in order. Idempotent: a bundle already holding the set is left as it is.
+//! [`apply_kit_set`] writes a kit set ([`opfor_vfs::kitsets`]) into one level bundle: each kit's soldier partition
+//! gets the kit's name, its weapons by slot and its weapon unlocks (none for BF1943's own kits), and each team's
+//! `Kits` list becomes the set's kits in order. Idempotent: a bundle already holding the set is left as it is. The
+//! two BF1943 sets switch both ways: a soldier partition in the canonical form (a fresh string table, as the WW2
+//! rebuild writes them) is written back in that form, so the Pacific set written over Vanilla gives the Pacific
+//! War's bytes back. [`capture_kit_set`] reads a bundle's kit set (`opfor-cli kitset-capture`).
 
 use std::collections::HashMap;
+use std::path::Path;
 
-use opfor_vfs::kitsets::{Kit, KitSet, KitTeam, WEAPON_SLOTS};
+use opfor_vfs::kitsets::{Kit, KitSet, KitTeam, KitUnlock, KitWeapon, WEAPON_SLOTS};
 use x360_frostbite::dbx::edit::{EditDbx, NodeId};
+use x360_frostbite::dbx::{CONTAINER, NUMBERS, TEXT};
 
 use crate::bfbc1::FbrbEntry;
 
@@ -98,11 +103,132 @@ fn set_ref_items(d: &mut EditDbx, arr: NodeId, refs: &[String]) -> Result<(), St
     Ok(())
 }
 
-/// The kit's soldier partition with the kit's name, weapons and no unlocks. `Ok(None)` when it already has them.
+/// One `WeaponUnlocks` complex as BFBC2 stores it: `Weapon` (a reference), `WeaponSlot` (a 4-byte number),
+/// `IsSelectable` and `IsBundledWithSelectable` (bools).
+fn new_unlock(d: &mut EditDbx, weapon_ref: &str, u: &KitUnlock) -> NodeId {
+    let weapon = d.new_node(
+        b"field",
+        TEXT,
+        &[(b"ref", weapon_ref.as_bytes()), (b"name", b"Weapon")],
+        b"",
+        Vec::new(),
+    );
+    let mut slot = vec![0x01, 0x04];
+    slot.extend_from_slice(&u32::from(u.slot).to_be_bytes());
+    let slot = d.new_node(b"field", NUMBERS, &[(b"name", b"WeaponSlot")], b"", slot);
+    let flag = |d: &mut EditDbx, name: &[u8], v: bool| {
+        d.new_node(
+            b"field",
+            BOOL,
+            &[(b"name", name)],
+            b"",
+            vec![0x01, u8::from(v)],
+        )
+    };
+    let selectable = flag(d, b"IsSelectable", u.selectable);
+    let bundled = flag(d, b"IsBundledWithSelectable", u.bundled);
+    let c = d.new_node(b"complex", CONTAINER, &[], b"", Vec::new());
+    if let Ok(kids) = d.children_mut(c) {
+        *kids = vec![weapon, slot, selectable, bundled];
+    }
+    c
+}
+
+/// The kind of a bool value (the high four bits of its head byte).
+const BOOL: u8 = 6;
+
+/// Sets `WeaponUnlocks` to `unlocks` (an empty array when there are none). Unlocks already as wanted are kept.
+fn set_unlocks(
+    d: &mut EditDbx,
+    arr: NodeId,
+    unlocks: &[KitUnlock],
+    refs: &[String],
+) -> Result<(), String> {
+    if unlocks.is_empty() {
+        return d
+            .make_text(arr, b"")
+            .map_err(|e| format!("empty array: {e}"));
+    }
+    let have: Vec<NodeId> = d.children(arr).unwrap_or_default().to_vec();
+    let current = read_unlocks(d, arr);
+    let same = current.len() == unlocks.len()
+        && current
+            .iter()
+            .zip(unlocks.iter().zip(refs))
+            .all(|((r, u0), (u, want))| {
+                r == want
+                    && u0.slot == u.slot
+                    && u0.selectable == u.selectable
+                    && u0.bundled == u.bundled
+            });
+    if same && !have.is_empty() {
+        return Ok(());
+    }
+    d.make_container(arr)
+        .map_err(|e| format!("WeaponUnlocks: {e}"))?;
+    let kids: Vec<NodeId> = unlocks
+        .iter()
+        .zip(refs)
+        .map(|(u, r)| new_unlock(d, r, u))
+        .collect();
+    *d.children_mut(arr)
+        .map_err(|e| format!("WeaponUnlocks: {e}"))? = kids;
+    Ok(())
+}
+
+/// `(weapon reference, unlock)` of each `WeaponUnlocks` complex (the unlock's partition left empty).
+fn read_unlocks(d: &EditDbx, arr: NodeId) -> Vec<(String, KitUnlock)> {
+    let mut out = Vec::new();
+    for &c in d.children(arr).unwrap_or_default() {
+        let weapon = d
+            .child(c, b"Weapon")
+            .and_then(|f| d.attr(f, b"ref"))
+            .map(|r| String::from_utf8_lossy(r).into_owned())
+            .unwrap_or_default();
+        let slot = d
+            .child(c, b"WeaponSlot")
+            .map(|f| d.raw(f))
+            .and_then(|r| r.get(2..6).and_then(|b| <[u8; 4]>::try_from(b).ok()))
+            .map_or(0, u32::from_be_bytes);
+        let flag = |name: &[u8]| {
+            d.child(c, name)
+                .map(|f| d.raw(f))
+                .is_some_and(|r| r.get(1).copied() == Some(1))
+        };
+        out.push((
+            weapon,
+            KitUnlock {
+                slot: u8::try_from(slot).unwrap_or(u8::MAX),
+                partition: String::new(),
+                selectable: flag(b"IsSelectable"),
+                bundled: flag(b"IsBundledWithSelectable"),
+            },
+        ));
+    }
+    out
+}
+
+/// Whether `dbx` is in the canonical form (a fresh string table, `dbx::write` of its own parse).
+fn is_canonical(dbx: &[u8]) -> bool {
+    x360_frostbite::dbx::parse(dbx)
+        .ok()
+        .and_then(|f| x360_frostbite::dbx::write(&f).ok())
+        .is_some_and(|w| w == dbx)
+}
+
+/// `out` in the canonical form.
+fn canonical(out: &[u8]) -> Result<Vec<u8>, String> {
+    let f = x360_frostbite::dbx::parse(out).map_err(|e| format!("dbx reparse: {e}"))?;
+    x360_frostbite::dbx::write(&f).map_err(|e| format!("dbx write: {e}"))
+}
+
+/// The kit's soldier partition with the kit's name, weapons and unlocks. `Ok(None)` when it already has them.
+/// A partition in the canonical form is written in that form (so the strings an earlier set added go again).
 pub fn write_soldier(
     dbx: &[u8],
     kit: &Kit,
     weapon_refs: &[String],
+    unlock_refs: &[String],
 ) -> Result<Option<Vec<u8>>, String> {
     let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
     let soldier = d
@@ -123,10 +249,17 @@ pub fn write_soldier(
         slots[usize::from(w.slot)] = r.clone();
     }
     set_ref_items(&mut d, weapons, &slots)?;
-    if let Some(unlocks) = d.child(soldier, b"WeaponUnlocks") {
-        set_ref_items(&mut d, unlocks, &[])?;
+    match d.child(soldier, b"WeaponUnlocks") {
+        Some(unlocks) => set_unlocks(&mut d, unlocks, &kit.unlocks, unlock_refs)?,
+        None if !kit.unlocks.is_empty() => {
+            return Err("SoldierEntityData without WeaponUnlocks".into());
+        }
+        None => {}
     }
-    let out = d.write().map_err(|e| format!("dbx write: {e}"))?;
+    let mut out = d.write().map_err(|e| format!("dbx write: {e}"))?;
+    if out != dbx && is_canonical(dbx) {
+        out = canonical(&out)?;
+    }
     Ok((out != dbx).then_some(out))
 }
 
@@ -157,13 +290,20 @@ fn apply_team(
             .get(&key(&kit.soldier))
             .ok_or_else(|| format!("kit {}: {}.dbx is not in the bundle", kit.name, kit.soldier))?;
         kit_refs.push(asset_ref(entries, index, &kit.soldier, b".SoldierAsset")?);
+        let weapon_ref = |p: &str| asset_ref(entries, index, p, b".SoldierWeaponAsset");
         let weapon_refs = kit
             .weapons
             .iter()
-            .map(|w| asset_ref(entries, index, &w.partition, b".SoldierWeaponAsset"))
+            .map(|w| weapon_ref(&w.partition))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("kit {} of {}: {e}", kit.name, team.team))?;
-        match write_soldier(&entries[i].data, kit, &weapon_refs)
+        let unlock_refs = kit
+            .unlocks
+            .iter()
+            .map(|u| weapon_ref(&u.partition))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("kit {} of {}: unlock: {e}", kit.name, team.team))?;
+        match write_soldier(&entries[i].data, kit, &weapon_refs, &unlock_refs)
             .map_err(|e| format!("{}: {e}", kit.soldier))?
         {
             Some(bytes) => soldiers.push((i, bytes)),
@@ -206,6 +346,145 @@ pub fn apply_kit_set(entries: &mut [FbrbEntry], set: &KitSet) -> Result<KitRepor
         }
     }
     Ok(rep)
+}
+
+/// The name the bundle gives partition `lower` (its entry name without `.dbx`).
+fn partition_name(entries: &[FbrbEntry], index: &HashMap<String, usize>, lower: &str) -> String {
+    index.get(lower).map_or_else(
+        || lower.to_string(),
+        |&i| {
+            let n = entries[i].name.replace('\\', "/");
+            n[..n.len() - 4].to_string()
+        },
+    )
+}
+
+/// The partition a reference (`<partition>/<guid>`) names, lower case.
+fn ref_partition(r: &str) -> String {
+    r.rsplit_once('/')
+        .map_or(r, |(p, _)| p)
+        .to_ascii_lowercase()
+}
+
+/// The kit set the bundle's `teams` hold, in the form [`apply_kit_set`] writes back: each team's `Kits`, each kit's
+/// soldier `Name`, its weapons by slot and its weapon unlocks (no source kit).
+///
+/// # Errors
+/// A team or kit partition missing or unreadable.
+pub fn capture_kit_set(
+    entries: &[FbrbEntry],
+    id: &str,
+    teams: &[String],
+) -> Result<KitSet, String> {
+    let index = dbx_index(entries);
+    let mut set = KitSet {
+        id: id.to_string(),
+        teams: Vec::new(),
+    };
+    for team in teams {
+        let t = *index
+            .get(&key(team))
+            .ok_or_else(|| format!("{team}.dbx is not in the bundle"))?;
+        let d = EditDbx::parse(&entries[t].data).map_err(|e| format!("{team}: {e}"))?;
+        let inst = d
+            .of_type(b".TeamData")
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("{team}: no TeamData"))?;
+        let kits = d.child(inst, b"Kits").ok_or("TeamData without Kits")?;
+        let mut kt = KitTeam {
+            team: partition_name(entries, &index, &key(team)),
+            kits: Vec::new(),
+        };
+        for &item in d.children(kits).unwrap_or_default() {
+            let soldier = ref_partition(&String::from_utf8_lossy(
+                d.attr(item, b"ref").unwrap_or_default(),
+            ));
+            let s = *index
+                .get(&soldier)
+                .ok_or_else(|| format!("{team}: kit {soldier} is not in the bundle"))?;
+            kt.kits
+                .push(read_kit(entries, &index, &soldier, &entries[s].data)?);
+        }
+        set.teams.push(kt);
+    }
+    Ok(set)
+}
+
+fn read_kit(
+    entries: &[FbrbEntry],
+    index: &HashMap<String, usize>,
+    soldier: &str,
+    dbx: &[u8],
+) -> Result<Kit, String> {
+    let d = EditDbx::parse(dbx).map_err(|e| format!("{soldier}: {e}"))?;
+    let s = d
+        .of_type(b".SoldierEntityData")
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("{soldier}: no SoldierEntityData"))?;
+    let name = d
+        .child(s, b"Name")
+        .and_then(|n| d.text(n))
+        .map(|t| String::from_utf8_lossy(t).into_owned())
+        .unwrap_or_default();
+    let mut weapons = Vec::new();
+    if let Some(w) = d.child(s, b"Weapons") {
+        for (slot, &item) in d.children(w).unwrap_or_default().iter().enumerate() {
+            let r = d.attr(item, b"ref").unwrap_or(b"null");
+            if r != b"null" {
+                weapons.push(KitWeapon {
+                    slot: u8::try_from(slot).unwrap_or(u8::MAX),
+                    partition: partition_name(
+                        entries,
+                        index,
+                        &ref_partition(&String::from_utf8_lossy(r)),
+                    ),
+                });
+            }
+        }
+    }
+    let unlocks = d
+        .child(s, b"WeaponUnlocks")
+        .map(|u| read_unlocks(&d, u))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(r, mut u)| {
+            u.partition = partition_name(entries, index, &ref_partition(&r));
+            u
+        })
+        .collect();
+    Ok(Kit {
+        name,
+        soldier: partition_name(entries, index, soldier),
+        source: None,
+        weapons,
+        unlocks,
+    })
+}
+
+/// `opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <kit set id>] [--team <TeamData partition>]...`: the
+/// kit set a level bundle holds, printed in the kit-set file form (partition names only). The teams default to
+/// BF1943's two (`Objects/Teams/WW2_US`, `Objects/Teams/WW2_JP`).
+pub fn cmd_kitset_capture(args: &[String]) -> Result<(), String> {
+    let usage = "usage: opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <id>] [--team <partition>]...";
+    let bundle = crate::bfbc1::flag_val(args, "--bundle").ok_or(usage)?;
+    let id = crate::bfbc1::flag_val(args, "--id").map_or_else(
+        || "captured".to_string(),
+        |p| p.to_string_lossy().into_owned(),
+    );
+    let mut teams: Vec<String> = args
+        .windows(2)
+        .filter(|w| w[0] == "--team")
+        .map(|w| w[1].clone())
+        .collect();
+    if teams.is_empty() {
+        teams = vec!["Objects/Teams/WW2_US".into(), "Objects/Teams/WW2_JP".into()];
+    }
+    let (_, entries) = crate::bfbc1::read_fbrb(Path::new(&bundle))?;
+    let set = capture_kit_set(&entries, &id, &teams)?;
+    print!("{}", set.to_text());
+    Ok(())
 }
 
 #[cfg(test)]
