@@ -251,7 +251,12 @@ pub fn recolour(img: &CursorImage, v: Variant) -> CursorImage {
                 let t = light.clamp(0.0, 1.0);
                 let (dr, dg, db) = GREEN_DARK;
                 let (lr, lg, lb) = GREEN_LIGHT;
-                pack(a, dr + (lr - dr) * t, dg + (lg - dg) * t, db + (lb - db) * t)
+                pack(
+                    a,
+                    dr + (lr - dr) * t,
+                    dg + (lg - dg) * t,
+                    db + (lb - db) * t,
+                )
             }
         };
     }
@@ -396,7 +401,14 @@ mod live {
         };
         let mut bits: *mut c_void = std::ptr::null_mut();
         let color = unsafe {
-            CreateDIBSection(std::ptr::null_mut(), &bmi, 0, &mut bits, std::ptr::null_mut(), 0)
+            CreateDIBSection(
+                std::ptr::null_mut(),
+                &bmi,
+                0,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            )
         };
         if color.is_null() || bits.is_null() {
             return std::ptr::null_mut();
@@ -406,7 +418,8 @@ mod live {
         }
         let mstride = img.w.div_ceil(16) * 2;
         let mask_bits = vec![0u8; (mstride * img.h) as usize];
-        let mask = unsafe { CreateBitmap(img.w as i32, img.h as i32, 1, 1, mask_bits.as_ptr().cast()) };
+        let mask =
+            unsafe { CreateBitmap(img.w as i32, img.h as i32, 1, 1, mask_bits.as_ptr().cast()) };
         let info = IconInfo {
             icon: 0,
             hot_x: img.hot_x,
@@ -435,9 +448,11 @@ mod live {
         }
         let hwnd = crate::dx_overlay::game_hwnd();
         if !hwnd.is_null() {
-            let f = unsafe { crate::win32::GetProcAddress(user32, c"GetDpiForWindow".as_ptr().cast()) };
+            let f =
+                unsafe { crate::win32::GetProcAddress(user32, c"GetDpiForWindow".as_ptr().cast()) };
             if !f.is_null() {
-                let d = unsafe { std::mem::transmute::<*const c_void, DpiForWindow>(f)(hwnd.cast()) };
+                let d =
+                    unsafe { std::mem::transmute::<*const c_void, DpiForWindow>(f)(hwnd.cast()) };
                 if d != 0 {
                     return d;
                 }
@@ -493,7 +508,8 @@ pub fn for_mode(mode: ModeId) -> *mut std::ffi::c_void {
 // --- `LoadCursorA` for the game ---------------------------------------------------------------------------------
 
 #[cfg(target_arch = "x86")]
-type LoadCursorAFn = unsafe extern "system" fn(*mut std::ffi::c_void, *const u8) -> *mut std::ffi::c_void;
+type LoadCursorAFn =
+    unsafe extern "system" fn(*mut std::ffi::c_void, *const u8) -> *mut std::ffi::c_void;
 #[cfg(target_arch = "x86")]
 static ORIG_LOAD_CURSOR_A: std::sync::OnceLock<LoadCursorAFn> = std::sync::OnceLock::new();
 
@@ -507,15 +523,21 @@ pub fn override_load_cursor_a(real: *const std::ffi::c_void) -> *const std::ffi:
     hook_load_cursor_a as *const std::ffi::c_void
 }
 
-/// The window creation's `LoadCursorA(<module>, 103)` gets BFBC2's own cursor from the mapped game image; every
-/// other call goes to Windows.
+/// The window creation's `LoadCursorA(<module>, 103)` gets BFBC2's own cursor from the mapped game image, in the
+/// running era's colours (the game sets its class cursor itself at times, not only on `WM_SETCURSOR`: in BFBC1 and
+/// BF1943 that must be the era's too); every other call goes to Windows.
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn hook_load_cursor_a(
     inst: *mut std::ffi::c_void,
     name: *const u8,
 ) -> *mut std::ffi::c_void {
     if !inst.is_null() && name as usize == usize::from(BFBC2_CURSOR_GROUP) {
-        let h = cursor(Variant::Bfbc2);
+        let mode = crate::hooks::STATE
+            .try_lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|s| s.active))
+            .unwrap_or(ModeId::Bfbc2);
+        let h = cursor(variant_for(mode));
         if !h.is_null() {
             return h;
         }
@@ -588,9 +610,13 @@ mod tests {
         img[opt..opt + 2].copy_from_slice(&0x010Bu16.to_le_bytes());
         let rsrc = 0x1000usize;
         img[opt + 96 + 16..opt + 96 + 20].copy_from_slice(&(rsrc as u32).to_le_bytes());
-        let mut put32 = |img: &mut Vec<u8>, at: usize, v: u32| img[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let put32 = |img: &mut Vec<u8>, at: usize, v: u32| {
+            img[at..at + 4].copy_from_slice(&v.to_le_bytes())
+        };
         // root: two id entries (1 -> dir A, 12 -> dir B)
-        let dir = |img: &mut Vec<u8>, at: usize, n: u16| img[at + 14..at + 16].copy_from_slice(&n.to_le_bytes());
+        let dir = |img: &mut Vec<u8>, at: usize, n: u16| {
+            img[at + 14..at + 16].copy_from_slice(&n.to_le_bytes())
+        };
         dir(&mut img, rsrc, 2);
         put32(&mut img, rsrc + 16, 1);
         put32(&mut img, rsrc + 20, 0x8000_0000 | 0x40);
@@ -647,7 +673,11 @@ mod tests {
         let mono = recolour(&c, Variant::Mono);
         assert_eq!(mono.argb[0], 0xFFFF_FFFF);
         assert_eq!(mono.argb[5 * 32 + 2], 0xFF00_0000);
-        assert_eq!(mono.argb[9 * 32 + 2], 0xFF00_0000, "the coloured band turns black");
+        assert_eq!(
+            mono.argb[9 * 32 + 2],
+            0xFF00_0000,
+            "the coloured band turns black"
+        );
         let green = recolour(&c, Variant::Green);
         assert_eq!(green.argb[0], 0xFFFF_FFFF, "the outline stays white");
         for at in [5 * 32 + 2, 9 * 32 + 2] {

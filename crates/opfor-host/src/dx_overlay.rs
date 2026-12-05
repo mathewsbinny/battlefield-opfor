@@ -24,7 +24,15 @@ const GWL_WNDPROC: i32 = -4;
 unsafe extern "system" {
     fn SetCursor(hCursor: *mut c_void) -> *mut c_void;
     fn PostMessageW(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> i32;
-    fn GetForegroundWindow() -> HWND;
+    fn GetCursorPos(point: *mut CursorPoint) -> i32;
+    fn WindowFromPoint(point: CursorPoint) -> HWND;
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct CursorPoint {
+    x: i32,
+    y: i32,
 }
 
 const WM_SETCURSOR: u32 = 0x0020;
@@ -1211,7 +1219,10 @@ pub fn refresh_cursor() {
 }
 
 fn refresh_cursor_from(hwnd: HWND) {
-    if hwnd.is_null() || unsafe { GetForegroundWindow() } != hwnd {
+    // only while the pointer is over the game's window (Windows asks the window under it for the cursor; the
+    // game need not be in front: a prompt of another program can hold the foreground)
+    let mut pt = CursorPoint::default();
+    if hwnd.is_null() || unsafe { GetCursorPos(&mut pt) } == 0 || unsafe { WindowFromPoint(pt) } != hwnd {
         return;
     }
     let lp = (isize::from(HTCLIENT as i16)) | ((WM_MOUSEMOVE as isize) << 16);

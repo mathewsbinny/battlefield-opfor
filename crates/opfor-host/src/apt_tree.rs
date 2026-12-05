@@ -16,7 +16,8 @@
 //! | | `+0x14` / `+0x18` / `+0x1C` | previous / next sibling, parent |
 //! | | `+0x20` | the character instance |
 //! | character instance | `+0x04` | the render item |
-//! | | `+0x58` / `+0x60` | first child of a sprite (type 5) / a movie (type 9) |
+//! | | `+0x10` | a sprite's current frame (0-based) |
+//! | | `+0x20` | the slot holding the first child (`+0x58` sprite / `+0x60` movie inside the instance, or elsewhere) |
 //! | render item | `+0x04` | the character data: u32 type (1 shape, 2 text, 5 sprite, 9 movie), bounds at `+0x08` |
 //! | | `+0x08` | position matrix (6 floats `a b c d tx ty`, null = identity) |
 //! | | `+0x18` | flags, bit 0 visible |
@@ -52,6 +53,39 @@ pub trait Mem {
         let v = self.u32(addr.checked_add(off)?)? as usize;
         (v >= 0x1_0000).then_some(v)
     }
+    /// Frame labels kept across snapshots (the game's: a movie's characters stay put while it is loaded), keyed by
+    /// the character, its frame count and its frame table; `None` reads them afresh each snapshot.
+    fn label_cache(&self) -> Option<&LabelCache> {
+        None
+    }
+}
+
+/// Frame labels by `(character, frame count, frame table)`.
+pub type LabelCache =
+    std::sync::Mutex<std::collections::HashMap<(usize, u32, usize), Vec<(u32, String)>>>;
+
+fn labels_of(m: &impl Mem, character: usize) -> Vec<(u32, String)> {
+    let Some(cache) = m.label_cache() else {
+        return frame_labels(m, character);
+    };
+    let key = (
+        character,
+        m.u32(character + 8).unwrap_or(0),
+        m.ptr(character, 12).unwrap_or(0),
+    );
+    if let Ok(c) = cache.lock()
+        && let Some(v) = c.get(&key)
+    {
+        return v.clone();
+    }
+    let v = frame_labels(m, character);
+    if let Ok(mut c) = cache.lock() {
+        if c.len() >= 4096 {
+            c.clear();
+        }
+        c.insert(key, v.clone());
+    }
+    v
 }
 
 /// An axis-aligned rectangle in stage coordinates.
@@ -158,6 +192,9 @@ pub struct Node {
     pub frame: Option<u32>,
     /// The frame label at or before the current frame (the sprite character's labels).
     pub label: Option<String>,
+    /// The sprite's timeline has a focus state (a frame label like `active`, `selected`, `checkedHilite`): a row
+    /// of a settings page, whatever its template.
+    pub focusable: bool,
     /// Raw words of the character instance (MENU-06 probe only, else empty).
     pub probe: Vec<u32>,
 }
@@ -169,7 +206,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    #[must_use]
     pub fn children(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
         self.nodes
             .iter()
@@ -194,6 +230,19 @@ impl Snapshot {
         }
         parts.reverse();
         parts.join(".")
+    }
+
+    /// `a` is `d` or one of its ancestors.
+    #[must_use]
+    pub fn within(&self, d: usize, a: usize) -> bool {
+        let mut q = Some(d);
+        while let Some(k) = q {
+            if k == a {
+                return true;
+            }
+            q = self.nodes[k].parent;
+        }
+        false
     }
 
     /// Descendants of `i` (excluding it), in order.
@@ -269,16 +318,19 @@ fn own_box(m: &impl Mem, character: usize) -> Option<Rect> {
     (r.x1 >= r.x0 && r.y1 >= r.y0 && r.w() < 100_000.0 && r.h() < 100_000.0).then_some(r)
 }
 
-/// The children of a display item: the list at its character instance (`+0x58` sprite, `+0x60` movie), each
-/// linked by `+0x18` and naming it as parent at `+0x1C`.
+/// The children of a display item (sprites and movies): the character instance's `+0x20` points at the slot
+/// holding the first child (inside the instance at `+0x58` / `+0x60` when its render item is built in, else
+/// elsewhere: a loaded movie's, MENU-06's live probe); each child is linked by `+0x18` and names it as parent at
+/// `+0x1C`.
 fn children_of(m: &impl Mem, item: usize, kind: u32) -> Vec<usize> {
-    let off = match kind {
-        KIND_SPRITE => 0x58,
-        KIND_MOVIE => 0x60,
-        _ => return Vec::new(),
-    };
+    if kind != KIND_SPRITE && kind != KIND_MOVIE {
+        return Vec::new();
+    }
     let mut out = Vec::new();
-    let mut c = m.ptr(item, 0x20).and_then(|ci| m.ptr(ci, off));
+    let mut c = m
+        .ptr(item, 0x20)
+        .and_then(|ci| m.ptr(ci, 0x20))
+        .and_then(|slot| m.ptr(slot, 0));
     while let Some(cur) = c {
         if out.len() >= MAX_SIBLINGS || m.ptr(cur, 0x1C) != Some(item) || out.contains(&cur) {
             break;
@@ -289,9 +341,9 @@ fn children_of(m: &impl Mem, item: usize, kind: u32) -> Vec<usize> {
     out
 }
 
-/// The sprite instance's current frame (0-based): its offset in the character instance, once known
-/// (MENU-06's live probe; `None` until then, and the focus is found by the looks alone).
-pub const FRAME_OFF: Option<usize> = None;
+/// The sprite instance's current frame (0-based) in the character instance (MENU-06's live probe: it walks
+/// the animated clips' frames and stops on a list button's last frame; the frame labels match it).
+pub const FRAME_OFF: Option<usize> = Some(0x10);
 
 /// A sprite character's frame labels, `(frame, name)`: the character data `{type, signature, frame count, frames}`,
 /// each frame `{item count, items}`, an item of type 2 a label `{type, name, flags, frame}` (the movie file's
@@ -376,7 +428,8 @@ pub fn snapshot_from(m: &impl Mem, root: usize, probe_words: usize) -> Option<Sn
         shown: bool,
     }
     let mut snap = Snapshot::default();
-    let mut labels: std::collections::HashMap<usize, Vec<(u32, String)>> = std::collections::HashMap::new();
+    let mut labels: std::collections::HashMap<usize, Vec<(u32, String)>> =
+        std::collections::HashMap::new();
     let mut stack = vec![Frame {
         item: root,
         parent: None,
@@ -406,22 +459,26 @@ pub fn snapshot_from(m: &impl Mem, root: usize, probe_words: usize) -> Option<Sn
             None
         };
         let frame = if kind == KIND_SPRITE {
-            FRAME_OFF.and_then(|off| m.ptr(f.item, 0x20).and_then(|ci| m.u32(ci + off)))
+            FRAME_OFF
+                .and_then(|off| m.ptr(f.item, 0x20).and_then(|ci| m.u32(ci + off)))
                 .filter(|v| *v < 100_000)
         } else {
             None
         };
-        let label = match (frame, kind) {
+        let (label, focusable) = match (frame, kind) {
             (Some(fr), KIND_SPRITE) => {
                 let ls = labels
                     .entry(character)
-                    .or_insert_with(|| frame_labels(m, character));
-                ls.iter()
-                    .filter(|(at, _)| *at <= fr)
-                    .max_by_key(|(at, _)| *at)
-                    .map(|(_, n)| n.clone())
+                    .or_insert_with(|| labels_of(m, character));
+                (
+                    ls.iter()
+                        .filter(|(at, _)| *at <= fr)
+                        .max_by_key(|(at, _)| *at)
+                        .map(|(_, n)| n.clone()),
+                    ls.iter().any(|(_, n)| is_focus_label(n)),
+                )
             }
-            _ => None,
+            _ => (None, false),
         };
         let probe = (0..probe_words)
             .map(|k| {
@@ -444,6 +501,7 @@ pub fn snapshot_from(m: &impl Mem, root: usize, probe_words: usize) -> Option<Sn
             look: 0,
             frame,
             label,
+            focusable,
             probe,
         });
         if f.depth < MAX_DEPTH {
@@ -471,7 +529,8 @@ pub fn finish(snap: &mut Snapshot) {
             let n = &snap.nodes[i];
             let own = fnv(
                 fnv(n.look ^ 0xCBF2_9CE4_8422_2325, n.character as u64),
-                (u64::from(n.kind) << 1 | u64::from(n.shown)) ^ (u64::from(n.frame.unwrap_or(0)) << 8),
+                (u64::from(n.kind) << 1 | u64::from(n.shown))
+                    ^ (u64::from(n.frame.unwrap_or(0)) << 8),
             );
             (n.parent, n.bounds, n.shown, own)
         };
@@ -491,6 +550,9 @@ pub fn finish(snap: &mut Snapshot) {
 pub struct GameMem;
 
 #[cfg(target_arch = "x86")]
+static GAME_LABELS: std::sync::LazyLock<LabelCache> = std::sync::LazyLock::new(LabelCache::default);
+
+#[cfg(target_arch = "x86")]
 impl Mem for GameMem {
     fn u32(&self, addr: usize) -> Option<u32> {
         if !crate::levelfix::ptr::in_user_range(addr, 4) {
@@ -498,6 +560,40 @@ impl Mem for GameMem {
         }
         crate::levelfix::seh::read_u32(addr)
     }
+    fn label_cache(&self) -> Option<&LabelCache> {
+        Some(&GAME_LABELS)
+    }
+}
+
+/// A frame label that marks focus: `selected`, `active`, `over`, `focus`... and anything highlighted
+/// (`checkedHilite`); not their opposites (`unselected`, `inactive`, `off`).
+#[must_use]
+pub fn is_focus_label(label: &str) -> bool {
+    let l = label.to_ascii_lowercase();
+    if l.contains("hilite")
+        || l.contains("highlight")
+        || l.contains("focus")
+        || l.contains("rollover")
+    {
+        return true;
+    }
+    if l.starts_with("un")
+        || l.starts_with("de")
+        || l.starts_with("in")
+        || l.contains("off")
+        || l.contains("disabled")
+    {
+        return false;
+    }
+    // a long word may lead a state's name (`activeChecked`, `selectedOn`); a short one stands alone
+    ["selected", "active", "hover"]
+        .iter()
+        .any(|w| l.starts_with(w))
+        || ["select", "sel", "on", "over", "hi"]
+            .iter()
+            .any(|w| l == *w || l.starts_with(&format!("{w}_")) || l.ends_with(&format!("_{w}")))
+        || l.ends_with("_active")
+        || l.ends_with("_selected")
 }
 
 #[cfg(test)]
@@ -578,18 +674,23 @@ pub mod fake {
             self.put(ri + 0x04, character as u32);
             self.put(ri + 0x08, mat as u32);
             self.put(ri + 0x18, u32::from(visible));
+            let slot = ci
+                + if self.words[&character] == KIND_MOVIE {
+                    0x60
+                } else {
+                    0x58
+                };
+            self.put(ci + 0x20, slot as u32);
             for (k, v) in [1.0f32, 0.0, 0.0, 1.0, tx, ty].iter().enumerate() {
                 self.putf(mat + 4 * k, *v);
             }
             if let Some(p) = parent {
                 self.put(item + 0x1C, p as u32);
                 let pc = self.words[&(p + 0x20)] as usize;
-                let pri = self.words[&(pc + 4)] as usize;
-                let pch = self.words[&(pri + 4)] as usize;
-                let off = if self.words[&pch] == KIND_MOVIE { 0x60 } else { 0x58 };
-                let first = self.words[&(pc + off)] as usize;
+                let slot = self.words[&(pc + 0x20)] as usize;
+                let first = self.words[&slot] as usize;
                 if first == 0 {
-                    self.put(pc + off, item as u32);
+                    self.put(slot, item as u32);
                 } else {
                     let mut c = first;
                     while self.words[&(c + 0x18)] != 0 {
@@ -664,7 +765,10 @@ mod tests {
         assert_eq!(s.path(i1), "root.list.item1");
         let h = names.iter().position(|n| *n == "hidden").unwrap();
         assert!(!s.nodes[h].shown && s.nodes[h].bounds.is_none());
-        assert!(!s.nodes[h + 1].shown, "a child of a hidden clip is not shown");
+        assert!(
+            !s.nodes[h + 1].shown,
+            "a child of a hidden clip is not shown"
+        );
         // the list's box is the union of its shown items, the hidden clip's adds nothing to the root
         assert_eq!(s.nodes[0].bounds, s.nodes[1].bounds);
     }

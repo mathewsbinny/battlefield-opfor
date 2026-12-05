@@ -11,13 +11,17 @@
 //!
 //! 1. each UI frame, while the mouse is the active device in a console menu, the host reads the live display tree
 //!    ([`crate::apt_tree`]): every item's box on screen and its look (what its timeline shows now);
-//! 2. a menu is a set of sibling clips drawn from one template ([`groups`]); the one whose look differs from the
-//!    rest is the focused item ([`focus_of`]), the selected / unselected frames of the movie's own highlight;
+//! 2. a menu is a set of sibling clips drawn from one template, or a page of rows whose timelines have a focus
+//!    label, whatever their templates ([`groups`]); the focused item ([`focus_of`]) is read from the movie's own
+//!    highlight: a focus frame label (`selected`, `checkedHilite`), the one item on another frame or with another
+//!    look, or a selector bar drawn over one item;
 //! 3. hovering an item steps the movie's focus to it with the pad's own D-pad events (`UIManager::SendAptInput`,
 //!    `0x00F82020`), one step at a time, re-read after each, so lists that skip disabled items, wrap, scroll or are
 //!    grids (the awards grid) land on the item under the pointer with the movie's own highlight and sound;
-//! 4. a click on the focused item is the pad's A; on an option's arrows, Left / Right; on a slider, Left / Right
-//!    until the knob is under the pointer (a drag keeps following it); the wheel is Up / Down; a right click is B.
+//! 4. a click on the focused item is the pad's A; on an option's arrows, Left / Right; on an option cycler, Right;
+//!    on a slider, Left / Right until the knob is under the pointer (a drag keeps following it); the wheel is
+//!    Up / Down; a right click is B. A click on an item not yet focused walks there first and waits for the
+//!    highlight to come to rest; a click while no focus can be read (a highlight sliding) waits for one.
 //!
 //! The rejected alternative, a Frame-0 ActionScript hit-test injected at port time (opfor-apt `mouse_hittest`),
 //! changes every movie, must be re-checked by `aptcheck` on each port, and reaches only `_root`'s direct lists; the
@@ -31,9 +35,7 @@
 use std::collections::HashMap;
 
 use crate::apt_tree::{KIND_SPRITE, Rect, STAGE_H, STAGE_W, Snapshot};
-use crate::console_input::{
-    APT_PAD_A, APT_PAD_DOWN, APT_PAD_LEFT, APT_PAD_RIGHT, APT_PAD_UP,
-};
+use crate::console_input::{APT_PAD_A, APT_PAD_DOWN, APT_PAD_LEFT, APT_PAD_RIGHT, APT_PAD_UP};
 
 /// A set of sibling clips from one template: a list, a row of tabs, a grid, a dialog's buttons.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,35 +58,80 @@ fn item_box(s: &Snapshot, i: usize) -> Option<Rect> {
         .then_some(b)
 }
 
+/// The items' boxes as the pointer sees them: an item's box is often its text field's layout box, wider than its
+/// words, so in a row of items the box of one ends where the next one's begins (the words start at the box's left).
+fn menu_boxes(s: &Snapshot, g: &Group) -> Vec<Option<Rect>> {
+    let mut boxes: Vec<Option<Rect>> = g.items.iter().map(|&i| item_box(s, i)).collect();
+    let all = boxes.clone();
+    for (k, b) in boxes.iter_mut().enumerate() {
+        let Some(r) = b.as_mut() else { continue };
+        for (j, o) in all.iter().enumerate() {
+            let Some(o) = o else { continue };
+            let same_row = (r.y1.min(o.y1) - r.y0.max(o.y0)) > 0.5 * r.h().min(o.h());
+            if j != k && same_row && o.x0 > r.x0 && o.x0 < r.x1 {
+                r.x1 = o.x0;
+            }
+        }
+    }
+    boxes
+}
+
 fn overlap(a: &Rect, b: &Rect) -> f32 {
     let w = (a.x1.min(b.x1) - a.x0.max(b.x0)).max(0.0);
     let h = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
     w * h
 }
 
-/// The menus on screen: under one parent, two or more shown sprites from one character that sit apart (stacked
-/// copies are pages or layers, not items).
+/// No two items share more than half of the smaller one (stacked copies are pages or layers, not items).
+fn apart(s: &Snapshot, items: &[usize]) -> bool {
+    items.iter().enumerate().all(|(k, &a)| {
+        items.iter().skip(k + 1).all(|&b| {
+            let (ra, rb) = (item_box(s, a).unwrap(), item_box(s, b).unwrap());
+            overlap(&ra, &rb) <= 0.5 * ra.area().min(rb.area())
+        })
+    })
+}
+
+/// The menus on screen:
+/// - under one parent, two or more shown sprites from one character that sit apart (a list, a row of tabs, a
+///   grid);
+/// - under one parent, two or more shown sprites whose timelines have a focus state, whatever their templates
+///   (a settings page: sliders, check boxes and option cyclers in one column, `character` 0). A menu of the
+///   first kind inside one of these is dropped.
 #[must_use]
 pub fn groups(s: &Snapshot) -> Vec<Group> {
     let mut by_parent: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    let mut rows: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, n) in s.nodes.iter().enumerate() {
         let Some(p) = n.parent else { continue };
         if n.character == 0 || item_box(s, i).is_none() {
             continue;
         }
         by_parent.entry((p, n.character)).or_default().push(i);
+        if n.focusable {
+            rows.entry(p).or_default().push(i);
+        }
     }
+    let pages: Vec<Group> = rows
+        .into_iter()
+        .filter(|(_, items)| items.len() >= 2 && apart(s, items))
+        .filter(|(_, items)| {
+            let c0 = s.nodes[items[0]].character;
+            items.iter().any(|&i| s.nodes[i].character != c0)
+        })
+        .map(|(parent, items)| Group {
+            parent,
+            character: 0,
+            items,
+        })
+        .collect();
     let mut out: Vec<Group> = by_parent
         .into_iter()
-        .filter(|(_, items)| items.len() >= 2)
+        .filter(|(_, items)| items.len() >= 2 && apart(s, items))
         .filter(|(_, items)| {
-            // apart: no two items share more than half of the smaller one
-            items.iter().enumerate().all(|(k, &a)| {
-                items.iter().skip(k + 1).all(|&b| {
-                    let (ra, rb) = (item_box(s, a).unwrap(), item_box(s, b).unwrap());
-                    overlap(&ra, &rb) <= 0.5 * ra.area().min(rb.area())
-                })
-            })
+            !pages
+                .iter()
+                .any(|pg| items.iter().all(|i| pg.items.contains(i)))
         })
         .map(|((parent, character), items)| Group {
             parent,
@@ -92,6 +139,71 @@ pub fn groups(s: &Snapshot) -> Vec<Group> {
             items,
         })
         .collect();
+    // an item of the list's template wrapped in a clip or two of its own (BFBC1's multiplayer UNLOCKS) is one of
+    // the list's items
+    for g in &mut out {
+        let mut more = Vec::new();
+        for c in s.children(g.parent) {
+            if !s.nodes[c].shown || s.nodes[c].character == g.character {
+                continue;
+            }
+            let mut at = c;
+            for _ in 0..3 {
+                let mut kids = s.children(at).filter(|&k| s.nodes[k].shown);
+                let (Some(k), None) = (kids.next(), kids.next()) else {
+                    break;
+                };
+                at = k;
+                if s.nodes[at].character == g.character {
+                    if item_box(s, at).is_some() {
+                        more.push(at);
+                    }
+                    break;
+                }
+            }
+        }
+        if !more.is_empty() {
+            let mut all = g.items.clone();
+            all.extend(more);
+            if apart(s, &all) {
+                g.items = all;
+            }
+        }
+    }
+    // a grid built as columns (or rows) of one template each: the cells of one character under sibling parents
+    // are one menu, so the focus can be walked across them
+    let mut merged: Vec<Group> = Vec::new();
+    for g in out {
+        let gp = s.nodes[g.parent].parent;
+        let pc = s.nodes[g.parent].character;
+        if let Some(m) = merged.iter_mut().find(|m| {
+            m.character == g.character
+                && m.character != 0
+                && s.nodes[m.parent].parent == gp
+                && gp.is_some()
+                && s.nodes[m.parent].character == pc
+        }) {
+            let mut all = m.items.clone();
+            all.extend(&g.items);
+            if apart(s, &all) {
+                m.items = all;
+                continue;
+            }
+        }
+        merged.push(g);
+    }
+    // parts of a settings page's rows (their name and value fields) are not menus of their own
+    let mut out: Vec<Group> = merged
+        .into_iter()
+        .filter(|g| {
+            !pages.iter().any(|pg| {
+                g.items
+                    .iter()
+                    .all(|&i| pg.items.iter().any(|&r| r != i && s.within(i, r)))
+            })
+        })
+        .collect();
+    out.extend(pages);
     out.sort_by_key(|g| g.items[0]);
     out
 }
@@ -121,7 +233,12 @@ fn odd_one_out<T: PartialEq + Copy>(vals: &[T]) -> Option<usize> {
     if vals.len() < 3 {
         return None;
     }
-    let first_other = |k: usize| vals.iter().enumerate().find(|(j, _)| *j != k).map(|(_, v)| *v);
+    let first_other = |k: usize| {
+        vals.iter()
+            .enumerate()
+            .find(|(j, _)| *j != k)
+            .map(|(_, v)| *v)
+    };
     (0..vals.len()).find(|&k| {
         let Some(common) = first_other(k) else {
             return false;
@@ -130,21 +247,7 @@ fn odd_one_out<T: PartialEq + Copy>(vals: &[T]) -> Option<usize> {
     })
 }
 
-/// A frame label that names a focused state (`selected`, `on`, `over`, `focus`, `active`, `highlight` ...; never
-/// `unselected`, `off`, `inactive`).
-#[must_use]
-pub fn is_focus_label(label: &str) -> bool {
-    let l = label.to_ascii_lowercase();
-    if l.starts_with("un") || l.starts_with("de") || l.starts_with("in") || l.contains("off") || l.contains("disabled") {
-        return false;
-    }
-    [
-        "selected", "select", "sel", "on", "over", "rollover", "focus", "focused", "active", "hilite", "highlight",
-        "highlighted", "hover", "hi",
-    ]
-    .iter()
-    .any(|w| l == *w || l.starts_with(&format!("{w}_")) || l.ends_with(&format!("_{w}")))
-}
+pub use crate::apt_tree::is_focus_label;
 
 /// Each item's state over the parts all the items have (a part by its instance name, else its character, along
 /// its path from the item): a highlight clip switched on, a clip on another frame. Parts only some items have
@@ -170,7 +273,10 @@ fn common_looks(s: &Snapshot, g: &Group) -> Option<Vec<u64>> {
             m
         })
         .collect();
-    let mut keys: Vec<&String> = maps[0].keys().filter(|k| maps.iter().all(|m| m.contains_key(*k))).collect();
+    let mut keys: Vec<&String> = maps[0]
+        .keys()
+        .filter(|k| maps.iter().all(|m| m.contains_key(*k)))
+        .collect();
     if keys.is_empty() {
         return None;
     }
@@ -180,7 +286,9 @@ fn common_looks(s: &Snapshot, g: &Group) -> Option<Vec<u64>> {
             .map(|m| {
                 keys.iter().fold(0xCBF2_9CE4_8422_2325u64, |h, k| {
                     let (shown, frame) = m[*k];
-                    (h ^ (u64::from(shown) | u64::from(frame) << 1)).wrapping_mul(0x0100_0000_01B3).rotate_left(5)
+                    (h ^ (u64::from(shown) | u64::from(frame) << 1))
+                        .wrapping_mul(0x0100_0000_01B3)
+                        .rotate_left(5)
                 })
             })
             .collect(),
@@ -202,7 +310,9 @@ pub fn focus_of(s: &Snapshot, g: &Group, looks: &mut Looks) -> Option<usize> {
         .iter()
         .map(|&i| s.nodes[i].label.as_deref().is_some_and(is_focus_label))
         .collect();
-    if labels.iter().filter(|l| **l).count() == 1 && g.items.iter().all(|&i| s.nodes[i].label.is_some()) {
+    if labels.iter().filter(|l| **l).count() == 1
+        && g.items.iter().all(|&i| s.nodes[i].label.is_some())
+    {
         return labels.iter().position(|l| *l);
     }
     let frames: Vec<Option<u32>> = g.items.iter().map(|&i| s.nodes[i].frame).collect();
@@ -226,11 +336,8 @@ pub fn focus_of(s: &Snapshot, g: &Group, looks: &mut Looks) -> Option<usize> {
         }
         return Some(k);
     }
-    let same = |v: &[u64]| v.iter().all(|l| *l == v[0]);
-    if same(&ls) || common.as_deref().is_some_and(same) {
-        if let Some(k) = highlight_over(s, g) {
-            return Some(k);
-        }
+    if let Some(k) = highlight_over(s, g) {
+        return Some(k);
     }
     if g.items.len() == 2
         && let Some(c) = &common
@@ -251,11 +358,12 @@ pub fn focus_of(s: &Snapshot, g: &Group, looks: &mut Looks) -> Option<usize> {
 /// A menu whose items all look alike, with one highlight clip drawn over the focused item (a selector bar that
 /// moves): the item that a shown clip outside the items covers mostly, while it covers no other item much.
 fn highlight_over(s: &Snapshot, g: &Group) -> Option<usize> {
-    let boxes: Vec<Rect> = g.items.iter().map(|&i| item_box(s, i)).collect::<Option<_>>()?;
+    let boxes: Vec<Rect> = menu_boxes(s, g).into_iter().collect::<Option<_>>()?;
     let scope = s.nodes[g.parent].parent.unwrap_or(g.parent);
     let mut found: Option<usize> = None;
     for d in s.descendants(scope) {
-        if g.items.contains(&d) || g.items.iter().any(|&i| s.descendants(i).contains(&d)) {
+        // the items, their parts, and the clips an item is wrapped in
+        if g.items.contains(&d) || g.items.iter().any(|&i| s.within(d, i) || s.within(i, d)) {
             continue;
         }
         let n = &s.nodes[d];
@@ -263,29 +371,86 @@ fn highlight_over(s: &Snapshot, g: &Group) -> Option<usize> {
             continue;
         }
         let Some(b) = n.bounds else { continue };
-        let covers: Vec<f32> = boxes.iter().map(|r| overlap(&b, r) / r.area().max(1.0)).collect();
-        let strong: Vec<usize> = (0..covers.len()).filter(|&k| covers[k] >= 0.6).collect();
-        if strong.len() == 1 && covers.iter().filter(|c| **c >= 0.2).count() == 1 && b.area() <= boxes[strong[0]].area() * 2.5 {
-            if found.is_some_and(|f| f != strong[0]) {
+        // an item's box is often its text field's layout box, wider than the words: the clip counts by how much
+        // of the smaller of the two they share, and its centre must sit in the item it marks
+        let covers: Vec<f32> = boxes
+            .iter()
+            .map(|r| overlap(&b, r) / r.area().min(b.area()).max(1.0))
+            .collect();
+        if covers.iter().filter(|c| **c >= 0.6).count() > 1 {
+            continue; // a backdrop behind several items
+        }
+        let (cx, cy) = (b.cx(), b.cy());
+        let mut order: Vec<usize> = (0..boxes.len()).collect();
+        order.sort_by(|&i, &j| covers[j].total_cmp(&covers[i]));
+        let k = order[0];
+        let second = order.get(1).map_or(0.0, |&j| covers[j]);
+        if covers[k] < 0.5 || !(boxes[k].contains(cx, cy) || second < covers[k] * 0.5) {
+            continue;
+        }
+        if b.area() <= boxes[k].area() * 2.5 {
+            if found.is_some_and(|f| f != k) {
                 return None;
             }
-            found = Some(strong[0]);
+            found = Some(k);
         }
     }
     found
 }
 
-/// The item under the pointer: the smallest item box of any menu with a focus that holds it (a set of clips with
-/// no focus is decoration). `(group, position)`.
+/// Where a walk in each menu starts (the focused item's node): its own focus, else the focus of a menu next to
+/// it (the one menu with a focus among those under the same grandparent: a grid's cells and the row of slots
+/// below it, the D-pad crosses between them). A menu with neither is decoration.
 #[must_use]
-pub fn hit(s: &Snapshot, gs: &[Group], foci: &[Option<usize>], x: f32, y: f32) -> Option<(usize, usize)> {
+pub fn walk_from(s: &Snapshot, gs: &[Group], foci: &[Option<usize>]) -> Vec<Option<usize>> {
+    let gp = |g: &Group| s.nodes[g.parent].parent;
+    gs.iter()
+        .enumerate()
+        .map(|(gi, g)| {
+            if let Some(f) = foci[gi] {
+                return Some(g.items[f]);
+            }
+            // the most precise focus (the smallest box) when several menus there have one
+            gs.iter()
+                .enumerate()
+                .filter(|(j, o)| {
+                    *j != gi
+                        && gp(o).is_some()
+                        && gp(o) == gp(g)
+                        && o.character != 0
+                        && g.character != 0
+                })
+                // never a menu inside another's items, or around them
+                .filter(|(_, o)| {
+                    !g.items
+                        .iter()
+                        .any(|&i| o.items.iter().any(|&r| s.within(i, r) || s.within(r, i)))
+                })
+                .filter_map(|(j, o)| foci[j].map(|f| o.items[f]))
+                .filter_map(|l| item_box(s, l).map(|b| (l, b.area())))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(l, _)| l)
+        })
+        .collect()
+}
+
+/// The item under the pointer: the smallest item box of any menu a walk can start in that holds it (a set of
+/// clips with no focus is decoration). `(group, position)`.
+#[must_use]
+pub fn hit(
+    s: &Snapshot,
+    gs: &[Group],
+    from: &[Option<usize>],
+    x: f32,
+    y: f32,
+) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, f32)> = None;
     for (gi, g) in gs.iter().enumerate() {
-        if foci.get(gi).copied().flatten().is_none() {
+        if from.get(gi).copied().flatten().is_none() {
             continue;
         }
-        for (k, &i) in g.items.iter().enumerate() {
-            let Some(b) = item_box(s, i) else { continue };
+        for (k, b) in menu_boxes(s, g).into_iter().enumerate() {
+            let Some(b) = b else { continue };
             if b.contains(x, y) && best.is_none_or(|(_, _, a)| b.area() < a) {
                 best = Some((gi, k, b.area()));
             }
@@ -333,10 +498,23 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
             continue;
         };
         if b.contains(x, y) {
-            if name_has(&n.name, &["leftarr", "arrowl", "arrow_l", "arrl", "left_arrow", "prev"]) {
+            if name_has(
+                &n.name,
+                &["leftarr", "arrowl", "arrow_l", "arrl", "left_arrow", "prev"],
+            ) {
                 return Some(Part::Arrow(APT_PAD_LEFT));
             }
-            if name_has(&n.name, &["rightarr", "arrowr", "arrow_r", "arrr", "right_arrow", "next"]) {
+            if name_has(
+                &n.name,
+                &[
+                    "rightarr",
+                    "arrowr",
+                    "arrow_r",
+                    "arrr",
+                    "right_arrow",
+                    "next",
+                ],
+            ) {
                 return Some(Part::Arrow(APT_PAD_RIGHT));
             }
         }
@@ -345,7 +523,12 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
         }
     }
     let (sd, track) = slider?;
-    if !(track.contains(x, y) || (y >= track.y0 - 12.0 && y <= track.y1 + 12.0 && x >= track.x0 - 12.0 && x <= track.x1 + 12.0)) {
+    if !(track.contains(x, y)
+        || (y >= track.y0 - 12.0
+            && y <= track.y1 + 12.0
+            && x >= track.x0 - 12.0
+            && x <= track.x1 + 12.0))
+    {
         return None;
     }
     let knob = s
@@ -355,10 +538,72 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
         .filter_map(|d| {
             let n = &s.nodes[d];
             let b = n.bounds?;
-            name_has(&n.name, &["knob", "handle", "thumb", "marker", "pointer", "nub", "grip"]).then_some(b)
+            name_has(
+                &n.name,
+                &[
+                    "knob", "handle", "thumb", "marker", "pointer", "nub", "grip",
+                ],
+            )
+            .then_some(b)
         })
-        .next();
+        .next()
+        .or_else(|| segment_knob(s, sd, &track));
     Some(Part::Slider { track, knob })
+}
+
+/// A slider drawn as a row of segments of one template (BFBC1: the filled ones on a later frame; BF1943: one mark
+/// on its own frame, the empty ones drawing nothing): the last segment on a later frame stands for the knob, a
+/// sliver at the track's start when there is none.
+fn segment_knob(s: &Snapshot, slider: usize, track: &Rect) -> Option<Rect> {
+    let mut by_char: HashMap<usize, Vec<(Option<Rect>, u32)>> = HashMap::new();
+    for d in s.descendants(slider) {
+        let n = &s.nodes[d];
+        if let (true, KIND_SPRITE, Some(f)) = (n.shown, n.kind, n.frame) {
+            by_char.entry(n.character).or_default().push((n.bounds, f));
+        }
+    }
+    // the segments come in display order, left to right
+    let segs = by_char
+        .into_values()
+        .filter(|v| v.len() >= 3)
+        .max_by_key(Vec::len)?;
+    match segs.iter().rposition(|(_, f)| *f > 0) {
+        Some(k) => segs[k].0,
+        None => Some(Rect {
+            x0: track.x0 - 4.0,
+            y0: track.y0,
+            x1: track.x0,
+            y1: track.y1,
+        }),
+    }
+}
+
+/// An option cycler: a row whose value changes with Left / Right (named so, or with arrow parts) and no slider.
+fn is_cycler(s: &Snapshot, item: usize) -> bool {
+    let own = name_has(
+        &s.nodes[item].name,
+        &["toggle", "cycle", "spin", "choice", "option", "picker"],
+    );
+    let parts = s.descendants(item).into_iter().map(|d| &s.nodes[d].name);
+    let (mut value, mut slider) = (false, false);
+    for n in parts {
+        // arrows, or a value field beside the row's name (`txtHolder`, `choice`)
+        value |= name_has(
+            n,
+            &[
+                "leftarr",
+                "rightarr",
+                "arrowl",
+                "arrowr",
+                "arrow_l",
+                "arrow_r",
+                "txtholder",
+                "choice",
+            ],
+        );
+        slider |= name_has(n, &["slider", "track"]);
+    }
+    !slider && (own || value)
 }
 
 /// The pointer's input for one UI frame, in stage coordinates.
@@ -392,6 +637,10 @@ struct Walk {
     /// Frames since the last step, and the focus seen when it was sent.
     wait: u32,
     focus_at_step: Option<usize>,
+    /// The focus read last frame, and for how many frames running it has read the same: a highlight that slides
+    /// to the next item reads the old one for a while, so a step waits for the reading to settle.
+    last_seen: Option<usize>,
+    stable: u32,
     stalls: u32,
     /// Activate (A) once the focus is there (a click on an item not yet focused).
     then_activate: bool,
@@ -399,7 +648,13 @@ struct Walk {
 
 /// Frames to let the movie take a step before reading again, and the most to wait.
 const SETTLE_FRAMES: u32 = 2;
-const STEP_TIMEOUT: u32 = 8;
+const STEP_TIMEOUT: u32 = 30;
+/// Frames a click on a screen with menus but no focus to read waits for one (a highlight sliding between items, a
+/// page coming in) before it is taken as the screen's A (a dialog with one button).
+const NO_FOCUS_FRAMES: u32 = 20;
+
+/// Frames the focus must read the same before the next step.
+const STABLE_FRAMES: u32 = 4;
 const MAX_STALLS: u32 = 2;
 
 /// The pointer's state across frames.
@@ -409,11 +664,30 @@ pub struct Planner {
     walk: Option<Walk>,
     /// An item the focus could not reach (until the pointer leaves it).
     unreachable: Option<usize>,
-    /// The slider being dragged (its focused item's address).
-    dragging: Option<usize>,
-    slider_wait: u32,
+    /// A slider being set (a click: to the clicked point; a drag: following the pointer).
+    slide: Option<Slide>,
     last_hover: Option<usize>,
+    /// A click not yet placed (no focus could be read when it came): retried for a few frames.
+    pending_click: Option<u32>,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct Slide {
+    /// The focused item's address.
+    item: usize,
+    /// The stage x the knob is taken to.
+    x: f32,
+    held: bool,
+    wait: u32,
+    steps: u32,
+    knob_at: Option<f32>,
+    /// The knob read last frame: a slider's segments animate after a step, so it is read again until it stays.
+    knob_seen: Option<f32>,
+    stalls: u32,
+}
+
+/// The most steps one slider click takes (a full track of the menus' sliders is 10 to 20).
+const MAX_SLIDE_STEPS: u32 = 40;
 
 /// What the planner saw (for the log and the tests).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -428,7 +702,19 @@ impl Planner {
     pub fn frame(&mut self, s: &Snapshot, p: Pointer) -> (Vec<Out>, Seen) {
         let gs = groups(s);
         let foci: Vec<Option<usize>> = gs.iter().map(|g| focus_of(s, g, &mut self.looks)).collect();
-        let hovered = hit(s, &gs, &foci, p.x, p.y);
+        // a click that came while no focus could be read is placed once one can, or taken as the screen's A
+        let mut p = p;
+        let mut retry = None;
+        if p.pressed {
+            self.pending_click = None;
+        } else if let Some(n) = self.pending_click.take() {
+            p.pressed = true;
+            p.released = true;
+            p.held = false;
+            retry = Some(n);
+        }
+        let from = walk_from(s, &gs, &foci);
+        let hovered = hit(s, &gs, &from, p.x, p.y);
         let mut seen = Seen {
             menus: gs.len(),
             hovered: hovered.map(|(g, k)| s.path(gs[g].items[k])),
@@ -444,57 +730,125 @@ impl Planner {
             }
         }
 
-        // a drag on a slider follows the pointer while the button is held
-        if let Some(item_addr) = self.dragging {
-            if !p.held || p.released {
-                self.dragging = None;
-            } else if let Some(i) = s.nodes.iter().position(|n| n.addr == item_addr) {
-                self.slider_wait = self.slider_wait.saturating_sub(1);
-                if self.slider_wait == 0
-                    && let Some(Part::Slider { track, knob }) = part_at(s, i, p.x, p.y)
-                        .or_else(|| slider_of(s, i))
-                    && let Some(code) = slider_step(&track, knob.as_ref(), p.x)
-                {
-                    out.push(Out::Tap(code));
-                    self.slider_wait = SETTLE_FRAMES;
-                }
-                return (out, seen);
+        // a slider being set: a drag follows the pointer while the button is held; a click goes on to the clicked
+        // point after the release, until the knob is there or stops moving
+        if let Some(mut sl) = self.slide.take() {
+            if p.held && !p.released {
+                sl.x = p.x;
             } else {
-                self.dragging = None;
+                sl.held = false;
             }
+            let Some(i) = s.nodes.iter().position(|n| n.addr == sl.item) else {
+                return (out, seen);
+            };
+            sl.wait = sl.wait.saturating_sub(1);
+            if sl.wait > 0 {
+                self.slide = Some(sl);
+                return (out, seen);
+            }
+            let Some(Part::Slider { track, knob }) = slider_of(s, i) else {
+                return (out, seen);
+            };
+            let at = knob.map(|k| k.cx());
+            if at != sl.knob_seen {
+                sl.knob_seen = at;
+                sl.wait = SETTLE_FRAMES;
+                self.slide = Some(sl);
+                return (out, seen);
+            }
+            if sl.steps > 0 && at.is_some() && at == sl.knob_at {
+                sl.stalls += 1;
+            }
+            match slider_step(&track, knob.as_ref(), sl.x) {
+                Some(code) if sl.stalls <= MAX_STALLS && sl.steps < MAX_SLIDE_STEPS => {
+                    out.push(Out::Tap(code));
+                    sl.steps += 1;
+                    sl.wait = SETTLE_FRAMES;
+                    sl.knob_at = at;
+                    self.slide = Some(sl);
+                }
+                _ if sl.held => {
+                    sl.wait = SETTLE_FRAMES;
+                    sl.stalls = 0;
+                    sl.steps = 0;
+                    sl.knob_at = at;
+                    self.slide = Some(sl);
+                }
+                _ => {}
+            }
+            return (out, seen);
         }
 
         // the walk toward the hovered (or clicked) item
         if let Some((g, k)) = hovered {
+            self.pending_click = None;
             let target = s.nodes[gs[g].items[k]].addr;
             let then_activate = p.pressed;
             match foci[g] {
                 Some(f) if f == k => {
                     seen.focused = seen.hovered.clone();
                     let was_walking = self.walk.take();
-                    if p.pressed || was_walking.is_some_and(|w| w.then_activate && w.target == target) {
+                    // a walk that lands reads the focus there for a few frames first (a sliding highlight passes
+                    // over items on its way)
+                    if let Some(mut w) =
+                        was_walking.filter(|w| w.target == target && w.steps > 0 && !p.pressed)
+                    {
+                        let here = gs[g].items[k];
+                        if w.last_seen == Some(here) {
+                            w.stable += 1;
+                        } else {
+                            w.last_seen = Some(here);
+                            w.stable = 0;
+                        }
+                        if w.stable < STABLE_FRAMES {
+                            w.wait += 1;
+                            self.walk = Some(w);
+                            return (out, seen);
+                        }
+                        if !w.then_activate {
+                            return (out, seen);
+                        }
+                    } else if !p.pressed {
+                        return (out, seen);
+                    }
+                    {
                         let item = gs[g].items[k];
                         match part_at(s, item, p.x, p.y) {
-                            Some(Part::Arrow(code)) if p.pressed => out.push(Out::Tap(code)),
-                            Some(Part::Slider { track, knob }) if p.pressed => {
+                            Some(Part::Arrow(code)) => out.push(Out::Tap(code)),
+                            Some(Part::Slider { track, knob }) => {
+                                let at = knob.map(|k| k.cx());
                                 if let Some(code) = slider_step(&track, knob.as_ref(), p.x) {
                                     out.push(Out::Tap(code));
                                 }
-                                self.dragging = Some(target);
-                                self.slider_wait = SETTLE_FRAMES;
+                                self.slide = Some(Slide {
+                                    item: target,
+                                    x: p.x,
+                                    held: p.held && !p.released,
+                                    wait: SETTLE_FRAMES,
+                                    steps: 1,
+                                    knob_at: at,
+                                    knob_seen: at,
+                                    stalls: 0,
+                                });
                             }
+                            // the value of an option cycler moves on (Right); a right click (B) leaves the page
+                            _ if is_cycler(s, item) => out.push(Out::Tap(APT_PAD_RIGHT)),
                             _ => out.push(Out::Tap(APT_PAD_A)),
                         }
                     }
                 }
-                Some(f) if self.unreachable != Some(target) => {
-                    let fi = gs[g].items[f];
-                    let (Some(fb), Some(tb)) = (item_box(s, fi), item_box(s, gs[g].items[k])) else {
+                _ if self.unreachable != Some(target) && from[g].is_some() => {
+                    let fi = from[g].unwrap_or_default();
+                    let (Some(fb), Some(tb)) = (item_box(s, fi), item_box(s, gs[g].items[k]))
+                    else {
                         return (out, seen);
                     };
                     // the focus follows the pointer only when the pointer moves (or clicks): keys and the pad move
                     // it away from a pointer that stays still
-                    if !p.moved && !p.pressed && self.walk.as_ref().is_none_or(|w| w.target != target) {
+                    if !p.moved
+                        && !p.pressed
+                        && self.walk.as_ref().is_none_or(|w| w.target != target)
+                    {
                         return (out, seen);
                     }
                     let walk = match self.walk.take() {
@@ -509,14 +863,24 @@ impl Planner {
                             steps: 0,
                             wait: STEP_TIMEOUT,
                             focus_at_step: None,
+                            last_seen: None,
+                            stable: 0,
                             stalls: 0,
                             then_activate,
                         },
                     };
                     let mut w = walk;
                     w.wait += 1;
-                    let moved_since = w.focus_at_step != Some(f);
-                    if w.wait >= STEP_TIMEOUT || (moved_since && w.wait >= SETTLE_FRAMES) {
+                    let moved_since = w.focus_at_step != Some(fi);
+                    if w.last_seen == Some(fi) {
+                        w.stable += 1;
+                    } else {
+                        w.last_seen = Some(fi);
+                        w.stable = 0;
+                    }
+                    if w.wait >= STEP_TIMEOUT
+                        || (moved_since && w.wait >= SETTLE_FRAMES && w.stable >= STABLE_FRAMES)
+                    {
                         if !moved_since && w.focus_at_step.is_some() {
                             w.stalls += 1;
                         }
@@ -528,7 +892,7 @@ impl Planner {
                         out.push(Out::Tap(step_toward(&fb, &tb)));
                         w.steps += 1;
                         w.wait = 0;
-                        w.focus_at_step = Some(f);
+                        w.focus_at_step = Some(fi);
                     }
                     self.walk = Some(w);
                 }
@@ -542,8 +906,16 @@ impl Planner {
         // a walk in progress keeps going for a click until it lands, even if the pointer left the menu
         self.walk = None;
         if p.pressed && foci.iter().all(Option::is_none) {
-            // no menu with a focus on screen: the Start screen, a one-button dialog
-            out.push(Out::Tap(APT_PAD_A));
+            if gs.is_empty() || retry == Some(0) {
+                // no menu on screen (the Start screen), or none took a focus while the click waited (a dialog
+                // with one button)
+                out.push(Out::Tap(APT_PAD_A));
+            } else {
+                // a highlight on its way between items, a page coming in: try again next frame
+                self.pending_click = Some(retry.map_or(NO_FOCUS_FRAMES, |n| n - 1));
+            }
+        } else if p.pressed {
+            self.pending_click = None;
         }
         (out, seen)
     }
@@ -680,11 +1052,13 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
     live.ups = ups;
     if !in_menu || !mouse_active || !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
         live.planner.walk = None;
-        live.planner.dragging = None;
+        live.planner.slide = None;
         return;
     }
     let probe = PROBE.load(Ordering::Relaxed);
-    let Some(snap) = crate::apt_tree::snapshot(&crate::apt_tree::GameMem, if probe { 40 } else { 0 }) else {
+    let Some(snap) =
+        crate::apt_tree::snapshot(&crate::apt_tree::GameMem, if probe { 40 } else { 0 })
+    else {
         return;
     };
     let (x, y) = to_stage(
@@ -704,8 +1078,14 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
     let (outs, seen) = live.planner.frame(&snap, pointer);
     for o in &outs {
         let Out::Tap(code) = *o;
-        let _ = crate::console_input::send_edge(mode, crate::console_input::AptPadEvent::new(code, true));
-        let _ = crate::console_input::send_edge(mode, crate::console_input::AptPadEvent::new(code, false));
+        let _ = crate::console_input::send_edge(
+            mode,
+            crate::console_input::AptPadEvent::new(code, true),
+        );
+        let _ = crate::console_input::send_edge(
+            mode,
+            crate::console_input::AptPadEvent::new(code, false),
+        );
     }
     if seen != live.last_seen || !outs.is_empty() || pressed {
         crate::log_line(&format!(
@@ -717,7 +1097,12 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
             if outs.is_empty() {
                 String::new()
             } else {
-                format!(" -> {:?}", outs.iter().map(|Out::Tap(c)| format!("{c:#X}")).collect::<Vec<_>>())
+                format!(
+                    " -> {:?}",
+                    outs.iter()
+                        .map(|Out::Tap(c)| format!("{c:#X}"))
+                        .collect::<Vec<_>>()
+                )
             }
         ));
         live.last_seen = seen;
@@ -738,7 +1123,12 @@ fn dump(s: &Snapshot, planner: &Planner) {
     let mut looks = planner.looks.clone();
     let gs = groups(s);
     let mut t = String::new();
-    let _ = writeln!(t, "=== menu06 tree: {} nodes, {} menus", s.nodes.len(), gs.len());
+    let _ = writeln!(
+        t,
+        "=== menu06 tree: {} nodes, {} menus",
+        s.nodes.len(),
+        gs.len()
+    );
     for g in &gs {
         let f = focus_of(s, g, &mut looks);
         let _ = writeln!(
@@ -773,7 +1163,11 @@ fn dump(s: &Snapshot, planner: &Planner) {
     }
     if let Some(root) = crate::dx_overlay::opfor_root() {
         let p = root.join("user").join("logs").join("menu06_tree.log");
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(p)
+        {
             use std::io::Write as _;
             let _ = f.write_all(t.as_bytes());
         }
@@ -820,15 +1214,22 @@ mod tests {
         let mut looks = Looks::default();
         assert_eq!(focus_of(&s, &gs[0], &mut looks), Some(2));
         let (x, y) = at(4);
-        assert_eq!(hit(&s, &gs, &[Some(2)], x, y), Some((0, 4)));
-        assert_eq!(hit(&s, &gs, &[Some(2)], 10.0, 10.0), None);
-        assert_eq!(hit(&s, &gs, &[None], x, y), None, "a set with no focus is decoration");
+        let from = [Some(gs[0].items[2])];
+        assert_eq!(hit(&s, &gs, &from, x, y), Some((0, 4)));
+        assert_eq!(hit(&s, &gs, &from, 10.0, 10.0), None);
+        assert_eq!(
+            hit(&s, &gs, &[None], x, y),
+            None,
+            "a set with no focus is decoration"
+        );
     }
 
     #[test]
     fn frame_labels_and_frames_mark_the_focus() {
         assert!(is_focus_label("selected") && is_focus_label("Over") && is_focus_label("on"));
-        assert!(!is_focus_label("unselected") && !is_focus_label("off") && !is_focus_label("inactive"));
+        assert!(
+            !is_focus_label("unselected") && !is_focus_label("off") && !is_focus_label("inactive")
+        );
         assert!(!is_focus_label("start") && !is_focus_label("idle"));
         let (m, root, _) = list(3, 0);
         let mut s = snapshot_from(&m, root, 0).unwrap();
@@ -848,7 +1249,11 @@ mod tests {
         for &i in &g.items {
             s.nodes[i].label = None;
         }
-        assert_eq!(focus_of(&s, &g, &mut Looks::default()), Some(1), "the odd frame");
+        assert_eq!(
+            focus_of(&s, &g, &mut Looks::default()),
+            Some(1),
+            "the odd frame"
+        );
         assert_eq!(odd_one_out(&[1, 1, 1]), None);
         assert_eq!(odd_one_out(&[1, 2]), None);
         assert_eq!(odd_one_out(&[1, 2, 3]), None);
@@ -892,7 +1297,11 @@ mod tests {
             items: vec![g.items[1], g.items[0]],
         };
         assert_eq!(focus_of(&s, &two, &mut looks), Some(1));
-        assert_eq!(focus_of(&s, &two, &mut Looks::default()), None, "nothing learned: no guess");
+        assert_eq!(
+            focus_of(&s, &two, &mut Looks::default()),
+            None,
+            "nothing learned: no guess"
+        );
     }
 
     #[test]
@@ -971,7 +1380,11 @@ mod tests {
         }
         assert_eq!(
             sent,
-            vec![Out::Tap(APT_PAD_UP), Out::Tap(APT_PAD_UP), Out::Tap(APT_PAD_A)]
+            vec![
+                Out::Tap(APT_PAD_UP),
+                Out::Tap(APT_PAD_UP),
+                Out::Tap(APT_PAD_A)
+            ]
         );
     }
 
@@ -981,7 +1394,14 @@ mod tests {
         let mut pl = Planner::default();
         let (x, y) = at(2);
         let s = snapshot_from(&m, root, 0).unwrap();
-        let (outs, seen) = pl.frame(&s, Pointer { x, y, ..Pointer::default() });
+        let (outs, seen) = pl.frame(
+            &s,
+            Pointer {
+                x,
+                y,
+                ..Pointer::default()
+            },
+        );
         assert!(outs.is_empty());
         assert_eq!(seen.hovered.as_deref(), Some("root.page.b2"));
     }
@@ -1038,23 +1458,81 @@ mod tests {
     }
 
     #[test]
+    fn an_item_wrapped_in_a_clip_of_its_own_is_one_of_the_list() {
+        let (mut m, root, _) = list(3, 0);
+        let wrap = m.sprite();
+        let bg = m.shape(300.0, 40.0);
+        let s0 = snapshot_from(&m, root, 0).unwrap();
+        let page = s0.nodes.iter().position(|n| n.name == "page").unwrap();
+        let b0 = s0.nodes.iter().position(|n| n.name == "b0").unwrap();
+        let (page_addr, row0) = (s0.nodes[page].addr, s0.nodes[b0].character);
+        let w = m.item("wrap", wrap, Some(page_addr), 0.0, 150.0, true);
+        let inner = m.item("b3", row0, Some(w), 0.0, 0.0, true);
+        m.item("bg", bg, Some(inner), 0.0, 0.0, true);
+        let s = snapshot_from(&m, root, 0).unwrap();
+        let gs = groups(&s);
+        assert_eq!(gs.len(), 1);
+        assert_eq!(gs[0].items.len(), 4);
+        assert!(gs[0].items.iter().any(|&i| s.nodes[i].name == "b3"));
+    }
+
+    #[test]
     fn no_menu_on_screen_a_click_is_the_pad_s_a() {
         let mut m = FakeMem::new();
         let movie = m.character(KIND_MOVIE, None);
         let root = m.item("root", movie, None, 0.0, 0.0, true);
         let s = snapshot_from(&m, root, 0).unwrap();
         let mut pl = Planner::default();
-        let (outs, _) = pl.frame(
-            &s,
-            Pointer {
-                x: 640.0,
-                y: 360.0,
-                pressed: true,
-                held: true,
-                ..Pointer::default()
-            },
-        );
+        let click = Pointer {
+            x: 640.0,
+            y: 360.0,
+            pressed: true,
+            held: true,
+            ..Pointer::default()
+        };
+        let still = |x: f32, y: f32| Pointer {
+            x,
+            y,
+            ..Pointer::default()
+        };
+        // no menu on screen (the Start screen): at once
+        let (outs, _) = pl.frame(&s, click);
         assert_eq!(outs, vec![Out::Tap(APT_PAD_A)]);
+        // a menu whose focus cannot be read: the click waits for one, then is the screen's A, once
+        let (m0, root0, _) = list(3, 99);
+        let s0 = snapshot_from(&m0, root0, 0).unwrap();
+        let (x, y) = at(1);
+        let mut all = Vec::new();
+        for f in 0..40 {
+            let (outs, _) = pl.frame(
+                &s0,
+                if f == 0 {
+                    Pointer { x, y, ..click }
+                } else {
+                    still(x, y)
+                },
+            );
+            all.extend(outs);
+        }
+        assert_eq!(all, vec![Out::Tap(APT_PAD_A)]);
+        // a highlight that comes to rest under the waiting click: the click is that item's
+        let (m1, root1, _) = list(3, 1);
+        let s1 = snapshot_from(&m1, root1, 0).unwrap();
+        let mut pl = Planner::default();
+        let mut all = Vec::new();
+        for f in 0..10 {
+            let snap = if f < 5 { &s0 } else { &s1 };
+            let (outs, _) = pl.frame(
+                snap,
+                if f == 0 {
+                    Pointer { x, y, ..click }
+                } else {
+                    still(x, y)
+                },
+            );
+            all.extend(outs);
+        }
+        assert_eq!(all, vec![Out::Tap(APT_PAD_A)]);
         // with a focused menu on screen, a click beside it does nothing
         let (m2, root2, _) = list(3, 1);
         let s2 = snapshot_from(&m2, root2, 0).unwrap();
@@ -1085,7 +1563,14 @@ mod tests {
         let root = m.item("root", movie, None, 0.0, 0.0, true);
         let mut items = Vec::new();
         for k in 0..3 {
-            let it = m.item(&format!("s{k}"), row, Some(root), 100.0, 100.0 + 50.0 * k as f32, true);
+            let it = m.item(
+                &format!("s{k}"),
+                row,
+                Some(root),
+                100.0,
+                100.0 + 50.0 * k as f32,
+                true,
+            );
             m.item("bg", bg, Some(it), 0.0, 0.0, true);
             m.item("hl", glow, Some(it), 0.0, 0.0, k == 0);
             items.push(it);
@@ -1099,14 +1584,26 @@ mod tests {
         let s = snapshot_from(&m, root, 0).unwrap();
         let i0 = s.nodes.iter().position(|n| n.name == "s0").unwrap();
         let i1 = s.nodes.iter().position(|n| n.name == "s1").unwrap();
-        assert_eq!(part_at(&s, i0, 410.0, 120.0), Some(Part::Arrow(APT_PAD_LEFT)));
-        assert_eq!(part_at(&s, i0, 670.0, 120.0), Some(Part::Arrow(APT_PAD_RIGHT)));
+        assert_eq!(
+            part_at(&s, i0, 410.0, 120.0),
+            Some(Part::Arrow(APT_PAD_LEFT))
+        );
+        assert_eq!(
+            part_at(&s, i0, 670.0, 120.0),
+            Some(Part::Arrow(APT_PAD_RIGHT))
+        );
         assert_eq!(part_at(&s, i0, 200.0, 120.0), None);
         let Some(Part::Slider { track, knob }) = part_at(&s, i1, 550.0, 170.0) else {
             panic!("no slider");
         };
-        assert_eq!(slider_step(&track, knob.as_ref(), 550.0), Some(APT_PAD_RIGHT));
-        assert_eq!(slider_step(&track, knob.as_ref(), 305.0), Some(APT_PAD_LEFT));
+        assert_eq!(
+            slider_step(&track, knob.as_ref(), 550.0),
+            Some(APT_PAD_RIGHT)
+        );
+        assert_eq!(
+            slider_step(&track, knob.as_ref(), 305.0),
+            Some(APT_PAD_LEFT)
+        );
         assert_eq!(slider_step(&track, knob.as_ref(), 450.0), None);
 
         // a click on the focused cycler's right arrow is Right, not A
@@ -1128,5 +1625,147 @@ mod tests {
     fn client_pixels_map_onto_the_stage() {
         assert_eq!(to_stage(960, 540, 1920, 1080), (640.0, 360.0));
         assert_eq!(to_stage(0, 0, 0, 0), (0.0, 0.0));
+    }
+}
+
+/// Live trees from MENU-06's probe (`fixtures/*.tsv`, one display item per line: index, parent, depth, kind, visible,
+/// character, frame, label, name, world box), replayed through the planner. Not committed (the names come from the
+/// game's movies): set `MENU06_FIXTURES` to a folder of them to run.
+#[cfg(test)]
+mod live_fixtures {
+    use super::*;
+    use crate::apt_tree::{Node, Rect, Snapshot, finish};
+
+    pub fn load(path: &std::path::Path) -> Snapshot {
+        parse(&std::fs::read_to_string(path).unwrap())
+    }
+
+    pub fn parse(text: &str) -> Snapshot {
+        let mut nodes: Vec<Node> = Vec::new();
+        for line in text.lines() {
+            let c: Vec<&str> = line.split('\t').collect();
+            let parent: i64 = c[1].parse().unwrap();
+            let parent = usize::try_from(parent).ok();
+            let visible = c[4] == "1";
+            let shown = visible && parent.is_none_or(|p| nodes[p].shown);
+            let kind: u32 = c[3].parse().unwrap();
+            let f = |k: usize| c[k].parse::<f32>().ok();
+            let bounds = match (f(9), f(10), f(11), f(12)) {
+                (Some(x0), Some(y0), Some(x1), Some(y1)) if shown => Some(Rect { x0, y0, x1, y1 }),
+                _ => None,
+            };
+            let frame: i64 = c[6].parse().unwrap();
+            nodes.push(Node {
+                addr: nodes.len() + 1,
+                parent,
+                depth: c[2].parse().unwrap(),
+                name: if c[8] == "-" {
+                    String::new()
+                } else {
+                    c[8].to_string()
+                },
+                character: c[5].parse().unwrap(),
+                kind,
+                visible,
+                shown,
+                bounds,
+                look: 0,
+                frame: u32::try_from(frame).ok(),
+                label: (c[7] != "-").then(|| c[7].to_string()),
+                focusable: c.get(13).is_some_and(|l| l.split('|').any(is_focus_label)),
+                probe: Vec::new(),
+            });
+        }
+        let mut s = Snapshot { nodes };
+        finish(&mut s);
+        s
+    }
+
+    /// BFBC1's main menu: a row of tabs whose boxes are their text fields' (200 wide), each overlapping the next;
+    /// a selector bar over the third. The pointer over a tab's words hits that tab, and the bar marks its focus.
+    #[test]
+    fn a_row_of_wide_text_fields_hits_the_tab_under_the_pointer() {
+        let mut t = String::from(
+            "0	-1	0	9	1	1	-1	-	root	-	-	-	-	
+",
+        );
+        let mut n = 1;
+        for (k, x) in [109.6f32, 283.6, 449.6, 564.6].iter().enumerate() {
+            t += &format!(
+                "{n}	0	1	5	1	50	0	-	tab{k}	-	-	-	-	
+"
+            );
+            t += &format!(
+                "{}	{n}	2	2	1	60	-1	-	field	{x}	600.5	{}	621.7	
+",
+                n + 1,
+                x + 200.0
+            );
+            n += 2;
+        }
+        t += &format!(
+            "{n}	0	1	5	1	70	0	-	bar	-	-	-	-	
+"
+        );
+        t += &format!(
+            "{}	{n}	2	1	1	80	-1	-	-	438	593	546	621	
+",
+            n + 1
+        );
+        let s = parse(&t);
+        let gs = groups(&s);
+        assert_eq!(gs.len(), 1);
+        let f = focus_of(&s, &gs[0], &mut Looks::default());
+        assert_eq!(f, Some(2), "the bar marks the third tab");
+        let from = walk_from(&s, &gs, &[f]);
+        assert_eq!(
+            hit(&s, &gs, &from, 600.0, 610.0),
+            Some((0, 3)),
+            "EXTRAS, not the field of OPTIONS under it"
+        );
+        assert_eq!(hit(&s, &gs, &from, 400.0, 610.0), Some((0, 1)));
+    }
+
+    #[test]
+    fn replay_live_fixtures() {
+        let Ok(dir) = std::env::var("MENU06_FIXTURES") else {
+            return;
+        };
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        paths.sort();
+        for p in paths
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "tsv"))
+        {
+            let s = load(p);
+            let mut looks = Looks::default();
+            println!("== {}: {} nodes", p.display(), s.nodes.len());
+            for g in groups(&s) {
+                let f = focus_of(&s, &g, &mut looks);
+                let bx = menu_boxes(&s, &g);
+                let names: Vec<String> = g
+                    .items
+                    .iter()
+                    .zip(&bx)
+                    .map(|(&i, b)| {
+                        format!(
+                            "{} {:?}",
+                            s.path(i),
+                            b.map(|r| [r.x0 as i32, r.y0 as i32, r.x1 as i32, r.y1 as i32])
+                        )
+                    })
+                    .collect();
+                println!(
+                    "  menu {} items={} focus={:?}\n    {}",
+                    s.path(g.parent),
+                    g.items.len(),
+                    f,
+                    names.join("\n    ")
+                );
+            }
+        }
     }
 }
