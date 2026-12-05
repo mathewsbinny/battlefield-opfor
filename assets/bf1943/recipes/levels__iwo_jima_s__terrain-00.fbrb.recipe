@@ -1,0 +1,40 @@
+# bf1943-recipe 1
+target levels/iwo_jima_s/terrain-00.fbrb
+file 93f6852f0436126bdf6ca99c91d407a512ae7ed9 6090448
+layout zipped=1
+src ported dist/xenon/levels/iwo_jima_s/terrain-00.fbrb
+src ported dist/xenon/levels/iwo_jima_s/reduced-level-00.fbrb
+src ported dist/xenon/levels/levels-common-00.fbrb
+e 0|4323448cb9131c3035a0d805a5308d37068489be|Terrains/Iwo_Jima_s/Iwo_Jima_s-MaterialMap.res|TerrainMaterialMap|00010000|240053|240053
+e 0|acdf10143a89a801876c260344c933989e1f14aa|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-000.res|TerrainHeightfield|00010000|8775165|8775165
+e 0|046dc557a44c9442f0dec6fb4964027c01805179|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-001.res|TerrainHeightfield|00010000|33157|33157
+e 0|9a920ae874159d4515b381692ef8b3e6ab0036e5|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-002.res|TerrainHeightfield|00010000|33157|33157
+e 0|425ee7b2a431435089be52ff03f65d928e5156dc|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-003.res|TerrainHeightfield|00010000|33157|33157
+e 0|ba532ff628edc7e270b2db856bdb94a91a65fb04|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-004.res|TerrainHeightfield|00010000|33157|33157
+e 0|257d77ef55be31a876bb3621f1bb15132cf30a03|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-005.res|TerrainHeightfield|00010000|33157|33157
+e 0|0090e52cf3e34d7ca8736e7b4424c729cb3f0564|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-006.res|TerrainHeightfield|00010000|33157|33157
+e 0|8f6a87f2b76923cfd81de7985f5074855c218885|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-007.res|TerrainHeightfield|00010000|33157|33157
+e 0|81d7b322f870d76cab5e0de4ff4c4bdebf080ddc|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-008.res|TerrainHeightfield|00010000|33157|33157
+e 0|8c901a9b5d80645e677ca94724ecb5c2613824fa|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-009.res|TerrainHeightfield|00010000|33157|33157
+e 0|78f72fcdbd69b391251e5110c1d01f450a334c3b|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-010.res|TerrainHeightfield|00010000|33157|33157
+e 0|5f1f9e6ec45b2bbe44170b5301b72d3fc88b38d4|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-011.res|TerrainHeightfield|00010000|33157|33157
+e 0|8bbc56a83d5311d14054bf038a3a57c50c9798ed|Terrains/Iwo_Jima_s/Iwo_Jima_s.Heightfield-012.res|TerrainHeightfield|00010000|33157|33157
+e 0|0be87d0cceb99d38460aa398d2012db2f74fd307|Terrains/Iwo_Jima_s/Iwo_Jima_s.MaskTileAtlas.res|ITexture|00010000|524380|524380
+e 0|da39a3ee5e6b4b0d3255bfef95601890afd80709|Terrains/Iwo_Jima_s/Iwo_Jima_s.res|Terrain|00010000|0|0
+e m:terrain|17a2316d54ee6208f86c6a48288c08d04cea0a7c|Terrains/Iwo_Jima_s/Iwo_Jima_s.Visual.res|VisualTerrain|00010000|339157|339157
+e 0|08881158a563c0d97e986e7fc4d5fded878eed54|Terrains/Iwo_Jima_s/Iwo_Jima_s.Water.Mesh.res|WaterMesh|00010000|111624|111624
+e 0|489cdf8108d3bee15541596839f4e240f38a709a|Terrains/Iwo_Jima_s/Iwo_Jima_s.Water.res|VisualWater|00010000|187373|187373
+e 1|761b046059d26c777eb1253fbbb0ff0f52df853c|Terrains/Iwo_Jima_s/Textures/cuastics_offset.res|ITexture|00010000|43796|43796
+e 1|17164307e7042fec37e4cab95dfcebac2cd9c19a|Terrains/Iwo_Jima_s/Textures/IJ_grass_leaf_01_C.res|ITexture|00010000|174868|174868
+e 1|1024243f886a6f81995777096e397c0899383528|Terrains/Iwo_Jima_s/Textures/IJ_gravel_hard_01_C.res|ITexture|00010000|174868|174868
+e 2|b081e69de442544fedae65090f270a363939b367|Terrains/Iwo_Jima_s/Textures/IJ_gravel_hard_01_N.res|ITexture|00010000|174868|174868
+e 1|23f744d603b4861abcd6b54816db98da9cf85e6b|Terrains/Iwo_Jima_s/Textures/IJ_gravel_mud_01_C.res|ITexture|00010000|174868|174868
+e 1|18373420e360adb3cf4017fefa6679500cbfe5f7|Terrains/Iwo_Jima_s/Textures/IJ_gravel_mud_01_N.res|ITexture|00010000|174868|174868
+e 2|c78cdf60ddc364c57e92330eada9d4aa8e9babc5|Terrains/Iwo_Jima_s/Textures/IJ_rock_harsh_01_C.res|ITexture|00010000|1398220|1398220
+e 2|bbc9f10ab3cef4b1671fcc2414c7e1a3b4ecca8f|Terrains/Iwo_Jima_s/Textures/IJ_rock_harsh_01_N.res|ITexture|00010000|699156|699156
+e 1|e8c084914bd82cd06c81c769eed04bb00aa41689|Terrains/Iwo_Jima_s/Textures/IJ_Sand_dune_01_N.res|ITexture|00010000|174868|174868
+e 1|833d3cafa338294e69c229422eb6535a933f024c|Terrains/Iwo_Jima_s/Textures/IJ_sand_grass_01_C.res|ITexture|00010000|174868|174868
+e 1|7d5f2bd7aa8dc9df5167ba9d40c425ceecee6fdd|Terrains/Iwo_Jima_s/Textures/IJ_sand_grass_01_N.res|ITexture|00010000|174868|174868
+e 2|05f1307e00f36994c4680f5f5110f619e2f78a77|Terrains/Iwo_Jima_s/Textures/IJ_sand_white_01_C.res|ITexture|00010000|174868|174868
+e 1|115e6712b1c495cbd5c6115f9c26a2f67486aa8e|Terrains/Iwo_Jima_s/Textures/IJ_sand_white_01_N.res|ITexture|00010000|174868|174868
+e 1|ab16ef57c6d31c4f908b8ad9d2d7dec27aff0eb6|Terrains/Iwo_Jima_s/Textures/Iwo_Jima_Intensitymap.res|ITexture|00010000|2796308|2796308

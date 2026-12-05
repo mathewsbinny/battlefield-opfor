@@ -181,6 +181,62 @@ pub fn merge_package_mft(
     Ok(counts)
 }
 
+/// Register every enabled module's base layer ([`DIST_LAYER_DIR`], served as `Dist/win32/<rel>`) in
+/// `cache/bundleManifest`, the engine's list of `Dist` bundles: DICE's stock file names exactly the bundles under
+/// `Dist/win32` (`levels/mp_001/level`, `.../terrain`, ...), and `package.mft` stacks a level's patch bundle on its
+/// base with a `BundleTarget game:<rel>` ([`merge_package_mft`], FIX7b), so the base must be listed there too
+/// (MENU-09: the Onslaught bases were in `package.mft` only). Each entry is `<rel without -00.fbrb>`, a zero GUID
+/// and `1`, as the stock lines are. Existing lines are kept; a missing file is left alone. Returns the lines added.
+pub fn merge_bundle_manifest(
+    bundle_manifest: &Path,
+    modules: &[ModuleManifest],
+) -> io::Result<usize> {
+    let Ok(text) = fs::read_to_string(bundle_manifest) else {
+        return Ok(0);
+    };
+    let added = bundle_manifest_additions(&text, modules);
+    if added.is_empty() {
+        return Ok(0);
+    }
+    let mut out = text;
+    let eol = if out.contains("\r\n") { "\r\n" } else { "\n" };
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str(eol);
+    }
+    for key in &added {
+        out.push_str(&format!(
+            "{key}\t00000000-0000-0000-0000-000000000000\t1{eol}"
+        ));
+    }
+    fs::write(bundle_manifest, out)?;
+    Ok(added.len())
+}
+
+/// The `bundleManifest` names [`merge_bundle_manifest`] adds to `text`: one per enabled module's base-layer bundle
+/// not listed yet, sorted.
+#[must_use]
+pub fn bundle_manifest_additions(text: &str, modules: &[ModuleManifest]) -> Vec<String> {
+    let listed: BTreeSet<String> = text
+        .lines()
+        .filter_map(|l| l.split('\t').next())
+        .map(|k| k.trim().to_ascii_lowercase())
+        .filter(|k| !k.is_empty())
+        .collect();
+    let mut add = BTreeSet::new();
+    for mf in modules.iter().filter(|m| m.enabled) {
+        let mut found = Vec::new();
+        collect_fbrb_relpaths(&mf.root_dir, &mf.root_dir, &mut found);
+        for rel in found.iter().filter(|r| is_dist_layer_rel(r)) {
+            let rel = rel[DIST_LAYER_DIR.len() + 1..].to_ascii_lowercase();
+            let key = rel.strip_suffix("-00.fbrb").unwrap_or(&rel).to_string();
+            if !listed.contains(&key) {
+                add.insert(key);
+            }
+        }
+    }
+    add.into_iter().collect()
+}
+
 /// The per-era manifest's file name in `cache/`.
 #[must_use]
 pub const fn era_mft_name(era: ModeId) -> &'static str {
@@ -471,6 +527,39 @@ mod tests {
         assert!(
             !txt.contains("game:dist/"),
             "the base layer is not a bundle of its own"
+        );
+    }
+
+    #[test]
+    fn a_base_layer_is_listed_in_the_bundle_manifest() {
+        let dir = std::env::temp_dir().join(format!("opfor-bm-ons-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let module = dir.join("modules").join("onslaught");
+        for rel in [
+            "levels/ons_mp_002/level-00.fbrb",
+            "dist/levels/ons_mp_002/level-00.fbrb",
+            "dist/levels/ons_mp_002/terrain-00.fbrb",
+            "levels/ons_mp_008/level-00.fbrb",
+        ] {
+            let p = module.join(rel.replace('/', "\\"));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+        }
+        let mf = ModuleManifest::parse_str("id = \"onslaught\"\nenabled = true\n", module).unwrap();
+        let bm = dir.join("bundleManifest");
+        let stock = "levels/mp_001/level\t00000000-0000-0000-0000-000000000000\t1\nlevels/ons_mp_002/terrain\t00000000-0000-0000-0000-000000000000\t1\n";
+        fs::write(&bm, stock).unwrap();
+        assert_eq!(
+            merge_bundle_manifest(&bm, std::slice::from_ref(&mf)).unwrap(),
+            1
+        );
+        let txt = fs::read_to_string(&bm).unwrap();
+        // a second run adds nothing
+        assert_eq!(merge_bundle_manifest(&bm, &[mf]).unwrap(), 0);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            txt,
+            format!("{stock}levels/ons_mp_002/level\t00000000-0000-0000-0000-000000000000\t1\n")
         );
     }
 
