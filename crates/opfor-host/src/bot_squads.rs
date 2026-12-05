@@ -131,16 +131,19 @@ pub fn squad_order(members: &[MemberOrder]) -> Option<MemberOrder> {
         .max_by_key(|o| o.seq)
 }
 
-/// Clamps a bot's kit choice to the era's kit set (BOT-10): eras with 3 kits (BF1943 Vanilla) never get index 3.
-/// An index past the set wraps (so a Support bot in a 3-kit era takes kit 0, not a missing kit); a kit count of 0
-/// (unknown) means BFBC2's 4.
+/// The most kits a team of any era offers: BFBC1's 5 (ERA-BOTS-RE); BFBC2 and Vietnam have 4, BF1943 Vanilla 3.
+pub const MAX_KITS: usize = 5;
+
+/// Clamps a bot's kit choice to the era's kit set (BOT-10): eras with 3 kits (BF1943 Vanilla) never get index 3,
+/// and BFBC1's fifth kit (index 4) is reachable. An index past the set wraps (so a Support bot in a 3-kit era takes
+/// kit 0, not a missing kit); a kit count of 0 (unknown) means BFBC2's 4; never more than [`MAX_KITS`].
 pub fn clamp_kit_index(preferred: u32, kit_count: u8) -> u32 {
     let n = if kit_count == 0 {
         4
     } else {
-        u32::from(kit_count.min(4))
+        kit_count.min(MAX_KITS as u8)
     };
-    preferred % n
+    preferred % u32::from(n)
 }
 
 /// How squad commands are shown (BOT-14's seam; the setting itself is BOT-14's). nemesis's behaviour never
@@ -712,6 +715,35 @@ mod tests {
         assert_eq!(clamp_kit_index(2, 3), 2);
         assert_eq!(clamp_kit_index(3, 4), 3);
         assert_eq!(clamp_kit_index(3, 0), 3, "unknown count: BFBC2's 4");
-        assert_eq!(clamp_kit_index(7, 9), 3, "never more than 4 kits");
+        assert_eq!(clamp_kit_index(9, 9), 4, "never more than MAX_KITS (5) kits");
+    }
+
+    /// The kit counts come from the mode table: each era's whole kit set is reachable, nothing past it.
+    fn era_kits(id: opfor_vfs::ModeId) -> Vec<u32> {
+        let n = opfor_vfs::ModeTable::new(0x0F).spec(id).kit_count;
+        let mut kits: Vec<u32> = (0..32).map(|p| clamp_kit_index(p, n)).collect();
+        kits.sort_unstable();
+        kits.dedup();
+        kits
+    }
+
+    #[test]
+    fn bfbc1_bots_reach_all_five_kits() {
+        // ERA-BOTS-RE: BFBC1 has 5 kits a side; the fifth (index 4, Support) was capped away.
+        assert_eq!(era_kits(opfor_vfs::ModeId::Bfbc1), [0, 1, 2, 3, 4]);
+        assert_eq!(clamp_kit_index(4, 5), 4);
+    }
+
+    #[test]
+    fn bfbc2_bots_reach_four_kits() {
+        assert_eq!(era_kits(opfor_vfs::ModeId::Bfbc2), [0, 1, 2, 3]);
+        assert_eq!(era_kits(opfor_vfs::ModeId::Vietnam), [0, 1, 2, 3]);
+        assert_eq!(clamp_kit_index(4, 4), 0);
+    }
+
+    #[test]
+    fn bf1943_vanilla_bots_reach_three_kits() {
+        assert_eq!(era_kits(opfor_vfs::ModeId::Bf1943), [0, 1, 2]);
+        assert_eq!(clamp_kit_index(3, 3), 0);
     }
 }

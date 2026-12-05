@@ -1246,18 +1246,17 @@ static NEMESIS_VIRTUAL_BOT_COUNT: AtomicU32 = AtomicU32::new(0);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// Cached verified `SoldierKit*` pointers observed by `levelfix::diag::detour_team_kit` (`0x006D_C280`):
-/// indexed by `[team_id 0..=4][kit_idx 0..4]`.
-static CACHED_TEAM_KITS: [[AtomicUsize; 4]; 5] = [
-    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
-    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
-    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
-    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
-    [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)],
-];
+/// indexed by `[team_id 0..=4][kit_idx 0..MAX_KITS]` (BFBC1 has 5 kits a side; ERA-BOTS-RE).
+#[allow(clippy::declare_interior_mutable_const)]
+static CACHED_TEAM_KITS: [[AtomicUsize; crate::bot_squads::MAX_KITS]; 5] = {
+    const Z: AtomicUsize = AtomicUsize::new(0);
+    const ROW: [AtomicUsize; crate::bot_squads::MAX_KITS] = [Z; crate::bot_squads::MAX_KITS];
+    [ROW; 5]
+};
 
 /// Records a verified `SoldierKit*` pointer returned by Frostbite's `team_kit` (`0x006D_C280`).
 pub fn record_team_kit(team: i32, kit: i32, ptr: usize) {
-    if (0..=4).contains(&team) && (0..4).contains(&kit) && ptr >= 0x1_0000 {
+    if (0..=4).contains(&team) && (0..crate::bot_squads::MAX_KITS as i32).contains(&kit) && ptr >= 0x1_0000 {
         CACHED_TEAM_KITS[team as usize][kit as usize].store(ptr, Ordering::Release);
     }
 }
@@ -1775,7 +1774,7 @@ static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 /// `[dev] human_ride_request` (off by default).
 static HUMAN_RIDE_REQUEST: AtomicBool = AtomicBool::new(false);
 
-/// The active era's kit count (BOT-10): the mode table's (BF1943 Vanilla: 3), else BFBC2's 4.
+/// The active era's kit count (BOT-10): the mode table's (BFBC1: 5, BF1943 Vanilla: 3), else BFBC2's 4.
 fn active_kit_count() -> u8 {
     crate::hooks::STATE
         .try_lock()
