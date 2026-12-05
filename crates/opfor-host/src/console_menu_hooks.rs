@@ -344,6 +344,8 @@ unsafe extern "fastcall" fn detour_generic_getter(
 
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_event_drain(this: *mut c_void, edx: *mut c_void) -> u32 {
+    // `[dev] enter_battle_kit` (BC1-LIVE-04): the drain runs from the HUD update every frame
+    crate::era_ui::enter_battle_tick();
     if let Some(orig) = ORIG_EVENT_DRAIN.get() {
         unsafe { orig(this, edx) }
     } else {
