@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-943 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 54, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 660, Dropped or merged 151.
+944 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 55, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 660, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (54)
+## Queued next (55)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -64,6 +64,7 @@
 | BC1-SHD-06 | xenolith | shaders | BFBC1 Dx9: the last 58 MatMask donors (41-42 lanes): prove how BFBC2Game.exe fills pixel-shader constants, then recompute lanes in the pixel shader: RX-BC1-7 cut MatMask donors 200 -> 58; the rest exceed Dx9's interpolators at 41 (23) or 42 (35) lanes. Recomputing lanes in the pixel shader needs worldTrans1..3 / outdoorLightShadowTransform0 there, which no DICE ... |  |  |
 | BC1-SHD-07 | xenolith | shaders | BFBC1 Lotus_01 (SP_02): an instancing adapter so a non-instanced layout gets a program from DICE's instanced-only template: RX-BC1-7: Lotus_01 is still a donor on every API: its PC data has only non-instanced Standard parts (layout 931d0e3f), DICE's PC template entry has only instanced programs (key byte 4 = 1 or 2), and the planner wants ... |  |  |
 | SETUP-05 | bfo | release | Setup's Onslaught flow: detect what the player has, check the PC build, apply the recipes, port the DLC parts, label the edition: The user (2026-12-04): every Onslaught decision is accounted for in Setup. Decisions it must carry: recipes ship in bfo and apply to the player's PC MP levels (ONS-PORT-01); recipes accept only BFBC2's final PC build ... | ONS-PORT-01 |  |
+| HOST-07 | bfo | input | Wider pad support from DS4Windows and DsHidMini: DualShock 3 / 4, DualSense and other controllers, studied from the two reference clones: Reference clones (2026-12-04, shallow, read-only) in C:/Programming/Projects: DS4Windows (ds4windowsapp, 43c4aed, GPL-3.0: facts only, no code copied into MIT bfo) and DsHidMini (nefarius, 166eba5, BSD-3-Clause: code ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
