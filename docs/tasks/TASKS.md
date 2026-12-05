@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-974 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 75, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
+975 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 76, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 663, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (75)
+## Queued next (76)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -96,6 +96,7 @@
 | BF43-PORT-12 | xenolith, bfo | pacific | BF1943 fresh install, producers P4: the level build (weapons, vehicles, objects, fx, sounds, soldiers, weather, shaders), several rounds; moves the suite's bc2-convert code into xenolith: BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
 | BF43-SETUP-04 | xenolith, bfo | pacific | BF1943 Vanilla's own recipe set and producers: Vanilla built from BF1943's own content (no Vietnam sea mist or Isla Inocentes shoreline, BF1943's own weapons and balance): BF43-SETUP-01: the installed BF1943 and its recipes are BF1943+ content (Vietnam sea mist and the Isla Inocentes shoreline on Wake, BFBC2-aligned weapons). Vanilla must be 100% faithful, so it needs its own recipe set. |  |  |
 | BF43-SETUP-05 | bfo | pacific | Setup's BF1943 Vanilla / BF1943+ choice selects the recipe set and kit set; repair re-assembles: BF43-SETUP-01 + BF43-SETUP-03: the recipe assembler and the kit-set choice exist; Setup must tie them to the install-time variant choice. |  |  |
+| BF43-PORT-13 | bfo, xenolith | pacific | BF1943 recipes: re-derive the 35 wave entries from today's decoder, source 12 ui entries from era-parity, find hud_root.dbx's producer, and wire bf1943-made into bfo's port-bf1943: BF43-PORT-09: (1) 35 wave .res recipe lines hold hashes from older conversions made with the SIMD decoder path; today's Rust decoder matches ffmpeg's C path (the 2026-11-22 oracle sound ruling), so the recipe lines ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
