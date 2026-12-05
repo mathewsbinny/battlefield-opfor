@@ -19,6 +19,7 @@ mod era_tags;
 mod fn2_fix;
 mod games;
 mod gm3_data;
+mod input_maps;
 mod install;
 mod mapedit_install;
 mod port;
@@ -29,7 +30,8 @@ mod split_store;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, ww2_assets, xbm5, xbm9};
+
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
 
@@ -39,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use opfor_apt::hub::{HubPalette, write_hub_chrome_tga, write_hub_layout_toml};
-use opfor_vfs::{discover_modules, merge_package_mft};
+use opfor_vfs::{discover_modules, merge_bundle_manifest, merge_package_mft};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -192,6 +194,8 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
+        "bf1943-recipe" => recipe_cli::cmd_bf1943_recipe(&args[1..]),
+        "bf1943-assemble" => recipe_cli::cmd_bf1943_assemble(root, &args[1..]),
         "verify-module" => verify_module::cmd_verify_module(root, &args[1..]),
         "capture-baseline" => verify_module::cmd_capture_baseline(root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
@@ -204,6 +208,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mapedit-install" => mapedit_install::cmd_mapedit_install(root, &args[1..]),
         "mapedit-uninstall" => mapedit_install::cmd_mapedit_uninstall(root, &args[1..]),
         "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
+        "input-maps" => input_maps::cmd_input_maps(root, &args[1..]),
         "install" => install::cmd_install(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     }
@@ -250,6 +255,8 @@ fn print_usage() {
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
+           opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
+           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\
            opfor-cli bundle-hashes <bundle.fbrb> [--prefix <oracle folder>] [--out <file.json>]\n\
@@ -257,6 +264,7 @@ fn print_usage() {
            opfor-cli bootstrap-cache [--opfor <dir>] [--force]\n\
            opfor-cli write-manifests [--opfor <dir>] [--era bfbc2|vietnam|bf1943|bfbc1|all]\n\
            opfor-cli vietnam-toggle --enable|--disable [--opfor <dir>]\n\
+           opfor-cli input-maps [--opfor <dir>] [--out <dir>]   (per-user input map bases from the staged engine, HOST-02)\n\
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
@@ -338,6 +346,13 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
+    }
+    // the modules' base layers (served as Dist\win32) in the engine's Dist bundle list, as package.mft's
+    // `BundleTarget game:` lines name them (MENU-09: the Onslaught bases)
+    let bm_added = merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules)
+        .map_err(|e| e.to_string())?;
+    if bm_added > 0 {
+        println!("cache/bundleManifest: registered {bm_added} module base-layer bundle(s).");
     }
     // Ensure all installed console/addon levels (BFBC1, BF1943, Onslaught) are registered across
     // cache/startup-00.fbrb and per-era startup bundles (self-heals after --repair or era toggles).

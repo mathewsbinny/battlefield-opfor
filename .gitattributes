@@ -1,2 +1,5 @@
 # assets/ww2 is stored byte for byte: its manifest pins every file's sha256 (round WW2B1)
 assets/ww2/** -text
+# BF1943 bundle recipes (round BF43-SETUP-01): LF text in every checkout
+assets/bf1943/**/*.recipe text eol=lf
+assets/bf1943/**/*.recipe.gz -text

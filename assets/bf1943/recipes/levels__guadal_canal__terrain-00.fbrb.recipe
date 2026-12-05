@@ -1,0 +1,39 @@
+# bf1943-recipe 1
+target levels/guadal_canal/terrain-00.fbrb
+file 0d939e48fbec6cc474c977c69b4dd626f8d17761 9439467
+layout zipped=1
+src ported dist/xenon/levels/guadal_canal/terrain-00.fbrb
+src ported dist/xenon/levels/guadal_canal/reduced-level-00.fbrb
+src ported dist/xenon/levels/levels-common-00.fbrb
+e 0|733e24bb5f2a050bbeb08da7eda5a606cbfef7d1|Terrains/Guadal_Canal/Guadal_Canal-MaterialMap.res|TerrainMaterialMap|00010000|269205|269205
+e 0|de139de37896c5e2376b9b74f1cb09e35e427d2d|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-000.res|TerrainHeightfield|00010000|8840893|8840893
+e 0|a31ac669873f39321890c90c70e911cd243d662b|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-001.res|TerrainHeightfield|00010000|33157|33157
+e 0|adeda0478fdfd098af4125199289f2c56f1f09d4|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-002.res|TerrainHeightfield|00010000|33157|33157
+e 0|cd5e6fe3b6ab1fea2b457fe2e5b127b02fb2ae12|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-003.res|TerrainHeightfield|00010000|33157|33157
+e 0|7a4d6bfad5a159f0ea5a3aa560217958f7c00818|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-004.res|TerrainHeightfield|00010000|33157|33157
+e 0|7a1b0f20ae8bcc74cfb705bcbc22f38ddbdbc859|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-005.res|TerrainHeightfield|00010000|33157|33157
+e 0|a8116a5b9e21d99b945c3a8f16fd67b8d62e59f0|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-006.res|TerrainHeightfield|00010000|33157|33157
+e 0|c85684d6fe1693ec77c353340486b6b6d2d2353b|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-007.res|TerrainHeightfield|00010000|33157|33157
+e 0|9b6d40650b02cf7873200a9e19a1d337d3d34249|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-008.res|TerrainHeightfield|00010000|33157|33157
+e 0|aaa359fbb4b05bbeaff7afc79bccc55e7d578ff1|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-009.res|TerrainHeightfield|00010000|33157|33157
+e 0|ff8c406dec45fe11d595f9476c9bfff218aeb05f|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-010.res|TerrainHeightfield|00010000|33157|33157
+e 0|ea198f8fd433380c987219ee9d175b98dd24d388|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-011.res|TerrainHeightfield|00010000|33157|33157
+e 0|73ec2527969cf6e15f12661d9773c4409cae93a6|Terrains/Guadal_Canal/Guadal_Canal.Heightfield-012.res|TerrainHeightfield|00010000|33157|33157
+e 0|1c3a06fd1034bdcbbaa49a938d81e7ddcfa86279|Terrains/Guadal_Canal/Guadal_Canal.MaskTileAtlas.res|ITexture|00010000|1048668|1048668
+e 0|da39a3ee5e6b4b0d3255bfef95601890afd80709|Terrains/Guadal_Canal/Guadal_Canal.res|Terrain|00010000|0|0
+e m:terrain|5c4277d934dce26425d9afea1939081280229da5|Terrains/Guadal_Canal/Guadal_Canal.Visual.res|VisualTerrain|00010000|620650|620650
+e 0|e97b8b0d99f9b8050634e257dbd3d60915642189|Terrains/Guadal_Canal/Guadal_Canal.Water.Mesh.res|WaterMesh|00010000|101796|101796
+e 0|657cd5ef4b955ff6d11d9f131e9eb1df0e02dc8c|Terrains/Guadal_Canal/Guadal_Canal.Water.res|VisualWater|00010000|170999|170999
+e 1|17164307e7042fec37e4cab95dfcebac2cd9c19a|Terrains/Guadal_Canal/Textures/GC_grass_leaf_01_C.res|ITexture|00010000|174868|174868
+e 1|7740408bb56b72e4fe150dca60c6f5cce2c4f8a7|Terrains/Guadal_Canal/Textures/GC_gravel_hard_01_C.res|ITexture|00010000|174868|174868
+e 1|f99d2d811dba6aa72d03ea5cac25f1d083abb6c4|Terrains/Guadal_Canal/Textures/GC_gravel_hard_01_N.res|ITexture|00010000|174868|174868
+e 1|1dd82359ea4dd2f0463e5a9f6d513dbe50d8d608|Terrains/Guadal_Canal/Textures/GC_gravel_mud_01_C.res|ITexture|00010000|174868|174868
+e 1|37ec74bdc66c1543391e6fbc97f46230601b34d3|Terrains/Guadal_Canal/Textures/GC_gravel_mud_01_N.res|ITexture|00010000|174868|174868
+e 2|c78cdf60ddc364c57e92330eada9d4aa8e9babc5|Terrains/Guadal_Canal/Textures/GC_rock_harsh_01_C.res|ITexture|00010000|1398220|1398220
+e 2|bbc9f10ab3cef4b1671fcc2414c7e1a3b4ecca8f|Terrains/Guadal_Canal/Textures/GC_rock_harsh_01_N.res|ITexture|00010000|699156|699156
+e 1|e8c084914bd82cd06c81c769eed04bb00aa41689|Terrains/Guadal_Canal/Textures/GC_Sand_dune_01_N.res|ITexture|00010000|174868|174868
+e 1|2f8bd56d781dd520f8584b6934cc35ca3e7548e0|Terrains/Guadal_Canal/Textures/GC_sand_grass_01_C.res|ITexture|00010000|174868|174868
+e 1|7d5f2bd7aa8dc9df5167ba9d40c425ceecee6fdd|Terrains/Guadal_Canal/Textures/GC_sand_grass_01_N.res|ITexture|00010000|174868|174868
+e 2|70990aecfa862728cba52502d85c04f6026dc03d|Terrains/Guadal_Canal/Textures/GC_sand_white_01_C.res|ITexture|00010000|174868|174868
+e 2|115e6712b1c495cbd5c6115f9c26a2f67486aa8e|Terrains/Guadal_Canal/Textures/GC_sand_white_01_N.res|ITexture|00010000|174868|174868
+e 1|096c455ce863f6a73d720a839eb81843f21e2c4a|Terrains/Guadal_Canal/Textures/Guadal_Canal_Intensitymap.res|ITexture|00010000|2796308|2796308

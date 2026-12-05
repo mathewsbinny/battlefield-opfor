@@ -704,6 +704,36 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         println!("  [{}/{}] {}: {out}", idx + 1, fbrbs.len(), rel.display());
     }
 
+    // BF43-SETUP-01: the WW2-built bundles (the four levels' rebuild bases and small bundles, ww2_common, the
+    // on-demand awards) assembled from their recipes where they are not installed yet: every entry from the player's
+    // stock BFBC2 folder, from the XBLA bundles just ported, or from the made store (the entries only the retired WW2
+    // rebuild made, filled by their producers as they are ported to Rust). A fresh install stops here, naming the
+    // producers still missing, instead of failing later on a level without PC shader databases.
+    let recipes =
+        flag_val(args, "--recipes").unwrap_or_else(|| crate::recipe_cli::default_recipes(&opfor_dir));
+    if recipes.is_dir() {
+        let made = flag_val(args, "--made").unwrap_or_else(|| crate::recipe_cli::default_made(&opfor_dir));
+        println!("[Stage 2/3] Assembling the WW2-built BF1943 bundles from their recipes...");
+        let rep = crate::recipe_cli::assemble_module(&opfor_dir, &bfbc2_dir, &recipes, &made, false, &[])?;
+        println!(
+            "  [BF1943 assemble] {} written ({} identical to the recipes' reference), {} already installed",
+            rep.written.len(),
+            rep.identical,
+            rep.kept.len()
+        );
+        if let Some((t, n, w)) = rep.mismatched.first() {
+            return Err(format!(
+                "BF1943 assemble: {} entries differ from their recipes (first: {t}: {n}: {w})",
+                rep.mismatched.len()
+            ));
+        }
+        if !rep.missing.is_empty() {
+            return Err(crate::recipe_cli::missing_message(&rep, &made));
+        }
+    } else {
+        println!("  [BF1943 assemble] no recipes at {}: skipped", recipes.display());
+    }
+
     // BF1943's US fonts: a Package-only overlay on the stock Package fonts bundle, with the font
     // textures from build_overlay-00 and never BF1943's own us_fonts.dbx (crate::fonts1943).
     let fonts_out = mod_dir.join("menu").join("shared").join("fonts_us-00.fbrb");

@@ -49,6 +49,7 @@ mod levelfix;
 mod menu_canvas;
 mod net_guard;
 mod opfor_nemesis;
+mod pad;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
 #[allow(dead_code)]

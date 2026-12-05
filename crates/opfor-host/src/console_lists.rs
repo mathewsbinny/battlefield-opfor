@@ -158,6 +158,31 @@ pub fn default_map_rows(mode: ModeId) -> Vec<MapListRow> {
     }
 }
 
+/// The console map rows of an era's `maps.ini` entries (`server_browser::era_matches`): every multiplayer entry in
+/// file order, campaign entries left out. The mode key is the console fixtures' (`GOLDRUSH`, `AIRSUPERIORITY`),
+/// else the server browser's; the map name loses its `BFBC1: ` launcher prefix; 24 players, as the fixtures.
+#[must_use]
+pub fn map_rows_from_matches(matches: &[crate::server_browser::OfflineMatch]) -> Vec<MapListRow> {
+    matches
+        .iter()
+        .filter(|m| !crate::server_browser::is_campaign(m))
+        .map(|m| MapListRow {
+            level_path: m.level_path.clone(),
+            display_name: m
+                .map_name
+                .split_once(": ")
+                .map_or(m.map_name.as_str(), |(_, n)| n)
+                .to_string(),
+            mode_key: match m.mode_name.to_ascii_lowercase().as_str() {
+                "gold rush" => "GOLDRUSH".to_string(),
+                "air superiority" => "AIRSUPERIORITY".to_string(),
+                _ => m.mode_key.clone(),
+            },
+            max_players: 24,
+        })
+        .collect()
+}
+
 /// Default BFBC1 campaign saved-game rows for `savedGames` / `continueSP` / `newSP` (`LS3`).
 #[must_use]
 pub fn default_saved_games(mode: ModeId) -> Vec<SavedGameRow> {
@@ -444,7 +469,14 @@ pub struct ListServiceState {
 impl ListServiceState {
     #[must_use]
     pub fn new(mode: ModeId) -> Self {
-        let maps = default_map_rows(mode);
+        // the era's installed maps.ini catalogue (the server browser's), else DICE's fixture rows (MENU-09: BFBC1's
+        // fixtures hold 4 of its 8 Gold Rush maps)
+        let from_ini = map_rows_from_matches(&crate::server_browser::era_matches(mode));
+        let maps = if from_ini.is_empty() {
+            default_map_rows(mode)
+        } else {
+            from_ini
+        };
         let servers = maps
             .iter()
             .map(|m| ServerListRow {
@@ -779,7 +811,11 @@ impl ListServiceState {
                     .or_else(|| self.servers.first())
                     .map(|s| s.level_path.clone())
             }
-            "startQuickMatch" | "startFindServer" | "startFindPrivateServer" => {
+            "startQuickMatch"
+            | "startFindServer"
+            | "startFindPrivateServer"
+            | "hostMultiplayer"
+            | "joinMultiplayer" => {
                 let idx = self.selected_index.max(0) as usize;
                 if self.active_array == "serverList" {
                     self.servers
@@ -1039,6 +1075,74 @@ mod tests {
         ));
     }
 
+    /// MENU-09: the console map rows come from every maps.ini entry of the era, campaign left out.
+    #[test]
+    fn menu09_console_rows_follow_the_eras_maps_ini_entries() {
+        use crate::server_browser::OfflineMatch;
+        let m = |map: &str, mode: &str, level: &str, key: &str| OfflineMatch {
+            map_name: map.into(),
+            mode_name: mode.into(),
+            level_path: level.into(),
+            mode_key: key.into(),
+            max_players: 24,
+            era: ModeId::Bfbc1,
+            section: String::new(),
+        };
+        let rows = map_rows_from_matches(&[
+            m(
+                "BFBC1: Oasis",
+                "Gold Rush",
+                "Levels/MP_Beachhead_Day1",
+                "RUSH",
+            ),
+            m(
+                "BFBC1: Valley Run",
+                "Gold Rush",
+                "Levels/MP_Ignition_Day1",
+                "RUSH",
+            ),
+            m(
+                "BFBC1: Welcome to Bad Company",
+                "Campaign",
+                "Levels/SP_01_GreenAcres",
+                "SP",
+            ),
+            m(
+                "Coral Sea",
+                "Air Superiority",
+                "Levels/CORAL_SEA",
+                "CONQUEST",
+            ),
+        ]);
+        let got: Vec<(&str, &str, &str)> = rows
+            .iter()
+            .map(|r| {
+                (
+                    r.level_path.as_str(),
+                    r.display_name.as_str(),
+                    r.mode_key.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Levels/MP_Beachhead_Day1", "Oasis", "GOLDRUSH"),
+                ("Levels/MP_Ignition_Day1", "Valley Run", "GOLDRUSH"),
+                ("Levels/CORAL_SEA", "Coral Sea", "AIRSUPERIORITY"),
+            ]
+        );
+        // a selected row of the list page starts that row's level (hostMultiplayer / joinMultiplayer)
+        let mut st = ListServiceState::new(ModeId::Bfbc1);
+        st.maps = rows;
+        st.handle_command("setArray", "mapList");
+        st.handle_command("setArraySelection", "1");
+        assert_eq!(
+            st.resolve_start_route("hostMultiplayer", "").as_deref(),
+            Some("Levels/MP_Ignition_Day1")
+        );
+    }
+
     #[test]
     fn xbm4b_start_routes_resolve_selected_rows_for_both_eras() {
         // BF1943 mapList selection -> local match route
@@ -1162,7 +1266,11 @@ max_players=24
     fn ls7_bfbc1_dogtags_page_19_and_knife_kill_log() {
         let mut st = ListServiceState::new(ModeId::Bfbc1);
         for i in 0..25 {
-            st.record_knife_kill(&format!("Enemy_{i:02}"), (i % 25) + 1, 1_700_000_000 + i as u64);
+            st.record_knife_kill(
+                &format!("Enemy_{i:02}"),
+                (i % 25) + 1,
+                1_700_000_000 + i as u64,
+            );
         }
         // Second knife kill on same enemy increments count rather than adding a duplicate row
         st.record_knife_kill("Enemy_00", 12, 1_700_000_999);
@@ -1197,10 +1305,33 @@ max_players=24
         let career = evaluate_bf1943_career(&stats);
         assert_eq!(career.rank, 50);
         assert_eq!(career.trophies.len(), 12);
-        assert!(career.trophies.iter().any(|t| t.id == "ach_tour_1" && t.earned));
-        assert!(career.trophies.iter().any(|t| t.id == "ach_tour_2" && !t.earned && t.progress == 35));
-        assert!(career.trophies.iter().any(|t| t.id == "ach_melee" && t.earned));
-        assert!(career.weapon_stars.contains(&("m1_garand".to_string(), WeaponStarTier::Gold, 110)));
-        assert!(career.weapon_stars.contains(&("thompson".to_string(), WeaponStarTier::Bronze, 30)));
+        assert!(
+            career
+                .trophies
+                .iter()
+                .any(|t| t.id == "ach_tour_1" && t.earned)
+        );
+        assert!(
+            career
+                .trophies
+                .iter()
+                .any(|t| t.id == "ach_tour_2" && !t.earned && t.progress == 35)
+        );
+        assert!(
+            career
+                .trophies
+                .iter()
+                .any(|t| t.id == "ach_melee" && t.earned)
+        );
+        assert!(career.weapon_stars.contains(&(
+            "m1_garand".to_string(),
+            WeaponStarTier::Gold,
+            110
+        )));
+        assert!(career.weapon_stars.contains(&(
+            "thompson".to_string(),
+            WeaponStarTier::Bronze,
+            30
+        )));
     }
 }

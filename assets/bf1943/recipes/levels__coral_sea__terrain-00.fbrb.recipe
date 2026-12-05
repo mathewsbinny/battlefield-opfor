@@ -1,0 +1,20 @@
+# bf1943-recipe 1
+target levels/coral_sea/terrain-00.fbrb
+file 34bb8cfe867ada6829054ecb0b37266daad1226f 8675719
+layout zipped=1
+src ported dist/xenon/levels/coral_sea/terrain-00.fbrb
+src ported dist/xenon/levels/coral_sea/reduced-level-00.fbrb
+src ported dist/xenon/levels/levels-common-00.fbrb
+e 0|3e043a9e386f1c375b9588200da28e8136b932de|Terrains/Coral_sea/Coral_sea.Heightfield-000.res|TerrainHeightfield|00010000|8953485|8953485
+e 0|82ab09412aa4967ef018f10acde73809d7592a89|Terrains/Coral_sea/Coral_sea.MaskTileAtlas.res|ITexture|00010000|1048668|1048668
+e 0|da39a3ee5e6b4b0d3255bfef95601890afd80709|Terrains/Coral_sea/Coral_sea.res|Terrain|00010000|0|0
+e m:terrain|868776467abf2ed94ecb9359e33a29366c894a22|Terrains/Coral_sea/Coral_sea.Visual.res|VisualTerrain|00010000|216022|216022
+e 0|fe53feec1adbbb33f7ba55c9e8e2b8e5b615ff72|Terrains/Coral_sea/Coral_sea.Water.Mesh.res|WaterMesh|00010000|285444|285444
+e 0|90db35e52ac30dc8b87dbc2aaeac40992786a7a3|Terrains/Coral_sea/Coral_sea.Water.res|VisualWater|00010000|476962|476962
+e 0|e19e3f88eb6f8766598dc5a2af9beca533c48214|Terrains/Coral_sea/Terrain.TerrainMaterialMapAsset.res|TerrainMaterialMap|00010000|208282|208282
+e 1|8bf908b1f95067bd0b15cf2b2cca1996f6c9794a|Terrains/Coral_sea/Textures/Coral_Sea_Intensitymap.res|ITexture|00010000|2796308|2796308
+e 1|17164307e7042fec37e4cab95dfcebac2cd9c19a|Terrains/Coral_sea/Textures/CS_grass_01_C.res|ITexture|00010000|174868|174868
+e 2|2be11c95f173ff2444c3a08730a506f51bad6ae6|Terrains/Coral_sea/Textures/CS_rock_harsh_01_C.res|ITexture|00010000|699156|699156
+e 2|b07c1239d5cccf2e205668eccec1393a50ddfdd9|Terrains/Coral_sea/Textures/CS_rock_harsh_01_N.res|ITexture|00010000|699156|699156
+e 1|4c75a4b8463fae2da4957aac6ec1485505d6ba45|Terrains/Coral_sea/Textures/CS_sand_dirt_C.res|ITexture|00010000|174868|174868
+e 1|1e82f6e8087e25417ad675f0bf492eb72fe16886|Terrains/Coral_sea/Textures/CS_sand_dirt_N.res|ITexture|00010000|174868|174868

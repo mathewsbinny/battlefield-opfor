@@ -735,6 +735,9 @@ pub unsafe fn install_all() -> usize {
         installed += 1;
     }
 
+    // HOST-02: the pad feed (global pad update `0x007CC4A0`, client input branch `0x007D24F9`).
+    installed += unsafe { crate::pad::install() };
+
     if let Ok(guard) = STATE.lock() {
         if let Some(st) = guard.as_ref() {
             let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
@@ -851,7 +854,8 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(ModeId::Bfbc2);
     // ONS-M1: host-fed Onslaught page commands (BFBC2 era)
-    if active_mode == ModeId::Bfbc2 && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
+    if active_mode == ModeId::Bfbc2
+        && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
     {
         return;
     }
@@ -1328,7 +1332,12 @@ mod tests {
     /// out-of-range values clamped to 0 (`ERA-NAT-2`).
     #[test]
     fn setter_replays_and_menu_codes_use_native_eras() {
-        for era in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+        for era in [
+            ModeId::Bfbc2,
+            ModeId::Vietnam,
+            ModeId::Bf1943,
+            ModeId::Bfbc1,
+        ] {
             assert_eq!(setter_request(false, era.engine_mode(), era), era);
             assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2);
         }
