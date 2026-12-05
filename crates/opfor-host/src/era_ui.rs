@@ -591,7 +591,10 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
 /// Returns `(installed, expected)`.
 #[cfg(target_arch = "x86")]
 pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
-    if !matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+    // BOT-LIVE1: `[dev] deploy_kit` in the other eras too (BFBC2: unattended runs need the human deployed); their
+    // commands pass through unchanged.
+    let dev_deploy = DEV_DEPLOY_KIT.load(Ordering::Relaxed) >= 0;
+    if !matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) && !dev_deploy {
         return (0, 0);
     }
     if let Ok(mut g) = UI_STATE.lock() {

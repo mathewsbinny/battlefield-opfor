@@ -1765,8 +1765,6 @@ pub struct AisRest2Config {
     /// `[dev] human_ride_request` (a test aid, off by default): a human on foot posts a Ride request on their team's
     /// board every 10 s, so a bot driver comes and waits for them.
     pub human_ride_request: bool,
-    /// `[dev] human_server_spawn` (a test aid, off by default): a dead local human is spawned server-side with kit 0.
-    pub human_server_spawn: bool,
     /// `[dev] human_takeover_test` (a test aid, off by default): once, the human on foot takes the first bot-held
     /// seat of any vehicle, without the reach test.
     pub human_takeover_test: bool,
@@ -1778,8 +1776,6 @@ static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(2);
 static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 /// `[dev] human_ride_request` (off by default).
 static HUMAN_RIDE_REQUEST: AtomicBool = AtomicBool::new(false);
-/// `[dev] human_server_spawn` (off by default).
-static HUMAN_SERVER_SPAWN: AtomicBool = AtomicBool::new(false);
 /// `[dev] human_takeover_test` (off by default; one-shot).
 static HUMAN_TAKEOVER_TEST: AtomicBool = AtomicBool::new(false);
 
@@ -1870,7 +1866,6 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     adapter.set_squad_lead_to_human(cfg.squad_lead_to_human);
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
-    HUMAN_SERVER_SPAWN.store(cfg.human_server_spawn, Ordering::Relaxed);
     HUMAN_TAKEOVER_TEST.store(cfg.human_takeover_test, Ordering::Relaxed);
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
@@ -3144,10 +3139,7 @@ mod ais_hooks {
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
-        // `[dev] human_server_spawn` (a test aid, BOT-LIVE1): BFBC2 has no host deploy, so a dead local human is
-        // spawned the bots' way (kit 0) for unattended runs.
-        let dev_spawn_human = human && HUMAN_SERVER_SPAWN.load(Ordering::Relaxed);
-        if (is_virtual_bot || dev_spawn_human) && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
+        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
             let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {
@@ -3161,10 +3153,7 @@ mod ais_hooks {
                 false
             };
             if should_try {
-                let ok = try_spawn_virtual_bot(player, ps.team_id, if dev_spawn_human { 0 } else { preferred_kit });
-                if dev_spawn_human {
-                    crate::log_line(&format!("[dev] human_server_spawn: pid={} team={} -> {ok}", ps.pid, ps.team_id));
-                }
+                let _ = try_spawn_virtual_bot(player, ps.team_id, preferred_kit);
             }
         }
 

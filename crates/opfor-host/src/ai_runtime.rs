@@ -118,7 +118,6 @@ struct DevConfig {
     bot_teams: u16,
     seat_takeover: bool,
     human_ride_request: bool,
-    human_server_spawn: bool,
     human_takeover_test: bool,
 }
 
@@ -141,7 +140,6 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         bot_teams: 2,
         seat_takeover: true,
         human_ride_request: false,
-        human_server_spawn: false,
         human_takeover_test: false,
     };
     let txt = crate::ini::read(path);
@@ -192,8 +190,6 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             "bot_seat_takeover" => cfg.seat_takeover = truthy,
             // A test aid (BOT-LIVE1): the local human asks for a ride every 10 s while on foot.
             "human_ride_request" => cfg.human_ride_request = truthy,
-            // A test aid (BOT-LIVE1): a dead local human is spawned server-side (BFBC2 has no host deploy).
-            "human_server_spawn" => cfg.human_server_spawn = truthy,
             // A test aid (BOT-LIVE1): once, the human takes the first bot-held seat anywhere (no reach test).
             "human_takeover_test" => cfg.human_takeover_test = truthy,
             "bot_teams" => {
@@ -818,7 +814,6 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             bot_teams: cfg.bot_teams,
             seat_takeover: cfg.seat_takeover,
             human_ride_request: cfg.human_ride_request,
-            human_server_spawn: cfg.human_server_spawn,
             human_takeover_test: cfg.human_takeover_test,
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
