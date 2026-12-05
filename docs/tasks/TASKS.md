@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-948 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 58, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 661, Dropped or merged 151.
+952 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 61, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 662, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (58)
+## Queued next (61)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -27,6 +27,7 @@
 | BOT-07 | bfo, nemesis | navai | Bots cannot get into vehicles: find how a server-side player enters a seat (pulsing ChangeVehicle never seats a virtual bot): BOT-MOVE1: pulsing EntryInputAction 16 (ChangeVehicle) at the seat, 2 of every 15 server frames, gives 0 mounts on every map; nemesis now times the mount out to foot-only plans (seat_refuse_ticks). The human enter ... |  |  |
 | BOT-08 | bfo, nemesis | navai | Rush bots never find the M-COMs live: discover the Rush objectives from the level, not only a sidefile: BOT-MOVE1: on MP_012GR Rush the M-COMs come only from an objectives sidefile and are not found live, so bots head for the other side's base capture point. |  |  |
 | BOT-09 | bfo, causeway | navai | INF-1: the game's part index is not causeway's bake ordinal for many objects; MP_004 reports nearly every object unknown: BOT-MOVE1: type-0x10 part events index the entity's part list at +0x50, which differs from the bake ordinal for 137 of 251 objects on MP_005 (object 3354: bake parts 0..1, game reports 0..13); on MP_004, 330-340 of ... |  |  |
+| BOT-10 | bfo | navai | Bots pick kit index 3 in eras with 3 kits: clamp the bot kit choice to the era's kit set: BF43-FIX-03: the bot kit choice can still be index 3, invalid in BF1943 Vanilla's 3-kit set. |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
 | ONS-PORT-01 | xenolith, bfo | onslaught | Onslaught for the end user from the player's own files: generated recipes on the PC MP levels, plus the Xbox-only parts ported when the DLC file is present: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
@@ -59,7 +60,6 @@
 | MENU-07 | bfo | menus | Console menus by keyboard: Q / E send LT / RT, no key reaches LB / RB / Start / RS, translated keys also reach the game, BFBC1's input dead-lock after the failed-load dialog: INPUT-INV G6 (functional, BFBC1 and BF1943): Checked against the engine's code table at 0x8FE38C: XBM7 (console_input.rs) sends LT / RT for Q / E while its comments say LB / RB; LB 0x134 / RB 0x135, Start outside ... |  |  |
 | HOST-04 | bfo | input | INP0-INP6 was marked done but never wired: connect input_scheme's presets, dead zones, trigger split, era profiles and rumble to HOST-02's read, or delete them: INPUT-INV G2 (process / functional, all eras): In opfor-host input_scheme.rs only init is ever called; presets, the radial dead zone, the trigger split, the per-era profiles (scheme = faithful \| standard) and rumble ... |  |  |
 | BF43-HOST-02 | bfo | input | BF1943 horn and landing gear: hard-coded H / G keys read even when the game is not focused, no pad binding, not rebindable: INPUT-INV G8 (functional, BF1943): eras/bf1943.rs reads H and G through GetAsyncKeyState. |  |  |
-| BF43-FIX-03 | bfo | pacific | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load: LIVE-CRASH1: with BF43-FIX-01 fixed, Wake loads on engine mode 2 to the kit / spawn screen, but deploying fails: the HUD sends selectKit('undefined'). Likely the kit list the BF1943 spawn screen reads is empty or ... |  |  |
 | BC1-FIX-04 | bfo | eras | BFBC1: Monastery Day2, Ignition Day1 and the quick-match game stay on kit selection; the play driver's deploy keys do not work on two maps: LIVE-CRASH1: after the deploy-crash fix a player spawned on Harbour Day1 and Beachhead Day1, but on Monastery Day2, Ignition Day1 and the quick-match game the session stayed on kit selection (no crash). It may be the ... |  |  |
 | ONS-PORT-05 | bfo | onslaught | Interim Onslaught: the Xbox data rides on all four of Napisal's levels (Napisal as stand-in base, Xbox data on top): The user (2026-12-04): keep Napisal's levels in as stand-ins for now, with the Xbox data riding on all his Onslaught levels. Today modules/onslaught/dist serves his base bundles (FIX7b, code-only, VR3 hung live); how ... |  |  |
 | MENU-09 | bfo | menus | Every level reachable from each era's own menus and server browser, proven live with RenderDoc captures: The user (2026-12-04): a RenderDoc round to ensure every level is accessible from each era's menu and server browser. Eras: BFBC2 (MP levels x modes, campaign), Vietnam, BFBC1 (Gold Rush MP + campaign), BF1943 ... |  |  |
@@ -67,6 +67,8 @@
 | BC1-SHD-07 | xenolith | shaders | BFBC1 Lotus_01 (SP_02): an instancing adapter so a non-instanced layout gets a program from DICE's instanced-only template: RX-BC1-7: Lotus_01 is still a donor on every API: its PC data has only non-instanced Standard parts (layout 931d0e3f), DICE's PC template entry has only instanced programs (key byte 4 = 1 or 2), and the planner wants ... |  |  |
 | SETUP-05 | bfo | release | Setup's Onslaught flow: detect what the player has, check the PC build, apply the recipes, port the DLC parts, label the edition: The user (2026-12-04): every Onslaught decision is accounted for in Setup. Decisions it must carry: recipes ship in bfo and apply to the player's PC MP levels (ONS-PORT-01); recipes accept only BFBC2's final PC build ... | ONS-PORT-01 |  |
 | HOST-07 | bfo | input | Wider pad support from DS4Windows and DsHidMini: DualShock 3 / 4, DualSense and other controllers, studied from the two reference clones: Reference clones (2026-12-04, shallow, read-only) in C:/Programming/Projects: DS4Windows (ds4windowsapp, 43c4aed, GPL-3.0: facts only, no code copied into MIT bfo) and DsHidMini (nefarius, 166eba5, BSD-3-Clause: code ... |  |  |
+| BF43-FIX-04 | bfo | pacific | BF1943: the in-process server refuses every spawn request (all kits, all spawn points, all four levels): BF43-FIX-03: with BF1943's own deploy menu working, doSpawn returns 1 with kit and spawn point set and the request (message 0x23, vtable 0x141DE50) leaves the client, but no soldier spawns. Not the kit set (Wake's ... |  |  |
+| BC1-FIX-05 | bfo | eras | BFBC1: crash after spawning on MP_Harbour_Day1 (eip 0x7A957B, read of +0xC through a null object): Seen in BF43-FIX-03's comparison run: BFBC1 spawned on MP_Harbour_Day1, then crashed at eip 0x7A957B reading +0xC through a null pointer; likely the open BFBC1 null-object bug from the earlier live runs. |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -79,6 +81,7 @@
 | REPO-09 | bfo, suite | repos | The standard bfo layout: BFBC2's own content to modules/bfbc2 (stockmp folded in), BFBC1 entries out of engine/, layer stacking declared in the module manifests, conversion intermediates out of modules/: Every other era is self-contained under modules/<era>, but BFBC2's own content lives in engine/ (10 GB: OPFOREngine.exe, frostbite.bin and DLLs together with every BFBC2 MP and campaign level, its menus, VO and ... |  |  |
 | TOOL-12 | suite | tooling | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones: BFO-DATA7: inputs identical to the record, but 194 graft answers differ; likely since 7221e524 (EditDbx arena merge, 2026-11-22: graft's model rewritten) the day after the answers were recorded (04da7174). Ignored ... |  |  |
 | BF43-SETUP-02 | bfo | release | BF1943's verify gate never runs: verify_bf1943.toml is missing: PORT-FRESH1: the install's verify step looks for a verify_bf1943.toml that does not exist, so BF1943 installs are never checked against their expected hashes, unlike BFBC1. |  |  |
+| REPO-10 | bfo | repos | Remove the retired Pacific War's dead leftovers from bfo: EP2 redirect, opforKitCount, the launcher's PACIFIC_KITS, the Pacific main-menu bundle, pacific HUD config and icons: BF43-FIX-03 listed Pacific War leftovers in bfo that nothing in BF1943 Vanilla needs: the EP2 redirect, opforKitCount, the launcher's PACIFIC_KITS, the Pacific main-menu bundle, the pacific HUD config and its icons. ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -174,7 +177,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (661)
+## Done (662)
 
 Most recent first.
 
@@ -207,6 +210,7 @@ Most recent first.
 | BFO-DATA3 | 2026-12-04 | 0.39.0 | suite | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout |  |
 | BFO-DATA2 | 2026-12-04 | unreleased | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
 | BFO-DATA1 | 2026-12-04 | 0.39.0 | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
+| BF43-FIX-03 | 2026-12-04 |  | bfo | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load |  |
 | BF43-FIX-01 | 2026-12-04 |  | bfo | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |  |
 | BC1-SHD-04 | 2026-12-04 |  | xenolith | BFBC1 Dx9 donors: MatMask (41), UgMask (16), Lotus_01, Smallstones, Debug entries |  |
 | BC1-MENU-01 | 2026-12-04 |  | bfo | BFBC1: no menu route into a Gold Rush match (quick match starts SP_01) |  |
