@@ -359,7 +359,7 @@ pub fn is_deploy_screen_command(name: &str) -> bool {
 /// `[dev] deploy_kit`: once the deploy screen has been up for the delay, select the kit and deploy, as the screen's
 /// own `selectKit` + `doSpawn` would (through this detour, so the usual shims and logs apply).
 #[cfg(target_arch = "x86")]
-fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
+fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: &str, args: &str) {
     use std::time::{Duration, Instant};
     static FIRST_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
     static IN_DEPLOY: AtomicBool = AtomicBool::new(false);
@@ -368,14 +368,17 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
         return;
     }
     // BOT-LIVE1: BFBC2's deploy screen sends its commands once, not every frame: once it has been seen, any later
-    // HUD command past the delay deploys (BFBC1 / BF1943 resend theirs, so nothing changes there).
+    // HUD command past the delay deploys until the game input comes back. BFBC1 / BF1943 resend theirs every
+    // frame: there only those deploy, as before.
     static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
     if is_deploy_screen_command(name) {
         SCREEN_SEEN.store(true, Ordering::Relaxed);
-    } else if name == "doSpawn" {
+    } else if name == "enableGameInput" && args.trim() == "1" {
+        // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
     }
-    if !SCREEN_SEEN.load(Ordering::Relaxed) {
+    let resends = matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943);
+    if (resends && !is_deploy_screen_command(name)) || !SCREEN_SEEN.load(Ordering::Relaxed) {
         return;
     }
     let done = DEV_DEPLOY_DONE.load(Ordering::Relaxed);
@@ -394,7 +397,6 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
     *first = Some(now);
     drop(first);
     DEV_DEPLOY_DONE.store(done + 1, Ordering::Relaxed);
-    SCREEN_SEEN.store(false, Ordering::Relaxed);
     crate::log_line(&format!(
         "era_ui: [dev] deploy_kit: selectKit('{kit}') + doSpawn (try {} of {DEV_DEPLOY_TRIES})",
         done + 1
@@ -444,7 +446,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             crate::log_line(&format!("hudprobe({mode:?}): FSCommand:{name}('{args}')"));
         }
     }
-    dev_deploy_tick(hud_self, edx, &name);
+    dev_deploy_tick(hud_self, edx, mode, &name, &args);
 
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
