@@ -235,7 +235,8 @@ pub fn stamp_bundle(
     }
 
     if let Some(set) = kits {
-        let k = apply_kit_set(&mut entries, set).map_err(|e| format!("{}: kit set {}: {e}", bundle_path.display(), set.id))?;
+        let k = apply_kit_set(&mut entries, set)
+            .map_err(|e| format!("{}: kit set {}: {e}", bundle_path.display(), set.id))?;
         rep.checked += k.updated + k.already_ok;
         rep.already_ok += k.already_ok;
         rep.updated += k.updated;
@@ -314,7 +315,10 @@ pub fn stamp_root(
     }
     if matches!(filter_era, None | Some("bf1943")) {
         // BF1943 Vanilla's kits: BF1943's own three a side, which its deploy screen lists (BF43-FIX-03)
-        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut kit_targets);
+        collect_level_bundles(
+            &opfor.join("modules").join("bf1943").join("levels"),
+            &mut kit_targets,
+        );
         targets.extend(kit_targets.iter().cloned());
         let ww2_startup = opfor
             .join("modules")
