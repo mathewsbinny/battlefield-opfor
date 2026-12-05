@@ -1767,6 +1767,9 @@ pub struct AisRest2Config {
     pub human_ride_request: bool,
     /// `[dev] human_server_spawn` (a test aid, off by default): a dead local human is spawned server-side with kit 0.
     pub human_server_spawn: bool,
+    /// `[dev] human_takeover_test` (a test aid, off by default): once, the human on foot takes the first bot-held
+    /// seat of any vehicle, without the reach test.
+    pub human_takeover_test: bool,
 }
 
 /// The teams the virtual bots are dealt to (`[dev] bot_teams`).
@@ -1777,6 +1780,8 @@ static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 static HUMAN_RIDE_REQUEST: AtomicBool = AtomicBool::new(false);
 /// `[dev] human_server_spawn` (off by default).
 static HUMAN_SERVER_SPAWN: AtomicBool = AtomicBool::new(false);
+/// `[dev] human_takeover_test` (off by default; one-shot).
+static HUMAN_TAKEOVER_TEST: AtomicBool = AtomicBool::new(false);
 
 /// The active era's kit count (BOT-10): the mode table's (BFBC1: 5, BF1943 Vanilla: 3), else BFBC2's 4.
 fn active_kit_count() -> u8 {
@@ -1866,6 +1871,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
     HUMAN_SERVER_SPAWN.store(cfg.human_server_spawn, Ordering::Relaxed);
+    HUMAN_TAKEOVER_TEST.store(cfg.human_takeover_test, Ordering::Relaxed);
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
@@ -3456,9 +3462,13 @@ mod ais_hooks {
         let now = seat_clock_s();
         let probe = crate::bot_seats::live::LiveSeats;
         let is_bot = |p: usize| VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&p));
+        // `[dev] human_takeover_test` (a test aid, one-shot): the human on foot takes the first bot-held seat of any
+        // vehicle, wherever it is, once the round has run 30 s.
+        let forced = ps.seat.is_none() && HUMAN_TAKEOVER_TEST.load(Ordering::Relaxed) && now >= 30.0;
+        let every = if forced { 2.0 } else { 0.5 };
         let due = TAKEOVER_LAST
             .try_lock()
-            .is_ok_and(|m| m.get(&player).is_none_or(|&t| now - t >= 0.5));
+            .is_ok_and(|m| m.get(&player).is_none_or(|&t| now - t >= every));
         if !due {
             return;
         }
@@ -3472,8 +3482,9 @@ mod ais_hooks {
                 .map(|t| (t, true))
         } else {
             let Some(pos) = ps.pos_fb else { return };
-            if !probe.input_held(player, crate::bot_seats::EIA_CHANGE_VEHICLE)
-                || crate::bot_seats::seat_cooldown(&LiveMemory, player) > 0.0
+            if !forced
+                && (!probe.input_held(player, crate::bot_seats::EIA_CHANGE_VEHICLE)
+                    || crate::bot_seats::seat_cooldown(&LiveMemory, player) > 0.0)
             {
                 return;
             }
@@ -3490,7 +3501,7 @@ mod ais_hooks {
                                 v.matrix[13] - pos[1],
                                 v.matrix[14] - pos[2],
                             ];
-                            d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
+                            forced || d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
                         })
                         .map(|v| v.ptr),
                 );
@@ -3504,13 +3515,25 @@ mod ais_hooks {
                                 s.pos_fb[1] - pos[1],
                                 s.pos_fb[2] - pos[2],
                             ];
-                            d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
+                            forced || d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
                         })
                         .map(|(&p, _)| p),
                 );
             }
             near.into_iter()
-                .find_map(|v| crate::bot_seats::takeover_on_foot(v, &live_seats(v), pos, &is_bot))
+                .find_map(|v| {
+                    let seats = live_seats(v);
+                    // The test aid stands the human at the first seat's entry point (the reach rule is unit-tested).
+                    let at = if forced {
+                        seats
+                            .iter()
+                            .find_map(|s| s.entry_point)
+                            .map_or(pos, |ep| [ep[0], ep[1] - crate::bot_seats::EYE_HEIGHT_M, ep[2]])
+                    } else {
+                        pos
+                    };
+                    crate::bot_seats::takeover_on_foot(v, &seats, at, &is_bot)
+                })
                 .map(|t| (t, false))
         };
         let Some((t, seated)) = found else { return };
@@ -3531,6 +3554,15 @@ mod ais_hooks {
             t.seat,
             t.bot_to.map_or("\"out\"".to_string(), |s| s.to_string()),
         ));
+        if forced {
+            let seat_now = crate::bot_seats::player_seat(&LiveMemory, player);
+            crate::log_line(&format!(
+                r#"{{"ev":"bot_veh","t":{now:.1},"kind":"takeover_check","forced":true,"human_seat":"{seat_now:x?}"}}"#
+            ));
+            if outcome == "taken" {
+                HUMAN_TAKEOVER_TEST.store(false, Ordering::Relaxed);
+            }
+        }
     }
 
     /// The scan's other vehicles: one-seat guns become emplacements (stable ids, occupant, team, DICE's seat flags);
