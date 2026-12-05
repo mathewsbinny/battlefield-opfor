@@ -364,7 +364,18 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
     static FIRST_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
     static IN_DEPLOY: AtomicBool = AtomicBool::new(false);
     let kit = DEV_DEPLOY_KIT.load(Ordering::Relaxed);
-    if kit < 0 || !is_deploy_screen_command(name) || IN_DEPLOY.load(Ordering::Relaxed) {
+    if kit < 0 || IN_DEPLOY.load(Ordering::Relaxed) {
+        return;
+    }
+    // BOT-LIVE1: BFBC2's deploy screen sends its commands once, not every frame: once it has been seen, any later
+    // HUD command past the delay deploys (BFBC1 / BF1943 resend theirs, so nothing changes there).
+    static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
+    if is_deploy_screen_command(name) {
+        SCREEN_SEEN.store(true, Ordering::Relaxed);
+    } else if name == "doSpawn" {
+        SCREEN_SEEN.store(false, Ordering::Relaxed);
+    }
+    if !SCREEN_SEEN.load(Ordering::Relaxed) {
         return;
     }
     let done = DEV_DEPLOY_DONE.load(Ordering::Relaxed);
@@ -383,6 +394,7 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
     *first = Some(now);
     drop(first);
     DEV_DEPLOY_DONE.store(done + 1, Ordering::Relaxed);
+    SCREEN_SEEN.store(false, Ordering::Relaxed);
     crate::log_line(&format!(
         "era_ui: [dev] deploy_kit: selectKit('{kit}') + doSpawn (try {} of {DEV_DEPLOY_TRIES})",
         done + 1

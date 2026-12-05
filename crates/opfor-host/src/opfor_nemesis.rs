@@ -3425,16 +3425,21 @@ mod ais_hooks {
     }
 
     /// The direct call (F2), on the server thread, and its `bot_veh` line.
-    fn run_seat_act(player: usize, pid: u32, act: SeatAct, event: Option<SeatEvent>) {
+    fn run_seat_act(player: usize, pid: u32, act: SeatAct, mut event: Option<SeatEvent>) {
         let mut calls = crate::bot_seats::live::LiveSeats;
         let ok = match act {
             SeatAct::Enter { vehicle, seat } => {
                 if calls.allowed(vehicle, player, seat) {
                     calls.enter(player, vehicle, seat);
-                    Some(
-                        crate::bot_seats::player_seat(&LiveMemory, player) == Some((vehicle, seat)),
-                    )
+                    let seated = crate::bot_seats::player_seat(&LiveMemory, player) == Some((vehicle, seat));
+                    if !seated && let Some(e) = event.as_mut() {
+                        e.reason = "allowed, entry did not seat";
+                    }
+                    Some(seated)
                 } else {
+                    if let Some(e) = event.as_mut() {
+                        e.reason = "vt+0x104 refused";
+                    }
                     Some(false)
                 }
             }
@@ -3454,7 +3459,7 @@ mod ais_hooks {
         let probe = crate::bot_seats::live::LiveSeats;
         let is_bot = |p: usize| VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&p));
         // `[dev] human_takeover_test` (a test aid, one-shot): the human on foot takes the first bot-held seat of any
-        // vehicle, wherever it is, once the round has run 30 s.
+        // vehicle, wherever it is, once alive for 20 s.
         let alive_s = TAKEOVER_ALIVE_SINCE.try_lock().ok().map_or(0.0, |mut m| {
             if ps.alive {
                 now - *m.entry(player).or_insert(now)
