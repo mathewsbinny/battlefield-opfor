@@ -17,7 +17,7 @@
 //! - **Presets (INP6):** `[input] stick_preset` / `button_preset` apply to the read before it is used.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -375,6 +375,8 @@ pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Pa
 // ---------------------------------------------------------------------------------------------------------------
 
 static PREV_BUTTONS: AtomicU16 = AtomicU16::new(0);
+/// The first pad input of the run has been logged.
+static FED: AtomicBool = AtomicBool::new(false);
 
 fn active_mode() -> ModeId {
     crate::hooks::STATE
@@ -397,7 +399,14 @@ fn game_frame() -> Option<PadFrame> {
         XInputGamepad::default()
     };
     let prev = PREV_BUTTONS.swap(gp.buttons, Ordering::AcqRel);
-    Some(frame_from(&gp, active_mode(), prev))
+    let mode = active_mode();
+    if crate::controller::gamepad_active(&gp) && !FED.swap(true, Ordering::AcqRel) {
+        crate::log_line(&format!(
+            "pad: first pad input fed to the game ({src:?}, {mode:?}, buttons {:#06X})",
+            gp.buttons
+        ));
+    }
+    Some(frame_from(&gp, mode, prev))
 }
 
 #[cfg(target_arch = "x86")]
