@@ -118,7 +118,17 @@ pub enum ShimAction {
     /// A HUD command whose native case reads two comma-separated parts, sent with fewer (BFBC1's one-argument
     /// `selectWeapon`): tracked and acknowledged, never passed on (the native case would read past its one part).
     HandleShortArgs,
+    /// BF1943's auto-spawn: its deploy screen sends `selectSpawnPoint('-1')` when no spawn point is picked, which
+    /// the Xbox engine read as "pick one for me". BFBC2's `selectSpawnPoint` case (0x76DDA0) stores the index at
+    /// HUD +0x271F4 and `doSpawn` (0x764020) asks 0x749660 for that spawn point, which gives none for an index below
+    /// 0, so the spawn is dropped. Passed on as [`BF1943_AUTO_SPAWN_POINT`] (BF43-FIX-03).
+    Bf1943AutoSpawnPoint,
 }
+
+/// The spawn point index BF1943's auto-spawn is given: the first of the team's spawn points (0x749660's list).
+/// The Xbox engine's own auto-spawn choice is not known yet (MENU-X360).
+pub const BF1943_AUTO_SPAWN_POINT: &str = "0";
+const BF1943_AUTO_SPAWN_POINT_C: &[u8] = b"0\0";
 
 /// The HUD dispatcher's cases (0x7764F0) that split the argument at commas (0x5175F0) and read the second part
 /// unconditionally (`[parts + 0xC]`): `zoomMinimap` 0x776592, `addEvent` 0x7767CB, `selectWeapon` 0x776A2F,
@@ -157,6 +167,9 @@ pub fn classify_fscommand_args(mode: ModeId, name: &str, args: &str) -> ShimActi
                 ShimAction::HandleArray
             }
             "clearDeathMessages" | "clearLocalDeathMessages" => ShimAction::BridgeClearMessages,
+            "selectSpawnPoint" if mode == ModeId::Bf1943 && args.trim() == "-1" => {
+                ShimAction::Bf1943AutoSpawnPoint
+            }
             "setActiveAwardInRound" if mode == ModeId::Bfbc1 => ShimAction::HandleAward,
             "popupRequest" | "requestFLEntry" | "setFLListPageNr" | "setLBListPageNr"
             | "startMusic" | "startTutorial"
@@ -182,6 +195,8 @@ pub struct EraUiState {
     pub lb_page: i32,
     /// BFBC1's one-argument `selectWeapon` (its kit's weapon choice), kept for when BFBC1's kits land.
     pub era_weapon_choice: String,
+    /// The last `selectKit` index the HUD sent (logged with each `doSpawn`).
+    pub kit_choice: String,
     pub logged_cmds: HashSet<String>,
 }
 
@@ -197,6 +212,7 @@ impl EraUiState {
             fl_page: 0,
             lb_page: 0,
             era_weapon_choice: String::new(),
+            kit_choice: String::new(),
             logged_cmds: HashSet::new(),
         }
     }
@@ -286,6 +302,24 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         )),
         _ => {}
     }
+    // the kit each deploy is made with (the probe above stops after 400 lines; the deploy screen resends its
+    // choice every frame)
+    match name.as_str() {
+        "selectKit" => {
+            if let Some(s) = UI_STATE.lock().ok().as_mut().and_then(|g| g.as_mut()) {
+                s.kit_choice = args.clone();
+            }
+        }
+        "doSpawn" => {
+            let kit = UI_STATE
+                .lock()
+                .ok()
+                .and_then(|g| g.as_ref().map(|s| s.kit_choice.clone()))
+                .unwrap_or_default();
+            crate::log_line(&format!("era_ui({mode:?}): doSpawn with kit index '{kit}'"));
+        }
+        _ => {}
+    }
 
     match classify_fscommand_args(mode, &name, &args) {
         ShimAction::PassThrough => {
@@ -357,6 +391,23 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
                 crate::log_line(&format!(
                     "era_ui({mode:?}): FSCommand:{name}('{args}') has fewer than the two parts the HUD case reads; acknowledged, not passed on"
                 ));
+            }
+        }
+        ShimAction::Bf1943AutoSpawnPoint => {
+            let should_log = UI_STATE
+                .lock()
+                .ok()
+                .and_then(|mut g| g.as_mut().map(|s| s.logged_cmds.insert(name.clone())))
+                .unwrap_or(false);
+            if should_log {
+                crate::log_line(&format!(
+                    "era_ui({mode:?}): FSCommand:{name}('{args}') is BF1943's auto-spawn; passed on as spawn point {BF1943_AUTO_SPAWN_POINT}"
+                ));
+            }
+            if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
+                unsafe {
+                    orig(hud_self, edx, name_ptr, BF1943_AUTO_SPAWN_POINT_C.as_ptr());
+                }
             }
         }
         ShimAction::HandleBf1943Legacy => {
@@ -520,6 +571,30 @@ mod tests {
         assert!(st.apply_short_args("selectWeapon", "2"));
         assert!(!st.apply_short_args("selectWeapon", "3"));
         assert_eq!(st.era_weapon_choice, "3");
+    }
+
+    #[test]
+    fn bf1943_auto_spawn_is_given_a_spawn_point() {
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bf1943, "selectSpawnPoint", "-1"),
+            ShimAction::Bf1943AutoSpawnPoint
+        );
+        assert_eq!(BF1943_AUTO_SPAWN_POINT.as_bytes(), b"0");
+        // a picked spawn point, the squad spawn, and the other eras pass through
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bf1943, "selectSpawnPoint", "2"),
+            ShimAction::PassThrough
+        );
+        assert_eq!(
+            classify_fscommand_args(ModeId::Bf1943, "selectSquadSpawn", "-1"),
+            ShimAction::PassThrough
+        );
+        for mode in [ModeId::Bfbc1, ModeId::Bfbc2] {
+            assert_eq!(
+                classify_fscommand_args(mode, "selectSpawnPoint", "-1"),
+                ShimAction::PassThrough
+            );
+        }
     }
 
     #[test]

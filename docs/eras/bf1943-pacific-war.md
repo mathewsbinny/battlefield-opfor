@@ -60,6 +60,15 @@
     the three kits; each kit's soldier gets its name and weapons); the mode table's `kit_count` (3) comes from it.
     A BF1943+ set is a second file of the same form.
   - Weapon substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons are listed in that file.
+  - Auto-spawn: the screen sends `selectSpawnPoint('-1')` when no spawn point is picked (the Xbox engine chose
+    one). BFBC2's case (0x76DDA0) stores it at HUD +0x271F4 and `doSpawn` (0x764020) asks 0x749660 for that spawn
+    point, which gives none below 0, so the request was dropped. The host passes it on as spawn point 0
+    (`era_ui`, BF43-FIX-03); which point the Xbox picked is still open (MENU-X360).
+  - Still open (live, 2026-12-04): on all four levels the screen now sends `selectKit('0'/'1'/'2')` and `doSpawn`
+    (0x764020 returns 1, the spawn request is sent), but no soldier spawns. The same happens with the levels'
+    original Pacific War data, and with spawn points 0-5, so neither the kit set nor the spawn point is the cause.
+    BFBC1 spawns with the same commands (one-part `selectWeapon`, empty weapon choice). The request (message type
+    0x23, vtable 0x141DE50) is refused after it is sent; that refusal is the next round's (BF43-SPAWN-01).
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).
