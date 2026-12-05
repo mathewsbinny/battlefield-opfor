@@ -56,13 +56,16 @@ fn find<'a>(entries: &'a [FbrbEntry], lower: &str) -> Option<&'a FbrbEntry> {
     entries.iter().find(|e| e.name.eq_ignore_ascii_case(lower))
 }
 
-/// The `(extension, type, flags, data)` the deploy screen of `kit_set` takes, from the bundle's own BF1943 screen
-/// (Vanilla) or BFBC2's stock one (`stock`, Pacific). `Ok(None)` for Vanilla in a bundle without BF1943's HUD.
+/// One deploy-screen entry: `(extension, type, flags, data)`.
+type ScreenEntry = (&'static str, String, u32, Vec<u8>);
+
+/// The entries the deploy screen of `kit_set` takes, from the bundle's own BF1943 screen (Vanilla) or BFBC2's stock
+/// one (`stock`, Pacific). `Ok(None)` for Vanilla in a bundle without BF1943's HUD.
 fn wanted(
     entries: &[FbrbEntry],
     kit_set: &str,
     stock: Option<&[FbrbEntry]>,
-) -> Result<Option<Vec<(&'static str, String, u32, Vec<u8>)>>, String> {
+) -> Result<Option<Vec<ScreenEntry>>, String> {
     let mut out = Vec::new();
     if kit_set == BF1943_PACIFIC {
         let stock = stock
