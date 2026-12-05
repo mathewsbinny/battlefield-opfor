@@ -2140,7 +2140,8 @@ fn port_bfbc1_streaming(
         return Err(e);
     }
     // PORT-FRESH1: free the ~1.4 GB of kept streams before xenolith starts; xenolith builds the ~3.2 GB PC bundle
-    // in memory, and on a 15 GB machine under load the two together ran out (allocation failure, no output)
+    // in one allocation, and with the commit charge near its limit that allocation failed (`memory allocation of
+    // 3178627072 bytes failed`); holding these streams too only adds to the charge
     drop(filtered);
     drop(wanted);
     let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
