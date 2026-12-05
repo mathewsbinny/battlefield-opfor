@@ -13,6 +13,33 @@ up by name in icmp.dll; an IPv6 bind to `::` is not rewritten to loopback (laten
 are unguarded but send nothing; the extension-function constant (ConnectEx) is nowhere in the exe. NetHASP's
 look-ups of WSOCK32 functions at 0x12A8F80 sit in the copy-protection range and were not analysed.
 
+**NET-01 (2026-12-05, live): hooked in place from process start.** The Windows Firewall prompt ("allow public and
+private networks to access opforengine") came from a socket no import route could see: `renderdoc.dll`, injected by
+`renderdoccmd capture` before the host's entry point, opens TCP 0.0.0.0:38920 for its target control
+(`WSASocketW`, `bind`, `listen` from its own imports). Seen live from a fresh exe path: netstat showed
+`TCP 0.0.0.0:38920 LISTENING` for OPFOREngine.exe and PickerHost.exe opened the prompt at once. The game itself made
+no socket in the same kind of session (BFBC2 MP_001 without RenderDoc: no endpoint, no prompt). An unanswered prompt
+stays on screen after the process ends, which is why later rounds without RenderDoc still saw it.
+
+The guard now:
+- hooks the guarded exports themselves (WS2_32, WinHTTP, IPHLPAPI, NETAPI32 all start with the hot-patch prologue
+  `8B FF 55 8B EC`), so every module's calls go through it, by import, ordinal or `GetProcAddress`; the import-table
+  route stays as the fallback for a function whose prologue differs (and for the exe's own `GetProcAddress`);
+- hooks WS2_32 from a TLS callback of OPFOREngine.exe, which the loader runs before the entry point and before a DLL
+  injected into the suspended process runs its DllMain; WinHTTP / IPHLPAPI / NETAPI32 at `init`, before the game's
+  import table is resolved. Calls made before the logger are kept and written at `init` ("[before the log]");
+- rewrites **every** non-loopback local address in `bind` (the wildcard, a LAN or public interface's address, IPv6
+  global / link-local) to the family's loopback, port kept;
+- binds an unbound socket to loopback before `connect` / `WSAConnect` / `sendto` / `WSASendTo` / `WSASendMsg` (the
+  export and the `WSAIoctl` extension pointer), where Windows would bind it to the wildcard address;
+- refuses `listen` on a socket bound to a non-loopback address (bound before the guard saw it);
+- adds `WSASocketA` / `WSASocketW` / `GetAddrInfoW` / `WSAIoctl` (extension look-ups logged) to the set, and logs each
+  call's caller module (the hook stub keeps the return address in a TLS slot).
+
+Live proof (NET-01 results.json): from a brand-new exe path under RenderDoc, the log reads
+`net bind(sock 636, 0.0.0.0:38920 -> 127.0.0.1:38920 (loopback only)) -> 0 (WSA 0) by renderdoc.dll`, netstat shows
+only `127.0.0.1:38920`, and no new prompt appears.
+
 ## The sites
 
 | Site | Address | Kind | Era | Verdict | Defects |

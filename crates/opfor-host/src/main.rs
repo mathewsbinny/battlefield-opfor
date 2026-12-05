@@ -239,6 +239,11 @@ pub(crate) fn log_line(msg: &str) {
     let _ = queue_line(msg.to_string());
 }
 
+/// Whether `log_line` reaches the log yet (the network guard keeps the lines of calls made before it in memory).
+pub(crate) fn logger_ready() -> bool {
+    LOG_TX.get().is_some()
+}
+
 pub(crate) fn signal_engine_ready() {
     if let Some(p) = READY_FLAG_PATH.get() {
         let _ = fs::write(p, "ready\n");
