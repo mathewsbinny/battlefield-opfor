@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-953 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 62, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 662, Dropped or merged 151.
+954 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 63, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 5, Done 662, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (62)
+## Queued next (63)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -70,6 +70,7 @@
 | BF43-FIX-04 | bfo | pacific | BF1943: the in-process server refuses every spawn request (all kits, all spawn points, all four levels): BF43-FIX-03: with BF1943's own deploy menu working, doSpawn returns 1 with kit and spawn point set and the request (message 0x23, vtable 0x141DE50) leaves the client, but no soldier spawns. Not the kit set (Wake's ... |  |  |
 | BC1-FIX-05 | bfo | eras | BFBC1: crash after spawning on MP_Harbour_Day1 (eip 0x7A957B, read of +0xC through a null object): Seen in BF43-FIX-03's comparison run: BFBC1 spawned on MP_Harbour_Day1, then crashed at eip 0x7A957B reading +0xC through a null pointer; likely the open BFBC1 null-object bug from the earlier live runs. |  |  |
 | BF43-SETUP-03 | bfo | pacific | BF1943: keep the Pacific War kit set assemblable and installable by Setup (bf1943_pacific.kits beside Vanilla's): User 2026-12-04: with Pacific War retired and BF1943 Vanilla's kit set written by era-tags (BF43-FIX-03), the Pacific War's 4 BFBC2-style kits (KIT_ASSAULT/ENGINEER/MEDIC/RECON_NAM, BFBC2-donor weapons) must still be ... |  |  |
+| BF43-FIX-05 | bfo | pacific | BF1943 Vanilla installs stand-in weapons (expack, wrench, k98) and possibly BFBC2-balanced rebuild blueprints: Vanilla must use BF1943's own weapons and gadgets: User 2026-12-04: Vanilla must install BF1943's original gadgets and weapons; only BF1943+ may use stand-ins. bf1943_vanilla.kits (BF43-FIX-03) substitutes expack -> NAM_Gadget_TNT_WW2, wrench / wrench_jap -> ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
