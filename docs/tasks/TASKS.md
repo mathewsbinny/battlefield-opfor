@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-977 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 77, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 664, Dropped or merged 151.
+978 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 78, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 5, Done 664, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (77)
+## Queued next (78)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -76,6 +76,7 @@
 | HOST-09 | bfo | input | Rerun HOST-02's 8 virtual-pad live plans (Vietnam, BFBC1, BF1943, Onslaught and the console menus) once the firewall prompt is answered: HOST-02: only BFBC2 MP_005 ran live; the plans and driver are ready (_rounds/host-02/drive.py, plans/, mkplans.py). One session also fell back to the main menu during the MP_005 load, once in 4 runs, cause unknown. |  |  |
 | BF43-FIX-07 | bfo | pacific | BF1943 Pacific kit set: the deploy screen stays BF1943's 3-card igm_mp_cq with blank cards (deploy1943 replaces only Menu/igm_mp): BF43-LIVE-03 (movie_probe): BF1943's HUD (hud_root_cq) loads the deploy movie igm_mp_cq by name, but deploy1943 (BF43-SETUP-03) swaps only Menu/igm_mp, so with --kitset bf1943-pacific the player sees 3 blank cards ... |  |  |
 | BF43-FIX-08 | bfo, xenolith | pacific | BF1943 in-game HUD text draws as blank grey boxes: BF43-LIVE-03 screenshots: after spawning, BF1943's in-game HUD text renders as blank grey boxes (pre-existing). |  |  |
+| NET-01 | bfo | eras | OPFOREngine never triggers the Windows Firewall prompt: find the socket that gets past the offline network guard and close the gap at the guard: User ruling 2026-12-05: the OPFOR Hub (OPFOR.exe, opfor-launcher) may access the internet; OPFOREngine.exe (the game, opfor-host) must not. Every new OPFOREngine.exe path shows the Windows Firewall 'allow public and ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
