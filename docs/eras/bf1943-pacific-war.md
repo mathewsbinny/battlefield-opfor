@@ -66,15 +66,16 @@
     whose data team is the player's own (`era_ui`, BF43-FIX-04; BF43-FIX-03 passed 0). The capture points'
     spawners are neutral in BF1943's data: the HUD lists them for both teams, but the server gives each the team
     of its capture point (0 until captured) and refuses a spawn whose spawner team differs from the player's
-    (0x72D910). Index 0 on Wake is the neutral airfield, so 0 was always refused; the team's HQ spawner (Wake: 5
-    for the Allies, 6 for the Axis) is chosen now. Which point the Xbox picked is still open (MENU-X360).
-  - Still open (live, 2026-12-04): on all four levels the screen now sends `selectKit('0'/'1'/'2')` and `doSpawn`
-    (0x764020 returns 1, the spawn request is sent), but no soldier spawns. The same happens with the levels'
-    original Pacific War data, and with spawn points 0-5, so neither the kit set nor the spawn point is the cause.
-    BFBC1 spawns with the same commands (one-part `selectWeapon`, empty weapon choice). The request (message type
-    0x23, vtable 0x141DE50) is refused after it is sent; that refusal is the next round's (BF43-SPAWN-01).
-    BF43-FIX-04 (static) found the neutral-spawn-point refusal above; a picked own-team point (the carrier, 5)
-    was refused too, so a second check refuses as well: its candidates and live probes are in BF43-FIX-04's notes.
+    (0x72D910). Index 0 on Wake is the neutral airfield, so 0 was always refused; the team's HQ spawner is chosen
+    now. The client's list (0x740B10) is not in LevelData order: live on Wake it reads data teams
+    `[0, 0, 0, 0, 0, 2, 1]`, so the Allies' carrier is 6 and the Axis' 5. Which point the Xbox picked is still open
+    (MENU-X360).
+  - Spawn proven live (BF43-LIVE-03, 2026-12-05): with the team pick, a soldier spawns with each of Vanilla's three
+    kits on all four levels. The spawn request is message 0x19 (0x23 is the kit configuration); the server's spawn
+    (0x555990) returns 1 on the team's own spawner. BF43-FIX-03's run with spawn point 5 picked the Axis carrier
+    for an Allied player, which the same team check refused: there is no second refusing check.
+  - `[dev] deploy_kit = N` (with `deploy_delay_ms`) makes the host itself select kit N and deploy once the deploy
+    screen has been up for the delay (up to three tries), for unattended runs that cannot hold the window's focus.
   - BF43-SETUP-03 (2026-12-04): **two kit sets**, chosen in Setup (BF1943 Vanilla by default) and recorded as
     `kit_set` in `modules/bf1943/manifest.toml` (written through the install ledger by `write-manifests`):
     - `bf1943-vanilla`: BF1943's original three kits, shown by BF1943's own deploy screen (`Menu/igm_mp_cq` laid
@@ -84,6 +85,10 @@
       installed levels (identical on all four) into `crates/opfor-vfs/data/kitsets/bf1943_pacific.kits` with
       `opfor-cli kitset-capture`. Its deploy screen is BFBC2's 4-card one: stock `Menu/igm_mp` from BFBC2's
       `mp_common` ingame bundle, with the CV10b kit portraits.
+      Not shown yet (live, BF43-LIVE-03): the HUD (BF1943's `hud_root_cq`, laid over `Menu/hud_root`) loads the
+      movie part `igm_mp_cq` by name, not `igm_mp`, so the Pacific set still gets BF1943's 3-card screen. Its
+      readKits() keeps only Infantry / Rifleman / Scout, so the cards are blank and it sends `selectKit('undefined')`.
+      The Pacific kits themselves spawn (host-chosen kits 0-3 on all four levels).
     - `opfor-cli era-tags --kitset <id>` writes a set into the BF1943 levels (kits), the two BF1943 ingame bundles
       (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; both ways, idempotent,
       `--check` aware. Without `--kitset` it keeps the installed set (`sync-cache` and `era-ui-input-parity` do the

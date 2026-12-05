@@ -331,6 +331,76 @@ pub fn set_hud_command_probe(on: bool) {
     HUD_COMMAND_PROBE.store(on, Ordering::Relaxed);
 }
 
+/// `[dev] deploy_kit`: the kit index the host deploys with by itself (-1 = off), for unattended runs that cannot
+/// hold the window's focus. `[dev] deploy_delay_ms`: how long the deploy screen is shown first.
+static DEV_DEPLOY_KIT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static DEV_DEPLOY_DELAY_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(8000);
+/// Deploys made so far (at most [`DEV_DEPLOY_TRIES`]: a refused spawn leaves the deploy screen up).
+#[cfg(target_arch = "x86")]
+static DEV_DEPLOY_DONE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[cfg(target_arch = "x86")]
+const DEV_DEPLOY_TRIES: u32 = 3;
+
+/// Set `[dev] deploy_kit` / `deploy_delay_ms` (from `opfor.ini`).
+pub fn set_dev_deploy(kit: i32, delay_ms: u32) {
+    DEV_DEPLOY_KIT.store(kit, Ordering::Relaxed);
+    DEV_DEPLOY_DELAY_MS.store(delay_ms, Ordering::Relaxed);
+}
+
+/// The deploy screens' own commands, sent while the screen is up (BF1943's resends `selectSpawnPoint` each frame).
+#[must_use]
+pub fn is_deploy_screen_command(name: &str) -> bool {
+    matches!(
+        name,
+        "selectKit" | "selectSpawnPoint" | "selectSquadSpawn" | "selectWeapon"
+    )
+}
+
+/// `[dev] deploy_kit`: once the deploy screen has been up for the delay, select the kit and deploy, as the screen's
+/// own `selectKit` + `doSpawn` would (through this detour, so the usual shims and logs apply).
+#[cfg(target_arch = "x86")]
+fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, name: &str) {
+    use std::time::{Duration, Instant};
+    static FIRST_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
+    static IN_DEPLOY: AtomicBool = AtomicBool::new(false);
+    let kit = DEV_DEPLOY_KIT.load(Ordering::Relaxed);
+    if kit < 0 || !is_deploy_screen_command(name) || IN_DEPLOY.load(Ordering::Relaxed) {
+        return;
+    }
+    let done = DEV_DEPLOY_DONE.load(Ordering::Relaxed);
+    if done >= DEV_DEPLOY_TRIES {
+        return;
+    }
+    let delay = Duration::from_millis(u64::from(DEV_DEPLOY_DELAY_MS.load(Ordering::Relaxed)));
+    let Ok(mut first) = FIRST_SEEN.lock() else {
+        return;
+    };
+    let now = Instant::now();
+    let since = *first.get_or_insert(now);
+    if now.duration_since(since) < delay {
+        return;
+    }
+    *first = Some(now);
+    drop(first);
+    DEV_DEPLOY_DONE.store(done + 1, Ordering::Relaxed);
+    crate::log_line(&format!(
+        "era_ui: [dev] deploy_kit: selectKit('{kit}') + doSpawn (try {} of {DEV_DEPLOY_TRIES})",
+        done + 1
+    ));
+    IN_DEPLOY.store(true, Ordering::Relaxed);
+    let kit_c = std::ffi::CString::new(kit.to_string()).unwrap_or_default();
+    unsafe {
+        detour_ingame_fscommand(
+            hud_self,
+            edx,
+            b"selectKit\0".as_ptr(),
+            kit_c.as_ptr().cast(),
+        );
+        detour_ingame_fscommand(hud_self, edx, b"doSpawn\0".as_ptr(), b"\0".as_ptr());
+    }
+    IN_DEPLOY.store(false, Ordering::Relaxed);
+}
+
 #[cfg(target_arch = "x86")]
 type IngameFsCmdFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, *const u8);
 
@@ -357,6 +427,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             crate::log_line(&format!("hudprobe({mode:?}): FSCommand:{name}('{args}')"));
         }
     }
+    dev_deploy_tick(hud_self, edx, &name);
 
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
@@ -670,6 +741,25 @@ mod tests {
         assert_eq!(pick_auto_spawn_index(&[2, 2], 1), None);
         assert_eq!(pick_auto_spawn_index(&wake, 0), None);
         assert_eq!(pick_auto_spawn_index(&[], 1), None);
+        // the client list's order read live on Wake (BF43-LIVE-03): the Axis carrier comes first
+        let wake_live = [0, 0, 0, 0, 0, 2, 1];
+        assert_eq!(pick_auto_spawn_index(&wake_live, 1), Some(6));
+        assert_eq!(pick_auto_spawn_index(&wake_live, 2), Some(5));
+    }
+
+    #[test]
+    fn dev_deploy_waits_for_the_deploy_screens_own_commands() {
+        for c in [
+            "selectKit",
+            "selectSpawnPoint",
+            "selectSquadSpawn",
+            "selectWeapon",
+        ] {
+            assert!(is_deploy_screen_command(c));
+        }
+        for c in ["doSpawn", "pauseGame", "isInParty", ""] {
+            assert!(!is_deploy_screen_command(c));
+        }
     }
 
     #[test]
