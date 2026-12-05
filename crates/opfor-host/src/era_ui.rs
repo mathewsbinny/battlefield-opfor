@@ -371,8 +371,17 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     // HUD command past the delay deploys until the game input comes back. BFBC1 / BF1943 resend theirs every
     // frame: there only those deploy, as before.
     static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
+    // The deploy screen's own HUD object: other HUD movies send commands through the same dispatcher with their
+    // own `this`, and a doSpawn sent to one of those does nothing.
+    // Whether the screen chose a spawn point itself (then that choice stands).
+    static SCREEN_POINT: AtomicBool = AtomicBool::new(false);
+    static SCREEN_HUD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if is_deploy_screen_command(name) {
         SCREEN_SEEN.store(true, Ordering::Relaxed);
+        SCREEN_HUD.store(hud_self as usize, Ordering::Relaxed);
+        if name == "selectSpawnPoint" {
+            SCREEN_POINT.store(true, Ordering::Relaxed);
+        }
     } else if name == "enableGameInput" && args.trim() == "1" {
         // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
@@ -398,12 +407,16 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     drop(first);
     DEV_DEPLOY_DONE.store(done + 1, Ordering::Relaxed);
     crate::log_line(&format!(
-        "era_ui: [dev] deploy_kit: selectKit('{kit}') + doSpawn (try {} of {DEV_DEPLOY_TRIES})",
-        done + 1
+        "era_ui: [dev] deploy_kit: selectKit('{kit}') + doSpawn (try {} of {DEV_DEPLOY_TRIES}; on {name}, hud {:#x}, screen hud {:#x})",
+        done + 1,
+        hud_self as usize,
+        SCREEN_HUD.load(Ordering::Relaxed)
     ));
     IN_DEPLOY.store(true, Ordering::Relaxed);
+    let screen = SCREEN_HUD.load(Ordering::Relaxed);
+    let hud_self = if screen != 0 { screen as *mut c_void } else { hud_self };
     let kit_c = std::ffi::CString::new(kit.to_string()).unwrap_or_default();
-    if !resends {
+    if !resends && !SCREEN_POINT.load(Ordering::Relaxed) {
         // BFBC2's doSpawn takes the screen's chosen spawn point (HUD +0x271F4): pick the team's own first.
         let read = read_spawn_teams();
         let picked = read.as_ref().and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));

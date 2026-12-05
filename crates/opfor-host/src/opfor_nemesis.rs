@@ -3737,7 +3737,13 @@ mod ais_hooks {
             if Bc2Vehicle::from_name_sid(&sid).is_none() {
                 continue;
             }
-            tracker.see(crate::causeway_events::VehicleSighting { ptr: v, name_sid: sid, team: 0, matrix: m, alive: true });
+            // The vehicle's own team (its team interface, as the seat path reads it): causeway's planner skips a vehicle
+            // of the other side, so a 0 here sent bots to enemy vehicles that vt+0x104 then refused (live, BOT-LIVE1).
+            let team = {
+                use crate::bot_seats::SeatProbe as _;
+                crate::bot_seats::live::LiveSeats.team_of(v).and_then(crate::bot_squads::team_from_raw).unwrap_or(0)
+            };
+            tracker.see(crate::causeway_events::VehicleSighting { ptr: v, name_sid: sid, team, matrix: m, alive: true });
             n += 1;
         }
         (n, guns)
