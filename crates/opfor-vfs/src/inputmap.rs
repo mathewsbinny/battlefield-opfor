@@ -779,7 +779,8 @@ fn fmt_scale(v: f32) -> String {
 
 /// Write `layout`'s pad entries into user map `map` (one of [`USER_MAPS`]): only concepts with no bound pad entry
 /// are touched (their unbound entries reused, missing ones added); concepts marked `add` are created when the map
-/// lacks them. Keyboard and mouse entries are never changed. Returns one line per change.
+/// lacks them. Keyboard and mouse entries are never changed. Returns one line per change (none when the map already
+/// carries a pad row for every concept of the layout).
 ///
 /// # Errors
 /// A map without its `EntryInputActionMapData` or a dangling reference.
@@ -835,7 +836,6 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
                 .map(str::to_string)
                 .collect();
             if pads.iter().any(|g| doc.get(g).is_some_and(pad_is_bound)) {
-                changes.push(format!("{map}: {} kept (pad already bound)", rule.concept));
                 continue;
             }
             let mut free: Vec<String> = pads.clone();
@@ -1049,7 +1049,7 @@ mod tests {
         );
         // a second pass changes nothing: every concept is bound now
         let again = apply_layout(&mut d, "infantry", &l).unwrap();
-        assert!(again.iter().all(|c| c.contains("kept")), "{again:?}");
+        assert!(again.is_empty(), "{again:?}");
         // and the file still parses with every reference resolving
         let re = Doc::parse(&d.to_game_xml()).unwrap();
         for i in &re.instances {
@@ -1077,10 +1077,7 @@ mod tests {
         )
         .unwrap();
         let ch = apply_layout(&mut d, "land", &l).unwrap();
-        assert!(
-            ch.iter()
-                .any(|c| c == "land: ConceptReload kept (pad already bound)")
-        );
+        assert!(!ch.iter().any(|c| c.contains("ConceptReload")), "{ch:?}");
         assert!(ch.iter().any(|c| c == "land: ConceptNextPosition added"));
         assert_eq!(
             d.get("AAAAAAAA-0000-0000-0000-000000000003")
