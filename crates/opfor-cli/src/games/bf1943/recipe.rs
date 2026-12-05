@@ -8,7 +8,8 @@
 //! - an entry of xenolith's `port-fbrb` conversion of the player's BF1943 XBLA package (`src ported <path under
 //!   modules/bf1943/ported>`), byte for byte;
 //! - a *made* entry (`m:<group>`): an entry only the old WW2 rebuild (OPFOR's retired Python) produced. Its bytes come
-//!   from the made store (`work/bf1943/made/<entry name>`), which the producers ported to Rust write; the group names
+//!   from the made store (`work/bf1943/made/<sha1[..2]>/<sha1>`, content-addressed: the four levels' copies of one
+//!   name differ), which the producers ported to Rust fill ([`made_path`]); the group names
 //!   the producer family for the report (`pictures`, `vo`, `weapons` ...);
 //! - a *deleted* marker (`x`).
 //!
@@ -38,7 +39,7 @@ use std::path::{Path, PathBuf};
 
 use x360_frostbite::fbrb::stream::{CHUNK, Member, StreamError, pack_rows_stream, read_full};
 use x360_frostbite::fbrb::{
-    DELETED, Entry, Header, Layout, Manifest, ManifestLine, Padding, SourceRow, entry_path, read_header,
+    DELETED, Entry, Header, Layout, Manifest, ManifestLine, Padding, SourceRow, read_header,
 };
 
 /// The recipe format's first line.
@@ -172,7 +173,9 @@ fn parse_layout(s: &str) -> Result<Layout, String> {
             Some(("zipped", v)) => l.zipped = v == "1",
             Some(("layout", "align4096")) => l.padding = Some(Padding::Align4096),
             Some(("layout", "gap64")) => l.padding = Some(Padding::Gap64),
-            Some(("hdr", v)) => l.header_align = v.parse().map_err(|_| format!("layout hdr={v}"))?,
+            Some(("hdr", v)) => {
+                l.header_align = v.parse().map_err(|_| format!("layout hdr={v}"))?
+            }
             Some(("plen", "size2")) => l.plen_size2 = true,
             Some(("size2", "minus64")) => l.size2_minus64 = true,
             _ => return Err(format!("layout token `{tok}`")),
@@ -242,13 +245,17 @@ impl Recipe {
             match key {
                 "target" => r.target = rest.to_owned(),
                 "file" => {
-                    let (h, len) = rest.split_once(' ').ok_or_else(|| bad("file <sha1> <length>"))?;
+                    let (h, len) = rest
+                        .split_once(' ')
+                        .ok_or_else(|| bad("file <sha1> <length>"))?;
                     r.file_sha1 = h.to_owned();
                     r.file_len = len.parse().map_err(|_| bad("file length"))?;
                 }
                 "layout" => r.layout = parse_layout(rest).map_err(|e| bad(&e))?,
                 "src" => {
-                    let (kind, rel) = rest.split_once(' ').ok_or_else(|| bad("src <kind> <path>"))?;
+                    let (kind, rel) = rest
+                        .split_once(' ')
+                        .ok_or_else(|| bad("src <kind> <path>"))?;
                     let kind = match kind {
                         "stock" => SrcKind::Stock,
                         "ported" => SrcKind::Ported,
@@ -328,7 +335,10 @@ pub fn recipe_file_name(target: &str) -> String {
 pub fn made_group(name: &str) -> &'static str {
     let n = name.to_ascii_lowercase().replace('\\', "/");
     let has = |p: &str| n.starts_with(p);
-    if has("awards/images/weapons") || has("awards/images/items") || has("awards/images/kitselection") {
+    if has("awards/images/weapons")
+        || has("awards/images/items")
+        || has("awards/images/kitselection")
+    {
         "pictures"
     } else if has("awards/images/loadingscreens") || has("awards/images/levels") {
         "loading-pictures"
@@ -402,7 +412,11 @@ fn stream_entries<R: Read + Seek>(
     let mut active: Vec<usize> = Vec::new();
     let mut pos: u64 = 0;
     let mut err: Option<String> = None;
-    let mut take = |d: &[u8], pos: &mut u64, next: &mut usize, active: &mut Vec<usize>| -> Result<(), String> {
+    let mut take = |d: &[u8],
+                    pos: &mut u64,
+                    next: &mut usize,
+                    active: &mut Vec<usize>|
+     -> Result<(), String> {
         let start = *pos;
         let stop = start + d.len() as u64;
         while let Some(&i) = order.get(*next) {
@@ -419,7 +433,10 @@ fn stream_entries<R: Read + Seek>(
             let (a, b) = (u64::from(e.offset).max(start), e.end().min(stop));
             if a < b {
                 let s = d
-                    .get(usize::try_from(a - start).unwrap_or(0)..usize::try_from(b - start).unwrap_or(0))
+                    .get(
+                        usize::try_from(a - start).unwrap_or(0)
+                            ..usize::try_from(b - start).unwrap_or(0),
+                    )
                     .ok_or("slice")?;
                 sink(i, s)?;
             }
@@ -467,7 +484,9 @@ fn stream_entries<R: Read + Seek>(
         }
     }
     if next < order.len() || !active.is_empty() {
-        return Err(format!("payload ended at {pos} before the entries' last bytes ({end})"));
+        return Err(format!(
+            "payload ended at {pos} before the entries' last bytes ({end})"
+        ));
     }
     Ok(())
 }
@@ -487,7 +506,9 @@ pub fn entry_hashes(path: &Path) -> Result<(Header, Vec<String>), String> {
     let hashers: RefCell<Vec<Option<sha1_smol::Sha1>>> =
         RefCell::new((0..n).map(|_| Some(sha1_smol::Sha1::new())).collect());
     let mut out = vec![String::new(); n];
-    let wanted: Vec<usize> = (0..n).filter(|&i| header.entries.get(i).is_some_and(|e| !e.is_deleted())).collect();
+    let wanted: Vec<usize> = (0..n)
+        .filter(|&i| header.entries.get(i).is_some_and(|e| !e.is_deleted()))
+        .collect();
     {
         let mut sink = |i: usize, d: &[u8]| -> Result<(), String> {
             if let Some(Some(h)) = hashers.borrow_mut().get_mut(i) {
@@ -517,7 +538,9 @@ pub fn file_sha1(path: &Path) -> Result<(String, u64), String> {
     let mut buf = vec![0u8; CHUNK];
     let mut len = 0u64;
     loop {
-        let n = f.read(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         if n == 0 {
             break;
         }
@@ -568,7 +591,10 @@ impl SourceIndex {
                             .entry((e.name.to_ascii_lowercase(), h.clone()))
                             .or_default()
                             .push(idx);
-                        self.by_hash.entry(h).or_default().push((idx, e.name.clone()));
+                        self.by_hash
+                            .entry(h)
+                            .or_default()
+                            .push((idx, e.name.clone()));
                     }
                 }
                 Err(e) => report.push(format!("skipped {}: {e}", f.display())),
@@ -661,7 +687,11 @@ pub fn derive(reference: &Path, target: &str, index: &SourceIndex) -> Result<Rec
         };
         lines.push(Line {
             from,
-            sha1: if e.is_deleted() { String::new() } else { h.clone() },
+            sha1: if e.is_deleted() {
+                String::new()
+            } else {
+                h.clone()
+            },
             m,
         });
     }
@@ -711,15 +741,25 @@ pub struct Outcome {
     pub file_identical: bool,
 }
 
+/// A made entry's file in the store: `<store>/<first two hex digits>/<sha1>`.
+#[must_use]
+pub fn made_path(made: &Path, sha1: &str) -> PathBuf {
+    made.join(sha1.get(..2).unwrap_or("00")).join(sha1)
+}
+
 /// Checks a made entry in the store: its path when its bytes are the recipe's.
 fn made_file(made: &Path, l: &Line) -> Result<Option<PathBuf>, String> {
-    let p = entry_path(made, &l.m.name).map_err(|e| e.to_string())?;
+    let p = made_path(made, &l.sha1);
     if !p.is_file() {
         return Ok(None);
     }
     let (h, _) = file_sha1(&p)?;
     if h != l.sha1 {
-        return Err(format!("made store {}: sha1 {h}, the recipe's {}", p.display(), l.sha1));
+        return Err(format!(
+            "made store {}: sha1 {h}, the recipe's {}",
+            p.display(),
+            l.sha1
+        ));
     }
     Ok(Some(p))
 }
@@ -781,7 +821,8 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
             }
         }
         let wanted: Vec<usize> = want.keys().copied().collect();
-        let writers: RefCell<HashMap<usize, (BufWriter<File>, sha1_smol::Sha1)>> = RefCell::new(HashMap::new());
+        let writers: RefCell<HashMap<usize, (BufWriter<File>, sha1_smol::Sha1)>> =
+            RefCell::new(HashMap::new());
         let mut finished: Vec<(usize, String)> = Vec::new();
         {
             let stage = roots.stage;
@@ -789,7 +830,9 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
                 let mut writers = writers.borrow_mut();
                 if !writers.contains_key(&ei) {
                     let p = stage.join(format!("{si}_{ei}.bin"));
-                    let w = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
+                    let w = BufWriter::new(
+                        File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?,
+                    );
                     writers.insert(ei, (w, sha1_smol::Sha1::new()));
                 }
                 if let Some((w, h)) = writers.get_mut(&ei) {
@@ -821,10 +864,19 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
         for (ei, h) in finished {
             let p = roots.stage.join(format!("{si}_{ei}.bin"));
             for &li in want.get(&ei).map(Vec::as_slice).unwrap_or_default() {
-                let Some(l) = recipe.lines.get(li) else { continue };
+                let Some(l) = recipe.lines.get(li) else {
+                    continue;
+                };
                 if h != l.sha1 {
-                    o.mismatched
-                        .push((l.m.name.clone(), format!("{} {}: sha1 {h}, the recipe's {}", src.kind.as_str(), src.rel, l.sha1)));
+                    o.mismatched.push((
+                        l.m.name.clone(),
+                        format!(
+                            "{} {}: sha1 {h}, the recipe's {}",
+                            src.kind.as_str(),
+                            src.rel,
+                            l.sha1
+                        ),
+                    ));
                     continue;
                 }
                 if let Some(s) = staged.get_mut(li) {
@@ -855,7 +907,10 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
                 SourceRow {
                     src: Some(p.clone()),
                     len,
-                    size2: l.m.size2_for(len, &recipe.layout).map_err(|e| e.to_string())?,
+                    size2: l
+                        .m
+                        .size2_for(len, &recipe.layout)
+                        .map_err(|e| e.to_string())?,
                 }
             }
             (_, None) => return Err(format!("{}: not staged", l.m.name)),
@@ -881,7 +936,8 @@ pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcom
     }
     let tmp = out.with_extension("assembling");
     {
-        let mut w = BufWriter::new(File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?);
+        let mut w =
+            BufWriter::new(File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?);
         pack_rows_stream(&manifest, &rows, &mut w).map_err(|e| match e {
             StreamError::Pack(e) => format!("{}: {e}", tmp.display()),
             StreamError::Write(e) => format!("{}: {e}", tmp.display()),
@@ -925,7 +981,7 @@ pub fn extract_made(recipe: &Recipe, installed: &Path, made: &Path) -> Result<us
     let mut sink = |ei: usize, d: &[u8]| -> Result<(), String> {
         if !writers.contains_key(&ei) {
             let l = want.get(&ei).ok_or("entry")?;
-            let p = entry_path(made, &l.m.name).map_err(|e| e.to_string())?;
+            let p = made_path(made, &l.sha1);
             if let Some(d) = p.parent() {
                 fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
             }
@@ -950,7 +1006,7 @@ pub fn extract_made(recipe: &Recipe, installed: &Path, made: &Path) -> Result<us
             w.flush().map_err(|e| e.to_string())?;
             checks.push((ei, hex(&h.digest()), p));
         } else if let Some(l) = want.get(&ei) {
-            let p = entry_path(made, &l.m.name).map_err(|e| e.to_string())?;
+            let p = made_path(made, &l.sha1);
             if let Some(d) = p.parent() {
                 fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
             }
@@ -961,7 +1017,11 @@ pub fn extract_made(recipe: &Recipe, installed: &Path, made: &Path) -> Result<us
     for (ei, h, p) in checks {
         let l = want.get(&ei).ok_or("entry")?;
         if h != l.sha1 {
-            return Err(format!("{}: sha1 {h}, the recipe's {}", p.display(), l.sha1));
+            return Err(format!(
+                "{}: sha1 {h}, the recipe's {}",
+                p.display(),
+                l.sha1
+            ));
         }
         n += 1;
     }
@@ -1043,11 +1103,23 @@ mod tests {
 
     #[test]
     fn made_groups_follow_the_folders() {
-        assert_eq!(made_group("Awards/images/weapons/WW2/size1/K98.dbx"), "pictures");
+        assert_eq!(
+            made_group("Awards/images/weapons/WW2/size1/K98.dbx"),
+            "pictures"
+        );
         assert_eq!(made_group("Sound/VO/EN/x.res"), "vo");
-        assert_eq!(made_group("Levels/Wake_Island_s/Shaders/Dx9_Single.res"), "shaders");
-        assert_eq!(made_group("sound/beach_music/bmus_jploadingloop_wave.dbx"), "loading-music");
-        assert_eq!(made_group("Objects/Weapons/Handheld/Beach/K98/k98.dbx"), "weapons");
+        assert_eq!(
+            made_group("Levels/Wake_Island_s/Shaders/Dx9_Single.res"),
+            "shaders"
+        );
+        assert_eq!(
+            made_group("sound/beach_music/bmus_jploadingloop_wave.dbx"),
+            "loading-music"
+        );
+        assert_eq!(
+            made_group("Objects/Weapons/Handheld/Beach/K98/k98.dbx"),
+            "weapons"
+        );
     }
 
     /// A bundle derived from two sources and a made entry is assembled back byte for byte; a store without the
@@ -1061,7 +1133,10 @@ mod tests {
         fs::create_dir_all(stock.join("Package")).unwrap();
         fs::create_dir_all(ported.join("dist")).unwrap();
         let a = fbrb::build(
-            &[("A/one.dbx", "<non-resource>", b"one bytes"), ("A/two.res", "ITexture", b"two")],
+            &[
+                ("A/one.dbx", "<non-resource>", b"one bytes"),
+                ("A/two.res", "ITexture", b"two"),
+            ],
             true,
         );
         fs::write(stock.join("Package").join("a.fbrb"), &a).unwrap();
@@ -1112,7 +1187,7 @@ mod tests {
         assert_eq!(got.entries, want.entries);
         assert!(o.file_identical);
         // a made entry with other bytes is refused
-        fs::write(made.join("Sound").join("VO").join("EN").join("new.res"), b"other").unwrap();
+        fs::write(made_path(&made, &r.lines[1].sha1), b"other").unwrap();
         let o = assemble(&r, &roots, &out).unwrap();
         assert_eq!(o.mismatched.len(), 1);
         let _ = fs::remove_dir_all(&d);

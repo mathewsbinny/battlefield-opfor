@@ -18,7 +18,12 @@ fn targets_arg(args: &[String]) -> Vec<String> {
         .iter()
         .position(|a| a == "--targets")
         .and_then(|i| args.get(i + 1))
-        .map(|s| s.split(',').map(|t| t.trim().replace('\\', "/")).filter(|t| !t.is_empty()).collect())
+        .map(|s| {
+            s.split(',')
+                .map(|t| t.trim().replace('\\', "/"))
+                .filter(|t| !t.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     if only.is_empty() {
         TARGETS.iter().map(|t| (*t).to_owned()).collect()
@@ -94,7 +99,10 @@ pub fn cmd_bf1943_recipe(args: &[String]) -> Result<(), String> {
             for r in &report {
                 println!("  {r}");
             }
-            println!("[bf1943-recipe] {} source bundles indexed", index.sources.len());
+            println!(
+                "[bf1943-recipe] {} source bundles indexed",
+                index.sources.len()
+            );
             fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
             for t in &targets {
                 let r = recipe::derive(&install.join(t), t, &index)?;
@@ -220,7 +228,11 @@ pub fn assemble_module(
                 o.from_stock,
                 o.from_ported,
                 o.from_made,
-                if o.file_identical { " (file identical to the reference)" } else { "" }
+                if o.file_identical {
+                    " (file identical to the reference)"
+                } else {
+                    ""
+                }
             );
             if o.file_identical {
                 rep.identical += 1;
@@ -229,7 +241,8 @@ pub fn assemble_module(
             if let Some(plain) = t.strip_suffix(".ww2base") {
                 let p = mod_dir.join(plain);
                 if !p.is_file() {
-                    fs::copy(&out, &p).map_err(|e| format!("{} -> {}: {e}", out.display(), p.display()))?;
+                    fs::copy(&out, &p)
+                        .map_err(|e| format!("{} -> {}: {e}", out.display(), p.display()))?;
                 }
             }
         }
@@ -295,7 +308,10 @@ pub fn cmd_bf1943_assemble(default_root: &Path, args: &[String]) -> Result<(), S
         println!("  mismatch {t}: {n}: {w}");
     }
     if !rep.mismatched.is_empty() {
-        return Err(format!("{} entries differ from their recipes", rep.mismatched.len()));
+        return Err(format!(
+            "{} entries differ from their recipes",
+            rep.mismatched.len()
+        ));
     }
     if !rep.missing.is_empty() {
         return Err(missing_message(&rep, &made));
