@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-992 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 93, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 669, Dropped or merged 151.
+993 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 93, Queued: battlefield-opfor's phase 7, Queued later 67, On hold 6, Done 669, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -128,7 +128,7 @@
 | HOST-01 | bfo, suite | host | Guard retirement, each after its converter fix: R1 character physics, R2 AI settings, R3 Havok packfiles, R4 ANT animation, R5 BFBC1 reference closure (~100), R6 shader-database staging, R7 stock-map AI data; a guard goes when L3 shows zero hits. 2026-12-01/02 ... |  |  |
 | LIVE-03 | bfo | menus | The combined live block: Combined approved live verification session series in dependency order under the live protocol (all L-*/LT-*/LX-* steps). Absorbs LIVE-CT1 (12-item CT1 checklist: horns, VO, repair pads, gear, kit bags, signs, skies ... |  |  |
 
-## Queued later (66)
+## Queued later (67)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -195,6 +195,7 @@
 | GFX-02 | xenolith, bfo, suite | shaders | Medium term: faithful Dx9 for the ported games (BFBC1, BF1943, Onslaught): the Dx9 shader tasks parked on 2026-12-04: User 2026-12-04: faithful shaders are scoped to Dx10 and Dx11 for bfo's completion; Dx9 parity for the ported games is a medium-term goal (GFX-02). Umbrella for the parked Dx9 work: BC1-SHD-01 (Dx9 terrain, 20 h) ... |  |  |
 | GFX-03 | bfo | shaders | Medium term study: Vulkan for bfo by intercepting the graphics API (DXVK as an opt-in D3D9/10/11 -> Vulkan layer), and what a deeper Vulkan path would take: User 2026-12-04: could bfo intercept the graphics API and support Vulkan? DXVK (zlib licence, MIT-compatible with its notice) translates D3D9 / 10 / 11 to Vulkan as drop-in DLLs beside the exe; Proton already runs ... |  |  |
 | BF43-BOT-02 | bfo | navai | Per-map learning for BF1943 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | BF43-LIVE-02, CW13 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| GFX-04 | bfo | eras | Opt-in Enhanced graphics for BFBC2, BFBC1 and BF1943 (Dx10 / Dx11): sharper, longer shadows, alpha-to-coverage on foliage, an SMAA pass, HBAO for the ported eras: User 2026-12-05: improve anti-aliasing and shadow quality for BFBC1, BF1943 and BFBC2. All three draw through BFBC2 PC's renderer, so one host change covers them. BC1-RENDER-RE found the WorldRender settings (created ... |  |  |
 | RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. User 2026-12-04: confirmed long term. |  |  |
 | NAV-07 | causeway, bfo | navai | Onslaught without the DLC: path data for DICE's stock enemies from causeway (in the form their AI reads): ONS-PORT-04: without the Xbox DLC the four Onslaught levels have no .hpd, so the stock enemies cannot navigate; the user chose to wait for causeway rather than bake with the retiring NavKit. NAV-02's rule stays: with ... |  |  |
 | ONS-PORT-06 | bfo | onslaught | Onslaught 'PC assets edition' without the Xbox DLC: recipes only, labelled gaps, PBL for the Mark V: The user (2026-12-04): recipes could recreate Onslaught without the hard-to-find DLC file, shipping no assets. ONS-PORT-04 measured 97.5-99.9 % reach by instance; the gaps: path data (NAV-07), 4 music stingers ... | ONS-PORT-01, NAV-07 |  |
