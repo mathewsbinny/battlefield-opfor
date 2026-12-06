@@ -656,7 +656,10 @@ mod tests {
         let ex: HashSet<PathBuf> = [era.clone(), cache.clone()].into_iter().collect();
         let rel = r"Dist\win32\overlay-00.fbrb";
         let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
-        assert_eq!(r_bc1.resolve_with(rel, |p| ex.contains(p)), VfsResolution::Redirect(era));
+        assert_eq!(
+            r_bc1.resolve_with(rel, |p| ex.contains(p)),
+            VfsResolution::Redirect(era)
+        );
         let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
         assert_eq!(
             r_bc2.resolve_with(rel, |p| ex.contains(p)),
