@@ -448,6 +448,9 @@ pub struct McomSnap {
     pub defender_team: u16,
     pub armed: bool,
     pub destroyed: bool,
+    /// In play now: its stage has started (round BOT-37: a live M-COM's arm or defuse interaction is enabled; always
+    /// true for `nemesis_objectives.txt`'s, which cannot tell).
+    pub in_play: bool,
 }
 
 /// Complete per-frame Frostbite server world snapshot fed into `OpforNemesisAdapter`.
@@ -1181,6 +1184,41 @@ impl OpforNemesisAdapter {
             .map(nemesis_to_fb)
     }
 
+    /// The objective the team's commander gave a bot's squad (round BOT-37), Frostbite position; `None` while there is
+    /// no plan for it (the agent not registered yet, no objectives, no squad, no order on an objective).
+    ///
+    /// A game squad's current order first (the commander's planned mission once placed, or its human leader's
+    /// order), then its planned mission, then the commander plan's task for the squad; a bot outside the game
+    /// squads takes its squad node's active order from the command graph. The commander plans only from the team's
+    /// own reports and what every player sees (`ModeState`), so this is no knowledge a human in that seat lacks.
+    pub fn plan_objective_fb(&self, entity_index: u32) -> Option<[f32; 3]> {
+        let agent = self
+            .runtime
+            .agents()
+            .agent_for_entity(EntityId::new(entity_index, 0))?;
+        let m = &self.manager;
+        let pos = if let Some(sq) = m.game_squads().squad_of_agent(agent) {
+            sq.order
+                .map(|o| o.position)
+                .or(sq.planned.map(|p| p.position))
+                .or_else(|| {
+                    m.team_plan(sq.team)
+                        .and_then(|p| p.task(u32::from(sq.squad)))
+                        .filter(|t| t.zone.is_some())
+                        .map(|t| t.position)
+                })
+        } else {
+            let g = m.command_graph();
+            g.node_for_agent(agent)
+                .and_then(|n| g.node(n))
+                .and_then(|n| n.parent)
+                .and_then(|p| g.node(p))
+                .and_then(|p| p.active_order)
+                .and_then(|o| mission_position(&o.mission))
+        }?;
+        Some(nemesis_to_fb(pos))
+    }
+
     /// A bot's skill tier, by entity index.
     pub fn set_agent_skill(&mut self, entity_index: u32, tier: SkillTier) {
         let s = self.setup_mut(entity_index);
@@ -1246,9 +1284,10 @@ impl OpforNemesisAdapter {
             });
         }
 
-        // Update Rush M-COMs (armed M-COMs get urgent strategic priority).
+        // Update Rush M-COMs (armed M-COMs get urgent strategic priority). A later stage's M-COMs are objectives once
+        // their stage starts (round BOT-37); a destroyed one leaves the plan through the mode state's charge.
         for mcom in &snap.mcoms {
-            if mcom.destroyed {
+            if mcom.destroyed || !mcom.in_play {
                 continue;
             }
             self.manager.upsert_zone_objective(ZoneObjective {
@@ -1478,10 +1517,26 @@ pub fn reachable_flags(flags: Vec<ConquestFlagSnap>, linked: Option<&[bool]>) ->
         .collect()
 }
 
-/// A bot's objective (BOT-MOVE1): the live M-COMs when the level has any (Rush: its capture points are only the
-/// sides' spawn bases), else the Conquest flags its team does not hold (all flags when it holds every one); the
-/// nearest to `pos_fb`, spread over the three nearest by the entity index so a team's bots do not all queue on one.
-/// `None` without objectives.
+/// Where a command-graph mission sends its squad (round BOT-37): the objective it assaults or holds, the place it
+/// moves to; `None` for the squad's own tactical missions (a flank or suppression keeps the objective it had).
+#[must_use]
+pub fn mission_position(mission: &nemesis_ai::MissionType) -> Option<Vec3> {
+    use nemesis_ai::MissionType as M;
+    match *mission {
+        M::AssaultObjective(p) | M::HoldPosition(p) | M::MoveTo(p) => Some(p),
+        M::FlankTarget { .. } | M::SuppressArea { .. } => None,
+    }
+}
+
+/// Whether two objectives are the same place (1 m).
+fn same_objective(a: [f32; 3], b: [f32; 3]) -> bool {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2) < 1.0
+}
+
+/// The fallback objective when the commander has no plan for a bot yet (BOT-MOVE1; since round BOT-37 only then):
+/// the M-COMs in play when the level has any (Rush: its capture points are only the sides' spawn bases), else the
+/// Conquest flags its team does not hold (all flags when it holds every one); the nearest to `pos_fb`, spread over
+/// the three nearest by the entity index so a team's bots do not all queue on one. `None` without objectives.
 pub fn pick_objective_fb(
     flags: &[ConquestFlagSnap],
     mcoms: &[McomSnap],
@@ -1491,9 +1546,16 @@ pub fn pick_objective_fb(
 ) -> Option<[f32; 3]> {
     let mut cands: Vec<[f32; 3]> = mcoms
         .iter()
-        .filter(|m| !m.destroyed)
+        .filter(|m| !m.destroyed && m.in_play)
         .map(|m| m.pos_fb)
         .collect();
+    if cands.is_empty() {
+        cands = mcoms
+            .iter()
+            .filter(|m| !m.destroyed)
+            .map(|m| m.pos_fb)
+            .collect();
+    }
     if cands.is_empty() {
         cands = flags
             .iter()
@@ -1512,6 +1574,10 @@ pub fn pick_objective_fb(
     let spread = cands.len().min(3);
     Some(cands[(entity_index as usize / 2) % spread])
 }
+
+/// Batcher frames between two checks of the bots' planned objectives (round BOT-37; the game squads' plan runs every
+/// 10 steps).
+pub const PLAN_SYNC_FRAMES: u64 = 10;
 
 static GLOBAL_ADAPTER: Mutex<Option<AdapterSlot>> = Mutex::new(None);
 static NEMESIS_AI_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -1722,6 +1788,11 @@ pub struct FrameBatcher {
     guard: crate::area_guard::AreaGuard,
     /// Each bot's objective as picked, before the guard's front (by entity index).
     picked: BTreeMap<u32, [f32; 3]>,
+    /// The bots whose objective is their squad's from the commander's plan (round BOT-37); the others have the
+    /// fallback (`pick_objective_fb`).
+    from_plan: BTreeSet<u32>,
+    /// The level's M-COMs read live from their interactions (round BOT-37).
+    mcom_watch: crate::mcom_watch::McomWatch,
 }
 
 impl Default for FrameBatcher {
@@ -1750,6 +1821,8 @@ impl FrameBatcher {
             bases_only: false,
             guard: crate::area_guard::AreaGuard::new(),
             picked: BTreeMap::new(),
+            from_plan: BTreeSet::new(),
+            mcom_watch: crate::mcom_watch::McomWatch::new(),
         }
     }
 
@@ -1859,11 +1932,17 @@ impl FrameBatcher {
     }
 
     pub fn set_objectives(&mut self, flags: Vec<ConquestFlagSnap>, mcoms: Vec<McomSnap>) {
+        // Live M-COMs (round BOT-37) win over the side-file's.
+        let mcoms = if self.mcom_watch.is_empty() {
+            mcoms
+        } else {
+            self.static_mcoms.clone()
+        };
         self.bases_only = bases_only(&flags, &mcoms);
         // Rush: each side's spawn base is where a bot outside its combat area walks towards (round BOT-38).
+        let rush_bases = bases_only(&flags, &[]);
         for team in 1..=2u16 {
-            let home = self
-                .bases_only
+            let home = rush_bases
                 .then(|| flags.iter().find(|f| f.owner_team == Some(team)).map(|f| f.pos_fb))
                 .flatten();
             self.guard.set_home(team, home);
@@ -1908,6 +1987,67 @@ impl FrameBatcher {
         }
     }
 
+    /// One live read of the level's arm / defuse interactions (round BOT-37, `crate::mcom_watch`): the M-COMs, in
+    /// play, armed and destroyed, replace the side-file's (Rush had none live before: the mode state listed 0
+    /// M-COMs). A stage taken by the defenders' bases left stays destroyed. Every bot picks again when the M-COMs
+    /// in play change (a new stage, a planted charge). Returns whether they changed.
+    pub fn observe_mcoms(&mut self, reads: &[crate::mcom_watch::InteractionRead]) -> bool {
+        if !self.mcom_watch.observe(reads) {
+            return false;
+        }
+        let taken: BTreeSet<u32> = self
+            .static_mcoms
+            .iter()
+            .filter(|m| m.destroyed)
+            .map(|m| m.zone_id)
+            .collect();
+        let mut mcoms = self.mcom_watch.snaps();
+        for m in &mut mcoms {
+            if taken.contains(&m.zone_id) {
+                m.destroyed = true;
+                m.armed = false;
+                m.in_play = false;
+            }
+        }
+        crate::host::log_line(&format!(
+            "opfor_nemesis: M-COMs read: {} known, {} in play, {} armed, {} destroyed",
+            mcoms.len(),
+            mcoms.iter().filter(|m| m.in_play).count(),
+            mcoms.iter().filter(|m| m.armed).count(),
+            mcoms.iter().filter(|m| m.destroyed).count(),
+        ));
+        self.static_mcoms = mcoms;
+        self.bases_only = bases_only(&self.static_flags, &self.static_mcoms);
+        self.retarget_all();
+        true
+    }
+
+    /// The flags' owners as the mode read found them (round BOT-37: captured flag +0xAC and owner +0x94 of each
+    /// capture point, BOT-GS-3), so the commander and the fallback see captures and losses; before, each flag kept
+    /// the owner it started with. Every bot picks again when one changed. Returns whether one changed.
+    pub fn sync_flag_owners(&mut self, flags: &[crate::mode_state::FlagRead]) -> bool {
+        let mut changed = false;
+        for f in &mut self.static_flags {
+            let Some(read) = flags.iter().find(|r| r.zone_id == f.zone_id) else {
+                continue;
+            };
+            let owner = if read.captured { read.owner } else { None };
+            if f.owner_team != owner {
+                crate::host::log_line(&format!(
+                    "opfor_nemesis: flag zone {} owner {:?} -> {owner:?}",
+                    f.zone_id, f.owner_team
+                ));
+                f.owner_team = owner;
+                f.contested = owner.is_none();
+                changed = true;
+            }
+        }
+        if changed {
+            self.retarget_all();
+        }
+        changed
+    }
+
     /// Whether a mode state read waits for the next step.
     pub fn has_mode_snapshot(&self) -> bool {
         self.mode.is_some()
@@ -1924,6 +2064,9 @@ impl FrameBatcher {
         }
         if snap.era.is_empty() {
             snap.era = current_era_namespace();
+        }
+        if !self.bases_only {
+            let _ = self.sync_flag_owners(&snap.flags);
         }
         snap.mcoms = self
             .static_mcoms
@@ -2018,14 +2161,19 @@ impl FrameBatcher {
             entry.has_pos = true;
         }
 
-        // A new life (or new objectives): pick the bot's objective from where it stands.
+        let last_pos_fb = entry.last_pos_fb;
+
+        // A new life (or new objectives): the bot's objective is its squad's from the commander's plan, else (no plan
+        // for it yet) the fallback picked from where it stands (round BOT-37).
         if is_ai && alive && (!was_alive || self.retarget.contains(&pid)) {
-            if let Some(p) = live_pos_fb
-                && let Some(obj) =
+            let planned = adapter.plan_objective_fb(pid);
+            let obj = planned.or_else(|| {
+                live_pos_fb.and_then(|p| {
                     pick_objective_fb(&self.static_flags, &self.static_mcoms, team_id, p, pid)
-            {
-                self.picked.insert(pid, obj);
-                adapter.set_agent_objective_fb(pid, self.guard.front_for(team_id, obj));
+                })
+            });
+            if let Some(obj) = obj {
+                self.set_objective(adapter, pid, team_id, obj, planned.is_some());
                 self.retarget.remove(&pid);
             }
         }
@@ -2036,7 +2184,7 @@ impl FrameBatcher {
                 victim: EntityId::new(pid, 0),
                 attacker: None,
                 amount: 100.0,
-                impact_pos: fb_to_nemesis(entry.last_pos_fb),
+                impact_pos: fb_to_nemesis(last_pos_fb),
             });
         }
 
@@ -2062,7 +2210,8 @@ impl FrameBatcher {
             dt_seconds: self.frame_dt,
             team1_tickets,
             team2_tickets,
-            flags: if self.bases_only {
+            // Rush's capture points are the sides' bases: never objectives, with or without M-COMs known.
+            flags: if self.bases_only || !self.static_mcoms.is_empty() {
                 Vec::new()
             } else {
                 self.static_flags.clone()
@@ -2114,6 +2263,52 @@ impl FrameBatcher {
         }
         self.seen_this_frame.clear();
         self.frames_stepped += 1;
+        if self.frames_stepped.is_multiple_of(PLAN_SYNC_FRAMES) {
+            self.follow_plan(adapter);
+        }
+    }
+
+    /// Gives `pid` the objective `obj` (the guard's front when its team found that out of bounds).
+    fn set_objective(
+        &mut self,
+        adapter: &mut OpforNemesisAdapter,
+        pid: u32,
+        team_id: u16,
+        obj: [f32; 3],
+        from_plan: bool,
+    ) {
+        self.picked.insert(pid, obj);
+        if from_plan {
+            self.from_plan.insert(pid);
+        } else {
+            self.from_plan.remove(&pid);
+        }
+        adapter.set_agent_objective_fb(pid, self.guard.front_for(team_id, obj));
+    }
+
+    /// Every living bot whose squad's planned objective moved takes it (round BOT-37); a bot without a plan keeps its
+    /// objective (the fallback until the commander plans for it).
+    fn follow_plan(&mut self, adapter: &mut OpforNemesisAdapter) {
+        let bots: Vec<(u32, u16)> = self
+            .entities
+            .iter()
+            .filter(|(_, e)| e.is_ai && e.alive)
+            .map(|(&pid, e)| (pid, e.team_id))
+            .collect();
+        for (pid, team) in bots {
+            let Some(obj) = adapter.plan_objective_fb(pid) else {
+                continue;
+            };
+            let current = self.picked.get(&pid).copied();
+            if current.is_none_or(|c| !same_objective(c, obj)) || !self.from_plan.contains(&pid) {
+                self.set_objective(adapter, pid, team, obj, true);
+            }
+        }
+    }
+
+    /// Whether `pid`'s objective is its squad's from the commander's plan.
+    pub fn objective_from_plan(&self, pid: u32) -> bool {
+        self.from_plan.contains(&pid)
     }
 }
 
@@ -2170,6 +2365,7 @@ pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<Mco
                         defender_team,
                         armed: false,
                         destroyed: false,
+                        in_play: true,
                     });
                 }
             }
@@ -4837,8 +5033,42 @@ mod ais_hooks {
             LIVE_RUSH_BASE_COUNT.load(Ordering::Relaxed),
         );
         if adapter.mode_state_due() && !batcher.has_mode_snapshot() {
+            let _ = batcher.observe_mcoms(&read_live_interactions());
             batcher.set_mode_snapshot(read_live_mode());
         }
+    }
+
+    /// Round BOT-37: the level's arm / defuse interactions (`crate::mcom_watch`): type and team from the data (+0xC:
+    /// +0xAC, +0xA0), the enabled bit (+0x26 bit 3), the position from the entity's transform.
+    fn read_live_interactions() -> Vec<crate::mcom_watch::InteractionRead> {
+        use crate::mcom_watch as mw;
+        let mut out = Vec::new();
+        for_each_entity(mw::INTERACTION_TYPEINFO, 128, |_, e| {
+            let Some(data) = entity_data(e) else {
+                return;
+            };
+            let Some(kind) = guarded_u32(data + mw::DATA_TYPE_OFFSET) else {
+                return;
+            };
+            if kind != mw::IE_ARM_SDK && kind != mw::IE_DEFUSE_SDK {
+                return;
+            }
+            let (Some(flags), Some(pos_fb)) = (
+                guarded_u8(e + mw::ENTITY_FLAGS_OFFSET),
+                read_entity_pos_fb(e),
+            ) else {
+                return;
+            };
+            out.push(mw::InteractionRead {
+                kind,
+                team: guarded_u32(data + mw::DATA_TEAM_OFFSET)
+                    .and_then(|t| u16::try_from(t).ok())
+                    .filter(|t| (1..=2).contains(t)),
+                pos_fb,
+                enabled: flags & mw::ENTITY_ENABLED_BIT != 0,
+            });
+        });
+        out
     }
 
     /// Dispatches a Nemesis `BotControlOutput` directly to a live Frostbite AI input object
@@ -6175,6 +6405,7 @@ mod tests {
                 defender_team: 2,
                 armed: true,
                 destroyed: false,
+                in_play: true,
             }],
             team1_tickets: 15,
             team2_tickets: 40,
@@ -6556,7 +6787,7 @@ mod tests {
         use crate::mode_state::{CounterKind, CounterRead, GameModeSnapshot};
         let mut batcher = FrameBatcher::new();
         let mcoms: Vec<McomSnap> = (0..8)
-            .map(|i| McomSnap { zone_id: 10 + i, pos_fb: [i as f32, 0.0, 0.0], defender_team: 2, armed: false, destroyed: false })
+            .map(|i| McomSnap { zone_id: 10 + i, pos_fb: [i as f32, 0.0, 0.0], defender_team: 2, armed: false, destroyed: false, in_play: true })
             .collect();
         batcher.set_objectives(Vec::new(), mcoms);
         batcher.sync_rush_bases_left(4, 4);
@@ -6630,5 +6861,275 @@ mod tests {
         let linked = [false, false];
         assert_eq!(reachable_flags(two.clone(), Some(&linked)).len(), 2);
         assert_eq!(reachable_flags(two, None).len(), 2);
+    }
+
+    // ---- Round BOT-37: bots follow the commander's plan ----------------------------------------------------------
+
+    /// One frame of `bots` (pid, team, position) through the batcher, then the frame's flush.
+    fn bot_frame(b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, bots: &[(u32, u16, [f32; 3])]) {
+        for &(pid, team, pos) in bots {
+            let _ = b.observe_and_maybe_step(
+                a,
+                pid,
+                team,
+                true,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some(pos),
+                1.0 / 30.0,
+                100,
+                100,
+            );
+        }
+        b.flush_frame(a, 100, 100);
+    }
+
+    /// Squad 0 of each team for `bots` (no humans), as the game's squad fields show them.
+    fn squads_of(bots: &[(u32, u16, [f32; 3])]) -> crate::bot_squads::SquadPoller {
+        use crate::bot_squads::{self as bs, SquadPoller};
+        let mut mem = BTreeMap::new();
+        let mut poller = SquadPoller::new();
+        for &(pid, team, _) in bots {
+            let base = 0x1000_0000 + pid as usize * 0x2000;
+            mem.insert(base + bs::PLAYER_TEAM_OFFSET, u32::from(team));
+            mem.insert(base + bs::PLAYER_SQUAD_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_SQUAD_FLAGS_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_TARGET_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_SEQ_OFFSET, 0);
+            mem.insert(base + bs::PLAYER_ORDER_ATTACK_OFFSET, 0);
+            poller.observe(&SquadMem(mem.clone()), base, pid, false);
+        }
+        poller
+    }
+
+    #[test]
+    fn mission_positions_are_the_objectives_a_squad_is_sent_to() {
+        use nemesis_ai::MissionType as M;
+        let p = Vec3::new(1.0, 2.0, 3.0);
+        let q = Vec3::new(9.0, 9.0, 0.0);
+        assert_eq!(mission_position(&M::AssaultObjective(p)), Some(p));
+        assert_eq!(mission_position(&M::HoldPosition(p)), Some(p));
+        assert_eq!(mission_position(&M::MoveTo(p)), Some(p));
+        assert_eq!(
+            mission_position(&M::FlankTarget {
+                flank_pos: p,
+                target: q
+            }),
+            None
+        );
+        assert_eq!(
+            mission_position(&M::SuppressArea {
+                target: q,
+                from_pos: p
+            }),
+            None
+        );
+    }
+
+    /// Round BOT-37: a bot starts on the fallback objective (no plan for it yet), then takes its squad's objective
+    /// from the team commander's plan, and every bot of a squad has the same one.
+    #[test]
+    fn bots_take_their_squads_objective_from_the_commanders_plan() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-100.0, -10.0, -100.0],
+            [100.0, 50.0, 100.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let flags = vec![
+            ConquestFlagSnap {
+                zone_id: 1,
+                pos_fb: [-60.0, 0.0, 0.0],
+                owner_team: Some(1),
+                contested: false,
+            },
+            ConquestFlagSnap {
+                zone_id: 2,
+                pos_fb: [0.0, 0.0, 40.0],
+                owner_team: None,
+                contested: true,
+            },
+            ConquestFlagSnap {
+                zone_id: 3,
+                pos_fb: [60.0, 0.0, 0.0],
+                owner_team: Some(2),
+                contested: false,
+            },
+        ];
+        b.set_objectives(flags.clone(), Vec::new());
+        let bots: Vec<(u32, u16, [f32; 3])> = (1..=8u32)
+            .map(|pid| {
+                let team = if pid <= 4 { 1 } else { 2 };
+                let x = if team == 1 { -50.0 } else { 50.0 };
+                (pid, team, [x + pid as f32, 0.0, 0.0])
+            })
+            .collect();
+        bot_frame(&mut b, &mut a, &bots);
+        // No plan yet: the fallback (a flag the team does not hold).
+        for &(pid, team, _) in &bots {
+            assert!(!b.objective_from_plan(pid));
+            let o = b.picked_objective(pid).expect("a fallback objective");
+            assert!(
+                flags
+                    .iter()
+                    .any(|f| f.pos_fb == o && f.owner_team != Some(team))
+            );
+        }
+        let poller = squads_of(&bots);
+        let _ = a.sync_squads(&poller, 0.0);
+        for _ in 0..60 {
+            bot_frame(&mut b, &mut a, &bots);
+        }
+        for team in 1..=2u16 {
+            let members: Vec<u32> = bots.iter().filter(|x| x.1 == team).map(|x| x.0).collect();
+            let plan = a
+                .plan_objective_fb(members[0])
+                .expect("the commander planned for the squad");
+            assert!(
+                flags.iter().any(|f| same_objective(f.pos_fb, plan)),
+                "a flag: {plan:?}"
+            );
+            for pid in members {
+                assert!(b.objective_from_plan(pid), "pid {pid} follows the plan");
+                let o = b.picked_objective(pid).unwrap();
+                assert!(
+                    same_objective(o, plan),
+                    "pid {pid}: {o:?} vs the squad's {plan:?}"
+                );
+                assert!(same_objective(a.agent_objective_fb(pid).unwrap(), plan));
+            }
+        }
+    }
+
+    /// Round BOT-37: the flags' owners follow the live reads (captured + owner), and every bot picks again.
+    #[test]
+    fn flag_owners_follow_the_live_reads() {
+        use crate::mode_state::{FlagRead, GameModeSnapshot};
+        let mut b = FrameBatcher::new();
+        let mut a = OpforNemesisAdapter::new(
+            1,
+            [-100.0, -10.0, -100.0],
+            [100.0, 50.0, 100.0],
+            ControlPath::DirectInput,
+        );
+        b.set_objectives(
+            vec![flag(1, -60.0), flag(2, 0.0), flag(3, 60.0)],
+            Vec::new(),
+        );
+        bot_frame(&mut b, &mut a, &[(1, 1, [-50.0, 0.0, 0.0])]);
+        b.retarget.clear();
+        let read = |zone_id, owner, captured| FlagRead {
+            zone_id,
+            owner,
+            captured,
+        };
+        b.set_mode_snapshot(GameModeSnapshot {
+            era: "bc2".into(),
+            flags: vec![
+                read(1, Some(1), true),
+                read(2, Some(2), false),
+                read(3, None, false),
+            ],
+            capture_points: 5,
+            ..GameModeSnapshot::default()
+        });
+        assert_eq!(b.static_flags[0].owner_team, Some(1), "captured by team 1");
+        assert!(!b.static_flags[0].contested);
+        assert_eq!(
+            b.static_flags[1].owner_team, None,
+            "progress only: nobody's yet"
+        );
+        assert!(b.retarget.contains(&1), "the bot picks again");
+        // Team 1 loses it.
+        assert!(b.sync_flag_owners(&[read(1, Some(1), false)]));
+        assert_eq!(b.static_flags[0].owner_team, None);
+        assert!(!b.sync_flag_owners(&[read(1, Some(1), false)]), "no change");
+    }
+
+    /// Round BOT-37: Rush's M-COMs from the live interactions: in play, armed and destroyed reach the snapshot, the
+    /// commander's mode state (`ChargeState::Armed`) and the fallback; the bases are never objectives.
+    #[test]
+    fn live_mcoms_feed_the_snapshot_the_charges_and_the_fallback() {
+        use crate::mcom_watch::{IE_ARM_SDK, IE_DEFUSE_SDK, InteractionRead};
+        use crate::mode_state::{CounterKind, CounterRead, GameModeSnapshot};
+        let mut b = FrameBatcher::new();
+        let mut a = OpforNemesisAdapter::new(
+            1,
+            [-100.0, -10.0, -100.0],
+            [100.0, 50.0, 100.0],
+            ControlPath::DirectInput,
+        );
+        // Rush: two capture points, the bases.
+        let base = |zone_id, x, team| ConquestFlagSnap {
+            zone_id,
+            pos_fb: [x, 0.0, 0.0],
+            owner_team: Some(team),
+            contested: false,
+        };
+        b.set_objectives(vec![base(1, -90.0, 1), base(2, 90.0, 2)], Vec::new());
+        assert!(b.bases_only());
+        let io = |kind, x: f32, z: f32, on| InteractionRead {
+            kind,
+            team: Some(if kind == IE_ARM_SDK { 1 } else { 2 }),
+            pos_fb: [x, 0.0, z],
+            enabled: on,
+        };
+        // Stage 1 (A, B) in play, stage 2 (C, D) not yet; A armed.
+        let reads = vec![
+            io(IE_ARM_SDK, 10.0, 0.0, false),
+            io(IE_DEFUSE_SDK, 10.0, 0.01, true),
+            io(IE_ARM_SDK, 20.0, 0.0, true),
+            io(IE_DEFUSE_SDK, 20.0, 0.0, false),
+            io(IE_ARM_SDK, 50.0, 0.0, false),
+            io(IE_DEFUSE_SDK, 50.0, 0.0, false),
+            io(IE_ARM_SDK, 60.0, 0.0, false),
+            io(IE_DEFUSE_SDK, 60.0, 0.0, false),
+        ];
+        assert!(b.observe_mcoms(&reads));
+        assert_eq!(b.static_mcoms.len(), 4);
+        assert!(!b.bases_only(), "M-COMs known");
+        assert_eq!(b.static_mcoms.iter().filter(|m| m.in_play).count(), 2);
+        assert!(b.static_mcoms[0].armed);
+        // The fallback takes an M-COM in play, never the next stage's.
+        let o =
+            pick_objective_fb(&b.static_flags, &b.static_mcoms, 1, [55.0, 0.0, 0.0], 0).unwrap();
+        assert!(o[0] <= 20.0, "an M-COM in play: {o:?}");
+        // The mode state: Rush with the armed charge.
+        let lives = |team, attacker| CounterRead {
+            kind: CounterKind::Lives,
+            team,
+            value: 75.0,
+            start: Some(if attacker { 75.0 } else { 1500.0 }),
+            attacker,
+            bases_left: Some(2),
+            base_count: Some(2),
+        };
+        b.set_mode_snapshot(GameModeSnapshot {
+            era: "bc2".into(),
+            counters: vec![lives(1, true), lives(2, false)],
+            capture_points: 2,
+            ..GameModeSnapshot::default()
+        });
+        let st = crate::mode_state::mode_state(b.mode.as_ref().unwrap()).unwrap();
+        assert_eq!(st.mode, "bc2/rush");
+        let armed = st
+            .objectives
+            .iter()
+            .filter(|o| o.charge == nemesis_ai::ChargeState::Armed)
+            .count();
+        assert_eq!(armed, 1);
+        assert_eq!(st.objectives.len(), 4);
+        // The step's snapshot: no base flags, the M-COMs; only the ones in play become zone objectives.
+        bot_frame(&mut b, &mut a, &[(1, 1, [0.0, 0.0, 0.0])]);
+        let zones: Vec<u32> = b
+            .static_mcoms
+            .iter()
+            .filter(|m| m.in_play)
+            .map(|m| m.zone_id)
+            .collect();
+        assert_eq!(zones.len(), 2);
     }
 }

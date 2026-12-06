@@ -87,6 +87,23 @@ line in the host log, and the game runs without bots.
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
   so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
 - Bot leaders receive the commander's ranked objectives; human leaders' orders override them.
+- **Each bot's objective is its squad's (BOT-37).** The host gives a bot the objective the team's commander gave its
+  squad: the squad's current order (the commander's planned mission, or its human leader's order), else its planned
+  mission, else the plan's task for it; a bot outside the game squads takes its squad node's order. The host checks
+  every 10 steps and moves a bot when its squad's objective moves. Only a bot with no plan yet (just spawned, no
+  squad, no objectives) gets the fallback: the nearest flag its team does not hold, or the nearest M-COM in play,
+  spread over the three nearest. Before BOT-37 every bot took that fallback, whatever the commander planned.
+- **Live match state (BOT-37).** On each commander replan the host reads every flag's owner (capture point owner
+  +0x94 while its captured flag +0xAC is set; type object 0x01BF3478), so captures and losses reach the plan; before,
+  each flag kept the owner it started with. Rush's M-COMs are read from their arm and defuse interactions
+  (`ServerInteractionEntity`, type object 0x01BF2668; `InteractionEntityType` data +0xAC, `TeamId` data +0xA0;
+  enabled bit +0x26 bit 3). The level's event graph switches the pair: arming enables the defuse and disables the
+  arm, defusing the reverse, the M-COM's destruction disables both, and its stage's start enables the arm. So an
+  M-COM is in play while either is enabled, armed while only the defuse is, and destroyed once both are off after it
+  was in play. The commander gets the charges (`ChargeState::Armed` / `Destroyed`) in its mode state; only M-COMs in
+  play are objectives, and Rush's two capture points (the bases) never are. All of it is on every player's HUD:
+  the markers of the M-COMs in play, a planted charge's blinking marker and voice-over to both teams, the minimap's
+  flag colours. The commander still knows of enemies only what its own team reported.
 
 ### 3.2 Perception inputs (BOT-17, BOT-18)
 - **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
