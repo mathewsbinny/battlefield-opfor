@@ -164,12 +164,6 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bfbc1-port"],
     },
     StepSpec {
-        id: "bfbc1-era-parity",
-        label: "Apply BFBC1 UI/input parity & loop guards",
-        era: EraScope::Bfbc1,
-        deps: &["bfbc1-ui-parity", "bfbc1-mainmenu"],
-    },
-    StepSpec {
         id: "bf1943-port",
         label: "Port BF1943 XBLA bundles, fonts, native menu & shaders",
         era: EraScope::Bf1943,
@@ -180,6 +174,20 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         label: "Apply BF1943 UI/input parity & ww2_common overlay",
         era: EraScope::Bf1943,
         deps: &["bf1943-port"],
+    },
+    // `era-tags --era bf1943` rewrites the shared startup bundles; `bfbc1-era-ui` (inside `bfbc1-era-parity`) builds its
+    // output from them, so it must run after this step or its output goes stale (SETUP-07).
+    StepSpec {
+        id: "era-tags-bf1943",
+        label: "Stamp BF1943 era tags & kit set (era-tags --era bf1943)",
+        era: EraScope::Bf1943,
+        deps: &["bf1943-port"],
+    },
+    StepSpec {
+        id: "bfbc1-era-parity",
+        label: "Apply BFBC1 UI/input parity & loop guards (bfbc1-era-ui, after era-tags)",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-ui-parity", "bfbc1-mainmenu", "era-tags-bf1943"],
     },
     StepSpec {
         id: "onslaught-port",
@@ -202,6 +210,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "bfbc1-navmeshes",
             "bfbc1-era-parity",
             "bf1943-era-parity",
+            "era-tags-bf1943",
             "onslaught-port",
         ],
     },
@@ -412,6 +421,17 @@ fn fingerprint_path(p: &Path) -> String {
         }
         Err(_) => format!("{}|missing", p.display()),
     }
+}
+
+/// Post-install check (SETUP-07): the per-user input map bases (`cache\input\base`) must exist, or no pad binding is
+/// written and the soldier never moves. Returns the missing files' names.
+pub fn missing_input_bases(opfor: &Path) -> Vec<String> {
+    let base = crate::input_maps::base_dir(opfor);
+    opfor_vfs::inputmap::USER_MAPS
+        .iter()
+        .map(|m| format!("{m}.dbx"))
+        .filter(|f| !base.join(f).is_file())
+        .collect()
 }
 
 /// Validate that [`INSTALL_GRAPH`] is a valid topological DAG (every dep exists and precedes its dependent).
@@ -688,6 +708,22 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("levels")
                     .join("mp_common")
                     .join("ingame-00.fbrb"),
+            );
+        }
+        "era-tags-bf1943" => {
+            material.push_str(&format!("kitset={}|", opts.bf1943_kit_set));
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("manifest.toml"),
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("manifest.toml"),
             );
         }
         "bf1943-navmeshes" => {
@@ -1081,6 +1117,20 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             let a = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
             crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
         }
+        "era-tags-bf1943" => {
+            // BF1943's kit set (BF43-SETUP-03): its kits in the levels, its deploy screen, its manifest lines
+            let rep = crate::era_tags::stamp_root(
+                &opts.opfor,
+                Some("bf1943"),
+                false,
+                Some(&opts.bf1943_kit_set),
+            )?;
+            println!(
+                "  kit set {}: {} entries updated, {} already ok",
+                opts.bf1943_kit_set, rep.entries_updated, rep.entries_ok
+            );
+            Ok(())
+        }
         "bf1943-navmeshes" => {
             let mut a = vec!["--opfor".into(), opfor_s];
             if opts.repair {
@@ -1106,19 +1156,6 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
-            }
-            if opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
-                // BF1943's kit set (BF43-SETUP-03): its kits in the levels, its deploy screen, its manifest lines
-                let rep = crate::era_tags::stamp_root(
-                    &opts.opfor,
-                    Some("bf1943"),
-                    false,
-                    Some(&opts.bf1943_kit_set),
-                )?;
-                println!(
-                    "  kit set {}: {} entries updated, {} already ok",
-                    opts.bf1943_kit_set, rep.entries_updated, rep.entries_ok
-                );
             }
             let gm3 = crate::gm3_data::apply_gm3_root(&opts.opfor, false)?;
             println!(
@@ -1437,6 +1474,14 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
             cache.save(&opfor)?;
         }
     }
+    let missing = missing_input_bases(&opfor);
+    if !missing.is_empty() {
+        return Err(format!(
+            "install finished but {} is missing {} (the `input-maps` step did not produce it; pad bindings would not be written). Run `opfor-cli input-maps` or Repair.",
+            crate::input_maps::base_dir(&opfor).display(),
+            missing.join(", ")
+        ));
+    }
     println!("[install] Complete.");
     Ok(())
 }
@@ -1553,6 +1598,39 @@ mod tests {
         assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
         assert!(parse_only("core").is_err());
         assert!(parse_only("").is_err());
+    }
+
+    #[test]
+    fn install_sequence_runs_input_maps_and_era_tags_before_bfbc1_era_ui() {
+        let pos = |id: &str| {
+            INSTALL_GRAPH
+                .iter()
+                .position(|s| s.id == id)
+                .unwrap_or_else(|| panic!("step {id} missing"))
+        };
+        let maps = pos("input-maps");
+        assert!(maps < pos("sync-cache"), "input-maps runs before sync-cache");
+        // bfbc1-era-ui runs inside bfbc1-era-parity; it must follow era-tags --era bf1943, in order and by dependency
+        let tags = pos("era-tags-bf1943");
+        let ui = pos("bfbc1-era-parity");
+        assert!(tags < ui, "era-tags (bf1943) must precede bfbc1-era-ui");
+        assert!(INSTALL_GRAPH[ui].deps.contains(&"era-tags-bf1943"));
+        assert!(pos("bf1943-port") < tags);
+        assert!(tags < pos("sync-cache") && ui < pos("sync-cache"));
+        validate_graph().unwrap();
+    }
+
+    #[test]
+    fn post_install_check_reports_a_missing_input_base() {
+        let t = tmp("inputbase");
+        let missing = missing_input_bases(&t.0);
+        assert_eq!(missing.len(), opfor_vfs::inputmap::USER_MAPS.len());
+        let base = crate::input_maps::base_dir(&t.0);
+        std::fs::create_dir_all(&base).unwrap();
+        for m in opfor_vfs::inputmap::USER_MAPS {
+            std::fs::write(base.join(format!("{m}.dbx")), b"x").unwrap();
+        }
+        assert!(missing_input_bases(&t.0).is_empty());
     }
 
     #[test]
