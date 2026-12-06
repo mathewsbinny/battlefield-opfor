@@ -201,7 +201,9 @@ line in the host log, and the game runs without bots.
   other seats without one aim nothing. Each axis learns its input's sign from the gun's own motion against the
   direction it asked for (two contrary 10-tick windows flip it): learning from the error alone flipped up to 139
   times in a round, because a moving aim grows the error whatever the gun does. A gunner fires only within
-  0.08 rad of its aim. Aim error stays BOT-20's: no aim help.
+  0.08 rad of its aim. Aim error stays BOT-20's: no aim help. A seated bot with nothing to fight sweeps its view
+  (nemesis `Aimer::sweep`, 0.5 rad/s): on MP_005 seated bots stared where they last looked and saw a target in 2%
+  of their samples against 15% on foot.
 - **Seat refusals (BOT-16).** vt+0x104 (0x6A75D0) refuses a seat through 0x697CF0 (seat index, destroyed, team,
   occupant, remote claims, `AIData.ForbiddenForHuman` (+0x24, applied to every non-AI player, our bots
   included), lock mode +0xA0 with `EntryClass` +0xB8) and then its own tests (flags +0x26 bit 3, seat +0x110 /
