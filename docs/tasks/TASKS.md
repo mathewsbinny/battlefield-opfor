@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1015 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 110, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 672, Dropped or merged 151.
+1016 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 111, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 672, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (110)
+## Queued next (111)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -47,6 +47,7 @@
 | BOT-28 | nemesis, causeway, bfo | navai | Team knowledge travels by voice: a bot's contacts reach squadmates only through a callout, with a short delay, in earshot or by radio; no hive mind: F.E.A.R.'s lesson: callouts that really carry information make AI read as smart. Joins BOT-24 (voice callouts) and BOT-26 (honesty audit). Standing rule (user 2026-12-06): bot skill varies but is never perfect: no ... |  |  |
 | BOT-29 | nemesis, causeway, bfo | navai | Attack tokens and first-shot fairness: only a few bots fully commit to shooting one target at once (others reposition, suppress or flank); first shots at an unaware target tend to miss and reveal the shooter's direction: Technique from Doom (2016), Uncharted and Halo. Real players do not focus-fire perfectly; prevents 'the whole team melts me instantly'. Must never read as an obvious handicap. nemesis motor.rs already has some ... |  |  |
 | BOT-30 | nemesis, causeway, bfo | navai | Fire-and-manoeuvre with overwatch, timing and suppression: one element suppresses while another moves, bounding overwatch, coordinated timing, suppression that pins targets: nemesis squad.rs already does fix-and-flank and role allocation; this adds proper overwatch, timing and suppression on BOT-22's movement and BOT-29's tokens. Standing rule (user 2026-12-06): bot skill varies but is ... |  |  |
+| BOT-34 | nemesis, bfo | navai | Mode-aware bot behaviour: each game mode (and its state) changes how individual bots and squads play, not only the team's objective plan; Hardcore's information rules respected: User 2026-12-06: bot behaviour should differ by game mode. BOT-12 covers each mode's objective model and team plan (what to capture or destroy); this covers how bots behave inside it. Examples: Rush attackers value ... |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
 | ONS-PORT-01 | xenolith, bfo | onslaught | Onslaught for the end user from the player's own files: generated recipes on the PC MP levels, plus the Xbox-only parts ported when the DLC file is present: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
