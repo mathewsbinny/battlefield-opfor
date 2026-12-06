@@ -37,7 +37,9 @@ mod mcom_watch;
 mod mode_state;
 mod opfor_nemesis;
 mod ptr;
+mod shot_stats;
 mod weapon_select;
+mod weapon_state;
 
 use opfor_bots_abi::{BotsApi, HostServices, header_matches, table_size};
 

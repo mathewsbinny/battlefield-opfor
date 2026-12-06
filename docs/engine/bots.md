@@ -107,6 +107,9 @@ line in the host log, and the game runs without bots.
   play are objectives, and Rush's two capture points (the bases) never are. All of it is on every player's HUD:
   the markers of the M-COMs in play, a planted charge's blinking marker and voice-over to both teams, the minimap's
   flag colours. The commander still knows of enemies only what its own team reported.
+- **Owner changes only (BOT-41).** The host tells Nemesis a flag's owner only when it changes. Before, it re-sent
+  every flag's owner each step; Nemesis took each report as a change and cleared every squad's order on every plan,
+  so the 20 s order hysteresis never held and a squad's order could swap between two flags about once a second.
 
 ### 3.2 Perception inputs (BOT-17, BOT-18)
 - **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
@@ -124,6 +127,25 @@ line in the host log, and the game runs without bots.
   ridges block it, walls and buildings do not yet (BOT-39).
 - **Hands (BOT-38).** A gadget a bot asks for (ammo box, medkit, repair tool) is taken out, used once and put away
   (`EiaSwitchPrimaryWeapon`), then not again for 20 s; a bot with an enemy to shoot keeps its gun out.
+- **Bot updates and the bot lock (BOT-40).** Every bot gets its input in the server's player update, which takes
+  the bot state only if it is free (it never waits). The client's input hook also observed the local human, on the
+  client's thread at the client's rate, and stepped Nemesis there. In a fight it held the bot state while the server
+  updated the bots: a third to half of all bot updates found it taken and the bot got no input for that frame (it
+  stood still, and its last trigger state kept firing at a stale aim). It also stepped Nemesis in the middle of a
+  server frame. The server's update already observes the human, so the client hook now stands in only when no
+  server player update has run for a second. The combat log writes a `bot_lock` line (updates that found the
+  state taken, by holder; the longest Nemesis step) every period.
+- **Weapons from the game (BOT-40).** Each bot's weapon slots are read from its soldier (slot vector +0x2B8/+0x2BC,
+  slot in hand at the weapons component +0x2B4 then +0x14C; per slot the firing state at +0x10: rounds in the
+  magazine +0x7C, reserve +0x80, capacity override +0x98, unlimited bit +0xA8 bit 3, firing data +0xC with capacity
+  +0x14 and magazine count +0x10). Nemesis fires and reloads by the game's magazine (§5 of its spec): it reloads an
+  empty magazine, holds fire with a dry weapon, tops up a part-empty one with no enemy in sight, and does not spend
+  limited ammunition past 75 m. A bot whose primary is dry and whose sidearm is loaded draws the sidearm through
+  the soldier's slot select (0x0068E1C0, slot 1); it goes back to the primary when that is loaded and it is not
+  fighting (at most one switch per 1.5 s). `EiaSwitchPrimaryWeapon` cannot do this: from a dry primary it went to
+  a gadget slot.
+- **Aim (BOT-40).** Bots raise their sights (`EiaZoom`) past 12 m and fire 0.3 s after; they aim from their eye at the
+  target's body by its posture, and lead at bullet speed. Human-like aim error stays BOT-20's.
 
 ### 3.3 Vehicles (BOT-07)
 - Bots board natively first and choose a seat while respecting the per-seat AI restrictions; stationary guns are
@@ -160,6 +182,9 @@ line in the host log, and the game runs without bots.
   vehicle, fall, own explosive), a line per minute (deaths, kills, tickets or lives) and each bot's fight state
   every N seconds. Every era runs the same engine, so the same kill handler (0x0086DC90) logs BFBC1 and BF1943
   deaths too (BOT-39); `[dev] kill_probe` hooks the same function and must be off while the log runs.
+  Each bot's line carries its slot in hand and every slot's magazine, reserve, capacity and magazine count
+  (BOT-40); `bot_weapon` lines record sidearm switches; every 6 periods a `bot_aim` line gives shots and hits per
+  range band (a shot is a magazine drop, a hit is the target's health dropping within 0.5 s).
 - **Kits by era (BOT-10, BC1-BOT-02).** A bot's role picks a kit from its side's list. BFBC2, Vietnam and BF1943
   keep BFBC2's map (Rifleman 0, Engineer and AntiArmor 1, Medic 2, Support 3; clamped to BF1943's three kits).
   BFBC1 has five kits and each role gets its own: Rifleman Assault (0), AntiArmor Demolition (1), Support Recon (2,
@@ -207,6 +232,8 @@ line in the host log, and the game runs without bots.
 | BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
 | BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
 | BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
+| BOT-40 | Bots fire without killing | built: no lost bot updates (§3.2), game magazine and reload, sidearm switch, sights, body aim, lead speed, range gate for limited ammunition | |
+| BOT-41 | A squad's order swaps between two flags | built: owner changes only (§3.1) | |
 | BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, nearest-first neutral flags (§3.1), combat log proven on BFBC1 kills | |
 | BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
 | BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |
