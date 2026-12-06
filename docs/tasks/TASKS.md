@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1038 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 119, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 686, Dropped or merged 151.
+1038 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 118, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 687, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (119)
+## Queued next (118)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -117,7 +117,6 @@
 | BC1-FIX-10 | bfo | bfbc1 | BFBC1 campaign: after the level intro the screen stays black (SP_01 and SP_02), and START is ignored during the intro, so the SP HUD and pause menu are never seen: APT-SMOKE (2026-12-06) on SP_01: the loading movie and subtitles draw and the HUD and pause movies load with no fault, but the game ignores START during the intro and then stays black; LIVE-05 saw the same black ... |  |  |
 | BC1-MENU-05 | bfo | menus | BFBC1 MP pause menu: its sub-pages do not open with A: APT-SMOKE (2026-12-06) on Harbour: the pause menu draws, but pressing A on its items opens nothing. |  |  |
 | BC1-BOT-02 | bfo | navai | BFBC1 bots never use the 5th kit: bot_roster::preferred_kit_index maps roles only to kits 0-3: BOTSPAWN-LIVE (2026-12-06): on Harbour_Day1 bots spawned with 4 of BFBC1's 5 kits per team. |  |  |
-| SETUP-09 | bfo | release | Installed opfor-cli is stale (Dec 3) and silently ignores --kitset, so Setup's BF1943+ switch cannot stamp the Pacific kit set; unknown options must also fail loudly: BOTSPAWN-LIVE (2026-12-06): BF1943+ needed a newer opfor-cli build to apply the kit set; the installed one accepted --kitset and did nothing. |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -239,12 +238,13 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (686)
+## Done (687)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| SETUP-09 | 2026-12-06 |  | bfo | Installed opfor-cli is stale (Dec 3) and silently ignores --kitset, so Setup's BF1943+ switch cannot stamp the Pacific kit set; unknown options must also fail loudly |  |
 | SETUP-08 | 2026-12-06 |  | bfo | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries |  |
 | SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
