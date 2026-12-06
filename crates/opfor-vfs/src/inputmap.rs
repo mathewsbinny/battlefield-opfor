@@ -691,6 +691,7 @@ ConceptPitch = IDA_Axis1Y sq
 ConceptRoll = IDA_Axis1X sq
 ConceptZoom = IDB_Ltrigger2               ; LB zoom
 ConceptAltFire = IDB_Rtrigger2            ; RB countermeasure
+ConceptFireCountermeasure = IDB_Rtrigger2 ; RB: the planes' bombs (EiaFireCountermeasure, BF43-FIX-09; key X: DICE's Shared row)
 ConceptSnapViewCamera = IDB_Ldown
 ConceptNextPosition = IDB_Rdown add
 ";
@@ -1152,6 +1153,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// BF43-FIX-09: BF1943's planes drop bombs on the countermeasure action (`EiaFireCountermeasure`, through
+    /// `BFBC2AirInputMapping`'s `ConceptFireCountermeasure`): RB on the pad, as BF1943's Xbox default; the key (X) is
+    /// DICE's own row in the Shared concepts the air map takes.
+    #[test]
+    fn bf1943_planes_drop_bombs_on_rb() {
+        let l = Layout::parse(LAYOUT_BF1943).unwrap();
+        let rule = l
+            .rules_for("air")
+            .into_iter()
+            .find(|r| r.concept == "ConceptFireCountermeasure")
+            .expect("the bomb concept");
+        assert_eq!(rule.binds.len(), 1);
+        assert_eq!(rule.binds[0].input, "IDB_Rtrigger2");
+        assert!(!rule.binds[0].negate && !rule.add);
     }
 
     #[test]

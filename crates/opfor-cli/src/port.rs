@@ -785,15 +785,25 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             // Frostbite's spec_loading_screen_s_root (0x0074EA9F) when loading from Play Now.
             if base_startup.is_file() {
                 for lv in ["WAKE_ISLAND_S", "GUADAL_CANAL", "IWO_JIMA_S", "CORAL_SEA"] {
-                    let _ = run_xenolith(
-                        &xenolith,
-                        &[
-                            "register-level".into(),
-                            base_startup.display().to_string(),
-                            lv.into(),
-                            "MP_012CQ".into(),
-                        ],
-                    );
+                    let mut reg: Vec<String> = vec![
+                        "register-level".into(),
+                        base_startup.display().to_string(),
+                        lv.into(),
+                        "MP_012CQ".into(),
+                    ];
+                    // BF43-FIX-06: the level's own title (`CORALSEA2`, ...) from its Xbox description, not the
+                    // donor's PORT VALDEZ (`era_tags::BF1943_TITLES` repairs older installs the same way)
+                    let own = raw_dir
+                        .join("dist")
+                        .join("xenon")
+                        .join("levels")
+                        .join(lv.to_ascii_lowercase())
+                        .join("ui")
+                        .join("multiplayer-00.fbrb");
+                    if own.is_file() {
+                        reg.extend(["--desc-from".into(), own.display().to_string()]);
+                    }
+                    let _ = run_xenolith(&xenolith, &reg);
                 }
             }
             let stock_startup = bfbc2_dir
@@ -1081,7 +1091,32 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
     });
     crate::fn2_fix::fix_bundles(&bundles, false)?;
-    // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup
+    // BF43-FIX-06: the MP loading screen's game-mode tag for BF1943's Air Superiority (`airsuperiority` ->
+    // MP_GAMEMODE_AIRSUPERIORITY_NAME, laid out as Conquest), on the headers fixed above; idempotent
+    for b in [
+        mod_dir
+            .join("levels")
+            .join("ww2_common")
+            .join("loader-00.fbrb"),
+        mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"),
+    ] {
+        if b.is_file() {
+            match run_xenolith(
+                &xenolith,
+                &[
+                    "bf1943".into(),
+                    "loading-screen".into(),
+                    b.display().to_string(),
+                    b.display().to_string(),
+                ],
+            ) {
+                Ok(msg) => println!("  [BF43-FIX-06] {}: {msg}", b.display()),
+                Err(e) => println!("  [BF43-FIX-06] {} warning: {e}", b.display()),
+            }
+        }
+    }
+    // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup (and, BF43-FIX-06,
+    // the levels' own titles)
     let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false, None)?;
     println!(
         "  era-tags (PACIFIC): {} checked, {} updated",

@@ -184,6 +184,78 @@ pub fn fix_level_entry(dbx: &[u8], tag: &str) -> Result<Option<Vec<u8>>, String>
     }
 }
 
+/// BF43-FIX-06: the title keys of each BF1943 level's own description (`Description.Name` / `Description` of
+/// `levels/<lv>_description.dbx` in its Xbox 360 `ui/multiplayer-00.fbrb`; the installed localization holds them).
+/// `xenolith register-level` cloned the descriptions from BFBC2's `MP_012CQ`, so installs made before FIX-06 load
+/// every BF1943 level as `MP_012_NAME` (PORT VALDEZ). `port-bf1943` now reads them from the Xbox data
+/// (`register-level --desc-from`); this table repairs the installs already made, and the two agree.
+pub const BF1943_TITLES: [(&str, &str, &str); 4] = [
+    ("coral_sea", "CORALSEA2", ""),
+    ("guadal_canal", "GUADALCANAL2", ""),
+    ("iwo_jima_s", "IWOJIMA2", ""),
+    ("wake_island_s", "WAKEISLAND2", ""),
+];
+
+/// A BF1943 level description entry's own title keys (`levels/<lv>_description.dbx`), from [`BF1943_TITLES`].
+#[must_use]
+pub fn bf1943_title(entry_name: &str) -> Option<(&'static str, &'static str)> {
+    let lower = entry_name.replace('\\', "/").to_ascii_lowercase();
+    let level = lower
+        .strip_prefix("levels/")?
+        .strip_suffix("_description.dbx")?;
+    BF1943_TITLES
+        .iter()
+        .find(|(lv, ..)| *lv == level)
+        .map(|(_, name, desc)| (*name, *desc))
+}
+
+/// `Description.Name` / `Description.Description` of every `LevelDescriptionAsset` set to `name` / `description`.
+/// `Ok(None)` when they already are.
+pub fn set_title(dbx: &[u8], name: &str, description: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
+    let mut changed = false;
+    for inst in d.instances() {
+        let ty = d.attr(inst, b"type").unwrap_or_default();
+        if !ty.ends_with(b".LevelDescriptionAsset") {
+            continue;
+        }
+        let Some(desc) = d.child(inst, b"Description") else {
+            continue;
+        };
+        for (field, value) in [(&b"Name"[..], name), (&b"Description"[..], description)] {
+            if let Some(f) = d.child(desc, field)
+                && d.kind(f) == TEXT
+                && d.text(f) != Some(value.as_bytes())
+            {
+                d.set_text(f, value.as_bytes()).map_err(|e| {
+                    format!("set Description.{}: {e}", String::from_utf8_lossy(field))
+                })?;
+                changed = true;
+            }
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write().map(Some).map_err(|e| format!("dbx write: {e}"))
+}
+
+/// [`fix_level_entry`], and a BF1943 description's own title ([`bf1943_title`], BF43-FIX-06).
+pub fn fix_named_level_entry(
+    entry_name: &str,
+    dbx: &[u8],
+    tag: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let fixed = fix_level_entry(dbx, tag)?;
+    let Some((name, desc)) = bf1943_title(entry_name).filter(|_| tag == "PACIFIC") else {
+        return Ok(fixed);
+    };
+    match set_title(fixed.as_deref().unwrap_or(dbx), name, desc)? {
+        Some(titled) => Ok(Some(titled)),
+        None => Ok(fixed),
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct BundleReport {
     pub checked: usize,
@@ -214,7 +286,7 @@ pub fn stamp_bundle(
             continue;
         }
         rep.checked += 1;
-        match fix_level_entry(&e.data, tag) {
+        match fix_named_level_entry(&e.name, &e.data, tag) {
             Ok(Some(bytes)) => {
                 rep.updated += 1;
                 if check {
@@ -585,6 +657,59 @@ mod tests {
             .unwrap()
             .expect("movie cleared");
         assert_eq!(loading_movie_ref(&movie_only), b"null");
+    }
+
+    #[test]
+    fn bf1943_descriptions_get_their_own_title_idempotently() {
+        let mut f = DbxFile::default();
+        let children = vec![
+            Element::text(&mut f, "field", &[("name", "Name")], "MP_012_NAME"),
+            Element::text(&mut f, "field", &[("name", "Description")], "MP_012_DESC"),
+            Element::text(&mut f, "field", &[("name", "MatchmakingModID")], "PACIFIC"),
+        ];
+        let desc = Element::container(&mut f, "complex", &[("name", "Description")], children);
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "00000000-0000-0000-0000-000000000004"),
+                ("type", "GameSharedResources.LevelDescriptionAsset"),
+            ],
+            vec![desc],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![inst]);
+        f.roots.push(part);
+        let raw = dbx::write(&f).unwrap();
+
+        assert_eq!(
+            bf1943_title("Levels\\Wake_Island_S_description.dbx"),
+            Some(("WAKEISLAND2", ""))
+        );
+        assert_eq!(bf1943_title("levels/wake_island_s.dbx"), None);
+        assert_eq!(bf1943_title("levels/mp_012_description.dbx"), None);
+        let fixed = fix_named_level_entry("levels/coral_sea_description.dbx", &raw, "PACIFIC")
+            .unwrap()
+            .expect("titled");
+        let d = EditDbx::parse(&fixed).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        assert_eq!(
+            d.text(d.child(desc, b"Name").unwrap()),
+            Some(&b"CORALSEA2"[..])
+        );
+        assert_eq!(
+            d.text(d.child(desc, b"Description").unwrap()),
+            Some(&b""[..])
+        );
+        assert_eq!(
+            fix_named_level_entry("levels/coral_sea_description.dbx", &fixed, "PACIFIC").unwrap(),
+            None
+        );
+        // the BFBC1 descriptions are not touched by the BF1943 table
+        let bc1 = set_matchmaking_mod_id(&raw, "BC1").unwrap().unwrap();
+        assert_eq!(
+            fix_named_level_entry("levels/mp_01_description.dbx", &bc1, "BC1").unwrap(),
+            None
+        );
     }
 
     #[test]
