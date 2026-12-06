@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1023 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 115, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 675, Dropped or merged 151.
+1027 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 118, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 676, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (115)
+## Queued next (118)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -111,9 +111,12 @@
 | BC1-MENU-04 | bfo, xenolith | eras | BFBC1 front end as on the Xbox: mission background movie + menu music by LastPlayedLevel, attract mode after 20 s idle, first-boot intro, Collectables 3D weapon previews: BC1-MENU-RE (2026-12-05, _rounds/bc1-menu-re/results.json; addresses in battlefield-decomp-work/bfbc1-decomp/notes/menu_background_re.md). Background: Bink per mission via LastPlayedLevel -> menuConfig.LevelMovies -> ... |  |  |
 | BF43-LIVE-04 | bfo | pacific | BF1943 live proof of FIX-06 / 07 / 08 / 09: loading screens, readable HUD, BF1943+ recoloured deploy, bombs on Wake: BF43-FIX-6789 (2026-12-05) fixed four BF1943 defects with static proof only. First rebuild the install's utility/xenolith.exe from xenolith 5094a82 (bfo's port calls its new commands), re-port the BF1943 levels, run ... |  |  |
 | BC1-FIX-09 | xenolith, bfo | eras | BFBC1 remaining crashes after BC1-FIX-08: SP second level change (0xA301A9, always loads SP_06), SP_03 null POMesh layer (0xF2F6D4), Ignition D2 kit-1 null weapon mesh (0x975DF4); shadows off in BFBC1 matches: BC1-FIX-08 (2026-12-06, _rounds/bc1-fix-08/results.json): (1) SP_02 / 05 / 06 end within 1-3 min of virtual-pad play; the next level loaded is always SP_06 though SP_02's data names SP_03; the crash comes at the ... |  |  |
-| BF43-FIX-10 | bfo, xenolith | bf1943-native | BF1943+ crashes loading every level, and entering a Corsair on Wake crashes, at 0x01305620 (a small function called from a recursive tree walk 0x0130E4D0 -> 0x012F9AA0; Coral Sea at 0x012F9CF2 in the same chain): LIVE-05 found it; it blocks BF1943+ entirely and BF43-LIVE-04's bomb test. Switching back to Vanilla restores all 38 hashed BF1943 files byte for byte, so the BF1943+ file set is the trigger. The round's unverified ... |  |  |
 | BF43-UI-01 | bfo, xenolith | menus | BF1943 loading screens say 'RUSSIAN ARMY' with white icons, and the deploy screen's left-hand button text is cut off: LIVE-05 (2026-12-06), BF1943 Vanilla. Captures under _rounds/live-05/captures/v_*. |  |  |
 | HOST-11 | bfo | host | The 32-bit host image ends about 16 KB short of 0x00400000 (the game's base): shrink or relocate it so it cannot collide: LIVE-05 (2026-12-06) dropped miniz_oxide to fit and added a guard so the host refuses to start if its image reaches 0x00400000. The next feature will hit the guard. Now blocks BOT-36 (2026-12-06): with the nemesis ... |  |  |
+| APT-REPORT-01 | bfo, xenolith | menus | Re-port every console APT movie with xenolith 20036d4's static-text fix: BFBC1's movies and mainmenu-bf1943-x360, bump bfo's xenolith pin, then remove bfo's fix_apt_stext_endian (it patches them wrongly): BF43-FIX-10 found xenolith swapped APT static-text records with the wrong layout; every console movie converted before 20036d4 carries undrawable text. BFBC1's movies have the same defect, and bfo's ... |  |  |
+| SETUP-08 | bfo | release | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries: BF43-FIX-10 (2026-12-06) found era-ui-input-parity rewrites the files gm3-data adds entries to, so running gm3-data first loses them. |  |  |
+| BF43-FIX-11 | bfo | bf1943-native | BF1943+ cannot spawn: the deploy screen's kit weapon slots render empty, no pad or key input spawns, and the dev auto-deploy never fires (its resends setting): BF43-FIX-10 live (2026-12-06): on BF1943+ the levels load to the recoloured deploy screen, but the kit weapon slots are empty and the soldier never spawns, by pad, keys or dev auto-deploy. Vanilla spawns fine. |  |  |
+| BF43-FIX-12 | bfo, xenolith | bf1943-native | BF1943 Corsair: the propeller renders as a black square with yellow blades, and the plane ignores throttle on the carrier deck in the dev harness (so the bomb drop cannot be reached): BF43-FIX-10 live (2026-12-06), Wake, Vanilla. The throttle may be the dev harness's input mapping for planes rather than the game; check both. |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -235,7 +238,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (675)
+## Done (676)
 
 Most recent first.
 
@@ -244,6 +247,7 @@ Most recent first.
 | SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
 | BOT-35 | 2026-12-06 |  | nemesis, bfo | Commander upgrade: nemesis's team commander allocates squads by estimated force ratio, keeps and commits a reserve, knows tickets / time / mode state, and varies order priority and risk with the situation |  |
+| BF43-FIX-10 | 2026-12-06 |  | bfo, xenolith | BF1943+ crashes loading every level, and entering a Corsair on Wake crashes, at 0x01305620 (a small function called from a recursive tree walk 0x0130E4D0 -> 0x012F9AA0; Coral Sea at 0x012F9CF2 in the same chain) |  |
 | NET-01 | 2026-12-05 |  | bfo | OPFOREngine never triggers the Windows Firewall prompt: find the socket that gets past the offline network guard and close the gap at the guard |  |
 | MENU-06 | 2026-12-05 |  | bfo | A real mouse pointer in the console-ported menus (BFBC1, BF1943, Onslaught's Xbox front end): hover focuses the item under the cursor, click activates it |  |
 | CUR-01 | 2026-12-05 |  | bfo | Per-era menu cursors from BFBC2's own cursor: BFBC2 / Vietnam / Onslaught unchanged, BF1943 white with a green interior, BFBC1 black and white |  |
