@@ -10,7 +10,10 @@
 //! - **BF1943+** (the Pacific set): BFBC2's own pair from BFBC2's `mp_common` ingame bundle
 //!   (`engine/Dist/win32/levels/mp_common/ingame-00.fbrb`): stock `Menu/hud_root` (no atlas) and the 4-card
 //!   `Menu/igm_mp` with its atlas recoloured to BF1943's palette ([`crate::recolour1943`], the user's ruling of
-//!   2026-12-05), with the kit portraits `era-ui-input-parity` writes for `KIT_*_NAM` (CV10b).
+//!   2026-12-05), with the kit portraits `era-ui-input-parity` writes for `KIT_*_NAM` (CV10b). BF1943's crosshair
+//!   and popups movies, which BFBC2's root loads too, take `menus/bf1943/*_bfbc2_root.patch` (BF43-UI-02: under a
+//!   root that does not set `_root.loadingMovies` they ran as stand-alone tests, the crosshair showing its debug
+//!   crosshair picker); Vanilla takes the patches back off.
 //!
 //! Before BF43-FIX-07 only `Menu/igm_mp` was swapped, which BF1943's HUD root never loads: the Pacific set showed
 //! BF1943's three cards, blank, and sent `selectKit('undefined')`.
@@ -21,6 +24,7 @@
 
 use std::path::{Path, PathBuf};
 
+use opfor_apt::patch;
 use opfor_vfs::kitsets::BF1943_PACIFIC;
 
 use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
@@ -145,6 +149,79 @@ fn stock_atlas(entries: &mut Vec<FbrbEntry>, stock: &[FbrbEntry], anchor: &str, 
     !same_entries(entries, &before)
 }
 
+/// BF1943's HUD movies that BFBC2's PC HUD root also loads on BF1943+, each with the patch it takes under that root
+/// (BF43-UI-02): BF1943's console code tells the game from a stand-alone test run by `_root.loadingMovies`, which
+/// BF1943's HUD root sets and BFBC2's does not (BFBC2's own children test `_root == this`), so under BFBC2's root the
+/// crosshair showed its debug crosshair picker (the green list at the right of the spawned HUD) and the popups ran
+/// their test set-up. The patches take the in-game way unconditionally; Vanilla gets the movies' own bytes back.
+const BFBC2_ROOT_PATCHES: [(&str, &str, &str); 2] = [
+    (
+        "Menu/hud_crosshair.res",
+        "hud_crosshair_bfbc2_root.patch",
+        include_str!("../../../menus/bf1943/hud_crosshair_bfbc2_root.patch"),
+    ),
+    (
+        "Menu/hud_popups.res",
+        "hud_popups_bfbc2_root.patch",
+        include_str!("../../../menus/bf1943/hud_popups_bfbc2_root.patch"),
+    ),
+];
+
+/// A patch file's byte lines turned round (expected and new bytes swapped): the patch that takes it back off.
+fn reversed_patch(text: &str) -> String {
+    text.lines()
+        .filter_map(|l| {
+            let body = l.split('#').next().unwrap_or_default();
+            let (lhs, new) = body.split_once("->")?;
+            let mut f = lhs.split_whitespace();
+            let member = f.next()?;
+            let offset = f.next()?;
+            let expected: Vec<&str> = f.collect();
+            Some(format!(
+                "{member} {offset} {} -> {}",
+                new.trim(),
+                expected.join(" ")
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Puts the [`BFBC2_ROOT_PATCHES`] on (`on`, BF1943+) or takes them off (Vanilla) the bundle's BF1943 movies that
+/// have them; whether a movie changed. A movie already in the wanted state is left as it is.
+///
+/// # Errors
+/// A movie whose bytes are in neither state (not the WW2 build's movie).
+fn bfbc2_root_patches(entries: &mut [FbrbEntry], on: bool) -> Result<bool, String> {
+    let mut changed = false;
+    for (entry, file, text) in BFBC2_ROOT_PATCHES {
+        let Some(e) = entries
+            .iter_mut()
+            .find(|e| e.name.eq_ignore_ascii_case(entry))
+        else {
+            continue;
+        };
+        let back = reversed_patch(text);
+        let (want, other) = if on {
+            (text, back.as_str())
+        } else {
+            (back.as_str(), text)
+        };
+        match patch::patch_res(&e.data, want, file) {
+            Ok((res, _)) => {
+                if res != e.data {
+                    e.data = res;
+                    changed = true;
+                }
+            }
+            // the other way's patch applies: the movie is already in the wanted state
+            Err(_) if patch::patch_res(&e.data, other, file).is_ok() => {}
+            Err(err) => return Err(format!("{entry}: {err}")),
+        }
+    }
+    Ok(changed)
+}
+
 /// Writes the deploy screen of `kit_set` (the HUD root and the deploy movie, with their atlases) into an ingame
 /// bundle's entries; returns whether anything changed. Vanilla leaves a movie alone in a bundle without BF1943's.
 ///
@@ -165,7 +242,9 @@ pub fn set_deploy_screen(
             changed |= put_movie(entries, dst, want);
             changed |= stock_atlas(entries, stock, src, dst);
         }
+        changed |= bfbc2_root_patches(entries, true)?;
     } else {
+        changed |= bfbc2_root_patches(entries, false)?;
         for (src, dst) in BF1943_HUD_ALIASES {
             if let Some(want) = movie(entries, src, dst)? {
                 changed |= put_movie(entries, dst, want);
@@ -387,5 +466,90 @@ mod tests {
         // a bundle without BF1943's HUD is left alone for Vanilla
         let mut plain = vec![e("Menu/igm_mp.res", b"x")];
         assert!(!set_deploy_screen(&mut plain, BF1943_VANILLA, None).unwrap());
+    }
+
+    /// A BF1943 movie (a BIGF archive) whose `.apt` member holds `code` at `at`, as the WW2 build's does.
+    fn bf1943_movie(name: &str, at: usize, code: &[u8]) -> Vec<u8> {
+        let mut apt = vec![0u8; at + code.len() + 8];
+        apt[at..at + code.len()].copy_from_slice(code);
+        opfor_apt::bigf::write(&[
+            opfor_apt::bigf::BigfEntry {
+                name: format!("{name}.apt"),
+                data: apt,
+            },
+            opfor_apt::bigf::BigfEntry {
+                name: format!("{name}.const"),
+                data: vec![1, 2, 3, 4],
+            },
+        ])
+    }
+
+    fn apt_bytes(res: &[u8], name: &str, at: usize, n: usize) -> Vec<u8> {
+        let m = opfor_apt::bigf::parse(res).unwrap();
+        let apt = m.iter().find(|m| m.name == format!("{name}.apt")).unwrap();
+        apt.data[at..at + n].to_vec()
+    }
+
+    /// BF43-UI-02: under BFBC2's HUD root (BF1943+) BF1943's crosshair and popups take the in-game way whatever
+    /// `_root.loadingMovies` says (the crosshair's debug picker was the green list on the spawned HUD); Vanilla gets
+    /// the movies' own bytes back, and each direction is idempotent.
+    #[test]
+    fn bf1943_children_of_bfbc2_root_take_the_in_game_way() {
+        // the WW2 build's bytes: crosshair init's Not, BranchIfTrue +12; popups' Not, BranchIfTrue +400
+        let xh = bf1943_movie("hud_crosshair", 0x1234A, &[0x12, 0x9D, 0x0C, 0, 0, 0]);
+        let pp = bf1943_movie("hud_popups", 0x5C22, &[0x12, 0x9D, 0x90, 0x01, 0, 0]);
+        let mut b = vanilla_bundle();
+        b.push(FbrbEntry::new(
+            "Menu/hud_crosshair.res",
+            "SwfMovie",
+            xh.clone(),
+        ));
+        b.push(FbrbEntry::new(
+            "Menu/hud_popups.res",
+            "SwfMovie",
+            pp.clone(),
+        ));
+        let before = b.clone();
+        // Vanilla: the movies as built
+        assert!(!set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap());
+
+        let stock = stock();
+        assert!(set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
+        let x = &find(&b, "Menu/hud_crosshair.res").unwrap().data;
+        assert_eq!(
+            apt_bytes(x, "hud_crosshair", 0x1234A, 6),
+            [0x12, 0x17, 0x59, 0x17, 0x59, 0x17],
+            "Not, then Pop and no-op pairs: never the test stub"
+        );
+        let p = &find(&b, "Menu/hud_popups.res").unwrap().data;
+        assert_eq!(
+            apt_bytes(p, "hud_popups", 0x5C22, 6),
+            [0x17, 0x99, 0x90, 0x01, 0, 0],
+            "Pop, BranchAlways past the test set-up"
+        );
+        assert_eq!(x.len(), xh.len());
+        assert!(!set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
+
+        assert!(set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap());
+        assert!(crate::era_parity::same_entries(&b, &before));
+        assert_eq!(find(&b, "Menu/hud_crosshair.res").unwrap().data, xh);
+        assert_eq!(find(&b, "Menu/hud_popups.res").unwrap().data, pp);
+
+        // a movie that is not the WW2 build's is refused, not guessed at
+        let mut odd = vanilla_bundle();
+        odd.push(FbrbEntry::new(
+            "Menu/hud_crosshair.res",
+            "SwfMovie",
+            bf1943_movie("hud_crosshair", 0x1234A, &[0x12, 0x9D, 0x10, 0, 0, 0]),
+        ));
+        assert!(set_deploy_screen(&mut odd, BF1943_PACIFIC, Some(&stock)).is_err());
+    }
+
+    #[test]
+    fn a_reversed_patch_swaps_expected_and_new() {
+        assert_eq!(
+            reversed_patch("# c\nm.apt 10 12 9D -> 17 59   # why\n\n"),
+            "m.apt 10 17 59 -> 12 9D"
+        );
     }
 }

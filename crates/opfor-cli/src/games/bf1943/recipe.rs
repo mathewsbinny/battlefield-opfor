@@ -76,6 +76,23 @@ pub const TARGETS: &[&str] = &[
     "async/ondemand_awards-00.fbrb",
 ];
 
+/// The layout of DICE's on-demand bundles (`async/ondemand_awards`, `async/ondemand_sounds`, Dist and Package alike):
+/// stored, not zipped; the header padded to 4096 bytes, each entry at a 4096-byte boundary, the payload length the
+/// last entry's offset + size2, every size2 the size less 64 (spec FBRB-HDR-10, FBRB-LAY-2). The engine mounts the
+/// awards bundle as a resource path (`/async/awards/`, STRM-MNT-1 / -3) and streams the pictures out of it; the WW2
+/// rebuild had repacked BF1943's copy zipped, and every picture it holds (Vietnam's items and weapons, BF1943's
+/// loading and level pictures) drew as a white box (BF43-UI-02). BF1943's recipe of it keeps this layout.
+#[must_use]
+pub const fn ondemand_layout() -> Layout {
+    Layout {
+        zipped: false,
+        padding: Some(Padding::Align4096),
+        header_align: 4096,
+        plen_size2: true,
+        size2_minus64: true,
+    }
+}
+
 /// Where a source bundle lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SrcKind {
@@ -777,6 +794,14 @@ fn made_file(made: &Path, l: &Line) -> Result<Option<PathBuf>, String> {
 /// # Errors
 /// A source that cannot be read, a write error.
 pub fn assemble(recipe: &Recipe, roots: &Roots<'_>, out: &Path) -> Result<Outcome, String> {
+    if recipe.target.starts_with("async/ondemand_") && recipe.layout != ondemand_layout() {
+        return Err(format!(
+            "{}: an on-demand bundle is streamed by the engine and must have DICE's on-demand layout ({}), not {}",
+            recipe.target,
+            layout_text(&ondemand_layout()),
+            layout_text(&recipe.layout)
+        ));
+    }
     let mut o = Outcome::default();
     let mut staged: Vec<Option<PathBuf>> = vec![None; recipe.lines.len()];
     // the made entries first: a store that lacks some stops the assembly before any source is read
@@ -1196,6 +1221,94 @@ mod tests {
         fs::write(made_path(&made, &r.lines[1].sha1), b"other").unwrap();
         let o = assemble(&r, &roots, &out).unwrap();
         assert_eq!(o.mismatched.len(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// BF43-UI-02: the shipped recipe of BF1943's on-demand awards bundle has DICE's on-demand layout (stored,
+    /// 4096-aligned, size2 = size - 64 for every entry), not the WW2 rebuild's zipped repack, whose pictures the
+    /// engine never drew.
+    #[test]
+    fn the_ondemand_awards_recipe_has_dices_ondemand_layout() {
+        let text = include_str!(
+            "../../../../../assets/bf1943/recipes/async__ondemand_awards-00.fbrb.recipe"
+        );
+        let r = Recipe::parse(text).unwrap();
+        assert_eq!(r.target, "async/ondemand_awards-00.fbrb");
+        assert!(TARGETS.contains(&r.target.as_str()));
+        assert_eq!(r.layout, ondemand_layout());
+        assert!(
+            text.contains("\nlayout zipped=0 layout=align4096 hdr=4096 plen=size2 size2=minus64\n")
+        );
+        for l in r.lines.iter().filter(|l| l.from != From::Marker) {
+            let size = l.m.size.unwrap();
+            assert_eq!(l.m.size2 + 64, size, "{}", l.m.name);
+        }
+        // every on-demand target of the recipes keeps that layout
+        for t in TARGETS.iter().filter(|t| t.starts_with("async/ondemand_")) {
+            assert_eq!(*t, "async/ondemand_awards-00.fbrb");
+        }
+    }
+
+    /// A stored on-demand bundle assembled from a recipe in that layout reads back with its entries at 4096-byte
+    /// boundaries and the header's zipped byte clear.
+    #[test]
+    fn an_ondemand_recipe_assembles_stored_and_aligned() {
+        let d = temp("ondemand");
+        let stock = d.join("stock");
+        let made = d.join("made");
+        fs::create_dir_all(stock.join("Package")).unwrap();
+        let src = fbrb::build(
+            &[
+                ("a/one.res", "ITexture", &[7u8; 100]),
+                ("a/two.res", "ITexture", &[9u8; 80]),
+            ],
+            true,
+        );
+        fs::write(stock.join("Package").join("od.fbrb"), &src).unwrap();
+        let text = format!(
+            "{MAGIC_LINE}\ntarget async/ondemand_awards-00.fbrb\nfile 00 0\nlayout zipped=0 layout=align4096 hdr=4096 \
+             plen=size2 size2=minus64\nsrc stock Package/od.fbrb\ne 0|{}|a/one.res|ITexture|00010000|36|100\n\
+             e 0|{}|a/two.res|ITexture|00010000|16|80\n",
+            sha(&[7u8; 100]),
+            sha(&[9u8; 80])
+        );
+        let r = Recipe::parse(&text).unwrap();
+        assert_eq!(r.layout, ondemand_layout());
+        let out = d.join("out.fbrb");
+        // the WW2 rebuild's zipped repack is refused for an on-demand target
+        let zipped = Recipe::parse(&text.replace(
+            "layout zipped=0 layout=align4096 hdr=4096 plen=size2 size2=minus64",
+            "layout zipped=1",
+        ))
+        .unwrap();
+        let roots_z = Roots {
+            stock: &stock,
+            ported: &d.join("ported"),
+            made: &made,
+            stage: &d.join("stage"),
+        };
+        assert!(assemble(&zipped, &roots_z, &out).is_err());
+        assert!(!out.exists());
+        let roots = Roots {
+            stock: &stock,
+            ported: &d.join("ported"),
+            made: &made,
+            stage: &d.join("stage"),
+        };
+        let o = assemble(&r, &roots, &out).unwrap();
+        assert!(o.written && o.mismatched.is_empty());
+        let mut f = File::open(&out).unwrap();
+        let h = read_header(&mut f).unwrap();
+        assert!(!h.zipped);
+        assert_eq!(h.payload_start % 4096, 0);
+        assert_eq!(h.entries.len(), 2);
+        assert!(h.entries.iter().all(|e| e.offset % 4096 == 0));
+        assert!(h.entries.iter().all(|e| e.size2 + 64 == e.size));
+        // the bytes are the entries' own, stored
+        let raw = fs::read(&out).unwrap();
+        let at = usize::try_from(h.payload_start).unwrap()
+            + usize::try_from(h.entries[1].offset).unwrap();
+        assert_eq!(raw[at..at + 80], [9u8; 80]);
         let _ = fs::remove_dir_all(&d);
     }
 }
