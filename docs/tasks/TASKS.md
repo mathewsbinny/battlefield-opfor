@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1043 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 116, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 694, Dropped or merged 151.
+1044 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 117, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 694, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (116)
+## Queued next (117)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -26,6 +26,7 @@
 | BOT-16 | nemesis, bfo | navai | Bot vehicle follow-ups from BOT-LIVE1: turrets never turn, passenger seats 2 / 3 refused, bots rarely choose vehicles, human seat takeover and squad-menu orders unproven live: BOT-LIVE1 (2026-12-05, _rounds/bot-live1/results.json): (1) manned guns keep the same yaw all session: aim input does not reach the gun or the wrong yaw is read; right-stick pitch not done. (2) the game refuses bots ... |  |  |
 | BOT-15 | nemesis, bfo | navai | Bots fly and sail: helicopter, plane and boat control in every era on top of BOT-07's seat path (BF1943 plane controls and LCVP cradle release with BF43-RE-01): Split from BOT-07 (2026-12-05, _rounds/bot-07-re/plan.md): the seat path and driving are shared by every era; air and sea control need their own nemesis controllers (helicopter hover / strafe, plane take-off / ... |  |  |
 | HOST-02 | bfo | input | No controller can play any era: an XInput (and Sony-translated) pad read feeding the game, plus per-era pad bindings written at first run: INPUT-INV G1 (blocker, all eras): DICE's PC patch removed every pad binding from the Soldier, Vehicle, Air and Shared input partitions; bfo writes no per-user binding files; OPFOR's XInput pad read at 0x7CC4A0 (split ... |  |  |
+| HOST-13 | bfo | host | BFBC1: a pad gets the soldier into a Humvee but cannot drive it (LT, RT and the left stick do nothing); BFBC2 and BF1943 vehicles drive by pad: HOST-02 live (2026-12-06, Harbour): on foot fire / move / look work by pad, B enters a Humvee, but no pad input drives it. BFBC1's console vehicle input partitions differ (see BC1-PORT-04). |  |  |
 | BOT-43 | bfo, nemesis | navai | Bots spawn with a shotgun (USAS-12 Slug) instead of their kit's weapon: the game's spawn variant pass overwrites the bot's selection because bot soldiers have no unlock owner; plus one MP_005 squad flipping between defending flag 1 and attacking flag 5 every 21-38 s: BOT-42-LIVE (2026-12-06): the selection set via 0x6590F0 is applied at spawn (0x706AF0) and then overwritten: 0x5614B0 -> 0x5611C0 -> 0x6C0FD0 -> 0x6BD480 puts every non-selectable weapon variant (Kobra, Scoped ... |  |  |
 | NAV-05 | bfo, causeway | navai | Collision ground truth for causeway: rewrite OPFOR's in-game navsample recorder as a bfo host [dev] probe in Rust that samples the loaded level's Havok world: OPFOR-EXIT0 (2026-12-04) evaluated OPFOR's three in-game recorders for causeway. navgen (runs DICE's orphaned Kynapse generator) stops at a FLEXnet developer-licence check, a dead end under the no-bypass rule ... |  |  |
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
