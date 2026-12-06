@@ -193,6 +193,14 @@ impl VfsRouter {
                 return VfsResolution::Redirect(cand);
             }
         } else if rel == "dist/win32/overlay-00.fbrb" {
+            // An era's own localisation table (written by its era-ui step)
+            // comes before the shared cache copy.
+            if let Some(era_dir) = &self.active_mode_dir {
+                let era_cand = era_dir.join("overlay-00.fbrb");
+                if exists(&era_cand) {
+                    return VfsResolution::Redirect(era_cand);
+                }
+            }
             let cand = self.cache_dir.join("overlay-00.fbrb");
             if exists(&cand) {
                 return VfsResolution::Redirect(cand);
@@ -636,6 +644,28 @@ mod tests {
         assert_eq!(
             r_bc2.resolve_with(pkg, |p| both.contains(p)),
             VfsResolution::PassThrough
+        );
+    }
+
+    #[test]
+    fn era_localisation_table_comes_before_the_cache() {
+        let root = &test_root();
+        let mods = vec![dummy_module("bfbc1", root.join(r"modules\bfbc1"))];
+        let era = root.join(r"modules\bfbc1\overlay-00.fbrb");
+        let cache = root.join(r"cache\overlay-00.fbrb");
+        let ex: HashSet<PathBuf> = [era.clone(), cache.clone()].into_iter().collect();
+        let rel = r"Dist\win32\overlay-00.fbrb";
+        let r_bc1 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc1, true, true);
+        assert_eq!(r_bc1.resolve_with(rel, |p| ex.contains(p)), VfsResolution::Redirect(era));
+        let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
+        assert_eq!(
+            r_bc2.resolve_with(rel, |p| ex.contains(p)),
+            VfsResolution::Redirect(cache.clone())
+        );
+        let only_cache: HashSet<PathBuf> = [cache.clone()].into_iter().collect();
+        assert_eq!(
+            r_bc1.resolve_with(rel, |p| only_cache.contains(p)),
+            VfsResolution::Redirect(cache)
         );
     }
 

@@ -1009,7 +1009,7 @@ fn disable_soldier_regen_xml(xml: &str) -> (String, usize) {
 
 /// A level description's `MinimapTexture` reference pointed at `ref_s` (the level's own
 /// `Levels/<lv>/UI/minimapTexture`); `None` when it is already, or the description has none.
-fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
+pub(crate) fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
     if xml.to_ascii_lowercase().contains(ref_s) {
         return None;
     }
@@ -1684,8 +1684,11 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     None,
                 )?;
             }
-            patch_bfbc1_mainmenu(&mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"))?;
             patch_bfbc1_levels(&xenolith, &opfor)?;
+            // BC1-UI-01: the loading movies join the main menu before its pass below; the era startup and the era
+            // localization overlay are rebuilt from the cache copies the steps above repaired
+            crate::bfbc1_ui::run(&opfor, false)?;
+            patch_bfbc1_mainmenu(&mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"))?;
         }
         "bf1943" => {
             let mod_dir = opfor.join("modules").join("bf1943");

@@ -29,7 +29,7 @@ const BFBC1_CAMPAIGN_MOVIES: &[&str] = &[
     "output/xenon/movies/credits.res",
 ];
 
-const BFBC1_MP_LEVELS: &[&str] = &[
+pub(crate) const BFBC1_MP_LEVELS: &[&str] = &[
     "mp_beachhead_day1",
     "mp_beachhead_day2",
     "mp_harbour_day1",
@@ -40,7 +40,7 @@ const BFBC1_MP_LEVELS: &[&str] = &[
     "mp_monastery_day2",
 ];
 
-const BFBC1_SP_LEVELS: &[&str] = &[
+pub(crate) const BFBC1_SP_LEVELS: &[&str] = &[
     "sp_01_greenacres",
     "sp_02_traitor_of_zabograd",
     "sp_03_crossroads",

@@ -32,7 +32,7 @@ mod verify_module;
 
 pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, ww2_assets, xbm5, xbm9};
 
-pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, level_gamemode};
+pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
 
 use std::env;
@@ -104,6 +104,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
                 "level-gamemode" => "bfbc1-level-gamemode",
                 "menu-fix" => "bfbc1-menu-fix",
                 "fonts-merge" => "bfbc1-fonts-merge",
+                "era-ui" => "bfbc1-era-ui",
                 other => return Err(format!("unknown bfbc1 subcommand `{other}`")),
             };
             let mut forwarded = Vec::with_capacity(args.len().saturating_sub(1));
@@ -185,6 +186,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "xbm5-stage" => xbm5::cmd_xbm5_stage(&args[1..]),
         "bfbc1-fonts-merge" => bfbc1_fonts::cmd_bfbc1_fonts_merge(&args[1..]),
         "era-startup-fonts" => bfbc1_fonts::cmd_era_startup_fonts(&args[1..]),
+        "bfbc1-era-ui" => bfbc1_ui::cmd_bfbc1_era_ui(root, &args[1..]),
         "era-fix-font-borders" => bfbc1_fonts::cmd_era_fix_font_borders(&args[1..]),
         "apply-ai-template" => stockmp_ai::cmd_apply_ai_template(root, &args[1..]),
         "apply-sector-offsets" => stockmp_ai::cmd_apply_sector_offsets(&args[1..]),
@@ -250,6 +252,7 @@ fn print_usage() {
            opfor-cli startup-strip-tombstones <in.fbrb> <out.fbrb>\n\
            opfor-cli bf1943-fonts --stock-package <fbrb> --bf1943-fonts <fbrb> --bf1943-overlay <build_overlay-00.fbrb> --out <fbrb>\n\
            opfor-cli bfbc1-fonts-merge --stock <Dist async/startup-00.fbrb> --bfbc1 <fonts_us-00.fbrb> --out <fbrb>\n\
+           opfor-cli bfbc1-era-ui [--opfor <dir>] [--check]\n\
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
