@@ -1640,6 +1640,8 @@ static COMBAT_LOG_EVERY_S: AtomicU32 = AtomicU32::new(0);
 static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+/// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
+static BOT_PLAYERS_LOCKFREE: crate::loadout::BotPlayers = crate::loadout::BotPlayers::new();
 /// Cached verified `SoldierKit*` pointers observed by `levelfix::diag::detour_team_kit` (`0x006D_C280`):
 /// indexed by `[team_id 0..=4][kit_idx 0..MAX_KITS]` (BFBC1 has 5 kits a side; ERA-BOTS-RE).
 #[allow(clippy::declare_interior_mutable_const)]
@@ -3375,6 +3377,7 @@ mod ais_hooks {
                 if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
                     set.insert(player_ptr);
                 }
+                BOT_PLAYERS_LOCKFREE.insert(player_ptr);
                 let pid = guarded_u32(player_ptr.wrapping_add(PLAYER_ID_OFFSET)).unwrap_or(i + 1);
                 if let Some(e) = entry {
                     let profile = e.build_performance_profile(WorldSeed(795_745), match_id);
@@ -3493,7 +3496,11 @@ mod ais_hooks {
         let set_dt: SetF32Fn = unsafe { std::mem::transmute(STATE_SET_DT_FN) };
         let tick = server_frame();
         let steer = super::steer_output_for(inp);
-        let analogs = seat.axes.unwrap_or_else(|| steer.eia_analogs());
+        let analogs = seat.axes.unwrap_or_else(|| {
+            let mut a = [NO_AXIS; 8];
+            a[..6].copy_from_slice(&steer.eia_analogs());
+            a
+        });
         let _ = crate::host::seh::call(
             || {
                 unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
@@ -3502,6 +3509,9 @@ mod ais_hooks {
                 // meaning causeway docs/03 3.9.1).
                 unsafe {
                     for (idx, v) in analogs {
+                        if idx == usize::MAX {
+                            continue;
+                        }
                         mark_analog(state_ptr, std::ptr::null_mut(), idx as u32, 1);
                         set_level(state_ptr, std::ptr::null_mut(), idx as u32, v);
                     }
@@ -3648,12 +3658,15 @@ mod ais_hooks {
     static F1_LOGGED: AtomicBool = AtomicBool::new(false);
 
     /// The seat driver's input for one push: ChangeVehicle down, and the analog axes when the seat needs its own
-    /// (a gunner's seat: none of the driver's; a stationary gun: yaw / pitch toward the aim).
+    /// (a gunner's seat: none of the driver's; a turret: its rotors' levels toward the aim, round BOT-16). Unused
+    /// entries are `(usize::MAX, 0.0)`.
     #[derive(Copy, Clone, Debug, Default)]
     struct SeatBits {
         change_vehicle: bool,
-        axes: Option<[(usize, f32); 6]>,
+        axes: Option<[(usize, f32); 8]>,
     }
+
+    const NO_AXIS: (usize, f32) = (usize::MAX, 0.0);
 
     /// The server's current frame (`**(ServerGameContext::instance() + 0xC)`), as DICE's AI input slot 3 stamps
     /// its state's tick (0x586DC0 -> 0x547BF0, `+0xC`, 0x6CA470).
@@ -4065,6 +4078,9 @@ mod ais_hooks {
         if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
         }
+        if human {
+            human_vehicle_intent(&ps);
+        }
 
         // Track per-match alive ticks & deaths for persistent BotRoster stats, and resolve kit.
         let mut preferred_kit = ps.pid;
@@ -4258,7 +4274,11 @@ mod ais_hooks {
                     )
                 });
             }
-            let (bits, act, event) = seat_step(player, &ps, &inp);
+            let (bits, act, event, hold_fire) = seat_step(player, &ps, &inp);
+            if hold_fire {
+                // A turret fires only when it points near the bot's aim (round BOT-16).
+                inp.fire_primary = false;
+            }
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
         }
@@ -4278,12 +4298,52 @@ mod ais_hooks {
     static GUN_IDS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
     /// Gun ids start here (vehicles at 0x1_0000, players far below).
     const GUN_ID_BASE: u32 = 0x0002_0000;
-    /// The occupant id the planner sees on a seat DICE forbids to bots (U3).
+    /// The occupant id the planner sees on a seat DICE forbids to bots (U3), or one the vehicle's
+    /// `MaxPlayersInVehicle` closes (BOT-16).
     const FORBIDDEN_SEAT_OCCUPANT: u32 = 0xFFFF;
+    /// The occupant id the planner sees on the seat held for a human walking to the vehicle (BOT-16).
+    const HUMAN_HOLD_OCCUPANT: u32 = 0xFFFE;
+    /// The planner's vehicles this scan: address, position, team (for the humans-first hold).
+    static PLANNER_VEHICLES: Mutex<Vec<(usize, [f32; 3], Option<u16>)>> = Mutex::new(Vec::new());
+    /// The human's vehicle intent (`crate::bot_seats::HumanIntent`) and the vehicle it holds (0: none).
+    static HUMAN_INTENT: Mutex<Option<crate::bot_seats::HumanIntent>> = Mutex::new(None);
+    static HUMAN_HELD_VEHICLE: AtomicUsize = AtomicUsize::new(0);
+
+    /// Humans first (BOT-16): the vehicle of the human's team (or nobody's) a human on foot walks to is held for
+    /// them; the scan marks its first free human seat taken, so no bot plans it.
+    fn human_vehicle_intent(ps: &PlayerSnapRaw) {
+        let pos = if ps.alive && ps.seat.is_none() {
+            ps.pos_fb
+        } else {
+            None
+        };
+        let vehicles: Vec<(usize, [f32; 3])> = PLANNER_VEHICLES.try_lock().map_or_else(
+            |_| Vec::new(),
+            |g| {
+                g.iter()
+                    .filter(|(_, _, t)| t.is_none_or(|t| t == ps.team_id))
+                    .map(|&(v, p, _)| (v, p))
+                    .collect()
+            },
+        );
+        let Ok(mut g) = HUMAN_INTENT.try_lock() else {
+            return;
+        };
+        let held = g
+            .get_or_insert_with(Default::default)
+            .step(seat_clock_s(), pos, &vehicles)
+            .unwrap_or(0);
+        let before = HUMAN_HELD_VEHICLE.swap(held, Ordering::Relaxed);
+        if before != held {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_veh","t":{:.1},"kind":"human_hold","human":{},"vehicle":"{held:#x}"}}"#,
+                seat_clock_s(),
+                ps.pid
+            ));
+        }
+    }
     /// Seat tables of the planner's vehicles (refreshed every few seconds; occupants come from the players).
     static SEAT_CACHE: Mutex<BTreeMap<usize, (u32, Vec<SeatInfo>)>> = Mutex::new(BTreeMap::new());
-    /// Per bot: the stationary-gun aim loop (last error, sign).
-    static GUN_AIM: Mutex<BTreeMap<usize, (f32, f32, u32)>> = Mutex::new(BTreeMap::new());
     /// Per human: the last takeover attempt (seconds).
     static TAKEOVER_LAST: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
     /// Per human: alive since (seconds), for the takeover test aid.
@@ -4325,62 +4385,167 @@ mod ais_hooks {
             .ptr_of(e)
     }
 
-    fn wrap_pi(a: f32) -> f32 {
-        let mut a = a % std::f32::consts::TAU;
-        if a > std::f32::consts::PI {
-            a -= std::f32::consts::TAU;
-        } else if a < -std::f32::consts::PI {
-            a += std::f32::consts::TAU;
+    /// Per (vehicle, seat): the turret rig (`crate::turret`), refreshed every few seconds.
+    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), (f32, crate::turret::Rig, bool)>> =
+        Mutex::new(BTreeMap::new());
+    /// Per bot: (vehicle, seat, its aim loops).
+    static TURRET_AIM: Mutex<BTreeMap<usize, (usize, u8, crate::turret::TurretAim, u32)>> =
+        Mutex::new(BTreeMap::new());
+
+    /// The seat's turret rig: the seat component's block, its rotation children, the seat's own (logged once).
+    fn turret_rig(vehicle: usize, seat_no: u8) -> crate::turret::Rig {
+        let now = seat_clock_s();
+        if let Ok(g) = TURRET_RIGS.try_lock()
+            && let Some(&(t, rig, _)) = g.get(&(vehicle, seat_no))
+            && now - t < 10.0
+        {
+            return rig;
         }
-        a
+        let seat_ptr = guarded_u32(vehicle + crate::bot_seats::VEHICLE_SEATS_BEGIN)
+            .map(|b| b as usize + 4 * usize::from(seat_no))
+            .and_then(guarded_u32)
+            .map(|p| p as usize)
+            .filter(|&p| crate::ptr::is_user_ptr(p));
+        let rig = seat_ptr.and_then(|seat| {
+            let b = crate::turret::read_block(&LiveMemory, seat)?;
+            let idx = guarded_u8(seat + crate::turret::COMPONENT_INDEX)?;
+            let rotors = crate::turret::rotors(&LiveMemory, &b);
+            Some((
+                crate::turret::rig_for_seat(&b.parents, &rotors, idx, seat_no),
+                rotors.len(),
+                b.count,
+            ))
+        });
+        let (rig, n_rotors, n_comp) = rig.unwrap_or_default();
+        if let Ok(mut g) = TURRET_RIGS.try_lock() {
+            let logged = g.get(&(vehicle, seat_no)).is_some_and(|e| e.2);
+            if !logged {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{now:.1},"kind":"rig","vehicle":"{vehicle:#x}","seat":{seat_no},"components":{n_comp},"rotors":{n_rotors},"traverse":{},"elevation":{}}}"#,
+                    rig.traverse.map_or("null".into(), |r| format!(
+                        r#"{{"i":{},"eia":{}}}"#,
+                        r.index, r.eia
+                    )),
+                    rig.elevation.map_or("null".into(), |r| format!(
+                        r#"{{"i":{},"eia":{}}}"#,
+                        r.index, r.eia
+                    )),
+                ));
+            }
+            g.insert((vehicle, seat_no), (now, rig, true));
+        }
+        rig
     }
 
-    /// A seated bot's axes: a stationary gun turns toward the aim (yaw from the gun's matrix, the sign learnt from
-    /// whether the error shrinks); a gunner's or passenger's seat gets none of the driver's axes.
+    /// The rig's measured forward in world space: the elevation rotor's transform when there is one (it carries the
+    /// traverse too). The component transforms are world space when their origin is near the vehicle's; otherwise
+    /// they are taken as the vehicle's local space and turned by its matrix.
+    fn turret_forward(vehicle: usize, rig: &crate::turret::Rig) -> Option<[f32; 3]> {
+        let r = rig.elevation.or(rig.traverse)?;
+        let (fw, org) = crate::turret::forward_and_origin(&LiveMemory, r.transform)?;
+        let m = read_entity_matrix_fb(vehicle)?;
+        let d = [org[0] - m[12], org[1] - m[13], org[2] - m[14]];
+        if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 20.0 * 20.0 {
+            return Some(fw);
+        }
+        Some([
+            fw[0] * m[0] + fw[1] * m[4] + fw[2] * m[8],
+            fw[0] * m[1] + fw[1] * m[5] + fw[2] * m[9],
+            fw[0] * m[2] + fw[1] * m[6] + fw[2] * m[10],
+        ])
+    }
+
+    /// A seated bot's axes (round BOT-16): a seat with a turret drives its rotors toward the aim (the rotors' own
+    /// `RotationInput`, measured on the rotor's world transform; `crate::turret`), keeping the driver's own axes on
+    /// a driver's seat of a vehicle; the gun fires only when it points near the aim (`hold_fire`). A gunner's or
+    /// passenger's seat without a turret gets none of the driver's axes.
     fn seat_axes(
         player: usize,
         seat: (usize, u8),
         inp: &FrostbiteEntryInputState,
-    ) -> Option<[(usize, f32); 6]> {
-        let zero = [
-            (EIA_THROTTLE, 0.0),
-            (EIA_STRAFE, 0.0),
-            (EIA_BRAKE, 0.0),
-            (EIA_YAW, 0.0),
-            (EIA_PITCH, 0.0),
-            (EIA_ROLL, 0.0),
-        ];
-        let gun = GUNS.try_lock().ok().and_then(|g| g.get(&seat.0).cloned());
-        let Some(gun) = gun else {
-            return (seat.1 != 0).then_some(zero);
+        kind: Option<crate::bot_seats::SeatKind>,
+    ) -> (Option<[(usize, f32); 8]>, bool) {
+        let mut zero = [NO_AXIS; 8];
+        for (i, e) in [
+            EIA_THROTTLE,
+            EIA_STRAFE,
+            EIA_BRAKE,
+            EIA_YAW,
+            EIA_PITCH,
+            EIA_ROLL,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            zero[i] = (e, 0.0);
+        }
+        let gun = GUNS
+            .try_lock()
+            .ok()
+            .is_some_and(|g| g.contains_key(&seat.0));
+        let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) {
+            crate::turret::Rig::default()
+        } else {
+            turret_rig(seat.0, seat.1)
         };
-        let m = read_entity_matrix_fb(seat.0).unwrap_or(gun.matrix);
-        let gun_yaw = (-m[8]).atan2(m[10]);
-        let err = wrap_pi(inp.aim_yaw_rad - gun_yaw);
-        let mut axes = zero;
-        if let Ok(mut g) = GUN_AIM.try_lock() {
-            let st = g.entry(player).or_insert((err, 1.0, 0));
-            st.2 += 1;
-            if st.2.is_multiple_of(15) {
-                // The error grew while turning hard: the axis turns the other way.
-                if err.abs() > st.0.abs() + 0.02 && st.0.abs() > 0.2 {
-                    st.1 = -st.1;
+        let fw = if rig.is_empty() {
+            None
+        } else {
+            turret_forward(seat.0, &rig)
+        };
+        let Some(fw) = fw else {
+            return ((seat.1 != 0 || gun).then_some(zero), false);
+        };
+        let mut axes = if seat.1 == 0 && !gun {
+            let mut a = [NO_AXIS; 8];
+            a[..6].copy_from_slice(&super::steer_output_for(inp).eia_analogs());
+            a
+        } else {
+            zero
+        };
+        let Ok(mut g) = TURRET_AIM.try_lock() else {
+            return (Some(axes), true);
+        };
+        let st =
+            g.entry(player)
+                .or_insert((seat.0, seat.1, crate::turret::TurretAim::default(), 0));
+        if (st.0, st.1) != seat {
+            *st = (seat.0, seat.1, crate::turret::TurretAim::default(), 0);
+        }
+        let step = crate::turret::aim_step(&rig, &mut st.2, fw, inp.aim_yaw_rad, inp.aim_pitch_rad);
+        for (eia, level) in step.axes.into_iter().flatten() {
+            let e = eia as usize;
+            match axes.iter_mut().find(|a| a.0 == e) {
+                Some(a) => a.1 = level,
+                None => {
+                    if let Some(a) = axes.iter_mut().find(|a| a.0 == usize::MAX) {
+                        *a = (e, level);
+                    }
                 }
-                st.0 = err;
-            }
-            axes[3].1 = (st.1 * err * 2.0).clamp(-1.0, 1.0);
-            if st.2.is_multiple_of(60) {
-                crate::host::log_line(&format!(
-                    r#"{{"ev":"bot_veh","t":{:.1},"kind":"man","gun":"{:#x}","aim_yaw":{:.3},"gun_yaw":{gun_yaw:.3},"err":{err:.3},"sign":{},"fire":{}}}"#,
-                    seat_clock_s(),
-                    seat.0,
-                    inp.aim_yaw_rad,
-                    st.1,
-                    inp.fire_primary
-                ));
             }
         }
-        Some(axes)
+        st.3 += 1;
+        if st.3.is_multiple_of(60) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_veh","t":{:.1},"kind":"man","gun":"{:#x}","seat":{},"aim_yaw":{:.3},"gun_yaw":{:.3},"err":{:.3},"aim_pitch":{:.3},"gun_pitch":{:.3},"perr":{:.3},"sign":[{},{}],"flips":[{},{}],"fire":{},"on_target":{}}}"#,
+                seat_clock_s(),
+                seat.0,
+                seat.1,
+                inp.aim_yaw_rad,
+                step.gun_yaw,
+                step.yaw_err,
+                inp.aim_pitch_rad,
+                step.gun_pitch,
+                step.pitch_err,
+                st.2.yaw.sign,
+                st.2.pitch.sign,
+                st.2.yaw.flips,
+                st.2.pitch.flips,
+                inp.fire_primary,
+                step.on_target
+            ));
+        }
+        (Some(axes), !step.on_target)
     }
 
     /// The bot's seat step: nemesis's seat command through the seat driver, into this frame's ChangeVehicle and
@@ -4389,7 +4554,7 @@ mod ais_hooks {
         player: usize,
         ps: &PlayerSnapRaw,
         inp: &FrostbiteEntryInputState,
-    ) -> (SeatBits, SeatAct, Option<SeatEvent>) {
+    ) -> (SeatBits, SeatAct, Option<SeatEvent>, bool) {
         let now = seat_clock_s();
         let goal = match inp.seat_command {
             SeatCommand::Mount {
@@ -4421,14 +4586,27 @@ mod ais_hooks {
             .try_lock()
             .map(|mut d| d.entry(player).or_default().step(goal, &view))
             .unwrap_or((SeatAct::None, None));
+        let kind = ps.seat.and_then(|(v, s)| {
+            SEAT_CACHE
+                .try_lock()
+                .ok()?
+                .get(&v)?
+                .1
+                .iter()
+                .find(|i| i.index == s)
+                .map(|i| i.kind)
+        });
+        let (axes, hold_fire) = ps
+            .seat
+            .map_or((None, false), |s| seat_axes(player, s, inp, kind));
         let bits = SeatBits {
             change_vehicle: matches!(
                 act,
                 SeatAct::HoldChangeVehicle | SeatAct::PressChangeVehicle
             ),
-            axes: ps.seat.and_then(|s| seat_axes(player, s, inp)),
+            axes,
         };
-        (bits, act, event)
+        (bits, act, event, hold_fire)
     }
 
     /// The direct call (F2), on the server thread, and its `bot_veh` line.
@@ -4444,8 +4622,14 @@ mod ais_hooks {
                     }
                     Some(seated)
                 } else {
+                    // BOT-16: name the refusal by the game's own tests (crate::bot_seats::refusal_reason).
                     if let Some(e) = event.as_mut() {
-                        e.reason = "vt+0x104 refused";
+                        e.reason = crate::bot_seats::refusal_reason(
+                            &LiveMemory,
+                            vehicle,
+                            &live_seats(vehicle),
+                            seat,
+                        );
                     }
                     Some(false)
                 }
@@ -4590,6 +4774,7 @@ mod ais_hooks {
     ) -> Vec<nemesis_ai::Emplacement> {
         let probe = crate::bot_seats::live::LiveSeats;
         let mut guns = BTreeMap::new();
+        let mut planner_now = Vec::new();
         for &v in found {
             let Some(sid) = read_entity_name_sid(v) else {
                 continue;
@@ -4608,6 +4793,36 @@ mod ais_hooks {
                 };
                 for s in seats.iter().filter(|s| s.forbidden_for_bots()) {
                     tracker.seat(v, s.index, FORBIDDEN_SEAT_OCCUPANT);
+                }
+                // BOT-16: a vehicle at its `MaxPlayersInVehicle` refuses every new entry (vt+0x104's last test):
+                // its free seats read taken, so no bot walks to a seat the game will refuse.
+                let occ = crate::bot_seats::occupants(&LiveMemory, v);
+                if let Some((cap, _)) = crate::bot_seats::seat_cap(&LiveMemory, v, &seats)
+                    && occ.iter().filter(|&&o| o != 0).count() >= cap.max(0) as usize
+                {
+                    for (i, _) in occ.iter().enumerate().filter(|(_, o)| **o == 0) {
+                        tracker.seat(v, i as u8, FORBIDDEN_SEAT_OCCUPANT);
+                    }
+                }
+                // Humans first: the seat held for a human walking to this vehicle.
+                if HUMAN_HELD_VEHICLE.load(Ordering::Relaxed) == v {
+                    let live: Vec<SeatInfo> = seats
+                        .iter()
+                        .map(|s| SeatInfo {
+                            occupant: occ.get(usize::from(s.index)).copied().unwrap_or(s.occupant),
+                            ..*s
+                        })
+                        .collect();
+                    if let Some(i) = crate::bot_seats::human_hold_seat(&live) {
+                        tracker.seat(v, i, HUMAN_HOLD_OCCUPANT);
+                    }
+                }
+                if let Some(m) = read_entity_matrix_fb(v) {
+                    planner_now.push((
+                        v,
+                        [m[12], m[13], m[14]],
+                        probe.team_of(v).and_then(crate::bot_squads::team_from_raw),
+                    ));
                 }
                 continue;
             }
@@ -4650,6 +4865,9 @@ mod ais_hooks {
                 usable: g.usable,
             })
             .collect();
+        if let Ok(mut g) = PLANNER_VEHICLES.try_lock() {
+            *g = planner_now;
+        }
         if let Ok(mut g) = GUNS.try_lock() {
             if g.len() != guns.len() {
                 crate::host::log_line(&format!(
@@ -6660,8 +6878,90 @@ mod ais_hooks {
         n
     }
 
+    // ---- The spawn's weapon variant pass (round BOT-43, `crate::loadout`) ------------------------------------
+
+    static mut TRAMP_VARIANT_PASS: usize = 0;
+    static VARIANT_SKIPS: AtomicU32 = AtomicU32::new(0);
+    static VARIANT_RUNS: AtomicU32 = AtomicU32::new(0);
+
+    /// The player's unlock bits (`+0x16C` words, `+0x174` count): (count, bits set), for the log.
+    fn unlock_bits(player: usize) -> (i64, u32) {
+        let words = guarded_u32(player.wrapping_add(0x16C)).unwrap_or(0) as usize;
+        let n = guarded_u32(player.wrapping_add(0x174)).map_or(-1, |v| i64::from(v as i32));
+        let mut set = 0u32;
+        if crate::ptr::is_user_ptr(words) && (1..=4096).contains(&n) {
+            for w in 0..(n as usize).div_ceil(32) {
+                set += guarded_u32(words + 4 * w).map_or(0, u32::count_ones);
+            }
+        }
+        (n, set)
+    }
+
+    /// Whether the pass runs for this soldier (non-zero) or is skipped for a bot (zero).
+    unsafe extern "cdecl" fn on_variant_pass(soldier: usize) -> u32 {
+        let player =
+            guarded_u32(soldier.wrapping_add(crate::loadout::SOLDIER_PLAYER)).unwrap_or(0) as usize;
+        let runs = crate::loadout::variant_pass_runs(&BOT_PLAYERS_LOCKFREE, player);
+        let n = if runs {
+            VARIANT_RUNS.fetch_add(1, Ordering::Relaxed)
+        } else {
+            VARIANT_SKIPS.fetch_add(1, Ordering::Relaxed)
+        };
+        if n < 6 {
+            let (count, set) = unlock_bits(player);
+            let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET)).map_or(-1, i64::from);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_variant","t":{:.1},"pid":{pid},"bot":{},"pass":"{}","unlock_bits":{count},"owned":{set}}}"#,
+                seat_clock_s(),
+                !runs,
+                if runs { "run" } else { "skipped" }
+            ));
+        }
+        u32::from(runs)
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn variant_pass_entry() {
+        std::arch::naked_asm!(
+            "push ecx",
+            "push ecx",
+            "call {cb}",
+            "add esp, 4",
+            "pop ecx",
+            "test eax, eax",
+            "jz 2f",
+            "jmp dword ptr [{tramp}]",
+            "2:",
+            "ret",
+            cb = sym on_variant_pass,
+            tramp = sym TRAMP_VARIANT_PASS,
+        );
+    }
+
+    /// Bots keep the weapon the host selected for them: the spawn's variant pass is skipped for them (BOT-43).
+    fn install_variant_pass_hook() -> usize {
+        let Some(t) = (unsafe {
+            crate::host::install_detour(
+                crate::loadout::SOLDIER_VARIANT_PASS_FN,
+                &crate::loadout::SOLDIER_VARIANT_PASS_PROLOGUE,
+                variant_pass_entry as *const c_void,
+            )
+        }) else {
+            crate::host::log_line(
+                "opfor_nemesis: variant pass hook 0x006BD480 NOT installed (prologue mismatch)",
+            );
+            return 0;
+        };
+        unsafe { TRAMP_VARIANT_PASS = t as usize };
+        crate::host::log_line(
+            "opfor_nemesis: variant pass hook 0x006BD480 installed (bots keep their kit's weapon)",
+        );
+        1
+    }
+
     pub fn install() -> usize {
         install_combat_log_hooks();
+        install_variant_pass_hook();
         let mut installed = 0usize;
         if let Some(t) = unsafe {
             crate::host::install_detour(

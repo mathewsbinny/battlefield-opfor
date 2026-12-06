@@ -40,6 +40,7 @@ mod opfor_nemesis;
 mod ptr;
 mod scavenge;
 mod shot_stats;
+mod turret;
 mod weapon_select;
 mod weapon_state;
 

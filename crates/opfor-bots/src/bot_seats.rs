@@ -51,6 +51,21 @@ pub const ENTRY_DATA_RADIUS: usize = 0xA0;
 pub const ENTRY_DATA_ORDER: usize = 0xB0;
 pub const ENTRY_DATA_AIDATA: usize = 0xBC;
 pub const OBJECT_DATA_FORBIDDEN: usize = 0x23;
+/// `AIData.ForbiddenForHuman`: the seat test 0x697CF0 (through 0x6DE2B0) refuses every non-AI player, our bots
+/// included (round BOT-16).
+pub const OBJECT_DATA_FORBIDDEN_FOR_HUMAN: usize = 0x24;
+/// `EntryComponentData.EntryClass`.
+pub const ENTRY_DATA_CLASS: usize = 0xB8;
+/// An entity's data (`LogicEntity + 0x0C`): for a vehicle its `VehicleEntityData`.
+pub const ENTITY_DATA: usize = 0x0C;
+/// `VehicleEntityData.MaxPlayersInVehicle` (-1: no cap).
+pub const VEHICLE_DATA_MAX_PLAYERS: usize = 0x20C;
+/// The vehicle's flags byte (`+0x26`): bit 3 set when it may be entered.
+pub const VEHICLE_FLAGS: usize = 0x26;
+/// The vehicle's lock mode (`+0xA0`): 1 admits only `EntryClass` 0 seats, 2 tests each seat (0x7B7AB0).
+pub const VEHICLE_LOCK_MODE: usize = 0xA0;
+/// `*(vehicle + 0xE0) + 6` (i16): anything but -1 refuses every entry.
+pub const VEHICLE_ENTRY_BLOCK: usize = 0xE0;
 pub const PLAYER_SEAT: usize = 0xC58;
 pub const PLAYER_SEAT_VEHICLE: usize = 0xC5C;
 pub const PLAYER_CONTROLLED_ENTRY: usize = 0xC68;
@@ -152,13 +167,20 @@ pub struct SeatInfo {
     pub order: i32,
     /// `AIData.Forbidden`.
     pub ai_forbidden: bool,
+    /// `AIData.ForbiddenForHuman` (refuses non-AI players, our bots included).
+    pub human_forbidden: bool,
+    /// `EntryClass` (-1 when it does not read).
+    pub entry_class: i32,
     pub entry_point: Option<[f32; 3]>,
 }
 
 impl SeatInfo {
     /// Never a bot's (U3): DICE's `Forbidden`, a remote seat, or closed to non-AI players.
     pub fn forbidden_for_bots(&self) -> bool {
-        self.ai_forbidden || self.kind == SeatKind::Remote || self.deny_human
+        self.ai_forbidden
+            || self.kind == SeatKind::Remote
+            || self.deny_human
+            || self.human_forbidden
     }
 
     /// A seat a human could hold.
@@ -249,10 +271,79 @@ pub fn read_seats(mem: &dyn GameMemory, probe: &dyn SeatProbe, vehicle: usize) -
             ai_forbidden: ai_data
                 .and_then(|a| mem.read_u8(a + OBJECT_DATA_FORBIDDEN))
                 .is_some_and(|v| v != 0),
+            human_forbidden: ai_data
+                .and_then(|a| mem.read_u8(a + OBJECT_DATA_FORBIDDEN_FOR_HUMAN))
+                .is_some_and(|v| v != 0),
+            entry_class: data
+                .and_then(|d| mem.read_u32(d + ENTRY_DATA_CLASS))
+                .map_or(-1, |v| v as i32),
             entry_point: probe.entry_point(seat),
         });
     }
     out
+}
+
+/// The vehicle's `MaxPlayersInVehicle` and how many of its seats are taken (`+0xE8` set), when it has a cap: the
+/// last test of vt+0x104 (0x6A75D0) refuses every new entry once the taken seats reach the cap (round BOT-16).
+pub fn seat_cap(mem: &dyn GameMemory, vehicle: usize, seats: &[SeatInfo]) -> Option<(i32, usize)> {
+    let data = mem
+        .read_u32(vehicle + ENTITY_DATA)
+        .map(|v| v as usize)
+        .filter(|&d| ptr_ok(d))?;
+    let cap = mem.read_u32(data + VEHICLE_DATA_MAX_PLAYERS)? as i32;
+    if cap < 0 {
+        return None;
+    }
+    Some((cap, seats.iter().filter(|s| s.occupant != 0).count()))
+}
+
+/// Why vt+0x104 (0x6A75D0 -> 0x697CF0) refuses a non-AI player `seat` of `vehicle`, from the tests that read memory
+/// (round BOT-16), in the game's order; the two tests that call the vehicle (its team, its health) are what is left
+/// when none of these holds.
+pub fn refusal_reason(
+    mem: &dyn GameMemory,
+    vehicle: usize,
+    seats: &[SeatInfo],
+    seat: u8,
+) -> &'static str {
+    let Some(s) = seats.get(usize::from(seat)) else {
+        return "no such seat";
+    };
+    if s.occupant != 0 {
+        return "occupied";
+    }
+    if s.human_forbidden {
+        return "AIData.ForbiddenForHuman";
+    }
+    match mem.read_u32(vehicle + VEHICLE_LOCK_MODE) {
+        Some(1) if s.entry_class != 0 => return "lock mode 1 (EntryClass not 0)",
+        Some(2) => return "lock mode 2",
+        _ => {}
+    }
+    if mem
+        .read_u8(vehicle + VEHICLE_FLAGS)
+        .is_some_and(|f| f & 0x08 == 0)
+    {
+        return "vehicle not enterable (flags bit 3)";
+    }
+    if s.deny_human {
+        return "seat closed to humans (+0x111)";
+    }
+    let blocked = mem
+        .read_u32(vehicle + VEHICLE_ENTRY_BLOCK)
+        .map(|v| v as usize)
+        .filter(|&p| ptr_ok(p))
+        .and_then(|p| mem.read_u32(p + 4))
+        .is_some_and(|v| (v >> 16) as u16 != 0xFFFF);
+    if blocked {
+        return "entry blocked (+0xE0)";
+    }
+    if let Some((cap, taken)) = seat_cap(mem, vehicle, seats)
+        && taken >= cap as usize
+    {
+        return "MaxPlayersInVehicle reached";
+    }
+    "team or health"
 }
 
 /// The player's seat: (vehicle, seat) from `+0xC5C` / `+0xC58`; `None` on foot. Every seat kind counts, the
@@ -656,6 +747,84 @@ pub fn bot_veh_json(t_s: f32, pid: u32, e: &SeatEvent, ok: Option<bool>) -> Stri
     )
 }
 
+/// Humans first (round BOT-16): a vehicle a human on foot is walking to is held for the human, so no bot plans its
+/// seat and drives off with it. A vehicle counts when the human is within [`INTENT_NEAR_M`] of it, or within
+/// [`INTENT_RADIUS_M`] and closing in on it at walking pace; the nearest such vehicle is held for
+/// [`INTENT_HOLD_S`] after the last time it counted.
+pub const INTENT_RADIUS_M: f32 = 35.0;
+pub const INTENT_NEAR_M: f32 = 6.0;
+pub const INTENT_HOLD_S: f32 = 6.0;
+/// Seconds between distance samples, and the closing (metres per sample) that counts as heading there.
+pub const INTENT_SAMPLE_S: f32 = 0.5;
+pub const INTENT_CLOSING_M: f32 = 0.5;
+
+/// One human's vehicle intent (see [`INTENT_RADIUS_M`]).
+#[derive(Clone, Debug, Default)]
+pub struct HumanIntent {
+    last_sample: Option<f32>,
+    dist: std::collections::BTreeMap<usize, f32>,
+    held: Option<(usize, f32)>,
+}
+
+impl HumanIntent {
+    /// One update: the human's position on foot (`None` seated, dead or unknown) and the vehicles open to the
+    /// human's team with a free seat a human may take (address, position). Returns the vehicle held for the human.
+    pub fn step(
+        &mut self,
+        now_s: f32,
+        human_pos: Option<[f32; 3]>,
+        vehicles: &[(usize, [f32; 3])],
+    ) -> Option<usize> {
+        let Some(h) = human_pos else {
+            self.dist.clear();
+            self.held = None;
+            self.last_sample = None;
+            return None;
+        };
+        if self
+            .last_sample
+            .is_none_or(|t| now_s - t >= INTENT_SAMPLE_S)
+        {
+            self.last_sample = Some(now_s);
+            let mut best: Option<(usize, f32)> = None;
+            let mut next = std::collections::BTreeMap::new();
+            for &(v, p) in vehicles {
+                let d = ((p[0] - h[0]).powi(2) + (p[2] - h[2]).powi(2)).sqrt();
+                if d > INTENT_RADIUS_M {
+                    continue;
+                }
+                let closing = self
+                    .dist
+                    .get(&v)
+                    .is_some_and(|&prev| prev - d >= INTENT_CLOSING_M);
+                if (d <= INTENT_NEAR_M || closing) && best.is_none_or(|(_, bd)| d < bd) {
+                    best = Some((v, d));
+                }
+                next.insert(v, d);
+            }
+            self.dist = next;
+            if let Some((v, _)) = best {
+                self.held = Some((v, now_s + INTENT_HOLD_S));
+            }
+        }
+        match self.held {
+            Some((v, until)) if now_s < until && vehicles.iter().any(|&(x, _)| x == v) => Some(v),
+            _ => {
+                self.held = None;
+                None
+            }
+        }
+    }
+}
+
+/// The seat held for a human at a vehicle: the first free seat a human may take (the one the game would give).
+pub fn human_hold_seat(seats: &[SeatInfo]) -> Option<u8> {
+    seats
+        .iter()
+        .find(|s| s.open_to_humans() && s.occupant == 0)
+        .map(|s| s.index)
+}
+
 #[cfg(target_arch = "x86")]
 pub mod live {
     //! The live seat calls (SEH-guarded, server thread).
@@ -994,6 +1163,79 @@ mod tests {
         bad.d.insert(VEH + VEHICLE_SEATS_BEGIN, (VEC + 8) as u32);
         bad.d.insert(VEH + VEHICLE_SEATS_END, VEC as u32);
         assert!(read_seats(&bad, &p, VEH).is_empty());
+    }
+
+    /// Round BOT-16: the memory-readable tests of vt+0x104 name the refusal; the vehicle's cap counts taken seats.
+    #[test]
+    fn a_refusal_is_named_by_the_games_own_tests() {
+        let (mut m, p) = jeep([0x3000_0000, 0x3100_0000, 0, 0]);
+        m.b.insert(VEH + VEHICLE_FLAGS, 0x08);
+        let data = 0x2500_0000;
+        m.d.insert(VEH + ENTITY_DATA, data as u32);
+        m.d.insert(data + VEHICLE_DATA_MAX_PLAYERS, u32::MAX);
+        let s = read_seats(&m, &p, VEH);
+        assert_eq!(seat_cap(&m, VEH, &s), None, "-1: no cap");
+        assert_eq!(refusal_reason(&m, VEH, &s, 1), "occupied");
+        assert_eq!(refusal_reason(&m, VEH, &s, 2), "team or health");
+        assert_eq!(refusal_reason(&m, VEH, &s, 7), "no such seat");
+        // MP_005's case: a cap of 2 with the driver and one passenger in.
+        m.d.insert(data + VEHICLE_DATA_MAX_PLAYERS, 2);
+        assert_eq!(seat_cap(&m, VEH, &s), Some((2, 2)));
+        assert_eq!(
+            refusal_reason(&m, VEH, &s, 2),
+            "MaxPlayersInVehicle reached"
+        );
+        // Lock mode 1 admits EntryClass 0 only (the seats' class does not read here: -1).
+        m.d.insert(VEH + VEHICLE_LOCK_MODE, 1);
+        assert_eq!(
+            refusal_reason(&m, VEH, &s, 2),
+            "lock mode 1 (EntryClass not 0)"
+        );
+        m.d.insert(VEH + VEHICLE_LOCK_MODE, 0);
+        m.b.insert(VEH + VEHICLE_FLAGS, 0);
+        assert_eq!(
+            refusal_reason(&m, VEH, &s, 2),
+            "vehicle not enterable (flags bit 3)"
+        );
+        // ForbiddenForHuman closes a seat to our non-AI bots.
+        let ai = 0x2400_0000;
+        m.b.insert(ai + OBJECT_DATA_FORBIDDEN_FOR_HUMAN, 1);
+        let s = read_seats(&m, &p, VEH);
+        assert!(s[2].human_forbidden && s[2].forbidden_for_bots());
+        assert_eq!(refusal_reason(&m, VEH, &s, 2), "AIData.ForbiddenForHuman");
+    }
+
+    /// Round BOT-16, humans first: the vehicle a human walks to is held for them, the nearest when several; a
+    /// human standing still far away holds nothing; the hold lapses after they turn away.
+    #[test]
+    fn a_vehicle_a_human_walks_to_is_held_for_the_human() {
+        let jeep_at = [20.0, 0.0, 0.0];
+        let tank_at = [0.0, 0.0, 30.0];
+        let vs = [(0xA, jeep_at), (0xB, tank_at)];
+        let mut it = HumanIntent::default();
+        // Standing still 20 m from the jeep: nothing.
+        assert_eq!(it.step(0.0, Some([0.0, 0.0, 0.0]), &vs), None);
+        assert_eq!(it.step(0.5, Some([0.0, 0.0, 0.0]), &vs), None);
+        // Walking toward the jeep (2 m/s): held.
+        assert_eq!(it.step(1.0, Some([1.0, 0.0, 0.0]), &vs), Some(0xA));
+        assert_eq!(it.step(1.5, Some([2.0, 0.0, 0.0]), &vs), Some(0xA));
+        // Turned away toward the tank: the tank now.
+        assert_eq!(it.step(2.0, Some([2.0, 0.0, 1.0]), &vs), Some(0xB));
+        assert_eq!(it.step(2.5, Some([2.0, 0.0, 2.0]), &vs), Some(0xB));
+        // Standing still beside nothing: the hold lapses after 6 s.
+        assert_eq!(it.step(8.0, Some([2.0, 0.0, 2.0]), &vs), Some(0xB));
+        assert_eq!(it.step(9.0, Some([2.0, 0.0, 2.0]), &vs), None);
+        // Right beside the jeep: held without walking.
+        assert_eq!(it.step(9.5, Some([18.0, 0.0, 0.0]), &vs), Some(0xA));
+        // Seated or dead: nothing.
+        assert_eq!(it.step(10.0, None, &vs), None);
+        let (m, p) = jeep([0x3000_0000, 0, 0, 0]);
+        let s = read_seats(&m, &p, VEH);
+        assert_eq!(
+            human_hold_seat(&s),
+            Some(1),
+            "the driver's seat is taken: the first free seat"
+        );
     }
 
     #[test]

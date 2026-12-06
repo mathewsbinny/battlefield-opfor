@@ -115,6 +115,10 @@ line in the host log, and the game runs without bots.
   squad on its way to its objective (not yet within 30 m, for up to 120 s) unless the new one scores at least 25%
   higher or the current one is gone; captures, losses and urgent orders still move it at once (nemesis
   BEHAVIOUR_SPEC §8.1, scenario test `phase13_game_squads`).
+- **Urgent-defence hold (BOT-16).** One MP_005 squad still flipped between defending flag 1 and attacking flag 5
+  every 21-38 s: the commander's reserve commit to a threatened own flag is urgent and skips the hysteresis, and as
+  the threat flickered the ordinary re-plan took the squad away again. Nemesis now holds an urgent defend order for
+  45 s after the last tick it was still urgent (`GameSquadConfig::urgent_hold_s`; BEHAVIOUR_SPEC §8.1).
 
 ### 3.2 Perception inputs (BOT-17, BOT-18)
 - **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
@@ -157,6 +161,16 @@ line in the host log, and the game runs without bots.
   choice. The host now sets each bot's selection to its kit's default primary (`Weapons[0]`, kit data: count +0x1B8, elements at *(+0x1C0))
   before it spawns; `SPAWNED` lines name it (`primary=... set=true`) and the combat log writes one `bot_primary`
   line per life (the weapon's id and name, and whether it is the kit default). Not yet live-proven.
+- **The variant pass (BOT-43).** BOT-42's selection was not enough: bots still spawned with the USAS-12 Slug. After
+  the selection is applied (0x706AF0) the soldier's set-player (0x6C0FD0; it writes the player to soldier+0x220
+  first, so the soldier always has an unlock owner) calls 0x6BD480, its only caller. That pass places every
+  `WeaponUnlock` that is neither selectable nor bundled with a selectable (+9 / +8 both 0) when 0x6C97D0 says
+  the player owns it: a null `Persistence` or `WeaponType` 0 always counts as owned, otherwise bit `BitIndex`
+  (+0x4C) of the player's unlock bits (word pointer +0x16C, count +0x174). The host grants every player all
+  progression by default, bots included, so the pass placed variant unlocks such as the Slug over the kit's
+  default. The host now hooks 0x6BD480 and skips it for bot players only (`loadout::BotPlayers`, a lock-free set);
+  humans keep it. `bot_variant` lines log the first runs and skips with the player's unlock-bit count. No weapon
+  is swapped after spawn: a post-spawn swap crashed at eip 0x7EF0F0 (from 0x785DAD) after a vehicle entry.
 - **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
   (`NumberOfMagazines` -1) and refills its gadgets by itself; on that data no bot runs dry. The installed BF1943
   carries BFBC2-convention magazines (Garand 8 x 6, Thompson 30 x 4, pistols 7 x 4) and its kits drop a bag at
@@ -175,6 +189,25 @@ line in the host log, and the game runs without bots.
 - A bot far from its objective asks for a ride, and a friendly driver answers it.
 - A vehicle that moves less than 5 m in 15 s gets its bots out (a passenger seat nobody drives, a driver stuck on
   something); they walk for 60 s before planning with vehicles again (BOT-38).
+- **Turret aim (BOT-16).** Turrets never turned: the host drove `EiaYaw` on gun seats and measured the gun's yaw
+  from the vehicle's own matrix. DICE's turret control (0xE78A50) reads AI action 5 (`EiaRoll`) for traverse and
+  action 4 (`EiaPitch`) for elevation. The host now finds the seat's rotors (`ChildRotationBodyData`:
+  `RotationInput` +0x38, `RotationAxis` +0x1C) among the seat component's ancestors in the vehicle's component
+  block (count byte +0xE; record i at block+(i+1)*0x10, parent byte +0xD; transforms after the records), reads
+  the rotor's world transform, and closes the loop on the gun's real yaw and pitch, learning each axis's sign
+  (`turret.rs`). A gunner fires only within 0.08 rad of its aim. Aim error stays BOT-20's: no aim help.
+- **Seat refusals (BOT-16).** vt+0x104 (0x6A75D0) refuses a seat through 0x697CF0 (seat index, destroyed, team,
+  occupant, remote claims, `AIData.ForbiddenForHuman` (+0x24, applied to every non-AI player, our bots
+  included), lock mode +0xA0 with `EntryClass` +0xB8) and then its own tests (flags +0x26 bit 3, seat +0x110 /
+  +0x111, entry block +0xE0, and `MaxPlayersInVehicle` at vehicle data +0x20C counted against occupied seats).
+  The host names each refusal by these tests (`bot_seats::refusal_reason`, `bot_seat` lines), marks
+  `ForbiddenForHuman` seats closed to bots, and marks a vehicle's free seats taken once it holds its
+  `MaxPlayersInVehicle`, so no bot walks to a seat the game will refuse.
+- **Humans first (BOT-16).** A human on foot closing on a vehicle of their team (or nobody's) within 35 m, or
+  standing within 6 m of it, holds that vehicle for 6 s after they stop closing: its first free seat a human may
+  take reads taken to the planner, so no bot boards the seat the human is walking to (`bot_seats::HumanIntent`,
+  `bot_veh` `human_hold` lines). Taking a seat a bot already holds is BOT-07's takeover and needs the user's
+  decision for the rest of its rules (skipped in BOT-16).
 
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
@@ -232,7 +265,7 @@ line in the host log, and the game runs without bots.
 | BOT-13 | v1 acceptance gate: live matrix per era, mode and vehicle class | planned (v1) | 8 h |
 | BOT-14 | Faithful vs BFBC2-style display | planned (v1) | 6 h |
 | BOT-15 | Flying and sailing | planned (v1) | 12 h |
-| BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | planned | 12 h |
+| BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | built: turret aim on the game's rotor actions, named seat refusals and the vehicle cap, humans first (§3.3); human seat takeover needs the user | |
 | BOT-19 | Personalities | planned (v1) | 10 h |
 | BOT-20 | Human-like aim | planned (v1) | 14 h |
 | BOT-21 | Hearing and investigating | planned (v1) | 10 h |
@@ -256,6 +289,7 @@ line in the host log, and the game runs without bots.
 | BOT-40 | Bots fire without killing | built: no lost bot updates (§3.2), game magazine and reload, sidearm switch, sights, body aim, lead speed, range gate for limited ammunition | |
 | BOT-41 | A squad's order swaps between two flags | built: owner changes only (§3.1) | |
 | BOT-42 | BFBC2 / BFBC1 primaries read 6 x 6; BF1943 bots stay dry; MP_005 squads swap flags | built: kit default primary (§3.2), BF1943 kit-bag resupply (§3.2), squad commitment (§3.1); live check pending | |
+| BOT-43 | Bots spawn with the USAS-12 Slug | built: the variant pass skipped for bots (§3.2), urgent-defence hold (§3.1) | |
 | BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, nearest-first neutral flags (§3.1), combat log proven on BFBC1 kills | |
 | BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
 | BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |

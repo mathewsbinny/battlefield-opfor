@@ -24,8 +24,75 @@
 //!   (offset 0x1A0) at 0x1A8 / 0x1AC, 12-byte entries (`WeaponSlot` at 0, `Weapon` at 4, `IsSelectable` at 9).
 //! - A blueprint's `Object` at + 0x50 (`ObjectBlueprint`), an asset's `Name` at + 0x0C (`Asset`).
 //! - A soldier slot's weapon data at `slot + 4` (0x534080).
+//!
+//! **The variant pass (round BOT-43).** The selection stands for a human, not for a bot: in the same spawn, after
+//! 0x706AF0 has put the selected weapon in its slot, 0x5614B0 -> 0x5611C0 -> the soldier's set-player 0x6C0FD0
+//! (which stores the player at `soldier + 0x220` first) calls 0x6BD480. It walks the kit's `WeaponUnlocks` and puts
+//! every entry that is neither `IsSelectable` (+9) nor `IsBundledWithSelectable` (+8), the weapon variants
+//! (`_Kobra`, `_Scoped`, `_Slug` ...), in its slot when the player owns the variant's `Persistence` unlock
+//! (0x6C97D0: `PersistentWeapon.WeaponType` +0x3C zero, or bit `BitIndex` +0x4C of the player's unlock bits at
+//! +0x16C, count +0x174); later entries win. The player is never null there (BOT-42-LIVE's "no unlock owner" read
+//! was the wrong half of the test): the bots own those unlocks, because battlefield-opfor's offline progression
+//! (`[unlocks] all_progression`, the host's `Unlocks::applyLicenses` detour) grants every unlock bit to every
+//! player that joins, bots included, so the last slot-0 variant (USAS-12 Slug) won for every bot. An unranked
+//! human owns none of them and keeps the chosen weapon. The fix makes a bot an unranked player for this pass only:
+//! the host skips 0x6BD480 when the soldier's player is one of its virtual bots ([`BotPlayers`]), so the
+//! selection 0x706AF0 applied stands. The pass also refreshes the soldier's specialisation list (`+0x2A8`), which
+//! bots never use. Nothing is swapped after the spawn (BOT-42-LIVE's post-spawn swap preceded a crash).
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::bot_squads::GameMemory;
+
+/// The soldier's weapon variant pass (thiscall on the soldier, no arguments; its one caller is the set-player
+/// 0x6C0FD0 at 0x6C1029).
+pub const SOLDIER_VARIANT_PASS_FN: usize = 0x006B_D480;
+/// Its first instructions (`sub esp, 0x70; push ebx; push ebp`).
+pub const SOLDIER_VARIANT_PASS_PROLOGUE: [u8; 5] = [0x83, 0xEC, 0x70, 0x53, 0x55];
+/// The soldier's player (`ServerSoldierEntity + 0x220`, written by 0x6C0FD0 before the pass).
+pub const SOLDIER_PLAYER: usize = 0x220;
+
+/// The host's virtual bot players, readable without a lock from a game hook (at most [`BotPlayers::CAP`]).
+pub struct BotPlayers([AtomicUsize; BotPlayers::CAP]);
+
+impl BotPlayers {
+    pub const CAP: usize = 64;
+
+    #[must_use]
+    pub const fn new() -> Self {
+        #[allow(clippy::declare_interior_mutable_const)]
+        const Z: AtomicUsize = AtomicUsize::new(0);
+        Self([Z; Self::CAP])
+    }
+
+    /// Adds a player (once; a full set refuses).
+    pub fn insert(&self, player: usize) -> bool {
+        if player == 0 || self.contains(player) {
+            return player != 0;
+        }
+        self.0.iter().any(|s| {
+            s.compare_exchange(0, player, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        })
+    }
+
+    #[must_use]
+    pub fn contains(&self, player: usize) -> bool {
+        player != 0 && self.0.iter().any(|s| s.load(Ordering::Acquire) == player)
+    }
+}
+
+impl Default for BotPlayers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Whether the variant pass runs for the soldier whose player is `player`: not for a host bot (BOT-43).
+#[must_use]
+pub fn variant_pass_runs(bots: &BotPlayers, player: usize) -> bool {
+    !bots.contains(player)
+}
 
 /// `ServerPlayer`'s selection assign (the selection, at offset 0xD88, is a vector of asset ids by kit slot):
 /// thiscall on the player, one argument (a vector of ids: begin, end); it is `lea ecx, [ecx + 0xD88]` then the
@@ -240,6 +307,25 @@ mod tests {
                 selectable: true
             }
         );
+    }
+
+    #[test]
+    fn the_variant_pass_is_skipped_for_bots_only() {
+        let bots = BotPlayers::new();
+        assert!(
+            variant_pass_runs(&bots, 0x1234_0000),
+            "a human: DICE's pass"
+        );
+        assert!(bots.insert(0x1234_0000));
+        assert!(bots.insert(0x1234_0000), "twice is fine");
+        assert!(!variant_pass_runs(&bots, 0x1234_0000), "a bot: skipped");
+        assert!(variant_pass_runs(&bots, 0x5678_0000));
+        assert!(variant_pass_runs(&bots, 0), "no player: DICE's pass");
+        assert!(!bots.insert(0));
+        for i in 1..BotPlayers::CAP {
+            assert!(bots.insert(0x1000_0000 + i * 0x1000));
+        }
+        assert!(!bots.insert(0x7000_0000), "full");
     }
 
     #[test]
