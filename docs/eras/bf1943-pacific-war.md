@@ -89,6 +89,22 @@
       movie part `igm_mp_cq` by name, not `igm_mp`, so the Pacific set still gets BF1943's 3-card screen. Its
       readKits() keeps only Infantry / Rifleman / Scout, so the cards are blank and it sends `selectKit('undefined')`.
       The Pacific kits themselves spawn (host-chosen kits 0-3 on all four levels).
+      BF43-FIX-11 (2026-12-06), once BFBC2's screen showed (BF43-FIX-07 / -10):
+      - **Empty weapon slots:** the screen's kit rows (HUD getter 0x778750, rows from 0x94E260) are keyed by the
+        weapon's own `SoldierWeaponData.Name` and looked up by `UIWeaponData.WeaponName` (0x93C4D0, the map 0x9381F0
+        builds from `Menu/shared_config`'s `WeaponData`, the only list era 2 reads). The WW2 rebuild's names
+        (`WW2 Garand`, `WW2 TNT` ...) had no entry (MENU-WPN-1), so every weapon slot drew empty. `era-tags` now
+        gives every weapon of either kit set an entry in the BF1943 startup's `Menu/shared_config`, copied from the
+        entry of its `PersistentWeapon` id (`m1`, `c4`, `ppshv` ...; Vietnam's list first for the Vietnam donors),
+        `crates/opfor-cli/src/games/bf1943/weapons1943.rs`. Both kit sets use these weapons, so the switch leaves
+        the startup bundle as it is. Live, the slots show the weapon names; their pictures still draw as white boxes
+        (the Vietnam donors' too), an open gap.
+      - **No spawn:** BFBC2's PC screen deploys from its ENTER BATTLE button (`GoToBattle_btn`'s release ->
+        `spawn()` -> `doSpawn`); no pad or key press reached it live (BF43-FIX-10), as on BFBC2 itself (HOST-08,
+        the PC screen's pad path). `[dev] deploy_kit` keyed "the screen
+        resends its commands every frame" on the mode, so on BF1943+ it waited for a resend that never came; it now
+        follows the installed screen and is also checked every frame, whatever the host's scene says (a main-menu
+        command landing during the level load leaves the scene at InMenu for the whole match).
     - `opfor-cli era-tags --kitset <id>` writes a set into the BF1943 levels (kits), the two BF1943 ingame bundles
       (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; both ways, idempotent,
       `--check` aware. Without `--kitset` it keeps the installed set (`sync-cache` and `era-ui-input-parity` do the

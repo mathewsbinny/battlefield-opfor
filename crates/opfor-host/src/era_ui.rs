@@ -347,6 +347,28 @@ pub fn set_dev_deploy(kit: i32, delay_ms: u32) {
     DEV_DEPLOY_DELAY_MS.store(delay_ms, Ordering::Relaxed);
 }
 
+/// BF43-FIX-11: BF1943+ (the Pacific kit set, BF43-SETUP-03) shows BFBC2's own PC deploy screen (`Menu/igm_mp`),
+/// not BF1943's: set from the installed kit set at start.
+static BF1943_BFBC2_DEPLOY_SCREEN: AtomicBool = AtomicBool::new(false);
+
+/// Set whether BF1943's installed deploy screen is BFBC2's (the Pacific kit set's).
+pub fn set_bf1943_bfbc2_deploy_screen(on: bool) {
+    BF1943_BFBC2_DEPLOY_SCREEN.store(on, Ordering::Relaxed);
+}
+
+/// Whether the deploy screen a session shows resends its commands every frame: BFBC1's and BF1943's own do;
+/// BFBC2's PC screen (BFBC2, Vietnam, and BF1943+ with the Pacific kit set) sends them once, when it opens or the
+/// player changes something (BF43-FIX-11: keying this on the mode alone left `[dev] deploy_kit` waiting forever on
+/// BF1943+).
+#[must_use]
+pub const fn deploy_screen_resends(mode: ModeId, bf1943_bfbc2_screen: bool) -> bool {
+    match mode {
+        ModeId::Bfbc1 => true,
+        ModeId::Bf1943 => !bf1943_bfbc2_screen,
+        ModeId::Bfbc2 | ModeId::Vietnam => false,
+    }
+}
+
 /// The deploy screens' own commands, sent while the screen is up (BF1943's resends `selectSpawnPoint` each frame).
 #[must_use]
 pub fn is_deploy_screen_command(name: &str) -> bool {
@@ -535,9 +557,19 @@ fn enter_battle_note(hud_self: *mut c_void, name: &str) {
 }
 
 /// `[dev] enter_battle_kit`: the per-frame half, from the UI event drain (the HUD update's context). Only in a
-/// BFBC1 match.
+/// BFBC1 match. Also the per-frame half of `[dev] idle_kick_off` and `[dev] deploy_kit` (any match).
 #[cfg(target_arch = "x86")]
 pub fn enter_battle_tick() {
+    // `[dev] deploy_kit` on a screen that sends its commands once (BFBC2's PC screen): the HUD may send nothing
+    // more while it waits, so the delay is also checked every frame (BF43-FIX-11; `""` is no command). Not gated
+    // on the scene: a main-menu command that lands during the level load turns the scene back to InMenu for the
+    // whole match (live, Guadalcanal / Iwo Jima), and the tick acts only once the deploy screen has been seen.
+    let mode = UI_STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.mode))
+        .unwrap_or(ModeId::Bfbc2);
+    dev_deploy_tick(std::ptr::null_mut(), std::ptr::null_mut(), mode, "", "");
     if crate::ui_state::current_scene() != crate::ui_state::GameScene::InMatch {
         return;
     }
@@ -596,7 +628,9 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     }
     // BOT-LIVE1: BFBC2's deploy screen sends its commands once, not every frame: once it has been seen, any later
     // HUD command past the delay deploys until the game input comes back. BFBC1 / BF1943 resend theirs every
-    // frame: there only those deploy, as before.
+    // frame: there only those deploy, as before. BF43-FIX-11: BF1943+ shows BFBC2's screen
+    // ([`deploy_screen_resends`]), and the per-frame call (`name` empty, from `enter_battle_tick`) deploys when no
+    // HUD command follows the screen.
     static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
     // The deploy screen's own HUD object: other HUD movies send commands through the same dispatcher with their
     // own `this`, and a doSpawn sent to one of those does nothing.
@@ -613,7 +647,7 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
     }
-    let resends = matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943);
+    let resends = deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed));
     if (resends && !is_deploy_screen_command(name)) || !SCREEN_SEEN.load(Ordering::Relaxed) {
         return;
     }
@@ -904,6 +938,20 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// BF43-FIX-11: BF1943+ shows BFBC2's deploy screen, which sends its commands once; `[dev] deploy_kit` treated
+    /// every BF1943 session as resending and so never deployed there.
+    #[test]
+    fn bf1943_plus_deploy_screen_does_not_resend() {
+        assert!(deploy_screen_resends(ModeId::Bfbc1, false));
+        assert!(deploy_screen_resends(ModeId::Bf1943, false));
+        assert!(!deploy_screen_resends(ModeId::Bf1943, true));
+        assert!(!deploy_screen_resends(ModeId::Bfbc2, false));
+        assert!(!deploy_screen_resends(ModeId::Vietnam, false));
+        // the BF1943 flag never changes another era's screen
+        assert!(deploy_screen_resends(ModeId::Bfbc1, true));
+        assert!(!deploy_screen_resends(ModeId::Bfbc2, true));
+    }
 
     #[test]
     fn classifies_bfbc1_fscommands() {

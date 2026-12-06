@@ -30,7 +30,7 @@ mod split_store;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, weapons1943, ww2_assets, xbm5, xbm9};
 
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};

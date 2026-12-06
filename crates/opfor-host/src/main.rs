@@ -523,6 +523,10 @@ fn main() {
                 opfor_vfs::kitsets::installed_bf1943(&root),
                 st.table.spec(ModeId::Bf1943).kit_count
             ));
+            // BF1943+ (the Pacific set) shows BFBC2's deploy screen, which sends its commands once (BF43-FIX-11)
+            era_ui::set_bf1943_bfbc2_deploy_screen(
+                opfor_vfs::kitsets::installed_bf1943(&root) == opfor_vfs::kitsets::BF1943_PACIFIC,
+            );
             *guard = Some(st);
         }
 

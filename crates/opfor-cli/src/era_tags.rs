@@ -15,7 +15,9 @@
 //! leaving stock BFBC2 and Vietnam entries untouched.
 //!
 //! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03): the
-//! teams list BF1943's own three kits, whose names BF1943's deploy screen matches (`kits1943`).
+//! teams list BF1943's own three kits, whose names BF1943's deploy screen matches (`kits1943`). Every weapon of
+//! either BF1943 kit set gets its weapon presentation entry in the BF1943 startup's `Menu/shared_config`
+//! (`weapons1943`, BF43-FIX-11).
 
 use std::path::{Path, PathBuf};
 
@@ -443,6 +445,16 @@ pub fn stamp_root(
         total.entries_ok += d.already_ok;
         total.entries_updated += d.updated;
         total.mismatches.extend(d.mismatches);
+        // every kit weapon of either set has its weapon presentation (name, picture) under its own name, or BFBC2's
+        // deploy screen draws its slot empty (BF43-FIX-11); the same for both sets, so the switch leaves it be
+        let w = crate::weapons1943::apply_weapon_presentation(opfor, &kit_targets, check)?;
+        total.entries_checked += w.already_ok + w.added;
+        total.entries_ok += w.already_ok;
+        total.entries_updated += w.added;
+        total.mismatches.extend(w.mismatches);
+        for warning in &w.warnings {
+            eprintln!("  warning: {warning}");
+        }
         // the manifest names the installed kit set (the host's and launcher's kit count follow it)
         let manifest = opfor.join("modules").join("bf1943").join("manifest.toml");
         if let Ok(text) = std::fs::read_to_string(&manifest) {
