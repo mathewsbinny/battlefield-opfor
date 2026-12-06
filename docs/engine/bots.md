@@ -185,7 +185,8 @@ line in the host log, and the game runs without bots.
 | BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
 | BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
 | BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
-| BF43-BOT-03 | BF1943 bots never spawn | planned | 4 h |
+| BF43-BOT-03 | BF1943 bots never spawn | fixed in code, live check pending (BOTSPAWN-ERAS: the bot DLL called every object above 0x7FFF0000 bad; the engine is large-address-aware and BF1943 / BFBC1 levels load the spawn manager, kits and spawn entities above that line) | 4 h |
+| BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix in code, live check pending (same cause as BF43-BOT-03); the rest planned | 18 h |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 
 The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this

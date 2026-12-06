@@ -228,7 +228,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
 
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn on_force_ai(level_ptr: usize, at_test: u32) {
-    if level_ptr < 0x10000 || level_ptr > 0x7FFF_0000 {
+    if !crate::ptr::is_user_ptr(level_ptr) {
         return;
     }
     let flag = (level_ptr + HAS_AI_OFFSET) as *mut u8;
@@ -283,7 +283,7 @@ unsafe extern "C" fn force_ai_set_active_entry() {
 
 #[cfg(target_arch = "x86")]
 unsafe extern "cdecl" fn on_sector_offset(obj_ptr: usize, cur_val: i32, is_x: u32) -> i32 {
-    if obj_ptr < 0x10000 || obj_ptr > 0x7FFF_0000 {
+    if !crate::ptr::is_user_ptr(obj_ptr) {
         return cur_val;
     }
     let off = if is_x != 0 { 0x1C } else { 0x18 };
@@ -361,7 +361,7 @@ unsafe extern "C" fn sector_z_entry() {
 
 #[cfg(target_arch = "x86")]
 fn read_xz(ptr: usize) -> Option<[f32; 2]> {
-    if ptr < 0x10000 || ptr > 0x7FFF_0000 {
+    if !crate::ptr::is_user_ptr(ptr) {
         return None;
     }
     let x = unsafe { *(ptr as *const f32) };
@@ -411,7 +411,7 @@ unsafe extern "cdecl" fn on_pf_event(kind: u32, pf: u32, aux1: u32, aux2: u32) {
         }
         2 => u.compute_false += 1,
         3 => {
-            let code = if (pf as usize) > 0x10000 && (pf as usize) < 0x7FFF_0000 {
+            let code = if crate::ptr::is_user_ptr(pf as usize) {
                 unsafe { *((pf as usize + 0x110) as *const u32) }
             } else {
                 0

@@ -146,6 +146,46 @@ pub fn clamp_kit_index(preferred: u32, kit_count: u8) -> u32 {
     preferred % u32::from(n)
 }
 
+/// The kit index a bot asks the team kit table for (BOTSPAWN-ERAS): [`clamp_kit_index`] over the era's kit count,
+/// then within the kits the team's live `TeamData` lists (`Kits` count at `TeamData + 0x2C`; 0x6DC280 reads
+/// `Kits[index]` with no bounds check, so an index past the list reads past the array). `live_count`: `None` when
+/// it cannot be read (the era clamp alone, as before), `Some(0)` gives `None` (the team has no kit to spawn with).
+pub fn team_kit_index(preferred: u32, era_kit_count: u8, live_count: Option<u32>) -> Option<u32> {
+    let k = clamp_kit_index(preferred, era_kit_count);
+    match live_count {
+        None => Some(k),
+        Some(0) => None,
+        Some(n) => Some(if k < n { k } else { k % n }),
+    }
+}
+
+/// Why a virtual bot's spawn attempt stopped before or at the game's spawn call (BOTSPAWN-ERAS). Each is logged once
+/// per bot when it changes, so a live log names the step that fails.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum SpawnSkip {
+    /// `ServerGameContext + 0x30 -> + 0x78` (the spawn and kit holder) unreadable.
+    NoHolder,
+    /// The bot's team is not 1..=4.
+    NotPlayingTeam,
+    /// `holder + 0x08` (the `ServerSpawnManager`) unreadable.
+    NoSpawnManager,
+    /// `holder + 0x04` (the team kit table) or the team's entry / `TeamData` unreadable.
+    NoTeamKitTable,
+    /// The team's `TeamData` lists no kit.
+    NoTeamKits,
+    /// 0x6DC280 / 0x5DEB30 gave no kit (or faulted).
+    KitLookupFailed,
+    /// The team's spawn list (0x6FFE90) is unreadable or empty.
+    NoTeamSpawns,
+    /// Every spawn entity tried refused the bot (0x72D910 returned 0).
+    SpawnRefused,
+}
+
+/// Whether a skip reason is worth a log line: the first one of a bot, and each change after that.
+pub fn should_log_skip(previous: Option<SpawnSkip>, now: SpawnSkip) -> bool {
+    previous != Some(now)
+}
+
 /// How squad commands are shown (BOT-14's seam; the setting itself is BOT-14's). nemesis's behaviour never
 /// depends on it: only whether the host shows a bot leader's order in the game.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -716,6 +756,45 @@ mod tests {
         assert_eq!(clamp_kit_index(3, 4), 3);
         assert_eq!(clamp_kit_index(3, 0), 3, "unknown count: BFBC2's 4");
         assert_eq!(clamp_kit_index(9, 9), 4, "never more than MAX_KITS (5) kits");
+    }
+
+    #[test]
+    fn team_kit_index_stays_inside_the_live_kit_list() {
+        // BFBC2: 4 kits in the era and in the team's TeamData: the same index as the era clamp alone.
+        for preferred in 0..16 {
+            assert_eq!(
+                team_kit_index(preferred, 4, Some(4)),
+                Some(clamp_kit_index(preferred, 4))
+            );
+            assert_eq!(
+                team_kit_index(preferred, 4, None),
+                Some(clamp_kit_index(preferred, 4)),
+                "unreadable count: the era clamp, as before"
+            );
+        }
+        // A team listing fewer kits than the era's set never gets an index past its list.
+        for preferred in 0..16 {
+            for live in 1..=5u32 {
+                let k = team_kit_index(preferred, 5, Some(live)).expect("a kit");
+                assert!(k < live, "preferred {preferred} live {live} -> {k}");
+            }
+        }
+        assert_eq!(team_kit_index(2, 3, Some(3)), Some(2));
+        assert_eq!(team_kit_index(1, 5, Some(1)), Some(0));
+        assert_eq!(team_kit_index(0, 3, Some(0)), None, "a team with no kits");
+    }
+
+    #[test]
+    fn spawn_skips_are_logged_once_per_change() {
+        assert!(should_log_skip(None, SpawnSkip::NoHolder));
+        assert!(!should_log_skip(
+            Some(SpawnSkip::NoHolder),
+            SpawnSkip::NoHolder
+        ));
+        assert!(should_log_skip(
+            Some(SpawnSkip::NoHolder),
+            SpawnSkip::SpawnRefused
+        ));
     }
 
     /// The kit counts come from the mode table: each era's whole kit set is reachable, nothing past it.

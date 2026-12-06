@@ -174,7 +174,7 @@ fn read_f32(mem: &dyn GameMemory, addr: usize) -> Option<f32> {
 }
 
 fn ptr_ok(p: usize) -> bool {
-    (0x1_0000..=0x7FFF_0000).contains(&p)
+    crate::ptr::is_user_ptr(p)
 }
 
 /// A vehicle's seat occupants by memory reads only (no engine calls): the cheap, safe test before

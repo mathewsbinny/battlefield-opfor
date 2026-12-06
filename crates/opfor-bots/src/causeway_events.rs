@@ -60,7 +60,7 @@ pub trait MemRead {
     fn ptr(&self, addr: usize) -> Option<usize> {
         self.u32(addr)
             .map(|v| v as usize)
-            .filter(|&p| (0x1_0000..=0x7FFF_0000).contains(&p))
+            .filter(|&p| crate::ptr::is_user_ptr(p))
     }
 }
 
@@ -417,7 +417,7 @@ pub mod live {
 
     impl MemRead for GameMem {
         fn u32(&self, addr: usize) -> Option<u32> {
-            if !(0x1_0000..=0x7FFF_0000).contains(&addr) {
+            if !crate::ptr::is_user_ptr(addr) {
                 return None;
             }
             let mut v = 0u32;
@@ -432,7 +432,7 @@ pub mod live {
             (ok != 0).then_some(v)
         }
         fn u8(&self, addr: usize) -> Option<u8> {
-            if !(0x1_0000..=0x7FFF_0000).contains(&addr) {
+            if !crate::ptr::is_user_ptr(addr) {
                 return None;
             }
             let mut v = 0u8;
@@ -529,7 +529,7 @@ pub mod live {
         let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if (0x1_0000..=0x7FFF_0000).contains(&ctx) {
+                if crate::ptr::is_user_ptr(ctx) {
                     mm = GameMem.ptr(ctx + super::CTX_MESSAGE_MANAGER).unwrap_or(0);
                 }
                 1

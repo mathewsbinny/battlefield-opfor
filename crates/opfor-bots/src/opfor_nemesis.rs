@@ -114,6 +114,10 @@ const ENTITY_ITER_NEXT: usize = 0x0101_FDA0;
 /// matches, so no capture point was ever found).
 const CAPTURE_POINT_TYPEINFO: usize = 0x01BF_3478;
 const SERVER_PLAYER_KIT_OFFSET: usize = 0xD24;
+/// `TeamEntityData + 0x88`: its `TeamData` (0x6DC280, 0x6D42F0).
+const TEAM_ENTITY_DATA_TEAM_OFFSET: usize = 0x88;
+/// `TeamData + 0x2C`: the number of `Kits` (the array is at `+ 0x30`; 0x6DBFE0 walks it).
+const TEAM_DATA_KIT_COUNT_OFFSET: usize = 0x2C;
 const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
 const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
@@ -2828,6 +2832,7 @@ pub fn step_global(snap: &FrostbiteWorldSnapshot) -> Vec<BotControlOutput> {
 #[cfg(target_arch = "x86")]
 mod ais_hooks {
     use super::*;
+    use crate::bot_squads::SpawnSkip;
 
     static mut TRAMP_SLOT7: usize = 0;
     static mut TRAMP_SLOT2: usize = 0;
@@ -2863,10 +2868,10 @@ mod ais_hooks {
         let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if ctx >= 0x1_0000 && ctx <= 0x7FFF_0000 {
+                if crate::ptr::is_user_ptr(ctx) {
                     player_mgr = unsafe { *((ctx + 0x2C) as *const usize) };
                     let a = unsafe { *((ctx + 0x30) as *const usize) };
-                    if a >= 0x1_0000 && a <= 0x7FFF_0000 {
+                    if crate::ptr::is_user_ptr(a) {
                         holder = unsafe { *((a + 0x78) as *const usize) };
                     }
                 }
@@ -2874,12 +2879,12 @@ mod ais_hooks {
             },
             None,
         );
-        let ok_h = if holder >= 0x1_0000 && holder <= 0x7FFF_0000 {
+        let ok_h = if crate::ptr::is_user_ptr(holder) {
             holder
         } else {
             0
         };
-        let ok_p = if player_mgr >= 0x1_0000 && player_mgr <= 0x7FFF_0000 {
+        let ok_p = if crate::ptr::is_user_ptr(player_mgr) {
             player_mgr
         } else {
             0
@@ -2891,13 +2896,35 @@ mod ais_hooks {
         server_context_ptrs().1
     }
 
+    /// The number of kits the team's live `TeamData` lists: `*(*(table + 4 * team) + 0x88) + 0x2C` (the `Kits` array
+    /// is at `+ 0x30`; read the same way by 0x6DBFE0 and 0x6DC280). `None` when the table, the team's entry or its
+    /// `TeamData` is unreadable.
+    fn team_kit_count(tbl: usize, team_id: u16) -> Option<u32> {
+        let entry = guarded_u32(tbl.wrapping_add(4 * usize::from(team_id)))? as usize;
+        if !crate::ptr::is_user_ptr(entry) {
+            return None;
+        }
+        let team_data = guarded_u32(entry.wrapping_add(TEAM_ENTITY_DATA_TEAM_OFFSET))? as usize;
+        if !crate::ptr::is_user_ptr(team_data) {
+            return None;
+        }
+        guarded_u32(team_data.wrapping_add(TEAM_DATA_KIT_COUNT_OFFSET))
+    }
+
     /// Looks up a team kit (`0=Assault, 1=Engineer, 2=Medic, 3=Recon`) from the server-side
     /// `TeamKitTable` (`*(holder + 0x04)` via `0x006C_9350` -> `0x006D_C280(team, kit_idx)`,
     /// verified in `0x0066_E7B0..0x0066_E7C4`) and assigns it to `player + 0xD24` with `AddRef`.
-    fn ensure_virtual_bot_kit(holder: usize, player: usize, team_id: u16, kit_idx: u32) -> usize {
-        let existing = guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
-        if existing >= 0x1_0000 && existing <= 0x7FFF_0000 {
-            return existing;
+    /// The index stays inside the team's live kit list ([`crate::bot_squads::team_kit_index`]).
+    fn ensure_virtual_bot_kit(
+        holder: usize,
+        player: usize,
+        team_id: u16,
+        kit_idx: u32,
+    ) -> Result<usize, SpawnSkip> {
+        let existing =
+            guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
+        if crate::ptr::is_user_ptr(existing) {
+            return Ok(existing);
         }
         type GetKitTableFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         type GetTeamKitFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32) -> u32;
@@ -2908,24 +2935,38 @@ mod ais_hooks {
         let get_kit_id: GetTeamKitFn = unsafe { std::mem::transmute(GET_TEAM_KIT) };
         let kit_lookup: KitLookupFn = unsafe { std::mem::transmute(KIT_LOOKUP_FN) };
 
-        let mut kit_ptr = 0usize;
-        // BOT-10: never a kit index past the era's kit set (BF1943 Vanilla has 3 a side).
-        let kit = crate::bot_squads::clamp_kit_index(kit_idx, active_kit_count());
+        let mut tbl = 0usize;
         let _ = crate::host::seh::call(
             || {
-                let tbl = unsafe { get_tbl(holder, std::ptr::null_mut()) };
-                if tbl < 0x1_0000 || tbl > 0x7FFF_0000 {
-                    return 1;
-                }
+                tbl = unsafe { get_tbl(holder, std::ptr::null_mut()) };
+                1
+            },
+            None,
+        );
+        if !crate::ptr::is_user_ptr(tbl) {
+            return Err(SpawnSkip::NoTeamKitTable);
+        }
+        let live = team_kit_count(tbl, team_id);
+        if live.is_none() {
+            return Err(SpawnSkip::NoTeamKitTable);
+        }
+        // BOT-10: never a kit index past the era's kit set (BF1943 Vanilla has 3 a side), nor past the team's list.
+        let Some(kit) = crate::bot_squads::team_kit_index(kit_idx, active_kit_count(), live) else {
+            return Err(SpawnSkip::NoTeamKits);
+        };
+
+        let mut kit_ptr = 0usize;
+        let _ = crate::host::seh::call(
+            || {
                 // `0x006D_C280` returns the kit asset ID; `0x005D_EB30` on `*[0x0156_D500]` resolves it to `SoldierKit*`.
                 let kit_id =
                     unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit) };
                 let kit_reg = unsafe { *(KIT_REGISTRY_GLOBAL as *const usize) };
-                if kit_reg < 0x1_0000 || kit_reg > 0x7FFF_0000 {
+                if !crate::ptr::is_user_ptr(kit_reg) {
                     return 1;
                 }
                 let kit = unsafe { kit_lookup(kit_reg, std::ptr::null_mut(), kit_id) };
-                if kit >= 0x1_0000 && kit <= 0x7FFF_0000 {
+                if crate::ptr::is_user_ptr(kit) {
                     let vt = unsafe { *(kit as *const usize) };
                     if vt >= 0x0040_0000 && vt <= 0x01D2_0000 {
                         let add_ref_addr = unsafe { *(vt as *const usize) };
@@ -2941,25 +2982,67 @@ mod ais_hooks {
             },
             None,
         );
-        kit_ptr
+        if kit_ptr == 0 {
+            Err(SpawnSkip::KitLookupFailed)
+        } else {
+            Ok(kit_ptr)
+        }
+    }
+
+    /// The last skip reason logged per virtual bot (BOTSPAWN-ERAS): each bot's first reason and each change.
+    static SPAWN_SKIP_LOGGED: Mutex<BTreeMap<usize, SpawnSkip>> = Mutex::new(BTreeMap::new());
+
+    fn log_spawn_skip(player: usize, team_id: u16, skip: SpawnSkip, detail: &str) {
+        let Ok(mut g) = SPAWN_SKIP_LOGGED.try_lock() else {
+            return;
+        };
+        let prev = g.insert(player, skip);
+        if crate::bot_squads::should_log_skip(prev, skip) {
+            crate::host::log_line(&format!(
+                "opfor_nemesis: spawn skipped player={player:#010X} team={team_id}: {skip:?}{detail}"
+            ));
+        }
     }
 
     /// Spawns a dead virtual `ServerPlayer` onto the active stock MP map via Frostbite's exact
     /// verified `ServerSpawnManager` chain (`0x0055_59D5..0x0055_5A10`):
     /// `0x006F_FE90(spawn_mgr, team_id)` -> `0x0061_0F00(spawn_ent)` -> `0x0072_D910(spawn_mgr, player, spawn_id)`.
     fn try_spawn_virtual_bot(player: usize, team_id: u16, slot_hint: u32) -> bool {
+        match spawn_virtual_bot_once(player, team_id, slot_hint) {
+            Ok(()) => {
+                if let Ok(mut g) = SPAWN_SKIP_LOGGED.try_lock() {
+                    g.remove(&player);
+                }
+                true
+            }
+            Err((skip, detail)) => {
+                log_spawn_skip(player, team_id, skip, &detail);
+                false
+            }
+        }
+    }
+
+    fn spawn_virtual_bot_once(
+        player: usize,
+        team_id: u16,
+        slot_hint: u32,
+    ) -> Result<(), (SpawnSkip, String)> {
         let (holder, _) = server_context_ptrs();
-        if holder == 0 || !crate::bot_squads::is_playing_team(team_id) {
-            return false;
+        if holder == 0 {
+            return Err((SpawnSkip::NoHolder, String::new()));
+        }
+        if !crate::bot_squads::is_playing_team(team_id) {
+            return Err((SpawnSkip::NotPlayingTeam, String::new()));
         }
         let spawn_mgr = guarded_u32(holder.wrapping_add(0x08)).unwrap_or(0) as usize;
-        if spawn_mgr < 0x1_0000 || spawn_mgr > 0x7FFF_0000 {
-            return false;
+        if !crate::ptr::is_user_ptr(spawn_mgr) {
+            return Err((
+                SpawnSkip::NoSpawnManager,
+                format!(" (holder {holder:#010X} +0x08 = {spawn_mgr:#010X})"),
+            ));
         }
-        let kit_ptr = ensure_virtual_bot_kit(holder, player, team_id, slot_hint);
-        if kit_ptr == 0 {
-            return false;
-        }
+        ensure_virtual_bot_kit(holder, player, team_id, slot_hint)
+            .map_err(|s| (s, format!(" (holder {holder:#010X})")))?;
 
         type GetTeamSpawnsFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
         type GetSpawnIdFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> u32;
@@ -2971,16 +3054,20 @@ mod ais_hooks {
         let mut ok_spawn = 0u8;
         let mut chosen_id = 0u32;
         let mut list_count = 0usize;
+        let mut tried = 0usize;
+        // The first refused entity's facts: its pointer, team (+0x2C) and flags byte (+0x26; 0x72D910 needs bit 3).
+        let mut refused: Option<(usize, Option<u32>, Option<u8>)> = None;
 
         let seh_res = crate::host::seh::call(
             || {
-                let vec_ptr = unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
-                if vec_ptr < 0x1_0000 || vec_ptr > 0x7FFF_0000 {
+                let vec_ptr =
+                    unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
+                if !crate::ptr::is_user_ptr(vec_ptr) {
                     return 1;
                 }
                 let begin = unsafe { *(vec_ptr as *const usize) };
                 let end = unsafe { *((vec_ptr + 4) as *const usize) };
-                if begin < 0x1_0000 || end <= begin || (end - begin) > 4096 {
+                if !crate::ptr::is_user_ptr(begin) || end <= begin || (end - begin) > 4096 {
                     return 1;
                 }
                 list_count = (end - begin) / 4;
@@ -2988,15 +3075,23 @@ mod ais_hooks {
                 for step in 0..list_count.min(8) {
                     let idx = (slot_hint as usize + step) % list_count;
                     let ent_slot = unsafe { *((begin + idx * 4) as *const usize) };
-                    if ent_slot < 0x1_0000 || ent_slot > 0x7FFF_0000 {
+                    if !crate::ptr::is_user_ptr(ent_slot) {
                         continue;
                     }
+                    tried += 1;
                     let id = unsafe { get_id(ent_slot, std::ptr::null_mut()) };
                     let res = unsafe { spawn_player(spawn_mgr, std::ptr::null_mut(), player, id) };
                     if res != 0 {
                         chosen_id = id;
                         ok_spawn = res;
                         break;
+                    }
+                    if refused.is_none() {
+                        refused = Some((
+                            ent_slot,
+                            guarded_u32(ent_slot.wrapping_add(0x2C)),
+                            guarded_u8(ent_slot.wrapping_add(0x26)),
+                        ));
                     }
                 }
                 1
@@ -3008,15 +3103,18 @@ mod ais_hooks {
             crate::host::log_line(&format!(
                 "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} (from {list_count} team spawns)"
             ));
-            true
-        } else {
-            if slot_hint <= 2 {
-                crate::host::log_line(&format!(
-                    "opfor_nemesis: spawn retry player={player:#010X} team={team_id} spawn_mgr={spawn_mgr:#010X} count={list_count} seh={seh_res:?}"
-                ));
-            }
-            false
+            return Ok(());
         }
+        if tried == 0 {
+            return Err((
+                SpawnSkip::NoTeamSpawns,
+                format!(" (spawn_mgr {spawn_mgr:#010X}, {list_count} listed, seh {seh_res:?})"),
+            ));
+        }
+        let detail = refused.map_or_else(String::new, |(e, t, f)| {
+            format!(" (spawn_mgr {spawn_mgr:#010X}, {tried} of {list_count} tried; first entity {e:#010X} team {t:?} flags {f:?})")
+        });
+        Err((SpawnSkip::SpawnRefused, detail))
     }
 
     /// Calls `Player::getSoldier()` (vtable slot 12 = `+0x30`, verified in `0x0058_6EB3` / `0x0057_89B5`).
@@ -3043,11 +3141,7 @@ mod ais_hooks {
             },
             None,
         );
-        if out >= 0x1_0000 && out <= 0x7FFF_0000 {
-            out
-        } else {
-            0
-        }
+        if crate::ptr::is_user_ptr(out) { out } else { 0 }
     }
 
     /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
@@ -3130,7 +3224,7 @@ mod ais_hooks {
                     player_ptr = unsafe {
                         create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
                     };
-                    if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
+                    if crate::ptr::is_user_ptr(player_ptr) {
                         // Attach EntryInput (0x1A8 bytes) if not already present.
                         let existing_ei =
                             unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
@@ -3148,13 +3242,11 @@ mod ais_hooks {
                 },
                 None,
             );
-            if player_ptr >= 0x1_0000
-                && player_ptr <= 0x7FFF_0000
-                && BOT_SCORING_JOIN.load(Ordering::Relaxed)
+            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed)
             {
                 join_scoring(player_ptr);
             }
-            if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
+            if crate::ptr::is_user_ptr(player_ptr) {
                 if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
                     set.insert(player_ptr);
                 }
@@ -3214,11 +3306,11 @@ mod ais_hooks {
         let r = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
+                if !crate::ptr::is_user_ptr(ctx) {
                     return 0;
                 }
                 scorer = unsafe { *((ctx + SERVER_CTX_SCORING_OFFSET) as *const usize) };
-                if !(0x1_0000..=0x7FFF_0000).contains(&scorer) {
+                if !crate::ptr::is_user_ptr(scorer) {
                     return 0;
                 }
                 unsafe { join(scorer, std::ptr::null_mut(), player) };
@@ -3237,7 +3329,7 @@ mod ais_hooks {
     fn push_virtual_player_input(player: usize, dt: f32, inp: &FrostbiteEntryInputState, seat: SeatBits) {
         let entry_input =
             guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)).unwrap_or(0) as usize;
-        if entry_input < 0x1_0000 || entry_input > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(entry_input) {
             return;
         }
 
@@ -3381,7 +3473,7 @@ mod ais_hooks {
         } else {
             0
         };
-        if target_ent >= 0x1_0000 && target_ent <= 0x7FFF_0000 {
+        if crate::ptr::is_user_ptr(target_ent) {
             type ProcessEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
             let vtable = guarded_u32(target_ent).unwrap_or(0) as usize;
             let process_fn_addr = if vtable >= 0x0040_0000 && vtable <= 0x01AF_0000 {
@@ -3452,11 +3544,11 @@ mod ais_hooks {
             },
             None,
         );
-        if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
+        if !crate::ptr::is_user_ptr(ctx) {
             return None;
         }
         let clock = guarded_u32(ctx + 0xC)? as usize;
-        if !(0x1_0000..=0x7FFF_0000).contains(&clock) {
+        if !crate::ptr::is_user_ptr(clock) {
             return None;
         }
         guarded_u32(clock)
@@ -3558,15 +3650,15 @@ mod ais_hooks {
         let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if ctx < 0x1_0000 || ctx > 0x7FFF_0000 {
+                if !crate::ptr::is_user_ptr(ctx) {
                     return 1;
                 }
                 let level = unsafe { *((ctx + 0x04) as *const usize) };
-                if level < 0x1_0000 || level > 0x7FFF_0000 {
+                if !crate::ptr::is_user_ptr(level) {
                     return 1;
                 }
                 let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
-                if ent_mgr < 0x1_0000 || ent_mgr > 0x7FFF_0000 {
+                if !crate::ptr::is_user_ptr(ent_mgr) {
                     return 1;
                 }
                 unsafe {
@@ -3580,7 +3672,7 @@ mod ais_hooks {
                 for idx in 0..32u32 {
                     let cp =
                         unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
-                    if cp < 0x1_0000 || cp > 0x7FFF_0000 {
+                    if !crate::ptr::is_user_ptr(cp) {
                         break;
                     }
                     if let Some(pos_fb) = read_entity_pos_fb(cp) {
@@ -3593,7 +3685,7 @@ mod ais_hooks {
                             v.and_then(|t| u16::try_from(t).ok())
                                 .filter(|t| (1..=2).contains(t))
                         };
-                        let (initial, only_by) = if (0x1_0000..=0x7FFF_0000).contains(&data) {
+                        let (initial, only_by) = if crate::ptr::is_user_ptr(data) {
                             (
                                 side(guarded_u32(data + 0x120)),
                                 side(guarded_u32(data + 0x84)),
@@ -3724,7 +3816,7 @@ mod ais_hooks {
 
     impl SquadCalls for LiveSquadCalls {
         fn join_squad(&mut self, player: usize, squad: u8) -> bool {
-            if !(0x1_0000..=0x7FFF_0000).contains(&player) {
+            if !crate::ptr::is_user_ptr(player) {
                 return false;
             }
             type JoinFn = unsafe extern "C" fn(usize, u32, u32, u32) -> u32;
@@ -3741,7 +3833,7 @@ mod ais_hooks {
         }
 
         fn make_leader(&mut self, player: usize) -> bool {
-            if !(0x1_0000..=0x7FFF_0000).contains(&player) {
+            if !crate::ptr::is_user_ptr(player) {
                 return false;
             }
             type LeaderFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32);
@@ -4407,7 +4499,7 @@ mod ais_hooks {
 
     /// Reads an entity's Frostbite world matrix (16 floats) via `TRANSFORM_FN` (`0x0061_0A20`).
     fn read_entity_matrix_fb(ent: usize) -> Option<[f32; 16]> {
-        if !(0x1_0000..=0x7FFF_0000).contains(&ent) {
+        if !crate::ptr::is_user_ptr(ent) {
             return None;
         }
         type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
@@ -4447,15 +4539,15 @@ mod ais_hooks {
         let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
-                if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
+                if !crate::ptr::is_user_ptr(ctx) {
                     return 1;
                 }
                 let level = unsafe { *((ctx + 0x04) as *const usize) };
-                if !(0x1_0000..=0x7FFF_0000).contains(&level) {
+                if !crate::ptr::is_user_ptr(level) {
                     return 1;
                 }
                 let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
-                if !(0x1_0000..=0x7FFF_0000).contains(&ent_mgr) {
+                if !crate::ptr::is_user_ptr(ent_mgr) {
                     return 1;
                 }
                 unsafe {
@@ -4468,7 +4560,7 @@ mod ais_hooks {
                 }
                 for _ in 0..256u32 {
                     let v = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
-                    if !(0x1_0000..=0x7FFF_0000).contains(&v) {
+                    if !crate::ptr::is_user_ptr(v) {
                         break;
                     }
                     found.push(v);
@@ -4588,7 +4680,7 @@ mod ais_hooks {
             let ent = call_player_controlled_entity(player);
             let seated_vehicle = guarded_u32(player.wrapping_add(crate::causeway_events::PLAYER_SEATED_VEHICLE))
                 .map(|v| v as usize)
-                .filter(|&v| (0x1_0000..=0x7FFF_0000).contains(&v))
+                .filter(|&v| crate::ptr::is_user_ptr(v))
                 .unwrap_or(ent);
             let seat = guarded_u32(player.wrapping_add(crate::causeway_events::PLAYER_SEATED_SEAT)).unwrap_or(0);
             if let (Some(sid), Some(m)) = (read_entity_name_sid(seated_vehicle), read_entity_matrix_fb(seated_vehicle)) {
@@ -4641,7 +4733,7 @@ mod ais_hooks {
 
     #[inline]
     fn guarded_u32(addr: usize) -> Option<u32> {
-        if addr < 0x1_0000 || addr > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(addr) {
             return None;
         }
         let mut out = 0u32;
@@ -4658,7 +4750,7 @@ mod ais_hooks {
 
     #[inline]
     fn guarded_u8(addr: usize) -> Option<u8> {
-        if addr < 0x1_0000 || addr > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(addr) {
             return None;
         }
         let mut out = 0u8;
@@ -4676,15 +4768,15 @@ mod ais_hooks {
     /// Reads printable ASCII `NameSid` from an entity's `EntityData` (`*(ent + 0x0C) + 0x210`),
     /// matching the verified reader in `eras/bf1943.rs`.
     fn read_entity_name_sid(ent: usize) -> Option<String> {
-        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(ent) {
             return None;
         }
         let data = guarded_u32(ent.wrapping_add(ENTITY_DATA_OFFSET)).unwrap_or(0) as usize;
-        if data < 0x1_0000 || data > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(data) {
             return None;
         }
         let ptr = guarded_u32(data.wrapping_add(ENTITY_NAME_SID_OFFSET)).unwrap_or(0) as usize;
-        if ptr < 0x1_0000 || ptr > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(ptr) {
             return None;
         }
         let s = crate::host::seh::read_cstr(ptr, 64)?;
@@ -4773,17 +4865,13 @@ mod ais_hooks {
             },
             None,
         );
-        if out >= 0x1_0000 && out <= 0x7FFF_0000 {
-            out
-        } else {
-            0
-        }
+        if crate::ptr::is_user_ptr(out) { out } else { 0 }
     }
 
     /// Reads live `ServerPlayer` / `ClientPlayer` fields directly under `levelfix::seh`.
     /// Note: `pid == 0` is valid in Frostbite MP (the local human player holds slot 0).
     pub(super) fn read_player_snapshot(player: usize) -> Option<PlayerSnapRaw> {
-        if player < 0x1_0000 || player > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(player) {
             return None;
         }
         let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET))?;
@@ -4853,7 +4941,7 @@ mod ais_hooks {
 
     /// Reads a controlled entity's world position (Y-up) via verified `TRANSFORM_FN` (`0x0061_0A20`).
     fn read_entity_pos_fb(ent: usize) -> Option<[f32; 3]> {
-        if ent < 0x1_0000 || ent > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(ent) {
             return None;
         }
         type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
@@ -4877,7 +4965,7 @@ mod ais_hooks {
     }
 
     fn set_entry_input_eia(state_ptr: usize, eia: i32, on: i32) {
-        if state_ptr < 0x1_0000 || state_ptr > 0x7FFF_0000 {
+        if !crate::ptr::is_user_ptr(state_ptr) {
             return;
         }
         type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
@@ -4904,7 +4992,7 @@ mod ais_hooks {
     fn entity_data(entity: usize) -> Option<usize> {
         guarded_u32(entity.wrapping_add(0x0C))
             .map(|d| d as usize)
-            .filter(|d| (0x1_0000..=0x7FFF_0000).contains(d))
+            .filter(|d| crate::ptr::is_user_ptr(*d))
     }
 
     /// Calls `f(index, entity)` for the active level's entities of `typeinfo` (the run-time type object), at most
@@ -4916,7 +5004,7 @@ mod ais_hooks {
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let create_iter: CreateIterFn = unsafe { std::mem::transmute(ENTITY_MGR_CREATE_ITER) };
         let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
-        let ptr_ok = |p: usize| (0x1_0000..=0x7FFF_0000).contains(&p);
+        let ptr_ok = |p: usize| crate::ptr::is_user_ptr(p);
         let mut iter_buf = [0u32; 8];
         let _ = crate::host::seh::call(
             || {
@@ -5373,7 +5461,7 @@ mod ais_hooks {
     unsafe extern "cdecl" fn on_slot15_move(input_obj: usize, pos_ptr: usize, ret_addr: usize) {
         let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
         let mut pos = [0.0f32; 3];
-        if pos_ptr >= 0x1_0000 && pos_ptr <= 0x7FFF_0000 {
+        if crate::ptr::is_user_ptr(pos_ptr) {
             let _ = crate::host::seh::call(
                 || {
                     let p = pos_ptr as *const f32;
@@ -6005,7 +6093,7 @@ mod ais_hooks {
     }
 
     fn player_pid_team(player: usize) -> (Option<u32>, Option<u16>) {
-        if !(0x1_0000..=0x7FFF_0000).contains(&player) {
+        if !crate::ptr::is_user_ptr(player) {
             return (None, None);
         }
         (
