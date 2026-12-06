@@ -194,8 +194,14 @@ line in the host log, and the game runs without bots.
   action 4 (`EiaPitch`) for elevation. The host now finds the seat's rotors (`ChildRotationBodyData`:
   `RotationInput` +0x38, `RotationAxis` +0x1C) among the seat component's ancestors in the vehicle's component
   block (count byte +0xE; record i at block+(i+1)*0x10, parent byte +0xD; transforms after the records), reads
-  the rotor's world transform, and closes the loop on the gun's real yaw and pitch, learning each axis's sign
-  (`turret.rs`). A gunner fires only within 0.08 rad of its aim. Aim error stays BOT-20's: no aim help.
+  the rotor's world transform, and closes the loop on the gun's real yaw and pitch (`turret.rs`). A seat aims the
+  shallowest traverse rotor in its own subtree: the first ancestor below the vehicle's root holding one (MP_005's
+  tank: the gunner's seat 26 sits under plain child 25 of the main turret 23, beside its own ring 27 with elevation
+  28). The driver's seat without one lays the shallowest traverse rotor no other seat owns (the tank's main gun);
+  other seats without one aim nothing. Each axis learns its input's sign from the gun's own motion against the
+  direction it asked for (two contrary 10-tick windows flip it): learning from the error alone flipped up to 139
+  times in a round, because a moving aim grows the error whatever the gun does. A gunner fires only within
+  0.08 rad of its aim. Aim error stays BOT-20's: no aim help.
 - **Seat refusals (BOT-16).** vt+0x104 (0x6A75D0) refuses a seat through 0x697CF0 (seat index, destroyed, team,
   occupant, remote claims, `AIData.ForbiddenForHuman` (+0x24, applied to every non-AI player, our bots
   included), lock mode +0xA0 with `EntryClass` +0xB8) and then its own tests (flags +0x26 bit 3, seat +0x110 /

@@ -4408,10 +4408,17 @@ mod ais_hooks {
             .filter(|&p| crate::ptr::is_user_ptr(p));
         let rig = seat_ptr.and_then(|seat| {
             let b = crate::turret::read_block(&LiveMemory, seat)?;
-            let idx = guarded_u8(seat + crate::turret::COMPONENT_INDEX)?;
             let rotors = crate::turret::rotors(&LiveMemory, &b);
+            // Every seat's component index (by seat number), so a seat's rig leaves the others' guns alone.
+            let seats = live_seats(vehicle);
+            let mut seat_comps = vec![crate::turret::NO_PARENT; seats.iter().map(|s| usize::from(s.index) + 1).max().unwrap_or(0)];
+            for s in &seats {
+                if let Some(c) = guarded_u8(s.ptr + crate::turret::COMPONENT_INDEX) {
+                    seat_comps[usize::from(s.index)] = c;
+                }
+            }
             Some((
-                crate::turret::rig_for_seat(&b.parents, &rotors, idx, seat_no),
+                crate::turret::rig_for_seat(&b.parents, &rotors, &seat_comps, seat_no),
                 rotors.len(),
                 b.count,
             ))

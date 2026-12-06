@@ -200,40 +200,61 @@ fn is_ancestor(parents: &[Option<u8>], anc: u8, mut i: u8) -> bool {
     false
 }
 
-/// The seat's rig: the nearest traverse rotor among the seat component's ancestors; for the driver's seat (`seat_no`
-/// 0) without one, the outermost traverse rotor; the elevation rotor nearest under the traverse (or, without one,
-/// among the seat's ancestors).
-#[must_use]
-pub fn rig_for_seat(parents: &[Option<u8>], rotors: &[Rotor], seat_index: u8, seat_no: u8) -> Rig {
-    let ancestor_rotor = |want: &dyn Fn(&Rotor) -> bool| {
-        let mut i = seat_index;
-        for _ in 0..MAX_COMPONENTS {
-            let p = parents.get(usize::from(i)).copied().flatten()?;
-            if let Some(r) = rotors.iter().find(|r| r.index == p && want(r)) {
-                return Some(*r);
-            }
-            i = p;
+/// The seat's own rotor subtree: walking up from the seat component, the first ancestor below the vehicle's root
+/// whose subtree (itself included) holds a rotor `want` accepts. MP_005's tank: the gunner's seat (26) sits under
+/// a plain child (25) of the main turret (23), beside its own ring (27, elevation 28); the ring is in 25's subtree
+/// and is found before the main turret, which is only an ancestor.
+fn own_subtree(parents: &[Option<u8>], rotors: &[Rotor], seat_index: u8, want: &dyn Fn(&Rotor) -> bool) -> Option<u8> {
+    let mut i = seat_index;
+    for _ in 0..MAX_COMPONENTS {
+        let a = parents.get(usize::from(i)).copied().flatten()?;
+        parents.get(usize::from(a)).copied().flatten()?; // the root is every seat's: not a seat's own
+        if rotors.iter().any(|r| want(r) && (r.index == a || is_ancestor(parents, a, r.index))) {
+            return Some(a);
         }
-        None
-    };
-    let traverse = ancestor_rotor(&|r| r.traverses()).or_else(|| {
-        (seat_no == 0)
-            .then(|| {
-                rotors
-                    .iter()
-                    .filter(|r| r.traverses())
-                    .min_by_key(|r| (depth(parents, r.index), r.index))
-                    .copied()
-            })
-            .flatten()
-    });
-    let elevation = match traverse {
-        Some(t) => rotors
+        i = a;
+    }
+    None
+}
+
+fn in_subtree(parents: &[Option<u8>], root: u8, i: u8) -> bool {
+    i == root || is_ancestor(parents, root, i)
+}
+
+/// The seat's rig. A seat aims the shallowest traverse rotor of its own subtree ([`own_subtree`]); the driver's seat
+/// (`seat_no` 0) without one aims the shallowest traverse rotor no other seat owns (a tank's driver lays the main
+/// gun), and any other seat without one aims nothing (a passenger). The elevation rotor is the shallowest one under
+/// the traverse (or, without a traverse, in the seat's own subtree). `seat_comps`: every seat's component index, by
+/// seat number.
+#[must_use]
+pub fn rig_for_seat(parents: &[Option<u8>], rotors: &[Rotor], seat_comps: &[u8], seat_no: u8) -> Rig {
+    let shallowest = |ok: &dyn Fn(&Rotor) -> bool| {
+        rotors
             .iter()
-            .filter(|r| r.elevates() && is_ancestor(parents, t.index, r.index))
+            .filter(|r| ok(r))
             .min_by_key(|r| (depth(parents, r.index), r.index))
-            .copied(),
-        None => ancestor_rotor(&|r| r.elevates()),
+            .copied()
+    };
+    let Some(&seat_index) = seat_comps.get(usize::from(seat_no)) else {
+        return Rig::default();
+    };
+    let traverse = match own_subtree(parents, rotors, seat_index, &|r| r.traverses()) {
+        Some(a) => shallowest(&|r| r.traverses() && in_subtree(parents, a, r.index)),
+        None if seat_no == 0 => {
+            let owned: Vec<u8> = seat_comps
+                .iter()
+                .enumerate()
+                .filter(|&(n, _)| n != 0)
+                .filter_map(|(_, &c)| own_subtree(parents, rotors, c, &|r| r.traverses() || r.elevates()))
+                .collect();
+            shallowest(&|r| r.traverses() && !owned.iter().any(|&a| in_subtree(parents, a, r.index)))
+        }
+        None => None,
+    };
+    let elevation = match traverse {
+        Some(t) => shallowest(&|r| r.elevates() && is_ancestor(parents, t.index, r.index)),
+        None => own_subtree(parents, rotors, seat_index, &|r| r.elevates())
+            .and_then(|a| shallowest(&|r| r.elevates() && in_subtree(parents, a, r.index))),
     };
     Rig {
         traverse,
@@ -280,17 +301,25 @@ pub fn wrap_pi(a: f32) -> f32 {
 pub const GAIN: f32 = 2.5;
 /// Ticks between polarity checks.
 pub const LEARN_EVERY: u32 = 10;
-/// An error under this does not teach the polarity (radians).
-pub const LEARN_MIN_ERR: f32 = 0.15;
+/// A window whose mean asked input is under this does not teach the polarity.
+pub const LEARN_MIN_ASK: f32 = 0.3;
+/// A window whose gun moved less than this does not teach the polarity (radians).
+pub const LEARN_MIN_MOVE: f32 = 0.02;
 /// The gun may fire when it points within this of the bot's aim (radians, traverse and elevation).
 pub const FIRE_CONE_RAD: f32 = 0.08;
 
-/// One axis's closed loop: the polarity of the rotor's input, learnt from whether the error shrinks.
+/// One axis's closed loop: the polarity of the rotor's input, learnt from which way the gun moves under it. The
+/// error alone cannot teach it: a moving aim (a target crossing, the bot turning its view) grows the error whatever
+/// the gun does (BOT-16 live: up to 7 flips in 8 s). Over each [`LEARN_EVERY`] ticks the loop compares the gun's
+/// own measured motion with the direction it asked for; two windows in a row of clear motion the other way flip
+/// it (one could be the hull turning under the gun).
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub struct AxisLoop {
     pub sign: f32,
-    last_err: f32,
+    window_start: Option<f32>,
+    asked: f32,
     ticks: u32,
+    contrary: u32,
     pub flips: u32,
 }
 
@@ -298,28 +327,40 @@ impl Default for AxisLoop {
     fn default() -> Self {
         Self {
             sign: 1.0,
-            last_err: 0.0,
+            window_start: None,
+            asked: 0.0,
             ticks: 0,
+            contrary: 0,
             flips: 0,
         }
     }
 }
 
 impl AxisLoop {
-    /// This tick's input level for an error (radians).
-    pub fn step(&mut self, err: f32) -> f32 {
+    /// This tick's input level for an error (radians), with the gun's measured angle on this axis.
+    pub fn step(&mut self, err: f32, angle: f32) -> f32 {
+        let want = (err * GAIN).clamp(-1.0, 1.0);
+        let start = *self.window_start.get_or_insert(angle);
+        self.asked += want;
         self.ticks += 1;
-        if self.ticks.is_multiple_of(LEARN_EVERY) {
-            // Driven hard toward the aim and the error grew: the input turns the other way.
-            if self.last_err.abs() > LEARN_MIN_ERR && err.abs() > self.last_err.abs() + 0.01 {
-                self.sign = -self.sign;
-                self.flips += 1;
+        if self.ticks >= LEARN_EVERY {
+            let asked = self.asked / self.ticks as f32;
+            let moved = wrap_pi(angle - start);
+            if asked.abs() > LEARN_MIN_ASK && moved.abs() > LEARN_MIN_MOVE && moved * asked < 0.0 {
+                self.contrary += 1;
+                if self.contrary >= 2 {
+                    self.sign = -self.sign;
+                    self.flips += 1;
+                    self.contrary = 0;
+                }
+            } else if moved * asked > 0.0 {
+                self.contrary = 0;
             }
-            self.last_err = err;
-        } else if self.ticks == 1 {
-            self.last_err = err;
+            self.window_start = Some(angle);
+            self.asked = 0.0;
+            self.ticks = 0;
         }
-        (self.sign * err * GAIN).clamp(-1.0, 1.0)
+        self.sign * want
     }
 }
 
@@ -355,8 +396,8 @@ pub fn aim_step(
     let (gun_yaw, gun_pitch) = yaw_pitch(measured_fw);
     let yaw_err = wrap_pi(aim_yaw - gun_yaw);
     let pitch_err = aim_pitch - gun_pitch;
-    let traverse = rig.traverse.map(|r| (r.eia, aim.yaw.step(yaw_err)));
-    let elevation = rig.elevation.map(|r| (r.eia, aim.pitch.step(pitch_err)));
+    let traverse = rig.traverse.map(|r| (r.eia, aim.yaw.step(yaw_err, gun_yaw)));
+    let elevation = rig.elevation.map(|r| (r.eia, aim.pitch.step(pitch_err, gun_pitch)));
     AimStep {
         axes: [traverse, elevation],
         gun_yaw,
@@ -460,14 +501,59 @@ mod tests {
     fn a_gunner_aims_his_own_ring_and_the_driver_the_main_gun() {
         let (m, b) = tank();
         let r = rotors(&m, &b);
-        let gunner = rig_for_seat(&b.parents, &r, 5, 1);
+        // seats: 0 driver (1, under the chassis), 1 gunner (5, under the ring), 2 a passenger (1's sibling place)
+        let seats = [1u8, 5, 1];
+        let gunner = rig_for_seat(&b.parents, &r, &seats, 1);
         assert_eq!(gunner.traverse.map(|r| r.index), Some(4));
         assert_eq!(gunner.elevation, None, "the ring has no elevation child");
-        let driver = rig_for_seat(&b.parents, &r, 1, 0);
+        let driver = rig_for_seat(&b.parents, &r, &seats, 0);
         assert_eq!(driver.traverse.map(|r| r.index), Some(2));
         assert_eq!(driver.elevation.map(|r| r.index), Some(3));
         // A passenger in another seat under the chassis aims nothing.
-        assert!(rig_for_seat(&b.parents, &r, 1, 2).is_empty());
+        assert!(rig_for_seat(&b.parents, &r, &seats, 2).is_empty());
+    }
+
+    /// MP_005's tank as read live (BOT-16): the gunner's seat 26 under plain child 25 of the main turret 23, its
+    /// ring 27 (elevation 28, 29) and cupola 34 beside it; the main gun's elevation 43 and 46 under 23; the driver
+    /// (21) and two passengers (91, 94) under the chassis 0. The jeep-like two-seater: both guns under child 2,
+    /// which holds the second seat (12): its driver (1) aims nothing.
+    #[test]
+    fn the_mp005_tank_gives_each_seat_its_own_gun() {
+        let mut parents = vec![None; 103];
+        for (c, p) in [(21, 0), (23, 0), (25, 23), (26, 25), (27, 25), (28, 27), (29, 27), (34, 25), (43, 23),
+            (46, 23), (47, 46), (90, 0), (91, 90), (93, 0), (94, 93)]
+        {
+            parents[c] = Some(p as u8);
+        }
+        let rotor = |index: u8, eia: u32| Rotor {
+            index,
+            parent: parents[usize::from(index)],
+            eia,
+            axis: i32::from(eia == 6),
+            transform: 0,
+        };
+        let r = [rotor(23, 6), rotor(27, 6), rotor(28, 5), rotor(29, 5), rotor(34, 6), rotor(43, 5), rotor(46, 5)];
+        let seats = [21u8, 26, 91, 94];
+        let idx = |rig: Rig| (rig.traverse.map(|r| r.index), rig.elevation.map(|r| r.index));
+        assert_eq!(idx(rig_for_seat(&parents, &r, &seats, 0)), (Some(23), Some(43)));
+        assert_eq!(idx(rig_for_seat(&parents, &r, &seats, 1)), (Some(27), Some(28)));
+        assert!(rig_for_seat(&parents, &r, &seats, 2).is_empty());
+        assert!(rig_for_seat(&parents, &r, &seats, 3).is_empty());
+
+        let mut parents = vec![None; 16];
+        for (c, p) in [(1, 0), (2, 0), (3, 2), (4, 3), (6, 2), (7, 6), (12, 2)] {
+            parents[c] = Some(p as u8);
+        }
+        let rotor = |index: u8, eia: u32| Rotor {
+            index,
+            parent: parents[usize::from(index)],
+            eia,
+            axis: i32::from(eia == 6),
+            transform: 0,
+        };
+        let r = [rotor(3, 6), rotor(4, 5), rotor(6, 6), rotor(7, 5)];
+        assert!(rig_for_seat(&parents, &r, &[1, 12], 0).is_empty());
+        assert_eq!(idx(rig_for_seat(&parents, &r, &[1, 12], 1)), (Some(3), Some(4)));
     }
 
     #[test]
