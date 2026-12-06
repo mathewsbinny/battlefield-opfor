@@ -42,7 +42,10 @@ const SOURCES: &[(&str, &str)] = &[
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
     ("opfor_nemesis.rs", include_str!("opfor_nemesis.rs")),
-    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
+    (
+        "eras/onslaught_hud.rs",
+        include_str!("eras/onslaught_hud.rs"),
+    ),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),
@@ -114,6 +117,7 @@ const PENDING_SUITE: &[usize] = &[
     0x0091_8E50,
     0x0077_64F0,
     0x00FA_8D80,
+    0x00BA_A400,
     0x00FA_4BF0,
     0x00FA_4550,
     0x00FA_7EB0,
@@ -125,6 +129,8 @@ const PENDING_SUITE: &[usize] = &[
     0x0131_6040,
     // probes.rs movie_probe (round PLAY1): the movie resource's open, [debug] movie_probe only
     0x0098_2B00,
+    // probes.rs cull_probe (round BC1-FIX-08): the static cull job setup, [debug] cull_probe only
+    0x0103_6910,
     // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
     0x0075_FCC0,
     0x0075_FDA4,

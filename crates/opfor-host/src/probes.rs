@@ -241,7 +241,91 @@ unsafe extern "fastcall" fn detour_movie_open(
         .map_or(0, |&orig| unsafe { orig(this, edx, name) })
 }
 
-/// Install optional `[debug]` probes (`kill_probe = true`, `movie_probe = true`).
+// --- cull_probe (round BC1-FIX-08): the static cull job setup (staticCullFrust / staticCullMerge) ---
+/// The static cull job setup, `cdecl (worlds, world_count, view_cull, sync)`; queues one frustum job per world and
+/// view frustum and `MergePassCount` merge jobs per world.
+const CP_SETUP: usize = 0x0103_6910;
+const CP_SETUP_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0];
+/// `StaticCull.MergePassCount`'s value pointer, once the setup looked it up.
+const CP_MERGE_PASSES: usize = 0x01B5_81E4;
+const MAX_CULL_LINES: u32 = 60;
+static CULL_LINES: AtomicU32 = AtomicU32::new(0);
+static CULL_CALLS: AtomicU32 = AtomicU32::new(0);
+static CULL_LAST: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(target_arch = "x86")]
+type CullSetupFn = unsafe extern "C" fn(*const usize, u32, usize, usize) -> u32;
+#[cfg(target_arch = "x86")]
+static ORIG_CULL_SETUP: OnceLock<CullSetupFn> = OnceLock::new();
+
+/// Logs the setup's inputs: the world count, the view's frustum count, the merge output buffer
+/// (`view_cull + 0x30BC`), its vector (`view_cull + 0x3510`, sized by `WorldRenderSettings.
+/// GenericEntityMaxStaticEntityCount`, copied at `view_cull + 0x30D0`) and the worlds' first words. Logs the first
+/// calls, every change of the shape, and every call with a null output buffer (at most [`MAX_CULL_LINES`]).
+#[cfg(target_arch = "x86")]
+unsafe extern "C" fn detour_cull_setup(
+    worlds: *const usize,
+    count: u32,
+    vc: usize,
+    sync: usize,
+) -> u32 {
+    use crate::levelfix::seh::read_u32;
+    let n = CULL_CALLS.fetch_add(1, Ordering::Relaxed);
+    let frusta = read_u32(vc + 4).unwrap_or(0xFFFF_FFFF);
+    let out = read_u32(vc + 0x30BC).unwrap_or(0xFFFF_FFFF);
+    let passes = read_u32(CP_MERGE_PASSES)
+        .filter(|&p| p != 0)
+        .and_then(|p| read_u32(p as usize))
+        .unwrap_or(0xFFFF_FFFF);
+    let shape = (count << 16) ^ (frusta << 8) ^ passes ^ (u32::from(out == 0) << 31);
+    let changed = CULL_LAST.swap(shape, Ordering::Relaxed) != shape;
+    if (n < 4 || changed || out == 0) && CULL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_CULL_LINES
+    {
+        let vec_begin = read_u32(vc + 0x3510).unwrap_or(0xFFFF_FFFF);
+        let vec_end = read_u32(vc + 0x3514).unwrap_or(0xFFFF_FFFF);
+        let max_static = read_u32(vc + 0x30D0).unwrap_or(0xFFFF_FFFF);
+        let mut ws = Vec::new();
+        for i in 0..count.min(12) as usize {
+            let w = read_u32(worlds as usize + 4 * i).unwrap_or(0) as usize;
+            let f: Vec<String> = [0usize, 4, 0x14, 0x18]
+                .iter()
+                .map(|&o| read_u32(w + o).map_or_else(|| "?".into(), |v| format!("{v:X}")))
+                .collect();
+            ws.push(format!("{w:08X}[{}]", f.join(",")));
+        }
+        crate::log_line(&format!(
+            "cullprobe: call {n} worlds {count} frusta {frusta} merge passes {passes} (frustum jobs {} of 18, merge \
+             jobs {} of 24) out 0x{out:08X} vector 0x{vec_begin:08X}..0x{vec_end:08X} ({} entries) max static \
+             {max_static} sync 0x{sync:08X} worlds {}",
+            count.wrapping_mul(frusta),
+            count.wrapping_mul(passes),
+            vec_end.wrapping_sub(vec_begin) / 32,
+            ws.join(" ")
+        ));
+    }
+    ORIG_CULL_SETUP
+        .get()
+        .map_or(0, |&orig| unsafe { orig(worlds, count, vc, sync) })
+}
+
+#[cfg(target_arch = "x86")]
+unsafe fn install_cull_probe() -> usize {
+    let Some(t) = (unsafe {
+        crate::hooks::install_detour(
+            CP_SETUP,
+            &CP_SETUP_PROLOGUE,
+            detour_cull_setup as *const c_void,
+        )
+    }) else {
+        crate::log_line("probes: cull_probe NOT installed (prologue mismatch)");
+        return 0;
+    };
+    let _ = ORIG_CULL_SETUP.set(unsafe { std::mem::transmute::<*const c_void, CullSetupFn>(t) });
+    crate::log_line("probes: cull_probe active (1 hook)");
+    1
+}
+
+/// Install optional `[debug]` probes (`kill_probe = true`, `movie_probe = true`, `cull_probe = true`).
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let text = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
     let mut installed = 0usize;
@@ -259,6 +343,10 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             installed += 1;
         }
         crate::log_line(&format!("probes: movie_probe active ({installed}/1 hooks)"));
+    }
+    #[cfg(target_arch = "x86")]
+    if crate::ini::get_bool(&text, "debug", "cull_probe", false) {
+        installed += unsafe { install_cull_probe() };
     }
     installed + unsafe { install_kill_probe(opfor_root) }
 }

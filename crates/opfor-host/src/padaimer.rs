@@ -51,20 +51,20 @@ const PAGE_WRITECOPY: u32 = 0x08;
 const PAGE_GUARD: u32 = 0x100;
 
 #[repr(C)]
-struct MemoryBasicInformation {
-    base_address: *mut c_void,
-    allocation_base: *mut c_void,
-    allocation_protect: u32,
-    region_size: usize,
-    state: u32,
-    protect: u32,
-    type_: u32,
+pub(crate) struct MemoryBasicInformation {
+    pub(crate) base_address: *mut c_void,
+    pub(crate) allocation_base: *mut c_void,
+    pub(crate) allocation_protect: u32,
+    pub(crate) region_size: usize,
+    pub(crate) state: u32,
+    pub(crate) protect: u32,
+    pub(crate) type_: u32,
 }
 
 #[cfg(target_arch = "x86")]
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn VirtualQuery(
+    pub(crate) fn VirtualQuery(
         lp_address: *const c_void,
         lp_buffer: *mut MemoryBasicInformation,
         dw_length: usize,

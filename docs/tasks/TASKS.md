@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-998 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 97, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 671, Dropped or merged 151.
+1000 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 98, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 672, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (97)
+## Queued next (98)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -92,10 +92,11 @@
 | BC1-MENU-03 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... | USER-01 |  |
 | BC1-UI-01 | bfo, xenolith | eras | BFBC1 UI render audit and fixes: every menu page, loading screens, deploy / kit screen, in-game HUD (ammo, health, compass, prompts, kill feed, Gold Rush crate markers), scoreboard and the minimap render as the Xbox original: User 2026-12-05: BFBC1's menus, UI, HUD and minimap must all render properly. No task covered BFBC1's HUD and minimap rendering. Known suspects: the atlas-by-load-name rule found in BF43-FIX-08 (a movie loaded under ... |  |  |
 | BC1-MAP-01 | bfo, xenolith | eras | BFBC1's faithful 3D minimap on every BFBC1 level (MMAP0 / MMAP1 proved one level): HUD minimap and full map panel, positions and shape as the Xbox draws them: User 2026-12-05: BFBC1's minimap must render properly; the 2026-11-27 console-menu ruling chose BFBC1's own 3D minimap. MMAP0 (static) and MMAP1 (one level) are done; the BC1-UI-01 audit found the white minimap comes ... |  |  |
-| BC1-FIX-08 | xenolith, bfo | eras | BFBC1: remaining crashes after BC1-LIVE-04 (SP staticCullMerge, audio 0x130F120, SP_03 0xF2F6D4, Ignition D2 null mesh LOD) + bfo xenolith pin to ab603f3: BC1-LIVE-04 (2026-12-05, _rounds/bc1-live-04/results.json): after the anim-tree fix, SP_02 / SP_05 / SP_06 crash in staticCullMerge (memcpy into a null per-view output buffer, view+600); Harbour D2 and Beachhead D2 ... |  |  |
 | GFX-04 | bfo | eras | Opt-in Enhanced graphics for BFBC2, BFBC1 and BF1943 (Dx10 / Dx11): longer view distances, sharper and longer shadows, alpha-to-coverage on foliage, an SMAA pass, HBAO for the ported eras: User 2026-12-05: improve anti-aliasing and shadow quality for BFBC1, BF1943 and BFBC2. All three draw through BFBC2 PC's renderer, so one host change covers them. BC1-RENDER-RE found the WorldRender settings (created ... |  |  |
 | BC1-MENU-04 | bfo, xenolith | eras | BFBC1 front end as on the Xbox: mission background movie + menu music by LastPlayedLevel, attract mode after 20 s idle, first-boot intro, Collectables 3D weapon previews: BC1-MENU-RE (2026-12-05, _rounds/bc1-menu-re/results.json; addresses in battlefield-decomp-work/bfbc1-decomp/notes/menu_background_re.md). Background: Bink per mission via LastPlayedLevel -> menuConfig.LevelMovies -> ... |  |  |
 | BF43-LIVE-04 | bfo | pacific | BF1943 live proof of FIX-06 / 07 / 08 / 09: loading screens, readable HUD, BF1943+ recoloured deploy, bombs on Wake: BF43-FIX-6789 (2026-12-05) fixed four BF1943 defects with static proof only. First rebuild the install's utility/xenolith.exe from xenolith 5094a82 (bfo's port calls its new commands), re-port the BF1943 levels, run ... |  |  |
+| BC1-FIX-09 | xenolith, bfo | eras | BFBC1 remaining crashes after BC1-FIX-08: SP second level change (0xA301A9, always loads SP_06), SP_03 null POMesh layer (0xF2F6D4), Ignition D2 kit-1 null weapon mesh (0x975DF4); shadows off in BFBC1 matches: BC1-FIX-08 (2026-12-06, _rounds/bc1-fix-08/results.json): (1) SP_02 / 05 / 06 end within 1-3 min of virtual-pad play; the next level loaded is always SP_06 though SP_02's data names SP_03; the crash comes at the ... |  |  |
+| LIVE-CAP-01 | bfo | eras | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames): 2026-12-05: BOT-LIVE1's PrintWindow captures came out all white, and BC1-FIX-08's screen grabs captured the user's desktop (VS Code) while the game was not in front; those were deleted and drive.py now skips shots. ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
@@ -214,7 +215,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (671)
+## Done (672)
 
 Most recent first.
 
@@ -226,6 +227,7 @@ Most recent first.
 | BOT-10 | 2026-12-05 |  | bfo | Bots pick kit index 3 in eras with 3 kits: clamp the bot kit choice to the era's kit set |  |
 | BOT-07 | 2026-12-05 |  | bfo, nemesis | Bots cannot get into vehicles: find how a server-side player enters a seat (pulsing ChangeVehicle never seats a virtual bot) |  |
 | BF43-FIX-04 | 2026-12-05 |  | bfo | BF1943: the in-process server refuses every spawn request (all kits, all spawn points, all four levels) |  |
+| BC1-FIX-08 | 2026-12-05 |  | xenolith, bfo | BFBC1: remaining crashes after BC1-LIVE-04 (SP staticCullMerge, audio 0x130F120, SP_03 0xF2F6D4, Ignition D2 null mesh LOD) + bfo xenolith pin to ab603f3 |  |
 | BC1-FIX-06 | 2026-12-05 |  | bfo, xenolith | BFBC1 campaign: all 7 SP levels crash during load reading null+0x24 (eip 0x58FA09 on SP_01/02/03/07, 0x5AC4DD on SP_05/06/08) |  |
 | BC1-FIX-05 | 2026-12-05 |  | bfo | BFBC1: crash after spawning on MP_Harbour_Day1 (eip 0x7A957B, read of +0xC through a null object) |  |
 | TOOL-12 | 2026-12-04 | unreleased | suite | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones | `<suite>/rust/BENCHMARKS.md` "TOOL-12" |
