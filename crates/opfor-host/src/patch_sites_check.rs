@@ -16,7 +16,11 @@ use std::collections::HashMap;
 
 const SOURCES: &[(&str, &str)] = &[
     ("eras/airraid.rs", include_str!("eras/airraid.rs")),
-    ("ai_runtime.rs", include_str!("ai_runtime.rs")),
+    // the bot code is in opfor_bots.dll (HOST-11): its sources are read from crates/opfor-bots
+    (
+        "opfor-bots/ai_runtime.rs",
+        include_str!("../../opfor-bots/src/ai_runtime.rs"),
+    ),
     ("apt_addproperty.rs", include_str!("apt_addproperty.rs")),
     ("eras/bf1943.rs", include_str!("eras/bf1943.rs")),
     ("console_hud.rs", include_str!("console_hud.rs")),
@@ -41,7 +45,10 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
-    ("opfor_nemesis.rs", include_str!("opfor_nemesis.rs")),
+    (
+        "opfor-bots/opfor_nemesis.rs",
+        include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
+    ),
     (
         "eras/onslaught_hud.rs",
         include_str!("eras/onslaught_hud.rs"),

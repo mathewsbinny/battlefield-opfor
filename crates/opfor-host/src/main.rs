@@ -1,8 +1,8 @@
 //! Project OPFOR — Re-Hosted 32-bit x86 Frostbite 1.5 Engine Host (`OPFOREngine.exe`).
 //!
-//! Linked at `/BASE:0x10000000 /FIXED /LARGEADDRESSAWARE /SAFESEH:NO` so that
-//! `0x00400000..0x01D13000` is completely free for mapping `BFBC2Game.exe` (build 795745)
-//! at its exact native un-relocated virtual address.
+//! Linked at `/BASE:0x00100000 /FIXED /LARGEADDRESSAWARE /SAFESEH:NO`: the host's code and statics end below
+//! `0x00400000` and its BSS arena reserves `0x00400000..0x01D13000` for mapping `BFBC2Game.exe` (build 795745) at
+//! its exact native un-relocated virtual address. The bot code is in `opfor_bots.dll` (`bots.rs`, round HOST-11).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![cfg_attr(
@@ -17,17 +17,10 @@
     )
 )]
 
-mod ai_runtime;
 mod apt_addproperty;
 mod apt_tree;
-mod bot_roster;
-mod bot_seats;
-mod bot_squads;
+mod bots;
 mod capture;
-mod causeway_events;
-mod causeway_nav;
-#[cfg(test)]
-mod causeway_tests;
 mod console_hud;
 mod console_input;
 mod console_lists;
@@ -45,7 +38,6 @@ mod era_ui;
 mod eras;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
-mod hpd_nav;
 mod imports;
 mod ini;
 mod input_scheme;
@@ -53,9 +45,7 @@ mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
 mod menu_mouse;
-mod mode_state;
 mod net_guard;
-mod opfor_nemesis;
 mod pad;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
@@ -96,14 +86,18 @@ static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
 static LOG_SYNC: Mutex<()> = Mutex::new(());
 static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-// Zero-disk-cost BSS arena spanning ~0x00330000..0x01E30000 (27 MB).
-// Because `OPFOREngine.exe` links at `/BASE:0x00200000 /FIXED`, our host `.text/.rdata/.data`
-// sit safely below `0x00400000`, while this uninitialized BSS block guarantees the Windows
-// kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
+// Zero-disk-cost BSS arena (28 MB) after the host's statics. `OPFOREngine.exe` links at `/BASE:0x00100000 /FIXED`,
+// so the host's `.text/.rdata/.data` end below `0x00400000` (the room left is checked in CI by
+// `tools/host_headroom.ps1`; the bot code is in `opfor_bots.dll`, HOST-11), while this uninitialized BSS block
+// guarantees the Windows kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
 #[cfg(target_arch = "x86")]
 #[used]
-static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01B0_0000]> =
+static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; ARENA_SIZE]> =
     std::mem::MaybeUninit::uninit();
+#[cfg(target_arch = "x86")]
+// 0x01C20000 (HOST-11, was 0x01B00000): from any start past the host's first page (0x00101000) it covers the game's
+// whole image (to 0x01D13000), however small the host gets now that the bot code is in opfor_bots.dll
+const ARENA_SIZE: usize = 0x01C2_0000;
 
 // The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the
 // manual mapping: its index stays 0, the host's block. Its one user (0x005185F0) is replaced by
@@ -501,9 +495,21 @@ fn main() {
             ));
             std::process::exit(3);
         }
+        // HOST-11: a much smaller host would start the arena so low that it ends before the game's image does
+        // (0x01D13000)
+        if arena_va + ARENA_SIZE < 0x01D1_3000 {
+            log_line_sync(&format!(
+                "FATAL: the arena at 0x{arena_va:08X} ends before 0x01D13000, where BFBC2Game.exe's image ends: grow the arena"
+            ));
+            std::process::exit(3);
+        }
 
         // the crash report: the top-level filter, which runs only when no frame handled the fault (HK1b)
         unsafe { SetUnhandledExceptionFilter(Some(crash_filter)) };
+
+        // the bot code (opfor_bots.dll, above the game's image; HOST-11), before anything calls into the bots;
+        // missing or from another build: one ERROR line and no bots
+        bots::load();
 
         // Discover modules & initialize 4-mode table
         let modules = discover_modules(&root.join("modules")).unwrap_or_default();
@@ -707,7 +713,7 @@ fn main() {
         let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(&root, initial_mode) };
         let (apt_ap_hooks, apt_ap_expected) = unsafe { apt_addproperty::install(initial_mode) };
         let vo_hooks = unsafe { voprobe::install(&root) };
-        let ai_hooks = unsafe { ai_runtime::install(&root) };
+        let ai_hooks = unsafe { bots::install(&root) };
         let probe_hooks = unsafe { probes::install(&root) };
         let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
@@ -735,7 +741,7 @@ fn main() {
         let entry: unsafe extern "system" fn() -> i32 =
             unsafe { std::mem::transmute(mapped.entry_point) };
         let exit_code = process_exit_code(unsafe { entry() });
-        ai_runtime::dump_unit_counters("exit");
+        bots::dump_unit_counters("exit");
         exit_report("the engine's entry point returned", exit_code);
         std::process::exit(exit_code);
     }

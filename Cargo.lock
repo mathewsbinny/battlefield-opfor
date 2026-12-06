@@ -2087,6 +2087,27 @@ name = "opfor-apt"
 version = "0.1.0"
 
 [[package]]
+name = "opfor-bots"
+version = "0.1.0"
+dependencies = [
+ "causeway-build",
+ "causeway-format",
+ "causeway-nemesis",
+ "causeway-runtime",
+ "causeway-steer",
+ "nemesis-ai",
+ "nemesis-core",
+ "nemesis-nav",
+ "nemesis-proto",
+ "opfor-bots-abi",
+ "opfor-vfs",
+]
+
+[[package]]
+name = "opfor-bots-abi"
+version = "0.1.0"
+
+[[package]]
 name = "opfor-cli"
 version = "0.1.0"
 dependencies = [
@@ -2103,15 +2124,7 @@ dependencies = [
 name = "opfor-host"
 version = "0.1.0"
 dependencies = [
- "causeway-build",
- "causeway-format",
- "causeway-nemesis",
- "causeway-runtime",
- "causeway-steer",
- "nemesis-ai",
- "nemesis-core",
- "nemesis-nav",
- "nemesis-proto",
+ "opfor-bots-abi",
  "opfor-vfs",
 ]
 

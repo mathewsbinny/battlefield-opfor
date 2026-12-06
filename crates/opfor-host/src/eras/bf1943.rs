@@ -286,7 +286,7 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     if player.is_null() {
         return;
     }
-    crate::opfor_nemesis::observe_local_human_player(player as usize);
+    crate::bots::observe_local_human_player(player as usize);
     if !is_pacific_active() {
         return;
     }

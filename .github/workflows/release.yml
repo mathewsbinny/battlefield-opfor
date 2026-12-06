@@ -1,10 +1,10 @@
-# Prebuilt Windows release bundle for Battlefield OPFOR (Setup.exe, OPFOR.exe, OPFOREngine.exe,
+# Prebuilt Windows release bundle for Battlefield OPFOR (Setup.exe, OPFOR.exe, OPFOREngine.exe + opfor_bots.dll,
 # utility/opfor-cli.exe, utility/xenolith.exe, optional utility/bfbc2.exe, config/, assets/).
 #
 # Runs on version tags (`v*`) and on demand (`workflow_dispatch`).
 #
 # Licensing:
-#   - battlefield-opfor (Setup.exe, OPFOR.exe, OPFOREngine.exe, utility/opfor-cli.exe) is MIT-licensed.
+#   - battlefield-opfor (Setup.exe, OPFOR.exe, OPFOREngine.exe, opfor_bots.dll, utility/opfor-cli.exe) is MIT-licensed.
 #   - utility/xenolith.exe is built from the exact pinned xenolith commit with `--features frostbite,xma`
 #     (linking x360-xma, LGPL-2.1-or-later, across the separate process boundary); its licence text is
 #     bundled under THIRD_PARTY_LICENSES/xenolith-xma-LGPL-2.1.txt and linked in the release notes.
@@ -92,8 +92,12 @@ jobs:
       - name: Build battlefield-opfor (64-bit release)
         run: cargo build --release --locked -p opfor-launcher -p opfor-setup -p opfor-cli
 
-      - name: Build opfor-host / OPFOREngine.exe (32-bit release)
-        run: cargo build --release --locked --target i686-pc-windows-msvc -p opfor-host
+      - name: Build opfor-host / OPFOREngine.exe and opfor-bots / opfor_bots.dll (32-bit release)
+        run: |
+          cargo build --release --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./crates/opfor-host/tools/host_headroom.ps1 -MinBytes 262144
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Checkout & build pinned xenolith.exe (frostbite + xma)
         run: |
@@ -119,6 +123,8 @@ jobs:
           Copy-Item target/release/OPFOR.exe "$stage/OPFOR.exe"
           Copy-Item target/release/Setup.exe "$stage/Setup.exe"
           Copy-Item target/i686-pc-windows-msvc/release/OPFOREngine.exe "$stage/OPFOREngine.exe"
+          # the bot code (HOST-11): beside OPFOREngine.exe; opfor-cli setup-engine stages both into engine/
+          Copy-Item target/i686-pc-windows-msvc/release/opfor_bots.dll "$stage/opfor_bots.dll"
           Copy-Item target/release/opfor-cli.exe "$stage/utility/opfor-cli.exe"
           Copy-Item "$xenDir/target/release/xenolith.exe" "$stage/utility/xenolith.exe"
 
@@ -185,7 +191,7 @@ jobs:
           | Offline navmesh CLI | $suiteNote |
           | SHA-256 (``$env:ZIP_NAME``) | ``$env:ZIP_SHA`` |
 
-          **Included binaries:** ``Setup.exe``, ``OPFOR.exe``, ``OPFOREngine.exe``, ``utility/opfor-cli.exe``, ``utility/xenolith.exe``.
+          **Included binaries:** ``Setup.exe``, ``OPFOR.exe``, ``OPFOREngine.exe``, ``opfor_bots.dll``, ``utility/opfor-cli.exe``, ``utility/xenolith.exe``.
 
           **Licences:** ``battlefield-opfor`` is MIT-licensed (``LICENSE``). ``utility/xenolith.exe`` is invoked across a separate process boundary and links ``x360-xma`` (LGPL-2.1-or-later, ``THIRD_PARTY_LICENSES/xenolith-xma-LGPL-2.1.txt``); its full source is at ``$env:XEN_URL`` commit ``$xenShort``.
           "@

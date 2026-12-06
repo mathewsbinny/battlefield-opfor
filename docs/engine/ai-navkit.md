@@ -135,7 +135,7 @@ Atacama Conquest (MP_005) and Valparaiso Rush were built and validated offline (
   --hpd [--layer]` writes `SectorOffsets.dbx` from the minimum sector of a `PathData.hpd`; `apply-ai-template --bundle
   [--pack-grunt]` swaps `DefaultSoldier` for the grunt template; `sync-cache` refreshes `cache/package.mft` so the VFS
   routes `modules/`. All in process through xenolith's `x360-frostbite`, no Python.
-- Research switches in `config/opfor.ini` `[dev]` (`crates/opfor-host/src/ai_runtime.rs`): `force_ai = true` sets
+- Research switches in `config/opfor.ini` `[dev]` (`crates/opfor-bots/src/ai_runtime.rs`): `force_ai = true` sets
   `HasAI` at the 0x575046 test; `sector_offsets = X,Z` replaces zero offsets at 0x00F20B48 / 0x00F20BB0;
   `unit_counters_dump = true` (`unit_counters_interval_s`) logs per-pathfinder requests, successes, failures and
   distance to `user/logs/opfor_host.log`. HK0 marked the two `force_ai` sites **retire** (a data patch of the level
@@ -195,7 +195,7 @@ parts, the order and squad runtime beyond `IssueOrder`, who sets the seat-entry 
   [BFBC2_CONSOLE_RESEARCH.md](../research/opfor/BFBC2_CONSOLE_RESEARCH.md) section 4 (the console's AI data),
   [left-out-summaries.md](../research/opfor/left-out-summaries.md) (DEVELOPMENT_NOTES section 6, AUDIT.md, the
   Napisal research), [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md).
-- battlefield-opfor `crates/opfor-cli/src/main.rs` (the stock-MP commands), `crates/opfor-host/src/ai_runtime.rs`,
+- battlefield-opfor `crates/opfor-cli/src/main.rs` (the stock-MP commands), `crates/opfor-bots/src/ai_runtime.rs`,
   `crates/opfor-cli/src/bfbc1.rs` (`bfbc1-navmeshes`); xenolith `engines/frostbite/src/bfbc1/hpd.rs`.
 - The loose `docs/STOCK_MP_AI.md` (KB0) was folded into sections 2 and 5 in KB1 (2026-11-28).
 - `<archive>/project-opfor-bf1943/docs/`, `<archive>/operation-rising-sun/docs/` (the retired BF1943 rsnav / rsbot

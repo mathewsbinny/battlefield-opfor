@@ -1,0 +1,30 @@
+[package]
+name = "opfor-bots"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# opfor_bots.dll (round HOST-11): the bot code (the Nemesis bridge, causeway navigation, squads, seats, the mode
+# state feed and the [dev] AI runtime hooks), loaded by OPFOREngine.exe above the game's image. Built for
+# i686-pc-windows-msvc beside the host; the boundary is opfor-bots-abi.
+[lib]
+name = "opfor_bots"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+opfor-bots-abi = { path = "../opfor-bots-abi" }
+opfor-vfs = { path = "../opfor-vfs" }
+nemesis-proto = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "a553f17f4580819faece120b931d76e27a612c8e" }
+nemesis-core = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "a553f17f4580819faece120b931d76e27a612c8e" }
+nemesis-nav = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "a553f17f4580819faece120b931d76e27a612c8e" }
+nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "a553f17f4580819faece120b931d76e27a612c8e" }
+# causeway (round CW13): the MP bots' navigation (.cwnav worlds, the nemesis NavWorld bridge, steering output,
+# budgeted destruction rebuilds); run-time crates only, no external dependencies (causeway-build without its
+# `parallel` feature is the tile rebuilder).
+causeway-format = { git = "https://github.com/mathewsbinny/causeway.git", rev = "77d36ed8dc8890bcf2b51a197e5596d46e0a5b04" }
+causeway-runtime = { git = "https://github.com/mathewsbinny/causeway.git", rev = "77d36ed8dc8890bcf2b51a197e5596d46e0a5b04" }
+causeway-steer = { git = "https://github.com/mathewsbinny/causeway.git", rev = "77d36ed8dc8890bcf2b51a197e5596d46e0a5b04" }
+causeway-nemesis = { git = "https://github.com/mathewsbinny/causeway.git", rev = "77d36ed8dc8890bcf2b51a197e5596d46e0a5b04" }
+causeway-build = { git = "https://github.com/mathewsbinny/causeway.git", rev = "77d36ed8dc8890bcf2b51a197e5596d46e0a5b04", default-features = false }

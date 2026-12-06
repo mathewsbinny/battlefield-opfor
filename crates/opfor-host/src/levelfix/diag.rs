@@ -403,7 +403,7 @@ unsafe extern "fastcall" fn detour_team_kit(
     };
     let r = unsafe { orig(this, edx, team, kit) };
     if !r.is_null() {
-        crate::opfor_nemesis::record_team_kit(team, kit, r as usize);
+        crate::bots::record_team_kit(team, kit, r as usize);
     }
     if r.is_null() && (0..8).contains(&team) && (0..8).contains(&kit) {
         let bit = 1u32 << kit;
@@ -460,7 +460,7 @@ fn log_callers(what: &str, code: u32) {
 }
 
 unsafe extern "C" fn hook_exit(code: i32) {
-    crate::ai_runtime::dump_unit_counters("exit");
+    crate::bots::dump_unit_counters("exit");
     log_callers("exit", code as u32);
     // a crash the main loop's __except handled ends here with exit(0): the process gets the crash code (VR3's A2)
     let code = crate::process_exit_code(code);

@@ -77,7 +77,10 @@ maps (BOT-27) and callouts (BOT-28) must not use them there, and the honesty aud
 
 ## 3. How the host drives bots
 
-The host (`crates/opfor-host`) links Nemesis in-process and runs it once per game tick.
+The bot code (`crates/opfor-bots`, built as `opfor_bots.dll` beside `OPFOREngine.exe`, round HOST-11) links Nemesis
+and runs it in the host's process once per game tick. The host loads the DLL above the game's image and talks to it
+through one table each way (`crates/opfor-bots-abi`); a missing DLL or one from another build is an `ERROR: bots off`
+line in the host log, and the game runs without bots.
 
 ### 3.1 Commanders and squads
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),

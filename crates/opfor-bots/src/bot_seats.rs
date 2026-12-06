@@ -664,7 +664,7 @@ pub mod live {
     use super::*;
 
     fn guarded<F: FnMut() -> usize>(f: F) -> Option<usize> {
-        crate::levelfix::seh::call(f, None).ok()
+        crate::host::seh::call(f, None).ok()
     }
 
     fn rd(addr: usize) -> Option<usize> {

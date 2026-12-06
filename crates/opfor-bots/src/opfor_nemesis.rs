@@ -685,7 +685,7 @@ pub fn write_entry_input_guarded(
     type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
     let set_input: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
     let push_eia = |eia: i32, on: bool| {
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 unsafe { set_input(state_ptr as *mut c_void, std::ptr::null_mut(), eia, i32::from(on)) };
                 0
@@ -840,7 +840,7 @@ impl OpforNemesisAdapter {
             && self.manager.mode_state() != Some(&st)
         {
             if self.manager.mode_state().is_none_or(|old| old.mode != st.mode) {
-                crate::log_line(&format!("opfor_nemesis: mode state: {}", st.mode));
+                crate::host::log_line(&format!("opfor_nemesis: mode state: {}", st.mode));
             }
             self.manager.set_mode_state(Some(st));
         }
@@ -853,7 +853,7 @@ impl OpforNemesisAdapter {
                 continue;
             };
             if let Some(line) = self.posture_watch.observe(team, posture, self.manager.mode_state()) {
-                crate::log_line(&line);
+                crate::host::log_line(&line);
             }
         }
     }
@@ -918,7 +918,7 @@ impl OpforNemesisAdapter {
                 .belief_for(cmd.agent_id)
                 .and_then(|b| b.primary_threat())
                 .map(|c| c.entity_id.index());
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "bot_decide: tick={} pid={e} agent={} intent={:?} move=({:.2},{:.2}) speed={:.2} seat={:?}                  contacts={contacts} threat={threat:?} phase={:?} leg={}/{:?} stats={:?} objective={:?}",
                 self.tick,
                 cmd.agent_id.index(),
@@ -1008,7 +1008,7 @@ impl OpforNemesisAdapter {
             .game_squads_mut()
             .requests_mut(FactionId(team_id))
             .post(MemberId(pid), nemesis_ai::RequestKind::Ride, pos, None, now);
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             r#"{{"ev":"bot_veh","t":{now:.1},"kind":"ride_request","human":{pid},"team":{team_id},"id":{},"pos":[{:.1},{:.1},{:.1}]}}"#,
             id.0, pos.x, pos.y, pos.z
         ));
@@ -1234,7 +1234,7 @@ impl OpforNemesisAdapter {
                     let team = u8::try_from(v.team_id).unwrap_or(0);
                     match crate::causeway_nav::vehicle_template(v.kind, &lv.classes, team, pos_cw, &lv.sites) {
                         Some(t) => nav.register_vehicle(v.entity_id, t),
-                        None => crate::log_line(&format!(
+                        None => crate::host::log_line(&format!(
                             "causeway: vehicle {id:#x} ({:?}) has no class on this level; not plannable",
                             v.kind
                         )),
@@ -1963,11 +1963,7 @@ static HUMAN_TAKEOVER_TEST: AtomicBool = AtomicBool::new(false);
 
 /// The active era's kit count (BOT-10): the mode table's (BFBC1: 5, BF1943 Vanilla: 3), else BFBC2's 4.
 fn active_kit_count() -> u8 {
-    crate::hooks::STATE
-        .try_lock()
-        .ok()
-        .and_then(|g| g.as_ref().map(|st| st.table.spec(st.active).kit_count))
-        .unwrap_or(4)
+    crate::host::active_kit_count().unwrap_or(4)
 }
 
 /// Gives the bots the level's ground cover (the `CONC` layer of the level's `.cwnav`, or `[dev] concealment_cwnav`)
@@ -1979,7 +1975,7 @@ pub fn install_concealment(
     cfg: &CausewayConfig,
     level_cwnav: &Path,
 ) -> String {
-    let settings = crate::userdata::active_documents()
+    let settings = crate::host::active_documents()
         .map(|d| d.join("BFBC2").join("settings.ini"))
         .and_then(|p| std::fs::read_to_string(p).ok());
     let (grass, from) = crate::causeway_nav::grass_setting(cfg, settings.as_deref());
@@ -2047,7 +2043,7 @@ pub fn install_causeway_for_level(
     let nav = NavHandle::load(&path, cfg.rebuild_tiles_per_tick)?;
     let lv = std::sync::Arc::clone(&nav.level);
     adapter.install_causeway(nav);
-    crate::log_line(&format!(
+    crate::host::log_line(&format!(
         "opfor_nemesis: concealment: {}",
         install_concealment(adapter, opfor_root, cfg, &path)
     ));
@@ -2087,7 +2083,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
 
     if !active {
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "opfor_nemesis: AIS-rest2 probe active (hold_jump={:?}, hold_throttle={:?})",
             cfg.ai_hold_jump, cfg.ai_hold_throttle
         ));
@@ -2116,8 +2112,8 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     // causeway first (round CW13); the legacy navigation below runs only when it cannot.
     let causeway = install_causeway_for_level(&mut adapter, opfor_root, &cfg.causeway, cfg.level.as_deref());
     match &causeway {
-        Ok(msg) => crate::log_line(&format!("opfor_nemesis: navigation source: {msg}")),
-        Err(why) => crate::log_line(&format!("opfor_nemesis: causeway not used ({why}); legacy navigation")),
+        Ok(msg) => crate::host::log_line(&format!("opfor_nemesis: navigation source: {msg}")),
+        Err(why) => crate::host::log_line(&format!("opfor_nemesis: causeway not used ({why}); legacy navigation")),
     }
 
     // The traversal v3 side-file (`config/nemesis_traversal_v3.txt`) is preferred; without one the level's
@@ -2131,7 +2127,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     if side.is_none() && causeway.is_err() {
         let hpds = resolve_level_hpds(opfor_root, cfg.nemesis_hpd.as_deref(), cfg.level.as_deref());
         if hpds.is_empty() {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "opfor_nemesis: no pathdata.hpd for this start (nemesis_hpd={:?}, level={:?})",
                 cfg.nemesis_hpd, cfg.level
             ));
@@ -2139,7 +2135,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
         for (full, layer) in hpds {
             match std::fs::read(&full) {
                 Ok(bytes) => match adapter.load_hpd_bytes(&bytes, layer) {
-                    Ok(s) => crate::log_line(&format!(
+                    Ok(s) => crate::host::log_line(&format!(
                         "opfor_nemesis: loaded HPD '{}' ({}, v2={}, sectors={}, nodes={} of {} records, \
                          edges={}, heights={:?}, nodes outside their sector={}, bad sectors={}, \
                          file SectorOffsets={:?} ({} of {} sectors){})",
@@ -2162,12 +2158,12 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
                             _ => String::new(),
                         }
                     )),
-                    Err(e) => crate::log_line(&format!(
+                    Err(e) => crate::host::log_line(&format!(
                         "opfor_nemesis: HPD decode failed for '{}': {e}",
                         full.display()
                     )),
                 },
-                Err(e) => crate::log_line(&format!(
+                Err(e) => crate::host::log_line(&format!(
                     "opfor_nemesis: could not read HPD '{}': {e}",
                     full.display()
                 )),
@@ -2180,7 +2176,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
             off_x as f32,
             off_z as f32,
         );
-        crate::log_line(&format!("opfor_nemesis: navigation source: {source}"));
+        crate::host::log_line(&format!("opfor_nemesis: navigation source: {source}"));
     }
     CAUSEWAY_ACTIVE.store(causeway.is_ok(), Ordering::Release);
     POSE_LOG_EVERY.store(cfg.causeway.pose_log_every, Ordering::Release);
@@ -2199,7 +2195,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     if let Ok(text) = std::fs::read_to_string(&obj_path) {
         let (flags, mcoms) = decode_objectives_sidefile(&text);
         if !flags.is_empty() || !mcoms.is_empty() {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "opfor_nemesis: loaded {} flags, {} M-COMs from nemesis_objectives.txt",
                 flags.len(),
                 mcoms.len()
@@ -2213,7 +2209,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     if let Ok(mut root) = OPFOR_ROOT_DIR.lock() {
         *root = Some(opfor_root.to_path_buf());
     }
-    crate::log_line(&format!(
+    crate::host::log_line(&format!(
         "opfor_nemesis: initialized (path={path:?}, probe={}, hold_jump={:?}, push_site={AI_INPUT_PUSH_ADDR:#010X})",
         cfg.nemesis_ais_probe, cfg.ai_hold_jump
     ));
@@ -2275,7 +2271,7 @@ fn current_map_slug() -> String {
 /// multiplayer round finalize. Strictly bypassed on Singleplayer campaign sessions.
 pub fn on_mp_round_finalize() {
     #[cfg(target_arch = "x86")]
-    if matches!(crate::start_queue::last_start_type(), Some(3 | 4)) {
+    if matches!(crate::host::last_start_type(), Some(3 | 4)) {
         return;
     }
     let opfor_root = match OPFOR_ROOT_DIR.lock() {
@@ -2320,12 +2316,12 @@ pub fn on_mp_round_finalize() {
         }
         let path = crate::bot_roster::roster_path_for_era(&opfor_root, &era_ns);
         match roster.save_atomic(&path) {
-            Ok(()) => crate::log_line(&format!(
+            Ok(()) => crate::host::log_line(&format!(
                 "opfor_nemesis: finalized MP round #{}, persisted {updated} bot(s) to '{}'",
                 roster.match_counter,
                 path.display()
             )),
-            Err(e) => crate::log_line(&format!(
+            Err(e) => crate::host::log_line(&format!(
                 "opfor_nemesis: failed to save bot_roster.toml '{}': {e}",
                 path.display()
             )),
@@ -2345,7 +2341,7 @@ pub fn on_mp_round_finalize() {
                     let _ = std::fs::create_dir_all(parent);
                 }
                 if let Err(e) = std::fs::write(&mem_path, &bytes) {
-                    crate::log_line(&format!(
+                    crate::host::log_line(&format!(
                         "opfor_nemesis: failed to save TacticalMemory team={team} '{}': {e}",
                         mem_path.display()
                     ));
@@ -2404,7 +2400,7 @@ mod ais_hooks {
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let mut holder = 0usize;
         let mut player_mgr = 0usize;
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if ctx >= 0x1_0000 && ctx <= 0x7FFF_0000 {
@@ -2455,7 +2451,7 @@ mod ais_hooks {
         let mut kit_ptr = 0usize;
         // BOT-10: never a kit index past the era's kit set (BF1943 Vanilla has 3 a side).
         let kit = crate::bot_squads::clamp_kit_index(kit_idx, active_kit_count());
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let tbl = unsafe { get_tbl(holder, std::ptr::null_mut()) };
                 if tbl < 0x1_0000 || tbl > 0x7FFF_0000 {
@@ -2516,7 +2512,7 @@ mod ais_hooks {
         let mut chosen_id = 0u32;
         let mut list_count = 0usize;
 
-        let seh_res = crate::levelfix::seh::call(
+        let seh_res = crate::host::seh::call(
             || {
                 let vec_ptr = unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
                 if vec_ptr < 0x1_0000 || vec_ptr > 0x7FFF_0000 {
@@ -2549,13 +2545,13 @@ mod ais_hooks {
         );
 
         if ok_spawn != 0 {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} (from {list_count} team spawns)"
             ));
             true
         } else {
             if slot_hint <= 2 {
-                crate::log_line(&format!(
+                crate::host::log_line(&format!(
                     "opfor_nemesis: spawn retry player={player:#010X} team={team_id} spawn_mgr={spawn_mgr:#010X} count={list_count} seh={seh_res:?}"
                 ));
             }
@@ -2580,7 +2576,7 @@ mod ais_hooks {
         type GetSoldierFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         let f: GetSoldierFn = unsafe { std::mem::transmute(fn_addr) };
         let mut out = 0usize;
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 out = unsafe { f(player, std::ptr::null_mut()) };
                 1
@@ -2635,7 +2631,7 @@ mod ais_hooks {
                     if let Ok(bytes) = std::fs::read(&mem_path)
                         && adapter.import_tactical_memory(team, &bytes).is_ok()
                     {
-                        crate::log_line(&format!(
+                        crate::host::log_line(&format!(
                             "opfor_nemesis: loaded persisted TacticalMemory team={team} ({} bytes)",
                             bytes.len()
                         ));
@@ -2669,7 +2665,7 @@ mod ais_hooks {
             let team = crate::bot_squads::team_for_bot(i, BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16);
             let mut player_ptr = 0usize;
             let conn_id = 0x1000u32 + i;
-            let _ = crate::levelfix::seh::call(
+            let _ = crate::host::seh::call(
                 || {
                     player_ptr = unsafe {
                         create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
@@ -2728,7 +2724,7 @@ mod ais_hooks {
                             },
                         );
                     }
-                    crate::log_line(&format!(
+                    crate::host::log_line(&format!(
                         "opfor_nemesis: roster bot '{}' (rank={}, role={:?}, base={:.2}, form={:+.2}, eff={:.2}, ready={:.2}) -> pid={pid} team={team}",
                         e.name,
                         e.rank,
@@ -2742,7 +2738,7 @@ mod ais_hooks {
                 created += 1;
             }
         }
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X})"
         ));
     }
@@ -2755,7 +2751,7 @@ mod ais_hooks {
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let join: JoinFn = unsafe { std::mem::transmute(SERVER_SCORING_JOIN) };
         let mut scorer = 0usize;
-        let r = crate::levelfix::seh::call(
+        let r = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
@@ -2770,7 +2766,7 @@ mod ais_hooks {
             },
             None,
         );
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "opfor_nemesis: scoring join player={player:#010X} scorer={scorer:#010X} -> {r:?}"
         ));
     }
@@ -2786,7 +2782,7 @@ mod ais_hooks {
         }
 
         // Reset AFK idle timer (`player + 0xD70 = 0.0f`) so virtual bots are never idle-kicked.
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 unsafe { *((player + SERVER_PLAYER_IDLE_TIMER_OFFSET) as *mut f32) = 0.0 };
                 1
@@ -2822,7 +2818,7 @@ mod ais_hooks {
         let tick = server_frame();
         let steer = super::steer_output_for(inp);
         let analogs = seat.axes.unwrap_or_else(|| steer.eia_analogs());
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 unsafe { state_ctor(state_ptr, std::ptr::null_mut()) };
                 // The axes by the seat's controller, through causeway-steer's `SteerOutput` (round CW13; its
@@ -2850,7 +2846,7 @@ mod ais_hooks {
         write_entry_input_guarded(state_ptr, inp, seat.change_vehicle);
 
         // Push state into `ServerPlayer`'s `EntryInput` double-buffer (`0x0062_34B0`).
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 unsafe { push_state(entry_input, std::ptr::null_mut(), state_ptr) };
                 1
@@ -2873,7 +2869,7 @@ mod ais_hooks {
         {
             type SetAimFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32, f32);
             let set_aim: SetAimFn = unsafe { std::mem::transmute(SOLDIER_SET_AIM_FN) };
-            let _ = crate::levelfix::seh::call(
+            let _ = crate::host::seh::call(
                 || {
                     unsafe {
                         set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad)
@@ -2907,7 +2903,7 @@ mod ais_hooks {
             guarded_u32(player + crate::bot_seats::PLAYER_CONTROLLED_ENTRY).unwrap_or(0) as i32;
         let f1 = crate::bot_seats::f1_plan(ctype(controllable), stepped, entry_index);
         if !F1_LOGGED.swap(true, Ordering::Relaxed) {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "bot_seats: F1 first bot: controlled={controllable:#x} type={:?} vt+0x10C={stepped:?} entry={entry_index} -> {f1:?}",
                 ctype(controllable)
             ));
@@ -2943,7 +2939,7 @@ mod ais_hooks {
             if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
                 let process_fn: ProcessEntryInputFn =
                     unsafe { std::mem::transmute(process_fn_addr) };
-                let _ = crate::levelfix::seh::call(
+                let _ = crate::host::seh::call(
                     || {
                         unsafe {
                             process_fn(
@@ -2989,7 +2985,7 @@ mod ais_hooks {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let mut ctx = 0usize;
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 ctx = unsafe { get_ctx() };
                 1
@@ -3057,7 +3053,7 @@ mod ais_hooks {
             (Some(a), Some(b)) => ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt(),
             _ => -1.0,
         };
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "bot_input: pid={pid} ent={ent:#x} vt110={process_fn:#x} called={} entries={} entry0_player_ok={} \
              steer=({:.2},{:.2}) tick={tick:?} | cur thr={:.2} str={:.2} dt={:.4} tick={} bits98={:#x} | \
              phys={phys:#x} p5c={} pbc={:#x} dc={} dd={} de={} df={} in=[{}] | aim_yaw={:.3} | moved={d:.3} pos={:?}",
@@ -3099,7 +3095,7 @@ mod ais_hooks {
 
         let mut flags = Vec::new();
         let mut iter_buf = [0u32; 8];
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if ctx < 0x1_0000 || ctx > 0x7FFF_0000 {
@@ -3145,7 +3141,7 @@ mod ais_hooks {
                         } else {
                             (None, None)
                         };
-                        crate::log_line(&format!(
+                        crate::host::log_line(&format!(
                             "opfor_nemesis: capture point {idx} at {pos_fb:?}: initial owner {initial:?}, takeable only by                              {only_by:?}, owner now {:?}",
                             guarded_u32(cp + 0x7C)
                         ));
@@ -3178,11 +3174,11 @@ mod ais_hooks {
                 owner_team: None,
                 contested: true,
             });
-            crate::log_line(
+            crate::host::log_line(
                 "opfor_nemesis: 0 ServerCapturePointEntity found; seeded fallback central objective",
             );
         } else {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "opfor_nemesis: discovered {} live Conquest capture point(s) (first={:?})",
                 flags.len(),
                 flags[0].pos_fb
@@ -3244,7 +3240,7 @@ mod ais_hooks {
             }
             type JoinFn = unsafe extern "C" fn(usize, u32, u32, u32) -> u32;
             let join: JoinFn = unsafe { std::mem::transmute(crate::bot_squads::SQUAD_JOIN_FN) };
-            crate::levelfix::seh::call(
+            crate::host::seh::call(
                 || {
                     let _ = unsafe { join(player, u32::from(squad), 1, 0) };
                     1
@@ -3261,7 +3257,7 @@ mod ais_hooks {
             }
             type LeaderFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, u32);
             let lead: LeaderFn = unsafe { std::mem::transmute(crate::bot_squads::SQUAD_SET_LEADER_FN) };
-            crate::levelfix::seh::call(
+            crate::host::seh::call(
                 || {
                     unsafe { lead(player, std::ptr::null_mut(), 1, 0) };
                     1
@@ -3293,11 +3289,11 @@ mod ais_hooks {
         let actions = adapter.sync_squads(poller, now_s);
         let display = era_command_display();
         for e in poller.execute(&actions, &mut LiveSquadCalls, display) {
-            crate::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+            crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
         }
         for o in poller.new_orders(&LiveMemory) {
             let verdict = adapter.observe_squad_order(&o, now_s);
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"order_seen","team":{},"squad":{},"leader":{},"zone":{},"attack":{},"seq":{},"verdict":"{verdict:?}"}}"#,
                 o.team,
                 o.squad,
@@ -3313,10 +3309,8 @@ mod ais_hooks {
     /// The display of squad commands for the active era (BOT-14 will read the user's choice; until then B1's
     /// defaults).
     fn era_command_display() -> CommandDisplay {
-        crate::hooks::STATE
-            .try_lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|st| CommandDisplay::default_for(st.active)))
+        crate::host::active_mode()
+            .map(CommandDisplay::default_for)
             .unwrap_or(CommandDisplay::Bfbc2Style)
     }
 
@@ -3462,7 +3456,7 @@ mod ais_hooks {
                 });
             if due {
                 let p = ps.pos_fb.unwrap_or([0.0; 3]);
-                crate::log_line(&format!(
+                crate::host::log_line(&format!(
                     "causeway: pose frame={frame} pid={} vbot={} team={} alive={} veh={} dom={:?} pos=({:.2},{:.2},{:.2})",
                     ps.pid,
                     u8::from(is_virtual_bot),
@@ -3607,7 +3601,7 @@ mod ais_hooks {
             }
             axes[3].1 = (st.1 * err * 2.0).clamp(-1.0, 1.0);
             if st.2.is_multiple_of(60) {
-                crate::log_line(&format!(
+                crate::host::log_line(&format!(
                     r#"{{"ev":"bot_veh","t":{:.1},"kind":"man","gun":"{:#x}","aim_yaw":{:.3},"gun_yaw":{gun_yaw:.3},"err":{err:.3},"sign":{},"fire":{}}}"#,
                     seat_clock_s(),
                     seat.0,
@@ -3692,7 +3686,7 @@ mod ais_hooks {
             SeatAct::None | SeatAct::HoldChangeVehicle | SeatAct::PressChangeVehicle => None,
         };
         if let Some(e) = event {
-            crate::log_line(&crate::bot_seats::bot_veh_json(seat_clock_s(), pid, &e, ok));
+            crate::host::log_line(&crate::bot_seats::bot_veh_json(seat_clock_s(), pid, &e, ok));
         }
     }
 
@@ -3800,7 +3794,7 @@ mod ais_hooks {
             seated,
         );
         let bot_pid = guarded_u32(t.bot + PLAYER_ID_OFFSET).unwrap_or(u32::MAX);
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             r#"{{"ev":"bot_veh","t":{now:.1},"kind":"takeover","human":{},"bot":{bot_pid},"vehicle":"{:#x}","seat":{},"bot_to":{},"outcome":"{outcome}"}}"#,
             ps.pid,
             t.vehicle,
@@ -3809,7 +3803,7 @@ mod ais_hooks {
         ));
         if forced {
             let seat_now = crate::bot_seats::player_seat(&LiveMemory, player);
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 r#"{{"ev":"bot_veh","t":{now:.1},"kind":"takeover_check","forced":true,"human_seat":"{seat_now:x?}"}}"#
             ));
             if outcome == "taken" {
@@ -3889,7 +3883,7 @@ mod ais_hooks {
             .collect();
         if let Ok(mut g) = GUNS.try_lock() {
             if g.len() != guns.len() {
-                crate::log_line(&format!(
+                crate::host::log_line(&format!(
                     "bot_seats: {} stationary gun(s) on the level",
                     guns.len()
                 ));
@@ -3910,7 +3904,7 @@ mod ais_hooks {
         type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
         let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
         let mut m = [0.0f32; 16];
-        let ok = crate::levelfix::seh::call(
+        let ok = crate::host::seh::call(
             || {
                 let p = unsafe { get_transform(ent, std::ptr::null_mut()) };
                 if p.is_null() {
@@ -3941,7 +3935,7 @@ mod ais_hooks {
         let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
         let mut found = Vec::new();
         let mut iter_buf = [0u32; 8];
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if !(0x1_0000..=0x7FFF_0000).contains(&ctx) {
@@ -4018,16 +4012,16 @@ mod ais_hooks {
             if cfg.events {
                 if let Some(mm) = crate::causeway_events::live::ensure_registered(cfg.state_from_component, cfg.event_log)
                 {
-                    crate::log_line(&format!("causeway: channel-0x23 listener registered with message manager {mm:#010X}"));
+                    crate::host::log_line(&format!("causeway: channel-0x23 listener registered with message manager {mm:#010X}"));
                     CAUSEWAY_LOGGED_REGISTER.store(true, Ordering::Relaxed);
                 }
                 let reports = crate::causeway_events::live::drain();
                 if cfg.event_log {
                     for (ty, msg) in crate::causeway_events::live::drain_raw() {
-                        crate::log_line(&format!("causeway: 0x23 type={ty:#04x} msg={msg:#010X}"));
+                        crate::host::log_line(&format!("causeway: 0x23 type={ty:#04x} msg={msg:#010X}"));
                     }
                     for r in &reports {
-                        crate::log_line(&format!("causeway: report {r:?}"));
+                        crate::host::log_line(&format!("causeway: report {r:?}"));
                     }
                 }
                 if !reports.is_empty()
@@ -4037,7 +4031,7 @@ mod ais_hooks {
                     let events = crate::causeway_events::reports_to_events(&reports, &lv.parts, batcher.feed_mut());
                     if cfg.event_log {
                         for e in &events {
-                            crate::log_line(&format!("causeway: nav event {e:?}"));
+                            crate::host::log_line(&format!("causeway: nav event {e:?}"));
                         }
                     }
                     batcher.push_nav_events(events);
@@ -4048,7 +4042,7 @@ mod ais_hooks {
             {
                 let c = nav.counters();
                 let f = *batcher.feed_mut();
-                crate::log_line(&format!(
+                crate::host::log_line(&format!(
                     "causeway: frame {frame}: plans={} events={} tiles_rebuilt={} pending={} version={} | \
                      0x23 messages={} part_events={} object_events={} unknown_objects={} ambiguous={} | vehicles scanned={scanned}",
                     c.plans,
@@ -4067,7 +4061,7 @@ mod ais_hooks {
             // speeds, rates and braking come from consecutive lines offline.
             if cfg.event_log && frame.is_multiple_of(15) {
                 for v in batcher.tracker_mut().vehicles().filter(|v| !v.seats.is_empty()) {
-                    crate::log_line(&format!(
+                    crate::host::log_line(&format!(
                         "causeway: veh frame={frame} ent={:?} sid={} team={} pos=({:.2},{:.2},{:.2}) yaw={:.4} seats={:?}",
                         v.entity,
                         v.name_sid,
@@ -4130,9 +4124,9 @@ mod ais_hooks {
         }
         let n = AIS_PROBE_LINES.fetch_add(1, Ordering::Relaxed);
         if n < AIS_PROBE_LOG_BUDGET {
-            crate::log_line(&msg());
+            crate::host::log_line(&msg());
         } else if n == AIS_PROBE_LOG_BUDGET {
-            crate::log_line("ais_rest2: probe log budget (20000) reached; silencing further lines");
+            crate::host::log_line("ais_rest2: probe log budget (20000) reached; silencing further lines");
         }
     }
 
@@ -4142,7 +4136,7 @@ mod ais_hooks {
             return None;
         }
         let mut out = 0u32;
-        let ok = crate::levelfix::seh::call(
+        let ok = crate::host::seh::call(
             || {
                 out = unsafe { *(addr as *const u32) };
                 1
@@ -4159,7 +4153,7 @@ mod ais_hooks {
             return None;
         }
         let mut out = 0u8;
-        let ok = crate::levelfix::seh::call(
+        let ok = crate::host::seh::call(
             || {
                 out = unsafe { *(addr as *const u8) };
                 1
@@ -4184,7 +4178,7 @@ mod ais_hooks {
         if ptr < 0x1_0000 || ptr > 0x7FFF_0000 {
             return None;
         }
-        let s = crate::levelfix::seh::read_cstr(ptr, 64)?;
+        let s = crate::host::seh::read_cstr(ptr, 64)?;
         (!s.is_empty() && s.bytes().all(|b| (0x20..0x7F).contains(&b))).then_some(s)
     }
 
@@ -4263,7 +4257,7 @@ mod ais_hooks {
         type GetControlledFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         let f: GetControlledFn = unsafe { std::mem::transmute(fn_addr) };
         let mut out = 0usize;
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 out = unsafe { f(player, std::ptr::null_mut()) };
                 1
@@ -4356,7 +4350,7 @@ mod ais_hooks {
         type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
         let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
         let mut pos = [0.0f32; 3];
-        let ok = crate::levelfix::seh::call(
+        let ok = crate::host::seh::call(
             || {
                 let m = unsafe { get_transform(ent, std::ptr::null_mut()) };
                 if m.is_null() {
@@ -4379,7 +4373,7 @@ mod ais_hooks {
         }
         type StateSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
         let f: StateSetFn = unsafe { std::mem::transmute(STATE_SET_FN) };
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 unsafe { f(state_ptr as *mut c_void, std::ptr::null_mut(), eia, on) };
                 0
@@ -4415,7 +4409,7 @@ mod ais_hooks {
         let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
         let ptr_ok = |p: usize| (0x1_0000..=0x7FFF_0000).contains(&p);
         let mut iter_buf = [0u32; 8];
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if !ptr_ok(ctx) {
@@ -4550,7 +4544,7 @@ mod ais_hooks {
                         unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const [f32; 3]);
                     let f: Slot15Fn = unsafe { std::mem::transmute(tramp) };
                     let target = ord.target_pos_fb;
-                    let _ = crate::levelfix::seh::call(
+                    let _ = crate::host::seh::call(
                         || {
                             unsafe {
                                 f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
@@ -4582,7 +4576,7 @@ mod ais_hooks {
                                 *const [f32; 3],
                             );
                             let f: Slot15Fn = unsafe { std::mem::transmute(tramp15) };
-                            let _ = crate::levelfix::seh::call(
+                            let _ = crate::host::seh::call(
                                 || {
                                     unsafe {
                                         f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
@@ -4599,7 +4593,7 @@ mod ais_hooks {
                 if tramp4 != 0 && inp.aim_yaw_rad.is_finite() && inp.aim_pitch_rad.is_finite() {
                     type Slot4Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, f32, f32);
                     let f: Slot4Fn = unsafe { std::mem::transmute(tramp4) };
-                    let _ = crate::levelfix::seh::call(
+                    let _ = crate::host::seh::call(
                         || {
                             unsafe {
                                 f(
@@ -4619,7 +4613,7 @@ mod ais_hooks {
                 if tramp2 != 0 {
                     type Slot2Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32);
                     let f: Slot2Fn = unsafe { std::mem::transmute(tramp2) };
-                    let _ = crate::levelfix::seh::call(
+                    let _ = crate::host::seh::call(
                         || {
                             unsafe {
                                 f(
@@ -4661,7 +4655,7 @@ mod ais_hooks {
                 {
                     type Slot3Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, f32);
                     let f: Slot3Fn = unsafe { std::mem::transmute(tramp3) };
-                    let _ = crate::levelfix::seh::call(
+                    let _ = crate::host::seh::call(
                         || {
                             unsafe {
                                 // Slot 3 takes BOT-CTL-3's table indices: 0 throttle, 1 strafe, 2 brake, 3 yaw,
@@ -4700,7 +4694,7 @@ mod ais_hooks {
     /// so DICE's campaign AI always runs 100% natively untouched.
     #[inline]
     pub(super) fn is_singleplayer_session() -> bool {
-        matches!(crate::start_queue::last_start_type(), Some(3 | 4))
+        matches!(crate::host::last_start_type(), Some(3 | 4))
     }
 
     unsafe extern "cdecl" fn on_slot7_push(input_obj: usize, dt_bits: u32, ret_addr: usize) {
@@ -4738,7 +4732,7 @@ mod ais_hooks {
             if tramp3 != 0 {
                 type Slot3Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, f32);
                 let f: Slot3Fn = unsafe { std::mem::transmute(tramp3) };
-                let _ = crate::levelfix::seh::call(
+                let _ = crate::host::seh::call(
                     || {
                         // Throttle is table index 0 (BOT-CTL-3; 2 is the brake).
                         unsafe { f(input_obj as *mut c_void, std::ptr::null_mut(), 0, 1.0) };
@@ -4837,7 +4831,7 @@ mod ais_hooks {
         let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
         let mut pos = [0.0f32; 3];
         if pos_ptr >= 0x1_0000 && pos_ptr <= 0x7FFF_0000 {
-            let _ = crate::levelfix::seh::call(
+            let _ = crate::host::seh::call(
                 || {
                     let p = pos_ptr as *const f32;
                     pos[0] = unsafe { *p };
@@ -5182,7 +5176,7 @@ mod ais_hooks {
     pub fn install() -> usize {
         let mut installed = 0usize;
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SLOT7_PUSH,
                 &AIS_SLOT7_PUSH_PROLOGUE,
                 slot7_entry as *const c_void,
@@ -5192,7 +5186,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SLOT2_ACTION,
                 &AIS_SLOT2_ACTION_PROLOGUE,
                 slot2_entry as *const c_void,
@@ -5202,7 +5196,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SLOT3_ANALOG,
                 &AIS_SLOT3_ANALOG_PROLOGUE,
                 slot3_entry as *const c_void,
@@ -5212,7 +5206,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SLOT4_AIM,
                 &AIS_SLOT4_AIM_PROLOGUE,
                 slot4_entry as *const c_void,
@@ -5222,7 +5216,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SLOT15_MOVE,
                 &AIS_SLOT15_MOVE_PROLOGUE,
                 slot15_entry as *const c_void,
@@ -5232,7 +5226,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_SOLDIER_POSE,
                 &AIS_SOLDIER_POSE_PROLOGUE,
                 pose_entry as *const c_void,
@@ -5242,7 +5236,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_CONQUEST_TICKETS,
                 &AIS_CONQUEST_TICKETS_PROLOGUE,
                 tickets_entry as *const c_void,
@@ -5252,7 +5246,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_RUSH_LIVES,
                 &AIS_RUSH_LIVES_PROLOGUE,
                 rush_lives_entry as *const c_void,
@@ -5262,7 +5256,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_RUSH_EVENT,
                 &AIS_RUSH_EVENT_PROLOGUE,
                 rush_event_entry as *const c_void,
@@ -5272,7 +5266,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_BFIRE_SLOT5,
                 &AIS_BFIRE_SLOT5_PROLOGUE,
                 bfire_s5_entry as *const c_void,
@@ -5282,7 +5276,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_BFIRE_SLOT10,
                 &AIS_BFIRE_SLOT10_PROLOGUE,
                 bfire_s10_entry as *const c_void,
@@ -5292,7 +5286,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 AIS_BFIRE_SLOT13,
                 &AIS_BFIRE_SLOT13_PROLOGUE,
                 bfire_s13_entry as *const c_void,
@@ -5302,7 +5296,7 @@ mod ais_hooks {
             installed += 1;
         }
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
+            crate::host::install_detour(
                 SERVER_PLAYER_UPDATE,
                 &SERVER_PLAYER_UPDATE_PROLOGUE,
                 server_player_update_entry as *const c_void,
@@ -5311,7 +5305,7 @@ mod ais_hooks {
             unsafe { TRAMP_SERVER_PLAYER_UPDATE = t as usize };
             installed += 1;
         }
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "opfor_nemesis: installed {installed}/13 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960)"
         ));
         installed

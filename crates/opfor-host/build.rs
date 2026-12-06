@@ -39,15 +39,30 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     if target_os == "windows" && target_arch == "x86" {
-        // Link at 0x00200000 so host .text/.rdata/.data (including linked Nemesis crates) sit
-        // safely below 0x00400000, and our zero-disk-size BSS arena spans ~0x00330000..0x01E30000,
-        // guaranteeing the Windows kernel reserves 100% of 0x00400000..0x01D13000 before any heap/stack.
+        // Link at 0x00100000 (CW13-live) so the host's .text/.rdata/.data end below 0x00400000, where the
+        // zero-disk-size BSS arena that follows them covers 0x00400000..0x01D13000: the kernel reserves the game's
+        // whole range with the image, before any heap or stack. The bot code (Nemesis, causeway, the bot bridge)
+        // lives in opfor_bots.dll above the game (HOST-11); `tools/host_headroom.ps1` checks the room left in CI.
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00100000");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/DYNAMICBASE:NO");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/FIXED");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/LARGEADDRESSAWARE");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/SAFESEH:NO");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/MANIFEST:NO");
+        // The link map next to the exe (target/<triple>/<profile>/OPFOREngine.map): `tools/host_headroom.ps1` reads
+        // the arena's address from it (HOST-11). OUT_DIR is <profile>/build/opfor-host-<hash>/out (or
+        // <profile>/build/opfor-host/<hash>/out): the profile folder is the parent of `build`.
+        if let Some(profile_dir) = env::var_os("OUT_DIR").map(PathBuf::from).and_then(|o| {
+            o.ancestors()
+                .find(|a| a.file_name().is_some_and(|n| n == "build"))
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        }) {
+            println!(
+                "cargo:rustc-link-arg-bin=OPFOREngine=/MAP:{}",
+                profile_dir.join("OPFOREngine.map").display()
+            );
+        }
     }
 
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());

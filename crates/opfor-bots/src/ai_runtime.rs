@@ -142,7 +142,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         human_ride_request: false,
         human_takeover_test: false,
     };
-    let txt = crate::ini::read(path);
+    let txt = crate::host::ini_read(path);
     let mut sec = String::new();
     for raw in txt.lines() {
         let line = raw.trim();
@@ -234,7 +234,7 @@ unsafe extern "cdecl" fn on_force_ai(level_ptr: usize, at_test: u32) {
     let flag = (level_ptr + HAS_AI_OFFSET) as *mut u8;
     let was = unsafe { *flag };
     unsafe { *flag = 1 };
-    crate::log_line(&format!(
+    crate::host::log_line(&format!(
         "force_ai: level 0x{level_ptr:08X} +0x3AE = {was} -> 1 ({})",
         if at_test != 0 {
             "HasAI test"
@@ -302,11 +302,11 @@ unsafe extern "cdecl" fn on_sector_offset(obj_ptr: usize, cur_val: i32, is_x: u3
         let gx = SECTOR_OVERRIDE_X.load(Ordering::Relaxed);
         let gz = SECTOR_OVERRIDE_Z.load(Ordering::Relaxed);
         if x_done && own == 0 {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "sector_offsets: override X={gx} Z={gz} (asset was 0,0)"
             ));
         } else {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "sector_offsets: asset non-zero (X={x_own} Z={own}), {}",
                 if x_done || own == 0 {
                     "only zero value overridden"
@@ -633,13 +633,13 @@ pub fn dump_unit_counters(reason: &str) {
         .ok()
         .and_then(|g| g.map(|t| t.elapsed().as_secs()))
         .unwrap_or(0);
-    crate::log_line(&format!(
+    crate::host::log_line(&format!(
         "unit_counters ({reason}, +{elapsed_s}s): {} pathfinders",
         rows.len()
     ));
     for (pf, u) in rows.iter().take(64) {
         let dist = (u.last_start[0] - u.last_target[0]).hypot(u.last_start[1] - u.last_target[1]);
-        crate::log_line(&format!(
+        crate::host::log_line(&format!(
             "  unit 0x{pf:08X}: req={} ok={} fail={} | res=({},{},{}) stg2=({},{}) st7={} eq={} cmp={} | walked={:.1}m rem={:.1}m",
             u.requests,
             u.ok,
@@ -667,7 +667,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     {
         if cfg.force_ai {
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(
+                crate::host::install_detour(
                     HAS_AI_TEST,
                     &HAS_AI_TEST_PROLOGUE,
                     force_ai_test_entry as *const c_void,
@@ -677,7 +677,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 installed += 1;
             }
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(
+                crate::host::install_detour(
                     SET_AI_ACTIVE,
                     &SET_AI_ACTIVE_PROLOGUE,
                     force_ai_set_active_entry as *const c_void,
@@ -686,14 +686,14 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 unsafe { TRAMP_SET_AI = tramp as usize };
                 installed += 1;
             }
-            crate::log_line("ai_runtime: force_ai enabled (LevelData.HasAI forced to 1)");
+            crate::host::log_line("ai_runtime: force_ai enabled (LevelData.HasAI forced to 1)");
         }
 
         if let Some((gx, gz)) = cfg.sector_offsets {
             SECTOR_OVERRIDE_X.store(gx, Ordering::Relaxed);
             SECTOR_OVERRIDE_Z.store(gz, Ordering::Relaxed);
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(
+                crate::host::install_detour(
                     TAKE_SECTOR_X,
                     &TAKE_SECTOR_X_PROLOGUE,
                     sector_x_entry as *const c_void,
@@ -703,7 +703,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 installed += 1;
             }
             if let Some(tramp) = unsafe {
-                crate::hooks::install_detour(
+                crate::host::install_detour(
                     TAKE_SECTOR_Z,
                     &TAKE_SECTOR_Z_PROLOGUE,
                     sector_z_entry as *const c_void,
@@ -712,7 +712,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 unsafe { TRAMP_SEC_Z = tramp as usize };
                 installed += 1;
             }
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "ai_runtime: sector_offsets override active (X={gx}, Z={gz})"
             ));
         }
@@ -779,7 +779,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 ),
             ];
             for (addr, pro, dst, slot) in hooks {
-                if let Some(tramp) = unsafe { crate::hooks::install_detour(addr, pro, dst) } {
+                if let Some(tramp) = unsafe { crate::host::install_detour(addr, pro, dst) } {
                     unsafe { *slot = tramp as usize };
                     installed += 1;
                 }
@@ -793,7 +793,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                         dump_unit_counters("interval");
                     }
                 });
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "ai_runtime: unit_counters active (interval={interval}s)"
             ));
         }

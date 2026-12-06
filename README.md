@@ -83,8 +83,11 @@ cargo test
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 
 # Build the 32-bit engine host (the old dinput8.dll proxy, opfor-dll, was retired in round HK1a;
-# Setup removes a deployed copy, and the host loads the system's DINPUT8)
-cargo build --release --target i686-pc-windows-msvc -p opfor-host
+# Setup removes a deployed copy, and the host loads the system's DINPUT8),
+# with its bot code, opfor_bots.dll (round HOST-11), which ships beside OPFOREngine.exe; then check the room the
+# host image has left below the game's image (at least 256 KB)
+cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+pwsh crates/opfor-host/tools/host_headroom.ps1
 ```
 
 ### Building against a local xenolith checkout

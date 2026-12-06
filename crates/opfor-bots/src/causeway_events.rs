@@ -421,7 +421,7 @@ pub mod live {
                 return None;
             }
             let mut v = 0u32;
-            let ok = crate::levelfix::seh::call(
+            let ok = crate::host::seh::call(
                 || {
                     v = unsafe { std::ptr::read_unaligned(addr as *const u32) };
                     1
@@ -436,7 +436,7 @@ pub mod live {
                 return None;
             }
             let mut v = 0u8;
-            let ok = crate::levelfix::seh::call(
+            let ok = crate::host::seh::call(
                 || {
                     v = unsafe { *(addr as *const u8) };
                     1
@@ -526,7 +526,7 @@ pub mod live {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         let get_ctx: CtxFn = unsafe { std::mem::transmute(super::SERVER_GAME_CONTEXT_INSTANCE) };
         let mut mm = 0usize;
-        let _ = crate::levelfix::seh::call(
+        let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
                 if (0x1_0000..=0x7FFF_0000).contains(&ctx) {
@@ -553,18 +553,18 @@ pub mod live {
         let first = DIAG_MM.swap(mm, Ordering::Relaxed) != mm;
         let Some(vt) = GameMem.ptr(mm) else {
             if first {
-                crate::log_line(&format!("causeway: listener: manager {mm:#010X} has no readable vtable"));
+                crate::host::log_line(&format!("causeway: listener: manager {mm:#010X} has no readable vtable"));
             }
             return None;
         };
         let Some(reg) = GameMem.u32(vt + super::MM_REGISTER_SLOT).map(|r| r as usize) else {
             if first {
-                crate::log_line(&format!("causeway: listener: manager {mm:#010X} vtable {vt:#010X} slot unreadable"));
+                crate::host::log_line(&format!("causeway: listener: manager {mm:#010X} vtable {vt:#010X} slot unreadable"));
             }
             return None;
         };
         if first {
-            crate::log_line(&format!(
+            crate::host::log_line(&format!(
                 "causeway: listener: manager {mm:#010X} vtable {vt:#010X} register slot -> {reg:#010X}"
             ));
         }
@@ -574,7 +574,7 @@ pub mod live {
         type RegisterFn = unsafe extern "thiscall" fn(usize, u32, usize);
         let f: RegisterFn = unsafe { std::mem::transmute(reg) };
         let listener = std::ptr::addr_of!(LISTENER);
-        let ok = crate::levelfix::seh::call(
+        let ok = crate::host::seh::call(
             || {
                 unsafe { f(mm, CHANNEL_DESTRUCTION, listener as usize) };
                 1
@@ -585,7 +585,7 @@ pub mod live {
         if ok == 0 {
             // never call it again on this manager: a fault inside its lock leaves the lock held
             REGISTERED_WITH.store(mm, Ordering::Relaxed);
-            crate::log_line(&format!("causeway: listener: register call on {mm:#010X} faulted; not retried"));
+            crate::host::log_line(&format!("causeway: listener: register call on {mm:#010X} faulted; not retried"));
             return None;
         }
         (ok != 0).then(|| {

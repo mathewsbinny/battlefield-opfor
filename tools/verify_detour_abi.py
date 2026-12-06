@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate 1: Verify x86 calling convention & `ret N` stack cleanup for every opfor-host detour.
 
-Parses every `install_detour(ADDR, &PROLOGUE, detour_fn ...)` in `crates/opfor-host/src/`,
+Parses every `install_detour(ADDR, &PROLOGUE, detour_fn ...)` in `crates/opfor-host/src/` and `crates/opfor-bots/src/`,
 resolves `ADDR` and `detour_fn`'s Rust ABI + parameter list, disassembles the target function
 in `engine/frostbite.bin` via basic-block CFG traversal, and asserts that:
   1. The function's prologue bytes in `frostbite.bin` match the Rust constant (when resolved).
@@ -27,6 +27,8 @@ except ImportError:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "crates" / "opfor-host" / "src"
+# the bot code's detours are in opfor_bots.dll (round HOST-11)
+BOTS_SRC_ROOT = REPO_ROOT / "crates" / "opfor-bots" / "src"
 FROSTBITE_BIN = REPO_ROOT / "engine" / "frostbite.bin"
 
 # Known tail-call-only or mid-function detours whose CFG exits via jmp to another function
@@ -237,7 +239,7 @@ def main() -> int:
         return 0
 
     pe = PeImage(FROSTBITE_BIN)
-    rs_files = sorted(SRC_ROOT.rglob("*.rs"))
+    rs_files = sorted(SRC_ROOT.rglob("*.rs")) + sorted(BOTS_SRC_ROOT.rglob("*.rs"))
     addrs, prologues = collect_constants(rs_files)
 
     call_re = re.compile(
