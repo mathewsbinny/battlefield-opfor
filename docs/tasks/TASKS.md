@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1021 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 115, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 673, Dropped or merged 151.
+1021 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 114, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 674, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (115)
+## Queued next (114)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -111,7 +111,6 @@
 | BF43-LIVE-04 | bfo | pacific | BF1943 live proof of FIX-06 / 07 / 08 / 09: loading screens, readable HUD, BF1943+ recoloured deploy, bombs on Wake: BF43-FIX-6789 (2026-12-05) fixed four BF1943 defects with static proof only. First rebuild the install's utility/xenolith.exe from xenolith 5094a82 (bfo's port calls its new commands), re-port the BF1943 levels, run ... |  |  |
 | BC1-FIX-09 | xenolith, bfo | eras | BFBC1 remaining crashes after BC1-FIX-08: SP second level change (0xA301A9, always loads SP_06), SP_03 null POMesh layer (0xF2F6D4), Ignition D2 kit-1 null weapon mesh (0x975DF4); shadows off in BFBC1 matches: BC1-FIX-08 (2026-12-06, _rounds/bc1-fix-08/results.json): (1) SP_02 / 05 / 06 end within 1-3 min of virtual-pad play; the next level loaded is always SP_06 though SP_02's data names SP_03; the crash comes at the ... |  |  |
 | BF43-FIX-10 | bfo, xenolith | bf1943-native | BF1943+ crashes loading every level, and entering a Corsair on Wake crashes, at 0x01305620 (a small function called from a recursive tree walk 0x0130E4D0 -> 0x012F9AA0; Coral Sea at 0x012F9CF2 in the same chain): LIVE-05 found it; it blocks BF1943+ entirely and BF43-LIVE-04's bomb test. Switching back to Vanilla restores all 38 hashed BF1943 files byte for byte, so the BF1943+ file set is the trigger. The round's unverified ... |  |  |
-| SETUP-07 | bfo | release | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale): LIVE-05 (2026-12-06): earlier 'soldier never moves' runs were caused by cache/input/base missing because opfor-cli input-maps had never run on the install; bfbc1-era-ui must run after era-tags --era bf1943. |  |  |
 | BF43-UI-01 | bfo, xenolith | menus | BF1943 loading screens say 'RUSSIAN ARMY' with white icons, and the deploy screen's left-hand button text is cut off: LIVE-05 (2026-12-06), BF1943 Vanilla. Captures under _rounds/live-05/captures/v_*. |  |  |
 | HOST-11 | bfo | host | The 32-bit host image ends about 16 KB short of 0x00400000 (the game's base): shrink or relocate it so it cannot collide: LIVE-05 (2026-12-06) dropped miniz_oxide to fit and added a guard so the host refuses to start if its image reaches 0x00400000. The next feature will hit the guard. |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
@@ -235,12 +234,13 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (673)
+## Done (674)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
 | NET-01 | 2026-12-05 |  | bfo | OPFOREngine never triggers the Windows Firewall prompt: find the socket that gets past the offline network guard and close the gap at the guard |  |
 | MENU-06 | 2026-12-05 |  | bfo | A real mouse pointer in the console-ported menus (BFBC1, BF1943, Onslaught's Xbox front end): hover focuses the item under the cursor, click activates it |  |
