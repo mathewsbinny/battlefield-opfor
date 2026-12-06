@@ -116,7 +116,9 @@ line in the host log, and the game runs without bots.
 - **Sight (BOT-38).** A bot sees up to 120 m, in the direction it last aimed or moved; the line to the target's head
   must be clear of the level's terrain and buildings (causeway's TACT layer through `NavWorld::visible`). The meter
   still fills more slowly with distance and off the view centre. Before BOT-38 every bot looked along +X and saw
-  through hills, out to 60 m only.
+  through hills, out to 60 m only. On a level without a causeway bake (BFBC1, BF1943 and the other console levels;
+  §3.4) the line is checked against the ground of the level's HPD route graph instead, sampled every 4 m: hills and
+  ridges block it, walls and buildings do not yet (BOT-39).
 - **Hands (BOT-38).** A gadget a bot asks for (ammo box, medkit, repair tool) is taken out, used once and put away
   (`EiaSwitchPrimaryWeapon`), then not again for 20 s; a bot with an enemy to shoot keeps its gun out.
 
@@ -131,6 +133,17 @@ line in the host log, and the game runs without bots.
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
   DICE's NavKit / k-navbuild output is being retired in causeway's favour.
+- **Levels without a causeway bake (BOT-39).** Only a few BFBC2 levels have a `.cwnav` yet; every console-era level
+  (BFBC1, BF1943) falls back to the level's DICE HPD route graph. Before BOT-39 that graph reached Nemesis only as a
+  navmesh of 2 m node squares, whose path search failed whenever a bot or its goal stood off those squares, so no bot
+  ever planned or moved (any era with `nav_backend = legacy` had the same fault). The host now hands Nemesis a
+  `NavWorld` over the infantry graph (`hpd_world.rs`): it snaps the bot (40 m) and the goal (60 m) to graph nodes near
+  their height, runs A* priced by the cost overlay, and, where the graph is split by water (Wake's two carrier decks
+  are 170–180 m from the island), plans walk–swim–walk legs through the closest node pair of the two parts (at most
+  300 m of water, only from a smaller part towards a larger one, never back onto a deck). A soldier whose nearest node
+  is more than 6 m above it (in the sea at a deck's side) is planned as a swimmer, to a node it can climb onto. Bots
+  off a deck fall into the sea; the fall watch (BOT-38) opens chutes on the higher drops. Boats and other vehicles
+  there wait for causeway bakes of those levels.
 - A capture point no foot path joins to any other point is nobody's objective (BOT-38: MP_005's two base flags; the
   commanders sent squads there and every plan failed). The central fallback objective is seeded only after three
   discoveries found no capture point.
@@ -142,7 +155,13 @@ line in the host log, and the game runs without bots.
   is held back to that point until the area moves (`[dev] bot_area_guard`, on by default).
 - **Combat log (BOT-38).** `[dev] bot_combat_log = N` writes each death with its cause (enemy, team kill, combat area,
   vehicle, fall, own explosive), a line per minute (deaths, kills, tickets or lives) and each bot's fight state
-  every N seconds.
+  every N seconds. Every era runs the same engine, so the same kill handler (0x0086DC90) logs BFBC1 and BF1943
+  deaths too (BOT-39); `[dev] kill_probe` hooks the same function and must be off while the log runs.
+- **Kits by era (BOT-10, BC1-BOT-02).** A bot's role picks a kit from its side's list. BFBC2, Vietnam and BF1943
+  keep BFBC2's map (Rifleman 0, Engineer and AntiArmor 1, Medic 2, Support 3; clamped to BF1943's three kits).
+  BFBC1 has five kits and each role gets its own: Rifleman Assault (0), AntiArmor Demolition (1), Support Recon (2,
+  the mortar strike), Engineer Specialist (3), Medic Support (4, the medkit). The roster's role cycle gives each
+  side of 12 bots all five.
 
 ---
 
@@ -185,8 +204,10 @@ line in the host log, and the game runs without bots.
 | BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
 | BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
 | BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
-| BF43-BOT-03 | BF1943 bots never spawn | fixed in code, live check pending (BOTSPAWN-ERAS: the bot DLL called every object above 0x7FFF0000 bad; the engine is large-address-aware and BF1943 / BFBC1 levels load the spawn manager, kits and spawn entities above that line) | 4 h |
-| BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix in code, live check pending (same cause as BF43-BOT-03); the rest planned | 18 h |
+| BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, combat log proven on BFBC1 kills | |
+| BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
+| BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |
+| BC1-BOT-02 | BFBC1 roles map to all five kits | built (§3.4 Kits by era) | |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 
 The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this

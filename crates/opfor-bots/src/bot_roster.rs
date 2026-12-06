@@ -50,6 +50,50 @@ pub fn rank_for_xp(xp: u64) -> u8 {
     rank
 }
 
+/// BFBC1's kit count a side (Assault, Demolition, Recon, Specialist, Support).
+pub const BFBC1_KIT_COUNT: u8 = 5;
+
+/// A role's kit in BFBC1's five-kit list (round BC1-BOT-02). BFBC1's team kit list is Assault (0), Demolition (1),
+/// Recon (2), Specialist (3), Support (4) (ERA-BOTS-RE: the fifth kit is Support; the console kit screen's order). The
+/// five roles take the five kits one each, so a team of five or more bots in the roster's role cycle fields every kit:
+/// - Rifleman: Assault (assault rifle, grenade launcher);
+/// - AntiArmor: Demolition (rocket launcher, anti-tank mines);
+/// - Support: Recon (BFBC1 has no ammo-box kit; Recon carries the fire support, the mortar strike);
+/// - Engineer: Specialist (C4 and the silenced SMG: the sabotage kit);
+/// - Medic: Support (BFBC1's medkit carrier).
+#[must_use]
+pub const fn bfbc1_kit_index(role: AgentRole) -> u32 {
+    match role {
+        AgentRole::Rifleman => 0,
+        AgentRole::AntiArmor => 1,
+        AgentRole::Support => 2,
+        AgentRole::Engineer => 3,
+        AgentRole::Medic => 4,
+    }
+}
+
+/// BFBC2's role-to-kit map (`0=Assault, 1=Engineer, 2=Medic, 3=Recon`), also used by Vietnam and BF1943 (where the
+/// spawn path wraps it into the era's kit list, as before round BC1-BOT-02).
+#[must_use]
+pub const fn bfbc2_kit_index(role: AgentRole) -> u32 {
+    match role {
+        AgentRole::Rifleman => 0,
+        AgentRole::Engineer | AgentRole::AntiArmor => 1,
+        AgentRole::Medic => 2,
+        AgentRole::Support => 3,
+    }
+}
+
+/// A role's kit index in an era with `era_kit_count` kits a side: BFBC1's table for five kits, else BFBC2's.
+#[must_use]
+pub const fn kit_index_for_role(role: AgentRole, era_kit_count: u8) -> u32 {
+    if era_kit_count == BFBC1_KIT_COUNT {
+        bfbc1_kit_index(role)
+    } else {
+        bfbc2_kit_index(role)
+    }
+}
+
 /// Single persistent bot entry stored in `bot_roster.toml`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BotRosterEntry {
@@ -96,12 +140,15 @@ impl BotRosterEntry {
     /// Maps `preferred_role` to a Frostbite MP kit slot index (`0=Assault, 1=Engineer, 2=Medic, 3=Recon`).
     #[must_use]
     pub const fn preferred_kit_index(&self) -> u32 {
-        match self.preferred_role {
-            AgentRole::Rifleman => 0,
-            AgentRole::Engineer | AgentRole::AntiArmor => 1,
-            AgentRole::Medic => 2,
-            AgentRole::Support => 3,
-        }
+        bfbc2_kit_index(self.preferred_role)
+    }
+
+    /// The kit index this bot asks for in an era with `era_kit_count` kits a side (round BC1-BOT-02): BFBC1's five
+    /// kits through [`bfbc1_kit_index`], every other era through [`Self::preferred_kit_index`] (BFBC2, Vietnam and
+    /// BF1943 choices unchanged; the spawn path still clamps to the team's live kit list).
+    #[must_use]
+    pub const fn kit_index_for(&self, era_kit_count: u8) -> u32 {
+        kit_index_for_role(self.preferred_role, era_kit_count)
     }
 
     /// Applies finalized multiplayer match performance to career totals and advances rank if earned.
@@ -526,5 +573,60 @@ mod tests {
         assert!(nam.ends_with(Path::new("user/vietnam/bot_roster.toml")));
         assert!(bc1.ends_with(Path::new("user/bfbc1/bot_roster.toml")));
         assert!(p43.ends_with(Path::new("user/bf1943/bot_roster.toml")));
+    }
+
+    /// BC1-BOT-02: BFBC1's five kits are each some role's, and a team of the roster's role cycle fields all five.
+    #[test]
+    fn bfbc1_roles_reach_every_kit_and_each_team_fields_all_five() {
+        const ALL: [AgentRole; 5] = [
+            AgentRole::Rifleman,
+            AgentRole::Medic,
+            AgentRole::Engineer,
+            AgentRole::Support,
+            AgentRole::AntiArmor,
+        ];
+        let mut kits: Vec<u32> = ALL
+            .iter()
+            .map(|&r| kit_index_for_role(r, BFBC1_KIT_COUNT))
+            .collect();
+        kits.sort_unstable();
+        assert_eq!(kits, [0, 1, 2, 3, 4]);
+        // the default roster's first 12 bots, alternating teams as the spawner assigns them (odd pid team 1)
+        let roster = BotRoster::default_for_era("bc1");
+        for team in [1usize, 0] {
+            let mut t: Vec<u32> = roster.bots[..12]
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| (i + 1) % 2 == team)
+                .map(|(_, b)| b.kit_index_for(BFBC1_KIT_COUNT))
+                .collect();
+            t.sort_unstable();
+            t.dedup();
+            assert_eq!(t, [0, 1, 2, 3, 4], "team {team}");
+        }
+    }
+
+    /// BC1-BOT-02: BFBC2 (4 kits), BF1943 Vanilla (3), BF1943+ (4) and an unknown count keep BFBC2's map.
+    #[test]
+    fn other_eras_keep_the_bfbc2_role_map() {
+        for count in [0u8, 3, 4] {
+            for (role, kit) in [
+                (AgentRole::Rifleman, 0),
+                (AgentRole::Engineer, 1),
+                (AgentRole::AntiArmor, 1),
+                (AgentRole::Medic, 2),
+                (AgentRole::Support, 3),
+            ] {
+                assert_eq!(
+                    kit_index_for_role(role, count),
+                    kit,
+                    "{role:?} with {count} kits"
+                );
+            }
+        }
+        let roster = BotRoster::default_for_era("bfbc2");
+        for b in &roster.bots {
+            assert_eq!(b.kit_index_for(4), b.preferred_kit_index());
+        }
     }
 }

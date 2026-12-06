@@ -1155,7 +1155,17 @@ impl OpforNemesisAdapter {
             .iter()
             .map(|(g, l)| (*l, g.nodes.len(), g.edges.len()))
             .collect();
+        // BOT-39: the infantry graph as the manager's NavWorld (snapped starts and goals, A* over the edges, the
+        // leg executor, terrain sight lines); the polygon mesh alone planned only from on top of a 2 m node square,
+        // so bots never left their spawn on a level without a causeway bake (every BF1943 and BFBC1 level).
+        let world = layers
+            .iter()
+            .find(|(_, l)| *l == HpdLayer::Infantry)
+            .map(|(g, _)| crate::hpd_world::HpdWorld::from_graph(g));
         self.manager.set_navmesh(mesh);
+        if let Some(w) = world.filter(|w| !w.is_empty()) {
+            self.manager.set_nav_world(Box::new(w));
+        }
         NavSource::HpdRouteGraph {
             layers: counts,
             mesh: stats,
@@ -2685,7 +2695,6 @@ struct ActiveRosterBot {
     name: String,
     rank: u8,
     team_id: u16,
-    preferred_kit: u32,
     preferred_role: AgentRole,
     profile: AgentPerformanceProfile,
     prev_alive: bool,
@@ -3267,7 +3276,6 @@ mod ais_hooks {
                                 name: e.name.clone(),
                                 rank: e.rank,
                                 team_id: team,
-                                preferred_kit: e.preferred_kit_index(),
                                 preferred_role: e.preferred_role,
                                 profile,
                                 prev_alive: false,
@@ -3947,7 +3955,10 @@ mod ais_hooks {
             && let Ok(mut bg) = ACTIVE_MATCH_BOTS.try_lock()
             && let Some(bot) = bg.get_mut(&player)
         {
-            preferred_kit = bot.preferred_kit;
+            // BC1-BOT-02: the era's kit table, read at spawn time (the mode table is live by then); BFBC2's map for
+            // every era but BFBC1
+            preferred_kit =
+                crate::bot_roster::kit_index_for_role(bot.preferred_role, active_kit_count());
             if ps.alive {
                 bot.ticks_alive = bot.ticks_alive.saturating_add(1);
             } else if bot.prev_alive {

@@ -32,6 +32,7 @@ mod fall_watch;
 mod causeway_tests;
 mod host;
 mod hpd_nav;
+mod hpd_world;
 mod mcom_watch;
 mod mode_state;
 mod opfor_nemesis;
