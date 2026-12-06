@@ -263,7 +263,12 @@ static ORIG_CULL_SETUP: OnceLock<CullSetupFn> = OnceLock::new();
 /// GenericEntityMaxStaticEntityCount`, copied at `view_cull + 0x30D0`) and the worlds' first words. Logs the first
 /// calls, every change of the shape, and every call with a null output buffer (at most [`MAX_CULL_LINES`]).
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn detour_cull_setup(worlds: *const usize, count: u32, vc: usize, sync: usize) -> u32 {
+unsafe extern "C" fn detour_cull_setup(
+    worlds: *const usize,
+    count: u32,
+    vc: usize,
+    sync: usize,
+) -> u32 {
     use crate::levelfix::seh::read_u32;
     let n = CULL_CALLS.fetch_add(1, Ordering::Relaxed);
     let frusta = read_u32(vc + 4).unwrap_or(0xFFFF_FFFF);
@@ -274,7 +279,8 @@ unsafe extern "C" fn detour_cull_setup(worlds: *const usize, count: u32, vc: usi
         .unwrap_or(0xFFFF_FFFF);
     let shape = (count << 16) ^ (frusta << 8) ^ passes ^ (u32::from(out == 0) << 31);
     let changed = CULL_LAST.swap(shape, Ordering::Relaxed) != shape;
-    if (n < 4 || changed || out == 0) && CULL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_CULL_LINES {
+    if (n < 4 || changed || out == 0) && CULL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_CULL_LINES
+    {
         let vec_begin = read_u32(vc + 0x3510).unwrap_or(0xFFFF_FFFF);
         let vec_end = read_u32(vc + 0x3514).unwrap_or(0xFFFF_FFFF);
         let max_static = read_u32(vc + 0x30D0).unwrap_or(0xFFFF_FFFF);
@@ -297,14 +303,20 @@ unsafe extern "C" fn detour_cull_setup(worlds: *const usize, count: u32, vc: usi
             ws.join(" ")
         ));
     }
-    ORIG_CULL_SETUP.get().map_or(0, |&orig| unsafe { orig(worlds, count, vc, sync) })
+    ORIG_CULL_SETUP
+        .get()
+        .map_or(0, |&orig| unsafe { orig(worlds, count, vc, sync) })
 }
 
 #[cfg(target_arch = "x86")]
 unsafe fn install_cull_probe() -> usize {
-    let Some(t) =
-        (unsafe { crate::hooks::install_detour(CP_SETUP, &CP_SETUP_PROLOGUE, detour_cull_setup as *const c_void) })
-    else {
+    let Some(t) = (unsafe {
+        crate::hooks::install_detour(
+            CP_SETUP,
+            &CP_SETUP_PROLOGUE,
+            detour_cull_setup as *const c_void,
+        )
+    }) else {
         crate::log_line("probes: cull_probe NOT installed (prologue mismatch)");
         return 0;
     };

@@ -185,7 +185,8 @@ impl GunrackCamera {
         } else if self.yaw < -pi {
             self.yaw += 2.0 * pi;
         }
-        self.pitch = (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
+        self.pitch =
+            (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
         // Smoothly interpolate zoom toward target_zoom
         let step = (dt * 6.0).clamp(0.0, 1.0);
         self.zoom_t += (self.target_zoom - self.zoom_t) * step;
@@ -406,25 +407,11 @@ pub fn current_weapon_extern() -> ExternValue {
 #[cfg(target_arch = "x86")]
 type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type BindSceneFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-    u32,
-    u32,
-) -> u32;
+type BindSceneFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type CreateViewFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-    u32,
-    u32,
-) -> *mut c_void;
+type CreateViewFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> *mut c_void;
 #[cfg(target_arch = "x86")]
 type SceneAuxFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
 
@@ -459,7 +446,11 @@ static WORLD_SETTINGS_PUT_BACK: std::sync::atomic::AtomicU32 = std::sync::atomic
 /// Whether a `WorldRenderSettings` holds the UI scene preset the scene loader's settings step (`0x00FA8390`) writes
 /// for the first UI 3D scene: `MemoryBufferSize` 0x20000, `GenericEntityMaxStaticEntityCount` 0,
 /// `GenericEntityMaxDynamicEntityCount` 200.
-fn is_ui_scene_preset(memory: Option<u32>, max_static: Option<u32>, max_dynamic: Option<u32>) -> bool {
+fn is_ui_scene_preset(
+    memory: Option<u32>,
+    max_static: Option<u32>,
+    max_dynamic: Option<u32>,
+) -> bool {
     memory == Some(0x2_0000) && max_static == Some(0) && max_dynamic == Some(200)
 }
 
@@ -475,14 +466,24 @@ fn is_ui_scene_preset(memory: Option<u32>, max_static: Option<u32>, max_dynamic:
 unsafe extern "fastcall" fn detour_view_setup(this: *mut c_void, edx: *mut c_void, arg: u32) {
     use crate::levelfix::seh::read_u32;
     let holder = read_u32(this as usize + 0x4C).unwrap_or(0) as usize;
-    let settings = if holder == 0 { 0 } else { read_u32(holder + 4).unwrap_or(0) as usize };
+    let settings = if holder == 0 {
+        0
+    } else {
+        read_u32(holder + 4).unwrap_or(0) as usize
+    };
     if settings != 0 && read_u32(settings) == Some(WRS_VTABLE) {
-        let preset =
-            is_ui_scene_preset(read_u32(settings + 0x2C), read_u32(settings + 0x34), read_u32(settings + 0x38));
+        let preset = is_ui_scene_preset(
+            read_u32(settings + 0x2C),
+            read_u32(settings + 0x34),
+            read_u32(settings + 0x38),
+        );
         let in_match = crate::ui_state::current_scene() == crate::ui_state::GameScene::InMatch;
         if let Ok(mut good) = WORLD_SETTINGS_GOOD.lock() {
             if !preset {
-                let body: Option<Vec<u32>> = WRS_BODY.step_by(4).map(|o| read_u32(settings + o)).collect();
+                let body: Option<Vec<u32>> = WRS_BODY
+                    .step_by(4)
+                    .map(|o| read_u32(settings + o))
+                    .collect();
                 if let Some(body) = body {
                     *good = Some((settings, body));
                 }
@@ -656,8 +657,16 @@ mod tests {
     fn ui_scene_preset_is_the_scene_loaders_three_values() {
         assert!(is_ui_scene_preset(Some(0x2_0000), Some(0), Some(200)));
         // the PC constructor's defaults and BFBC1's level settings are not the preset
-        assert!(!is_ui_scene_preset(Some(0x30_0000), Some(15000), Some(15000)));
-        assert!(!is_ui_scene_preset(Some(0x30_0000), Some(10000), Some(2000)));
+        assert!(!is_ui_scene_preset(
+            Some(0x30_0000),
+            Some(15000),
+            Some(15000)
+        ));
+        assert!(!is_ui_scene_preset(
+            Some(0x30_0000),
+            Some(10000),
+            Some(2000)
+        ));
         assert!(!is_ui_scene_preset(Some(0x2_0000), Some(0), Some(15000)));
         assert!(!is_ui_scene_preset(None, Some(0), Some(200)));
     }

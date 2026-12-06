@@ -42,7 +42,10 @@ const SOURCES: &[(&str, &str)] = &[
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
     ("opfor_nemesis.rs", include_str!("opfor_nemesis.rs")),
-    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
+    (
+        "eras/onslaught_hud.rs",
+        include_str!("eras/onslaught_hud.rs"),
+    ),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),

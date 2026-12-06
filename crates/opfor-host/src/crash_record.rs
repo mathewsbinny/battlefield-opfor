@@ -292,7 +292,9 @@ mod runtime {
     /// `crash mem:` lines: for the access target and each register that is a user-mode address, the region's
     /// `VirtualQuery` facts (allocation base, state, protection, type) and the first 48 bytes there (guarded reads).
     fn memory_lines(r: &Record) -> Vec<String> {
-        const NAMES: [&str; 9] = ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip"];
+        const NAMES: [&str; 9] = [
+            "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip",
+        ];
         let mut what: Vec<(String, u32)> = Vec::new();
         if let Some((_, target)) = r.access {
             what.push(("target".into(), target));
