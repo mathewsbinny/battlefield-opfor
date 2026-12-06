@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1027 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 118, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 676, Dropped or merged 151.
+1028 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 119, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 676, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (118)
+## Queued next (119)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -117,6 +117,7 @@
 | SETUP-08 | bfo | release | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries: BF43-FIX-10 (2026-12-06) found era-ui-input-parity rewrites the files gm3-data adds entries to, so running gm3-data first loses them. |  |  |
 | BF43-FIX-11 | bfo | bf1943-native | BF1943+ cannot spawn: the deploy screen's kit weapon slots render empty, no pad or key input spawns, and the dev auto-deploy never fires (its resends setting): BF43-FIX-10 live (2026-12-06): on BF1943+ the levels load to the recoloured deploy screen, but the kit weapon slots are empty and the soldier never spawns, by pad, keys or dev auto-deploy. Vanilla spawns fine. |  |  |
 | BF43-FIX-12 | bfo, xenolith | bf1943-native | BF1943 Corsair: the propeller renders as a black square with yellow blades, and the plane ignores throttle on the carrier deck in the dev harness (so the bomb drop cannot be reached): BF43-FIX-10 live (2026-12-06), Wake, Vanilla. The throttle may be the dev harness's input mapping for planes rather than the game; check both. |  |  |
+| HOST-12 | bfo | host | Host becomes a small loader: move opfor-host's remaining features (era fixes, menus, HUD, input, capture, patch sites) into DLLs loaded above the game, so only loading and patching the game stays below 0x00400000: User 2026-12-06: approved after choosing the DLL for the bots (HOST-11). The 32-bit host's image must stay below the game's 0x00400000 base; every feature added there eats the same few KB (LIVE-05's capture added ~10 ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
