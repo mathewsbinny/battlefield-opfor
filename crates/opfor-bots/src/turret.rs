@@ -303,6 +303,8 @@ pub const GAIN: f32 = 2.5;
 pub const LEARN_EVERY: u32 = 10;
 /// A window whose mean asked input is under this does not teach the polarity.
 pub const LEARN_MIN_ASK: f32 = 0.3;
+/// Windows in a row a hard-driven rotor may stand still before the loop tries the other sign.
+pub const STALL_WINDOWS: u32 = 6;
 /// A window whose gun moved less than this does not teach the polarity (radians).
 pub const LEARN_MIN_MOVE: f32 = 0.02;
 /// The gun may fire when it points within this of the bot's aim (radians, traverse and elevation).
@@ -320,6 +322,7 @@ pub struct AxisLoop {
     asked: f32,
     ticks: u32,
     contrary: u32,
+    stalled: u32,
     pub flips: u32,
 }
 
@@ -331,6 +334,7 @@ impl Default for AxisLoop {
             asked: 0.0,
             ticks: 0,
             contrary: 0,
+            stalled: 0,
             flips: 0,
         }
     }
@@ -355,6 +359,21 @@ impl AxisLoop {
                 }
             } else if moved * asked > 0.0 {
                 self.contrary = 0;
+            }
+            // Driven hard and not moving for STALL_WINDOWS windows: the input may push the rotor into its stop
+            // (BOT-16 live: an elevation learnt the wrong sign on a moving hull and then sat at its upper stop,
+            // where no motion could teach it back). Trying the other sign moves it off the stop if that was it;
+            // if the aim is truly past the stop, the motion away flips it back.
+            if asked.abs() > LEARN_MIN_ASK && moved.abs() < LEARN_MIN_MOVE / 4.0 {
+                self.stalled += 1;
+                if self.stalled >= STALL_WINDOWS {
+                    self.sign = -self.sign;
+                    self.flips += 1;
+                    self.stalled = 0;
+                    self.contrary = 0;
+                }
+            } else {
+                self.stalled = 0;
             }
             self.window_start = Some(angle);
             self.asked = 0.0;
@@ -554,6 +573,22 @@ mod tests {
         let r = [rotor(3, 6), rotor(4, 5), rotor(6, 6), rotor(7, 5)];
         assert!(rig_for_seat(&parents, &r, &[1, 12], 0).is_empty());
         assert_eq!(idx(rig_for_seat(&parents, &r, &[1, 12], 1)), (Some(3), Some(4)));
+    }
+
+    /// A rotor at its stop with the wrong sign stands still: after `STALL_WINDOWS` the loop tries the other sign
+    /// and leaves the stop.
+    #[test]
+    fn a_rotor_stuck_at_its_stop_tries_the_other_sign() {
+        let mut l = AxisLoop::default();
+        let mut pitch = 0.65f32; // at the upper stop
+        let aim = 0.0f32;
+        for _ in 0..(LEARN_EVERY * (STALL_WINDOWS + 30)) {
+            let u = l.step(aim - pitch, pitch);
+            // the true polarity is inverted; the stop holds the gun at 0.65
+            pitch = (pitch - u * 0.8 / 30.0).min(0.65);
+        }
+        assert!(pitch.abs() < 0.05, "left the stop: {pitch}");
+        assert_eq!(l.sign, -1.0);
     }
 
     #[test]
