@@ -9,6 +9,7 @@ pub mod loc1;
 pub mod recipe;
 pub mod recipe_cli;
 pub mod recolour1943;
+pub mod weaponicon1943;
 pub mod weapons1943;
 pub mod ww2_assets;
 pub mod xbm5;

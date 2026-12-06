@@ -413,7 +413,43 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             write_fbrb(&path, ver, &entries, true)?;
         }
     }
+    // one weapon icon set per session too, BF1943's, in mp_common and the main menus (BF43-UI-02b)
+    report_weaponicon_set(
+        crate::weaponicon1943::apply_one_weaponicon_set(&opfor, check)?,
+        check,
+        "[bf1943-icons-fix]",
+    );
     Ok(())
+}
+
+/// Prints what [`crate::weaponicon1943::apply_one_weaponicon_set`] did, under `tag`.
+pub fn report_weaponicon_set(
+    r: Option<crate::weaponicon1943::WeaponiconSet>,
+    check: bool,
+    tag: &str,
+) {
+    match r {
+        None => println!(
+            "{tag} weaponicon: the install lacks a BF1943 mp_common or ww2_common ingame bundle"
+        ),
+        Some(r) if r.changed() => println!(
+            "{tag} weaponicon: {} mp_common entr(ies) set to BF1943's movie, {} ww2_common cop(ies) dropped{}{}",
+            r.placed.len(),
+            r.dropped.len(),
+            if r.menus.is_empty() {
+                String::new()
+            } else {
+                format!(", the set laid into {}", r.menus.join(" and "))
+            },
+            if check { " (--check: not written)" } else { "" }
+        ),
+        Some(r) if r.no_source => println!(
+            "{tag} weaponicon: no BF1943 movie in ww2_common or its WW2 base; mp_common left as it is"
+        ),
+        Some(_) => println!(
+            "{tag} weaponicon: one set, BF1943's, in mp_common and the main menus"
+        ),
+    }
 }
 
 #[cfg(test)]

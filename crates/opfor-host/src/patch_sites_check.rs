@@ -138,6 +138,12 @@ const PENDING_SUITE: &[usize] = &[
     0x0098_2B00,
     // probes.rs cull_probe (round BC1-FIX-08): the static cull job setup, [debug] cull_probe only
     0x0103_6910,
+    // probes.rs texture_probe (round BF43-UI-02b): the menus' texture loader and its texture store, [debug] texture_probe only
+    0x00FA_3FF0,
+    0x0098_F7E0,
+    // and the movies' atlas object lookup by name and its image id map search
+    0x00F8_A7C0,
+    0x00F8_6420,
     // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
     0x0075_FCC0,
     0x0075_FDA4,

@@ -1865,6 +1865,12 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                 }
             }
             if !ww2_only {
+                // one weapon icon set per session, BF1943's, in mp_common and the main menus (BF43-UI-02b)
+                crate::icons1943::report_weaponicon_set(
+                    crate::weaponicon1943::apply_one_weaponicon_set(&opfor, false)?,
+                    false,
+                    "[era-parity]",
+                );
                 patch_bf1943_kit_portraits(&mod_dir)?;
                 // the deploy screen of the installed kit set: the overlay above lays BF1943's own over
                 // `Menu/igm_mp`; the Pacific War's set takes BFBC2's 4-card screen back (BF43-SETUP-03)
