@@ -23,6 +23,7 @@ mod apt_tree;
 mod bot_roster;
 mod bot_seats;
 mod bot_squads;
+mod capture;
 mod causeway_events;
 mod causeway_nav;
 #[cfg(test)]
@@ -490,6 +491,15 @@ fn main() {
             "=== OPFOREngine.exe host starting (host_base=0x{host_base:08X}, arena=0x{arena_va:08X}, root={}) ===",
             root.display()
         ));
+        // LIVE-05: the host's own statics before the arena must end below the game's image (0x00400000); a host that
+        // outgrew the space has its statics overwritten by the mapping (first seen as a crash in an atomic counter at
+        // 0x004010E0, round LIVE-05)
+        if arena_va > 0x0040_0000 {
+            log_line_sync(&format!(
+                "FATAL: the host image reaches 0x{arena_va:08X}, past 0x00400000 where BFBC2Game.exe maps: shrink the host"
+            ));
+            std::process::exit(3);
+        }
 
         // the crash report: the top-level filter, which runs only when no frame handled the fault (HK1b)
         unsafe { SetUnhandledExceptionFilter(Some(crash_filter)) };
@@ -566,6 +576,8 @@ fn main() {
         imports::init(&root, router);
         // before the import table is resolved: the guard's routes are matched against every import
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
+        // LIVE-CAP-01: [dev] capture_dir, back-buffer captures on request
+        capture::init(&root, &opfor_ini);
         net_guard::init(ini::get_bool(
             &opfor_ini,
             "patches",

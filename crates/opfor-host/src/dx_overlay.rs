@@ -652,6 +652,10 @@ unsafe extern "system" fn detour_present(swapchain: *mut c_void, sync: u32, flag
             unsafe { draw_overlay(swapchain) };
         }
     }
+    // LIVE-CAP-01: the frame as it is about to be presented (overlay included)
+    if crate::capture::wanted() {
+        unsafe { crate::capture::on_dxgi_present(swapchain) };
+    }
     if let Some(&orig) = ORIG_PRESENT.get() {
         unsafe { orig(swapchain, sync, flags) }
     } else {

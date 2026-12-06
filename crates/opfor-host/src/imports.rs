@@ -125,6 +125,9 @@ pub fn resolve_override(
             }
             _ => {}
         }
+    } else if dll_name.eq_ignore_ascii_case("d3d9.dll") && func_name == "Direct3DCreate9" {
+        // LIVE-CAP-01: the Dx9 Present hooks for back-buffer captures
+        return crate::capture::direct3d_create9_override(real_proc);
     } else if dll_name.eq_ignore_ascii_case("binkw32.dll") && func_name == "_BinkOpen@8" {
         unsafe {
             let _ = ORIG_BINK_OPEN.set(std::mem::transmute::<*const c_void, BinkOpenFn>(real_proc));
