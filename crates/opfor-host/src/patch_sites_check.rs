@@ -114,6 +114,7 @@ const PENDING_SUITE: &[usize] = &[
     0x0091_8E50,
     0x0077_64F0,
     0x00FA_8D80,
+    0x00BA_A400,
     0x00FA_4BF0,
     0x00FA_4550,
     0x00FA_7EB0,
