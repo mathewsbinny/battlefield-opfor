@@ -68,6 +68,11 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         print_usage();
         return Err("missing command".to_string());
     };
+    // SETUP-09: an option a command does not take is an error, never ignored (the group aliases forward to a leaf
+    // command, which is checked when the forwarded call arrives here)
+    if !matches!(cmd, "-h" | "--help" | "help" | "bfbc2" | "bfbc1" | "bf1943") {
+        opfor_vfs::cli_spec::check(cmd, &args[1..])?;
+    }
     match cmd {
         "-h" | "--help" | "help" => {
             print_usage();
@@ -143,6 +148,14 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
             let sources =
                 engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
             cmd_setup_engine(root, &src, &sources)
+        }
+        "version" => {
+            // what Setup compares with its own before it runs this CLI (SETUP-09)
+            println!(
+                "{}",
+                opfor_vfs::cli_spec::identity_line(env!("CARGO_PKG_VERSION"))
+            );
+            Ok(())
         }
         "sync-cache" => cmd_sync_cache(root),
         "build-hub" => cmd_build_hub(root),
@@ -224,7 +237,8 @@ fn print_usage() {
          usage:\n\
            opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>]\n\
            opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>]\n\
-           opfor-cli build-havok-template --bfbc2 <dir> --out <tpl.res>\n\
+           opfor-cli version   (prints the CLI's option-table fingerprint, which Setup checks)\n\
+           opfor-cli build-havok-template <bfbc2_dir> <tpl.res>\n\
            opfor-cli port-bf1943 --xbla <pkg> --bfbc2 <dir> --opfor <dir> [--ww2-weapon-shaders donor|translated]\n\
            opfor-cli bf1943-level-shaders [--opfor <dir>] [--xenon <dir>] [--levels a,b] [--ww2-weapon-shaders donor|translated]\n\
            opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all]\n\
@@ -429,4 +443,190 @@ fn cmd_apt_info(path: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod cli_spec_tests {
+    //! SETUP-09: the option table (`opfor_vfs::cli_spec`) matches what the commands parse.
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::Path;
+
+    use opfor_vfs::cli_spec::{self, COMMANDS};
+
+    /// `"name" => module::function(` arms of `dispatch` (leaf commands only; the group aliases map to strings).
+    fn dispatch_arms() -> Vec<(String, Option<String>)> {
+        let src = include_str!("main.rs");
+        let body = &src[src.find("fn dispatch(").unwrap()..src.find("fn print_usage(").unwrap()];
+        let mut out = Vec::new();
+        let mut in_group = false;
+        for line in body.lines() {
+            let t = line.trim();
+            // the alias tables inside the `bfbc2` / `bfbc1` / `bf1943` arms
+            if t.starts_with("let mapped = match sub") {
+                in_group = true;
+            }
+            if in_group {
+                if t.starts_with("};") {
+                    in_group = false;
+                }
+                continue;
+            }
+            let Some(rest) = t.strip_prefix('"') else {
+                continue;
+            };
+            let Some((name, tail)) = rest.split_once("\" => ") else {
+                continue;
+            };
+            if name.contains('"') || matches!(name, "bfbc2" | "bfbc1" | "bf1943") {
+                continue;
+            }
+            let func = tail
+                .split('(')
+                .next()
+                .and_then(|p| p.rsplit("::").next())
+                .filter(|f| f.starts_with("cmd_"))
+                .map(str::to_string);
+            out.push((name.to_string(), func));
+        }
+        out
+    }
+
+    fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    /// The options each function reads from its `args` (outside its file's tests): `flag_val(args, "--x")`,
+    /// `flag_str`, `has_flag`, `a == "--x"`, `w[0] == "--x"`.
+    fn parsed_options() -> BTreeMap<String, BTreeSet<String>> {
+        let mut files = Vec::new();
+        rust_files(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            let mut func = String::new();
+            for line in text.lines() {
+                let t = line.trim_start();
+                if t.starts_with("#[cfg(test)]") {
+                    break;
+                }
+                if let Some(i) = t.find("fn ")
+                    && (i == 0 || t[..i].ends_with(' '))
+                    && !t.starts_with("//")
+                {
+                    let name: String = t[i + 3..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !name.is_empty() {
+                        func = name;
+                    }
+                }
+                let reads = [
+                    "flag_val(args, \"--",
+                    "flag_str(args, \"--",
+                    "has_flag(args, \"--",
+                    "a == \"--",
+                    "w[0] == \"--",
+                ];
+                for pat in reads {
+                    let mut rest = t;
+                    while let Some(i) = rest.find(pat) {
+                        let lit = &rest[i + pat.len() - 2..];
+                        let end = lit[1..].find('"').map_or(lit.len(), |e| e + 1);
+                        out.entry(func.clone())
+                            .or_default()
+                            .insert(lit[..end].to_string());
+                        rest = &lit[end..];
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_dispatched_command_has_an_option_table_and_back() {
+        let arms = dispatch_arms();
+        let names: BTreeSet<&str> = arms.iter().map(|(n, _)| n.as_str()).collect();
+        for (name, _) in &arms {
+            assert!(
+                cli_spec::spec(name).is_some(),
+                "`{name}` has no cli_spec entry"
+            );
+        }
+        for c in COMMANDS {
+            assert!(
+                names.contains(c.name),
+                "cli_spec lists `{}`, which dispatch lacks",
+                c.name
+            );
+        }
+        assert!(arms.len() > 60, "parsed {} arms", arms.len());
+    }
+
+    #[test]
+    fn every_option_a_command_reads_is_in_its_table() {
+        let parsed = parsed_options();
+        let all: BTreeSet<&str> = COMMANDS
+            .iter()
+            .flat_map(|c| c.values.iter().chain(c.switches).copied())
+            .collect();
+        // each command function's own options are in that command's table
+        let mut checked = 0;
+        for (name, func) in dispatch_arms() {
+            let Some(func) = func else { continue };
+            let spec = cli_spec::spec(&name).unwrap();
+            for opt in parsed.get(&func).into_iter().flatten() {
+                assert!(
+                    spec.values.contains(&opt.as_str()) || spec.switches.contains(&opt.as_str()),
+                    "`{name}` ({func}) reads `{opt}`, which cli_spec does not list for it"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 100, "checked {checked}");
+        // and every option any helper reads is accepted by some command
+        for (func, opts) in &parsed {
+            for opt in opts {
+                assert!(
+                    all.contains(opt.as_str()) || opt == "--help",
+                    "{func} reads `{opt}`, which no command's cli_spec entry lists"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dispatch_refuses_an_option_the_command_does_not_take() {
+        let root = std::env::temp_dir();
+        let args: Vec<String> = ["era-tags", "--kitsets", "bf1943-pacific", "--opfor", "x"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let err = super::dispatch(&root, &args).unwrap_err();
+        assert!(err.contains("does not take option `--kitsets`"), "{err}");
+        // through a group alias too
+        let args: Vec<String> = ["bf1943", "navmeshes", "--froce"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let err = super::dispatch(&root, &args).unwrap_err();
+        assert!(
+            err.contains("`opfor-cli bf1943-navmeshes` does not take option `--froce`"),
+            "{err}"
+        );
+        // `version` takes nothing and prints the identity
+        assert!(super::dispatch(&root, &["version".to_string()]).is_ok());
+        assert!(super::dispatch(&root, &["version".to_string(), "--x".to_string()]).is_err());
+    }
 }

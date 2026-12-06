@@ -488,7 +488,7 @@ pub fn cmd_kitset_capture(args: &[String]) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use x360_frostbite::dbx::{self, DbxFile, Element};
     use x360_frostbite::fbrb::BundleEntry;
@@ -509,7 +509,7 @@ mod tests {
 
     /// A Pacific War soldier partition: a SoldierAsset, and its SoldierEntityData with a name, 9 weapon slots and
     /// one unlock.
-    fn soldier(asset_guid: &str, name: &str) -> Vec<u8> {
+    pub(crate) fn soldier(asset_guid: &str, name: &str) -> Vec<u8> {
         let mut f = DbxFile::default();
         let asset = Element::container(
             &mut f,
@@ -543,7 +543,7 @@ mod tests {
         part(&mut f, vec![asset, data])
     }
 
-    fn weapon(guid: &str) -> Vec<u8> {
+    pub(crate) fn weapon(guid: &str) -> Vec<u8> {
         let mut f = DbxFile::default();
         let other = Element::container(
             &mut f,
@@ -566,7 +566,7 @@ mod tests {
         part(&mut f, vec![other, w])
     }
 
-    fn team(refs: &[&str]) -> Vec<u8> {
+    pub(crate) fn team(refs: &[&str]) -> Vec<u8> {
         let mut f = DbxFile::default();
         let k = items(&mut f, "Kits", refs);
         let t = Element::container(
@@ -578,7 +578,7 @@ mod tests {
         part(&mut f, vec![t])
     }
 
-    fn entry(name: &str, data: Vec<u8>) -> BundleEntry {
+    pub(crate) fn entry(name: &str, data: Vec<u8>) -> BundleEntry {
         BundleEntry::new(name, "<non-resource>", data)
     }
 
@@ -620,13 +620,49 @@ mod tests {
         ]
     }
 
+    /// A synthetic BF1943 level bundle holding every partition `sets` name (each team's `TeamData`, each kit's
+    /// soldier, each slot's and unlock's weapon), each with its own asset GUID; each team lists one placeholder kit
+    /// (SETUP-09).
+    pub(crate) fn level_bundle_for(sets: &[KitSet]) -> Vec<FbrbEntry> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        let mut n = 0u32;
+        let mut guid = || {
+            n += 1;
+            format!("{n:08X}-0000-0000-0000-000000000000")
+        };
+        for set in sets {
+            for t in &set.teams {
+                if seen.insert(key(&t.team)) {
+                    let placeholder = team(&["objects/soldiers/unset/00"]);
+                    out.push(entry(&format!("{}.dbx", t.team), placeholder));
+                }
+                for k in &t.kits {
+                    if seen.insert(key(&k.soldier)) {
+                        out.push(entry(
+                            &format!("{}.dbx", k.soldier),
+                            soldier(&guid(), "KIT_UNSET"),
+                        ));
+                    }
+                    let weapons = k.weapons.iter().map(|w| &w.partition);
+                    for p in weapons.chain(k.unlocks.iter().map(|u| &u.partition)) {
+                        if seen.insert(key(p)) {
+                            out.push(entry(&format!("{p}.dbx"), weapon(&guid())));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     const SET: &str = "kitset t\nteam Objects/Teams/WW2_US\n\
         kit Infantry Objects/Soldiers/WW2_US/Demolition Objects/Soldiers/US/Support\nslot 0 objects/weapons/gun\nslot 8 Objects/Weapons/Nade\n\
         kit Rifleman Objects/Soldiers/WW2_US/Assault Objects/Soldiers/US/Assault\nslot 0 Objects/Weapons/Gun\n\
         kit Scout Objects/Soldiers/WW2_US/Recon Objects/Soldiers/US/Specialist\nslot 7 Objects/Weapons/Nade\n\
         team Objects/Teams/WW2_JP\nkit Infantry Objects/Soldiers/WW2_JP/Demolition X\nslot 0 Objects/Weapons/Gun\n";
 
-    fn refs(dbx: &[u8], inst_type: &[u8], array: &[u8]) -> Vec<String> {
+    pub(crate) fn refs(dbx: &[u8], inst_type: &[u8], array: &[u8]) -> Vec<String> {
         let d = EditDbx::parse(dbx).unwrap();
         let i = d.of_type(inst_type)[0];
         let a = d.child(i, array).unwrap();

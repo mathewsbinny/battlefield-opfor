@@ -1404,6 +1404,21 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    let opts = parse_install_opts(&opfor, args)?;
+
+    let mut cache = StepCache::load(&opfor);
+    let plan = plan_install(&opts, &cache)?;
+    run_plan(&opts, &mut cache, &plan)
+}
+
+/// The install options of `opfor-cli install` (the arguments Setup builds; `opfor` is `--opfor` or the working
+/// folder).
+///
+/// # Errors
+/// An unknown `--bf1943-kitset` or `--only` value.
+fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, String> {
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let json = args.iter().any(|a| a == "--json");
     let bfbc2 = flag_val(args, "--bfbc2")
         .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
     let host = flag_val(args, "--host");
@@ -1417,9 +1432,9 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "donor".to_string());
 
-    let opts = InstallOpts {
+    Ok(InstallOpts {
         bfbc2,
-        opfor: opfor.clone(),
+        opfor: opfor.to_path_buf(),
         host,
         bfbc1_iso,
         bf1943_xbla,
@@ -1432,7 +1447,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         enable_onslaught: !args.iter().any(|a| a == "--no-onslaught"),
         bf1943_kit_set: parse_kit_set(
             flag_val(args, "--bf1943-kitset").map(|p| p.to_string_lossy().into_owned()),
-            &opfor,
+            opfor,
         )?,
         only: match flag_val(args, "--only") {
             Some(v) => parse_only(&v.to_string_lossy())?,
@@ -1441,11 +1456,12 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         repair: args.iter().any(|a| a == "--repair"),
         dry_run,
         json,
-    };
+    })
+}
 
-    let mut cache = StepCache::load(&opfor);
-    let plan = plan_install(&opts, &cache)?;
-
+/// Prints (`--dry-run`) or runs the planned steps, caching each one that ran.
+fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> Result<(), String> {
+    let opfor = opts.opfor.clone();
     if opts.dry_run {
         if opts.json {
             let mut out = String::from("{\n  \"dry_run\": true,\n  \"steps\": [\n");
@@ -1465,7 +1481,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
             println!("{out}");
         } else {
             println!("[install:dry-run] {} steps planned:", plan.len());
-            for s in &plan {
+            for s in plan {
                 println!(
                     "  {:18} [{:7}] {:16} {}",
                     s.spec.id,
@@ -1494,7 +1510,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
             "[{num}/{total}] {:18} RUN - {}",
             step.spec.id, step.spec.label
         );
-        execute_step(step.spec.id, &opts)?;
+        execute_step(step.spec.id, opts)?;
         if step.spec.id != "preflight" {
             cache
                 .entries
@@ -1587,6 +1603,143 @@ mod tests {
             opfor_vfs::kitsets::with_manifest_kit_set(&text, &opfor_vfs::kitsets::bf1943_vanilla()),
             text
         );
+    }
+
+    /// The `Kits` of team `team` in the level bundle at `path`, as `<soldier partition>` (the GUID dropped).
+    fn team_kits(path: &Path, team: &str) -> Vec<String> {
+        let (_, entries) = crate::bfbc1::read_fbrb(path).unwrap();
+        let e = entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(&format!("{team}.dbx")))
+            .unwrap();
+        crate::kits1943::tests::refs(&e.data, b".TeamData", b"Kits")
+            .iter()
+            .map(|r| r.rsplit_once('/').unwrap().0.to_string())
+            .collect()
+    }
+
+    fn soldiers_of(set: &opfor_vfs::kitsets::KitSet, team: &str) -> Vec<String> {
+        set.teams
+            .iter()
+            .find(|t| t.team == team)
+            .unwrap()
+            .kits
+            .iter()
+            .map(|k| k.soldier.to_ascii_lowercase())
+            .collect()
+    }
+
+    /// SETUP-09: Setup's BF1943+ switch (a Repair with the Pacific War's kit set) reaches the CLI as
+    /// `--bf1943-kitset bf1943-pacific`, the CLI accepts it, plans the kit-set steps again, and those steps write the
+    /// kit set into the levels and the manifest. On a fake install tree: no game data, no xenolith.
+    #[test]
+    fn setups_bf1943_plus_switch_stamps_the_pacific_kit_set() {
+        use opfor_vfs::kitsets::{bf1943_pacific, bf1943_vanilla, installed_bf1943};
+        let t = tmp("plus");
+        let opfor = t.0.join("opfor");
+        let xbla = t.0.join("bf1943.xbla");
+        fs::create_dir_all(&opfor).unwrap();
+        fs::write(&xbla, b"fake").unwrap();
+        // one BF1943 level holding both sets' partitions, installed as Vanilla
+        let level = opfor.join("modules/bf1943/levels/wake_island_s/level-00.fbrb");
+        let (vanilla, pacific) = (bf1943_vanilla(), bf1943_pacific());
+        let bundle = crate::kits1943::tests::level_bundle_for(&[vanilla.clone(), pacific.clone()]);
+        crate::bfbc1::write_fbrb(&level, 2, &bundle, true).unwrap();
+        let mut v = base_opts(&t.0);
+        v.opfor.clone_from(&opfor);
+        v.bf1943_xbla = Some(xbla.clone());
+        v.dry_run = false;
+        for id in ["write-manifests", "era-tags-bf1943"] {
+            execute_step(id, &v).unwrap();
+        }
+        let us = "Objects/Teams/WW2_US";
+        assert_eq!(team_kits(&level, us), soldiers_of(&vanilla, us));
+        assert_eq!(installed_bf1943(&opfor), "bf1943-vanilla");
+        // a finished Vanilla install's step cache
+        let mut cache = StepCache::default();
+        for s in plan_install(&v, &StepCache::default()).unwrap() {
+            cache.entries.insert(s.spec.id.to_string(), s.input_hash);
+        }
+
+        // the arguments Setup builds for Repair with BF1943+ chosen (opfor-setup's
+        // `the_bf1943_plus_switch_reaches_the_cli_with_its_kit_set` asserts the same list)
+        let s = |p: &Path| p.display().to_string();
+        let args: Vec<String> = [
+            "install",
+            "--bfbc2",
+            &s(&t.0.join("bfbc2")),
+            "--opfor",
+            &s(&opfor),
+            "--bfbc1-mode",
+            "all",
+            "--ww2-weapon-shaders",
+            "donor",
+            "--no-vietnam",
+            "--no-bfbc1",
+            "--bf1943-xbla",
+            &s(&xbla),
+            "--bf1943-kitset",
+            "bf1943-pacific",
+            "--no-onslaught",
+            "--repair",
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        opfor_vfs::cli_spec::check("install", &args[1..]).unwrap();
+        let opts = parse_install_opts(&opfor, &args[1..]).unwrap();
+        assert_eq!(opts.bf1943_kit_set, "bf1943-pacific");
+        assert!(opts.repair && opts.enable_bf1943 && !opts.enable_bfbc1);
+        // the steps that write the kit set run, and would without --repair too (their input hashes changed)
+        let mut no_repair = opts.clone();
+        no_repair.repair = false;
+        for o in [&opts, &no_repair] {
+            let plan = plan_install(o, &cache).unwrap();
+            for id in ["write-manifests", "era-tags-bf1943", "sync-cache"] {
+                let step = plan.iter().find(|p| p.spec.id == id).unwrap();
+                assert_eq!(step.action, StepAction::Run, "{id}");
+                assert_ne!(Some(&step.input_hash), cache.entries.get(id), "{id}");
+            }
+        }
+        for id in ["write-manifests", "era-tags-bf1943"] {
+            execute_step(id, &opts).unwrap();
+        }
+        assert_eq!(team_kits(&level, us), soldiers_of(&pacific, us));
+        let jp = "Objects/Teams/WW2_JP";
+        assert_eq!(team_kits(&level, jp), soldiers_of(&pacific, jp));
+        assert_eq!(soldiers_of(&pacific, us).len(), 4);
+        let manifest = fs::read_to_string(opfor.join("modules/bf1943/manifest.toml")).unwrap();
+        assert!(
+            manifest.contains("kit_set = \"bf1943-pacific\""),
+            "{manifest}"
+        );
+        assert!(manifest.contains("kit_count = 4"), "{manifest}");
+        assert_eq!(installed_bf1943(&opfor), "bf1943-pacific");
+
+        // the command BOTSPAWN-LIVE ran by hand, through the CLI's dispatch: back to Vanilla
+        let era_tags: Vec<String> = [
+            "era-tags",
+            "--era",
+            "bf1943",
+            "--kitset",
+            "bf1943-vanilla",
+            "--opfor",
+            &s(&opfor),
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        crate::dispatch(&t.0, &era_tags).unwrap();
+        assert_eq!(team_kits(&level, us), soldiers_of(&vanilla, us));
+        assert_eq!(installed_bf1943(&opfor), "bf1943-vanilla");
+        // and a misspelt option there is refused before anything is written
+        let before = fs::read(&level).unwrap();
+        let mut typo = era_tags.clone();
+        typo[3] = "--kit-set".into();
+        typo[4] = "bf1943-pacific".into();
+        assert!(crate::dispatch(&t.0, &typo).is_err());
+        assert_eq!(fs::read(&level).unwrap(), before);
+        assert_eq!(installed_bf1943(&opfor), "bf1943-vanilla");
     }
 
     #[test]

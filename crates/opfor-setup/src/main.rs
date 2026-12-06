@@ -232,6 +232,54 @@ fn pick_file(title: &str, filter: &str) -> Option<String> {
     win_dialog::pick_file(title, filter)
 }
 
+/// SETUP-09: whether the `opfor-cli version` run (`ran`: its exit success and its stdout) is this Setup's own CLI:
+/// the same option table ([`opfor_vfs::cli_spec::fingerprint`]). `None` when it is; otherwise the refusal message.
+/// A CLI built before SETUP-09 has no `version` command and fails it; one with other options names another
+/// fingerprint. Either may ignore an option Setup passes (the Dec 3 build ignored the BF1943+ kit set), so Setup does
+/// not run it.
+fn cli_identity_problem(cli: &Path, ran: Result<(bool, String), String>) -> Option<String> {
+    let want = opfor_vfs::cli_spec::fingerprint();
+    let fix = format!(
+        "Replace it with the opfor-cli.exe from the same release (or build) as this Setup.exe, then run Setup again \
+         (from source: cargo build --release -p opfor-setup -p opfor-cli, and copy both). Setup expects cli-spec {want}."
+    );
+    match ran {
+        Err(e) => Some(format!(
+            "{}: could not run `version` ({e}). {fix}",
+            cli.display()
+        )),
+        Ok((ok, stdout)) => match opfor_vfs::cli_spec::parse_identity(&stdout) {
+            Some(got) if ok && got == want => None,
+            Some(got) => Some(format!(
+                "{} is from another build (cli-spec {got}): its options differ from the ones this Setup passes, so \
+                 it could ignore or refuse them. {fix}",
+                cli.display()
+            )),
+            None => Some(format!(
+                "{} is stale: it predates `opfor-cli version` (SETUP-09) and silently ignores options it does not \
+                 know, such as the BF1943+ kit set. {fix}",
+                cli.display()
+            )),
+        },
+    }
+}
+
+/// Runs `opfor-cli version` and checks it with [`cli_identity_problem`].
+fn check_cli_identity(cli: &Path) -> Result<(), String> {
+    let ran = Command::new(cli)
+        .arg("version")
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| {
+            (
+                o.status.success(),
+                String::from_utf8_lossy(&o.stdout).into_owned(),
+            )
+        })
+        .map_err(|e| e.to_string());
+    cli_identity_problem(cli, ran).map_or(Ok(()), Err)
+}
+
 /// Parse `[k/n]` step progress prefix emitted by `opfor-cli install`.
 fn parse_step_progress(line: &str) -> Option<(f32, String)> {
     let rest = line.strip_prefix('[')?;
@@ -367,6 +415,8 @@ impl SetupApp {
                 if !opfor_cli.is_file() {
                     return Err(format!("missing {}", opfor_cli.display()));
                 }
+                // never run a stale or foreign CLI: it could ignore an option and report success (SETUP-09)
+                check_cli_identity(&opfor_cli)?;
                 let mut child = Command::new(&opfor_cli)
                     .args(&args)
                     .stdout(Stdio::piped())
@@ -859,6 +909,136 @@ mod tests {
             Bf1943KitSet::installed(Path::new("no/such/root")),
             Bf1943KitSet::Vanilla
         );
+    }
+
+    fn app(kit_set: Bf1943KitSet) -> SetupApp {
+        SetupApp {
+            opfor_dir: r"C:\OPFOR".into(),
+            bfbc2_dir: r"C:\BFBC2".into(),
+            bfbc1_iso: String::new(),
+            bf1943_xbla: r"C:\bf1943.xbla".into(),
+            onslaught_dir: String::new(),
+            enable_vietnam: false,
+            enable_bfbc1: false,
+            enable_bf1943: true,
+            enable_onslaught: false,
+            bfbc1_mode: Bfbc1Mode::Full,
+            weapon_shaders: WeaponShaders::Donor,
+            bf1943_kit_set: kit_set,
+            uninstall_scope: UninstallScope::All,
+            launch_after: false,
+            auto_launched: false,
+            progress: Arc::new(Mutex::new(SharedProgress::default())),
+        }
+    }
+
+    /// SETUP-09: the BF1943+ switch is a Repair with the Pacific War's kit set; the CLI gets it as
+    /// `--bf1943-kitset bf1943-pacific`, an option its table accepts. opfor-cli's
+    /// `setups_bf1943_plus_switch_stamps_the_pacific_kit_set` runs this same list on a fake install.
+    #[test]
+    fn the_bf1943_plus_switch_reaches_the_cli_with_its_kit_set() {
+        let args = app(Bf1943KitSet::Pacific).build_install_args(true, false);
+        assert_eq!(
+            args,
+            [
+                "install",
+                "--bfbc2",
+                r"C:\BFBC2",
+                "--opfor",
+                r"C:\OPFOR",
+                "--bfbc1-mode",
+                "all",
+                "--ww2-weapon-shaders",
+                "donor",
+                "--no-vietnam",
+                "--no-bfbc1",
+                "--bf1943-xbla",
+                r"C:\bf1943.xbla",
+                "--bf1943-kitset",
+                "bf1943-pacific",
+                "--no-onslaught",
+                "--repair",
+            ]
+        );
+        opfor_vfs::cli_spec::check("install", &args[1..]).unwrap();
+    }
+
+    /// SETUP-09: every argument list Setup builds is one the CLI accepts (unknown options are now an error there).
+    #[test]
+    fn every_argument_list_setup_builds_is_accepted_by_the_cli() {
+        let mut n = 0;
+        for kit_set in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
+            let mut a = app(kit_set);
+            for mask in 0..16u8 {
+                a.enable_vietnam = mask & 1 != 0;
+                a.enable_bfbc1 = mask & 2 != 0;
+                a.enable_bf1943 = mask & 4 != 0;
+                a.enable_onslaught = mask & 8 != 0;
+                a.bfbc1_iso = if mask & 2 != 0 {
+                    r"C:\bc1.iso".into()
+                } else {
+                    String::new()
+                };
+                a.onslaught_dir = if mask & 8 != 0 {
+                    r"C:\ons".into()
+                } else {
+                    String::new()
+                };
+                for (repair, dry_run) in [(false, false), (false, true), (true, false)] {
+                    let args = a.build_install_args(repair, dry_run);
+                    assert_eq!(args[0], "install");
+                    opfor_vfs::cli_spec::check("install", &args[1..])
+                        .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, 96);
+        // the Uninstall button's list
+        let uninstall = [
+            "--uninstall",
+            "--era",
+            UninstallScope::Bf1943.as_arg(),
+            "--opfor",
+            r"C:\OPFOR",
+        ]
+        .map(str::to_owned);
+        opfor_vfs::cli_spec::check("install", &uninstall).unwrap();
+    }
+
+    /// SETUP-09: Setup runs only a CLI that names its own option table.
+    #[test]
+    fn a_stale_or_foreign_cli_is_refused() {
+        let cli = Path::new(r"C:\OPFOR\utility\opfor-cli.exe");
+        let own = opfor_vfs::cli_spec::identity_line("0.1.0");
+        assert_eq!(
+            cli_identity_problem(cli, Ok((true, format!("{own}\n")))),
+            None
+        );
+        // the Dec 3 CLI: no `version` command (`error: unknown command` on stderr, exit 1, nothing on stdout)
+        let stale = cli_identity_problem(cli, Ok((false, String::new()))).unwrap();
+        assert!(
+            stale.contains("is stale") && stale.contains("BF1943+ kit set"),
+            "{stale}"
+        );
+        // a CLI with another option table
+        let other = cli_identity_problem(
+            cli,
+            Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into())),
+        )
+        .unwrap();
+        assert!(
+            other.contains("another build (cli-spec 0123456789abcdef)"),
+            "{other}"
+        );
+        assert!(
+            other.contains(&opfor_vfs::cli_spec::fingerprint()),
+            "{other}"
+        );
+        // one that cannot run
+        assert!(cli_identity_problem(cli, Err("not found".into())).is_some());
+        // a missing file is refused too (Command fails)
+        assert!(check_cli_identity(Path::new("no/such/opfor-cli.exe")).is_err());
     }
 
     #[test]

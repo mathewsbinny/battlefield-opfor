@@ -5,6 +5,7 @@
 //! both 32-bit (`i686-pc-windows-msvc` `dinput8.dll`) and 64-bit (`OPFOR.exe`
 //! launcher and `opfor-cli`).
 
+pub mod cli_spec;
 pub mod config;
 pub mod inputmap;
 pub mod kitsets;
