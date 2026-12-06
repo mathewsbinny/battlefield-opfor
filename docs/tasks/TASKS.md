@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1043 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 117, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 693, Dropped or merged 151.
+1043 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 116, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 694, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (117)
+## Queued next (116)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -100,7 +100,6 @@
 | MENU-13 | bfo, xenolith | eras | Retire BF1943's Pacific-War PC-style menu: BF1943 boots its faithful Xbox menu only; drop [bf1943] native_menu and the PC-style mainmenu-00 bundle from install: User decision A2 (2026-12-05): retire it. The only 'PC set' BF1943 has is the retired Pacific War menu; BF1943 now has full mouse support in its Xbox menu (MENU-06, bfo 96b8248), so no swap is needed for it. |  |  |
 | BF43-LOC-02 | bfo, xenolith | pacific | BF1943 strings lose to BFBC2's: 211 loc keys exist in both with different text and BFBC2's wins (prompt 'ENTER' instead of 'TO ENTER', a BF1943 'YES' key reading 'NO'): Side finding of BF43-FIX-678-RE (2026-12-05, _rounds/bf43-fix-678/results.json): in the BF1943 era, 211 keys shared with BFBC2 resolve to BFBC2's text. |  |  |
 | HOST-10 | bfo | eras | Pad home button (Xbox Guide / PS): in a match opens 'return to main menu', in the main menu offers quit to desktop, both with a confirm: User 2026-12-05: the PS button and the Xbox home button open a return-to-main-menu; already in the main menu, they quit to desktop. Coordinator: both behind a one-press confirm (A / Cross to confirm, B / Circle to ... |  |  |
-| BF43-FIX-09 | xenolith, bfo | pacific | BF1943 Zero and Corsair cannot drop bombs: the converted bomb firings have no input action (EiaUndefined) for humans or bots: BOT-RE2 (2026-12-05, _rounds/bot-re2/results.json): the converted Zero and Corsair bomb weapon firings carry EiaUndefined, so no input releases bombs. BF43-FIX-6789 2026-12-05 (_rounds/bf43-fix-6789/results.json + ... |  |  |
 | BC1-FIX-07 | bfo, xenolith | eras | BFBC1 loading screen: the loading spinner looks off compared with the Xbox original: User 2026-12-05: BFBC1's loading spinner looked off in a test a few days earlier (exact symptom not recorded). Not covered by any task; BC1-MENU-03's 'leaderboard spinner' is a different item. Cause found 2026-12-05 ... |  |  |
 | BC1-MENU-03 | bfo | menus | BFBC1: menu polish (raw keys, Xbox-only items, PC settings pages, Extras > Movies, background): Blocker 7 for BFBC1. Raw keys (NAME_PP2000, NAME_ATM-00, HINT_JOIN_GAME_DESCRIPTION, BUTTON_SEE_GAMERCARD, 'undefined'); Xbox-only items still listed (Review Achievements, Squad Invite, Redeem Code, Claim Veteran ... | USER-01 |  |
 | BC1-UI-01 | bfo, xenolith | eras | BFBC1 UI render audit and fixes: every menu page, loading screens, deploy / kit screen, in-game HUD (ammo, health, compass, prompts, kill feed, Gold Rush crate markers), scoreboard and the minimap render as the Xbox original: User 2026-12-05: BFBC1's menus, UI, HUD and minimap must all render properly. No task covered BFBC1's HUD and minimap rendering. Known suspects: the atlas-by-load-name rule found in BF43-FIX-08 (a movie loaded under ... |  |  |
@@ -110,7 +109,7 @@
 | BF43-LIVE-04 | bfo | pacific | BF1943 live proof of FIX-06 / 07 / 08 / 09: loading screens, readable HUD, BF1943+ recoloured deploy, bombs on Wake: BF43-FIX-6789 (2026-12-05) fixed four BF1943 defects with static proof only. First rebuild the install's utility/xenolith.exe from xenolith 5094a82 (bfo's port calls its new commands), re-port the BF1943 levels, run ... |  |  |
 | BC1-FIX-09 | xenolith, bfo | eras | BFBC1 remaining crashes after BC1-FIX-08: SP second level change (0xA301A9, always loads SP_06), SP_03 null POMesh layer (0xF2F6D4), Ignition D2 kit-1 null weapon mesh (0x975DF4); shadows off in BFBC1 matches: BC1-FIX-08 (2026-12-06, _rounds/bc1-fix-08/results.json): (1) SP_02 / 05 / 06 end within 1-3 min of virtual-pad play; the next level loaded is always SP_06 though SP_02's data names SP_03; the crash comes at the ... |  |  |
 | BF43-UI-01 | bfo, xenolith | menus | BF1943 loading screens say 'RUSSIAN ARMY' with white icons, and the deploy screen's left-hand button text is cut off: LIVE-05 (2026-12-06), BF1943 Vanilla. Captures under _rounds/live-05/captures/v_*. |  |  |
-| BF43-FIX-12 | bfo, xenolith | bf1943-native | BF1943 Corsair: the propeller renders as a black square with yellow blades, and the plane ignores throttle on the carrier deck in the dev harness (so the bomb drop cannot be reached): BF43-FIX-10 live (2026-12-06), Wake, Vanilla. The throttle may be the dev harness's input mapping for planes rather than the game; check both. |  |  |
+| BF43-FIX-12 | bfo, xenolith | bf1943-native | BF1943 Corsair: the propeller renders as a black square with yellow blades, and the plane ignores throttle on the carrier deck in the dev harness (so the bomb drop cannot be reached): BF43-FIX-10 live (2026-12-06), Wake, Vanilla. The throttle may be the dev harness's input mapping for planes rather than the game; check both. BF43-FIX-09 (2026-12-06): the throttle cause is not the input mapping ... |  |  |
 | HOST-12 | bfo | host | Host becomes a small loader: move opfor-host's remaining features (era fixes, menus, HUD, input, capture, patch sites) into DLLs loaded above the game, so only loading and patching the game stays below 0x00400000: User 2026-12-06: approved after choosing the DLL for the bots (HOST-11). The 32-bit host's image must stay below the game's 0x00400000 base; every feature added there eats the same few KB (LIVE-05's capture added ~10 ... |  |  |
 | BF43-FIX-13 | bfo | bf1943-native | BF1943 levels: a main-menu readyToLogin during level load flips the host's scene back to InMenu: BF43-FIX-11 (2026-12-06) blocked Guadalcanal and Iwo Jima's auto-deploy; the fix stopped auto-deploy depending on the scene, but the flip itself remains and other scene-gated host features may misbehave. |  |  |
 | BC1-FIX-10 | bfo | bfbc1 | BFBC1 campaign: after the level intro the screen stays black (SP_01 and SP_02), and START is ignored during the intro, so the SP HUD and pause menu are never seen: APT-SMOKE (2026-12-06) on SP_01: the loading movie and subtitles draw and the HUD and pause movies load with no fault, but the game ignores START during the intro and then stays black; LIVE-05 saw the same black ... |  |  |
@@ -237,7 +236,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (693)
+## Done (694)
 
 Most recent first.
 
@@ -260,6 +259,7 @@ Most recent first.
 | BF43-UI-02 | 2026-12-06 |  | bfo | BF1943+ deploy and HUD: kit weapon pictures draw as white boxes, and an unidentified green list panel shows at the right of the spawned HUD |  |
 | BF43-FIX-11 | 2026-12-06 |  | bfo | BF1943+ cannot spawn: the deploy screen's kit weapon slots render empty, no pad or key input spawns, and the dev auto-deploy never fires (its resends setting) |  |
 | BF43-FIX-10 | 2026-12-06 |  | bfo, xenolith | BF1943+ crashes loading every level, and entering a Corsair on Wake crashes, at 0x01305620 (a small function called from a recursive tree walk 0x0130E4D0 -> 0x012F9AA0; Coral Sea at 0x012F9CF2 in the same chain) |  |
+| BF43-FIX-09 | 2026-12-06 |  | xenolith, bfo | BF1943 Zero and Corsair cannot drop bombs: the converted bomb firings have no input action (EiaUndefined) for humans or bots |  |
 | BF43-BOT-03 | 2026-12-06 |  | bfo | BF1943 bots never spawn: on Wake 0 of 12 bots, and the host never reaches the spawn call (no retry lines) |  |
 | BC1-BOT-02 | 2026-12-06 |  | bfo | BFBC1 bots never use the 5th kit: bot_roster::preferred_kit_index maps roles only to kits 0-3 |  |
 | BC1-BOT-01 | 2026-12-06 |  | bfo, nemesis, causeway | BFBC1 bots: Nemesis on causeway on every BFBC1 multiplayer map, with its 5 kits and its vehicles |  |
