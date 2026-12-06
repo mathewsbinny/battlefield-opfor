@@ -239,7 +239,7 @@ fn record(
 pub(crate) fn to_rgb(f: &Frame) -> Vec<u8> {
     let n = f.w as usize * f.h as usize;
     let mut rgb = Vec::with_capacity(n * 3);
-    for p in f.px.chunks_exact(4).take(n) {
+    for p in f.px.as_chunks::<4>().0.iter().take(n) {
         match f.layout {
             Layout::Bgra8 => rgb.extend_from_slice(&[p[2], p[1], p[0]]),
             Layout::Rgba8 => rgb.extend_from_slice(&[p[0], p[1], p[2]]),
@@ -1120,7 +1120,7 @@ mod tests {
         };
         assert_eq!(to_rgb(&f(Layout::Bgra8, vec![1, 2, 3, 255])), [3, 2, 1]);
         assert_eq!(to_rgb(&f(Layout::Rgba8, vec![1, 2, 3, 255])), [1, 2, 3]);
-        let v: u32 = 0x3FF | (0x200 << 10) | (0 << 20) | (3 << 30); // R max, G half, B 0
+        let v: u32 = 0x3FF | (0x200 << 10) | (3 << 30); // R max, G half, B 0 (bits 20..29)
         assert_eq!(
             to_rgb(&f(Layout::Rgb10a2, v.to_le_bytes().to_vec())),
             [255, 128, 0]
