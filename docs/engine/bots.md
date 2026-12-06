@@ -86,7 +86,10 @@ line in the host log, and the game runs without bots.
 - The bot code runs in `opfor_bots.dll` (crates/opfor-bots, HOST-11), loaded above the game's image in the same process and on the same tick, behind a small version-checked C table (crates/opfor-bots-abi). Without the DLL the game runs without bots.
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
   so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
-- Bot leaders receive the commander's ranked objectives; human leaders' orders override them.
+- Bot leaders receive the commander's ranked objectives; human leaders' orders override them. Objectives that score
+  the same (every neutral flag at a Conquest round's start) rank nearest-first from the team's squads, so each side
+  takes the flags on its own half first (BOT-39; before, both sides ran for the lowest-numbered flags, and on Wake
+  one side never captured).
 - **Each bot's objective is its squad's (BOT-37).** The host gives a bot the objective the team's commander gave its
   squad: the squad's current order (the commander's planned mission, or its human leader's order), else its planned
   mission, else the plan's task for it; a bot outside the game squads takes its squad node's order. The host checks
@@ -204,7 +207,7 @@ line in the host log, and the game runs without bots.
 | BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
 | BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
 | BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
-| BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, combat log proven on BFBC1 kills | |
+| BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, nearest-first neutral flags (§3.1), combat log proven on BFBC1 kills | |
 | BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
 | BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |
 | BC1-BOT-02 | BFBC1 roles map to all five kits | built (§3.4 Kits by era) | |

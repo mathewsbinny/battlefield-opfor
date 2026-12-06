@@ -6083,7 +6083,11 @@ mod ais_hooks {
                 st.contacts,
                 st.visible,
                 st.threat.map_or("null".to_string(), |t| t.0.to_string()),
-                st.threat.map_or(-1.0, |t| t.1)
+                // a threat with no known position is -1 too (an infinite distance is not JSON)
+                st.threat
+                    .map(|t| t.1)
+                    .filter(|d| d.is_finite())
+                    .unwrap_or(-1.0)
             ),
             None => "\"intent\":null".to_string(),
         };
