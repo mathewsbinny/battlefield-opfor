@@ -289,6 +289,67 @@ mod runtime {
         })
     }
 
+    /// `crash mem:` lines: for the access target and each register that is a user-mode address, the region's
+    /// `VirtualQuery` facts (allocation base, state, protection, type) and the first 48 bytes there (guarded reads).
+    fn memory_lines(r: &Record) -> Vec<String> {
+        const NAMES: [&str; 9] = ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip"];
+        let mut what: Vec<(String, u32)> = Vec::new();
+        if let Some((_, target)) = r.access {
+            what.push(("target".into(), target));
+        }
+        for (i, &v) in r.regs.iter().enumerate().take(7) {
+            what.push((NAMES[i].into(), v));
+        }
+        let mut out = Vec::new();
+        for (name, v) in what {
+            if !(0x1_0000..0x7FFF_0000).contains(&v) {
+                continue;
+            }
+            let mut m = crate::padaimer::MemoryBasicInformation {
+                base_address: std::ptr::null_mut(),
+                allocation_base: std::ptr::null_mut(),
+                allocation_protect: 0,
+                region_size: 0,
+                state: 0,
+                protect: 0,
+                type_: 0,
+            };
+            let ok = unsafe {
+                crate::padaimer::VirtualQuery(
+                    v as usize as *const c_void,
+                    &mut m,
+                    std::mem::size_of::<crate::padaimer::MemoryBasicInformation>(),
+                )
+            } != 0;
+            let mut bytes = String::new();
+            for k in 0..12 {
+                match crate::levelfix::seh::read_u32(v as usize + 4 * k) {
+                    Some(w) => bytes.push_str(&format!(" {w:08X}")),
+                    None => {
+                        bytes.push_str(" (unreadable)");
+                        break;
+                    }
+                }
+            }
+            out.push(if ok {
+                format!(
+                    "crash mem: {name}=0x{v:08X} region 0x{:08X}+0x{:X} alloc 0x{:08X} state 0x{:X} protect 0x{:X} \
+                     (alloc 0x{:X}) type 0x{:X}:{bytes}",
+                    m.base_address as usize,
+                    m.region_size,
+                    m.allocation_base as usize,
+                    m.state,
+                    m.protect,
+                    m.allocation_protect,
+                    m.type_
+                )
+            } else {
+                format!("crash mem: {name}=0x{v:08X} (no region):{bytes}")
+            });
+        }
+        out
+    }
+
     fn local_time() -> String {
         #[repr(C)]
         #[derive(Default)]
@@ -353,6 +414,10 @@ mod runtime {
                 f.flush()
             });
         crate::log_line_sync(&line);
+        // round BC1-FIX-08: the memory the faulting address and the registers point at (no dump survives a crash)
+        for l in memory_lines(&r) {
+            crate::log_line_sync(&l);
+        }
         if let Err(e) = &wrote_xml {
             crate::log_line_sync(&format!(
                 "crash record: {} not written ({e})",

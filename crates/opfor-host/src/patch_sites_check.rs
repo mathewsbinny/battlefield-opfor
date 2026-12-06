@@ -125,6 +125,8 @@ const PENDING_SUITE: &[usize] = &[
     0x0131_6040,
     // probes.rs movie_probe (round PLAY1): the movie resource's open, [debug] movie_probe only
     0x0098_2B00,
+    // probes.rs cull_probe (round BC1-FIX-08): the static cull job setup, [debug] cull_probe only
+    0x0103_6910,
     // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
     0x0075_FCC0,
     0x0075_FDA4,

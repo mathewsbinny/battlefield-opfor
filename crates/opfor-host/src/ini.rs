@@ -148,6 +148,7 @@ mod tests {
             ("debug", "vo_probe"),
             ("debug", "kill_probe"),
             ("debug", "movie_probe"),
+            ("debug", "cull_probe"),
             ("debug", "hud_command_probe"),
         ];
 
