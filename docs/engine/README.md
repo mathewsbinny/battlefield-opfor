@@ -28,6 +28,7 @@ Every article was checked against the code, DC0's database and the later rounds 
 ### AI, rendering and sound
 | Article | Status | Spec chapters |
 |---|---|---|
+| [bots.md](bots.md) | **written** (2026-12-06): OPFOR's bot spec: rulings, behaviour per era and mode, host integration, status | (Nemesis's `BEHAVIOUR_SPEC.md`) |
 | [ai-navkit.md](ai-navkit.md) | **written** (KB1; the stock-MP AI page folded in) | `engine/ai.md`, `engine/bot_ai.md`, `engine/kynapse_runtime.md`, `model/ai_orders.md`, `formats/hpd.md`, `formats/kynapse.md`, `transforms/navkit.md`, `transforms/kynapse_generation.md` |
 | [rendering-shaders.md](rendering-shaders.md) | **written** (KB1) | `engine/rendering.md`, `engine/lighting.md`, `engine/weather.md`, `engine/crashes.md`, `formats/shaderdb.md`, `transforms/shaders.md` |
 | [rendering-ported-content.md](rendering-ported-content.md) | **written** (new, KB1): the Wake defect ledger, classes C1-C13 | `transforms/shaders.md` |
