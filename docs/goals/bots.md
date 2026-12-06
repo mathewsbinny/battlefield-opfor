@@ -1,5 +1,7 @@
 # Goal: bots in offline multiplayer, then vehicle AI
 
+**Current spec (2026-12-06):** [../engine/bots.md](../engine/bots.md) holds the rulings, per-mode behaviour and task status; the notes below are the 2026-11-28 history.
+
 **Status:** partly done; checked 2026-11-28 (KB1). Bots move and fire on the Onslaught levels (stage 1 seen in game,
 2026-10-21); the stock-MP AI layer built Atacama Conquest and Valparaiso Rush and validated them offline
 (2026-10-26), with the in-game steps **on hold**. Much is **queued**: the play tests, combat squads, scoreboard,

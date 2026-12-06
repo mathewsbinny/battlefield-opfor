@@ -1,0 +1,157 @@
+# Bots in OPFOR
+
+**Status:** checked 2026-12-06. This page is OPFOR's bot specification: the project's rulings, how bots behave in
+each era and game mode, how the host connects them to the game, and what is built or still planned.
+
+How bots behave in general (perception, aim, squads, the commander, learning) is specified engine-neutrally in
+Nemesis's `BEHAVIOUR_SPEC.md` (in the nemesis repository). This page adds
+what is specific to OPFOR and its games. DICE's own AI (Kynapse, `.hpd` path data, area orders) is covered in
+[ai-navkit.md](ai-navkit.md).
+
+---
+
+## 1. Rulings
+
+These rulings hold until the project changes them.
+
+### 1.1 Behaviour
+- **Never perfect, never omniscient (2026-12-06).** Reaction time, aim and tactical skill vary per bot and per
+  difficulty, but never reach aimbot accuracy. A bot never knows where an enemy or the player is unless a human in
+  its seat could know it, and never sees through walls or opaque cover. Adaptive difficulty only moves skill within
+  human-like limits.
+- **No lasering through grass (2026-12-06).** Bots are hidden by grass and foliage the same way a human is
+  (BOT-17, BOT-18).
+- **Believable play (2026-12-06):** personalities, human-like aim, hearing and investigating, moving like a player,
+  using destruction like a player, voice callouts in each era's own soldier voices, learning on every map, and honest
+  difficulty (BOT-19 to BOT-26).
+- **Advanced techniques (2026-12-06):**
+  - for v1: probability maps for unseen enemies, team knowledge passed only by voice, attack tokens with first-shot
+    fairness, and fire and manoeuvre with overwatch, timing and suppression (BOT-27 to BOT-30);
+  - for the medium term: learning from the human's own play, the commander as pacing director, and camouflage and
+    lighting in spotting (BOT-31 to BOT-33).
+- **The commander is the pacing director (2026-12-06).** Each team's commander is simulated in Nemesis; it is not a
+  bot or a player character. It paces only its own team and knows only what its team knows (BOT-32).
+- **Behaviour depends on the game mode (2026-12-06),** not only the objective plan (BOT-34).
+
+### 1.2 Squads, orders and display (2026-12-05)
+- **B1, display in BFBC1 and BF1943 Vanilla.** Two styles, chosen in Setup and in the Hub (BOT-14):
+  - **Faithful** (the default): bots coordinate internally and nothing the original game lacked is shown.
+  - **BFBC2-style:** orders, the request wheel and spot markers are shown.
+
+  BF1943+ may use either style. BFBC2 always shows its own UI.
+- **B2:** a bot squad leader hands the lead to a human who joins the squad. An `opfor.ini` switch turns this off.
+- **B3:** only a squad's own leader can give it orders, as in BFBC2.
+- **B4:** release acceptance runs at DICE's full round lengths, plus one shortened smoke pass.
+- **B5:** in Air Superiority, spare bots man the carrier's anti-aircraft guns.
+
+### 1.3 Scope
+- **Onslaught and the campaigns.** The enemies stay DICE's own AI (Kynapse); Nemesis and the host leave them
+  untouched and only observe them. Nemesis bots are only the human's friendly squadmates (ONS-BOT-01 adds the gate:
+  today the host drives every AI-flagged player).
+- **Seats.** A human may take any seat from a bot, including the driver's (BOT-07).
+
+---
+
+## 2. Behaviour by era and mode
+
+BOT-12 gives each mode its objective model (what to capture, arm, defend or destroy). BOT-34 gives each mode and
+its state a behaviour profile: how individual bots and squads play inside that plan. Behaviour that depends on
+information obeys each mode's own information rules.
+
+| Mode | Eras | How bots play |
+|---|---|---|
+| Conquest | BFBC2, BFBC1, BF1943 | Spread over the flags, take undefended flags behind the lines, react to the ticket bleed. |
+| Rush | BFBC2 | Attackers value their limited tickets and push in coordinated waves. Defenders fortify, mine the approaches, defuse armed M-COMs and fall back to the next base. |
+| Squad Rush, Squad Deathmatch | BFBC2 | Small-team survival: careful play, tight squads. In SDM the vehicle is a prize. |
+| Gold Rush | BFBC1 | Rush-style waves, with heavy use of destruction to reach and expose the crates. |
+| Air Superiority | BF1943 | Dogfighting; spare bots man the anti-aircraft guns (B5). |
+| Onslaught | BFBC2 | Friendly bots stay with the human, revive them and protect the shared lives. Enemies are DICE's AI (§1.3). |
+
+**Mode state** changes the profile during a match: the last M-COM or very few tickets left make bots more desperate,
+and a large lead makes them hold.
+
+**Hardcore (BFBC2)** has no 3D spot markers or minimap cues, so bots get none either. Hearing (BOT-21), probability
+maps (BOT-27) and callouts (BOT-28) must not use them there, and the honesty audit (BOT-26) checks this per mode.
+
+---
+
+## 3. How the host drives bots
+
+The host (`crates/opfor-host`) links Nemesis in-process and runs it once per game tick.
+
+### 3.1 Commanders and squads
+- `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
+  so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
+- Bot leaders receive the commander's ranked objectives; human leaders' orders override them.
+
+### 3.2 Perception inputs (BOT-17, BOT-18)
+- **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
+  and foliage volumes.
+- **Grass setting.** Bots assume the same grass draw distance as the human: by default the human's `settings.ini`
+  `[Graphics] Undergrowth`, or `[dev] bot_grass` (`low`, `medium`, `high`, `enhanced`, or a view-distance scale).
+  Hiding then works the same in both directions.
+- **Live cues read from the game:** each soldier's stance, whether they are firing, and whether they are spotted.
+  These feed Nemesis's detection meter.
+
+### 3.3 Vehicles (BOT-07)
+- Bots board natively first and choose a seat while respecting the per-seat AI restrictions; stationary guns are
+  claimed, manned and left.
+- A human may take any seat (§1.3); the bot moves to another seat or gets out.
+- A bot far from its objective asks for a ride, and a friendly driver answers it.
+
+### 3.4 Navigation
+- Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
+  DICE's NavKit / k-navbuild output is being retired in causeway's favour.
+
+---
+
+## 4. Status
+
+**Built** means merged and tested; **partly** means some parts are merged.
+
+| Task | What | Status | Est. |
+|---|---|---|---|
+| BOT-07 | Seat path, seat takeover, stationary guns, rides | built | |
+| BOT-10 | Bot kit choice clamped to the era's kit set | built | |
+| BOT-17 | Concealment: detection meter, grass and foliage, cues | built | |
+| BOT-18 | Grass from each level's data; live stance, firing and spotted cues | partly (parts 1–2) | 10 h |
+| BOT-03 | Targeting per vehicle seat and hand-held weapon | planned (later) | 32 h |
+| BOT-08 | Rush objectives found from the level | planned | 12 h |
+| BOT-09 | Object part index vs causeway's bake ordinal | planned | 6.5 h |
+| BOT-11 | Bots issue and follow orders and requests | planned (v1) | 24 h |
+| BOT-12 | Every game mode's objective model | planned (v1) | 22 h |
+| BOT-13 | v1 acceptance gate: live matrix per era, mode and vehicle class | planned (v1) | 8 h |
+| BOT-14 | Faithful vs BFBC2-style display | planned (v1) | 6 h |
+| BOT-15 | Flying and sailing | planned (v1) | 12 h |
+| BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | planned | 12 h |
+| BOT-19 | Personalities | planned (v1) | 10 h |
+| BOT-20 | Human-like aim | planned (v1) | 14 h |
+| BOT-21 | Hearing and investigating | planned (v1) | 10 h |
+| BOT-22 | Moving like a player | planned (v1) | 14 h |
+| BOT-23 | Using destruction | planned (v1) | 14 h |
+| BOT-24 | Voice callouts in each era's VO | planned (v1) | 8 h |
+| BOT-25 | Learning on every map | planned (v1) | 12 h |
+| BOT-26 | Honest difficulty and the honesty audit | planned (v1) | 10 h |
+| BOT-27 | Probability maps | planned (v1) | 8 h |
+| BOT-28 | Team knowledge by voice | planned (v1) | 6 h |
+| BOT-29 | Attack tokens, first-shot fairness | planned (v1) | 6 h |
+| BOT-30 | Fire and manoeuvre with overwatch | planned (v1) | 8 h |
+| BOT-31 | Learning from the human's play | medium term | 12 h |
+| BOT-32 | Commander as pacing director | medium term | 8 h |
+| BOT-33 | Camouflage and lighting in spotting | medium term | 8 h |
+| BOT-34 | Mode-aware behaviour | planned (v1) | 8 h |
+| ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
+
+The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this
+table summarises it.
+
+---
+
+## 5. Acceptance
+
+- **Simulation:** Nemesis scenarios for each behaviour, with fixed seeds and identical replays.
+- **Honesty audit:** every bot input must be observable to a human in that seat under the mode's rules (BOT-26).
+- **Live (B4):** each mode in each era at DICE's full round lengths, plus one shortened smoke pass. Checks include:
+  - bots do not see through grass;
+  - a human's time-to-death stays within the range seen in human-versus-human play;
+  - bots follow their leader's orders and hand the lead to a joining human.
