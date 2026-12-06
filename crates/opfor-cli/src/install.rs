@@ -195,6 +195,14 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Onslaught,
         deps: &["bootstrap-cache", "write-manifests"],
     },
+    // gm3-data adds the GM3 entries to the bundles; era-ui-input-parity (both eras) rewrites those files and drops
+    // them, so it must run after every era-ui-input-parity step (SETUP-08).
+    StepSpec {
+        id: "gm3-data",
+        label: "Add GM3 data & clean level licences (gm3-data, after era-ui-input-parity)",
+        era: EraScope::Core,
+        deps: &["bfbc1-era-parity", "bf1943-era-parity", "era-tags-bf1943"],
+    },
     StepSpec {
         id: "sync-cache",
         label: "Merge cache/package.mft & strip shared tombstones",
@@ -212,6 +220,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "bf1943-era-parity",
             "era-tags-bf1943",
             "onslaught-port",
+            "gm3-data",
         ],
     },
     StepSpec {
@@ -270,7 +279,7 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
     }
     match step.era {
         EraScope::Core => match step.id {
-            "preflight" | "sync-cache" => false,
+            "preflight" | "gm3-data" | "sync-cache" => false,
             "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
             _ => true,
         },
@@ -382,6 +391,7 @@ impl StepCache {
                 self.entries.remove(spec.id);
             }
         }
+        self.entries.remove("gm3-data");
         self.entries.remove("sync-cache");
     }
 }
@@ -1157,12 +1167,15 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
             }
+            crate::cmd_sync_cache(&opts.opfor)
+        }
+        "gm3-data" => {
             let gm3 = crate::gm3_data::apply_gm3_root(&opts.opfor, false)?;
             println!(
                 "  gm3-data: {} bundles updated, {} assets ok, {} added, {} licenses cleaned",
                 gm3.bundles_touched, gm3.assets_ok, gm3.assets_added, gm3.licenses_cleaned
             );
-            crate::cmd_sync_cache(&opts.opfor)
+            Ok(())
         }
         "mp-navmeshes" => {
             let mut eras = if opts.only.is_empty() {
@@ -1617,6 +1630,13 @@ mod tests {
         assert!(INSTALL_GRAPH[ui].deps.contains(&"era-tags-bf1943"));
         assert!(pos("bf1943-port") < tags);
         assert!(tags < pos("sync-cache") && ui < pos("sync-cache"));
+        // gm3-data must follow every era-ui-input-parity step, in order and by dependency (SETUP-08)
+        let gm3 = pos("gm3-data");
+        for parity in ["bfbc1-era-parity", "bf1943-era-parity"] {
+            assert!(pos(parity) < gm3, "{parity} must precede gm3-data");
+            assert!(INSTALL_GRAPH[gm3].deps.contains(&parity));
+        }
+        assert!(gm3 < pos("sync-cache"));
         validate_graph().unwrap();
     }
 
