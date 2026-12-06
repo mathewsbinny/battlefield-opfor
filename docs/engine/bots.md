@@ -83,6 +83,7 @@ through one table each way (`crates/opfor-bots-abi`); a missing DLL or one from 
 line in the host log, and the game runs without bots.
 
 ### 3.1 Commanders and squads
+- The bot code runs in `opfor_bots.dll` (crates/opfor-bots, HOST-11), loaded above the game's image in the same process and on the same tick, behind a small version-checked C table (crates/opfor-bots-abi). Without the DLL the game runs without bots.
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
   so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
 - Bot leaders receive the commander's ranked objectives; human leaders' orders override them.
@@ -143,8 +144,11 @@ line in the host log, and the game runs without bots.
 | BOT-32 | Commander as pacing director | medium term | 8 h |
 | BOT-33 | Camouflage and lighting in spotting | medium term | 8 h |
 | BOT-34 | Mode-aware behaviour | planned (v1) | 8 h |
-| BOT-35 | Commander upgrade: force-ratio allocation, reserve, ticket / time / mode awareness, situational priority and risk | built in Nemesis (a553f17); not yet in OPFOR's pinned Nemesis | |
-| BOT-36 | Host feeds the commander the match state (tickets, time, flags, charges); bumps the Nemesis pin | planned (v1) | 6 h |
+| BOT-35 | Commander upgrade: force-ratio allocation, reserve, ticket / time / mode awareness, situational priority and risk | built | |
+| BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
+| BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
+| BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | planned (v1) | 6 h |
+| BF43-BOT-03 | BF1943 bots never spawn | planned | 4 h |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 
 The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this
