@@ -356,6 +356,233 @@ pub fn is_deploy_screen_command(name: &str) -> bool {
     )
 }
 
+/// `[dev] enter_battle_kit` / `enter_battle_delay_ms` (BFBC1 multiplayer, round BC1-LIVE-04): BFBC1's `igm_mp`
+/// opens its deploy screen ("ENTER BATTLE") only on a button press, which the game takes only while its window has
+/// the focus, so `[dev] deploy_kit` (which waits for the screen's own commands) never acts in an unattended run
+/// without the focus. With this set, once the HUD's first command is `delay` old and the deploy screen has not
+/// opened by itself, the host makes the screen's commands itself - `selectKit(kit)`, `selectSpawnPoint('0')`,
+/// `doSpawn('')` - through the HUD dispatcher detour, from the UI event drain (run from the HUD update every frame).
+/// At most [`ENTER_BATTLE_TRIES`] tries, `delay` apart; it stops once the HUD reports an event after a try (the
+/// spawned soldier's `addEvent`s) or the deploy screen opens by itself. Set it for MP sessions only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnterBattle {
+    kit: i32,
+    delay: std::time::Duration,
+    hud_first: Option<std::time::Instant>,
+    last_try: Option<std::time::Instant>,
+    tries: u32,
+    injecting: bool,
+    spawned: bool,
+    screen_opened: bool,
+}
+
+/// Tries the host's own enter-battle makes per HUD (a refused spawn leaves the screen as it was).
+pub const ENTER_BATTLE_TRIES: u32 = 3;
+
+impl EnterBattle {
+    /// Off when `kit` is negative.
+    #[must_use]
+    pub fn new(kit: i32, delay_ms: u32) -> Self {
+        Self {
+            kit,
+            delay: std::time::Duration::from_millis(u64::from(delay_ms)),
+            hud_first: None,
+            last_try: None,
+            tries: 0,
+            injecting: false,
+            spawned: false,
+            screen_opened: false,
+        }
+    }
+
+    /// The kit index, or `None` when off.
+    #[must_use]
+    pub fn kit(&self) -> Option<i32> {
+        (self.kit >= 0).then_some(self.kit)
+    }
+
+    /// A new HUD (a new level): start over, keeping the settings.
+    pub fn reset(&mut self) {
+        *self = Self {
+            kit: self.kit,
+            delay: self.delay,
+            ..Self::new(-1, 0)
+        };
+    }
+
+    /// A HUD command (the movie's own; the host's own tries are not noted, see `injecting`).
+    pub fn on_hud_command(&mut self, name: &str, now: std::time::Instant) {
+        if self.kit < 0 || self.injecting {
+            return;
+        }
+        self.hud_first.get_or_insert(now);
+        if self.tries > 0 && name == "addEvent" {
+            self.spawned = true;
+        }
+        // the screen opened by itself (a button press, or the respawn screen after a death): it is the player's or
+        // `deploy_kit`'s from here on
+        if self.tries == 0 && (is_deploy_screen_command(name) || name == "doSpawn") {
+            self.screen_opened = true;
+        }
+    }
+
+    /// Called every frame: `Some(try number)` when the host should make the screen's commands now.
+    pub fn tick(&mut self, now: std::time::Instant) -> Option<u32> {
+        if self.kit < 0 || self.spawned || self.screen_opened || self.tries >= ENTER_BATTLE_TRIES {
+            return None;
+        }
+        let since = self.last_try.or(self.hud_first)?;
+        if now.duration_since(since) < self.delay {
+            return None;
+        }
+        self.tries += 1;
+        self.last_try = Some(now);
+        Some(self.tries)
+    }
+
+    /// The commands of one try, in the deploy screen's order.
+    #[must_use]
+    pub fn commands(&self) -> [(&'static str, String); 3] {
+        [
+            ("selectKit", self.kit.max(0).to_string()),
+            ("selectSpawnPoint", "0".to_owned()),
+            ("doSpawn", String::new()),
+        ]
+    }
+
+    /// Whether the HUD has reported an event after a try.
+    #[must_use]
+    pub fn spawned(&self) -> bool {
+        self.spawned
+    }
+}
+
+static ENTER_BATTLE: Mutex<Option<EnterBattle>> = Mutex::new(None);
+/// The HUD the dispatcher detour last saw (its `this`), for the host's own enter-battle commands.
+#[cfg(target_arch = "x86")]
+static ENTER_BATTLE_HUD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Set `[dev] enter_battle_kit` / `enter_battle_delay_ms` (from `opfor.ini`).
+pub fn set_dev_enter_battle(kit: i32, delay_ms: u32) {
+    if let Ok(mut g) = ENTER_BATTLE.lock() {
+        *g = (kit >= 0).then(|| EnterBattle::new(kit, delay_ms));
+    }
+}
+
+/// `[dev] idle_kick_off`: the server kicks a player whose input stays under `Game.NoInteractivityThresholdLimit` for
+/// `Game.NoInteractivityTimeoutTime` seconds (300 by default) back to the menus ("Idle timeout"); the virtual pad
+/// does not count, so unattended runs left the level after five minutes. With this set the host zeroes the timeout
+/// (0 = never) once a match is up.
+static DEV_IDLE_KICK_OFF: AtomicBool = AtomicBool::new(false);
+#[cfg(target_arch = "x86")]
+static DEV_IDLE_KICK_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Set `[dev] idle_kick_off` (from `opfor.ini`).
+pub fn set_dev_idle_kick_off(on: bool) {
+    DEV_IDLE_KICK_OFF.store(on, Ordering::Relaxed);
+}
+
+/// The engine settings registry (SET-ENG-1), its by-name field lookup and the Uint32 type object.
+#[cfg(target_arch = "x86")]
+const SETTINGS_REGISTRY_PTR: usize = 0x0155_CFDC;
+#[cfg(target_arch = "x86")]
+const SETTINGS_LOOKUP_FN: usize = 0x004F_4C40;
+#[cfg(target_arch = "x86")]
+const SETTINGS_TYPE_UINT32: usize = 0x01BF_03A4;
+
+#[cfg(target_arch = "x86")]
+fn dev_idle_kick_tick() {
+    if !DEV_IDLE_KICK_OFF.load(Ordering::Relaxed) || DEV_IDLE_KICK_DONE.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    type LookupFn = unsafe extern "fastcall" fn(usize, usize, *const u8, usize) -> *mut u32;
+    let name = b"Game.NoInteractivityTimeoutTime\0";
+    unsafe {
+        let registry = *(SETTINGS_REGISTRY_PTR as *const usize);
+        if registry == 0 {
+            DEV_IDLE_KICK_DONE.store(false, Ordering::Relaxed);
+            return;
+        }
+        let lookup: LookupFn = std::mem::transmute(SETTINGS_LOOKUP_FN);
+        let field = lookup(registry, 0, name.as_ptr(), SETTINGS_TYPE_UINT32);
+        if field.is_null() {
+            crate::log_line("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime not found");
+            return;
+        }
+        let was = *field;
+        *field = 0;
+        crate::log_line(&format!("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime {was} -> 0"));
+    }
+}
+
+/// The dispatcher detour's half: note the command (and a new HUD).
+#[cfg(target_arch = "x86")]
+fn enter_battle_note(hud_self: *mut c_void, name: &str) {
+    let Ok(mut g) = ENTER_BATTLE.lock() else {
+        return;
+    };
+    let Some(eb) = g.as_mut() else {
+        return;
+    };
+    if eb.injecting {
+        return;
+    }
+    let hud = hud_self as usize;
+    if ENTER_BATTLE_HUD.swap(hud, Ordering::AcqRel) != hud {
+        eb.reset();
+    }
+    eb.on_hud_command(name, std::time::Instant::now());
+}
+
+/// `[dev] enter_battle_kit`: the per-frame half, from the UI event drain (the HUD update's context). Only in a
+/// BFBC1 match.
+#[cfg(target_arch = "x86")]
+pub fn enter_battle_tick() {
+    if crate::ui_state::current_scene() != crate::ui_state::GameScene::InMatch {
+        return;
+    }
+    dev_idle_kick_tick();
+    if crate::ui_state::current_era() != ModeId::Bfbc1 {
+        return;
+    }
+    let hud = ENTER_BATTLE_HUD.load(Ordering::Acquire);
+    if hud == 0 {
+        return;
+    }
+    let (try_no, cmds) = {
+        let Ok(mut g) = ENTER_BATTLE.lock() else {
+            return;
+        };
+        let Some(eb) = g.as_mut() else {
+            return;
+        };
+        let Some(t) = eb.tick(std::time::Instant::now()) else {
+            return;
+        };
+        eb.injecting = true;
+        (t, eb.commands())
+    };
+    crate::log_line(&format!(
+        "era_ui: [dev] enter_battle: {}('{}') + {}('{}') + {} (try {try_no} of {ENTER_BATTLE_TRIES})",
+        cmds[0].0, cmds[0].1, cmds[1].0, cmds[1].1, cmds[2].0
+    ));
+    for (name, args) in &cmds {
+        let name_c = std::ffi::CString::new(*name).unwrap_or_default();
+        let args_c = std::ffi::CString::new(args.as_str()).unwrap_or_default();
+        unsafe {
+            detour_ingame_fscommand(
+                hud as *mut c_void,
+                std::ptr::null_mut(),
+                name_c.as_ptr().cast(),
+                args_c.as_ptr().cast(),
+            );
+        }
+    }
+    if let Some(eb) = ENTER_BATTLE.lock().ok().as_mut().and_then(|g| g.as_mut()) {
+        eb.injecting = false;
+    }
+}
+
 /// `[dev] deploy_kit`: once the deploy screen has been up for the delay, select the kit and deploy, as the screen's
 /// own `selectKit` + `doSpawn` would (through this detour, so the usual shims and logs apply).
 #[cfg(target_arch = "x86")]
@@ -475,6 +702,9 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
         }
     }
     dev_deploy_tick(hud_self, edx, mode, &name, &args);
+    if mode == ModeId::Bfbc1 {
+        enter_battle_note(hud_self, &name);
+    }
 
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
@@ -810,6 +1040,75 @@ mod tests {
         for c in ["doSpawn", "pauseGame", "isInParty", ""] {
             assert!(!is_deploy_screen_command(c));
         }
+    }
+
+    #[test]
+    fn enter_battle_is_off_with_a_negative_kit() {
+        let t0 = std::time::Instant::now();
+        let mut eb = EnterBattle::new(-1, 0);
+        eb.on_hud_command("enterMenu", t0);
+        assert_eq!(eb.kit(), None);
+        assert_eq!(eb.tick(t0 + std::time::Duration::from_secs(60)), None);
+    }
+
+    #[test]
+    fn enter_battle_waits_for_the_hud_then_tries_three_times_a_delay_apart() {
+        let s = std::time::Duration::from_secs;
+        let t0 = std::time::Instant::now();
+        let mut eb = EnterBattle::new(2, 15_000);
+        // nothing before the HUD's first command
+        assert_eq!(eb.tick(t0 + s(100)), None);
+        eb.on_hud_command("enterMenu", t0);
+        eb.on_hud_command("enableGameInput", t0 + s(1));
+        assert_eq!(eb.tick(t0 + s(14)), None);
+        assert_eq!(eb.tick(t0 + s(15)), Some(1));
+        assert_eq!(eb.tick(t0 + s(16)), None);
+        assert_eq!(eb.tick(t0 + s(30)), Some(2));
+        assert_eq!(eb.tick(t0 + s(45)), Some(3));
+        assert_eq!(eb.tick(t0 + s(200)), None);
+        assert_eq!(
+            eb.commands(),
+            [
+                ("selectKit", "2".to_owned()),
+                ("selectSpawnPoint", "0".to_owned()),
+                ("doSpawn", String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn enter_battle_stops_once_the_hud_reports_the_spawn() {
+        let s = std::time::Duration::from_secs;
+        let t0 = std::time::Instant::now();
+        let mut eb = EnterBattle::new(0, 1000);
+        eb.on_hud_command("enterMenu", t0);
+        // an event before any try is not a spawn
+        eb.on_hud_command("addEvent", t0);
+        assert!(!eb.spawned());
+        assert_eq!(eb.tick(t0 + s(1)), Some(1));
+        // the host's own commands are not the screen's
+        eb.injecting = true;
+        eb.on_hud_command("selectKit", t0 + s(1));
+        eb.injecting = false;
+        eb.on_hud_command("addEvent", t0 + s(2));
+        assert!(eb.spawned());
+        assert_eq!(eb.tick(t0 + s(10)), None);
+    }
+
+    #[test]
+    fn enter_battle_leaves_a_screen_that_opened_by_itself_and_resets_per_hud() {
+        let s = std::time::Duration::from_secs;
+        let t0 = std::time::Instant::now();
+        let mut eb = EnterBattle::new(1, 1000);
+        eb.on_hud_command("enterMenu", t0);
+        eb.on_hud_command("selectKit", t0);
+        assert_eq!(eb.tick(t0 + s(5)), None);
+        // a new HUD (the next level) starts over with the same settings
+        eb.reset();
+        assert_eq!(eb.kit(), Some(1));
+        assert_eq!(eb.tick(t0 + s(5)), None);
+        eb.on_hud_command("enterMenu", t0 + s(5));
+        assert_eq!(eb.tick(t0 + s(6)), Some(1));
     }
 
     #[test]

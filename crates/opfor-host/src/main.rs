@@ -651,6 +651,15 @@ fn main() {
                 .and_then(|v| v.trim().trim_matches('"').parse().ok())
                 .unwrap_or(8000),
         );
+        era_ui::set_dev_enter_battle(
+            ini::get(&opfor_ini, "dev", "enter_battle_kit")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(-1),
+            ini::get(&opfor_ini, "dev", "enter_battle_delay_ms")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(15000),
+        );
+        era_ui::set_dev_idle_kick_off(ini::get_bool(&opfor_ini, "dev", "idle_kick_off", false));
         let patched = unsafe { hooks::install_all() };
         let sb_hooks = unsafe { server_browser::install_hooks() };
         let prof_hooks = unsafe { profile::install(&root) };
