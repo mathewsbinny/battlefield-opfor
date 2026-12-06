@@ -240,7 +240,8 @@ impl HpdWorld {
         out
     }
 
-    /// Node count.
+    /// Node count (tests).
+    #[cfg(test)]
     #[must_use]
     pub fn len(&self) -> usize {
         self.nodes.len()
