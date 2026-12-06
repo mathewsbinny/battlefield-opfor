@@ -428,6 +428,9 @@ pub struct Rule {
     pub scale: f32,
     /// Add the concept to the map when it is missing (the console's seat cycle, `ConceptNextPosition`).
     pub add: bool,
+    /// Keyboard keys (`IDK_*`) given to a concept this layout adds (`key=IDK_Tab`): a concept DICE kept in another
+    /// partition keeps its key once the user map holds it. Never written into a concept the map already has.
+    pub keys: Vec<String>,
 }
 
 /// An era's layout: rules per user map; `shared` rules apply to every map holding the concept.
@@ -437,7 +440,8 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// Parse the layout text: `[map]` sections of `Concept = input[, -input] [sq] [scale=x] [add]` lines.
+    /// Parse the layout text: `[map]` sections of `Concept = input[, -input] [sq] [scale=x] [add] [key=IDK_x]`
+    /// lines.
     ///
     /// # Errors
     /// A line outside a section, an unknown input or concept name, or a bad option.
@@ -465,6 +469,7 @@ impl Layout {
                 square: false,
                 scale: 1.0,
                 add: false,
+                keys: Vec::new(),
             };
             for part in spec.split(',') {
                 for tok in part.split_whitespace() {
@@ -472,6 +477,11 @@ impl Layout {
                         rule.square = true;
                     } else if tok == "add" {
                         rule.add = true;
+                    } else if let Some(k) = tok.strip_prefix("key=") {
+                        if !k.starts_with("IDK_") || k.len() < 5 {
+                            return Err(format!("line {}: bad key {k}", n + 1));
+                        }
+                        rule.keys.push(k.to_string());
                     } else if let Some(v) = tok.strip_prefix("scale=") {
                         rule.scale = v
                             .parse()
@@ -528,7 +538,7 @@ impl Layout {
 /// `InputDevicePadButtons` names the layouts may use (the game's Logitech-profile names; HOST-02's pad read feeds
 /// them: D-pad `L*`, A / B / X / Y = `Rdown` / `Rright` / `Rleft` / `Rup`, `Ltrigger` / `Rtrigger` = LT / RT,
 /// `Ltrigger2` / `Rtrigger2` = LB / RB, `alt` = Back, `start`, stick clicks; `Rtopleft` / `Rtopright` = the host's
-/// one-frame inventory-cycle pulses).
+/// one-frame inventory-cycle pulses in BFBC1 / BF1943; in the `BFBC2` folder `Rtopleft` is Back held, the scoreboard).
 pub const PAD_BUTTONS: [&str; 18] = [
     "IDB_Lup",
     "IDB_Ldown",
@@ -596,18 +606,99 @@ pub const CONCEPTS: [&str; 40] = [
     "ConceptSelectEntry1",
 ];
 
+/// The console look response of an era, applied by the host to the right stick (HOST-02 live, 2026-12-06): the
+/// game's Default concept partition binds the right stick to `ConceptYaw` / `ConceptPitch` unscaled, and on foot the
+/// stick reached the PC soldier aimer (made for mouse counts) at that full range, whatever scale the user map's own
+/// row carried: a stick just past its dead zone turned at about 120 degrees a second. So the host shapes the stick
+/// itself (as OPFOR's tested pad read did): for a tilt `s` the console rate is `curve(s) x speed` rad/s, sent as
+/// `rate x` [`PAD_RATE`]. On foot the rows are unscaled; vehicle rows on the right stick scale it back to 0 - 1
+/// ([`LookTuning::vehicle_scale`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LookTuning {
+    /// The console's input polynomial: coefficients of `s^1 .. s^8`.
+    pub curve: [f32; 8],
+    /// The console aimer's yaw / pitch speeds.
+    pub yaw_speed: f32,
+    pub pitch_speed: f32,
+    /// The look value per rad/s in this era ([`PAD_RATE`]).
+    pub rate: f32,
+}
+
+/// The soldier look value per rad/s on foot, measured live (HOST-02, DX11, 2026-12-06), the same on both axes: BFBC2
+/// MP_005 and BF1943 Wake turn about 1.75 rad/s for a value of 0.001; BFBC1 Harbour needs 100 times that (its era's
+/// soldier aimer data differs). Whether the path counts per frame (frame-rate dependent) is not settled; HOST-04 owns
+/// fine tuning.
+pub const PAD_RATE: f32 = 1.0 / 1750.0;
+/// BFBC1's look value per rad/s (see [`PAD_RATE`]).
+pub const PAD_RATE_BFBC1: f32 = 1.0 / 17.5;
+
+impl LookTuning {
+    /// The console curve at tilt `s` (0 - 1).
+    #[must_use]
+    pub fn curve_at(&self, s: f32) -> f32 {
+        let s = s.clamp(0.0, 1.0);
+        let mut p = s;
+        let mut v = 0.0;
+        for c in self.curve {
+            v += c * p;
+            p *= s;
+        }
+        v
+    }
+
+    /// The stick value the host sends for a full tilt: (yaw axis, pitch axis).
+    #[must_use]
+    pub fn full_stick(&self) -> (f32, f32) {
+        let t = self.curve_at(1.0);
+        (t * self.yaw_speed * self.rate, t * self.pitch_speed * self.rate)
+    }
+
+    /// The `ScaleValue` a vehicle row on the right stick needs to see 0 - 1 again: (X, Y).
+    #[must_use]
+    pub fn vehicle_scale(&self) -> (f32, f32) {
+        let (x, y) = self.full_stick();
+        (1.0 / x, 1.0 / y)
+    }
+}
+
+/// The look response per era folder (`docs/engine/input.md`, the games' aimers): BFBC2's Xbox 0.1x + 0.4x^2 at
+/// 3.5 / 2.5 (its acceleration above 90 % left out); BF1943 0.3x + 0.4x^4 + 0.3x^8 at 4 / 1.5; BFBC1 0.3x + 0.7x^4
+/// at 4.5 / 1.5.
+#[must_use]
+pub fn look_tuning(folder: &str) -> LookTuning {
+    match folder {
+        "BF1943" => LookTuning {
+            curve: [0.3, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.3],
+            yaw_speed: 4.0,
+            pitch_speed: 1.5,
+            rate: PAD_RATE,
+        },
+        "BFBC1" => LookTuning {
+            curve: [0.3, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0],
+            yaw_speed: 4.5,
+            pitch_speed: 1.5,
+            rate: PAD_RATE_BFBC1,
+        },
+        _ => LookTuning {
+            curve: [0.1, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            yaw_speed: 3.5,
+            pitch_speed: 2.5,
+            rate: PAD_RATE,
+        },
+    }
+}
+
 /// BFBC2's Xbox default (map 0 of `DefaultSoldierInput`, `LandVehicleInput`, `SimpleHeliVehicleInput`; Onslaught's
 /// Xbox DLC carries the same): the layout of the `BFBC2` folder (BFBC2, Vietnam, Onslaught).
 ///
-/// Look speed (soldier `ConceptYaw` / `ConceptPitch` `ScaleValue`): the PC soldier aimer turns its input with
-/// 0.3u + 0.4u^4 + 0.3u^8 at 105 / 60 (made for mouse counts x 0.0003); the console turned a full squared stick at
-/// (0.1 + 0.4) x 3.5 / 2.5. A full stick therefore needs u = 0.5 x 3.5 / 105 / 0.3 = 0.0556 (yaw) and
-/// 0.5 x 2.5 / 60 / 0.3 = 0.0694 (pitch) - DICE's console turn rate through the PC aimer, no aim assist added.
+/// Look: the host shapes the right stick to the era's console rate ([`look_tuning`]); soldier rows are unscaled and
+/// vehicle rows on the right stick carry [`LookTuning::vehicle_scale`] (a test checks the numbers).
 pub const LAYOUT_BFBC2: &str = "
 [shared]
 ConceptChangeVehicle = IDB_Rright         ; B: interact / enter / exit
 ConceptToggleCamera = IDB_Lup             ; D-pad up
-ConceptCommMenu1 = IDB_alt                ; Back: order / spot
+ConceptCommMenu1 = IDB_alt                ; Back tapped: order / spot
+ConceptScoreboard = IDB_Rtopleft add key=IDK_Tab   ; Back held: scoreboard (host: Back held -> Rtopleft)
 [infantry]
 ConceptFire = IDB_Rtrigger
 ConceptZoom = IDB_Ltrigger
@@ -621,8 +712,8 @@ ConceptSelectInventoryItem4 = IDB_Lright
 ConceptSelectInventoryItem5 = IDB_Ldown
 ConceptMoveFB = IDA_Axis0Y sq
 ConceptMoveLR = IDA_Axis0X sq
-ConceptYaw = IDA_Axis1X sq scale=0.0556
-ConceptPitch = IDA_Axis1Y sq scale=0.0694
+ConceptYaw = IDA_Axis1X                   ; the host shapes the right stick (LookTuning)
+ConceptPitch = IDA_Axis1Y
 ConceptJump = IDB_Rdown                   ; A: jump / parachute
 ConceptSprint = IDB_Lthumb
 ConceptChangePose = IDB_Rthumb
@@ -631,8 +722,8 @@ ConceptFire = IDB_Ltrigger2               ; LB
 ConceptMoveFB = IDB_Rtrigger              ; RT throttle
 ConceptBrake = IDB_Ltrigger               ; LT brake / reverse
 ConceptMoveLR = IDA_Axis0X sq             ; steer
-ConceptPitch = IDA_Axis1Y sq              ; turret
-ConceptRoll = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y scale=1400      ; turret (right stick back to 0 - 1: LookTuning::vehicle_scale)
+ConceptRoll = IDA_Axis1X scale=1000
 ConceptZoom = IDB_Rtrigger2               ; RB: zoom / alt fire
 ConceptSnapViewCamera = IDB_Ldown
 ConceptSelectInventoryItem9 = IDB_Lleft   ; radio
@@ -640,8 +731,8 @@ ConceptNextPosition = IDB_Rdown add       ; A: change seat
 [air]
 ConceptFire = IDB_Ltrigger2
 ConceptMoveFB = IDB_Rtrigger, -IDB_Ltrigger   ; RT climb, LT descend (no Brake concept in air)
-ConceptPitch = IDA_Axis1Y sq
-ConceptYaw = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y scale=1400
+ConceptYaw = IDA_Axis1X scale=1000
 ConceptRoll = IDA_Axis0X sq
 ConceptZoom = IDB_Rtrigger2
 ConceptAltFire = IDB_Rtrigger2            ; RB: alt fire / countermeasure
@@ -652,12 +743,13 @@ ConceptJump = IDB_Rdown                   ; UAV throttle (pilots: unmapped)
 ConceptChangePose = IDB_Rleft             ; UAV brake
 ";
 
-/// BF1943's Xbox default (inventory section 6.2). Soldier look: console 4 / 1.5 through the PC aimer (as BFBC2's).
+/// BF1943's Xbox default (inventory section 6.2). Look as [`LAYOUT_BFBC2`] with BF1943's [`look_tuning`].
 pub const LAYOUT_BF1943: &str = "
 [shared]
 ConceptChangeVehicle = IDB_Rright
 ConceptToggleCamera = IDB_Lup
 ConceptCommMenu1 = IDB_alt
+ConceptScoreboard = IDB_alt add key=IDK_Tab   ; Back: order + scoreboard (both bumpers cycle the inventory)
 [infantry]
 ConceptFire = IDB_Rtrigger
 ConceptZoom = IDB_Ltrigger
@@ -667,8 +759,8 @@ ConceptAltFire = IDB_Rup
 ConceptCyclePrimaryInventory = IDB_Rtopright, -IDB_Rtopleft   ; RB / LB: cycle inventory (host pulses)
 ConceptMoveFB = IDA_Axis0Y sq
 ConceptMoveLR = IDA_Axis0X sq
-ConceptYaw = IDA_Axis1X sq scale=0.0635
-ConceptPitch = IDA_Axis1Y sq scale=0.0417
+ConceptYaw = IDA_Axis1X
+ConceptPitch = IDA_Axis1Y
 ConceptJump = IDB_Rdown
 ConceptSprint = IDB_Lthumb
 ConceptChangePose = IDB_Rthumb
@@ -677,8 +769,8 @@ ConceptFire = IDB_Rtrigger
 ConceptMoveFB = IDB_Ltrigger              ; LT throttle
 ConceptBrake = IDB_Ltrigger2              ; LB brake
 ConceptMoveLR = IDA_Axis0X sq
-ConceptPitch = IDA_Axis1Y sq
-ConceptRoll = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y scale=1166.6667
+ConceptRoll = IDA_Axis1X scale=437.5
 ConceptZoom = IDB_Rtrigger2               ; RB countermeasure / alt fire
 ConceptSnapViewCamera = IDB_Ldown
 ConceptSelectInventoryItem9 = IDB_Lleft   ; radio
@@ -687,8 +779,8 @@ ConceptNextPosition = IDB_Rdown add
 ConceptFire = IDB_Rtrigger
 ConceptMoveFB = IDB_Ltrigger              ; LT throttle
 ConceptYaw = IDA_Axis0X sq                ; rudder
-ConceptPitch = IDA_Axis1Y sq
-ConceptRoll = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y scale=1166.6667
+ConceptRoll = IDA_Axis1X scale=437.5
 ConceptZoom = IDB_Ltrigger2               ; LB zoom
 ConceptAltFire = IDB_Rtrigger2            ; RB countermeasure
 ConceptFireCountermeasure = IDB_Rtrigger2 ; RB: the planes' bombs (EiaFireCountermeasure, BF43-FIX-09; key X: DICE's Shared row)
@@ -696,11 +788,11 @@ ConceptSnapViewCamera = IDB_Ldown
 ConceptNextPosition = IDB_Rdown add
 ";
 
-/// BFBC1's Xbox default (inventory section 5.2). Soldier look: console 4.5 / 1.5 with 0.3x + 0.7x^4 (1.0 at a full
-/// stick) through the PC aimer.
+/// BFBC1's Xbox default (inventory section 5.2). Look as [`LAYOUT_BFBC2`] with BFBC1's [`look_tuning`].
 pub const LAYOUT_BFBC1: &str = "
 [shared]
 ConceptChangeVehicle = IDB_Rright
+ConceptScoreboard = IDB_alt add key=IDK_Tab   ; Back: scoreboard
 [infantry]
 ConceptFire = IDB_Rtrigger
 ConceptZoom = IDB_Ltrigger
@@ -710,8 +802,8 @@ ConceptAltFire = IDB_Rup
 ConceptCyclePrimaryInventory = IDB_Rtopright, -IDB_Rtopleft   ; RB weapon / launcher, LB kit items
 ConceptMoveFB = IDA_Axis0Y sq
 ConceptMoveLR = IDA_Axis0X sq
-ConceptYaw = IDA_Axis1X sq scale=0.1429
-ConceptPitch = IDA_Axis1Y sq scale=0.0833
+ConceptYaw = IDA_Axis1X
+ConceptPitch = IDA_Axis1Y
 ConceptJump = IDB_Rdown
 ConceptSprint = IDB_Lthumb
 ConceptChangePose = IDB_Rthumb
@@ -720,8 +812,8 @@ ConceptFire = IDB_Rtrigger
 ConceptMoveFB = IDB_Ltrigger
 ConceptBrake = IDB_Ltrigger2
 ConceptMoveLR = IDA_Axis0X sq
-ConceptPitch = IDA_Axis1Y sq
-ConceptRoll = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y scale=11.6667
+ConceptRoll = IDA_Axis1X scale=3.8889
 ConceptZoom = IDB_Rtrigger2               ; tank countermeasure / alt fire
 ConceptToggleCamera = IDB_Rthumb
 ConceptSelectInventoryItem9 = IDB_Ldown   ; car radio
@@ -730,13 +822,69 @@ ConceptNextPosition = IDB_Rup add         ; Y: change seat
 ConceptFire = IDB_Rtrigger
 ConceptMoveFB = IDA_Axis0Y sq, IDB_Ltrigger2, -IDB_Ltrigger   ; LS up / LB throttle, LS down / LT brake
 ConceptRoll = IDA_Axis0X sq
-ConceptYaw = IDA_Axis1X sq
-ConceptPitch = IDA_Axis1Y sq
+ConceptYaw = IDA_Axis1X scale=3.8889
+ConceptPitch = IDA_Axis1Y scale=11.6667
 ConceptAltFire = IDB_Rtrigger2
 ConceptZoom = IDB_Rtrigger2
 ConceptToggleCamera = IDB_Rthumb
 ConceptNextPosition = IDB_Rup add
 ";
+
+/// Pad rows earlier versions of this module wrote (HOST-02 of 2026-12-05: the stick look scaled in the bindings),
+/// per era folder: a concept whose pad rows are exactly one of these is rewritten from the current layout, as if it
+/// were unbound. A row the player set differs and is kept.
+pub const RETIRED_ROWS: [(&str, &str); 3] = [
+    (
+        "BFBC2",
+        "[infantry]
+ConceptYaw = IDA_Axis1X sq scale=0.0556
+ConceptPitch = IDA_Axis1Y sq scale=0.0694
+         [land]
+ConceptPitch = IDA_Axis1Y sq
+ConceptRoll = IDA_Axis1X sq
+         [air]
+ConceptPitch = IDA_Axis1Y sq
+ConceptYaw = IDA_Axis1X sq
+",
+    ),
+    (
+        "BF1943",
+        "[infantry]
+ConceptYaw = IDA_Axis1X sq scale=0.0635
+ConceptPitch = IDA_Axis1Y sq scale=0.0417
+         [land]
+ConceptPitch = IDA_Axis1Y sq
+ConceptRoll = IDA_Axis1X sq
+         [air]
+ConceptPitch = IDA_Axis1Y sq
+ConceptRoll = IDA_Axis1X sq
+",
+    ),
+    (
+        "BFBC1",
+        "[infantry]
+ConceptYaw = IDA_Axis1X sq scale=0.1429
+ConceptPitch = IDA_Axis1Y sq scale=0.0833
+         [land]
+ConceptPitch = IDA_Axis1Y sq
+ConceptRoll = IDA_Axis1X sq
+         [air]
+ConceptYaw = IDA_Axis1X sq
+ConceptPitch = IDA_Axis1Y sq
+",
+    ),
+];
+
+/// The retired rows of an era folder (an empty layout for none).
+#[must_use]
+pub fn retired_for(folder: &str) -> Layout {
+    let f = if folder == "BF1943" || folder == "BFBC1" { folder } else { "BFBC2" };
+    RETIRED_ROWS
+        .iter()
+        .find(|(n, _)| *n == f)
+        .and_then(|(_, t)| Layout::parse(t).ok())
+        .unwrap_or_default()
+}
 
 /// The layout text for an era's user folder (`BFBC2`, `BFBC1`, `BF1943`).
 #[must_use]
@@ -778,6 +926,66 @@ fn fmt_scale(v: f32) -> String {
     }
 }
 
+/// Unbind the pad rows of `map` that are exactly one of `retired`'s rules (inputs, halves, squaring, scale), so
+/// [`apply_layout`] writes the current rows there. Returns one line per concept unbound.
+///
+/// # Errors
+/// A map without its `EntryInputActionMapData`.
+pub fn retire_rows(doc: &mut Doc, map: &str, retired: &Layout) -> Result<Vec<String>, String> {
+    let mi = map_index(doc)?;
+    let mut out = Vec::new();
+    let actions = doc.instances[mi].array("Actions").cloned().unwrap_or_default();
+    for rule in retired.rules_for(map) {
+        for cg in actions.iter().filter_map(|r| ref_guid(r)) {
+            let Some(c) = doc.get(cg) else { continue };
+            if c.field("ConceptIdentifier") != Some(rule.concept.as_str()) {
+                continue;
+            }
+            let bound: Vec<String> = c
+                .array("InputActions")
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|r| ref_guid(r))
+                .filter(|g| doc.get(g).is_some_and(|i| i.is("PadInputActionData") && pad_is_bound(i)))
+                .map(str::to_string)
+                .collect();
+            if bound.len() != rule.binds.len() {
+                continue;
+            }
+            let same = bound.iter().zip(&rule.binds).all(|(g, b)| {
+                let Some(i) = doc.get(g) else { return false };
+                let axis = b.input.starts_with("IDA_");
+                let input = if axis { i.field("Axis") } else { i.field("Button") };
+                input == Some(b.input.as_str())
+                    && i.field("NegateValue").unwrap_or("false") == if b.negate { "true" } else { "false" }
+                    && i.field("UseSquareInput").unwrap_or("false") == if axis && rule.square { "true" } else { "false" }
+                    && i.field("ScaleValue").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| (v - rule.scale).abs() < 1e-4)
+            });
+            if !same {
+                continue;
+            }
+            for g in &bound {
+                if let Some(ix) = doc.index_of(g) {
+                    let p = &mut doc.instances[ix];
+                    for (n, v) in [
+                        ("IsAnalog", "false"),
+                        ("NegateValue", "false"),
+                        ("Axis", "IDA_Undefined"),
+                        ("ScaleValue", "1"),
+                        ("UseSquareInput", "false"),
+                        ("Button", "IDB_Undefined"),
+                    ] {
+                        p.set_field(n, v);
+                    }
+                }
+            }
+            out.push(format!("{map}: {} retired row unbound", rule.concept));
+        }
+    }
+    Ok(out)
+}
+
 /// Write `layout`'s pad entries into user map `map` (one of [`USER_MAPS`]): only concepts with no bound pad entry
 /// are touched (their unbound entries reused, missing ones added); concepts marked `add` are created when the map
 /// lacks them. Keyboard and mouse entries are never changed. Returns one line per change (none when the map already
@@ -810,14 +1018,30 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
             }
             let g = make_guid(&taken, &[map, &rule.concept, "concept"]);
             taken.insert(g.clone());
+            let mut key_refs = Vec::new();
+            let mut key_insts = Vec::new();
+            for (k, key) in rule.keys.iter().enumerate() {
+                let kg = make_guid(&taken, &[map, &rule.concept, "key", &k.to_string()]);
+                taken.insert(kg.clone());
+                key_refs.push(format!("GUID{kg}"));
+                key_insts.push(Instance {
+                    guid: kg,
+                    ty: format!("{T_PREFIX}KeyboardInputActionData"),
+                    members: [("IsAnalog", "false"), ("NegateValue", "false"), ("Key", key.as_str())]
+                        .iter()
+                        .map(|(n, v)| Member::Field((*n).into(), (*v).into()))
+                        .collect(),
+                });
+            }
             doc.instances.push(Instance {
                 guid: g.clone(),
                 ty: format!("{T_PREFIX}InputActionsData"),
                 members: vec![
                     Member::Field("ConceptIdentifier".into(), rule.concept.clone()),
-                    Member::Array("InputActions".into(), Vec::new()),
+                    Member::Array("InputActions".into(), key_refs),
                 ],
             });
+            doc.instances.extend(key_insts);
             if let Some(a) = doc.instances[mi].array_mut("Actions") {
                 a.push(format!("GUID{g}"));
             }
@@ -1169,6 +1393,103 @@ mod tests {
         assert_eq!(rule.binds.len(), 1);
         assert_eq!(rule.binds[0].input, "IDB_Rtrigger2");
         assert!(!rule.binds[0].negate && !rule.add);
+    }
+
+    /// HOST-02: the scoreboard is a Default-partition concept (Tab) DICE's shared controls screen lists; a layout
+    /// that adds it to a user map gives it its key too, so the keyboard keeps Tab, and a second pass changes nothing.
+    #[test]
+    fn an_added_concept_keeps_its_key() {
+        let mut d = infantry();
+        let l = Layout::parse("[shared]
+ConceptScoreboard = IDB_Rtopleft add key=IDK_Tab
+").unwrap();
+        let ch = apply_layout(&mut d, "infantry", &l).unwrap();
+        assert!(ch.iter().any(|c| c == "infantry: ConceptScoreboard added"), "{ch:?}");
+        let c = d
+            .instances
+            .iter()
+            .find(|i| i.field("ConceptIdentifier") == Some("ConceptScoreboard"))
+            .unwrap();
+        let entries: Vec<&Instance> = c
+            .array("InputActions")
+            .unwrap()
+            .iter()
+            .filter_map(|r| d.get(ref_guid(r).unwrap()))
+            .collect();
+        assert_eq!(entries.len(), 2);
+        assert!(entries[0].is("KeyboardInputActionData"));
+        assert_eq!(entries[0].field("Key"), Some("IDK_Tab"));
+        assert_eq!(entries[1].field("Button"), Some("IDB_Rtopleft"));
+        // the file keeps concept-then-entries order and every reference resolves
+        let re = Doc::parse(&d.to_game_xml()).unwrap();
+        let ci = re.index_of(&c.guid).unwrap();
+        assert!(re.instances[ci + 1].is("KeyboardInputActionData"));
+        assert!(re.instances[ci + 2].is("PadInputActionData"));
+        assert!(apply_layout(&mut d, "infantry", &l).unwrap().is_empty());
+        // every built-in layout gives the pad a scoreboard and keeps Tab
+        for folder in ["BFBC2", "BFBC1", "BF1943"] {
+            for map in USER_MAPS {
+                let r = layout_for(folder);
+                let s = r.rules_for(map).into_iter().find(|r| r.concept == "ConceptScoreboard");
+                let s = s.unwrap_or_else(|| panic!("{folder} {map}: no scoreboard"));
+                assert!(s.add && s.keys == ["IDK_Tab"], "{folder} {map}");
+            }
+        }
+        assert!(Layout::parse("[shared]
+ConceptScoreboard = IDB_alt key=Tab
+").is_err());
+    }
+
+    /// HOST-02 live: the look is shaped by the host; soldier rows unscaled, vehicle right-stick rows scaled back to
+    /// 0 - 1 by exactly the era's full-stick value; rows of the earlier version are rewritten, a player's are kept.
+    #[test]
+    fn look_rows_match_the_tuning_and_retired_rows_are_rewritten() {
+        for folder in ["BFBC2", "BFBC1", "BF1943"] {
+            let tune = look_tuning(folder);
+            let (sx, sy) = tune.vehicle_scale();
+            let l = layout_for(folder);
+            for r in l.rules_for("infantry") {
+                if r.concept == "ConceptYaw" || r.concept == "ConceptPitch" {
+                    assert!(!r.square && (r.scale - 1.0).abs() < 1e-6, "{folder} {}", r.concept);
+                }
+            }
+            for map in ["land", "air"] {
+                for r in l.rules_for(map) {
+                    for b in &r.binds {
+                        let want = match b.input.as_str() {
+                            "IDA_Axis1X" => sx,
+                            "IDA_Axis1Y" => sy,
+                            _ => continue,
+                        };
+                        assert!((r.scale / want - 1.0).abs() < 1e-5, "{folder} {map} {}: {} vs {want}", r.concept, r.scale);
+                        assert!(!r.square, "{folder} {map} {}", r.concept);
+                    }
+                }
+            }
+            assert!(!retired_for(folder).sections.is_empty());
+        }
+        // BFBC2: full stick 0.001 / 0.000714 (the console's 1.75 / 1.25 rad/s)
+        let (x, y) = look_tuning("BFBC2").full_stick();
+        assert!((x - 0.001).abs() < 1e-7 && (y - 1.25 / 1750.0).abs() < 1e-7);
+        // migration: the old row goes, the new one comes; a player's row stays
+        let mut d = infantry();
+        let old = Layout::parse("[infantry]
+ConceptYaw = IDA_Axis1X sq scale=0.0556
+").unwrap();
+        apply_layout(&mut d, "infantry", &old).unwrap();
+        let ch = retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap();
+        assert_eq!(ch, ["infantry: ConceptYaw retired row unbound"]);
+        let new = Layout::parse("[infantry]
+ConceptYaw = IDA_Axis1X
+").unwrap();
+        assert_eq!(apply_layout(&mut d, "infantry", &new).unwrap().len(), 1);
+        assert!(retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap().is_empty());
+        let mut d = infantry();
+        let mine = Layout::parse("[infantry]
+ConceptYaw = IDA_Axis1X sq scale=0.03
+").unwrap();
+        apply_layout(&mut d, "infantry", &mine).unwrap();
+        assert!(retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap().is_empty());
     }
 
     #[test]

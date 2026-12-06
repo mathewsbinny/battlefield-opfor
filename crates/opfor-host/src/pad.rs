@@ -14,10 +14,18 @@
 //! - **Inventory cycle:** the console games cycle weapons with one press (BFBC2's Y; BF1943 / BFBC1's RB / LB); the
 //!   PC concept steps once per frame while held, so a press becomes a one-frame pulse on `IDB_Rtopright` (next) or
 //!   `IDB_Rtopleft` (previous), the two triggers the PC pad never has.
+//! - **Scoreboard:** BFBC2 / Vietnam's Back is spot / order when tapped and the scoreboard while held (from
+//!   [`BACK_HOLD`]): held, the host lifts `IDB_alt` and holds `IDB_Rtopleft` (bound to `ConceptScoreboard`, with its
+//!   Tab key kept). BF1943 and BFBC1 use both pulse slots for the inventory, so their Back carries the scoreboard
+//!   itself.
+//! - **Look:** the game's Default concepts bind the right stick to the soldier's yaw / pitch unscaled, so a stick
+//!   reached the PC aimer (made for mouse counts) at full range and turned many times the console rate. The host
+//!   shapes the right stick to the era's console curve and speeds ([`opfor_vfs::inputmap::look_tuning`]); vehicle
+//!   rows scale it back to 0 - 1. `[input] look_speed` (default 1) multiplies the rate.
 //! - **Presets (INP6):** `[input] stick_preset` / `button_preset` apply to the read before it is used.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -80,6 +88,39 @@ pub struct PadFrame {
     pub axes: [f32; 4],
 }
 
+/// `[input] look_speed` as f32 bits (1.0 by default).
+static LOOK_SPEED: AtomicU32 = AtomicU32::new(0x3F80_0000);
+/// Dev tuning from the virtual pad file (`yaw_mul`, `pitch_mul`; 1.0 when absent), for live calibration.
+static YAW_MUL: AtomicU32 = AtomicU32::new(0x3F80_0000);
+static PITCH_MUL: AtomicU32 = AtomicU32::new(0x3F80_0000);
+
+/// The era's user folder for the look tuning.
+#[must_use]
+pub const fn era_folder(mode: ModeId) -> &'static str {
+    match mode {
+        ModeId::Bfbc2 | ModeId::Vietnam => "BFBC2",
+        ModeId::Bf1943 => "BF1943",
+        ModeId::Bfbc1 => "BFBC1",
+    }
+}
+
+/// Shape the right stick (after its dead zone, -1 - 1, Y up) to the era's console look rate, sent as the era's look
+/// value per rad/s: radially, so the direction is kept.
+#[must_use]
+pub fn shape_look(rx: f32, ry: f32, mode: ModeId, speed: f32) -> (f32, f32) {
+    use opfor_vfs::inputmap::look_tuning;
+    let m = (rx * rx + ry * ry).sqrt();
+    if m <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let tune = look_tuning(era_folder(mode));
+    let t = tune.curve_at(m.min(1.0)) * speed / m * tune.rate;
+    (rx * t * tune.yaw_speed, ry * t * tune.pitch_speed)
+}
+
+/// How long Back is held before it is the scoreboard (BFBC2 / Vietnam).
+pub const BACK_HOLD: Duration = Duration::from_millis(300);
+
 /// The buttons whose press cycles the inventory in an era: (next, previous).
 #[must_use]
 pub const fn cycle_buttons(mode: ModeId) -> (u16, u16) {
@@ -92,9 +133,10 @@ pub const fn cycle_buttons(mode: ModeId) -> (u16, u16) {
 }
 
 /// Build a frame from a pad state (after presets): XInput's dead zones (radial for the sticks), the triggers as
-/// independent axes, and the inventory pulses from the buttons pressed since `prev_buttons`.
+/// independent axes, the inventory pulses from the buttons pressed since `prev_buttons`, and (BFBC2 / Vietnam)
+/// the scoreboard while `back_held` (Back down for [`BACK_HOLD`]).
 #[must_use]
-pub fn frame_from(gp: &XInputGamepad, mode: ModeId, prev_buttons: u16) -> PadFrame {
+pub fn frame_from(gp: &XInputGamepad, mode: ModeId, prev_buttons: u16, back_held: bool) -> PadFrame {
     use crate::input_scheme::{apply_radial_deadzone, split_triggers};
     let deadzone = |v: i16| f32::from(v) / 32767.0;
     let (lx, ly) = apply_radial_deadzone(gp.thumb_lx, gp.thumb_ly, deadzone(LEFT_DEADZONE));
@@ -127,6 +169,16 @@ pub fn frame_from(gp: &XInputGamepad, mode: ModeId, prev_buttons: u16) -> PadFra
     if prev != 0 && pressed & prev != 0 {
         f.buttons[idb::RTOPLEFT] = 1.0;
     }
+    // BFBC2 / Vietnam have no "previous" pulse: their Rtopleft is the scoreboard
+    if prev == 0 && back_held && b & xb::BACK != 0 {
+        f.buttons[idb::ALT] = 0.0;
+        f.buttons[idb::RTOPLEFT] = 1.0;
+    }
+    let (rx, ry) = shape_look(rx, ry, mode, f32::from_bits(LOOK_SPEED.load(Ordering::Relaxed)));
+    let (rx, ry) = (
+        rx * f32::from_bits(YAW_MUL.load(Ordering::Relaxed)),
+        ry * f32::from_bits(PITCH_MUL.load(Ordering::Relaxed)),
+    );
     f.axes = [lx, ly, rx, ry];
     f
 }
@@ -190,9 +242,18 @@ fn read_virtual() -> Option<XInputGamepad> {
             Ok(m) if Some(m) == vp.modified => {}
             Ok(m) => {
                 vp.modified = Some(m);
-                vp.state = std::fs::read_to_string(&vp.path)
-                    .ok()
-                    .map(|t| parse_virtual(&t));
+                let text = std::fs::read_to_string(&vp.path).ok();
+                vp.state = text.as_deref().map(parse_virtual);
+                for (key, slot) in [("yaw_mul", &YAW_MUL), ("pitch_mul", &PITCH_MUL)] {
+                    let v = text
+                        .as_deref()
+                        .and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix(key)))
+                        .and_then(|r| r.trim().strip_prefix('='))
+                        .and_then(|v| v.trim().parse::<f32>().ok())
+                        .filter(|v| v.is_finite())
+                        .unwrap_or(1.0);
+                    slot.store(v.to_bits(), Ordering::Relaxed);
+                }
             }
             Err(_) => {
                 vp.modified = None;
@@ -290,8 +351,15 @@ pub fn read_pad() -> Option<(XInputGamepad, Source)> {
     Some((crate::input_scheme::remap_gamepad(gp, stick, button), src))
 }
 
-/// Read the `[dev] virtual_pad` / `OPFOR_VIRTUAL_PAD` setting (env wins).
+/// Read `[input] look_speed` and the `[dev] virtual_pad` / `OPFOR_VIRTUAL_PAD` setting (env wins).
 pub fn init(opfor_root: &Path, ini: &str) {
+    if let Some(v) = crate::ini::get(ini, "input", "look_speed")
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 4.0)
+    {
+        LOOK_SPEED.store(v.to_bits(), Ordering::Relaxed);
+        crate::log_line(&format!("pad: look speed x{v}"));
+    }
     let env = std::env::var("OPFOR_VIRTUAL_PAD")
         .ok()
         .filter(|v| !v.trim().is_empty());
@@ -324,8 +392,11 @@ pub fn init(opfor_root: &Path, ini: &str) {
 /// the player's own file when it is the game's current form (`MapDataVersion` 11 and up), else the install's base
 /// map (`cache\input\base`, from `opfor-cli input-maps`). A file is written only when something changed.
 pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Path>) {
-    use opfor_vfs::inputmap::{Doc, MAP_DATA_VERSION, USER_MAPS, apply_layout, layout_for};
+    use opfor_vfs::inputmap::{
+        Doc, MAP_DATA_VERSION, USER_MAPS, apply_layout, layout_for, retire_rows, retired_for,
+    };
     let layout = layout_for(folder);
+    let retired = retired_for(folder);
     let base = install_root.map(|r| r.join("cache").join("input").join("base"));
     let mut total = 0usize;
     for map in USER_MAPS {
@@ -345,7 +416,11 @@ pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Pa
             ));
             continue;
         };
-        match apply_layout(&mut doc, map, &layout) {
+        let retired_rows = retire_rows(&mut doc, map, &retired).unwrap_or_default();
+        match apply_layout(&mut doc, map, &layout).map(|mut c| {
+            c.extend(retired_rows);
+            c
+        }) {
             Ok(changes) if changes.is_empty() && had_own => {}
             Ok(changes) => {
                 let _ = std::fs::create_dir_all(input_dir);
@@ -375,6 +450,20 @@ pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Pa
 // ---------------------------------------------------------------------------------------------------------------
 
 static PREV_BUTTONS: AtomicU16 = AtomicU16::new(0);
+/// When Back went down (for the scoreboard hold).
+static BACK_DOWN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether Back has been down for [`BACK_HOLD`], tracking its press time.
+fn back_held(buttons: u16) -> bool {
+    let Ok(mut g) = BACK_DOWN.lock() else {
+        return false;
+    };
+    if buttons & xb::BACK == 0 {
+        *g = None;
+        return false;
+    }
+    g.get_or_insert_with(Instant::now).elapsed() >= BACK_HOLD
+}
 /// The first pad input of the run has been logged.
 static FED: AtomicBool = AtomicBool::new(false);
 
@@ -406,7 +495,7 @@ fn game_frame() -> Option<PadFrame> {
             gp.buttons
         ));
     }
-    Some(frame_from(&gp, mode, prev))
+    Some(frame_from(&gp, mode, prev, back_held(gp.buttons)))
 }
 
 #[cfg(target_arch = "x86")]
@@ -498,6 +587,7 @@ mod tests {
             &gp(xb::A | xb::DPAD_LEFT | xb::BACK | xb::RB),
             ModeId::Bfbc2,
             0,
+            false,
         );
         assert_eq!(f.buttons[idb::RDOWN], 1.0);
         assert_eq!(f.buttons[idb::LLEFT], 1.0);
@@ -514,43 +604,91 @@ mod tests {
         g.thumb_ry = 32767;
         g.left_trigger = 20;
         g.right_trigger = 255;
-        let f = frame_from(&g, ModeId::Bfbc2, 0);
+        let f = frame_from(&g, ModeId::Bfbc2, 0, false);
         assert_eq!(f.axes[0], 0.0);
-        assert!((f.axes[3] - 1.0).abs() < 1e-4, "RY up is +1");
+        let (_, full_y) = opfor_vfs::inputmap::look_tuning("BFBC2").full_stick();
+        assert!((f.axes[3] / full_y - 1.0).abs() < 1e-3, "RY up is + (shaped)");
         assert_eq!(f.buttons[idb::LTRIGGER], 0.0);
         assert!((f.buttons[idb::RTRIGGER] - 1.0).abs() < 1e-4);
         g.thumb_lx = 0;
         g.thumb_ly = -32768;
-        let f = frame_from(&g, ModeId::Bfbc2, 0);
+        let f = frame_from(&g, ModeId::Bfbc2, 0, false);
         assert!(f.axes[1] < -0.99, "LY down is -1");
     }
 
     #[test]
     fn cycle_pulses_once_per_press_per_era() {
         // BFBC2: Y pulses "next" on the press only.
-        let f = frame_from(&gp(xb::Y), ModeId::Bfbc2, 0);
+        let f = frame_from(&gp(xb::Y), ModeId::Bfbc2, 0, false);
         assert_eq!(f.buttons[idb::RTOPRIGHT], 1.0);
         assert_eq!(f.buttons[idb::RUP], 1.0);
-        let held = frame_from(&gp(xb::Y), ModeId::Bfbc2, xb::Y);
+        let held = frame_from(&gp(xb::Y), ModeId::Bfbc2, xb::Y, false);
         assert_eq!(held.buttons[idb::RTOPRIGHT], 0.0);
         // BFBC2's bumpers never cycle.
-        let f = frame_from(&gp(xb::LB | xb::RB), ModeId::Vietnam, 0);
+        let f = frame_from(&gp(xb::LB | xb::RB), ModeId::Vietnam, 0, false);
         assert_eq!(f.buttons[idb::RTOPRIGHT] + f.buttons[idb::RTOPLEFT], 0.0);
         // BF1943 / BFBC1: RB next, LB previous.
         for mode in [ModeId::Bf1943, ModeId::Bfbc1] {
-            let f = frame_from(&gp(xb::RB), mode, 0);
+            let f = frame_from(&gp(xb::RB), mode, 0, false);
             assert_eq!(
                 (f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]),
                 (1.0, 0.0)
             );
-            let f = frame_from(&gp(xb::LB), mode, 0);
+            let f = frame_from(&gp(xb::LB), mode, 0, false);
             assert_eq!(
                 (f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]),
                 (0.0, 1.0)
             );
-            let f = frame_from(&gp(xb::Y), mode, 0);
+            let f = frame_from(&gp(xb::Y), mode, 0, false);
             assert_eq!(f.buttons[idb::RTOPRIGHT], 0.0);
         }
+    }
+
+    #[test]
+    fn the_right_stick_is_shaped_to_the_console_rate() {
+        for mode in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+            let tune = opfor_vfs::inputmap::look_tuning(era_folder(mode));
+            let (fx, fy) = tune.full_stick();
+            let (x, y) = shape_look(1.0, 0.0, mode, 1.0);
+            assert!((x / fx - 1.0).abs() < 1e-5 && y == 0.0, "{mode:?}");
+            let (x, y) = shape_look(0.0, -1.0, mode, 1.0);
+            assert!(x == 0.0 && (y / fy + 1.0).abs() < 1e-5, "{mode:?}");
+            // monotonic, small near the dead zone, direction kept
+            let (a, _) = shape_look(0.1, 0.0, mode, 1.0);
+            let (b, _) = shape_look(0.5, 0.0, mode, 1.0);
+            assert!(0.0 < a && a < b && b < fx, "{mode:?}");
+            let (x, y) = shape_look(0.6, 0.8, mode, 1.0);
+            assert!(x > 0.0 && y > 0.0);
+            assert_eq!(shape_look(0.0, 0.0, mode, 1.0), (0.0, 0.0));
+        }
+        // BFBC2: the console's 1.75 rad/s yaw at a full stick is 0.001; speed doubles it
+        let (x, _) = shape_look(1.0, 0.0, ModeId::Bfbc2, 2.0);
+        assert!((x - 0.002).abs() < 1e-6);
+        // a frame carries the shaped stick
+        let mut g = gp(0);
+        g.thumb_rx = 32767;
+        let f = frame_from(&g, ModeId::Bfbc2, 0, false);
+        assert!((f.axes[2] - 0.001).abs() < 1e-5);
+    }
+
+    #[test]
+    fn back_held_is_the_scoreboard_in_bfbc2_only() {
+        // tapped: spot / order (Back), no scoreboard
+        let f = frame_from(&gp(xb::BACK), ModeId::Bfbc2, 0, false);
+        assert_eq!((f.buttons[idb::ALT], f.buttons[idb::RTOPLEFT]), (1.0, 0.0));
+        // held: the scoreboard slot instead of Back
+        for mode in [ModeId::Bfbc2, ModeId::Vietnam] {
+            let f = frame_from(&gp(xb::BACK), mode, xb::BACK, true);
+            assert_eq!((f.buttons[idb::ALT], f.buttons[idb::RTOPLEFT]), (0.0, 1.0));
+        }
+        // BF1943 / BFBC1: Back stays Back (their Rtopleft is "previous item")
+        for mode in [ModeId::Bf1943, ModeId::Bfbc1] {
+            let f = frame_from(&gp(xb::BACK), mode, xb::BACK, true);
+            assert_eq!((f.buttons[idb::ALT], f.buttons[idb::RTOPLEFT]), (1.0, 0.0));
+        }
+        // the hold timer: released resets
+        assert!(!back_held(xb::BACK));
+        assert!(!back_held(0));
     }
 
     #[test]

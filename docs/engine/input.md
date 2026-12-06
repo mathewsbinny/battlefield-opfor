@@ -63,6 +63,17 @@ control type, PlayStation pads. State and next steps: [CONTROLLER_PLAN.md](../pl
   at install (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cli/src/era_parity.rs`).
 - **Missing:** the MOD-IN-1 pad read, the bindings writer, the HUD key names.
 
+### The in-match pad (HOST-02, live 2026-12-06)
+- `pad.rs` feeds the global pad (0x0150A470) from the pad update detour (0x7CC4A0); `opfor_vfs::inputmap` writes the
+  era's pad rows into the user input maps on an era folder's first use (keyboard and mouse rows are left alone).
+- The right stick is shaped by the host to the era's console curve and speed and sent as a look value per rad/s:
+  0.001 per 1.75 rad/s in BFBC2 and BF1943, 100 times that in BFBC1 (measured live; both axes alike). Soldier look
+  rows are unscaled; vehicle right-stick rows scale the value back to 0 - 1. `[input] look_speed` multiplies it.
+- BFBC2 / Vietnam: Back held 300 ms is the scoreboard (`ConceptScoreboard` gets the pad row next to Tab).
+- Proven live with the virtual pad: BFBC2 MP_005 (move, look, fire, reload, grenade, aim, scoreboard, Humvee and tank
+  drive, turret look); BF1943 Wake (spawn by A, look, enter and drive a landing craft with LT); BFBC1 Harbour (move,
+  look, fire, enter a Humvee; driving did not move it).
+
 ## The controller look in the menus (CUI0 and the rulings, 2026-11-28)
 - **What the PC already has:** the whole Xbox and PlayStation button-art library (`platform_buttons`, frame labels
   `Xenon` and `Ps3`; `Win32` has no label and plays on into the `Ps3` frame), so the art switch is a string
