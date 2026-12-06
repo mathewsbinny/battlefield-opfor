@@ -1,27 +1,36 @@
-//! BF1943's deploy screen follows the installed kit set (BF43-SETUP-03).
+//! BF1943's deploy screen follows the installed kit set (BF43-SETUP-03, BF43-FIX-07).
 //!
-//! The deploy screen is the movie the engine loads as `Menu/igm_mp` from the BF1943 ingame bundles
-//! (`modules/bf1943/levels/{mp_common,ww2_common}/ingame-00.fbrb`):
-//! - **BF1943 Vanilla**: BF1943's own (`Menu/igm_mp_cq`, the ported Xbox 360 HUD), which `era-ui-input-parity` lays
-//!   over `Menu/igm_mp` with its members renamed for the entry ([`crate::era_parity::renamed_movie_members`]). It
-//!   lists the three kits named `Infantry`, `Rifleman` and `Scout`.
-//! - **the Pacific War**: BFBC2's own 4-card deploy screen, stock `Menu/igm_mp` from BFBC2's `mp_common` ingame
-//!   bundle (`engine/Dist/win32/levels/mp_common/ingame-00.fbrb`). It lists any four kits, with the kit portraits
-//!   `era-ui-input-parity` writes for `KIT_*_NAM` (CV10b).
+//! The deploy screen is loaded by the HUD root: BF1943's own (`Menu/hud_root_cq`) loads `igm_mp_cq.swf` itself, and
+//! BFBC2's (`Menu/hud_root`) loads `igm_mp.swf`. The engine loads the HUD root as `Menu/hud_root` from the BF1943
+//! ingame bundles (`modules/bf1943/levels/{mp_common,ww2_common}/ingame-00.fbrb`), so the kit set picks the pair:
+//! - **BF1943 Vanilla** (faithful): BF1943's own pair, `Menu/hud_root_cq` and `Menu/igm_mp_cq`, which
+//!   `era-ui-input-parity` lays over `Menu/hud_root` / `Menu/igm_mp` with their members renamed for the entry
+//!   ([`crate::era_parity::renamed_movie_members`]) and their image atlases copied along
+//!   ([`crate::era_parity::alias_atlas`], BF43-FIX-08). It lists the three kits `Infantry`, `Rifleman`, `Scout`.
+//! - **BF1943+** (the Pacific set): BFBC2's own pair from BFBC2's `mp_common` ingame bundle
+//!   (`engine/Dist/win32/levels/mp_common/ingame-00.fbrb`): stock `Menu/hud_root` (no atlas) and the 4-card
+//!   `Menu/igm_mp` with its atlas recoloured to BF1943's palette ([`crate::recolour1943`], the user's ruling of
+//!   2026-12-05), with the kit portraits `era-ui-input-parity` writes for `KIT_*_NAM` (CV10b).
 //!
-//! [`set_deploy_screen`] writes the screen of a kit set into one ingame bundle; both directions are copies of entries
-//! the install holds, so the switch goes both ways and gives the same bytes back.
+//! Before BF43-FIX-07 only `Menu/igm_mp` was swapped, which BF1943's HUD root never loads: the Pacific set showed
+//! BF1943's three cards, blank, and sent `selectKit('undefined')`.
+//!
+//! [`set_deploy_screen`] writes the screen of a kit set into one ingame bundle. Both directions are functions of
+//! entries the install holds (the bundle's own BF1943 movies and atlases, BFBC2's stock bundle), with every atlas
+//! placed right after the BF1943 movie's own, so the switch goes both ways and gives the same bytes back.
 
 use std::path::{Path, PathBuf};
 
 use opfor_vfs::kitsets::BF1943_PACIFIC;
 
 use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
+use crate::era_parity::{
+    BF1943_HUD_ALIASES, alias_atlas, drop_atlas, renamed_movie_members, same_entries,
+};
+use crate::recolour1943::{palette_from_atlas, recolour_texture};
 
-/// The deploy screen's entries (`Menu/igm_mp` + extension), lower case.
-const IGM_MP: &str = "menu/igm_mp";
-/// BF1943's own deploy screen, as the HUD overlay names it.
-const IGM_MP_CQ: &str = "menu/igm_mp_cq";
+/// BF1943's deploy screen's atlas texture, the palette's source.
+const PALETTE_SOURCE: &str = "Menu/igm_mp_cq_textures_Win32/atlas0.res";
 
 /// The BF1943 ingame bundles holding a deploy screen, under `opfor`.
 #[must_use]
@@ -52,64 +61,43 @@ pub fn stock_ingame(opfor: &Path) -> PathBuf {
         .join("ingame-00.fbrb")
 }
 
-fn find<'a>(entries: &'a [FbrbEntry], lower: &str) -> Option<&'a FbrbEntry> {
-    entries.iter().find(|e| e.name.eq_ignore_ascii_case(lower))
+fn find<'a>(entries: &'a [FbrbEntry], name: &str) -> Option<&'a FbrbEntry> {
+    entries.iter().find(|e| e.name.eq_ignore_ascii_case(name))
 }
 
-/// One deploy-screen entry: `(extension, type, flags, data)`.
+/// `name` + `/`, lower case: an atlas folder's prefix.
+fn folder(dir: &str) -> String {
+    format!("{}/", dir.to_ascii_lowercase())
+}
+
+/// One movie entry: `(extension, type, flags, data)`.
 type ScreenEntry = (&'static str, String, u32, Vec<u8>);
 
-/// The entries the deploy screen of `kit_set` takes, from the bundle's own BF1943 screen (Vanilla) or BFBC2's stock
-/// one (`stock`, Pacific). `Ok(None)` for Vanilla in a bundle without BF1943's HUD.
-fn wanted(
-    entries: &[FbrbEntry],
-    kit_set: &str,
-    stock: Option<&[FbrbEntry]>,
-) -> Result<Option<Vec<ScreenEntry>>, String> {
+/// The movie entries `dst` takes: a copy of `src`'s from `from` (members renamed for `dst`).
+fn movie(from: &[FbrbEntry], src: &str, dst: &str) -> Result<Option<Vec<ScreenEntry>>, String> {
     let mut out = Vec::new();
-    if kit_set == BF1943_PACIFIC {
-        let stock = stock
-            .ok_or("the Pacific War's deploy screen needs BFBC2's stock mp_common ingame bundle")?;
-        for ext in [".res", ".dbx"] {
-            let e = find(stock, &format!("{IGM_MP}{ext}"))
-                .ok_or_else(|| format!("BFBC2's mp_common ingame has no Menu/igm_mp{ext}"))?;
-            out.push((ext, e.type_name.clone(), e.flags, e.data.clone()));
-        }
-    } else {
-        for ext in [".res", ".dbx"] {
-            let Some(e) = find(entries, &format!("{IGM_MP_CQ}{ext}")) else {
-                return Ok(None);
-            };
-            let data = if ext == ".res" {
-                crate::era_parity::renamed_movie_members(&e.data, "Menu/igm_mp")?
-                    .unwrap_or_else(|| e.data.clone())
-            } else {
-                e.data.clone()
-            };
-            out.push((ext, e.type_name.clone(), e.flags, data));
-        }
+    for ext in [".res", ".dbx"] {
+        let Some(e) = find(from, &format!("{src}{ext}")) else {
+            return Ok(None);
+        };
+        let data = if ext == ".res" && src != dst {
+            renamed_movie_members(&e.data, dst)?.unwrap_or_else(|| e.data.clone())
+        } else {
+            e.data.clone()
+        };
+        out.push((ext, e.type_name.clone(), e.flags, data));
     }
     Ok(Some(out))
 }
 
-/// Writes the deploy screen of `kit_set` into an ingame bundle's entries; returns whether anything changed.
-///
-/// # Errors
-/// The Pacific set without BFBC2's stock screen (`stock`), or a movie that does not parse.
-pub fn set_deploy_screen(
-    entries: &mut Vec<FbrbEntry>,
-    kit_set: &str,
-    stock: Option<&[FbrbEntry]>,
-) -> Result<bool, String> {
-    let Some(want) = wanted(entries, kit_set, stock)? else {
-        return Ok(false);
-    };
+/// Writes a movie's entries in place (or at the end when new); whether anything changed.
+fn put_movie(entries: &mut Vec<FbrbEntry>, dst: &str, want: Vec<ScreenEntry>) -> bool {
     let mut changed = false;
     for (ext, type_name, flags, data) in want {
-        let lower = format!("{IGM_MP}{ext}");
+        let name = format!("{dst}{ext}");
         match entries
             .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(&lower))
+            .find(|e| e.name.eq_ignore_ascii_case(&name))
         {
             Some(e) if e.data == data && e.type_name == type_name && e.flags == flags => {}
             Some(e) => {
@@ -119,10 +107,76 @@ pub fn set_deploy_screen(
                 changed = true;
             }
             None => {
-                entries.push(
-                    FbrbEntry::new(format!("Menu/igm_mp{ext}"), type_name, data).with_flags(flags),
-                );
+                entries.push(FbrbEntry::new(name, type_name, data).with_flags(flags));
                 changed = true;
+            }
+        }
+    }
+    changed
+}
+
+/// BFBC2's `igm_mp` atlas from `stock`, its textures recoloured to the palette of the bundle's BF1943 deploy screen
+/// (unchanged when the bundle has none), in place of `dst`'s atlas, right after `anchor`'s atlas entries.
+fn stock_atlas(entries: &mut Vec<FbrbEntry>, stock: &[FbrbEntry], anchor: &str, dst: &str) -> bool {
+    let dir = folder(&format!("{dst}_textures_Win32"));
+    let palette = find(entries, PALETTE_SOURCE).and_then(|e| palette_from_atlas(&e.data));
+    let wanted: Vec<FbrbEntry> = stock
+        .iter()
+        .filter(|e| e.name.to_ascii_lowercase().starts_with(&dir))
+        .map(|e| {
+            let data = match (&palette, e.name.to_ascii_lowercase().ends_with(".res")) {
+                (Some(p), true) => recolour_texture(&e.data, p).unwrap_or_else(|| e.data.clone()),
+                _ => e.data.clone(),
+            };
+            FbrbEntry::new(e.name.clone(), e.type_name.clone(), data).with_flags(e.flags)
+        })
+        .collect();
+    if wanted.is_empty() {
+        return drop_atlas(entries, dst);
+    }
+    let before = entries.clone();
+    entries.retain(|e| !e.name.to_ascii_lowercase().starts_with(&dir));
+    let anchor_dir = folder(&format!("{anchor}_textures_Win32"));
+    let at = entries
+        .iter()
+        .rposition(|e| e.name.to_ascii_lowercase().starts_with(&anchor_dir))
+        .map_or(entries.len(), |k| k + 1);
+    entries.splice(at..at, wanted);
+    !same_entries(entries, &before)
+}
+
+/// Writes the deploy screen of `kit_set` (the HUD root and the deploy movie, with their atlases) into an ingame
+/// bundle's entries; returns whether anything changed. Vanilla leaves a movie alone in a bundle without BF1943's.
+///
+/// # Errors
+/// The Pacific set without BFBC2's stock screen (`stock`), or a movie or atlas that does not parse.
+pub fn set_deploy_screen(
+    entries: &mut Vec<FbrbEntry>,
+    kit_set: &str,
+    stock: Option<&[FbrbEntry]>,
+) -> Result<bool, String> {
+    let mut changed = false;
+    if kit_set == BF1943_PACIFIC {
+        let stock = stock
+            .ok_or("the Pacific War's deploy screen needs BFBC2's stock mp_common ingame bundle")?;
+        for (src, dst) in BF1943_HUD_ALIASES {
+            let want = movie(stock, dst, dst)?
+                .ok_or_else(|| format!("BFBC2's mp_common ingame has no {dst}.res / .dbx"))?;
+            changed |= put_movie(entries, dst, want);
+            changed |= stock_atlas(entries, stock, src, dst);
+        }
+    } else {
+        for (src, dst) in BF1943_HUD_ALIASES {
+            if let Some(want) = movie(entries, src, dst)? {
+                changed |= put_movie(entries, dst, want);
+                // an alias's atlas is its source's, or none (BFBC2's recoloured one goes)
+                let aliased = alias_atlas(entries, src, dst)?;
+                let has_src = entries.iter().any(|e| {
+                    e.name
+                        .to_ascii_lowercase()
+                        .starts_with(&folder(&format!("{src}_textures_Win32")))
+                });
+                changed |= aliased || (!has_src && drop_atlas(entries, dst));
             }
         }
     }
@@ -191,28 +245,143 @@ mod tests {
         FbrbEntry::new(name, "<non-resource>", data.to_vec())
     }
 
-    #[test]
-    fn the_deploy_screen_switches_both_ways() {
-        // not a BIGF archive, so the Vanilla alias is a plain copy
+    /// A 2x1 `B8G8R8A8` PC texture.
+    fn tex(px: [[u8; 4]; 2]) -> Vec<u8> {
+        let mut t = Vec::new();
+        for v in [3u32, 0, 9, 1, 2, 1, 0, 1, 8] {
+            t.extend(v.to_le_bytes());
+        }
+        t.resize(92, 0);
+        t.extend(px.iter().flatten());
+        t
+    }
+
+    fn atlas(movie: &str, px: [[u8; 4]; 2]) -> Vec<FbrbEntry> {
+        let dir = format!("{movie}_textures_Win32");
+        vec![
+            FbrbEntry::new(format!("{dir}/atlas0.res"), "ITexture", tex(px)),
+            FbrbEntry::new(
+                format!("{dir}/atlas0.dbx"),
+                "<non-resource>",
+                crate::era_parity::tests::atlas_dbx(&format!("{dir}/atlas0")),
+            ),
+            e(&format!("{dir}/atlas_meta.dbx"), b"meta"),
+        ]
+    }
+
+    /// An ingame bundle as `era-ui-input-parity` builds it for Vanilla: BF1943's movies and atlases, aliased.
+    fn vanilla_bundle() -> Vec<FbrbEntry> {
         let mut b = vec![
-            e("Menu/igm_mp.res", b"bf1943 screen"),
-            e("menu/igm_mp.dbx", b"bf1943 dbx"),
+            e("Menu/hud_root_cq.res", b"bf1943 hud"),
+            e("Menu/hud_root_cq.dbx", b"bf1943 hud dbx"),
             e("Menu/igm_mp_cq.res", b"bf1943 screen"),
-            e("menu/igm_mp_cq.dbx", b"bf1943 dbx"),
+            e("Menu/igm_mp_cq.dbx", b"bf1943 dbx"),
         ];
-        let stock = vec![
+        b.extend(atlas(
+            "Menu/hud_root_cq",
+            [[10, 20, 30, 255], [1, 2, 3, 255]],
+        ));
+        // BF1943's paper and brown, and a red accent
+        b.extend(atlas(
+            "Menu/igm_mp_cq",
+            [[30, 45, 60, 255], [200, 230, 242, 255]],
+        ));
+        b.push(e("Menu/hud_root.res", b"old"));
+        b.push(e("Menu/igm_mp.res", b"old"));
+        b.push(e("Menu/hud_root.dbx", b"old"));
+        b.push(e("Menu/igm_mp.dbx", b"old"));
+        set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap();
+        b
+    }
+
+    fn stock() -> Vec<FbrbEntry> {
+        let mut s = vec![
+            e("Menu/hud_root.res", b"bfbc2 hud"),
+            e("Menu/hud_root.dbx", b"bfbc2 hud dbx"),
             e("Menu/igm_mp.res", b"bfbc2 screen"),
             e("Menu/igm_mp.dbx", b"bfbc2 dbx"),
         ];
+        // BFBC2's grey and orange
+        s.extend(atlas(
+            "Menu/igm_mp",
+            [[128, 128, 128, 255], [0, 160, 255, 9]],
+        ));
+        s
+    }
+
+    fn reread(b: &[FbrbEntry]) -> Vec<FbrbEntry> {
+        use x360_frostbite::fbrb::{Bundle, Layout};
+        let bytes = Bundle {
+            version: 2,
+            layout: Layout::default(),
+            entries: b.to_vec(),
+        }
+        .to_bytes()
+        .unwrap();
+        Bundle::parse(&bytes).unwrap().entries
+    }
+
+    fn names(b: &[FbrbEntry]) -> Vec<&str> {
+        b.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_deploy_screen_switches_both_ways() {
+        let stock = stock();
+        let mut b = vanilla_bundle();
         let before = b.clone();
+        // Vanilla: aliases of BF1943's movies, with their atlases after the source's
+        assert_eq!(find(&b, "Menu/hud_root.res").unwrap().data, b"bf1943 hud");
+        assert_eq!(find(&b, "Menu/igm_mp.dbx").unwrap().data, b"bf1943 dbx");
+        assert!(find(&b, "Menu/hud_root_textures_Win32/atlas0.res").is_some());
         assert!(!set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap());
+
+        // BF1943+: BFBC2's pair; its HUD root has no atlas; its deploy atlas recoloured, after igm_mp_cq's
         assert!(set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
-        assert_eq!(b[0].data, b"bfbc2 screen");
-        assert_eq!(b[1].data, b"bfbc2 dbx");
-        assert_eq!(b[1].name, "menu/igm_mp.dbx", "the entry keeps its name");
+        assert_eq!(find(&b, "Menu/hud_root.res").unwrap().data, b"bfbc2 hud");
+        assert_eq!(
+            find(&b, "Menu/hud_root.dbx").unwrap().data,
+            b"bfbc2 hud dbx"
+        );
+        assert_eq!(find(&b, "Menu/igm_mp.res").unwrap().data, b"bfbc2 screen");
+        assert!(
+            !names(&b)
+                .iter()
+                .any(|n| n.starts_with("Menu/hud_root_textures"))
+        );
+        let n = names(&b);
+        let cq = n
+            .iter()
+            .position(|n| *n == "Menu/igm_mp_cq_textures_Win32/atlas_meta.dbx")
+            .unwrap();
+        assert_eq!(n[cq + 1], "Menu/igm_mp_textures_Win32/atlas0.res");
+        let t = &find(&b, "Menu/igm_mp_textures_Win32/atlas0.res")
+            .unwrap()
+            .data;
+        let s = &find(&stock, "Menu/igm_mp_textures_Win32/atlas0.res")
+            .unwrap()
+            .data;
+        assert_eq!(t[..92], s[..92], "header kept");
+        assert_ne!(t[92..96], s[92..96], "grey recoloured");
+        assert_eq!(t[99], 9, "alpha kept");
+        assert_eq!(
+            find(&b, "Menu/igm_mp_textures_Win32/atlas0.dbx")
+                .unwrap()
+                .data,
+            find(&stock, "Menu/igm_mp_textures_Win32/atlas0.dbx")
+                .unwrap()
+                .data
+        );
         assert!(!set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
+        // and so for the entries as a written bundle reads them back (with their header sizes)
+        let mut back = reread(&b);
+        assert!(!set_deploy_screen(&mut back, BF1943_PACIFIC, Some(&stock)).unwrap());
+
+        // and back, byte for byte
         assert!(set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap());
-        assert_eq!(b, before);
+        assert!(crate::era_parity::same_entries(&b, &before));
+        let mut back = reread(&b);
+        assert!(!set_deploy_screen(&mut back, BF1943_VANILLA, None).unwrap());
         // the Pacific set needs BFBC2's screen
         assert!(set_deploy_screen(&mut b, BF1943_PACIFIC, None).is_err());
         // a bundle without BF1943's HUD is left alone for Vanilla

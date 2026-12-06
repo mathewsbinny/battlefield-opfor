@@ -851,6 +851,8 @@ fn build_era_ingame(
                 );
             }
         }
+        // BF43-FIX-08: and its image atlas, under the name the engine looks it up by
+        alias_atlas(&mut entries, src, dst)?;
     }
 
     // Upgrade BFBC1 hud_root.dbx: circular minimap + ZoomConversion + merge BFBC2 UINametags
@@ -1525,6 +1527,129 @@ pub fn renamed_movie_members(res: &[u8], entry: &str) -> Result<Option<Vec<u8>>,
     Ok(changed.then(|| opfor_apt::bigf::write(&members)))
 }
 
+/// A movie's image atlas folder (`Menu/hud_root_cq` -> `Menu/hud_root_cq_textures_Win32`).
+fn atlas_dir(movie: &str) -> String {
+    format!("{movie}_textures_Win32")
+}
+
+/// An atlas partition (`atlasN.dbx`) with its `TextureAsset.Name` moved from `from` (an atlas folder) to `to`;
+/// `None` for any other partition or one already named for `to`.
+fn renamed_atlas_partition(dbx: &[u8], from: &str, to: &str) -> Result<Option<Vec<u8>>, String> {
+    use x360_frostbite::dbx::edit::EditDbx;
+    if !x360_frostbite::dbx::is_binary(dbx) {
+        return Ok(None);
+    }
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("atlas partition: {e}"))?;
+    let mut changed = false;
+    for inst in d.of_type(b".TextureAsset") {
+        let Some(f) = d.child(inst, b"Name") else {
+            continue;
+        };
+        let Some(name) = d.text(f).map(|t| String::from_utf8_lossy(t).into_owned()) else {
+            continue;
+        };
+        let (Some(head), Some(rest)) = (name.get(..from.len()), name.get(from.len()..)) else {
+            continue;
+        };
+        if head.eq_ignore_ascii_case(from) {
+            d.set_text(f, format!("{to}{rest}").as_bytes())
+                .map_err(|e| format!("atlas partition: {e}"))?;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write()
+        .map(Some)
+        .map_err(|e| format!("atlas partition: {e}"))
+}
+
+/// BF43-FIX-08: a movie aliased under another name takes its image atlas along. The engine looks a movie's atlas up
+/// by the name it loaded the movie under (`<name>_textures_Win32/atlas*`, 0xF97590 / 0xF9FBA0, loader 0xFA2AE0), so
+/// BF1943's `Menu/hud_root_cq` laid over `Menu/hud_root` drew its bitmaps (the ticket bars, the button, the vehicle
+/// art in the enter prompt) as flat grey quads: `hud_root`'s atlas was missing (`mp_common`) or another movie's
+/// (`ww2_common`, 6 images).
+///
+/// Writes `src`'s atlas entries under `dst`'s folder (each `atlasN.dbx` renamed inside: `TextureAsset.Name`; the
+/// texture and `atlas_meta` as they are) in place of any atlas `dst` had, right after `src`'s own entries, so the
+/// order is the same whatever was there before. Returns whether the entries changed; nothing when `src` has no
+/// atlas.
+///
+/// # Errors
+/// An atlas partition that does not parse or write.
+pub fn alias_atlas(entries: &mut Vec<FbrbEntry>, src: &str, dst: &str) -> Result<bool, String> {
+    let (from, to) = (atlas_dir(src), atlas_dir(dst));
+    let (src_l, dst_l) = (
+        format!("{}/", from.to_ascii_lowercase()),
+        format!("{}/", to.to_ascii_lowercase()),
+    );
+    let mut wanted = Vec::new();
+    for e in entries.iter() {
+        let lower = e.name.to_ascii_lowercase();
+        if !lower.starts_with(&src_l) {
+            continue;
+        }
+        let rest = e.name.get(src_l.len()..).unwrap_or_default();
+        let data = if lower.ends_with(".dbx") {
+            renamed_atlas_partition(&e.data, &from, &to)?.unwrap_or_else(|| e.data.clone())
+        } else {
+            e.data.clone()
+        };
+        wanted.push(
+            FbrbEntry::new(format!("{to}/{rest}"), e.type_name.clone(), data).with_flags(e.flags),
+        );
+    }
+    if wanted.is_empty() {
+        return Ok(false);
+    }
+    let before = entries.clone();
+    entries.retain(|e| !e.name.to_ascii_lowercase().starts_with(&dst_l));
+    let at = entries
+        .iter()
+        .rposition(|e| e.name.to_ascii_lowercase().starts_with(&src_l))
+        .map_or(entries.len(), |k| k + 1);
+    entries.splice(at..at, wanted);
+    Ok(!same_entries(entries, &before))
+}
+
+/// Whether two entry lists write the same bundle: names, types, flags and data in order. `FbrbEntry`'s own `==`
+/// also compares the sizes an entry was read with, which a made entry has not.
+#[must_use]
+pub fn same_entries(a: &[FbrbEntry], b: &[FbrbEntry]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.name == y.name && x.type_name == y.type_name && x.flags == y.flags && x.data == y.data
+        })
+}
+
+/// The entries of `dst`'s atlas removed (a movie that has none: BFBC2's own `Menu/hud_root`); whether any were.
+pub fn drop_atlas(entries: &mut Vec<FbrbEntry>, dst: &str) -> bool {
+    let dst_l = format!("{}/", atlas_dir(dst).to_ascii_lowercase());
+    let n = entries.len();
+    entries.retain(|e| !e.name.to_ascii_lowercase().starts_with(&dst_l));
+    entries.len() != n
+}
+
+/// Whether `dst` is an alias of `src` in a bundle: both `.dbx` partitions there and the same bytes.
+#[must_use]
+pub fn aliased(entries: &[FbrbEntry], src: &str, dst: &str) -> bool {
+    let get = |m: &str| {
+        let want = format!("{m}.dbx");
+        entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(&want))
+            .map(|e| &e.data)
+    };
+    matches!((get(src), get(dst)), (Some(a), Some(b)) if a == b)
+}
+
+/// The HUD movie aliases of the BF1943 ingame bundles (BF1943's own movie, the name the engine loads).
+pub const BF1943_HUD_ALIASES: [(&str, &str); 2] = [
+    ("Menu/hud_root_cq", "Menu/hud_root"),
+    ("Menu/igm_mp_cq", "Menu/igm_mp"),
+];
+
 /// `opfor-cli bf1943-hud-fix [--check] [--opfor <dir>]`: the BF1943 ingame bundles' aliased HUD movies
 /// (`Menu/hud_root`, `Menu/igm_mp`, copies of the `_cq` movies) with their members renamed to their entry
 /// ([`renamed_movie_members`]), for installs built before FIX7a. Idempotent.
@@ -1544,6 +1669,17 @@ pub fn cmd_bf1943_hud_fix(default_root: &Path, args: &[String]) -> Result<(), St
         }
         let (ver, mut entries) = read_fbrb(&path)?;
         let mut n = 0;
+        // BF43-FIX-08: an aliased movie (its `.dbx` the same bytes as its source's) carries its source's atlas
+        for (src, dst) in BF1943_HUD_ALIASES {
+            if aliased(&entries, src, dst) && alias_atlas(&mut entries, src, dst)? {
+                println!(
+                    "[bf1943-hud-fix] {}: {dst} takes {src}'s atlas ({})",
+                    path.display(),
+                    atlas_dir(dst)
+                );
+                n += 1;
+            }
+        }
         for e in entries.iter_mut().filter(|e| e.type_name == "SwfMovie") {
             let entry = e.name.strip_suffix(".res").unwrap_or(&e.name).to_string();
             if let Some(res) = renamed_movie_members(&e.data, &entry)? {
@@ -1831,8 +1967,121 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// An atlas page partition: one `Render.TextureAsset` named `name`.
+    pub(crate) fn atlas_dbx(name: &str) -> Vec<u8> {
+        use x360_frostbite::dbx::{self, DbxFile, Element};
+        let mut f = DbxFile::default();
+        let n = Element::text(&mut f, "field", &[("name", "Name")], name);
+        let fmt = Element::text(&mut f, "field", &[("name", "OutputFormat")], "TofARGB8888");
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "DA9727F6-550A-5E3E-54BF-FA2F0AF5468F"),
+                ("type", "Render.TextureAsset"),
+            ],
+            vec![n, fmt],
+        );
+        let p = Element::container(
+            &mut f,
+            "partition",
+            &[("guid", "DA9727F6-550A-5E3E-54BF-FA2F0AF5468F")],
+            vec![inst],
+        );
+        f.roots.push(p);
+        dbx::write(&f).unwrap()
+    }
+
+    fn texture_name(dbx: &[u8]) -> String {
+        let d = x360_frostbite::dbx::edit::EditDbx::parse(dbx).unwrap();
+        let inst = d.of_type(b".TextureAsset")[0];
+        String::from_utf8_lossy(d.text(d.child(inst, b"Name").unwrap()).unwrap()).into_owned()
+    }
+
+    /// BF43-FIX-08: the aliased HUD movie takes its atlas along, renamed inside, in place of a stale one, at a fixed
+    /// place; again changes nothing, and a movie without an atlas leaves the bundle alone.
+    #[test]
+    fn an_aliased_movie_takes_its_atlas() {
+        let e = |n: &str, t: &str, d: Vec<u8>| FbrbEntry::new(n, t, d);
+        let mut b = vec![
+            e("Menu/hud_root.res", "SwfMovie", vec![1]),
+            e(
+                "Menu/hud_root_textures_Win32/atlas_meta.dbx",
+                "<non-resource>",
+                b"stale 6-image meta".to_vec(),
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas0.dbx",
+                "<non-resource>",
+                atlas_dbx("Menu/hud_root_cq_textures_Win32/atlas0"),
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas0.res",
+                "ITexture",
+                vec![7; 8],
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas_meta.dbx",
+                "<non-resource>",
+                b"bf1943 meta".to_vec(),
+            ),
+            e("Menu/other.res", "SwfMovie", vec![2]),
+        ];
+        assert!(alias_atlas(&mut b, "Menu/hud_root_cq", "Menu/hud_root").unwrap());
+        let names: Vec<&str> = b.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Menu/hud_root.res",
+                "Menu/hud_root_cq_textures_Win32/atlas0.dbx",
+                "Menu/hud_root_cq_textures_Win32/atlas0.res",
+                "Menu/hud_root_cq_textures_Win32/atlas_meta.dbx",
+                "Menu/hud_root_textures_Win32/atlas0.dbx",
+                "Menu/hud_root_textures_Win32/atlas0.res",
+                "Menu/hud_root_textures_Win32/atlas_meta.dbx",
+                "Menu/other.res",
+            ]
+        );
+        assert_eq!(
+            texture_name(&b[4].data),
+            "Menu/hud_root_textures_Win32/atlas0"
+        );
+        assert_eq!(
+            texture_name(&b[1].data),
+            "Menu/hud_root_cq_textures_Win32/atlas0"
+        );
+        assert_eq!(b[5].data, b[2].data);
+        assert_eq!(b[5].type_name, "ITexture");
+        assert_eq!(b[6].data, b"bf1943 meta");
+        let again = b.clone();
+        assert!(!alias_atlas(&mut b, "Menu/hud_root_cq", "Menu/hud_root").unwrap());
+        assert_eq!(b, again);
+        // a movie without an atlas: nothing
+        assert!(!alias_atlas(&mut b, "Menu/other", "Menu/other2").unwrap());
+        // dropping an atlas (BFBC2's own hud_root has none)
+        assert!(drop_atlas(&mut b, "Menu/hud_root"));
+        assert_eq!(b.len(), 5);
+        assert!(!drop_atlas(&mut b, "Menu/hud_root"));
+    }
+
+    #[test]
+    fn an_alias_is_a_byte_copy_of_its_source_partition() {
+        let e = |n: &str, d: &[u8]| FbrbEntry::new(n, "<non-resource>", d.to_vec());
+        let b = vec![
+            e("Menu/hud_root.dbx", b"x"),
+            e("menu/hud_root_cq.dbx", b"x"),
+        ];
+        assert!(aliased(&b, "Menu/hud_root_cq", "Menu/hud_root"));
+        let c = vec![
+            e("Menu/hud_root.dbx", b"stock"),
+            e("menu/hud_root_cq.dbx", b"x"),
+        ];
+        assert!(!aliased(&c, "Menu/hud_root_cq", "Menu/hud_root"));
+        assert!(!aliased(&c[..1], "Menu/hud_root_cq", "Menu/hud_root"));
+    }
 
     /// FIX7a: an aliased movie's members take the entry's name; a fitting movie and a non-archive are left.
     #[test]
