@@ -140,6 +140,7 @@ The host (`crates/opfor-host`) links Nemesis in-process and runs it once per gam
 | BOT-32 | Commander as pacing director | medium term | 8 h |
 | BOT-33 | Camouflage and lighting in spotting | medium term | 8 h |
 | BOT-34 | Mode-aware behaviour | planned (v1) | 8 h |
+| BOT-35 | Commander upgrade: force-ratio allocation, reserve, ticket / time / mode awareness, situational priority and risk | planned (v1) | 8 h |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 
 The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this
