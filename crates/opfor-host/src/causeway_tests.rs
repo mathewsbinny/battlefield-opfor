@@ -17,7 +17,7 @@ use crate::causeway_events::{
 use crate::causeway_nav::{Bc2Vehicle, NavHandle, mirror};
 use crate::opfor_nemesis::{
     BotControlOutput, ControlPath, FrostbiteWorldSnapshot, OpforNemesisAdapter, ServerEntitySnap,
-    VehicleSnap,
+    SoldierCues, VehicleSnap,
 };
 
 fn baked(
@@ -59,6 +59,7 @@ fn soldier(pid: u32, team: u16, pos_cw: [f32; 3], ai: bool) -> ServerEntitySnap 
         alive: true,
         is_ai: ai,
         in_vehicle: false,
+        cues: SoldierCues::default(),
     }
 }
 

@@ -344,6 +344,81 @@ pub struct ServerEntitySnap {
     pub alive: bool,
     pub is_ai: bool,
     pub in_vehicle: bool,
+    /// Stance, firing and spotted (BOT-18), sent as nemesis protocol 0.3 state flags.
+    pub cues: SoldierCues,
+}
+
+/// DICE's `SensingConstantData.FireKeepTime` (2 s): how long a shot keeps a soldier "firing" to the senses.
+pub const FIRE_KEEP_S: f32 = 2.0;
+
+/// The raw server reads behind [`SoldierCues`] (BFBC2 build 795745, round BOT-18), `None` where unreadable:
+/// - `pose`: the soldier's character physics (`soldier + 0x120`) current pose `+0x60`
+///   (`CharacterEntityPoseEnum`: 0 stand, 1 crouch, 2 prone; read back by `0x00AF_8140`);
+/// - `fire_level`: `EiaFire` (8, analog) of the player's current `EntryInputState`: `ServerPlayer + 0xC38`
+///   (`EntryInput`, set by `0x0053_1C20`) `+0x1A0` (current state, swapped by `0x0062_34B0`) `+0x28` (`+8 + 4 * eia`);
+/// - `spotted_kind`: the controlled entity's spot kind `+0x44` (0 none, 1 passive, 2 active; set with the timer
+///   `+0xB0` by `0x006B_2710` (from `0x006B_6A10`, which picks the data's passive or active time), cleared by
+///   `0x006B_27D0`).
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct RawCues {
+    pub pose: Option<u32>,
+    pub fire_level: Option<f32>,
+    pub spotted_kind: Option<u32>,
+}
+
+/// A soldier's stance, firing and spotted state as the bots' senses see it.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct SoldierCues {
+    /// 0 stand, 1 crouch, 2 prone; `None` when unknown (in a vehicle, or unreadable).
+    pub pose: Option<u8>,
+    pub firing: bool,
+    pub spotted: bool,
+}
+
+/// The `CharacterEntityPoseEnum` value as a stance (anything else is unknown).
+pub fn pose_cue(raw: u32) -> Option<u8> {
+    u8::try_from(raw).ok().filter(|p| *p <= 2)
+}
+
+/// Spotted while the spot kind is passive (1) or active (2).
+pub fn spotted_cue(kind: u32) -> bool {
+    matches!(kind, 1 | 2)
+}
+
+/// The firing hold after this frame: a non-zero `EiaFire` level re-arms [`FIRE_KEEP_S`], otherwise it runs down.
+pub fn fire_hold(prev_s: f32, fire_level: Option<f32>, dt: f32) -> f32 {
+    match fire_level {
+        Some(l) if l.is_finite() && l != 0.0 => FIRE_KEEP_S,
+        _ => (prev_s - dt.max(0.0)).max(0.0),
+    }
+}
+
+/// The nemesis protocol 0.3 state flags of one entity: `ALIVE`, `IN_VEHICLE`, then `CROUCHED` / `PRONE` (on foot),
+/// `FIRING` and `SPOTTED` (alive only).
+pub fn entity_state_flags(alive: bool, in_vehicle: bool, cues: &SoldierCues) -> EntityStateFlags {
+    let mut f = 0;
+    if alive {
+        f |= EntityStateFlags::ALIVE.0;
+    }
+    if in_vehicle {
+        f |= EntityStateFlags::IN_VEHICLE.0;
+    }
+    if alive {
+        if !in_vehicle {
+            match cues.pose {
+                Some(1) => f |= EntityStateFlags::CROUCHED.0,
+                Some(2) => f |= EntityStateFlags::PRONE.0,
+                _ => {}
+            }
+        }
+        if cues.firing {
+            f |= EntityStateFlags::FIRING.0;
+        }
+        if cues.spotted {
+            f |= EntityStateFlags::SPOTTED.0;
+        }
+    }
+    EntityStateFlags(f)
 }
 
 /// Live Conquest flag state read from Frostbite.
@@ -1056,14 +1131,7 @@ impl OpforNemesisAdapter {
         }
 
         for s in &snap.spawns {
-            let mut flags = if s.alive {
-                EntityStateFlags::ALIVE.0
-            } else {
-                0
-            };
-            if s.in_vehicle {
-                flags |= EntityStateFlags::IN_VEHICLE.0;
-            }
+            let flags = entity_state_flags(s.alive, s.in_vehicle, &s.cues);
             if s.is_ai {
                 let e = s.entity_id.index();
                 let setup = self.setup_mut(e);
@@ -1084,26 +1152,19 @@ impl OpforNemesisAdapter {
                 velocity: fb_to_nemesis(s.vel_fb),
                 health: s.health,
                 max_health: s.max_health,
-                flags: EntityStateFlags(flags),
+                flags,
                 autonomous: s.is_ai,
             });
         }
 
         for u in &snap.updates {
-            let mut flags = if u.alive {
-                EntityStateFlags::ALIVE.0
-            } else {
-                0
-            };
-            if u.in_vehicle {
-                flags |= EntityStateFlags::IN_VEHICLE.0;
-            }
+            let flags = entity_state_flags(u.alive, u.in_vehicle, &u.cues);
             input.updates.push(EntityUpdate {
                 entity_id: u.entity_id,
                 transform: Transform::from_position(fb_to_nemesis(u.pos_fb)),
                 velocity: fb_to_nemesis(u.vel_fb),
                 health: u.health,
-                flags: EntityStateFlags(flags),
+                flags,
             });
         }
 
@@ -1385,6 +1446,8 @@ struct LiveEntityState {
     role: AgentRole,
     team_id: u16,
     is_ai: bool,
+    cues: SoldierCues,
+    fire_hold_s: f32,
 }
 
 impl Default for LiveEntityState {
@@ -1401,6 +1464,8 @@ impl Default for LiveEntityState {
             role: AgentRole::Rifleman,
             team_id: 0,
             is_ai: false,
+            cues: SoldierCues::default(),
+            fire_hold_s: 0.0,
         }
     }
 }
@@ -1538,6 +1603,19 @@ impl FrameBatcher {
         self.entities.entry(pid).or_default().last_move_target_fb = pos_fb;
     }
 
+    /// Records an entity's stance / firing / spotted reads for this frame (after `observe_and_maybe_step`); the
+    /// firing cue holds for DICE's [`FIRE_KEEP_S`] after the last shot.
+    pub fn observe_cues(&mut self, pid: u32, raw: RawCues) {
+        let dt = self.frame_dt;
+        let entry = self.entities.entry(pid).or_default();
+        entry.fire_hold_s = fire_hold(entry.fire_hold_s, raw.fire_level, dt);
+        entry.cues = SoldierCues {
+            pose: raw.pose.and_then(pose_cue),
+            firing: entry.alive && entry.fire_hold_s > 0.0,
+            spotted: raw.spotted_kind.is_some_and(spotted_cue),
+        };
+    }
+
     /// Records a live entity observation (AI or human). If `pid` was already seen in the current
     /// frame, flushes the accumulated frame to `adapter` first (1 Nemesis step per server frame).
     #[allow(clippy::too_many_arguments)]
@@ -1667,6 +1745,7 @@ impl FrameBatcher {
                 alive: ent.alive,
                 is_ai: ent.is_ai,
                 in_vehicle: ent.in_vehicle,
+                cues: ent.cues,
             };
             if !ent.spawned {
                 ent.spawned = true;
@@ -3263,6 +3342,7 @@ mod ais_hooks {
                 LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
             );
+            batcher.observe_cues(ps.pid, ps.cues);
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
             }
@@ -4026,6 +4106,47 @@ mod ais_hooks {
         pub pos_fb: Option<[f32; 3]>,
         /// The seat (`+0xC5C` vehicle, `+0xC58` seat) of a server player; every seat kind (BOT-LIVE1).
         pub seat: Option<(usize, u8)>,
+        /// Stance, fire input and spot kind (BOT-18); see [`super::RawCues`].
+        pub cues: super::RawCues,
+    }
+
+    /// `ServerSoldierEntity`'s primary vtable (written by its constructor near `0x006C_4040`).
+    const SERVER_SOLDIER_VTABLE: u32 = 0x0142_4850;
+    /// `ServerSoldierEntity` -> its character physics (read by the `+0xC0` sub-object's `0x0068_E090`).
+    const SOLDIER_CHARACTER_PHYSICS_OFFSET: usize = 0x120;
+    /// Character physics -> the current `CharacterEntityPoseEnum` (`0x00AF_8140`; `+0x64` is the requested one).
+    const CHARACTER_POSE_OFFSET: usize = 0x60;
+    /// `EntryInput` -> its current `EntryInputState*` (swapped with `+0x1A4` by `EntryInput::pushState`).
+    const ENTRY_INPUT_CURRENT_STATE_OFFSET: usize = 0x1A0;
+    /// `EntryInputState` -> `EiaFire`'s analog level (`+8 + 4 * 8`; read by `0x0061_2970`).
+    const ENTRY_STATE_FIRE_LEVEL_OFFSET: usize = 0x28;
+    /// `ServerControllableEntity` -> its spot kind (0 none, 1 passive, 2 active; `0x006B_2710` / `0x006B_27D0`).
+    const CONTROLLABLE_SPOT_KIND_OFFSET: usize = 0x44;
+
+    /// Reads a soldier's stance, the player's fire input and the controlled entity's spot kind, all guarded.
+    fn read_cues(player: usize, ent: usize, server_player: bool) -> super::RawCues {
+        if ent < 0x1_0000 {
+            return super::RawCues::default();
+        }
+        let soldier = call_player_soldier(player);
+        let pose = (soldier >= 0x1_0000 && guarded_u32(soldier) == Some(SERVER_SOLDIER_VTABLE))
+            .then(|| guarded_u32(soldier.wrapping_add(SOLDIER_CHARACTER_PHYSICS_OFFSET)))
+            .flatten()
+            .and_then(|phys| guarded_u32((phys as usize).wrapping_add(CHARACTER_POSE_OFFSET)));
+        let fire_level = server_player
+            .then(|| guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)))
+            .flatten()
+            .and_then(|ei| {
+                guarded_u32((ei as usize).wrapping_add(ENTRY_INPUT_CURRENT_STATE_OFFSET))
+            })
+            .and_then(|st| guarded_u32((st as usize).wrapping_add(ENTRY_STATE_FIRE_LEVEL_OFFSET)))
+            .map(f32::from_bits);
+        let spotted_kind = guarded_u32(ent.wrapping_add(CONTROLLABLE_SPOT_KIND_OFFSET));
+        super::RawCues {
+            pose,
+            fire_level,
+            spotted_kind,
+        }
     }
 
     /// `ServerPlayer`'s vtable (its seat fields are read only on server players).
@@ -4110,6 +4231,11 @@ mod ais_hooks {
         let role = soldier_sid
             .as_deref()
             .map_or(AgentRole::Rifleman, classify_agent_role);
+        let cues = if alive {
+            read_cues(player, ent, guarded_u32(player) == Some(SERVER_PLAYER_VTABLE))
+        } else {
+            super::RawCues::default()
+        };
         Some(PlayerSnapRaw {
             pid,
             team_id,
@@ -4120,6 +4246,7 @@ mod ais_hooks {
             role,
             pos_fb,
             seat,
+            cues,
         })
     }
 
@@ -4417,7 +4544,7 @@ mod ais_hooks {
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
             batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
-            batcher.observe_and_maybe_step(
+            let out = batcher.observe_and_maybe_step(
                 adapter,
                 pid,
                 ps.team_id,
@@ -4430,7 +4557,9 @@ mod ais_hooks {
                 dt,
                 LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
-            )
+            );
+            batcher.observe_cues(pid, ps.cues);
+            out
         } else {
             None
         };
@@ -4991,6 +5120,7 @@ pub fn observe_local_human_player(player_ptr: usize) {
             LIVE_TEAM1_TICKETS.load(Ordering::Relaxed),
             LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
         );
+        batcher.observe_cues(ps.pid, ps.cues);
     }
 }
 
@@ -5130,6 +5260,7 @@ mod tests {
                     alive: true,
                     is_ai: true,
                     in_vehicle: false,
+                    cues: SoldierCues::default(),
                 },
                 ServerEntitySnap {
                     entity_id: EntityId::new(1, 0),
@@ -5143,6 +5274,7 @@ mod tests {
                     alive: true,
                     is_ai: true,
                     in_vehicle: true,
+                    cues: SoldierCues::default(),
                 },
             ],
             updates: Vec::new(),
@@ -5354,5 +5486,136 @@ mod tests {
         let actions = adapter.sync_squads(&poller, 0.0);
         assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(1), team: FactionId(1), squad: 0 }));
         assert!(!actions.iter().any(|a| matches!(a, SquadAction::MakeLeader { member: MemberId(0), .. })));
+    }
+
+    // BOT-18: the server reads (stance, fire input, spot kind) as nemesis protocol 0.3 state flags.
+    #[test]
+    fn soldier_cues_map_to_protocol_0_3_state_flags() {
+        let on_foot = |pose: Option<u8>, firing: bool, spotted: bool| {
+            entity_state_flags(
+                true,
+                false,
+                &SoldierCues {
+                    pose,
+                    firing,
+                    spotted,
+                },
+            )
+            .0
+        };
+        assert_eq!(on_foot(Some(0), false, false), EntityStateFlags::ALIVE.0);
+        assert_eq!(
+            on_foot(Some(1), false, false),
+            EntityStateFlags::ALIVE.0 | EntityStateFlags::CROUCHED.0
+        );
+        assert_eq!(
+            on_foot(Some(2), false, false),
+            EntityStateFlags::ALIVE.0 | EntityStateFlags::PRONE.0
+        );
+        assert_eq!(
+            on_foot(None, true, false),
+            EntityStateFlags::ALIVE.0 | EntityStateFlags::FIRING.0
+        );
+        assert_eq!(
+            on_foot(None, false, true),
+            EntityStateFlags::ALIVE.0 | EntityStateFlags::SPOTTED.0
+        );
+        // In a vehicle: no stance, but a firing gunner and a spotted vehicle still show.
+        let cues = SoldierCues {
+            pose: Some(2),
+            firing: true,
+            spotted: true,
+        };
+        assert_eq!(
+            entity_state_flags(true, true, &cues).0,
+            EntityStateFlags::ALIVE.0
+                | EntityStateFlags::IN_VEHICLE.0
+                | EntityStateFlags::FIRING.0
+                | EntityStateFlags::SPOTTED.0
+        );
+        // The dead carry no cues.
+        assert_eq!(entity_state_flags(false, false, &cues).0, 0);
+    }
+
+    #[test]
+    fn raw_server_reads_decode_to_cues() {
+        assert_eq!(
+            (0..4).map(pose_cue).collect::<Vec<_>>(),
+            vec![Some(0), Some(1), Some(2), None]
+        );
+        assert_eq!(pose_cue(0x1_0001), None);
+        assert_eq!(
+            (0..4).map(spotted_cue).collect::<Vec<_>>(),
+            vec![false, true, true, false]
+        );
+        // A shot re-arms DICE's 2 s FireKeepTime; without one it runs down and stops at 0.
+        assert_eq!(fire_hold(0.0, Some(1.0), 0.033), FIRE_KEEP_S);
+        assert!((fire_hold(FIRE_KEEP_S, Some(0.0), 0.5) - 1.5).abs() < 1e-6);
+        assert_eq!(fire_hold(0.2, None, 0.5), 0.0);
+        assert_eq!(
+            fire_hold(0.2, Some(f32::NAN), 0.1).max(0.0),
+            fire_hold(0.2, None, 0.1)
+        );
+    }
+
+    #[test]
+    fn batcher_holds_firing_for_fire_keep_time_and_sends_the_flags() {
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let mut b = FrameBatcher::default();
+        let pos = Some([0.0, 0.0, 0.0]);
+        let step = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, raw: RawCues| {
+            let _ = b.observe_and_maybe_step(
+                a,
+                7,
+                1,
+                false,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                pos,
+                0.25,
+                100,
+                100,
+            );
+            b.observe_cues(7, raw);
+            b.entities[&7].cues
+        };
+        let fired = RawCues {
+            pose: Some(1),
+            fire_level: Some(1.0),
+            spotted_kind: Some(2),
+        };
+        assert_eq!(
+            step(&mut b, &mut adapter, fired),
+            SoldierCues {
+                pose: Some(1),
+                firing: true,
+                spotted: true
+            }
+        );
+        let idle = RawCues {
+            pose: Some(0),
+            fire_level: Some(0.0),
+            spotted_kind: Some(0),
+        };
+        // 0.25 s frames (the batcher's longest): still "firing" for the rest of the 2 s, then not.
+        for _ in 0..7 {
+            assert!(step(&mut b, &mut adapter, idle).firing);
+        }
+        let c = step(&mut b, &mut adapter, idle);
+        assert_eq!(
+            c,
+            SoldierCues {
+                pose: Some(0),
+                firing: false,
+                spotted: false
+            }
+        );
     }
 }
