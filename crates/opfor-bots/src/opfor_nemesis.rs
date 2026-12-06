@@ -3041,7 +3041,7 @@ mod ais_hooks {
                 format!(" (holder {holder:#010X} +0x08 = {spawn_mgr:#010X})"),
             ));
         }
-        ensure_virtual_bot_kit(holder, player, team_id, slot_hint)
+        let kit_ptr = ensure_virtual_bot_kit(holder, player, team_id, slot_hint)
             .map_err(|s| (s, format!(" (holder {holder:#010X})")))?;
 
         type GetTeamSpawnsFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
@@ -3101,7 +3101,7 @@ mod ais_hooks {
 
         if ok_spawn != 0 {
             crate::host::log_line(&format!(
-                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} (from {list_count} team spawns)"
+                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns)"
             ));
             return Ok(());
         }
