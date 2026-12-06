@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1045 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 115, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 694, Dropped or merged 151.
+1046 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 114, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 696, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,16 +18,15 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (115)
+## Queued next (114)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | BOT-12 | bfo, nemesis | navai | Bots play every game mode: Conquest, Rush, Squad Rush, Squad Deathmatch (BFBC2 / Vietnam), BFBC1's modes, BF1943 Conquest and Air Superiority, Onslaught co-op: User 2026-12-04, v1 bot bar: bots play every game mode, use every vehicle, achieve objectives, and issue and follow commands dynamically; refinement and polish are medium term. Conquest walking (BOT-01) and Rush ... |  |  |
-| BOT-16 | nemesis, bfo | navai | Bot vehicle follow-ups from BOT-LIVE1: turrets never turn, passenger seats 2 / 3 refused, bots rarely choose vehicles, human seat takeover and squad-menu orders unproven live: BOT-LIVE1 (2026-12-05, _rounds/bot-live1/results.json): (1) manned guns keep the same yaw all session: aim input does not reach the gun or the wrong yaw is read; right-stick pitch not done. (2) the game refuses bots ... |  |  |
+| BOT-45 | bfo, nemesis, causeway | navai | Bots in vehicles never see or hit anything (0 kills from vehicle seats; seated bots see an enemy in 0-2% of samples vs 13-15% on foot), rarely board vehicles (2-9 per 10-30 min on MP_005, none on Harbour) and never take seats 2 / 3: BOT-16 live (2026-12-06): turrets now turn on the game's rotor actions, but seated sight fails (a slow seated view sweep in nemesis did not help); the cause is in seated eye position / facing fed to perception, the ... |  |  |
 | BOT-15 | nemesis, bfo | navai | Bots fly and sail: helicopter, plane and boat control in every era on top of BOT-07's seat path (BF1943 plane controls and LCVP cradle release with BF43-RE-01): Split from BOT-07 (2026-12-05, _rounds/bot-07-re/plan.md): the seat path and driving are shared by every era; air and sea control need their own nemesis controllers (helicopter hover / strafe, plane take-off / ... |  |  |
 | HOST-02 | bfo | input | No controller can play any era: an XInput (and Sony-translated) pad read feeding the game, plus per-era pad bindings written at first run: INPUT-INV G1 (blocker, all eras): DICE's PC patch removed every pad binding from the Soldier, Vehicle, Air and Shared input partitions; bfo writes no per-user binding files; OPFOR's XInput pad read at 0x7CC4A0 (split ... |  |  |
 | HOST-13 | bfo | host | BFBC1: a pad gets the soldier into a Humvee but cannot drive it (LT, RT and the left stick do nothing); BFBC2 and BF1943 vehicles drive by pad: HOST-02 live (2026-12-06, Harbour): on foot fire / move / look work by pad, B enters a Humvee, but no pad input drives it. BFBC1's console vehicle input partitions differ (see BC1-PORT-04). |  |  |
-| BOT-43 | bfo, nemesis | navai | Bots spawn with a shotgun (USAS-12 Slug) instead of their kit's weapon: the game's spawn variant pass overwrites the bot's selection because bot soldiers have no unlock owner; plus one MP_005 squad flipping between defending flag 1 and attacking flag 5 every 21-38 s: BOT-42-LIVE (2026-12-06): the selection set via 0x6590F0 is applied at spawn (0x706AF0) and then overwritten: 0x5614B0 -> 0x5611C0 -> 0x6C0FD0 -> 0x6BD480 puts every non-selectable weapon variant (Kobra, Scoped ... |  |  |
 | BOT-44 | nemesis, causeway, bfo | navai | Dynamic cover system live: bots use causeway's generated cover (CW11 tactical layer) in matches - move to cover under fire, crouch behind half cover, peek and fire, reload and heal in cover, no stacking; cover a destructible part guarded is dropped when it breaks; a run-time fallback from navmesh edges and ray tests where the bake has none: User (2026-12-06): a cover system generated from the navmesh, not hand-authored. Much exists: causeway's CW11 bake generates cover points (full / half), exposure per point, pairs blocked by one destructible part ... |  |  |
 | NAV-05 | bfo, causeway | navai | Collision ground truth for causeway: rewrite OPFOR's in-game navsample recorder as a bfo host [dev] probe in Rust that samples the loaded level's Havok world: OPFOR-EXIT0 (2026-12-04) evaluated OPFOR's three in-game recorders for causeway. navgen (runs DICE's orphaned Kynapse generator) stops at a FLEXnet developer-licence check, a dead end under the no-bypass rule ... |  |  |
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
@@ -238,7 +237,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (694)
+## Done (696)
 
 Most recent first.
 
@@ -250,6 +249,7 @@ Most recent first.
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
 | HOST-11 | 2026-12-06 |  | bfo | The 32-bit host image ends about 16 KB short of 0x00400000 (the game's base): shrink or relocate it so it cannot collide |  |
 | DEV-IDLE-01 | 2026-12-06 |  | bfo | [dev] idle_kick_off does nothing in BFBC2: unattended matches return to the menu about 5 minutes after the match starts |  |
+| BOT-43 | 2026-12-06 |  | bfo, nemesis | Bots spawn with a shotgun (USAS-12 Slug) instead of their kit's weapon: the game's spawn variant pass overwrites the bot's selection because bot soldiers have no unlock owner; plus one MP_005 squad flipping between defending flag 1 and attacking flag 5 every 21-38 s |  |
 | BOT-42 | 2026-12-06 |  | bfo, nemesis | Bot ammo per era and order churn: BFBC1 primaries all read 6 rounds x 6 magazines (check the read), BF1943 kits read limited ammo with no sidearm so dry bots stay dry until death, and some MP_005 squads swap between two flags at the 20 s hysteresis cadence |  |
 | BOT-41 | 2026-12-06 |  | nemesis, bfo | A squad's orders alternate between two flags about every second, so it dithers instead of moving |  |
 | BOT-40 | 2026-12-06 |  | bfo, nemesis | Bots fire without killing: on Wake fights at 40-80 m never kill (1 kill in 32 min, every kill in all eras at 43 m or less, median 14 m), and after about 3 min on Harbour bots shoot at 13-15 m in the open without kills (likely empty magazines; the host cannot read ammo) |  |
@@ -258,6 +258,7 @@ Most recent first.
 | BOT-37 | 2026-12-06 |  | bfo | Bots follow the commander's objective plan in OPFOR: replace the host's pick_objective_fb (3 nearest objectives by entity index) with the commander's assignments, track live flag ownership, and find where an M-COM's armed state lives |  |
 | BOT-36 | 2026-12-06 |  | bfo | Host feeds the commander the match state: bump battlefield-opfor's nemesis pin to a553f17+ and report tickets, time left, flags held and M-COM / crate charges per era through set_mode_state |  |
 | BOT-35 | 2026-12-06 |  | nemesis, bfo | Commander upgrade: nemesis's team commander allocates squads by estimated force ratio, keeps and commits a reserve, knows tickets / time / mode state, and varies order priority and risk with the situation |  |
+| BOT-16 | 2026-12-06 |  | nemesis, bfo | Bot vehicle follow-ups from BOT-LIVE1: turrets never turn, passenger seats 2 / 3 refused, bots rarely choose vehicles, human seat takeover and squad-menu orders unproven live |  |
 | BF43-UI-02 | 2026-12-06 |  | bfo | BF1943+ deploy and HUD: kit weapon pictures draw as white boxes, and an unidentified green list panel shows at the right of the spawned HUD |  |
 | BF43-FIX-11 | 2026-12-06 |  | bfo | BF1943+ cannot spawn: the deploy screen's kit weapon slots render empty, no pad or key input spawns, and the dev auto-deploy never fires (its resends setting) |  |
 | BF43-FIX-10 | 2026-12-06 |  | bfo, xenolith | BF1943+ crashes loading every level, and entering a Corsair on Wake crashes, at 0x01305620 (a small function called from a recursive tree walk 0x0130E4D0 -> 0x012F9AA0; Coral Sea at 0x012F9CF2 in the same chain) |  |
