@@ -842,6 +842,22 @@ impl OpforNemesisAdapter {
             if self.manager.mode_state().is_none_or(|old| old.mode != st.mode) {
                 crate::host::log_line(&format!("opfor_nemesis: mode state: {}", st.mode));
             }
+            // HOST-11-LIVE: the objectives and flags as read, once at the start and on each change (a live
+            // check that no M-COM reads destroyed at round start and that flags follow captures).
+            let key = |m: &nemesis_ai::ModeState| {
+                (
+                    m.objectives_remaining,
+                    m.objectives.iter().map(|o| o.charge).collect::<Vec<_>>(),
+                    m.teams.iter().map(|t| t.flags_held).collect::<Vec<_>>(),
+                )
+            };
+            if self
+                .manager
+                .mode_state()
+                .is_none_or(|old| key(old) != key(&st))
+            {
+                crate::host::log_line(&crate::mode_state::describe(&st));
+            }
             self.manager.set_mode_state(Some(st));
         }
     }

@@ -143,9 +143,17 @@ unsafe extern "fastcall" fn detour_award(
     entry: *const c_void,
 ) {
     if KILL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_KILL_LINES {
-        let key_ptr = safe_read_u32(entry as usize, 0).unwrap_or(0) as *const u8;
-        let key =
-            unsafe { crate::win32::from_ansi_ptr(key_ptr) }.unwrap_or_else(|| "(null)".into());
+        // HOST-11-LIVE: word 0 is not always a name pointer (Rush, a headshot kill: 0x00000002, then 10.0f and a
+        // pointer); reading it as one faulted at host+0x867D0. Only a plausible address is read as a string.
+        let w0 = safe_read_u32(entry as usize, 0).unwrap_or(0);
+        let key = if (0x10000..0x7FFF_0000).contains(&w0) {
+            unsafe { crate::win32::from_ansi_ptr(w0 as *const u8) }
+                .unwrap_or_else(|| "(null)".into())
+        } else {
+            let w1 = safe_read_u32(entry as usize, 4).unwrap_or(0);
+            let w2 = safe_read_u32(entry as usize, 8).unwrap_or(0);
+            format!("#{w0:#X} {w1:#010X} {w2:#010X}")
+        };
         crate::log_line(&format!("killprobe: award '{key}' player={player:p}"));
     }
     if let Some(&orig) = ORIG_AWARD.get() {

@@ -298,6 +298,32 @@ impl PostureWatch {
     }
 }
 
+/// One log line with the mode state as read: objectives left, the M-COMs' charge states (destroyed / armed of all)
+/// and each team's tickets and flags (round HOST-11-LIVE).
+#[must_use]
+pub fn describe(st: &ModeState) -> String {
+    let count = |c: ChargeState| st.objectives.iter().filter(|o| o.charge == c).count();
+    let teams: Vec<String> = st
+        .teams
+        .iter()
+        .map(|t| {
+            format!(
+                "team {} tickets {:?}/{:?} flags {:?}",
+                t.team.0, t.tickets, t.tickets_max, t.flags_held
+            )
+        })
+        .collect();
+    format!(
+        "opfor_nemesis: mode state read: {} objectives left {:?}, M-COMs destroyed {} armed {} of {}; {}",
+        st.mode,
+        st.objectives_remaining,
+        count(ChargeState::Destroyed),
+        count(ChargeState::Armed),
+        st.objectives.len(),
+        teams.join("; ")
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,5 +576,37 @@ mod tests {
         assert!(line.contains("bc2/conquest"), "{line}");
         assert_eq!(w.observe(1, Posture::Cautious, Some(&st)), None);
         assert!(w.observe(2, Posture::AllIn, None).is_some());
+    }
+
+    #[test]
+    fn describe_names_objectives_charges_and_team_scores() {
+        let st = ModeState {
+            mode: "bc2/rush".into(),
+            teams: vec![TeamScore {
+                team: FactionId(1),
+                tickets: Some(75),
+                tickets_max: Some(75),
+                flags_held: None,
+            }],
+            time_left_s: None,
+            objectives: vec![
+                ObjectiveState {
+                    zone: ZoneId(1),
+                    charge: ChargeState::None,
+                },
+                ObjectiveState {
+                    zone: ZoneId(2),
+                    charge: ChargeState::Destroyed,
+                },
+            ],
+            objectives_remaining: Some(7),
+        };
+        let line = describe(&st);
+        assert!(line.contains("bc2/rush objectives left Some(7)"), "{line}");
+        assert!(line.contains("M-COMs destroyed 1 armed 0 of 2"), "{line}");
+        assert!(
+            line.contains("team 1 tickets Some(75)/Some(75) flags None"),
+            "{line}"
+        );
     }
 }
