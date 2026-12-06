@@ -59,7 +59,30 @@
     BF1943 kit each reproduces). `opfor-cli era-tags` writes it into every installed BF1943 level (the teams list
     the three kits; each kit's soldier gets its name and weapons); the mode table's `kit_count` (3) comes from it.
     A BF1943+ set is a second file of the same form.
-  - Weapon substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons are listed in that file.
+  - Weapons and their values (BF43-FIX-05, 2026-12-06). Each Vanilla kit names BF1943's own kit weapons as the
+    installed levels carry them: BF1943's blueprints as the WW2 rebuild converted them, under BF1943's partition
+    names where the rebuild kept them (`m18`, `springfield1903`, `wrench`, `wrench_jap`, `k98`, ...; FIX-03's
+    stand-ins NAM wrench and Type 38 scoped are gone). The one stand-in left is BF1943's expack / expack_jap ->
+    `NAM_Gadget_TNT_WW2`: BF1943's expack is in the player's levels-common only, never converted (it needs the
+    weapons producer, BF43-SETUP-04).
+    - The rebuild had rebalanced every weapon to BFBC2's conventions (the WW2 balance ruling, now BF1943+ only):
+      BFBC2 magazines (Garand 8 x 6, Thompson 30 x 4, Springfield / k98 5 x 5, pistols 7 x 4) where BF1943's own data
+      gives endless reserves (`Ammo.NumberOfMagazines` -1), no self-refill on the rifle grenades and the Type 97
+      grenade (BF1943: `AutoReplenishMagazine`), BFBC2 damage (Garand 39-28 against BF1943's 55-35), bullet drop
+      (`Gravity` -9.81; BF1943's bullets fly straight), rate of fire, sway and zoom. So riflemen and the Japanese
+      kits (no sidearm) ran dry (BOT-40 / BOT-42).
+    - `opfor-cli era-tags` with the Vanilla set now writes BF1943's own values into each kit weapon
+      (`crates/opfor-cli/src/games/bf1943/weaponvalues1943.rs`): from the weapon's `SoldierWeaponData` it follows the
+      references both sides share (firing, fire function, projectile, explosion, sway, camera recoil, aiming, zoom
+      levels) and copies every value field BF1943's instance has under the same path (BF1943's flat `FireLogic`
+      recoil fields are BFBC2's `FireLogic.Recoil`). Kept by rule: presentation tied to the installed meshes, effects
+      and materials; the PC platform's input (`UseAutoAiming`, `ZoomType`, `TriggerPullWeight`, rumble); BF1943
+      fields BFBC2 has no field for. With the BF1943+ set, era-tags puts each of those partitions back from the
+      level's `.ww2base`, so the two sets switch both ways byte for byte. BFBC2's engine honours -1 reserves on a
+      finite magazine (its M1A2 cannon and Huey rocket pods are 1 x -1 and 4 x -1).
+    - The kit bags are BF1943's own already (`DynamicWeaponPickupEntityData`: automatic ammo pickup, 2.5 m, 45 s).
+    - `opfor-cli bf1943-weapon-audit <level-00.fbrb> [--source <levels-common-00.fbrb>] [--json <file>]` reports
+      every field against BF1943's data.
   - Auto-spawn: the screen sends `selectSpawnPoint('-1')` when no spawn point is picked (the Xbox engine chose
     one). BFBC2's case (0x76DDA0) stores it at HUD +0x271F4 and `doSpawn` (0x764020) asks 0x749660 for that spawn
     point, which gives none below 0, so the request was dropped. The host passes it on as the first spawn point

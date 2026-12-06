@@ -278,6 +278,12 @@ pub const COMMANDS: &[CommandSpec] = &[
         NONE,
     ),
     cmd(
+        "bf1943-weapon-audit",
+        &["--source", "--json"],
+        &[],
+        Positionals::UpTo(1),
+    ),
+    cmd(
         "verify-module",
         &["--module-dir", "--cache-dir", "--oracles", "--json"],
         &["--detail"],

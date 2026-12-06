@@ -14,11 +14,12 @@
 # Slots follow the WW2 soldier template's BFBC2 layout: 0 primary, 1 pistol, 2 gadget, 5 second gadget, 7 melee,
 # 8 grenade. BF1943's own lists are 4 weapons each (primary, grenade, gadget, melee / tool).
 #
-# Weapons: BF1943's own blueprint where the installed level carries a working one (M18, Springfield, long knife);
-# otherwise the WW2 rebuild's blueprint of the same weapon (Thompson, Garand, grenades, rifle grenades, Type 100,
-# Type 5, pistols, Shin-gunto). Substitutes until BF43-SETUP-01 translates BF1943's own hand-held weapons:
-# expack -> NAM_Gadget_TNT_WW2 (BF1943's expack is not in the installed levels), wrench / wrench_jap ->
-# NAM_Gadget_Wrench_WW2 (the rebuild's working repair tool), k98 (BF1943's Japanese scout rifle) -> Type38_Scoped.
+# Weapons: each of BF1943's own kit weapons as the installed level carries it (BF1943's blueprint converted by the WW2
+# rebuild; M18, Springfield, long knife, wrench, wrench_jap and k98 under BF1943's own partition names). era-tags gives
+# them BF1943's own values with this set (ammo, damage, sway, zoom, gadget refill; BF43-FIX-05,
+# weaponvalues1943.rs) and the rebuild's BFBC2-convention values back with the Pacific set. One stand-in
+# remains: expack / expack_jap -> NAM_Gadget_TNT_WW2 (BF1943's expack is not in the installed levels; it needs the
+# weapons producer, BF43-SETUP-04).
 
 kitset bf1943-vanilla
 
@@ -26,7 +27,7 @@ team Objects/Teams/WW2_US
 kit Infantry Objects/Soldiers/WW2_US/Demolition Objects/Soldiers/US/Support
 slot 0 Objects/Weapons/Handheld/Beach/Thompson/Thompson_WW2
 slot 2 Objects/Weapons/Handheld/Beach/M18/m18
-slot 5 Objects/Weapons/Handheld/Vietnam/NAM_gadget_Wrench/NAM_Gadget_Wrench_WW2
+slot 5 Objects/Weapons/Handheld/Beach/Wrench/wrench
 slot 8 Objects/Weapons/Handheld/Beach/US_Pineapple_Gren/Mk2_Grenade
 kit Rifleman Objects/Soldiers/WW2_US/Assault Objects/Soldiers/US/Assault
 slot 0 Objects/Weapons/Handheld/Beach/M1Garand/M1Garand_WW2
@@ -43,7 +44,7 @@ team Objects/Teams/WW2_JP
 kit Infantry Objects/Soldiers/WW2_JP/Demolition Objects/Soldiers/RU/Support
 slot 0 Objects/Weapons/Handheld/Beach/Nambu100/Nambu100_WW2
 slot 2 Objects/Weapons/Handheld/Beach/M18/M18_jap_WW2
-slot 5 Objects/Weapons/Handheld/Vietnam/NAM_gadget_Wrench/NAM_Gadget_Wrench_WW2
+slot 5 Objects/Weapons/Handheld/Beach/Wrench/wrench_jap
 slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
 kit Rifleman Objects/Soldiers/WW2_JP/Assault Objects/Soldiers/RU/Assault
 slot 0 Objects/Weapons/Handheld/Beach/Jap_Type5/Type5_Rifle
@@ -51,7 +52,7 @@ slot 2 Objects/Weapons/Handheld/Beach/Type5_rgl/Type5_rgl_Type97
 slot 7 Objects/Weapons/Handheld/Beach/Jap_Type5_Bayonet/Type5_Bayonet_Melee
 slot 8 Objects/Weapons/Handheld/Beach/Jap_Type97_Gren/Type97_Grenade
 kit Scout Objects/Soldiers/WW2_JP/Recon Objects/Soldiers/RU/Specialist
-slot 0 Objects/Weapons/Handheld/Beach/Jap_Type38/Type38_Scoped
+slot 0 Objects/Weapons/Handheld/Beach/K98/k98
 slot 1 Objects/Weapons/Handheld/Beach/Jap_Nambu_pistol/Nambu_Pistol_WW2
 slot 2 Objects/Weapons/Handheld/Vietnam/NAM_gadget_TNT/NAM_Gadget_TNT_WW2
 slot 7 Objects/Weapons/Handheld/Beach/Jap_ShinGunto_Knife/Jap_Shingunto_Knife_WW2

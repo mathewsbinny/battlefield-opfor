@@ -31,7 +31,7 @@ mod stext_guard;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, weaponicon1943, weapons1943, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, weaponicon1943, weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9};
 
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
@@ -213,6 +213,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
         "bf1943-recipe" => recipe_cli::cmd_bf1943_recipe(&args[1..]),
         "bf1943-assemble" => recipe_cli::cmd_bf1943_assemble(root, &args[1..]),
+        "bf1943-weapon-audit" => weaponvalues1943::cmd_bf1943_weapon_audit(root, &args[1..]),
         "verify-module" => verify_module::cmd_verify_module(root, &args[1..]),
         "capture-baseline" => verify_module::cmd_capture_baseline(root, &args[1..]),
         "bundle-hashes" => verify_module::cmd_bundle_hashes(&args[1..]),
@@ -277,6 +278,7 @@ fn print_usage() {
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
            opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
+           opfor-cli bf1943-weapon-audit <level-00.fbrb> [--source <levels-common-00.fbrb>] [--json <file>]   (BF1943 Vanilla weapons vs BF1943's own values)
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\
            opfor-cli bundle-hashes <bundle.fbrb> [--prefix <oracle folder>] [--out <file.json>]\n\

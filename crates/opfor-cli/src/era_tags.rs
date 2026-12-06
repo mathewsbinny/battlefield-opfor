@@ -17,7 +17,9 @@
 //! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03): the
 //! teams list BF1943's own three kits, whose names BF1943's deploy screen matches (`kits1943`). Every weapon of
 //! either BF1943 kit set gets its weapon presentation entry in the BF1943 startup's `Menu/shared_config`
-//! (`weapons1943`, BF43-FIX-11).
+//! (`weapons1943`, BF43-FIX-11). Vanilla's kit weapons carry BF1943's own values (ammo, damage, sway, zoom, read from
+//! the player's levels-common); BF1943+ gets the rebuild's BFBC2-convention values back from each level's `.ww2base`
+//! (`weaponvalues1943`, BF43-FIX-05).
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +28,7 @@ use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
 use crate::kits1943::apply_kit_set;
+use crate::weaponvalues1943::{Source, apply_vanilla_values, restore_base_values};
 use opfor_vfs::kitsets::KitSet;
 
 /// The 15 ported BFBC1 levels (8 MP + 7 SP) that carry `MatchmakingModID = BC1`.
@@ -266,13 +269,22 @@ pub struct BundleReport {
     pub mismatches: Vec<String>,
 }
 
+/// The values a BF1943 level's kit weapons get with its kit set (BF43-FIX-05).
+pub enum WeaponValues<'a> {
+    /// BF1943 Vanilla: BF1943's own values, from the player's levels-common.
+    Vanilla(&'a Source),
+    /// BF1943+ (the Pacific set): the WW2 rebuild's values, from the level's `.ww2base`.
+    Base,
+}
+
 /// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle, and write `kits` (an
-/// era's kit set, BF43-FIX-03) into its teams and soldiers when given.
+/// era's kit set, BF43-FIX-03) into its teams and soldiers and `weapons` into its kit weapons when given.
 pub fn stamp_bundle(
     bundle_path: &Path,
     filter_tag: Option<&str>,
     check: bool,
     kits: Option<&KitSet>,
+    weapons: Option<&WeaponValues<'_>>,
 ) -> Result<BundleReport, String> {
     let (ver, mut entries) = read_fbrb(bundle_path)?;
     let mut rep = BundleReport::default();
@@ -324,6 +336,54 @@ pub fn stamp_bundle(
                 ));
             } else {
                 dirty = true;
+            }
+        }
+    }
+
+    if let Some(w) = weapons {
+        let (what, v) = match w {
+            WeaponValues::Vanilla(src) => (
+                "BF1943's own values",
+                apply_vanilla_values(&mut entries, src, check)
+                    .map_err(|e| format!("{}: weapon values: {e}", bundle_path.display()))?,
+            ),
+            WeaponValues::Base => {
+                let base = bundle_path.with_extension("fbrb.ww2base");
+                if base.is_file() {
+                    let (_, b) = read_fbrb(&base)?;
+                    (
+                        "the .ww2base values",
+                        restore_base_values(&mut entries, &b, check),
+                    )
+                } else {
+                    eprintln!(
+                        "  warning: {}: no .ww2base, the kit weapons keep their values",
+                        bundle_path.display()
+                    );
+                    (
+                        "the .ww2base values",
+                        crate::weaponvalues1943::ValueReport::default(),
+                    )
+                }
+            }
+        };
+        rep.checked += v.updated + v.already_ok;
+        rep.already_ok += v.already_ok;
+        rep.updated += v.updated;
+        if v.updated > 0 {
+            if check {
+                rep.mismatches.push(format!(
+                    "{}: {} kit weapon partitions differ from {what}",
+                    bundle_path.display(),
+                    v.updated
+                ));
+            } else {
+                dirty = true;
+                println!(
+                    "  [weapons] {}: {} kit weapon partitions given {what}",
+                    bundle_path.display(),
+                    v.updated
+                );
             }
         }
     }
@@ -427,10 +487,34 @@ pub fn stamp_root(
     }
 
     let set = opfor_vfs::kitsets::by_id(kit_set_id).ok_or("a shipped kit set")?;
+    // the kit weapons' values: BF1943's own for Vanilla (the player's levels-common), the rebuild's for BF1943+
+    let source = if kit_set_id == opfor_vfs::kitsets::BF1943_VANILLA && !kit_targets.is_empty() {
+        match Source::find(opfor) {
+            Some(p) => Some(Source::load(&p)?),
+            None => {
+                eprintln!(
+                    "  warning: BF1943's levels-common (work/bf1943/extracted or modules/bf1943/ported) not found:                      Vanilla's kit weapons keep their values"
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let weapons = match &source {
+        Some(src) => Some(WeaponValues::Vanilla(src)),
+        None if kit_set_id == opfor_vfs::kitsets::BF1943_VANILLA => None,
+        None => Some(WeaponValues::Base),
+    };
     let mut total = RunReport::default();
     for path in &targets {
         let kits = kit_targets.contains(path).then_some(&set);
-        let rep = stamp_bundle(path, filter_tag, check, kits)?;
+        let w = if kits.is_some() {
+            weapons.as_ref()
+        } else {
+            None
+        };
+        let rep = stamp_bundle(path, filter_tag, check, kits, w)?;
         total.bundles_scanned += 1;
         total.entries_checked += rep.checked;
         total.entries_ok += rep.already_ok;
