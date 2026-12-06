@@ -96,16 +96,36 @@ line in the host log, and the game runs without bots.
   Hiding then works the same in both directions.
 - **Live cues read from the game:** each soldier's stance, whether they are firing, and whether they are spotted.
   These feed Nemesis's detection meter.
+- **Sight (BOT-38).** A bot sees up to 120 m, in the direction it last aimed or moved; the line to the target's head
+  must be clear of the level's terrain and buildings (causeway's TACT layer through `NavWorld::visible`). The meter
+  still fills more slowly with distance and off the view centre. Before BOT-38 every bot looked along +X and saw
+  through hills, out to 60 m only.
+- **Hands (BOT-38).** A gadget a bot asks for (ammo box, medkit, repair tool) is taken out, used once and put away
+  (`EiaSwitchPrimaryWeapon`), then not again for 20 s; a bot with an enemy to shoot keeps its gun out.
 
 ### 3.3 Vehicles (BOT-07)
 - Bots board natively first and choose a seat while respecting the per-seat AI restrictions; stationary guns are
   claimed, manned and left.
 - A human may take any seat (§1.3); the bot moves to another seat or gets out.
 - A bot far from its objective asks for a ride, and a friendly driver answers it.
+- A vehicle that moves less than 5 m in 15 s gets its bots out (a passenger seat nobody drives, a driver stuck on
+  something); they walk for 60 s before planning with vehicles again (BOT-38).
 
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
   DICE's NavKit / k-navbuild output is being retired in causeway's favour.
+- A capture point no foot path joins to any other point is nobody's objective (BOT-38: MP_005's two base flags; the
+  commanders sent squads there and every plan failed). The central fallback objective is seeded only after three
+  discoveries found no capture point.
+- **Falls (BOT-38).** A bot falling faster than 9 m/s for 0.3 s holds its parachute key (`EiaToggleParachute`):
+  MP_012GR's attacker spawn is about 105 m up, and before BOT-38 every attacker fell to its death there.
+- **Combat area (BOT-38).** Rush moves each side's combat area as bases fall; the game kills a player who stays
+  outside it past its countdown, scored as a suicide. The host reads each combat area's list of players outside it
+  and walks a bot on it back towards its own base (else to where it last stood inside); its team's objective there
+  is held back to that point until the area moves (`[dev] bot_area_guard`, on by default).
+- **Combat log (BOT-38).** `[dev] bot_combat_log = N` writes each death with its cause (enemy, team kill, combat area,
+  vehicle, fall, own explosive), a line per minute (deaths, kills, tickets or lives) and each bot's fight state
+  every N seconds.
 
 ---
 
@@ -147,7 +167,7 @@ line in the host log, and the game runs without bots.
 | BOT-35 | Commander upgrade: force-ratio allocation, reserve, ticket / time / mode awareness, situational priority and risk | built | |
 | BOT-36 | Host feeds the commander the match state (tickets, flags, charges; the game has no round clock) | built | |
 | BOT-37 | Bots follow the commander's plan; live flag owners; M-COM armed state | planned (v1) | 6 h |
-| BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | planned (v1) | 6 h |
+| BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
 | BF43-BOT-03 | BF1943 bots never spawn | planned | 4 h |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 

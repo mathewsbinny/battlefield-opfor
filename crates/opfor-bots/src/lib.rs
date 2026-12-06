@@ -20,17 +20,21 @@
 )]
 
 mod ai_runtime;
+mod area_guard;
 mod bot_roster;
 mod bot_seats;
 mod bot_squads;
 mod causeway_events;
 mod causeway_nav;
+mod combat_log;
+mod fall_watch;
 #[cfg(test)]
 mod causeway_tests;
 mod host;
 mod hpd_nav;
 mod mode_state;
 mod opfor_nemesis;
+mod weapon_select;
 
 use opfor_bots_abi::{BotsApi, HostServices, header_matches, table_size};
 

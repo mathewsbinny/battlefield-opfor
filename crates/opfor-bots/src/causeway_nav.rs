@@ -118,6 +118,12 @@ pub struct CausewayConfig {
     /// `bot_grass`: the grass setting bots assume (`low`, `medium`, `high`, `enhanced`, or a view-distance scale);
     /// default: the human's `settings.ini` `[Graphics] Undergrowth` (BOT-17).
     pub grass: Option<GrassSetting>,
+    /// `bot_combat_log`: every N seconds one fight-state line per bot, plus every death's cause and a line per minute
+    /// (round BOT-38); 0 = off.
+    pub combat_log_every_s: u32,
+    /// `bot_area_guard`: bots listed outside their combat area walk back, and their objective there becomes the
+    /// team's front (round BOT-38; default on).
+    pub area_guard: bool,
 }
 
 impl Default for CausewayConfig {
@@ -136,6 +142,8 @@ impl Default for CausewayConfig {
             concealment: true,
             concealment_cwnav: None,
             grass: None,
+            combat_log_every_s: 0,
+            area_guard: true,
         }
     }
 }
@@ -173,6 +181,8 @@ impl CausewayConfig {
                 self.concealment_cwnav = Some(val.trim().to_string()).filter(|v| !v.is_empty())
             }
             "bot_grass" => self.grass = GrassSetting::parse(val),
+            "bot_combat_log" => self.combat_log_every_s = val.trim().parse::<u32>().unwrap_or(0),
+            "bot_area_guard" => self.area_guard = truthy,
             _ => return false,
         }
         true

@@ -972,6 +972,8 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         apply_held_resolution();
         run_intro_watchdog();
     }
+    // `[dev] idle_kick_off` (DEV-IDLE-01): every era, BFBC2 included
+    crate::era_ui::dev_idle_kick_frame();
 
     // Drain actions triggered from our in-game DX11 custom era menu (BF1943 / BFBC1)
     let (deploy_lvl, switch_era, do_quit) = crate::ui_state::UI_STATE

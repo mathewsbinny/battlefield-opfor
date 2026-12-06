@@ -494,14 +494,92 @@ pub fn set_dev_enter_battle(kit: i32, delay_ms: u32) {
 /// `[dev] idle_kick_off`: the server kicks a player whose input stays under `Game.NoInteractivityThresholdLimit` for
 /// `Game.NoInteractivityTimeoutTime` seconds (300 by default) back to the menus ("Idle timeout"); the virtual pad
 /// does not count, so unattended runs left the level after five minutes. With this set the host zeroes the timeout
-/// (0 = never) once a match is up.
+/// (0 = never).
+///
+/// DEV-IDLE-01: the check is the player's idle update `0x00554DE0`; it reads the timeout through the settings
+/// registry on every call and skips the kick when it is 0, so zeroing the field is enough. The host does it from the
+/// UI manager's per-frame update ([`dev_idle_kick_frame`], every era; it used to run only from the console eras' UI
+/// event drain, so BFBC2 never got it), whatever the scene, and re-zeroes the field if the game writes it back.
 static DEV_IDLE_KICK_OFF: AtomicBool = AtomicBool::new(false);
 #[cfg(target_arch = "x86")]
-static DEV_IDLE_KICK_DONE: AtomicBool = AtomicBool::new(false);
+static DEV_IDLE_KICK: Mutex<IdleKickGuard> = Mutex::new(IdleKickGuard::new());
 
 /// Set `[dev] idle_kick_off` (from `opfor.ini`).
 pub fn set_dev_idle_kick_off(on: bool) {
     DEV_IDLE_KICK_OFF.store(on, Ordering::Relaxed);
+}
+
+/// How often (in UI frames) the guard re-checks the timeout after it has zeroed it once.
+const IDLE_KICK_RECHECK_FRAMES: u32 = 30;
+
+/// `[dev] idle_kick_off`'s per-frame state: the timeout field once found, and how often it was zeroed.
+#[derive(Debug, Default)]
+pub struct IdleKickGuard {
+    field: usize,
+    frame: u32,
+    zeroed: u32,
+}
+
+impl IdleKickGuard {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { field: 0, frame: 0, zeroed: 0 }
+    }
+
+    /// Whether this frame should look at the timeout: every frame until the field is found, then every
+    /// [`IDLE_KICK_RECHECK_FRAMES`].
+    pub fn due(&mut self) -> bool {
+        if self.field == 0 {
+            return true;
+        }
+        self.frame = self.frame.wrapping_add(1);
+        self.frame % IDLE_KICK_RECHECK_FRAMES == 0
+    }
+
+    /// One check of the timeout's value: zero it when it is not; returns the old value when it was changed.
+    pub fn apply(&mut self, timeout: &mut u32) -> Option<u32> {
+        if *timeout == 0 {
+            return None;
+        }
+        let was = *timeout;
+        *timeout = 0;
+        self.zeroed += 1;
+        Some(was)
+    }
+
+    /// How often the timeout was zeroed.
+    #[must_use]
+    pub fn zeroed(&self) -> u32 {
+        self.zeroed
+    }
+}
+
+/// `[dev] idle_kick_off`: the per-frame half, from the UI manager's update (`hooks::detour_ui_flags`), every era.
+#[cfg(target_arch = "x86")]
+pub fn dev_idle_kick_frame() {
+    if !DEV_IDLE_KICK_OFF.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(mut g) = DEV_IDLE_KICK.try_lock() else {
+        return;
+    };
+    if !g.due() {
+        return;
+    }
+    if g.field == 0 {
+        g.field = idle_timeout_field();
+        if g.field == 0 {
+            return;
+        }
+    }
+    // SAFETY: the registry's fields live as long as the registry (the game caches such pointers in statics too)
+    let field = unsafe { &mut *(g.field as *mut u32) };
+    if let Some(was) = g.apply(field) {
+        crate::log_line(&format!(
+            "era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime {was} -> 0 (time {})",
+            g.zeroed()
+        ));
+    }
 }
 
 /// The engine settings registry (SET-ENG-1), its by-name field lookup and the Uint32 type object.
@@ -512,28 +590,23 @@ const SETTINGS_LOOKUP_FN: usize = 0x004F_4C40;
 #[cfg(target_arch = "x86")]
 const SETTINGS_TYPE_UINT32: usize = 0x01BF_03A4;
 
+/// The address of `Game.NoInteractivityTimeoutTime` in the settings registry, or 0 (no registry yet, not found).
 #[cfg(target_arch = "x86")]
-fn dev_idle_kick_tick() {
-    if !DEV_IDLE_KICK_OFF.load(Ordering::Relaxed) || DEV_IDLE_KICK_DONE.swap(true, Ordering::Relaxed) {
-        return;
-    }
+fn idle_timeout_field() -> usize {
     type LookupFn = unsafe extern "fastcall" fn(usize, usize, *const u8, usize) -> *mut u32;
+    static NOT_FOUND_LOGGED: AtomicBool = AtomicBool::new(false);
     let name = b"Game.NoInteractivityTimeoutTime\0";
     unsafe {
         let registry = *(SETTINGS_REGISTRY_PTR as *const usize);
         if registry == 0 {
-            DEV_IDLE_KICK_DONE.store(false, Ordering::Relaxed);
-            return;
+            return 0;
         }
         let lookup: LookupFn = std::mem::transmute(SETTINGS_LOOKUP_FN);
         let field = lookup(registry, 0, name.as_ptr(), SETTINGS_TYPE_UINT32);
-        if field.is_null() {
+        if field.is_null() && !NOT_FOUND_LOGGED.swap(true, Ordering::Relaxed) {
             crate::log_line("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime not found");
-            return;
         }
-        let was = *field;
-        *field = 0;
-        crate::log_line(&format!("era_ui: [dev] idle_kick_off: Game.NoInteractivityTimeoutTime {was} -> 0"));
+        field as usize
     }
 }
 
@@ -557,7 +630,7 @@ fn enter_battle_note(hud_self: *mut c_void, name: &str) {
 }
 
 /// `[dev] enter_battle_kit`: the per-frame half, from the UI event drain (the HUD update's context). Only in a
-/// BFBC1 match. Also the per-frame half of `[dev] idle_kick_off` and `[dev] deploy_kit` (any match).
+/// BFBC1 match. Also the per-frame half of `[dev] deploy_kit` (any match).
 #[cfg(target_arch = "x86")]
 pub fn enter_battle_tick() {
     // `[dev] deploy_kit` on a screen that sends its commands once (BFBC2's PC screen): the HUD may send nothing
@@ -573,7 +646,6 @@ pub fn enter_battle_tick() {
     if crate::ui_state::current_scene() != crate::ui_state::GameScene::InMatch {
         return;
     }
-    dev_idle_kick_tick();
     if crate::ui_state::current_era() != ModeId::Bfbc1 {
         return;
     }
@@ -938,6 +1010,41 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DEV-IDLE-01: the guard zeroes the idle timeout (0 = never kick, `0x00554DE0`), does nothing while it is 0,
+    /// and zeroes it again when the game writes it back (a level load re-reading the settings).
+    #[test]
+    fn idle_kick_guard_zeroes_the_timeout_and_keeps_it_zero() {
+        let mut g = IdleKickGuard::new();
+        let mut timeout = 300_u32;
+        assert!(g.due(), "every frame until the field is found");
+        assert_eq!(g.apply(&mut timeout), Some(300));
+        assert_eq!(timeout, 0);
+        assert_eq!(g.apply(&mut timeout), None, "already off: nothing to log");
+        timeout = 300;
+        assert_eq!(g.apply(&mut timeout), Some(300));
+        assert_eq!((timeout, g.zeroed), (0, 2));
+    }
+
+    /// Once the field is known the guard re-checks every few frames, not every frame.
+    #[test]
+    fn idle_kick_guard_rechecks_on_a_period() {
+        let mut g = IdleKickGuard::new();
+        g.field = 0x1000;
+        let due = (0..IDLE_KICK_RECHECK_FRAMES * 3).filter(|_| g.due()).count();
+        assert_eq!(due, 3);
+    }
+
+    /// The per-frame call sits in the UI manager's update, which runs in every era, not only in the console eras'
+    /// event drain (BFBC2 never reached the old call).
+    #[test]
+    fn idle_kick_runs_from_the_every_era_ui_frame() {
+        let hooks = include_str!("hooks.rs");
+        let start = hooks.find("fn detour_ui_flags").expect("detour_ui_flags");
+        let body = &hooks[start..start + 1200];
+        assert!(body.contains("era_ui::dev_idle_kick_frame()"));
+        assert!(!include_str!("console_menu_hooks.rs").contains("dev_idle_kick"));
+    }
 
     /// BF43-FIX-11: BF1943+ shows BFBC2's deploy screen, which sends its commands once; `[dev] deploy_kit` treated
     /// every BF1943 session as resending and so never deployed there.
