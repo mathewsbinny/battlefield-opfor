@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1033 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 120, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 680, Dropped or merged 151.
+1033 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 118, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 682, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (120)
+## Queued next (118)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -49,8 +49,6 @@
 | BOT-30 | nemesis, causeway, bfo | navai | Fire-and-manoeuvre with overwatch, timing and suppression: one element suppresses while another moves, bounding overwatch, coordinated timing, suppression that pins targets: nemesis squad.rs already does fix-and-flank and role allocation; this adds proper overwatch, timing and suppression on BOT-22's movement and BOT-29's tokens. Standing rule (user 2026-12-06): bot skill varies but is ... |  |  |
 | BOT-34 | nemesis, bfo | navai | Mode-aware bot behaviour: each game mode (and its state) changes how individual bots and squads play, not only the team's objective plan; Hardcore's information rules respected: User 2026-12-06: bot behaviour should differ by game mode. BOT-12 covers each mode's objective model and team plan (what to capture or destroy); this covers how bots behave inside it. Examples: Rush attackers value ... |  |  |
 | BOT-37 | bfo | navai | Bots follow the commander's objective plan in OPFOR: replace the host's pick_objective_fb (3 nearest objectives by entity index) with the commander's assignments, track live flag ownership, and find where an M-COM's armed state lives: BOT-36's hand-back (2026-12-06): pick_objective_fb still spreads bots over the 3 nearest objectives by entity index, separately from nemesis's commander, so BOT-35's allocation, reserve and regroup do not reach the ... |  |  |
-| BOT-38 | bfo | navai | BFBC2 bots barely fight, and Rush attackers mostly kill themselves: 1 death in 8 minutes of MP_005 Conquest with 16 bots (tickets 250/250), and 23 of 27 Rush deaths self-inflicted: HOST-11-LIVE (2026-12-06): bots spawned, took orders (922), planned routes (2210), seated in vehicles and captured B, but almost never engaged; on MP_012GR Rush, 23 of 27 deaths were attackers dying by their own hand ... |  |  |
-| DEV-IDLE-01 | bfo | host | [dev] idle_kick_off does nothing in BFBC2: unattended matches return to the menu about 5 minutes after the match starts: HOST-11-LIVE (2026-12-06); BOT-LIVE1's BFBC2 runs also returned to the menu once each. Blocks B4 (full-length acceptance runs) and long bot tests. |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
 | ONS-PORT-01 | xenolith, bfo | onslaught | Onslaught for the end user from the player's own files: generated recipes on the PC MP levels, plus the Xbox-only parts ported when the DLC file is present: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |
@@ -240,7 +238,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (680)
+## Done (682)
 
 Most recent first.
 
@@ -250,6 +248,8 @@ Most recent first.
 | SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
 | HOST-11 | 2026-12-06 |  | bfo | The 32-bit host image ends about 16 KB short of 0x00400000 (the game's base): shrink or relocate it so it cannot collide |  |
+| DEV-IDLE-01 | 2026-12-06 |  | bfo | [dev] idle_kick_off does nothing in BFBC2: unattended matches return to the menu about 5 minutes after the match starts |  |
+| BOT-38 | 2026-12-06 |  | bfo | BFBC2 bots barely fight, and Rush attackers mostly kill themselves: 1 death in 8 minutes of MP_005 Conquest with 16 bots (tickets 250/250), and 23 of 27 Rush deaths self-inflicted |  |
 | BOT-36 | 2026-12-06 |  | bfo | Host feeds the commander the match state: bump battlefield-opfor's nemesis pin to a553f17+ and report tickets, time left, flags held and M-COM / crate charges per era through set_mode_state |  |
 | BOT-35 | 2026-12-06 |  | nemesis, bfo | Commander upgrade: nemesis's team commander allocates squads by estimated force ratio, keeps and commits a reserve, knows tickets / time / mode state, and varies order priority and risk with the situation |  |
 | BF43-FIX-11 | 2026-12-06 |  | bfo | BF1943+ cannot spawn: the deploy screen's kit weapon slots render empty, no pad or key input spawns, and the dev auto-deploy never fires (its resends setting) |  |
