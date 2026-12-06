@@ -118,6 +118,14 @@ const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
 const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
 
+/// The theatre commander's replan interval in steps: Nemesis's `StrategicCommanderPolicy` default, which the manager
+/// runs with (round BOT-36 reads the mode state on these steps).
+fn commander_replan_ticks() -> u64 {
+    nemesis_ai::StrategicCommanderPolicy::default()
+        .replan_interval_ticks
+        .max(1)
+}
+
 // Verified BFBC2 build 795745 `EntryInputAction` enum indices (extracted from `BFBC2Game.exe` TypeInfo).
 const EIA_THROTTLE: usize = 0;
 const EIA_STRAFE: usize = 1;
@@ -456,6 +464,9 @@ pub struct FrostbiteWorldSnapshot {
     pub vehicles: Vec<VehicleSnap>,
     /// Navigation events (destruction, seats, vehicles gone), recorded in replays as `WorldEvent::Nav`.
     pub nav_events: Vec<NavEvent>,
+    /// The mode's counters, flags and M-COMs as every player sees them (round BOT-36; read on the commander's replan
+    /// ticks, `None` between reads). Becomes the commander's `ModeState`.
+    pub mode: Option<crate::mode_state::GameModeSnapshot>,
 }
 
 /// One vehicle per frame (Frostbite Y-up position; heading in the host's Nemesis frame).
@@ -731,6 +742,8 @@ pub struct OpforNemesisAdapter {
     entity_setup: BTreeMap<u32, EntitySetup>,
     /// `[dev] human_ride_request`: each human's last Ride post (clock seconds).
     human_ride_last: BTreeMap<u32, f32>,
+    /// The commanders' last logged postures (round BOT-36).
+    posture_watch: crate::mode_state::PostureWatch,
 }
 
 /// What the host asked for one bot, by entity index, until (and after) it reaches the bot's agent.
@@ -811,6 +824,37 @@ impl OpforNemesisAdapter {
             vehicles_in_nemesis: BTreeSet::new(),
             entity_setup: BTreeMap::new(),
             human_ride_last: BTreeMap::new(),
+            posture_watch: crate::mode_state::PostureWatch::default(),
+        }
+    }
+
+    /// Whether the next step is a theatre-commander replan (the host reads the mode state for it then).
+    pub fn mode_state_due(&self) -> bool {
+        (self.tick + 1).is_multiple_of(commander_replan_ticks())
+    }
+
+    /// Hands the mode state to the manager on a replan tick (`snap.mode` read for it); keeps the last one when the
+    /// snapshot has none or its counters are not found yet.
+    fn apply_mode_state(&mut self, snap: &FrostbiteWorldSnapshot) {
+        if let Some(st) = snap.mode.as_ref().and_then(crate::mode_state::mode_state)
+            && self.manager.mode_state() != Some(&st)
+        {
+            if self.manager.mode_state().is_none_or(|old| old.mode != st.mode) {
+                crate::log_line(&format!("opfor_nemesis: mode state: {}", st.mode));
+            }
+            self.manager.set_mode_state(Some(st));
+        }
+    }
+
+    /// Logs each commander's posture when it changes (on replan ticks).
+    fn log_postures(&mut self) {
+        for team in 1..=4u16 {
+            let Some(posture) = self.manager.team_plan(FactionId(team)).map(|p| p.posture) else {
+                continue;
+            };
+            if let Some(line) = self.posture_watch.observe(team, posture, self.manager.mode_state()) {
+                crate::log_line(&line);
+            }
         }
     }
 
@@ -1096,6 +1140,10 @@ impl OpforNemesisAdapter {
     ) -> &[BotControlOutput] {
         self.tick += 1;
         let mut input = WorldStepInput::empty(Tick(self.tick), snap.dt_seconds.max(1.0 / 120.0));
+        let replan = self.tick.is_multiple_of(commander_replan_ticks());
+        if replan {
+            self.apply_mode_state(snap);
+        }
 
         // Update Conquest flags & emit ZoneControlChanged events.
         for flag in &snap.flags {
@@ -1239,6 +1287,9 @@ impl OpforNemesisAdapter {
         self.apply_entity_setup();
         let out = self.runtime.step(&input, &mut self.manager);
         self.apply_entity_setup();
+        if replan {
+            self.log_postures();
+        }
         self.log_decisions(&out.commands);
         let components = self.runtime.components();
         self.last_outputs.clear();
@@ -1333,12 +1384,13 @@ pub fn record_team_kit(team: i32, kit: i32, ptr: usize) {
 }
 
 // Live ticket/mode counters populated by `AIS_CONQUEST_TICKETS` (`0x0068_1A70`),
-// `AIS_RUSH_LIVES` (`0x0068_9200`), and `AIS_RUSH_EVENT` (`0x0068_97D0`).
-static TICKET_OWNER_1: AtomicUsize = AtomicUsize::new(0);
-static TICKET_OWNER_2: AtomicUsize = AtomicUsize::new(0);
+// `AIS_RUSH_LIVES` (`0x0068_9200`), and `AIS_RUSH_EVENT` (`0x0068_97D0`). Each counter's team is its data's
+// `TeamId` (round BOT-36; before, the first counter seen was taken for team 1).
 static LIVE_TEAM1_TICKETS: AtomicI32 = AtomicI32::new(100);
 static LIVE_TEAM2_TICKETS: AtomicI32 = AtomicI32::new(100);
-static LIVE_RUSH_MCOMS_LEFT: AtomicI32 = AtomicI32::new(-1);
+/// The Rush defenders' bases (stages) left and `BaseCount` (BOT-GS-8); -1 until read.
+static LIVE_RUSH_BASES_LEFT: AtomicI32 = AtomicI32::new(-1);
+static LIVE_RUSH_BASE_COUNT: AtomicI32 = AtomicI32::new(-1);
 
 /// Classifies a Frostbite vehicle `NameSid` (`EntityData + 0x210`) into Nemesis `LocomotionDomain`
 /// when the controlled entity is a vehicle (returns `None` for infantry/unknown).
@@ -1488,6 +1540,8 @@ pub struct FrameBatcher {
     feed: FeedCounters,
     /// Bots whose objective is picked again at their next live observation (a new life, new objectives).
     retarget: BTreeSet<u32>,
+    /// The mode's state last read (round BOT-36), handed to the next step only.
+    mode: Option<crate::mode_state::GameModeSnapshot>,
 }
 
 impl Default for FrameBatcher {
@@ -1512,6 +1566,7 @@ impl FrameBatcher {
             pending_nav: Vec::new(),
             feed: FeedCounters::default(),
             retarget: BTreeSet::new(),
+            mode: None,
         }
     }
 
@@ -1575,13 +1630,21 @@ impl FrameBatcher {
         self.retarget.extend(all);
     }
 
-    /// Syncs live Rush M-COM remaining count (`*(counter + 0x9C)`) from `on_rush_event`:
-    /// marks leading active M-COMs destroyed whenever fewer remain than are currently active.
-    pub fn sync_rush_mcoms_left(&mut self, mcoms_left: i32) {
-        if mcoms_left < 0 || self.static_mcoms.is_empty() {
+    /// Syncs the M-COMs with the Rush defenders' life counter (`bases_left` = counter +0x9C, `base_count` = data
+    /// `BaseCount`, BOT-GS-8): the stages taken are `base_count - bases_left`, so the leading
+    /// `(stages taken) x (M-COMs a stage)` M-COMs are destroyed. Negative = not read yet. (Before round BOT-36 the
+    /// stages left were taken for M-COMs left, and from whichever life counter raised an event, the attackers'
+    /// included: on Rush, half the M-COMs read destroyed at the start.)
+    pub fn sync_rush_bases_left(&mut self, bases_left: i32, base_count: i32) {
+        if bases_left < 0 || self.static_mcoms.is_empty() {
             return;
         }
-        let target_alive = mcoms_left as usize;
+        let per_stage = crate::mode_state::mcoms_per_stage(
+            self.static_mcoms.len(),
+            u32::try_from(base_count).ok(),
+            None,
+        );
+        let target_alive = (bases_left as usize).saturating_mul(per_stage as usize);
         let active = self.static_mcoms.iter().filter(|m| !m.destroyed).count();
         if active > target_alive {
             let mut to_destroy = active - target_alive;
@@ -1593,6 +1656,35 @@ impl FrameBatcher {
                 }
             }
         }
+    }
+
+    /// Whether a mode state read waits for the next step.
+    pub fn has_mode_snapshot(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    /// The mode's state read for the next step (round BOT-36): the era and this batcher's M-COMs are added, and the
+    /// defenders' bases left mark the M-COMs of the stages taken destroyed.
+    pub fn set_mode_snapshot(&mut self, mut snap: crate::mode_state::GameModeSnapshot) {
+        if let Some(d) = snap.defenders().copied() {
+            self.sync_rush_bases_left(
+                d.bases_left.map_or(-1, |b| i32::try_from(b).unwrap_or(i32::MAX)),
+                d.base_count.map_or(-1, |b| i32::try_from(b).unwrap_or(i32::MAX)),
+            );
+        }
+        if snap.era.is_empty() {
+            snap.era = current_era_namespace();
+        }
+        snap.mcoms = self
+            .static_mcoms
+            .iter()
+            .map(|m| crate::mode_state::McomRead {
+                zone_id: m.zone_id,
+                armed: m.armed,
+                destroyed: m.destroyed,
+            })
+            .collect();
+        self.mode = Some(snap);
     }
 
     pub fn frames_stepped(&self) -> u64 {
@@ -1721,6 +1813,7 @@ impl FrameBatcher {
             team2_tickets,
             flags: self.static_flags.clone(),
             mcoms: self.static_mcoms.clone(),
+            mode: self.mode.take(),
             ..FrostbiteWorldSnapshot::default()
         };
         snap.events.append(&mut self.pending_events);
@@ -3327,7 +3420,7 @@ mod ais_hooks {
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
-            batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
+            refresh_mode(batcher, adapter);
             let out = batcher.observe_and_maybe_step(
                 adapter,
                 ps.pid,
@@ -4295,27 +4388,149 @@ mod ais_hooks {
         );
     }
 
-    fn record_ticket_owner(obj: usize, value: i32) {
-        let t1 = TICKET_OWNER_1.load(Ordering::Relaxed);
-        if t1 == 0 {
-            if TICKET_OWNER_1
-                .compare_exchange(0, obj, Ordering::AcqRel, Ordering::Relaxed)
-                .is_ok()
+    /// Stores a team's tickets (Conquest) or lives (Rush) for the round's end (`on_mp_round_finalize`).
+    fn record_team_tickets(team: Option<u32>, value: i32) {
+        match team {
+            Some(1) => LIVE_TEAM1_TICKETS.store(value, Ordering::Relaxed),
+            Some(2) => LIVE_TEAM2_TICKETS.store(value, Ordering::Relaxed),
+            _ => {}
+        }
+    }
+
+    /// A mode entity's data (entity +0xC), when it looks like a pointer.
+    fn entity_data(entity: usize) -> Option<usize> {
+        guarded_u32(entity.wrapping_add(0x0C))
+            .map(|d| d as usize)
+            .filter(|d| (0x1_0000..=0x7FFF_0000).contains(d))
+    }
+
+    /// Calls `f(index, entity)` for the active level's entities of `typeinfo` (the run-time type object), at most
+    /// `max`, through the level's entity iterator (as `discover_live_capture_points`).
+    fn for_each_entity(typeinfo: usize, max: u32, mut f: impl FnMut(u32, usize)) {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
+        type IterNextFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let create_iter: CreateIterFn = unsafe { std::mem::transmute(ENTITY_MGR_CREATE_ITER) };
+        let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
+        let ptr_ok = |p: usize| (0x1_0000..=0x7FFF_0000).contains(&p);
+        let mut iter_buf = [0u32; 8];
+        let _ = crate::levelfix::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if !ptr_ok(ctx) {
+                    return 1;
+                }
+                let level = unsafe { *((ctx + 0x04) as *const usize) };
+                if !ptr_ok(level) {
+                    return 1;
+                }
+                let ent_mgr = unsafe { *((level + 0x04) as *const usize) };
+                if !ptr_ok(ent_mgr) {
+                    return 1;
+                }
+                unsafe { create_iter(ent_mgr, std::ptr::null_mut(), iter_buf.as_mut_ptr() as usize, typeinfo) };
+                for idx in 0..max {
+                    let e = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
+                    if !ptr_ok(e) {
+                        break;
+                    }
+                    f(idx, e);
+                }
+                1
+            },
+            None,
+        );
+    }
+
+    /// Round BOT-36: the mode's counters and flags as every player sees them (offsets and type objects:
+    /// `mode_state.rs`). Flags keep `discover_live_capture_points`'s zone ids (iterator index + 1) and skip the
+    /// teams' bases the same way.
+    fn read_live_mode() -> crate::mode_state::GameModeSnapshot {
+        use crate::mode_state::{
+            CounterKind, CounterRead, FlagRead, GameModeSnapshot, KILL_COUNTER_TYPEINFO, LIFE_COUNTER_TYPEINFO,
+            TICKET_COUNTER_TYPEINFO,
+        };
+        let mut snap = GameModeSnapshot::default();
+        let f32_at = |a: usize| guarded_u32(a).map(f32::from_bits).filter(|v| v.is_finite());
+        let int_at = |a: usize| guarded_u32(a).map(|v| v as i32);
+        let team_at = |a: usize| {
+            guarded_u32(a)
+                .and_then(|t| u16::try_from(t).ok())
+                .filter(|t| (1..=4).contains(t))
+        };
+        for_each_entity(TICKET_COUNTER_TYPEINFO, 8, |_, e| {
+            if let Some(data) = entity_data(e)
+                && let (Some(team), Some(value)) = (team_at(data + 0xA0), f32_at(e + 0x80))
             {
-                LIVE_TEAM1_TICKETS.store(value, Ordering::Relaxed);
+                snap.counters.push(CounterRead {
+                    kind: CounterKind::Tickets,
+                    team,
+                    value,
+                    start: f32_at(e + 0x94),
+                    attacker: false,
+                    bases_left: None,
+                    base_count: None,
+                });
+            }
+        });
+        for_each_entity(LIFE_COUNTER_TYPEINFO, 8, |_, e| {
+            if let Some(data) = entity_data(e)
+                && let (Some(team), Some(lives)) = (team_at(data + 0xD4), int_at(e + 0x84))
+            {
+                snap.counters.push(CounterRead {
+                    kind: CounterKind::Lives,
+                    team,
+                    value: lives as f32,
+                    start: int_at(data + 0xD8).map(|v| v as f32),
+                    attacker: guarded_u32(data + 0xDC).is_some_and(|v| v & 0xFF != 0),
+                    bases_left: int_at(e + 0x9C).and_then(|v| u32::try_from(v).ok()),
+                    base_count: int_at(data + 0x94).and_then(|v| u32::try_from(v).ok()),
+                });
+            }
+        });
+        for_each_entity(KILL_COUNTER_TYPEINFO, 8, |_, e| {
+            if let Some(data) = entity_data(e)
+                && let (Some(team), Some(kills)) = (team_at(data + 0x84), int_at(e + 0x80))
+            {
+                snap.counters.push(CounterRead {
+                    kind: CounterKind::Kills,
+                    team,
+                    value: kills as f32,
+                    start: int_at(e + 0x84).map(|v| v as f32),
+                    attacker: false,
+                    bases_left: None,
+                    base_count: None,
+                });
+            }
+        });
+        for_each_entity(CAPTURE_POINT_TYPEINFO, 32, |idx, cp| {
+            snap.capture_points += 1;
+            let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=2).contains(t));
+            let (initial, only_by) = entity_data(cp).map_or((None, None), |d| {
+                (side(guarded_u32(d + 0x120)), side(guarded_u32(d + 0x84)))
+            });
+            if initial.is_some() && initial == only_by {
                 return;
             }
-        }
-        if TICKET_OWNER_1.load(Ordering::Relaxed) == obj {
-            LIVE_TEAM1_TICKETS.store(value, Ordering::Relaxed);
-            return;
-        }
-        let t2 = TICKET_OWNER_2.load(Ordering::Relaxed);
-        if t2 == 0 {
-            let _ = TICKET_OWNER_2.compare_exchange(0, obj, Ordering::AcqRel, Ordering::Relaxed);
-        }
-        if TICKET_OWNER_2.load(Ordering::Relaxed) == obj {
-            LIVE_TEAM2_TICKETS.store(value, Ordering::Relaxed);
+            snap.flags.push(FlagRead {
+                zone_id: idx + 1,
+                owner: team_at(cp + 0x94),
+                captured: guarded_u32(cp + 0xAC).is_some_and(|v| v & 0xFF != 0),
+            });
+        });
+        snap
+    }
+
+    /// Before a step: the Rush M-COMs synced with the defenders' bases (from the life counter's events), and on a
+    /// commander replan step the mode's state read for it (round BOT-36).
+    fn refresh_mode(batcher: &mut FrameBatcher, adapter: &OpforNemesisAdapter) {
+        batcher.sync_rush_bases_left(
+            LIVE_RUSH_BASES_LEFT.load(Ordering::Relaxed),
+            LIVE_RUSH_BASE_COUNT.load(Ordering::Relaxed),
+        );
+        if adapter.mode_state_due() && !batcher.has_mode_snapshot() {
+            batcher.set_mode_snapshot(read_live_mode());
         }
     }
 
@@ -4543,7 +4758,7 @@ mod ais_hooks {
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
-            batcher.sync_rush_mcoms_left(LIVE_RUSH_MCOMS_LEFT.load(Ordering::Relaxed));
+            refresh_mode(batcher, adapter);
             let out = batcher.observe_and_maybe_step(
                 adapter,
                 pid,
@@ -4664,7 +4879,8 @@ mod ais_hooks {
     ) {
         let val = f32::from_bits(new_val_bits);
         if val.is_finite() {
-            record_ticket_owner(counter_obj, val.round() as i32);
+            let team = entity_data(counter_obj).and_then(|d| guarded_u32(d + 0xA0));
+            record_team_tickets(team, val.round() as i32);
         }
         probe_log(|| {
             format!(
@@ -4675,7 +4891,9 @@ mod ais_hooks {
 
     unsafe extern "cdecl" fn on_rush_lives(counter_obj: usize, amount: i32, ret_addr: usize) {
         let cur = guarded_u32(counter_obj.wrapping_add(0x84)).unwrap_or(0) as i32;
-        record_ticket_owner(counter_obj, cur.saturating_add(amount));
+        // the lives after this call (it takes `amount`; BOT-GS-8: a death is 0x689200(1))
+        let team = entity_data(counter_obj).and_then(|d| guarded_u32(d + 0xD4));
+        record_team_tickets(team, cur.saturating_sub(amount).max(0));
         probe_log(|| {
             format!(
                 "ais_rest2: rush_lives obj={counter_obj:#010X} cur={cur} delta={amount} ret={ret_addr:#010X}"
@@ -4684,12 +4902,20 @@ mod ais_hooks {
     }
 
     unsafe extern "cdecl" fn on_rush_event(counter_obj: usize, event_ptr: usize, ret_addr: usize) {
-        let mcoms_left = guarded_u32(counter_obj.wrapping_add(0x9C)).unwrap_or(0) as i32;
+        let bases_left = guarded_u32(counter_obj.wrapping_add(0x9C)).unwrap_or(0) as i32;
         let event_hash = guarded_u32(event_ptr).unwrap_or(event_ptr as u32);
-        LIVE_RUSH_MCOMS_LEFT.store(mcoms_left, Ordering::Relaxed);
+        // +0x9C is the bases (stages) left, the defenders' only (BOT-GS-8: `Attacker` data +0xDC false)
+        if let Some(data) = entity_data(counter_obj)
+            && guarded_u32(data + 0xDC).is_some_and(|v| v & 0xFF == 0)
+        {
+            LIVE_RUSH_BASES_LEFT.store(bases_left, Ordering::Relaxed);
+            if let Some(n) = guarded_u32(data + 0x94) {
+                LIVE_RUSH_BASE_COUNT.store(n as i32, Ordering::Relaxed);
+            }
+        }
         probe_log(|| {
             format!(
-                "ais_rest2: rush_event obj={counter_obj:#010X} hash={event_hash:#010X} mcoms_left={mcoms_left} ret={ret_addr:#010X}"
+                "ais_rest2: rush_event obj={counter_obj:#010X} hash={event_hash:#010X} bases_left={bases_left} ret={ret_addr:#010X}"
             )
         });
     }
@@ -5409,7 +5635,7 @@ mod tests {
             99,
             100,
         );
-        batcher.sync_rush_mcoms_left(0);
+        batcher.sync_rush_bases_left(0, 1);
         assert!(batcher.static_mcoms[0].destroyed);
         batcher.flush_frame(&mut adapter, 99, 100);
         assert_eq!(batcher.frames_stepped(), 2);
@@ -5617,5 +5843,85 @@ mod tests {
                 spotted: false
             }
         );
+    }
+
+    /// Round BOT-36: a fake Conquest snapshot reaches the commander as its `ModeState` on the first replan step, and
+    /// steps between replans keep it.
+    #[test]
+    fn mode_state_reaches_the_commander_on_replan_steps() {
+        use crate::mode_state::{CounterKind, CounterRead, FlagRead, GameModeSnapshot};
+        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 120.0, 100.0], ControlPath::HybridOrder);
+        let counter = |team, value| CounterRead {
+            kind: CounterKind::Tickets,
+            team,
+            value,
+            start: Some(200.0),
+            attacker: false,
+            bases_left: None,
+            base_count: None,
+        };
+        let mode = GameModeSnapshot {
+            era: "bc2".into(),
+            counters: vec![counter(1, 40.0), counter(2, 180.0)],
+            flags: vec![FlagRead { zone_id: 2, owner: Some(2), captured: true }],
+            capture_points: 5,
+            mcoms: Vec::new(),
+        };
+        let every = commander_replan_ticks();
+        let mut steps = 0u64;
+        while !adapter.mode_state_due() {
+            let _ = adapter.ingest_world_snapshot(&FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                mode: Some(mode.clone()),
+                ..FrostbiteWorldSnapshot::default()
+            });
+            steps += 1;
+            assert!(adapter.manager().mode_state().is_none(), "set only on a replan step");
+        }
+        assert_eq!(steps, every - 1);
+        let _ = adapter.ingest_world_snapshot(&FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            mode: Some(mode.clone()),
+            ..FrostbiteWorldSnapshot::default()
+        });
+        let st = adapter.manager().mode_state().expect("the replan step sets it").clone();
+        assert_eq!(st, crate::mode_state::mode_state(&mode).unwrap());
+        assert_eq!(st.mode, "bc2/conquest");
+        assert_eq!(st.team(FactionId(2)).unwrap().flags_held, Some(1));
+        let _ = adapter.ingest_world_snapshot(&FrostbiteWorldSnapshot { dt_seconds: 1.0 / 30.0, ..FrostbiteWorldSnapshot::default() });
+        assert_eq!(adapter.manager().mode_state(), Some(&st), "kept between replans");
+    }
+
+    /// Round BOT-36: the Rush defenders' bases left mark whole stages of M-COMs destroyed (two a stage on Rush), and
+    /// the batcher hands its M-COMs and the era to the mode state.
+    #[test]
+    fn rush_bases_left_destroy_whole_stages_and_feed_the_mode_state() {
+        use crate::mode_state::{CounterKind, CounterRead, GameModeSnapshot};
+        let mut batcher = FrameBatcher::new();
+        let mcoms: Vec<McomSnap> = (0..8)
+            .map(|i| McomSnap { zone_id: 10 + i, pos_fb: [i as f32, 0.0, 0.0], defender_team: 2, armed: false, destroyed: false })
+            .collect();
+        batcher.set_objectives(Vec::new(), mcoms);
+        batcher.sync_rush_bases_left(4, 4);
+        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 0, "all four stages left");
+        batcher.sync_rush_bases_left(3, 4);
+        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 2, "stage 1's two M-COMs");
+        assert!(batcher.static_mcoms[0].destroyed && batcher.static_mcoms[1].destroyed);
+        batcher.set_mode_snapshot(GameModeSnapshot {
+            era: "bc1".into(),
+            counters: vec![
+                CounterRead { kind: CounterKind::Lives, team: 1, value: 50.0, start: Some(75.0), attacker: true, bases_left: None, base_count: None },
+                CounterRead { kind: CounterKind::Lives, team: 2, value: 1500.0, start: Some(1500.0), attacker: false, bases_left: Some(2), base_count: Some(4) },
+            ],
+            ..GameModeSnapshot::default()
+        });
+        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 4, "the read synced stage 2 too");
+        let snap = batcher.mode.clone().expect("held for the next step");
+        let st = crate::mode_state::mode_state(&snap).unwrap();
+        assert_eq!(st.mode, "bc1/rush");
+        assert_eq!(st.objectives_remaining, Some(4));
+        assert_eq!(st.charge(ZoneId(13)), nemesis_ai::ChargeState::Destroyed);
+        assert_eq!(st.charge(ZoneId(14)), nemesis_ai::ChargeState::None);
+        assert_eq!(st.team(FactionId(1)).unwrap().tickets, Some(50));
     }
 }

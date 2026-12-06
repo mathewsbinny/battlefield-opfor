@@ -53,6 +53,7 @@ mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
 mod menu_mouse;
+mod mode_state;
 mod net_guard;
 mod opfor_nemesis;
 mod pad;
