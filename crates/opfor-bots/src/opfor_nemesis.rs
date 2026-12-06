@@ -3166,6 +3166,8 @@ mod ais_hooks {
         }
         let kit_ptr = ensure_virtual_bot_kit(holder, player, team_id, slot_hint)
             .map_err(|s| (s, format!(" (holder {holder:#010X})")))?;
+        // BOT-42: the kit's own default primary, as the deploy screen's choice does for a human (`crate::loadout`).
+        let primary = set_bot_primary(player, kit_ptr);
 
         type GetTeamSpawnsFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
         type GetSpawnIdFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> u32;
@@ -3224,7 +3226,7 @@ mod ais_hooks {
 
         if ok_spawn != 0 {
             crate::host::log_line(&format!(
-                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns)"
+                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns) primary={primary}"
             ));
             return Ok(());
         }
@@ -4125,6 +4127,18 @@ mod ais_hooks {
         } else {
             None
         };
+        // BOT-42: deaths drop kit bags (`crate::scavenge`); each bot's primary is checked once a life.
+        if let Ok(mut g) = SCAVENGE.try_lock() {
+            g.get_or_insert_with(Default::default).observe(
+                seat_clock_s(),
+                ps.pid,
+                ps.alive,
+                ps.pos_fb,
+            );
+        }
+        if is_virtual_bot {
+            primary_check(player, &ps);
+        }
         let mut aim_target: Option<(u32, f32)> = None;
         let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
@@ -4208,6 +4222,9 @@ mod ais_hooks {
         let mut maybe_out = maybe_out;
         if is_virtual_bot && AREA_GUARD_ON.load(Ordering::Relaxed) {
             area_guard_step(player, &ps, now, &mut maybe_out);
+        }
+        if is_virtual_bot {
+            scavenge_step(&ps, now, weapons.as_ref(), &mut maybe_out);
         }
         if COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0
             && (is_virtual_bot || crate::bot_squads::is_playing_team(ps.team_id))
@@ -6151,6 +6168,206 @@ mod ais_hooks {
             None,
         )
         .is_ok()
+    }
+
+    // ---- Loadout and kit bags (round BOT-42, `crate::loadout`, `crate::scavenge`) ----------------------------
+
+    /// The asset registry (`*[0x0156_D500]`).
+    fn asset_registry() -> Option<usize> {
+        guarded_u32(KIT_REGISTRY_GLOBAL)
+            .map(|v| v as usize)
+            .filter(|&p| crate::ptr::is_user_ptr(p))
+    }
+
+    /// The registry's id of an object (0x5DEBD0), SEH-guarded; `None` for none.
+    fn asset_id(obj: usize) -> Option<u32> {
+        let reg = asset_registry()?;
+        if !crate::ptr::is_user_ptr(obj) {
+            return None;
+        }
+        type IdFn = unsafe extern "thiscall" fn(usize, usize) -> u32;
+        let f: IdFn = unsafe { std::mem::transmute(crate::loadout::ASSET_ID_FN) };
+        let mut id = 0u32;
+        crate::host::seh::call(
+            || {
+                id = unsafe { f(reg, obj) };
+                1
+            },
+            None,
+        )
+        .ok()?;
+        crate::loadout::valid_id(id).then_some(id)
+    }
+
+    /// The registry's object of an id (0x5DEB30), SEH-guarded.
+    fn asset_object(id: u32) -> Option<usize> {
+        let reg = asset_registry()?;
+        type LookupFn = unsafe extern "thiscall" fn(usize, u32) -> usize;
+        let f: LookupFn = unsafe { std::mem::transmute(crate::loadout::ASSET_LOOKUP_FN) };
+        let mut obj = 0usize;
+        crate::host::seh::call(
+            || {
+                obj = unsafe { f(reg, id) };
+                1
+            },
+            None,
+        )
+        .ok()?;
+        crate::ptr::is_user_ptr(obj).then_some(obj)
+    }
+
+    /// A weapon blueprint's registry id: the candidate (its object, else itself) whose id resolves back to it.
+    fn weapon_id(blueprint: usize) -> Option<u32> {
+        crate::loadout::id_candidates(&LiveMemory, blueprint)
+            .into_iter()
+            .find_map(|o| {
+                let id = asset_id(o)?;
+                (asset_object(id) == Some(o)).then_some(id)
+            })
+    }
+
+    /// Sets the bot's weapon selection (`ServerPlayer + 0xD88`) to its kit's default primary (`Weapons[0]`), through
+    /// the player's own assign 0x6590F0, as the deploy screen's message does for a human. Returns the log's text.
+    fn set_bot_primary(player: usize, kit: usize) -> String {
+        let Some(bp) = crate::loadout::kit_weapon(&LiveMemory, kit, 0) else {
+            return "none (no kit primary)".into();
+        };
+        let name =
+            crate::loadout::asset_name(&LiveMemory, bp).unwrap_or_else(|| format!("{bp:#010X}"));
+        let Some(id) = weapon_id(bp) else {
+            return format!("{name} (no registry id: not set)");
+        };
+        let ids = [id];
+        let begin = ids.as_ptr() as usize;
+        let src: [usize; 4] = [begin, begin + 4, begin + 4, 0];
+        type SetFn = unsafe extern "thiscall" fn(usize, *const usize);
+        let f: SetFn =
+            unsafe { std::mem::transmute(crate::loadout::PLAYER_SET_WEAPON_SELECTION_FN) };
+        let ok = crate::host::seh::call(
+            || {
+                unsafe { f(player, src.as_ptr()) };
+                1
+            },
+            None,
+        )
+        .is_ok();
+        format!("{name} id={id:#X} set={ok}")
+    }
+
+    /// Bots whose primary was checked this life.
+    static PRIMARY_CHECKED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+    /// Once a life: a `bot_primary` line naming the weapon in the bot's slot 0 and whether it is its kit's default.
+    fn primary_check(player: usize, ps: &PlayerSnapRaw) {
+        let Ok(mut done) = PRIMARY_CHECKED.try_lock() else {
+            return;
+        };
+        if !ps.alive {
+            done.remove(&ps.pid);
+            return;
+        }
+        if done.contains(&ps.pid) {
+            return;
+        }
+        let soldier = call_player_soldier(player);
+        let slot0 = guarded_u32(soldier.wrapping_add(crate::weapon_state::SOLDIER_SLOTS_BEGIN))
+            .and_then(|b| guarded_u32(b as usize))
+            .map(|v| v as usize)
+            .filter(|&p| crate::ptr::is_user_ptr(p));
+        let Some(slot0) = slot0 else { return };
+        done.insert(ps.pid);
+        let kit = guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
+        let id = guarded_u32(slot0 + crate::loadout::SLOT_DATA).and_then(|d| asset_id(d as usize));
+        let default_id = crate::loadout::kit_weapon(&LiveMemory, kit, 0).and_then(weapon_id);
+        // The weapon's name: the kit's default or one of its unlocks with the same id.
+        let name = id.and_then(|id| {
+            crate::loadout::kit_weapon(&LiveMemory, kit, 0)
+                .into_iter()
+                .chain(
+                    crate::loadout::kit_unlocks(&LiveMemory, kit)
+                        .into_iter()
+                        .filter(|u| u.slot == 0)
+                        .map(|u| u.weapon),
+                )
+                .find(|&bp| weapon_id(bp) == Some(id))
+                .and_then(|bp| crate::loadout::asset_name(&LiveMemory, bp))
+        });
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_primary","t":{:.1},"pid":{},"id":{},"name":"{}","kit_default":{}}}"#,
+            seat_clock_s(),
+            ps.pid,
+            id.map_or(-1, i64::from),
+            name.unwrap_or_default().replace('"', "'"),
+            id.is_some() && id == default_id
+        ));
+    }
+
+    /// The kit bags on the ground and each bot's errand (`crate::scavenge`).
+    static SCAVENGE: Mutex<Option<crate::scavenge::Scavenge>> = Mutex::new(None);
+    /// The bag each bot was last sent to (for the `bot_scavenge` line).
+    static SCAVENGE_GOAL: Mutex<BTreeMap<u32, [f32; 3]>> = Mutex::new(BTreeMap::new());
+
+    /// BF1943: a bot with every firearm dry walks to the nearest fresh kit bag it saw fall and stands on it while the
+    /// game refills it (the installed WW2 kits' automatic ammunition pickup). Other eras' bags hand nothing over by
+    /// walking, so nothing happens there; on BF1943's own data (endless reserves) no bot is ever dry.
+    fn scavenge_step(
+        ps: &PlayerSnapRaw,
+        now: f32,
+        w: Option<&crate::weapon_state::SoldierWeapons>,
+        out: &mut Option<BotControlOutput>,
+    ) {
+        let (true, false, Some(pos), Some(w)) = (ps.alive, ps.in_vehicle, ps.pos_fb, w) else {
+            return;
+        };
+        if crate::host::active_mode() != Some(opfor_vfs::ModeId::Bf1943) {
+            return;
+        }
+        let dry = crate::scavenge::firearms_dry(w);
+        let goal = {
+            let Ok(mut g) = SCAVENGE.try_lock() else {
+                return;
+            };
+            g.get_or_insert_with(Default::default)
+                .step(now, ps.pid, pos, dry)
+        };
+        if let Ok(mut last) = SCAVENGE_GOAL.try_lock() {
+            match goal {
+                Some(goal) if last.get(&ps.pid) != Some(&goal) => {
+                    last.insert(ps.pid, goal);
+                    crate::host::log_line(&format!(
+                        r#"{{"ev":"bot_scavenge","t":{now:.1},"pid":{},"pos":[{:.1},{:.1},{:.1}],"bag":[{:.1},{:.1},{:.1}]}}"#,
+                        ps.pid, pos[0], pos[1], pos[2], goal[0], goal[1], goal[2]
+                    ));
+                }
+                None => {
+                    last.remove(&ps.pid);
+                }
+                _ => {}
+            }
+        }
+        let Some(goal) = goal else { return };
+        if let Some(BotControlOutput::DirectInput(inp)) = out.as_mut() {
+            match crate::area_guard::walk_toward(pos, goal) {
+                Some((forward, strafe, yaw)) if crate::scavenge::ON_BAG_M < flat_m(pos, goal) => {
+                    inp.move_forward = forward;
+                    inp.move_strafe = strafe;
+                    inp.aim_yaw_rad = yaw;
+                    inp.aim_pitch_rad = 0.0;
+                    inp.sprint = true;
+                }
+                _ => {
+                    inp.move_forward = 0.0;
+                    inp.move_strafe = 0.0;
+                    inp.sprint = false;
+                }
+            }
+            inp.fire_primary = false;
+        }
+    }
+
+    fn flat_m(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let (dx, dz) = (a[0] - b[0], a[2] - b[2]);
+        (dx * dx + dz * dz).sqrt()
     }
 
     /// A soldier's slots as JSON: `[[in_mag, reserve, capacity, magazines], ...]` (-1: none / unlimited).

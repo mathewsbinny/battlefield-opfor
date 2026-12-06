@@ -110,6 +110,11 @@ line in the host log, and the game runs without bots.
 - **Owner changes only (BOT-41).** The host tells Nemesis a flag's owner only when it changes. Before, it re-sent
   every flag's owner each step; Nemesis took each report as a change and cleared every squad's order on every plan,
   so the 20 s order hysteresis never held and a squad's order could swap between two flags about once a second.
+- **Commitment (BOT-42).** On MP_005 squads still swapped between two flags at the 20 s hysteresis: the
+  commander's nearest-unit allocation moved a squad whenever two objectives' scores crossed. Nemesis now keeps a
+  squad on its way to its objective (not yet within 30 m, for up to 120 s) unless the new one scores at least 25%
+  higher or the current one is gone; captures, losses and urgent orders still move it at once (nemesis
+  BEHAVIOUR_SPEC §8.1, scenario test `phase13_game_squads`).
 
 ### 3.2 Perception inputs (BOT-17, BOT-18)
 - **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
@@ -144,6 +149,22 @@ line in the host log, and the game runs without bots.
   the soldier's slot select (0x0068E1C0, slot 1); it goes back to the primary when that is loaded and it is not
   fighting (at most one switch per 1.5 s). `EiaSwitchPrimaryWeapon` cannot do this: from a dry primary it went to
   a gadget slot.
+- **Primary weapon (BOT-42).** BOT-40's log read every BFBC2 and BFBC1 bot's primary as 6 rounds x 6 magazines.
+  The read is right (it gives DICE's own values for the M9, M1911, Garand and Springfield); 6 x 6 is DICE's
+  ammunition data of the Saiga-12 and USAS-12, shotguns in every BFBC2 kit's unlocks, not any kit's default
+  primary. A human's deploy screen sends the chosen weapons' asset ids into the player's selection
+  (`ServerPlayer` +0xD88, through 0x6590F0); the game applies it at spawn (0x706AF0). Nothing sent a bot's
+  choice. The host now sets each bot's selection to its kit's default primary (`Weapons[0]`, kit data +0x1B8)
+  before it spawns; `SPAWNED` lines name it (`primary=... set=true`) and the combat log writes one `bot_primary`
+  line per life (the weapon's id and name, and whether it is the kit default). Not yet live-proven.
+- **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
+  (`NumberOfMagazines` -1) and refills its gadgets by itself; on that data no bot runs dry. The installed BF1943
+  carries BFBC2-convention magazines (Garand 8 x 6, Thompson 30 x 4, pistols 7 x 4) and its kits drop a bag at
+  death that refills a soldier who walks over it (`HasAutomaticAmmoPickup`, 2.5 m, 45 s). Riflemen and the
+  Japanese kits have no sidearm, so their bots stayed dry until they died. A BF1943 bot with every firearm dry now
+  walks to the nearest fresh bag (under 45 s old, within 60 m) of a death it was within 40 m of, stands on it for
+  1.5 s, and gives a bag up after 20 s; it never knows of bags it could not have seen or heard (`scavenge.rs`,
+  `bot_scavenge` lines). Other eras' bags refill nothing by walking (spec ANIM-KIT-3), so this runs on BF1943 only.
 - **Aim (BOT-40).** Bots raise their sights (`EiaZoom`) past 12 m and fire 0.3 s after; they aim from their eye at the
   target's body by its posture, and lead at bullet speed. Human-like aim error stays BOT-20's.
 
@@ -234,6 +255,7 @@ line in the host log, and the game runs without bots.
 | BOT-38 | BFBC2 bots barely fight; Rush attackers kill themselves | built | |
 | BOT-40 | Bots fire without killing | built: no lost bot updates (§3.2), game magazine and reload, sidearm switch, sights, body aim, lead speed, range gate for limited ammunition | |
 | BOT-41 | A squad's order swaps between two flags | built: owner changes only (§3.1) | |
+| BOT-42 | BFBC2 / BFBC1 primaries read 6 x 6; BF1943 bots stay dry; MP_005 squads swap flags | built: kit default primary (§3.2), BF1943 kit-bag resupply (§3.2), squad commitment (§3.1); live check pending | |
 | BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, nearest-first neutral flags (§3.1), combat log proven on BFBC1 kills | |
 | BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
 | BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |
