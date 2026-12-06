@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-995 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 94, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 671, Dropped or merged 151.
+996 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 95, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 671, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (94)
+## Queued next (95)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -93,6 +93,7 @@
 | BC1-MAP-01 | bfo, xenolith | eras | BFBC1's faithful 3D minimap on every BFBC1 level (MMAP0 / MMAP1 proved one level): HUD minimap and full map panel, positions and shape as the Xbox draws them: User 2026-12-05: BFBC1's minimap must render properly; the 2026-11-27 console-menu ruling chose BFBC1's own 3D minimap. MMAP0 (static) and MMAP1 (one level) are done; the BC1-UI-01 audit found the white minimap comes ... |  |  |
 | BC1-FIX-08 | xenolith, bfo | eras | BFBC1: remaining crashes after BC1-LIVE-04 (SP staticCullMerge, audio 0x130F120, SP_03 0xF2F6D4, Ignition D2 null mesh LOD) + bfo xenolith pin to ab603f3: BC1-LIVE-04 (2026-12-05, _rounds/bc1-live-04/results.json): after the anim-tree fix, SP_02 / SP_05 / SP_06 crash in staticCullMerge (memcpy into a null per-view output buffer, view+600); Harbour D2 and Beachhead D2 ... |  |  |
 | GFX-04 | bfo | eras | Opt-in Enhanced graphics for BFBC2, BFBC1 and BF1943 (Dx10 / Dx11): longer view distances, sharper and longer shadows, alpha-to-coverage on foliage, an SMAA pass, HBAO for the ported eras: User 2026-12-05: improve anti-aliasing and shadow quality for BFBC1, BF1943 and BFBC2. All three draw through BFBC2 PC's renderer, so one host change covers them. BC1-RENDER-RE found the WorldRender settings (created ... |  |  |
+| BC1-MENU-04 | bfo, xenolith | eras | BFBC1 front end as on the Xbox: mission background movie + menu music by LastPlayedLevel, attract mode after 20 s idle, first-boot intro, Collectables 3D weapon previews: BC1-MENU-RE (2026-12-05, _rounds/bc1-menu-re/results.json; addresses in battlefield-decomp-work/bfbc1-decomp/notes/menu_background_re.md). Background: Bink per mission via LastPlayedLevel -> menuConfig.LevelMovies -> ... |  |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
