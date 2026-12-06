@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1033 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 121, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 679, Dropped or merged 151.
+1033 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 120, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 680, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (121)
+## Queued next (120)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -114,7 +114,6 @@
 | BC1-FIX-09 | xenolith, bfo | eras | BFBC1 remaining crashes after BC1-FIX-08: SP second level change (0xA301A9, always loads SP_06), SP_03 null POMesh layer (0xF2F6D4), Ignition D2 kit-1 null weapon mesh (0x975DF4); shadows off in BFBC1 matches: BC1-FIX-08 (2026-12-06, _rounds/bc1-fix-08/results.json): (1) SP_02 / 05 / 06 end within 1-3 min of virtual-pad play; the next level loaded is always SP_06 though SP_02's data names SP_03; the crash comes at the ... |  |  |
 | BF43-UI-01 | bfo, xenolith | menus | BF1943 loading screens say 'RUSSIAN ARMY' with white icons, and the deploy screen's left-hand button text is cut off: LIVE-05 (2026-12-06), BF1943 Vanilla. Captures under _rounds/live-05/captures/v_*. |  |  |
 | APT-REPORT-01 | bfo, xenolith | menus | Re-port every console APT movie with xenolith 20036d4's static-text fix: BFBC1's movies and mainmenu-bf1943-x360, bump bfo's xenolith pin, then remove bfo's fix_apt_stext_endian (it patches them wrongly): BF43-FIX-10 found xenolith swapped APT static-text records with the wrong layout; every console movie converted before 20036d4 carries undrawable text. BFBC1's movies have the same defect, and bfo's ... |  |  |
-| SETUP-08 | bfo | release | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries: BF43-FIX-10 (2026-12-06) found era-ui-input-parity rewrites the files gm3-data adds entries to, so running gm3-data first loses them. |  |  |
 | BF43-FIX-12 | bfo, xenolith | bf1943-native | BF1943 Corsair: the propeller renders as a black square with yellow blades, and the plane ignores throttle on the carrier deck in the dev harness (so the bomb drop cannot be reached): BF43-FIX-10 live (2026-12-06), Wake, Vanilla. The throttle may be the dev harness's input mapping for planes rather than the game; check both. |  |  |
 | HOST-12 | bfo | host | Host becomes a small loader: move opfor-host's remaining features (era fixes, menus, HUD, input, capture, patch sites) into DLLs loaded above the game, so only loading and patching the game stays below 0x00400000: User 2026-12-06: approved after choosing the DLL for the bots (HOST-11). The 32-bit host's image must stay below the game's 0x00400000 base; every feature added there eats the same few KB (LIVE-05's capture added ~10 ... |  |  |
 | BF43-UI-02 | bfo | menus | BF1943+ deploy and HUD: kit weapon pictures draw as white boxes, and an unidentified green list panel shows at the right of the spawned HUD: BF43-FIX-11 (2026-12-06): names now show, but the weapon textures live in async/ondemand_awards-00.fbrb and only their DBX entries are in the startup; Vietnam's TNT donor is white too, so donor choice alone does not ... |  |  |
@@ -241,12 +240,13 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (679)
+## Done (680)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| SETUP-08 | 2026-12-06 |  | bfo | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries |  |
 | SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
 | LIVE-CAP-01 | 2026-12-06 |  | bfo | Game-window-only screenshots for unattended live rounds: the host saves its own back buffer on request (no desktop grabs, no white PrintWindow frames) |  |
 | HOST-11 | 2026-12-06 |  | bfo | The 32-bit host image ends about 16 KB short of 0x00400000 (the game's base): shrink or relocate it so it cannot collide |  |
