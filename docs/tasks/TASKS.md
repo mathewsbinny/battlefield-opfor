@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1044 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 117, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 694, Dropped or merged 151.
+1045 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 118, Queued: battlefield-opfor's phase 7, Queued later 69, On hold 6, Done 694, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (117)
+## Queued next (118)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -28,6 +28,7 @@
 | HOST-02 | bfo | input | No controller can play any era: an XInput (and Sony-translated) pad read feeding the game, plus per-era pad bindings written at first run: INPUT-INV G1 (blocker, all eras): DICE's PC patch removed every pad binding from the Soldier, Vehicle, Air and Shared input partitions; bfo writes no per-user binding files; OPFOR's XInput pad read at 0x7CC4A0 (split ... |  |  |
 | HOST-13 | bfo | host | BFBC1: a pad gets the soldier into a Humvee but cannot drive it (LT, RT and the left stick do nothing); BFBC2 and BF1943 vehicles drive by pad: HOST-02 live (2026-12-06, Harbour): on foot fire / move / look work by pad, B enters a Humvee, but no pad input drives it. BFBC1's console vehicle input partitions differ (see BC1-PORT-04). |  |  |
 | BOT-43 | bfo, nemesis | navai | Bots spawn with a shotgun (USAS-12 Slug) instead of their kit's weapon: the game's spawn variant pass overwrites the bot's selection because bot soldiers have no unlock owner; plus one MP_005 squad flipping between defending flag 1 and attacking flag 5 every 21-38 s: BOT-42-LIVE (2026-12-06): the selection set via 0x6590F0 is applied at spawn (0x706AF0) and then overwritten: 0x5614B0 -> 0x5611C0 -> 0x6C0FD0 -> 0x6BD480 puts every non-selectable weapon variant (Kobra, Scoped ... |  |  |
+| BOT-44 | nemesis, causeway, bfo | navai | Dynamic cover system live: bots use causeway's generated cover (CW11 tactical layer) in matches - move to cover under fire, crouch behind half cover, peek and fire, reload and heal in cover, no stacking; cover a destructible part guarded is dropped when it breaks; a run-time fallback from navmesh edges and ray tests where the bake has none: User (2026-12-06): a cover system generated from the navmesh, not hand-authored. Much exists: causeway's CW11 bake generates cover points (full / half), exposure per point, pairs blocked by one destructible part ... |  |  |
 | NAV-05 | bfo, causeway | navai | Collision ground truth for causeway: rewrite OPFOR's in-game navsample recorder as a bfo host [dev] probe in Rust that samples the loaded level's Havok world: OPFOR-EXIT0 (2026-12-04) evaluated OPFOR's three in-game recorders for causeway. navgen (runs DICE's orphaned Kynapse generator) stops at a FLEXnet developer-licence check, a dead end under the no-bypass rule ... |  |  |
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
 | BOT-08 | bfo, nemesis | navai | Rush bots never find the M-COMs live: discover the Rush objectives from the level, not only a sidefile: BOT-MOVE1: on MP_012GR Rush the M-COMs come only from an objectives sidefile and are not found live, so bots head for the other side's base capture point. User 2026-12-04, v1 bot bar: bots play every game mode, use ... |  |  |
