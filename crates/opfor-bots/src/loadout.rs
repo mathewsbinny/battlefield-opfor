@@ -19,7 +19,8 @@
 //!
 //! Layout (BFBC2Game.exe, private decomp; addresses and plain facts only):
 //! - `ServerPlayer + 0xD24`: the kit, a `SoldierEntityData` (0x72C930 reads its `MeshShaderSetNumberOverride` at
-//!   offset 0x118); `Weapons` (offset 0x1B0) is an array whose begin / end are at 0x1B8 / 0x1BC; `WeaponUnlocks`
+//!   offset 0x118); `Weapons` (offset 0x1B0) is a fixed-size array: count at 0x1B8, capacity at 0x1BC, a pointer
+//!   to its elements at 0x1C0 (read live in BOT-42-LIVE: 9 / 9, [0] AEK-971, 9A-91, PKM or M24); `WeaponUnlocks`
 //!   (offset 0x1A0) at 0x1A8 / 0x1AC, 12-byte entries (`WeaponSlot` at 0, `Weapon` at 4, `IsSelectable` at 9).
 //! - A blueprint's `Object` at + 0x50 (`ObjectBlueprint`), an asset's `Name` at + 0x0C (`Asset`).
 //! - A soldier slot's weapon data at `slot + 4` (0x534080).
@@ -37,8 +38,9 @@ pub const ASSET_LOOKUP_FN: usize = 0x005D_EB30;
 
 pub const KIT_UNLOCKS_BEGIN: usize = 0x1A8;
 pub const KIT_UNLOCKS_END: usize = 0x1AC;
-pub const KIT_WEAPONS_BEGIN: usize = 0x1B8;
-pub const KIT_WEAPONS_END: usize = 0x1BC;
+pub const KIT_WEAPONS_COUNT: usize = 0x1B8;
+pub const KIT_WEAPONS_CAPACITY: usize = 0x1BC;
+pub const KIT_WEAPONS_DATA: usize = 0x1C0;
 pub const UNLOCK_STRIDE: usize = 12;
 pub const UNLOCK_SLOT: usize = 0;
 pub const UNLOCK_WEAPON: usize = 4;
@@ -75,13 +77,13 @@ fn array(
 /// The kit's weapon blueprint in `slot` (`Weapons[slot]`), if any.
 #[must_use]
 pub fn kit_weapon(mem: &dyn GameMemory, kit: usize, slot: usize) -> Option<usize> {
-    let (begin, n) = array(
-        mem,
-        (kit + KIT_WEAPONS_BEGIN, kit + KIT_WEAPONS_END),
-        4,
-        MAX_KIT_SLOTS,
-    )?;
-    (slot < n).then(|| ptr(mem, begin + 4 * slot)).flatten()
+    let n = mem.read_u32(kit + KIT_WEAPONS_COUNT)? as usize;
+    let cap = mem.read_u32(kit + KIT_WEAPONS_CAPACITY)? as usize;
+    if n > cap || n > MAX_KIT_SLOTS {
+        return None;
+    }
+    let data = ptr(mem, kit + KIT_WEAPONS_DATA)?;
+    (slot < n).then(|| ptr(mem, data + 4 * slot)).flatten()
 }
 
 /// One `WeaponUnlocks` entry: the kit slot, the weapon blueprint, whether a player may select it.
@@ -188,8 +190,9 @@ mod tests {
         let kit = 0x10_0000;
         let weapons = 0x20_0000;
         let unlocks = 0x30_0000;
-        m.u32(kit + KIT_WEAPONS_BEGIN, weapons as u32);
-        m.u32(kit + KIT_WEAPONS_END, (weapons + 16) as u32);
+        m.u32(kit + KIT_WEAPONS_COUNT, 4);
+        m.u32(kit + KIT_WEAPONS_CAPACITY, 4);
+        m.u32(kit + KIT_WEAPONS_DATA, weapons as u32);
         for (i, bp) in [0x40_0000u32, 0x41_0000, 0, 0x43_0000]
             .into_iter()
             .enumerate()
@@ -242,8 +245,11 @@ mod tests {
     #[test]
     fn a_damaged_array_reads_as_nothing() {
         let (mut m, k) = kit();
-        m.u32(k + KIT_WEAPONS_END, 0x20_0003);
-        assert_eq!(kit_weapon(&m, k, 0), None);
+        m.u32(k + KIT_WEAPONS_COUNT, 5);
+        assert_eq!(kit_weapon(&m, k, 0), None, "count past capacity");
+        m.u32(k + KIT_WEAPONS_COUNT, 4);
+        m.u32(k + KIT_WEAPONS_DATA, 0x10);
+        assert_eq!(kit_weapon(&m, k, 0), None, "no element pointer");
         m.u32(k + KIT_UNLOCKS_END, 0x10);
         assert!(kit_unlocks(&m, k).is_empty());
         assert!(!valid_id(0) && !valid_id(u32::MAX) && valid_id(0x1234));

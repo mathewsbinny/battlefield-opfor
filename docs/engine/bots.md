@@ -154,7 +154,7 @@ line in the host log, and the game runs without bots.
   ammunition data of the Saiga-12 and USAS-12, shotguns in every BFBC2 kit's unlocks, not any kit's default
   primary. A human's deploy screen sends the chosen weapons' asset ids into the player's selection
   (`ServerPlayer` +0xD88, through 0x6590F0); the game applies it at spawn (0x706AF0). Nothing sent a bot's
-  choice. The host now sets each bot's selection to its kit's default primary (`Weapons[0]`, kit data +0x1B8)
+  choice. The host now sets each bot's selection to its kit's default primary (`Weapons[0]`, kit data: count +0x1B8, elements at *(+0x1C0))
   before it spawns; `SPAWNED` lines name it (`primary=... set=true`) and the combat log writes one `bot_primary`
   line per life (the weapon's id and name, and whether it is the kit default). Not yet live-proven.
 - **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
