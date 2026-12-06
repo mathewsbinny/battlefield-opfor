@@ -614,3 +614,84 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     );
     assert_eq!(firing, 0, "bots fire with no enemy in sight: {last:?}");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Concealment (round BOT-17)
+// ---------------------------------------------------------------------------------------------------------------
+
+fn meadow() -> &'static [u8] {
+    static NAV: OnceLock<Vec<u8>> = OnceLock::new();
+    baked(&NAV, causeway_build::conc::meadow)
+}
+
+#[test]
+fn grass_setting_comes_from_dev_then_settings_ini() {
+    use crate::causeway_nav::{CausewayConfig, GrassSetting, grass_setting, undergrowth_setting};
+    let ini = "[WindowSettings]\r\nWidth=1280\r\n[Graphics]\r\nDxVersion=auto\r\nUndergrowth=low\r\n";
+    assert_eq!(undergrowth_setting(ini), Some(GrassSetting::Low));
+    assert_eq!(
+        undergrowth_setting("[Graphics]\nUndergrowth = High\n"),
+        Some(GrassSetting::MediumHigh)
+    );
+    // Only [Graphics] counts; no item: none.
+    assert_eq!(undergrowth_setting("[Other]\nUndergrowth=low\n"), None);
+    assert_eq!(undergrowth_setting("[Graphics]\nTerrain=high\n"), None);
+
+    let mut cfg = CausewayConfig::default();
+    assert_eq!(grass_setting(&cfg, Some(ini)).0, GrassSetting::Low);
+    assert_eq!(grass_setting(&cfg, None).0, GrassSetting::MediumHigh);
+    assert!(cfg.apply_key("bot_grass", "enhanced"));
+    assert_eq!(grass_setting(&cfg, Some(ini)), (GrassSetting::Enhanced, "[dev] bot_grass"));
+    assert!(cfg.apply_key("bot_grass", "1.5"));
+    assert_eq!(cfg.grass, Some(GrassSetting::Scale(1.5)));
+    // DICE's draw distances for the common ViewDistance 55: 16 m Low, 48 m Medium / High, 96 m Enhanced (x2).
+    assert_eq!(GrassSetting::Low.view().draw_distance(55.0), 16.0);
+    assert_eq!(GrassSetting::MediumHigh.view().draw_distance(55.0), 48.0);
+    assert_eq!(GrassSetting::Enhanced.view().draw_distance(55.0), 96.0);
+    assert!(cfg.apply_key("bot_concealment", "off"));
+    assert!(!cfg.concealment);
+}
+
+#[test]
+fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
+    let grid = crate::causeway_nav::concealment_grid(meadow())
+        .expect("CONC")
+        .expect("grid");
+    assert_eq!(grid.cell_count(), 3704);
+    // causeway (x, y) is the host's Nemesis (x, -y): the tall grass at causeway (-10.5, 3.5).
+    let c = grid.cover_at(-10.5, -3.5).expect("tall grass");
+    assert_eq!(c.height, 0.75);
+    assert!(
+        crate::causeway_nav::concealment_grid(wall())
+            .expect("open")
+            .is_none()
+    );
+
+    // install_concealment: the level's .cwnav (here a named file), the grass setting from [dev].
+    let dir = std::env::temp_dir().join(format!("opfor-bot17-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("meadow.cwnav");
+    std::fs::write(&file, meadow()).expect("write");
+    let h = NavHandle::from_bytes(Path::new("wall.cwnav"), wall(), None, 2).expect("bridge");
+    let mut a = OpforNemesisAdapter::new(
+        7,
+        [-50.0, -10.0, -50.0],
+        [80.0, 40.0, 80.0],
+        ControlPath::DirectInput,
+    );
+    a.install_causeway(h);
+    let mut cfg = crate::causeway_nav::CausewayConfig::default();
+    assert!(cfg.apply_key("bot_grass", "low"));
+    let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &file);
+    assert!(line.contains("3704 ground-cover cells"), "{line}");
+    assert!(line.contains("draws to 16 m"), "{line}");
+    assert_eq!(a.manager().concealment().map(|g| g.cell_count()), Some(3704));
+    assert_eq!(a.manager().grass_view().view_distance_scale, 0.5);
+    // A level without CONC: no grid, the bots see through grass (logged).
+    let plain = dir.join("wall.cwnav");
+    std::fs::write(&plain, wall()).expect("write");
+    let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &plain);
+    assert!(line.contains("no CONC layer"), "{line}");
+    assert!(a.manager().concealment().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

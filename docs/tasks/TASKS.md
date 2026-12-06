@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-997 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 96, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 671, Dropped or merged 151.
+998 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 97, Queued: battlefield-opfor's phase 7, Queued later 66, On hold 6, Done 671, Dropped or merged 151.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (96)
+## Queued next (97)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -34,6 +34,7 @@
 | BOT-15 | nemesis, bfo | navai | Bots fly and sail: helicopter, plane and boat control in every era on top of BOT-07's seat path (BF1943 plane controls and LCVP cradle release with BF43-RE-01): Split from BOT-07 (2026-12-05, _rounds/bot-07-re/plan.md): the seat path and driving are shared by every era; air and sea control need their own nemesis controllers (helicopter hover / strafe, plane take-off / ... |  |  |
 | BOT-16 | nemesis, bfo | navai | Bot vehicle follow-ups from BOT-LIVE1: turrets never turn, passenger seats 2 / 3 refused, bots rarely choose vehicles, human seat takeover and squad-menu orders unproven live: BOT-LIVE1 (2026-12-05, _rounds/bot-live1/results.json): (1) manned guns keep the same yaw all session: aim input does not reach the gun or the wrong yaw is read; right-stick pitch not done. (2) the game refuses bots ... |  |  |
 | BOT-17 | nemesis, causeway, bfo | navai | Bots cannot see through grass and foliage: concealment grid in the causeway bake, gradual detection instead of instant LOS, aim error on partly hidden targets: User 2026-12-05: bots must not laser through grass. Today nemesis perception.rs marks a contact visible at confidence 1.0 the instant LOS + FOV + range pass (60 m); grass and most bushes have no collision, so a prone ... |  |  |
+| BOT-18 | suite, causeway, bfo | navai | Grass concealment live: ground-cover data from each level's Visual.res into the causeway bake, host reads stance / firing / spotted, live check: BOT-17 (2026-12-05) built the concealment model, but real levels carry no ground-cover data yet: the suite's bc2-causeway adapter must write it from each level's Visual.res (terrain ground-cover layers: height ... |  |  |
 | USER-01 | bfo | menus | Dedicated session with the user: each Xbox 360-specific menu / UI button in the ported games, rewire or remove, one by one: Baseline 2026-12-04: the main fidelity exception is menu and UI buttons in ported games (BFBC1, BF1943, Onslaught, BFBC2 Xbox content) that open Xbox 360-specific features. Some get rewired, others removed. The user ... |  |  |
 | BF43-SETUP-01 | bfo, xenolith | pacific | BF1943 Vanilla vs BF1943+: Setup's install choice, the content split, and Vanilla's faithful defaults (3 classes, BF1943 balance, its own weapons' shaders): Baseline 2026-12-04: Pacific War is retired; BF1943 is a faithful replication with offline MP, in two variants chosen at install. Vanilla: 100% faithful, minimal QoL only. BF1943+: adds BFBC2 and Vietnam donor ... |  |  |
 | ONS-PORT-01 | xenolith, bfo | onslaught | Onslaught for the end user from the player's own files: generated recipes on the PC MP levels, plus the Xbox-only parts ported when the DLC file is present: Baseline 2026-12-04: the faithful port from DICE's Xbox data is the only Onslaught path; Napisal's work is retired (whether his install and backups can now go is a question to the user, TASKS-TIDY1). The night lamps ... |  |  |

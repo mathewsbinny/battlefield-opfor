@@ -109,6 +109,15 @@ pub struct CausewayConfig {
     /// `bot_scoring_join`: join each virtual bot to the server's scoring as a client join does (BOT-MOVE1; default on;
     /// off reproduces MP_012GR's null-record crash for the A/B check).
     pub bot_scoring_join: bool,
+    /// `bot_concealment`: grass and foliage hide soldiers from bots (BOT-17; default on). Off: no ground cover (the
+    /// detection meter still runs).
+    pub concealment: bool,
+    /// `concealment_cwnav`: the `.cwnav` whose `CONC` layer gives the ground cover (absolute or under the install
+    /// root); default: the level's own `.cwnav`.
+    pub concealment_cwnav: Option<String>,
+    /// `bot_grass`: the grass setting bots assume (`low`, `medium`, `high`, `enhanced`, or a view-distance scale);
+    /// default: the human's `settings.ini` `[Graphics] Undergrowth` (BOT-17).
+    pub grass: Option<GrassSetting>,
 }
 
 impl Default for CausewayConfig {
@@ -124,6 +133,9 @@ impl Default for CausewayConfig {
             pose_log_every: 0,
             bot_input_probe_every: 0,
             bot_scoring_join: true,
+            concealment: true,
+            concealment_cwnav: None,
+            grass: None,
         }
     }
 }
@@ -156,10 +168,107 @@ impl CausewayConfig {
                 self.bot_input_probe_every = val.trim().parse::<u32>().unwrap_or(0)
             }
             "bot_scoring_join" => self.bot_scoring_join = truthy,
+            "bot_concealment" => self.concealment = truthy,
+            "concealment_cwnav" => {
+                self.concealment_cwnav = Some(val.trim().to_string()).filter(|v| !v.is_empty())
+            }
+            "bot_grass" => self.grass = GrassSetting::parse(val),
             _ => return false,
         }
         true
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Concealment (round BOT-17): the level's ground cover and the human's grass setting
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The human's grass (undergrowth) setting, which decides how far grass is drawn and so how far it hides anyone.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum GrassSetting {
+    /// DICE `Undergrowth=low`: view distance and density scale 0.5.
+    Low,
+    /// `medium` / `high`: both 1.0 (DICE's two settings are the same for grass).
+    MediumHigh,
+    /// GFX-04's Enhanced graphics: DICE's maximum view-distance scale (`ViewDistanceScaleMax` 2.0) until GFX-04
+    /// settles its own value, which it sets through [`GrassSetting::Scale`] (`[dev] bot_grass = <scale>`).
+    Enhanced,
+    /// An explicit view-distance scale (density 1.0).
+    Scale(f32),
+}
+
+/// DICE's `ViewDistanceScaleMax` (BFBC2 PC, the VisualTerrain constructor 0x138DDF0).
+pub const GRASS_ENHANCED_SCALE: f32 = 2.0;
+
+impl GrassSetting {
+    /// `low`, `medium`, `high`, `enhanced`, `0`-`2` (DICE's quality numbers) or a scale such as `1.5`.
+    pub fn parse(v: &str) -> Option<Self> {
+        let t = v.trim().to_ascii_lowercase();
+        Some(match t.as_str() {
+            "low" | "0" => Self::Low,
+            "medium" | "high" | "1" | "2" => Self::MediumHigh,
+            "enhanced" | "ultra" => Self::Enhanced,
+            _ => {
+                let s = t.parse::<f32>().ok().filter(|s| s.is_finite() && *s >= 0.0)?;
+                Self::Scale(s.min(8.0))
+            }
+        })
+    }
+
+    /// Nemesis's grass view.
+    pub fn view(self) -> nemesis_ai::GrassView {
+        match self {
+            Self::Low => nemesis_ai::GrassView::dice_quality(0),
+            Self::MediumHigh => nemesis_ai::GrassView::dice_quality(2),
+            Self::Enhanced => nemesis_ai::GrassView {
+                view_distance_scale: GRASS_ENHANCED_SCALE,
+                ..nemesis_ai::GrassView::default()
+            },
+            Self::Scale(s) => nemesis_ai::GrassView {
+                view_distance_scale: s,
+                ..nemesis_ai::GrassView::default()
+            },
+        }
+    }
+}
+
+/// The `Undergrowth` item of a BFBC2 `settings.ini` (`[Graphics] Undergrowth=low|medium|high`); `None` when absent.
+pub fn undergrowth_setting(settings_ini: &str) -> Option<GrassSetting> {
+    let mut graphics = false;
+    for raw in settings_ini.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            graphics = line.eq_ignore_ascii_case("[graphics]");
+            continue;
+        }
+        if !graphics {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=')
+            && k.trim().eq_ignore_ascii_case("undergrowth")
+        {
+            return GrassSetting::parse(v).filter(|s| !matches!(s, GrassSetting::Scale(_)));
+        }
+    }
+    None
+}
+
+/// The grass setting bots assume: `[dev] bot_grass`, else the human's `settings.ini`, else Medium / High (the
+/// game's default). Returns the setting and where it came from.
+pub fn grass_setting(cfg: &CausewayConfig, settings_ini: Option<&str>) -> (GrassSetting, &'static str) {
+    if let Some(g) = cfg.grass {
+        return (g, "[dev] bot_grass");
+    }
+    match settings_ini.and_then(undergrowth_setting) {
+        Some(g) => (g, "settings.ini Undergrowth"),
+        None => (GrassSetting::MediumHigh, "default (medium / high)"),
+    }
+}
+
+/// The ground cover of a `.cwnav` (its `CONC` layer) in the host's Nemesis frame; `None` when it has none.
+pub fn concealment_grid(nav: &[u8]) -> Result<Option<nemesis_ai::ConcealmentGrid>, String> {
+    causeway_nemesis::concealment::concealment_grid(nav, causeway_nemesis::concealment::ConcFrame::MirrorY)
+        .map_err(|e| format!("CONC: {e:?}"))
 }
 
 // ---------------------------------------------------------------------------------------------------------------

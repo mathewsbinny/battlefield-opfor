@@ -829,6 +829,16 @@ impl OpforNemesisAdapter {
         self.nav = Some(nav);
     }
 
+    /// The level's ground cover for the bots' sight (round BOT-17; `None`: no grass).
+    pub fn set_concealment(&mut self, grid: Option<nemesis_ai::ConcealmentGrid>) {
+        self.manager.set_concealment(grid);
+    }
+
+    /// The human's grass setting: grass hides soldiers from bots only as far as the human's renderer draws it.
+    pub fn set_grass_view(&mut self, view: nemesis_ai::GrassView) {
+        self.manager.set_grass_view(view);
+    }
+
     /// causeway's bridge, when installed.
     pub fn causeway(&self) -> Option<&NavHandle> {
         self.nav.as_ref()
@@ -1788,6 +1798,63 @@ fn active_kit_count() -> u8 {
         .unwrap_or(4)
 }
 
+/// Gives the bots the level's ground cover (the `CONC` layer of the level's `.cwnav`, or `[dev] concealment_cwnav`)
+/// and the human's grass setting (`[dev] bot_grass`, else the active era's `settings.ini`); round BOT-17. Returns a
+/// log line.
+pub fn install_concealment(
+    adapter: &mut OpforNemesisAdapter,
+    opfor_root: &Path,
+    cfg: &CausewayConfig,
+    level_cwnav: &Path,
+) -> String {
+    let settings = crate::userdata::active_documents()
+        .map(|d| d.join("BFBC2").join("settings.ini"))
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let (grass, from) = crate::causeway_nav::grass_setting(cfg, settings.as_deref());
+    let view = grass.view();
+    adapter.set_grass_view(view);
+    if !cfg.concealment {
+        adapter.set_concealment(None);
+        return "off ([dev] bot_concealment = false)".into();
+    }
+    let path = match cfg.concealment_cwnav.as_deref() {
+        Some(p) if Path::new(p).is_absolute() => PathBuf::from(p),
+        Some(p) => opfor_root.join(p),
+        None => level_cwnav.to_path_buf(),
+    };
+    let grid = crate::causeway_nav::load_static(&path)
+        .and_then(crate::causeway_nav::concealment_grid);
+    let grass_line = format!(
+        "grass {grass:?} from {from} (view scale {}, density scale {}; ViewDistance 55 draws to {} m)",
+        view.view_distance_scale,
+        view.density_scale,
+        view.draw_distance(55.0)
+    );
+    match grid {
+        Ok(Some(g)) => {
+            let line = format!(
+                "'{}': {} ground-cover cells, {} foliage volumes; {grass_line}",
+                path.display(),
+                g.cell_count(),
+                g.volumes().len()
+            );
+            adapter.set_concealment(Some(g));
+            line
+        }
+        Ok(None) => {
+            adapter.set_concealment(None);
+            format!(
+                "'{}' has no CONC layer (bake it with ground cover); bots see through grass; {grass_line}",
+                path.display()
+            )
+        }
+        Err(e) => {
+            adapter.set_concealment(None);
+            format!("'{}': {e}; bots see through grass; {grass_line}", path.display())
+        }
+    }
+}
+
 /// Loads the level's `.cwnav` and installs it as the manager's navigation (`Err`: why the legacy path runs).
 pub fn install_causeway_for_level(
     adapter: &mut OpforNemesisAdapter,
@@ -1808,6 +1875,10 @@ pub fn install_causeway_for_level(
     let nav = NavHandle::load(&path, cfg.rebuild_tiles_per_tick)?;
     let lv = std::sync::Arc::clone(&nav.level);
     adapter.install_causeway(nav);
+    crate::log_line(&format!(
+        "opfor_nemesis: concealment: {}",
+        install_concealment(adapter, opfor_root, cfg, &path)
+    ));
     Ok(format!(
         "causeway '{}' ({} bytes, {} classes, foot={:?} light={:?} heavy={:?} boat={:?} heli={:?} plane={:?}, {} destructible objects / {} parts, {} vehicle spawners from the .cwscene, rebuild {} tiles/tick, loaded in {:.0} ms)",
         lv.cwnav.display(),
