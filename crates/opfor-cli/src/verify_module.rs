@@ -175,7 +175,8 @@ fn hash_payload<R: Read>(src: &mut R, recs: &[Record]) -> Result<Vec<Option<Stri
     Ok(out)
 }
 
-fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
+/// A bundle's header records and whether its payload is zipped; `r` is left at the payload.
+fn read_records<R: Read>(r: &mut R) -> Result<(Vec<Record>, bool), String> {
     let mut head = [0u8; 8];
     r.read_exact(&mut head)
         .map_err(|e| format!("not an FbRB bundle: {e}"))?;
@@ -194,7 +195,19 @@ fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
     } else {
         raw
     };
-    let (recs, zipped) = parse_header(&header)?;
+    parse_header(&header)
+}
+
+/// Every entry's name and type, from the bundle's header alone (the payload is not read).
+pub fn entry_types(path: &Path) -> Result<Vec<(String, String)>, String> {
+    let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (recs, _) = read_records(&mut BufReader::with_capacity(1 << 16, f))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(recs.into_iter().map(|r| (r.name, r.type_name)).collect())
+}
+
+fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
+    let (recs, zipped) = read_records(r)?;
     let sums = if zipped {
         let mut dec = MultiGzDecoder::new(r.by_ref());
         let sums = hash_payload(&mut dec, &recs)?;

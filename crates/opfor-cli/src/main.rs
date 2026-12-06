@@ -27,6 +27,7 @@ mod preflight;
 mod refs_case;
 mod setup_bootstrap;
 mod split_store;
+mod stext_guard;
 mod suite_cli;
 mod verify_module;
 
@@ -145,6 +146,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         }
         "sync-cache" => cmd_sync_cache(root),
         "build-hub" => cmd_build_hub(root),
+        "stext-check" => stext_guard::cmd_stext_check(root, &args[1..]),
         "apt-info" => match args.get(1) {
             Some(p) => cmd_apt_info(Path::new(p)),
             None => Err("usage: opfor-cli apt-info <file.res>".to_string()),
@@ -239,6 +241,7 @@ fn print_usage() {
            opfor-cli gm3-data [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
            opfor-cli apt-mouse-fix <in.fbrb> <out.fbrb>   (OPFOR_APTCHECK=<suite bfbc2.exe> gates on aptcheck)\n\
+           opfor-cli stext-check [--opfor <dir>] [--staging] [--json <file>] [<bundle or folder> ...]   (console movies' static text)\n\
            opfor-cli bfbc1-menu-fix --in <mainmenu-00.fbrb> --out <file> [--no-mouse] [--pristine <xbox mainmenu-00.fbrb>]\n\
            opfor-cli bfbc2-menus [--opfor <dir>] [--era bfbc2|vietnam] [--in <stock mainmenu-00.fbrb>] [--out <file>]\n\
            opfor-cli console-menus --game bfbc1|bf1943 --in <xbox menu .fbrb> [--out <file>] [--report <json>]\n\

@@ -203,6 +203,19 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["bfbc1-era-parity", "bf1943-era-parity", "era-tags-bf1943"],
     },
+    // every console module's movies must draw their static text: checked once the last step that writes them is done
+    // (APT-REPORT-01; a movie converted by a xenolith without BF43-FIX-10 crashes the game when it draws its text)
+    StepSpec {
+        id: "console-movies",
+        label: "Check every console movie's static text (BFBC1, BF1943, Onslaught)",
+        era: EraScope::Core,
+        deps: &[
+            "bfbc1-era-parity",
+            "bf1943-era-parity",
+            "onslaught-port",
+            "gm3-data",
+        ],
+    },
     StepSpec {
         id: "sync-cache",
         label: "Merge cache/package.mft & strip shared tombstones",
@@ -221,6 +234,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "era-tags-bf1943",
             "onslaught-port",
             "gm3-data",
+            "console-movies",
         ],
     },
     StepSpec {
@@ -279,7 +293,7 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
     }
     match step.era {
         EraScope::Core => match step.id {
-            "preflight" | "gm3-data" | "sync-cache" => false,
+            "preflight" | "gm3-data" | "console-movies" | "sync-cache" => false,
             "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
             _ => true,
         },
@@ -1163,6 +1177,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_onslaught(&opts.opfor, &a)
         }
+        "console-movies" => crate::stext_guard::guard(&opts.opfor),
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
@@ -1637,6 +1652,23 @@ mod tests {
             assert!(INSTALL_GRAPH[gm3].deps.contains(&parity));
         }
         assert!(gm3 < pos("sync-cache"));
+        // the console movies are checked after every step that writes them, before the cache is synced (APT-REPORT-01)
+        let movies = pos("console-movies");
+        for writer in [
+            "bfbc1-era-parity",
+            "bf1943-era-parity",
+            "onslaught-port",
+            "gm3-data",
+        ] {
+            assert!(pos(writer) < movies, "{writer} must precede console-movies");
+            assert!(INSTALL_GRAPH[movies].deps.contains(&writer));
+        }
+        assert!(
+            movies < pos("sync-cache")
+                && INSTALL_GRAPH[pos("sync-cache")]
+                    .deps
+                    .contains(&"console-movies")
+        );
         validate_graph().unwrap();
     }
 

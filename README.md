@@ -56,8 +56,10 @@ battlefield-opfor/
   the rev pinned in `crates/opfor-cli/Cargo.toml`, `--no-default-features --features frostbite,xma`) and
   `utility/opfor-cli.exe` in place, then
   `utility\opfor-cli.exe install --only bfbc1,bf1943 --bfbc2 <BFBC2> --bfbc1-iso <iso> --bf1943-xbla <pkg>`.
-  `--only` runs just those eras' steps (plus preflight, `sync-cache`, and `mp-navmeshes` to re-wire BFBC1's MP
-  navmeshes); the step cache re-runs every step whose tool changed. Manifests, menus and the other modules are left
+  `--only` runs just those eras' steps (plus preflight, `gm3-data`, `console-movies`, `sync-cache`, and `mp-navmeshes` to re-wire BFBC1's MP
+  navmeshes); the step cache re-runs every step whose tool changed. `console-movies` refuses the install while any
+  BFBC1 / BF1943 / Onslaught movie has static text the game cannot draw (a conversion older than xenolith 20036d4;
+  `opfor-cli stext-check` lists them). Manifests, menus and the other modules are left
   alone. BF1943 levels: an install that already holds a WW2 pipeline level keeps it (`level-00.fbrb.ww2base`) and
   only rebuilds its shader databases. A fresh install assembles the 24 WW2-built bundles (the levels' rebuild
   bases, ww2_common, the on-demand awards) from `assets/bf1943/recipes` (round BF43-SETUP-01: every entry from the

@@ -185,78 +185,6 @@ fn read_cstr(b: &[u8], off: usize) -> String {
     String::from_utf8_lossy(&b[off..off + nul]).into_owned()
 }
 
-/// Fix any big-endian `StaticText` (ctype==10) record/glyph arrays left by `xenolith`.
-pub fn fix_apt_stext_endian(res_bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut members = bigf::parse(res_bytes)?;
-    let apt_idx = members
-        .iter()
-        .position(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
-        .ok_or("no .apt")?;
-    let const_idx = members
-        .iter()
-        .position(|e| e.name.to_ascii_lowercase().ends_with(".const"))
-        .ok_or("no .const")?;
-    if members[const_idx].data.len() < 24 {
-        return Ok(res_bytes.to_vec());
-    }
-    let mv_off = read_u32_le(&members[const_idx].data, 20) as usize;
-    let a = &mut members[apt_idx].data;
-    if mv_off.checked_add(28).is_none_or(|end| end > a.len()) {
-        return Ok(res_bytes.to_vec());
-    }
-    let n_chars = read_u32_le(a, mv_off + 20) as usize;
-    let ctab_off = read_u32_le(a, mv_off + 24) as usize;
-    if n_chars
-        .checked_mul(4)
-        .and_then(|sz| ctab_off.checked_add(sz))
-        .is_none_or(|end| end > a.len())
-    {
-        return Ok(res_bytes.to_vec());
-    }
-    let mut fixed = 0usize;
-    for idx in 0..n_chars {
-        let cp = read_u32_le(a, ctab_off + idx * 4) as usize;
-        if cp == 0 || cp + 56 > a.len() || read_u32_le(a, cp) != 10 {
-            continue;
-        }
-        let rec_cnt = read_u32_le(a, cp + 48) as usize;
-        let rec_ptr = read_u32_le(a, cp + 52) as usize;
-        if rec_cnt == 0 || rec_ptr == 0 || rec_ptr + rec_cnt * 56 > a.len() {
-            continue;
-        }
-        for r in 0..rec_cnt {
-            let ro = rec_ptr + r * 56;
-            let g_ptr = read_u32_le(a, ro + 52);
-            let g_ptr_sw = g_ptr.swap_bytes() as usize;
-            if (g_ptr as usize) >= a.len() && g_ptr_sw > 0 && g_ptr_sw < a.len() {
-                for w in 0..14 {
-                    let v = u32::from_be_bytes([
-                        a[ro + w * 4],
-                        a[ro + w * 4 + 1],
-                        a[ro + w * 4 + 2],
-                        a[ro + w * 4 + 3],
-                    ]);
-                    write_u32_le(a, ro + w * 4, v);
-                }
-                let g_cnt_new = read_u32_le(a, ro + 48) as usize;
-                let g_ptr_new = read_u32_le(a, ro + 52) as usize;
-                if g_ptr_new + g_cnt_new * 4 <= a.len() {
-                    for gw in 0..g_cnt_new {
-                        let o = g_ptr_new + gw * 4;
-                        let gv = u32::from_be_bytes([a[o], a[o + 1], a[o + 2], a[o + 3]]);
-                        write_u32_le(a, o, gv);
-                    }
-                }
-                fixed += 1;
-            }
-        }
-    }
-    if fixed == 0 {
-        return Ok(res_bytes.to_vec());
-    }
-    Ok(bigf::write(&members))
-}
-
 /// Tint BFBC2 `Menu/platform_buttons.res` `ButtonsHolder` (char 67) `aText`/`bText`/`yText`
 /// dynamic PC keycap boxes in-place, leaving Xbox 360 ('Xenon') & PS3 ('Ps3') sprites untouched.
 pub fn tint_platform_buttons_res(res_bytes: &[u8], argb_tint: u32) -> Result<Vec<u8>, String> {
@@ -815,15 +743,10 @@ fn build_era_ingame(
                 | "menu/igm_mp_cq.res"
                 | "menu/settings.res"
                 | "menu/common_screens.res"
-        ) {
-            if let Ok(fixed) = fix_apt_stext_endian(&he.data) {
-                he.data = fixed;
-            }
-            if let Some(injected) =
-                inject_apt_mouse_hittest(&he.data, &format!("{}:{dst_name}", hud_fbrb.display()))?
-            {
-                he.data = injected;
-            }
+        ) && let Some(injected) =
+            inject_apt_mouse_hittest(&he.data, &format!("{}:{dst_name}", hud_fbrb.display()))?
+        {
+            he.data = injected;
         }
         upsert_fbrb(&mut entries, dst_name, he.type_name, he.flags, he.data);
     }
@@ -1224,7 +1147,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Patch BFBC1 `mainmenu-00.fbrb` in-place (`XBM6`): fix StaticText big-endian records, strip any
+/// Patch BFBC1 `mainmenu-00.fbrb` in-place (`XBM6`): strip any
 /// legacy injected Frame-0 ActionScript mouse hit-test (replaced by `XBM7` host pad translation),
 /// run the `XBM1` console-call rewrite + `DefineFunction2` repair pass, guard `dice.EventManager`
 /// NaN countdown loops, and tint `platform_buttons.res` PC keycaps if present.
@@ -1251,9 +1174,6 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
             "menu/main_root.res" | "menu/main_nav.res" | "menu/settings.res"
         ) {
             let orig = e.data.clone();
-            if let Ok(fixed) = fix_apt_stext_endian(&e.data) {
-                e.data = fixed;
-            }
             // XBM6 / XBM7: remove any legacy injected AS2 mouse hit-test (host translates KBM -> pad)
             if let Ok(Some(stripped)) = mouse_hittest::remove(&e.data) {
                 e.data = stripped;
