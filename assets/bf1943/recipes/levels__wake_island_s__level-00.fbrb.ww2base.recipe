@@ -1,6 +1,6 @@
 # bf1943-recipe 1
 target levels/wake_island_s/level-00.fbrb.ww2base
-file f7954314e34d7515f1ba998ab24312bdaf4bec4f 344185128
+file 2111603aed20bcf739b69ed0095600827c0236fb 344185178
 layout zipped=1
 src ported dist/xenon/levels/levels-common-00.fbrb
 src stock Package/levels/mp2_common/level-00.fbrb

@@ -1,6 +1,6 @@
 # bf1943-recipe 1
 target levels/guadal_canal/level-00.fbrb.ww2base
-file 533981e6c02f422c7ba782d6d1631da6063afad1 326296808
+file 4d723af4a5ed15fa766c20a770b60198e47722b9 326296802
 layout zipped=1
 src ported dist/xenon/levels/levels-common-00.fbrb
 src stock Package/levels/mp2_common/level-00.fbrb

@@ -1,6 +1,6 @@
 # bf1943-recipe 1
 target levels/coral_sea/vo/en-00.fbrb
-file ef7222b52adcf63fecaeed96895b186109c59ba0 50188504
+file 7fc1b808069b87db41a2721a3b21fafd3f9021bc 50188570
 layout zipped=1
 e m:vo|1d5ae10878830e3df5443b79dff9f25d4eb1033f|Sound/VO/Common/MP/Beach_MP_Jap/BVOX_Jap_AaKill_01_wave.res|Wave|00010000|73500|73500
 e m:vo|b56bef5127dfdeecd6de5d7ce55fdc8c7e00d680|Sound/VO/Common/MP/Beach_MP_Jap/BVOX_Jap_AaKill_02_wave.res|Wave|00010000|66956|66956

@@ -1,6 +1,6 @@
 # bf1943-recipe 1
 target levels/iwo_jima_s/level-00.fbrb.ww2base
-file 840b06637adf0c33396935f9e26169b1739de776 345761520
+file 461f442e39141650b1a2f46f90a123d9a0de6c8a 345761486
 layout zipped=1
 src ported dist/xenon/levels/levels-common-00.fbrb
 src stock Package/levels/mp2_common/level-00.fbrb

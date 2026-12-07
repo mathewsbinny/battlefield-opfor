@@ -138,7 +138,7 @@ e 1|7b85c345f22806f6de4300f4a0cb777bbfd1ef46|Menu/hudlayer_shared_textures_Win32
 e 1|519af51b87318db55948b5361a875354002ffd41|Menu/igm_mp_textures_Win32/atlas_meta.dbx|<non-resource>|00010000|17754|17754
 e 1|c2fe3e6f02213493e5df9289bbae3cc154a689b0|Textures/UI/Minimap/MinimapFrameDiamond.dbx|<non-resource>|00010000|1093|1093
 e 0|2235fd613e2327b1c5d2b73c56d01a483c371450|Sound/SimpleSound_Music.dbx|<non-resource>|00010000|6535|6535
-e 0|8a9f16117522b229673f5646e7d02740499d6809|Menu/hud_crosshair.res|SwfMovie|00010000|175660|175660
+e 0|640fdf71453863ed795e619dd154baa9e564ffa5|Menu/hud_crosshair.res|SwfMovie|00010000|175660|175660
 e 0=menu/igm_mp_cq.dbx|f7787d5baf27e8e61b04183a9984f657bb62e12f|Menu/igm_mp.dbx|<non-resource>|00010000|454|454
 e 0|a30258db11428a0d9b0cc6a4ac3145f248d2f912|Sound/UI/Health_Critical.dbx|<non-resource>|00010000|6052|6052
 e 1|7de1cf938e83d46f987d5be14bd67422eff44434|sound/ui/nam_victory_vc_won_Wave.res|Wave|00010000|44|44
@@ -240,7 +240,7 @@ e 0|c3896de2f2178715d669f4a6d0b54ef4a72dcabf|Menu/igm_comp_images.res|SwfMovie|0
 e 0|77ff8c514a7027667bb56d32dc723cea12284165|sound/beach_sfx/ui/bsfx_ui_fetick_01_wave.res|Wave|00010000|74440|74440
 e m:ui|c8b2f3713bdcaa27d3c1f2f3a51b6f918184bc49|menu/shared_images_textures_Win32/atlas0.dbx|<non-resource>|00010000|983|983
 e 0=Menu/igm_mp_cq_textures_Xenon/atlas0.res|982a1092e43f93b6222d0168b265825ab74fb140|Menu/igm_mp_cq_textures_Win32/atlas0.res|ITexture|00010000|524380|524380
-e 0|4960b81e2cadffd815bc02e612638599b73918fa|Menu/hud_popups.res|SwfMovie|00010000|171048|171048
+e 0|8d863b0001d6d8d0c8be9378285e4db0ecb96f8b|Menu/hud_popups.res|SwfMovie|00010000|171048|171048
 e 0=Menu/shared_images_textures_Xenon/atlas0.res|861ea6c75e76767b93fceff0c3b317b96b17ac0d|Menu/shared_images_textures_Win32/atlas0.res|ITexture|00010000|1048668|1048668
 e 0|05fc7eff01e1ec43287dce98dbee16dfeb196bdc|sound/beach_sfx/ui/bsfx_ui_fescroll_01_wave.res|Wave|00010000|67744|67744
 e 0|93ab5704a024e08ef82dba4969a6d0dceb59bae1|Textures/UI/minimap/minimapcompass.res|ITexture|00010000|65628|65628
@@ -252,7 +252,7 @@ e 0|581c370104b66fc059b7c1d4e39d090f1a0ffc4a|sound/beach_sfx/ambiences/special/b
 e m:ui|c071cf286520759240157c6ee24b7c83a292010f|menu/hud_root_cq_textures_Win32/atlas0.dbx|<non-resource>|00010000|985|985
 e 0|938e9639088934d131f47083d77e40c38e744da4|menu/hud_root_cq.dbx|<non-resource>|00010000|11585|11585
 e 0|66fc3016e272ef75c8adffbb9cc6ebb8bb4e98fe|sound/beach_sfx/ui/bsfx_ui_fetick_01_wave.dbx|<non-resource>|00010000|720|720
-e 0|1259520179c890435f9639eb50d4bc67edf6aec1|Menu/hud_root_cq.res|SwfMovie|00010000|848896|848896
+e 0|2006201dd6f10a7b57f5c8de8e5854886b8f3584|Menu/hud_root_cq.res|SwfMovie|00010000|848896|848896
 e 0=Menu/hud_popups_textures_Xenon/atlas0.res|7d07832fcbdb8c93be9ea9c11b7f342f01c8e9de|Menu/hud_popups_textures_Win32/atlas0.res|ITexture|00010000|65628|65628
 e m:ui|c354de85dadeb185f3024a1859fa91e55a07d65f|menu/common_screens_textures_Win32/atlas0.dbx|<non-resource>|00010000|988|988
 e 0|5442c85f4c04dd37117f5253fde2e024e4b3869b|sound/ui/test_sound_1_wave.res|Wave|00010000|2952|2952
