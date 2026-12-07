@@ -43,12 +43,24 @@ pub const APT_PAD_RB: u32 = 0x133;
 /// Device tag used by Frostbite's `0x007370A0` / `0x00737340` callers when posting APT pad input.
 pub const APT_DEVICE_PAD: u32 = 2;
 
+/// `AptPadEvent::state` for a press (FIX-SMALL-2: the engine's own convention).
+///
+/// The engine's UI listeners send `{code, state, device}` with state 0 from their press slot and 1 from their
+/// release slot: the vtable pairs 0x7370A0 (0) / 0x7370E0 and 0x737290 (0, its debug camera steps on the press) /
+/// 0x737340 (1); 0x731F30 sends 1 for the inputs the PC acts on at release (UI inputs 9, 0x1B, 0x20) beside the
+/// press handler 0x73EF70 (0); the mouse handler 0x909290 sends 0 for a button's down event and 1 for its up. The
+/// host had them the other way round, so each press it sent arrived as a release and each release as a press:
+/// BF1943's console HUD opened its Back-held scoreboard when Tab was let go and kept it, and menus acted on key-up.
+pub const APT_STATE_PRESS: u32 = 0;
+/// `AptPadEvent::state` for a release.
+pub const APT_STATE_RELEASE: u32 = 1;
+
 /// 12-byte event struct passed by pointer to `0x00F82020`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AptPadEvent {
     pub code: u32,
-    /// `1` = pressed (down), `0` = released (up).
+    /// [`APT_STATE_PRESS`] (0) or [`APT_STATE_RELEASE`] (1).
     pub state: u32,
     pub device: u32,
 }
@@ -58,9 +70,19 @@ impl AptPadEvent {
     pub const fn new(code: u32, pressed: bool) -> Self {
         Self {
             code,
-            state: if pressed { 1 } else { 0 },
+            state: if pressed {
+                APT_STATE_PRESS
+            } else {
+                APT_STATE_RELEASE
+            },
             device: APT_DEVICE_PAD,
         }
+    }
+
+    /// True for a press.
+    #[must_use]
+    pub const fn pressed(&self) -> bool {
+        self.state == APT_STATE_PRESS
     }
 }
 
@@ -257,10 +279,14 @@ pub unsafe fn send_pad_event(evt: AptPadEvent) -> bool {
     if ui.is_null() {
         return false;
     }
-    if evt.state == 1 {
+    // presses always; releases of the HUD's Back too, so a plan sees both edges of a scoreboard hold
+    if evt.pressed() || evt.code == APT_PAD_BACK {
         crate::log_line(&format!(
-            "xbm7(console_input): SendAptInput(code={:#X}, state={}, device={})",
-            evt.code, evt.state, evt.device
+            "xbm7(console_input): SendAptInput(code={:#X}, state={} {}, device={})",
+            evt.code,
+            evt.state,
+            if evt.pressed() { "press" } else { "release" },
+            evt.device
         ));
     }
     type SendPadFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const AptPadEvent);
@@ -286,7 +312,7 @@ pub const fn bf1943_ui_sfx_for_pad(code: u32) -> Option<&'static str> {
 pub fn send_edge(mode: ModeId, evt: AptPadEvent) -> bool {
     unsafe {
         if mode == ModeId::Bf1943
-            && evt.state == 1
+            && evt.pressed()
             && let Some(wav) = bf1943_ui_sfx_for_pad(evt.code)
         {
             crate::dx_overlay::play_ui_sfx(wav);
@@ -297,7 +323,7 @@ pub fn send_edge(mode: ModeId, evt: AptPadEvent) -> bool {
             && evt.code == APT_PAD_A
             && !crate::console_menu::is_bf1943_menu_ready()
         {
-            let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
+            let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.pressed()));
         }
         send_pad_event(evt)
     }
@@ -529,6 +555,27 @@ mod tests {
         );
         assert_eq!(hud_pad_edges(ModeId::Bf1943, true, true, 0, 0x0020), None);
         assert_eq!(hud_pad_edges(ModeId::Bfbc2, true, false, 0, 0x0020), None);
+    }
+
+    /// FIX-SMALL-2: a press is state 0 and a release state 1, as the engine's own listeners send them.
+    #[test]
+    fn apt_press_is_state_0_and_release_state_1_as_the_engine_sends() {
+        let press = AptPadEvent::new(APT_PAD_BACK, true);
+        let release = AptPadEvent::new(APT_PAD_BACK, false);
+        assert_eq!((press.state, release.state), (0, 1));
+        assert!(press.pressed() && !release.pressed());
+        // Tab: the press goes out on key-down, the release on key-up (train 3 saw the board open on Tab's release)
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, false, WM_KEYDOWN, VK_TAB, 0).map(|e| e.state),
+            Some(0)
+        );
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, false, WM_KEYUP, VK_TAB, 0).map(|e| e.state),
+            Some(1)
+        );
+        // a pad press reaches the menus as a press first
+        let e = pad_edges(0, 0x1000);
+        assert_eq!(e[0].state, APT_STATE_PRESS);
     }
 
     #[test]

@@ -768,6 +768,14 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         hud_self as usize,
         SCREEN_HUD.load(Ordering::Relaxed)
     ));
+    // FIX-SMALL-2 (RUSH-DEPLOY): the team the client takes its local player to be on. Train 3 deployed no human with
+    // bots: a virtual bot held local-player slot 1 (fixed by BF43-FIX-15, bf43-wake a860af3), so the client spawned
+    // on that bot's team and the server refused it whenever the human was on the other. With the fix this is the
+    // human's own team (compare the bots' human_team / human_trace lines).
+    crate::log_line(&format!(
+        "era_ui: [dev] deploy_kit: client local player team {:?}",
+        read_spawn_teams().map(|(_, team)| team)
+    ));
     IN_DEPLOY.store(true, Ordering::Relaxed);
     let screen = SCREEN_HUD.load(Ordering::Relaxed);
     let hud_self = if screen != 0 { screen as *mut c_void } else { hud_self };
