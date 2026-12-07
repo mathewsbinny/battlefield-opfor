@@ -90,6 +90,27 @@ picks the profile from it (nemesis BEHAVIOUR_SPEC §10):
 - **BFBC1:** the same mode states and profiles; its levels have no causeway bake yet (NAV-CONSOLE-01), so its bots
   move on the Kynapse .hpd path, which the objective use and hunting also steer.
 
+**Fixes from live-train-2 (round BOT-MODES-2).**
+- **M-COMs.** The entity iterator the reader used lists an entity type only when the type says so, and the server's
+  interaction entities (vtable 0x01423AA8, the M-COMs' arm / defuse use points) do not, so every Rush read 0 of 0.
+  The reader now walks the level's entity ring (the game context +0x04, ring at +0xB4, entity at node +0x08) and
+  keeps the interactions it finds (`mcom_watch::ring_interactions`; a `bot_mode` `interactions` log line).
+- **Squad Deathmatch.** MP_006's bases all read one position, so they were taken for flags. In Squad Deathmatch the
+  bases are the teams' spawn centres (from the spawn manager) and unowned points become extra search points
+  (`search_points` gains `from`).
+- **Placeholder route graphs.** A route graph under 200 nodes is a placeholder (the Vietnam levels ship 13-node
+  ones), and the bots move on the flat grid instead of standing at spawn (a log line says so). A causeway bake of
+  the Vietnam levels is the real fix (follow-up).
+- **Posture and overwatch lines.** Each commander posture change is also a `bot_mode` `posture` JSON line; a seated
+  bot's overwatch logs a `bot_veh` `overwatch` line with its moves and the reason it stays (`unarmed`,
+  `not_driver`, `no_ground`, `waiting`, `no_vantage` and so on). Without a known vehicle leg the overwatch uses the
+  host's reading of the vehicle's ground.
+- **Seats outside the plan.** A bot the host reports seated while its plan is on foot (MP_004: a crewed helicopter
+  the host reads as domain Foot, parked 416 s) gets out once the vehicle has stood still for 15 s, unless its seat
+  has a gun (nemesis `LegExecutor`, `off_plan_seats`).
+- **Guns on boarding.** A vehicle's guns are read again and logged each time a bot sits down in it.
+- **0x00AF82B0.** The character physics guard is back for every era (host-patching, `lf.vo.sp_af82b0_guard`).
+
 ---
 
 ## 3. How the host drives bots
@@ -106,7 +127,9 @@ line in the host log, and the game runs without bots.
 - **Teams by mode (BOT-MODES).** With `bot_teams = auto` (the default) the host waits for the mode, then deals the
   bots by the mode's roster: Squad Deathmatch four teams of four (as many teams as the level has kill counters),
   Squad Rush 4 v 4, everything else 16 a side in BFBC2 and Vietnam and 12 a side in BFBC1 and BF1943. The human's
-  team counts its human, and bots that fit nowhere are not created (a `bot_mode` `deal` log line). A number 1-4
+  team counts its human, and bots that fit nowhere are not created (a `bot_mode` `deal` log line). A human not yet
+  on a team (the deal comes before the human picks one) takes a place on the team with the most room
+  (`human_unplaced`; round BOT-MODES-2: Squad Rush dealt 8 bots for 4 v 4). A number 1-4
   forces that many teams, dealt round-robin.
 - **M-COMs are armed and defused by bots (BOT-08).** The M-COMs in play (read live, below) are use points: the
   attackers' to arm (2 s hold), the defenders' to defuse an armed one (5 s). One bot per M-COM claims it, walks to it,

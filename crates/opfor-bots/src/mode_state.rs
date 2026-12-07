@@ -290,6 +290,12 @@ pub struct PostureWatch {
 }
 
 impl PostureWatch {
+    /// `team`'s last logged posture (Normal before the first).
+    #[must_use]
+    pub fn last(&self, team: u16) -> Posture {
+        self.last.get(&team).copied().unwrap_or(Posture::Normal)
+    }
+
     /// Records `team`'s posture; the log line when it changed (the first report of a team counts as a change from
     /// Normal only when it is not Normal).
     pub fn observe(

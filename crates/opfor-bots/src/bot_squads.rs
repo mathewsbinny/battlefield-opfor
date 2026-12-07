@@ -119,7 +119,17 @@ pub fn mode_roster(
 
 /// The team of each of `count` bots: round-robin over the roster's teams, skipping a team once it is full (its
 /// humans count), so a human's team gets one bot fewer; bots that fit nowhere are not created.
-pub fn deal_teams(count: u32, roster: ModeRoster, human_teams: &[u16]) -> Vec<u16> {
+///
+/// `unplaced_humans` are humans on no team yet (round BOT-MODES-2: the bots are dealt before the human has picked
+/// a side, live-train-2's Squad Rush dealt 8 bots for 4 v 4 with `human_team` 0). Each still takes a place: the
+/// team with the most room left (the last such team on a tie, as round-robin fills the first ones first) keeps one
+/// free for them, which is where the game's auto-balance puts a joining player.
+pub fn deal_teams(
+    count: u32,
+    roster: ModeRoster,
+    human_teams: &[u16],
+    unplaced_humans: u32,
+) -> Vec<u16> {
     let teams = roster.teams.clamp(1, MAX_TEAMS);
     let mut room: Vec<u32> = (1..=teams)
         .map(|t| {
@@ -127,6 +137,15 @@ pub fn deal_teams(count: u32, roster: ModeRoster, human_teams: &[u16]) -> Vec<u1
             roster.per_team.saturating_sub(humans)
         })
         .collect();
+    for _ in 0..unplaced_humans {
+        let most = room.iter().copied().max().unwrap_or(0);
+        if most == 0 {
+            break;
+        }
+        if let Some(t) = room.iter().rposition(|&r| r == most) {
+            room[t] -= 1;
+        }
+    }
     let mut out = Vec::new();
     let mut next = 0usize;
     while out.len() < count as usize && room.iter().any(|r| *r > 0) {
@@ -655,7 +674,7 @@ mod tests {
             }
         );
         // 16 asked, a human on team 2: 15 bots, team 2 gets 3.
-        let d = deal_teams(16, sdm, &[2]);
+        let d = deal_teams(16, sdm, &[2], 0);
         assert_eq!(d.len(), 15);
         assert_eq!(d.iter().filter(|&&t| t == 2).count(), 3);
         assert!(
@@ -668,15 +687,25 @@ mod tests {
             16,
             mode_roster(Some(ModeKind::SquadRush), "vietnam", 0),
             &[1],
+            0,
         );
         assert_eq!(sqr, vec![1, 2, 1, 2, 1, 2, 2]);
+        // The human on no team yet still takes a place (live-train-2 m4: 8 bots for 4 v 4): 7 bots, 4 v 3, and the
+        // game puts the human on the short team.
+        let sqr_unplaced = deal_teams(16, mode_roster(Some(ModeKind::SquadRush), "bc2", 0), &[], 1);
+        assert_eq!(sqr_unplaced, vec![1, 2, 1, 2, 1, 2, 1]);
+        // Conquest 16 a side: 31 bots, team 2 one short; SDM 4 x 4: 15 bots, the last squad one short.
+        let cq = deal_teams(32, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[], 1);
+        assert_eq!((cq.len(), cq.iter().filter(|&&t| t == 2).count()), (31, 15));
+        let sd = deal_teams(16, sdm, &[], 1);
+        assert_eq!((sd.len(), sd.iter().filter(|&&t| t == 4).count()), (15, 3));
         // Conquest in BFBC2 deals as before; BFBC1 caps at 12 a side.
         assert_eq!(
-            deal_teams(4, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[]),
+            deal_teams(4, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[], 0),
             vec![1, 2, 1, 2]
         );
         assert_eq!(
-            deal_teams(31, mode_roster(Some(ModeKind::Rush), "bc1", 0), &[1]).len(),
+            deal_teams(31, mode_roster(Some(ModeKind::Rush), "bc1", 0), &[1], 0).len(),
             23
         );
         assert_eq!(
