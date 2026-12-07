@@ -3361,7 +3361,12 @@ mod ais_hooks {
                 end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
                 cap: unsafe { bytes.as_ptr().add(bytes.len()) },
             };
-            let team = crate::bot_squads::team_for_bot(i, BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16);
+            // the human counts on their [dev] human_team side, so that side gets one bot fewer (BF43-TR2)
+            let team = crate::bot_squads::team_for_bot_beside_human(
+                i,
+                BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16,
+                HUMAN_TEAM.load(Ordering::Relaxed) as u16,
+            );
             let mut player_ptr = 0usize;
             // The argument is the player's local-player slot (one-based; the byte at `ServerPlayer + 0xC28`), which
             // the client matches against its own local players: 0 is no local slot, as the engine's own AI players
@@ -4105,6 +4110,7 @@ mod ais_hooks {
             human_vehicle_intent(&ps);
             human_team_test_aid(player, &ps);
             human_trace(&ps);
+            human_shot_trace(player, &ps);
         }
 
         // Track per-match alive ticks & deaths for persistent BotRoster stats, and resolve kit.
@@ -4372,6 +4378,43 @@ mod ais_hooks {
     }
     /// Seat tables of the planner's vehicles (refreshed every few seconds; occupants come from the players).
     static SEAT_CACHE: Mutex<BTreeMap<usize, (u32, Vec<SeatInfo>)>> = Mutex::new(BTreeMap::new());
+    /// `[dev] human_trace` (a test aid, BF43-TR2): a JSON line `{"ev":"human_shot",...}` for each shot the human
+    /// fires on foot, counted from the magazine in hand (`crate::weapon_state::ShotTally`), with the slot, the
+    /// magazine left, the slot's capacity and its running total, so a live test can count a weapon's shots (BF1943
+    /// T5: the kit 1 rifle) instead of judging a muzzle flash in a frame.
+    fn human_shot_trace(player: usize, ps: &PlayerSnapRaw) {
+        static TALLY: Mutex<Option<crate::weapon_state::ShotTally>> = Mutex::new(None);
+        if !HUMAN_TRACE.load(Ordering::Relaxed) {
+            return;
+        }
+        let weapons = if ps.alive && !ps.in_vehicle {
+            crate::weapon_state::read_soldier_weapons(&LiveMemory, call_player_soldier(player))
+        } else {
+            None
+        };
+        let Ok(mut g) = TALLY.try_lock() else {
+            return;
+        };
+        let Some(shot) = g
+            .get_or_insert_with(Default::default)
+            .step(weapons.as_ref())
+        else {
+            return;
+        };
+        drop(g);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"human_shot","t":{:.1},"pid":{},"team":{},"slot":{},"rounds":{},"in_mag":{},"capacity":{},"total":{}}}"#,
+            super::update_clock_s(),
+            ps.pid,
+            ps.team_id,
+            shot.slot,
+            shot.rounds,
+            shot.in_mag,
+            shot.capacity.map_or(-1, i64::from),
+            shot.total
+        ));
+    }
+
     /// `[dev] human_trace` (a test aid, BF43-FIX-15): JSON lines `{"ev":"human",...}` when the human spawns or
     /// dies, when their seat changes (vehicle address and seat index), and every 5 s, with team and position, so a
     /// live test can measure where a team spawns and what an LCVP exit does.
