@@ -114,7 +114,7 @@ fn scaled(scale: f32, n: i32) -> u32 {
 }
 
 /// A slot's firing state's ammunition.
-fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
+pub(crate) fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
     let in_mag = read_i32(mem, firing + FIRING_IN_MAG)?;
     let reserve = read_i32(mem, firing + FIRING_RESERVE)?;
     let data = mem.read_u32(firing + FIRING_DATA)? as usize;

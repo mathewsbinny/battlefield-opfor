@@ -41,6 +41,7 @@ mod ptr;
 mod scavenge;
 mod shot_stats;
 mod turret;
+mod vehicle_weapons;
 mod weapon_select;
 mod weapon_state;
 

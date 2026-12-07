@@ -696,3 +696,90 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     assert!(a.manager().concealment().is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Round BOT-45b: the host's gunner's seats and team-need values reach causeway's planner. On the coast, a jeep
+/// with a driver's seat and a second seat: marked a gunner's seat, a bot that boards behind a coming driver takes it
+/// as a gunner; the jeep's value by team need (its team's armour all idle) makes the drive cheaper, the route the
+/// same.
+#[test]
+fn gunner_seats_and_team_need_reach_the_planner() {
+    use causeway_runtime::multimodal::{SeatInfo, SeatRole, VehicleKind};
+    use causeway_runtime::vehicle::VehicleSpec;
+    use nemesis_nav::{LegMode, NavVehicleState};
+
+    let h = NavHandle::from_bytes(Path::new("coast.cwnav"), coast(), None, 2).expect("bridge");
+    let jeep = EntityId::new(crate::causeway_events::VEHICLE_ID_BASE, 0);
+    let seat = |index: u8, role: SeatRole, y: f64| SeatInfo {
+        index,
+        role,
+        entry: [0.0, y, 0.0],
+        exit: [0.0, y, 0.0],
+        radius: 2.0,
+        occupant: None,
+        parachute: false,
+    };
+    let me = EntityId::new(5, 0);
+    let request = |entity: EntityId| NavPlanRequest {
+        agent: AgentId::new(entity.index(), 0),
+        entity,
+        faction: FactionId(1),
+        start: NavStart::Foot(Vec3::new(20.0, 150.0, 2.0)),
+        goal: Vec3::new(220.0, 150.0, 2.0),
+        now: Tick(30),
+        profile: nemesis_nav::NavAgentProfile::default(),
+        vehicles: None,
+    };
+    let plain = h.with(|nav| {
+        nav.register_vehicle(
+            jeep,
+            causeway_nemesis::VehicleTemplate {
+                class: h.level.classes.light.expect("light class"),
+                kind: VehicleKind::Ground(VehicleSpec::JEEP),
+                team: 0,
+                seats: vec![seat(0, SeatRole::Driver, 1.6), seat(1, SeatRole::Passenger, -1.6)],
+            },
+        );
+        nav.observe(
+            Tick(30),
+            &[NavVehicleState {
+                entity: jeep,
+                faction: FactionId(1),
+                domain: LocomotionDomain::Wheeled,
+                position: Vec3::new(30.0, 150.0, 2.0),
+                yaw_rad: 0.0,
+                velocity: Vec3::ZERO,
+                alive: true,
+            }],
+        );
+        let p = nav.plan(&request(me), &NoOverlay).expect("plan");
+        nav.release_plan(p.id, me);
+        p
+    });
+    assert!(h.set_gunner_seats(jeep, &[1]));
+    assert!(!h.set_gunner_seats(EntityId::new(0x7777, 0), &[1]), "an unknown vehicle");
+    let need = crate::causeway_nav::team_need_values(&[crate::causeway_nav::VehicleNeed {
+        entity: jeep,
+        team: 1,
+        kind: Bc2Vehicle::Jeep,
+        driver: false,
+        free_gun_seats: 1,
+        armed: true,
+    }]);
+    assert_eq!(need, vec![(jeep, 550)]);
+    h.set_vehicle_values(&need);
+    let (q, rider) = h.with(|nav| {
+        let q = nav.plan(&request(me), &NoOverlay).expect("plan");
+        // A second bot boards behind the first (its plan holds the driver's seat): the gun seat, as a gunner.
+        let r = nav.plan(&request(EntityId::new(6, 0)), &NoOverlay).expect("plan");
+        (q, r)
+    });
+    let modes = |p: &nemesis_nav::NavPlan| p.legs.iter().map(|l| l.mode).collect::<Vec<_>>();
+    assert_eq!(modes(&q), modes(&plain));
+    assert!(modes(&q).contains(&LegMode::Ground));
+    assert!(q.cost < plain.cost, "{} vs {}", q.cost, plain.cost);
+    assert!(
+        rider.legs.iter().any(|l| l.vehicle == Some(jeep) && l.seat == Some(1)),
+        "the rider takes the gun seat: {:?}",
+        rider.legs.iter().map(|l| (l.mode, l.vehicle, l.seat)).collect::<Vec<_>>()
+    );
+}

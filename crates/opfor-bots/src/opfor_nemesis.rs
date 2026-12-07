@@ -1052,6 +1052,12 @@ impl OpforNemesisAdapter {
         self.manager.set_seat_eye(EntityId::new(entity_index, 0), eye);
     }
 
+    /// Whether a seated bot's seat has a gun of its own (round BOT-45b; `crate::vehicle_weapons`): an armed crew
+    /// keeps its seat at the end of a drive, and its driver's overwatch moves it when it sees nothing.
+    pub fn set_seat_gun(&mut self, entity_index: u32, armed: bool) {
+        self.manager.set_seat_gun(EntityId::new(entity_index, 0), armed);
+    }
+
     /// The level's ground cover for the bots' sight (round BOT-17; `None`: no grass).
     pub fn set_concealment(&mut self, grid: Option<nemesis_ai::ConcealmentGrid>) {
         self.manager.set_concealment(grid);
@@ -4161,6 +4167,8 @@ mod ais_hooks {
             primary_check(player, &ps);
         }
         let mut aim_target: Option<(u32, f32)> = None;
+        // BOT-45b: a seat's own guns (their magazine is the bot's reading; their shots are counted).
+        let seat_guns = if is_virtual_bot { seat_gun_step(&ps) } else { None };
         let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
@@ -4168,10 +4176,16 @@ mod ais_hooks {
             super::lock_diag::held(1);
             refresh_mode(batcher, adapter);
             if is_virtual_bot {
+                let armed = seat_guns.as_ref().is_some_and(|g| g.armed);
                 adapter.set_weapon_reading(
                     ps.pid,
-                    weapons.as_ref().and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
+                    if armed {
+                        seat_guns.as_ref().and_then(|g| g.reading)
+                    } else {
+                        weapons.as_ref().and_then(crate::weapon_state::SoldierWeapons::reading_in_hand)
+                    },
                 );
+                adapter.set_seat_gun(ps.pid, armed);
                 aim_target = adapter
                     .combat_state(ps.pid)
                     .and_then(|st| st.threat)
@@ -4286,6 +4300,11 @@ mod ais_hooks {
             if hold_fire {
                 // A turret fires only when it points near the bot's aim (round BOT-16).
                 inp.fire_primary = false;
+            }
+            // BOT-45b: a seat's gun on `EiaAltFire` (a coaxial gun) fires with the main gun's trigger: each gun
+            // reads its own input, and a seat that has one there gets it pressed too.
+            if inp.fire_primary && seat_guns.as_ref().is_some_and(|g| g.alt_fire) {
+                inp.fire_secondary = true;
             }
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
@@ -4468,6 +4487,177 @@ mod ais_hooks {
             fw[0] * m[1] + fw[1] * m[5] + fw[2] * m[9],
             fw[0] * m[2] + fw[1] * m[6] + fw[2] * m[10],
         ])
+    }
+
+    /// Per vehicle: (read at, each gun with the seat it belongs to), refreshed every few seconds (round BOT-45b).
+    static VEHICLE_GUNS: Mutex<BTreeMap<usize, (f32, crate::vehicle_weapons::OwnedGuns)>> = Mutex::new(BTreeMap::new());
+    /// Per (vehicle, gun index): (last read, its shot counter).
+    static GUN_SHOTS: Mutex<BTreeMap<(usize, u8), (f32, crate::vehicle_weapons::ShotCounter)>> =
+        Mutex::new(BTreeMap::new());
+
+    /// A vehicle's guns and their seats (`crate::vehicle_weapons`), logged once per vehicle.
+    fn vehicle_guns(vehicle: usize) -> crate::vehicle_weapons::OwnedGuns {
+        let now = seat_clock_s();
+        if let Ok(g) = VEHICLE_GUNS.try_lock()
+            && let Some((t, v)) = g.get(&vehicle)
+            && now - t < 10.0
+        {
+            return v.clone();
+        }
+        let seats = live_seats(vehicle);
+        let read = seats.first().and_then(|s0| {
+            let b = crate::turret::read_block(&LiveMemory, s0.ptr)?;
+            let rotors = crate::turret::rotors(&LiveMemory, &b);
+            let mut seat_comps =
+                vec![crate::turret::NO_PARENT; seats.iter().map(|s| usize::from(s.index) + 1).max().unwrap_or(0)];
+            for s in &seats {
+                if let Some(c) = guarded_u8(s.ptr + crate::turret::COMPONENT_INDEX) {
+                    seat_comps[usize::from(s.index)] = c;
+                }
+            }
+            let rigs: Vec<crate::turret::Rig> = (0..seat_comps.len())
+                .map(|s| crate::turret::rig_for_seat(&b.parents, &rotors, &seat_comps, s as u8))
+                .collect();
+            let guns = crate::vehicle_weapons::guns(&LiveMemory, &b);
+            Some((crate::vehicle_weapons::owned_guns(&b.parents, &rigs, &seat_comps, &guns), guns.len()))
+        });
+        let (owned, n_guns) = read.unwrap_or_default();
+        if let Ok(mut g) = VEHICLE_GUNS.try_lock() {
+            if !g.contains_key(&vehicle) {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{now:.1},"kind":"guns","vehicle":"{vehicle:#x}","guns":{n_guns},"owned":[{}]}}"#,
+                    owned
+                        .iter()
+                        .map(|(s, g)| format!(r#"{{"i":{},"seat":{s},"eia":{}}}"#, g.index, g.fire_eia))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ));
+            }
+            g.insert(vehicle, (now, owned.clone()));
+        }
+        owned
+    }
+
+    /// The gunner's seats of a vehicle: seats other than the driver's with a gun of their own.
+    fn gunner_seats(vehicle: usize) -> Vec<u8> {
+        let mut s: Vec<u8> = vehicle_guns(vehicle).into_iter().map(|(s, _)| s).filter(|&s| s != 0).collect();
+        s.dedup();
+        s
+    }
+
+    /// A seated bot's own guns this frame.
+    struct SeatGuns {
+        /// The seat has a gun of its own.
+        armed: bool,
+        /// The first gun's magazine (the one on `EiaFire`).
+        reading: Option<nemesis_ai::WeaponReading>,
+        /// One of its guns reads `EiaAltFire`.
+        alt_fire: bool,
+    }
+
+    /// Reads a seated bot's guns (`crate::vehicle_weapons`) and counts their shots (`bot_veh` kind `shot`). `None`
+    /// on foot, dead, or in a seat where the soldier keeps his own weapon.
+    fn seat_gun_step(ps: &PlayerSnapRaw) -> Option<SeatGuns> {
+        let (vehicle, seat_no) = ps.seat?;
+        if !ps.alive || cached_seat_kind(vehicle, seat_no) == Some(crate::bot_seats::SeatKind::Soldier) {
+            return None;
+        }
+        let guns = crate::vehicle_weapons::seat_guns(&vehicle_guns(vehicle), seat_no);
+        let now = seat_clock_s();
+        let mut reading = None;
+        for (k, g) in guns.iter().enumerate() {
+            let Some(st) = crate::vehicle_weapons::gun_state(&LiveMemory, g) else {
+                continue;
+            };
+            if k == 0 {
+                reading = st.ammo.and_then(|a| a.reading());
+            }
+            let Ok(mut m) = GUN_SHOTS.try_lock() else {
+                continue;
+            };
+            let e = m.entry((vehicle, g.index)).or_default();
+            if now - e.0 > 1.0 {
+                e.1.forget();
+            }
+            e.0 = now;
+            if e.1.observe(st.shot_bit) {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{now:.1},"pid":{},"kind":"shot","vehicle":"{vehicle:#x}","seat":{seat_no},"gun":{},"eia":{},"shots":{},"in_mag":{},"heat":{:.2},"overheated":{}}}"#,
+                    ps.pid,
+                    g.index,
+                    g.fire_eia,
+                    e.1.shots,
+                    st.ammo.map_or(-1, |a| i64::from(a.in_mag)),
+                    st.heat,
+                    st.overheated,
+                ));
+            }
+        }
+        Some(SeatGuns {
+            armed: !guns.is_empty(),
+            reading,
+            alt_fire: guns.iter().any(|g| g.fire_eia == EIA_ALT_FIRE as u32),
+        })
+    }
+
+    /// Vehicles whose gunner's seats were handed to causeway.
+    static GUNNER_SEATS_SET: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+    /// The team-need values last handed to causeway.
+    static NEED_LAST: Mutex<Vec<(EntityId, u32)>> = Mutex::new(Vec::new());
+
+    /// Once a second (round BOT-45b): each registered vehicle's gunner's seats to causeway (once), and each
+    /// vehicle's value by team need (`crate::causeway_nav::team_need_values`), logged when it changes.
+    fn vehicle_need_step(batcher: &mut FrameBatcher, adapter: &OpforNemesisAdapter) {
+        let Some(nav) = adapter.causeway() else {
+            return;
+        };
+        let mut needs = Vec::new();
+        let tracked: Vec<(EntityId, usize, String, u16, Vec<u8>)> = batcher
+            .tracker_mut()
+            .vehicles()
+            .filter(|v| v.alive && v.registered)
+            .map(|v| (v.entity, v.ptr, v.name_sid.clone(), v.team, v.seats.keys().copied().collect()))
+            .collect();
+        for (entity, ptr, sid, team, occupied) in tracked {
+            let Some(kind) = crate::causeway_nav::Bc2Vehicle::from_name_sid(&sid) else {
+                continue;
+            };
+            let guns = vehicle_guns(ptr);
+            let gunners = gunner_seats(ptr);
+            if !gunners.is_empty()
+                && GUNNER_SEATS_SET.try_lock().is_ok_and(|mut s| s.insert(entity.index()))
+            {
+                let ok = nav.set_gunner_seats(entity, &gunners);
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{:.1},"kind":"gunner_seats","vehicle":"{ptr:#x}","seats":{gunners:?},"ok":{ok}}}"#,
+                    seat_clock_s()
+                ));
+            }
+            needs.push(crate::causeway_nav::VehicleNeed {
+                entity,
+                team,
+                kind,
+                driver: occupied.contains(&0),
+                free_gun_seats: gunners.iter().filter(|s| !occupied.contains(s)).count() as u32,
+                armed: !guns.is_empty(),
+            });
+        }
+        let values = crate::causeway_nav::team_need_values(&needs);
+        nav.set_vehicle_values(&values);
+        if let Ok(mut last) = NEED_LAST.try_lock()
+            && *last != values
+        {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_veh","t":{:.1},"kind":"need","values":[{}]}}"#,
+                seat_clock_s(),
+                values
+                    .iter()
+                    .map(|(e, w)| format!("[{},{w}]", e.index()))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ));
+            *last = values;
+        }
     }
 
     /// Where a seated bot looks from (round BOT-45): its seat's gun (the rig's elevation rotor, else its traverse
@@ -5137,6 +5327,9 @@ mod ais_hooks {
                     f.unknown_objects,
                     f.ambiguous,
                 ));
+            }
+            if frame.is_multiple_of(30) {
+                vehicle_need_step(batcher, adapter);
             }
             // Live-run telemetry (docs/plans/causeway-live-run.md): every occupied vehicle's pose twice a second;
             // speeds, rates and braking come from consecutive lines offline.

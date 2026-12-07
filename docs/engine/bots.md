@@ -239,6 +239,35 @@ line in the host log, and the game runs without bots.
   15 s stall rule. 30 min after: 8 boardings, 18 seatings, but most seated time was one tank parked on the flag at
   (4, 62, 326) among buildings (seated sight 1.0%, 3 of 33). Still 0 kills from vehicle seats and no seat 2 / 3 in
   either run; Harbour has no causeway bake, so its bots never plan a vehicle (open).
+- **Seated fire (BOT-45b).** In BOT-45's 30 min run 1 of 1,029 turret samples asked for fire. In a seat the host
+  read no weapon in the bot's hands, and nemesis kept the rifle's last reading: the shots it counted in the seat
+  emptied that magazine, and nothing refilled it. Nemesis now drops a reading the host no longer gives, and the host
+  reads the seat's own guns (`vehicle_weapons`): the `ServerWeaponComponent`s (getType 0x68C610) in the vehicle's
+  component block. Each gun belongs to the nearest seat above it (one of that seat's aim rotors, else the seat's own
+  component). The first gun on `EiaFire` gives the bot its magazine (a tank's main gun reads one round). A gun on
+  `EiaAltFire` (a coaxial gun) is pressed with the main trigger, because each gun reads its own input. Each gun's
+  firing state flips bit 0x10000 at `+0xA0` on every shot it fires, and the host counts those flips per gun
+  (`bot_veh` `shot` lines; a lower bound, since two shots between reads count as one). `bot_veh` `guns` lines list
+  each vehicle's guns, seats and inputs once. The aim still comes from nemesis with its own errors, and a turret
+  fires only near that aim.
+- **Gunner's seats and riders (BOT-45b).** The `.cwscene` spawners mark every seat after the driver's as a
+  passenger seat, so causeway's ride order filled a passenger seat first. A seat with a gun of its own is now made a
+  gunner's seat (`NavHandle::set_gunner_seats`, `bot_veh` `gunner_seats`), and causeway's ride order takes a
+  gunner's seat first. A ride plan holds only while the driver's seat is taken or held for a coming driver
+  (causeway `Replan::NoDriver`). A rider waits up to 45 s for its driver (nemesis `rider_wait_ticks`; pass 1's
+  riders left after about 15 s). An armed rider stays while a teammate drives.
+- **Parked crews (BOT-45b).** An armed crew keeps its seat at the end of a drive. Its driver, stopped with no
+  target in sight for 45 s, picks a vantage point near its objective and drives there (nemesis `Overwatch`). The
+  candidates are the level's machine-gun perches and two rings of points (35 m and 70 m), snapped to the vehicle's
+  ground. Each scores by how much of the objective it overlooks from the gun's height, less its exposure and
+  distance. Points tried lately are skipped. The choice uses only level data and the bot's own objective, never
+  where an enemy is.
+- **Team need (BOT-45b).** Each vehicle's value is refreshed once a second (`causeway_nav::team_need_values`). An
+  armed vehicle nobody drives loses up to 250 per mille, scaled by the share of its team's armour that stands
+  empty. A crewed vehicle with an empty gun seat loses 150. Unarmed and full vehicles keep their class value
+  (`bot_veh` `need` lines when the values change).
+- **Coaxial / roof MG switch: left over.** No cheap RE result showed that a seat switches between guns on one
+  input (`EiaSwitchPrimaryWeapon` 7). Guns on their own inputs are pressed together as described above.
 
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
@@ -321,6 +350,7 @@ line in the host log, and the game runs without bots.
 | BOT-41 | A squad's order swaps between two flags | built: owner changes only (§3.1) | |
 | BOT-42 | BFBC2 / BFBC1 primaries read 6 x 6; BF1943 bots stay dry; MP_005 squads swap flags | built: kit default primary (§3.2), BF1943 kit-bag resupply (§3.2), squad commitment (§3.1); live check pending | |
 | BOT-43 | Bots spawn with the USAS-12 Slug | built: the variant pass skipped for bots (§3.2), urgent-defence hold (§3.1) | |
+| BOT-45 | No kills from vehicle seats, no seat 2 / 3, crews parked | built: seated sight and vehicle value (pass 1); seated fire, seat guns and shot counter, gunner's seats, riders wait for a coming driver, overwatch for parked crews, team need (pass 2, §3.3); live check pending; coaxial MG switch left over | |
 | BOT-39 | Console-era bots never move or fight (BF1943, BFBC1) | built: the HPD graph as Nemesis's `NavWorld` (§3.4), graph-ground sight, nearest-first neutral flags (§3.1), combat log proven on BFBC1 kills | |
 | BF43-BOT-03 | BF1943 bots never spawn | built (BOTSPAWN-ERAS fix, live-proven by BOTSPAWN-LIVE and BOT-39 on Wake) | |
 | BC1-BOT-01 | BFBC1 bots (first step: they spawn) | spawn fix live-proven (BOTSPAWN-LIVE, BOT-39 on Harbour); the rest planned | 18 h |
