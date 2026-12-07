@@ -21,6 +21,7 @@
 
 mod ai_runtime;
 mod area_guard;
+mod awareness_audit;
 mod bot_roster;
 mod bot_seats;
 mod bot_squads;

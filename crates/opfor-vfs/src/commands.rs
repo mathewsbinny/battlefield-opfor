@@ -3,8 +3,10 @@
 //! The bots run BFBC2's squad, order, spot and request machinery in every era, but BFBC1's console game had no
 //! commo rose, squad orders or spotting, and BF1943 had only its own radio menu. So for those two eras the player
 //! chooses:
-//! - **Faithful** (the default): the original's own UI only. In BFBC1 the bots coordinate internally and nothing
-//!   extra shows; in BF1943 Vanilla the bots' orders and spots show the way BF1943's radio menu showed them.
+//! - **Faithful** (the default): the original's own UI only. The bots' orders, spots and requests still happen and
+//!   reach nemesis, but nothing of them shows, in BFBC1 and in BF1943 Vanilla alike (the user's ruling of
+//!   2026-12-07: the bots coordinate at the same quality in every era, invisibly where the original showed nothing
+//!   of them).
 //! - **BFBC2-style**: BFBC2's squad orders, request wheel and spot markers are shown.
 //!
 //! BFBC2 and Vietnam always show BFBC2's own UI (their original). The bots behave identically under either choice;
@@ -27,7 +29,7 @@ use crate::ModeId;
 /// How an era shows squad commands.
 #[derive(Copy, Clone, Eq, PartialEq, Debug, Default)]
 pub enum CommandDisplay {
-    /// The original's own UI only (BFBC1: internal coordination only; BF1943: its radio-menu orders and spots).
+    /// The original's own UI only: the bots coordinate internally and nothing of it shows (BFBC1 and BF1943).
     #[default]
     Faithful,
     /// BFBC2's orders, request wheel and spot markers.
@@ -62,7 +64,7 @@ impl CommandDisplay {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Faithful => "Faithful (the original's own UI; bots coordinate internally)",
+            Self::Faithful => "Faithful (the original's own UI; bots coordinate internally, unseen)",
             Self::Bfbc2Style => "BFBC2-style (squad orders, request wheel and spot markers shown)",
         }
     }

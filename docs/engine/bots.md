@@ -191,9 +191,10 @@ line in the host log, and the game runs without bots.
   |---|---|---|
   | BFBC2, Vietnam | everything (their own UI; no choice) | everything |
   | BFBC1 | nothing: no game orders, no spots, the bots' spot input not pressed | orders, spots, requests |
-  | BF1943 Vanilla | orders and spots (BF1943's radio menu had them), no request wheel | orders, spots, requests |
+  | BF1943 Vanilla | nothing, as BFBC1 (user ruling 2026-12-07; before: orders and spots placed in the game) | orders, spots, requests |
 
-  Nemesis runs the same either way; the sim test `the_bots_act_the_same_whether_their_orders_are_shown_or_not`
+  In Faithful the bots' orders, spots and requests still reach nemesis (`bot_cmd` lines with `shown false`), so
+  they coordinate at the same quality in every era. Nemesis runs the same either way; the sim test `the_bots_act_the_same_whether_their_orders_are_shown_or_not`
   proves equal state hashes with and without the orders shown. A human's own spot / order input in BFBC1 Faithful
   is not blocked yet (it needs a client-side hook).
 
@@ -205,6 +206,15 @@ line in the host log, and the game runs without bots.
   Hiding then works the same in both directions.
 - **Live cues read from the game:** each soldier's stance, whether they are firing, and whether they are spotted.
   These feed Nemesis's detection meter.
+- **Awareness and the fire gate (BOT-17 / BOT-18, nemesis ROADMAP 11.3 / 11.4).** A contact's awareness runs
+  0.0 -> 1.0. Sight alone reaches 1.0: crouched and prone targets fill the meter slower, moving, sprinting and
+  firing ones faster, never faster than the 0.1 s reaction. Hearing gives at most 0.75 and a rough place (15% of
+  the distance off, 25 m at most), being hit the same, a teammate's callout at most 0.60. A bot fires only at a
+  contact in live sight at 1.0: never at a remembered, heard, hit-by or called-out one, and a squad's suppress order
+  no longer fires blind at the area. With `[dev] bot_combat_log` the host checks it live: each `bot_combat` line
+  carries the threat's `threat_aw` / `threat_src` and the bot's `fire_ticks` / `blind_fire` (cumulative;
+  `blind_fire` must stay 0), and each new sighting writes a `bot_aware` line (`dist_m`, `conc`, `stance`,
+  `human`, `fill_s`; at most 6,000 a session).
 - **Sight (BOT-38).** A bot sees up to 120 m, in the direction it last aimed or moved; the line to the target's head
   must be clear of the level's terrain and buildings (causeway's TACT layer through `NavWorld::visible`). The meter
   still fills more slowly with distance and off the view centre. Before BOT-38 every bot looked along +X and saw
@@ -413,8 +423,8 @@ line in the host log, and the game runs without bots.
 |---|---|---|---|
 | BOT-07 | Seat path, seat takeover, stationary guns, rides | built | |
 | BOT-10 | Bot kit choice clamped to the era's kit set | built | |
-| BOT-17 | Concealment: detection meter, grass and foliage, cues | built | |
-| BOT-18 | Grass from each level's data; live stance, firing and spotted cues | partly (parts 1–2) | 10 h |
+| BOT-17 | Concealment: detection meter, grass and foliage, cues; continuous awareness, hearing / callout caps, fire only at live full-awareness sight | built; live check pending | |
+| BOT-18 | Grass from each level's data; live stance, firing and spotted cues | partly (parts 1–2; the live check is queued with the `bot_aware` / `blind_fire` audit) | 10 h |
 | BOT-03 | Targeting per vehicle seat and hand-held weapon | planned (later) | 32 h |
 | BOT-08 | Rush objectives found from the level | planned | 12 h |
 | BOT-09 | Object part index vs causeway's bake ordinal | planned | 6.5 h |

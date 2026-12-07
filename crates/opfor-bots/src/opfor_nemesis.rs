@@ -23,7 +23,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 
 use nemesis_ai::{
-    AgentPerformanceProfile, AgentRole, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
+    AgentPerformanceProfile, AgentRole, ContactSource, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
     SquadAction, TacticalAgentManager, TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
@@ -817,6 +817,8 @@ pub struct OpforNemesisAdapter {
     facing: BTreeMap<u32, f32>,
     /// Each bot's last command: (intent, fire primary), by entity index (the combat log's fight state).
     last_command: BTreeMap<u32, (HighLevelIntent, bool)>,
+    /// Fire only at live full-awareness sight, and each new sighting (rounds BOT-17 / BOT-18).
+    awareness: crate::awareness_audit::AwarenessAudit,
 }
 
 /// One cover event as a `bot_cover` line (round BOT-44): `{"ev":"bot_cover","t","pid","event","why","source","full",
@@ -951,6 +953,7 @@ impl OpforNemesisAdapter {
             flag_owner_sent: BTreeMap::new(),
             facing: BTreeMap::new(),
             last_command: BTreeMap::new(),
+            awareness: crate::awareness_audit::AwarenessAudit::default(),
         }
     }
 
@@ -977,13 +980,72 @@ impl OpforNemesisAdapter {
                 my_pos.map_or(-1.0, |p| p.distance(c.last_known_pos)),
             )
         });
+        let primary = belief.primary_threat();
         Some(BotCombatState {
             intent,
             firing,
             contacts: belief.contact_count() as u32,
             visible: belief.contacts().filter(|c| c.currently_visible).count() as u32,
             threat,
+            threat_aw: primary.map(|c| c.awareness()),
+            threat_src: primary.map(|c| contact_source_name(c.source)),
+            fire_gate: self.awareness.fire_gate(entity_index),
         })
+    }
+
+    /// Rounds BOT-17 / BOT-18: counts each bot's fire against its primary threat's awareness (`blind_fire` must stay
+    /// 0) and, with `[dev] bot_combat_log`, writes a `bot_aware` line for each new sighting of an enemy.
+    fn audit_awareness(&mut self, commands: &[AgentCommand], dt_s: f32) {
+        self.awareness.tick(dt_s);
+        let log = COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0;
+        let components = self.runtime.components();
+        let agents = self.runtime.agents();
+        let mut lines = Vec::new();
+        for cmd in commands {
+            let Some(belief) = self.manager.belief_for(cmd.agent_id) else {
+                continue;
+            };
+            let me = cmd.entity_id.index();
+            self.awareness.count_fire(me, belief, cmd.actions.contains(ActionFlags::FIRE_PRIMARY));
+            if !log {
+                continue;
+            }
+            let my_faction = components.factions.get(cmd.entity_id).copied();
+            let Some(my_pos) = components.transforms.get(cmd.entity_id).map(|t| t.position) else {
+                continue;
+            };
+            let targets: Vec<crate::awareness_audit::AuditTarget> = components
+                .factions
+                .iter()
+                .filter(|(id, f)| {
+                    *id != cmd.entity_id && my_faction.is_some_and(|m| m.hostile_to(Some(**f)))
+                })
+                .map(|(id, _)| crate::awareness_audit::AuditTarget {
+                    id,
+                    flags: components.flags.get(id).copied().unwrap_or(EntityStateFlags::NONE),
+                    human: agents.agent_for_entity(id).is_none(),
+                })
+                .collect();
+            let dist = |id: EntityId| {
+                components
+                    .transforms
+                    .get(id)
+                    .map_or(-1.0, |t| t.position.distance(my_pos))
+            };
+            lines.extend(self.awareness.sightings(me, belief, &targets, dist));
+        }
+        let now = self.awareness.clock_s();
+        for s in lines {
+            if !self.awareness.take_line() {
+                break;
+            }
+            crate::host::log_line(&s.line(now));
+        }
+    }
+
+    /// Every bot's fire counters summed (`blind_fire` must be 0).
+    pub fn fire_gate_totals(&self) -> crate::awareness_audit::FireGate {
+        self.awareness.totals()
     }
 
     /// Whether the next step is a theatre-commander replan (the host reads the mode state for it then).
@@ -1723,6 +1785,7 @@ impl OpforNemesisAdapter {
             self.log_postures();
         }
         self.log_decisions(&out.commands);
+        self.audit_awareness(&out.commands, input.dt_seconds);
         for cmd in &out.commands {
             let e = cmd.entity_id.index();
             if let Some(yaw) = facing_yaw(cmd) {
@@ -1781,6 +1844,22 @@ pub struct BotCombatState {
     pub visible: u32,
     /// The primary threat: entity index and distance (metres; -1 when the bot's own position is unknown).
     pub threat: Option<(u32, f32)>,
+    /// The primary threat's awareness, `0..=1` (rounds BOT-17 / BOT-18).
+    pub threat_aw: Option<f32>,
+    /// How the primary threat was last sensed: `visual`, `heard`, `hit`, `callout`.
+    pub threat_src: Option<&'static str>,
+    /// The bot's fire counters since the session began.
+    pub fire_gate: crate::awareness_audit::FireGate,
+}
+
+/// The `bot_combat` line's name of a contact source.
+pub fn contact_source_name(s: ContactSource) -> &'static str {
+    match s {
+        ContactSource::Visual => "visual",
+        ContactSource::Auditory => "heard",
+        ContactSource::Damage => "hit",
+        ContactSource::Report => "callout",
+    }
 }
 
 /// The facing (Nemesis yaw) a command gives its bot: where it aims, else where it moves; `None` without either
@@ -8065,7 +8144,7 @@ mod ais_hooks {
         };
         let st_txt = match state {
             Some(st) => format!(
-                "\"intent\":\"{:?}\",\"firing\":{},\"contacts\":{},\"visible\":{},\"threat\":{},\"threat_m\":{:.0}",
+                "\"intent\":\"{:?}\",\"firing\":{},\"contacts\":{},\"visible\":{},\"threat\":{},\"threat_m\":{:.0},\"threat_aw\":{},\"threat_src\":{},\"fire_ticks\":{},\"blind_fire\":{}",
                 st.intent,
                 st.firing,
                 st.contacts,
@@ -8075,7 +8154,11 @@ mod ais_hooks {
                 st.threat
                     .map(|t| t.1)
                     .filter(|d| d.is_finite())
-                    .unwrap_or(-1.0)
+                    .unwrap_or(-1.0),
+                st.threat_aw.map_or("null".to_string(), |a| format!("{a:.2}")),
+                st.threat_src.map_or("null".to_string(), |s| format!("\"{s}\"")),
+                st.fire_gate.fire_ticks,
+                st.fire_gate.blind_fire
             ),
             None => "\"intent\":null".to_string(),
         };
@@ -8547,6 +8630,57 @@ mod tests {
         assert_eq!(polys.len(), 2);
         assert_eq!(portals.len(), 1);
         assert!(polys[0].water && polys[0].walkable);
+    }
+
+    #[test]
+    fn bots_fire_only_at_live_full_awareness_sight() {
+        // Rounds BOT-17 / BOT-18: two bots of opposite teams 15 m apart; every step's fire is counted against the
+        // firer's primary threat, and none may be blind.
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let soldier = |i: u32, team: u16, x: f32| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: LocomotionDomain::Foot,
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: true,
+            in_vehicle: false,
+            cues: SoldierCues::default(),
+        };
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        for _ in 0..120 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let _ = adapter.ingest_world_snapshot(&snap);
+        }
+        let g = adapter.fire_gate_totals();
+        assert_eq!(g.blind_fire, 0, "{g:?}");
+        assert!(g.fire_ticks > 0, "the two must fight in 4 s: {g:?}");
+        let st = adapter.combat_state(0);
+        assert!(st.is_some());
+        let Some(st) = st else { return };
+        assert_eq!(st.fire_gate, adapter.awareness.fire_gate(0));
+        if st.firing {
+            assert_eq!(st.threat_src, Some("visual"));
+            assert_eq!(st.threat_aw, Some(1.0));
+        }
     }
 
     #[test]

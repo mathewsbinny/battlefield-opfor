@@ -1058,7 +1058,7 @@ impl OpforApp {
                             ui.add_space(6.0);
                             ui.label(
                                 RichText::new(
-                                    "Faithful shows only the original's own UI; BFBC2-style shows squad                                      orders, the request wheel and spot markers. The bots act the same either way.",
+                                    "Faithful shows only the original's own UI (the bots still order and spot, unseen); BFBC2-style shows squad                                      orders, the request wheel and spot markers. The bots act the same either way.",
                                 )
                                 .color(INK_MUTED),
                             );

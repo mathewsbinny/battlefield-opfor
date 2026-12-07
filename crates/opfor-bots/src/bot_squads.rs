@@ -317,27 +317,23 @@ impl CommandProfile {
         spots: true,
         requests: true,
     };
-    /// Nothing shown: BFBC1 Faithful (the console game had no orders, commo rose or spotting).
+    /// Nothing shown: BFBC1 and BF1943 Faithful (the bots still order, spot and request inside nemesis).
     pub const NONE: Self = Self {
         game_orders: false,
         spots: false,
         requests: false,
     };
 
-    /// The profile of `mode` (None: no era known, BFBC2's) under `display`. BF1943 Vanilla's Faithful display
-    /// shows orders and spots (BF1943's own radio menu carried attack / defend and spot) but no request wheel.
+    /// The profile of `mode` (None: no era known, BFBC2's) under `display`. Faithful shows nothing in BFBC1 and in
+    /// BF1943 Vanilla (the user's ruling of 2026-12-07: orders, spots and requests still work, unseen; before, BF1943
+    /// Faithful placed orders and spots in the game).
     pub fn for_era(mode: Option<opfor_vfs::ModeId>, display: CommandDisplay) -> Self {
         use opfor_vfs::ModeId;
         match (mode, display) {
             (None | Some(ModeId::Bfbc2 | ModeId::Vietnam), _) | (_, CommandDisplay::Bfbc2Style) => {
                 Self::ALL
             }
-            (Some(ModeId::Bfbc1), CommandDisplay::Faithful) => Self::NONE,
-            (Some(ModeId::Bf1943), CommandDisplay::Faithful) => Self {
-                game_orders: true,
-                spots: true,
-                requests: false,
-            },
+            (Some(ModeId::Bfbc1 | ModeId::Bf1943), CommandDisplay::Faithful) => Self::NONE,
         }
     }
 
@@ -1217,9 +1213,10 @@ mod tests {
             "BFBC1 Faithful: internal only"
         );
         let bf43 = CommandProfile::for_era(Some(ModeId::Bf1943), CommandDisplay::Faithful);
-        assert!(
-            bf43.game_orders && bf43.spots && !bf43.requests,
-            "BF1943's radio menu: orders and spots"
+        assert_eq!(
+            bf43,
+            CommandProfile::NONE,
+            "BF1943 Faithful: internal only (ruling 2026-12-07)"
         );
         for m in [ModeId::Bfbc1, ModeId::Bf1943] {
             assert_eq!(
@@ -1227,7 +1224,7 @@ mod tests {
                 CommandProfile::ALL
             );
         }
-        // The saved choices: the default file shows BFBC1 nothing, BF1943 its radio menu.
+        // The saved choices: the default file shows nothing in BFBC1 or BF1943.
         let s = opfor_vfs::CommandSettings::default();
         assert_eq!(
             CommandProfile::for_settings(Some(ModeId::Bfbc1), &s),
