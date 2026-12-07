@@ -264,6 +264,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &[],
         NONE,
     ),
+    cmd("drop-module-aimers", &["--opfor"], &["--check"], NONE),
     cmd("ww2-assets", &["--assets", "--out"], &[], NONE),
     cmd(
         "bf1943-recipe",

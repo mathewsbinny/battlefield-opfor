@@ -14,20 +14,6 @@ use crate::era_kit_minimap::{
     patch_bf1943_kit_portraits, validate_bf1943_hud_parity, validate_bfbc1_3d_minimap_bundle,
 };
 
-const SOLDIER_CONCEPT: &str =
-    "input/bfbc2soldierinputconcepts/5780a065-4637-4fe3-9466-f8e589382cb9";
-const SOLDIER_MAPPING: &str =
-    "input/inputmappings/bfbc2soldierinputmapping/ea5c6c02-95a6-44d3-9c9c-3338661d2075";
-const VEHICLE_CONCEPT: &str =
-    "input/bfbc2vehicleinputconcepts/9c6433f0-a3ac-4c41-b29c-90f890ae5e05";
-const VEHICLE_MAPPING: &str =
-    "input/inputmappings/bfbc2vehicleinputmapping/b37cb2d9-4357-48b6-a31f-9eeff349ea62";
-const AIR_CONCEPT: &str = "input/bfbc2airinputconcepts/b1785db2-a92e-4586-a3ba-990960197678";
-const AIR_MAPPING: &str =
-    "input/inputmappings/bfbc2airinputmapping/a67cdf7a-94e4-435d-b072-85a622ddb7ed";
-const GUNNER_MAPPING: &str =
-    "input/inputmappings/bfbc2gunnerinputmapping/330b0df6-c990-44a2-8a91-61ee6aff294c";
-
 const BF43_ICON_REMAP: &[(&str, &str)] = &[
     (
         "UIHudIcon_BombRaidEnemy",
@@ -522,101 +508,105 @@ pub fn cmd_rename_xenon_atlases(args: &[String]) -> Result<(), String> {
 
 // --- XML/DBX Parity Transformations ---
 
-fn map_bc1_input_ref(ref_lower: &str) -> (&'static str, &'static str) {
-    if ref_lower.contains("helivehicleinput") || ref_lower.contains("air") {
-        (AIR_CONCEPT, AIR_MAPPING)
-    } else if ref_lower.contains("gunnervehicleinput")
-        || ref_lower.contains("artilleryvehicleinput")
-        || ref_lower.contains("laserguidedbombinput")
-    {
-        (VEHICLE_CONCEPT, GUNNER_MAPPING)
-    } else if ref_lower.contains("carvehicleinput")
-        || ref_lower.contains("tankvehicleinput")
-        || ref_lower.contains("boat")
-    {
-        (VEHICLE_CONCEPT, VEHICLE_MAPPING)
-    } else {
-        (SOLDIER_CONCEPT, SOLDIER_MAPPING)
-    }
+/// The `ref` attribute's value on an XML line, if it has one.
+fn ref_of(line: &str) -> Option<&str> {
+    let s = line.find("ref=\"")? + 5;
+    let e = line[s..].find('"')?;
+    Some(&line[s..s + e])
 }
 
-/// The BFBC2 PC concept partition for a seat whose `InputConceptDefinition` still names one of BFBC1's console
-/// input partitions (HOST-13). xenolith renames BFBC1's `InputActionMaps` to `InputConceptDefinition` but keeps the
-/// console reference (`objects/vehicles/common/input/carvehicleinput/...`, `.../defaultsoldierinput/...`): those
-/// partitions carry console button names and no `ConceptIdentifier`, and the game applies a user input map only to
-/// the partition object it was saved for (the user-map lookup 0x59F5E0, called from the seat input set-up 0x5AEA90 /
-/// 0x7E5CE0, matches the partition pointer), so such a seat gets neither the player's keyboard rows nor the era's
-/// pad rows: a pad enters a BFBC1 Humvee but cannot drive it. DICE's BFBC2 seats all name a BFBC2 PC partition
-/// (MP_005 Humvee / M1A2: drivers, gunners and passengers `BFBC2VehicleInputConcepts`, a firing passenger
-/// `BFBC2SoldierInputConcepts`; soldiers `BFBC2SoldierInputConcepts`; helicopters `BFBC2AirInputConcepts`).
-/// `None` for a reference that is not a BFBC1 console partition (already a BFBC2 one, or anything else).
-fn bc1_console_concept(ref_val: &str) -> Option<&'static str> {
-    let l = ref_val.to_ascii_lowercase();
-    let console = l.starts_with("objects/") && (l.contains("/input/") || l.contains("/defaultsoldierinput/"));
-    if !console {
-        return None;
-    }
-    // the partition's own name: the path segment before the instance guid
-    let mut parts = l.rsplit('/');
-    let last = parts.next().unwrap_or("");
-    let name = if last.len() == 36 && last.chars().filter(|c| *c == '-').count() == 4 {
-        parts.next().unwrap_or("")
-    } else {
-        last
-    };
-    Some(match name {
-        "defaultsoldierinput" | "soldiervehicleinput" => SOLDIER_CONCEPT,
-        n if n.contains("heli") || n.contains("jet") || n.contains("plane") => AIR_CONCEPT,
-        _ => VEHICLE_CONCEPT,
-    })
-}
-
-fn upgrade_input_xml(xml: &str) -> (String, usize, usize) {
+/// HOST-13 / BC1-PORT-04 for BFBC1 levels ported before xenolith did it: every seat still on one of BFBC1's console
+/// input partitions (the field `InputConceptDefinition`, or `InputActionMaps` where an older converter left the
+/// `SoldierEntryComponentData` / `RemoteEntryComponentData` field unrenamed) is pointed at BFBC2's PC concept
+/// partition with the mapping DICE's seats of that kind use. The table is xenolith's
+/// ([`x360_frostbite::bfbc1::bfbc1_seat_input`]); a seat's existing `InputMapping` is repointed, a missing one written
+/// right after the concept. Those console partitions carry console button names and no `ConceptIdentifier`, and the
+/// game applies a user input map only to the partition object it was saved for (the user-map lookup 0x59F5E0, from
+/// the seat input set-up 0x5AEA90 / 0x7E5CE0), so a seat left on one has neither the player's keyboard rows nor the
+/// era's pad rows (a pad enters a BFBC1 Humvee but cannot drive it).
+///
+/// A level ported by a xenolith with BC1-PORT-04 has nothing left to change: the pass is then a no-op, and a second
+/// pass over its own output changes nothing. Returns the XML and the number of seats repointed.
+fn upgrade_input_xml(xml: &str) -> (String, usize) {
+    let lines: Vec<&str> = xml.lines().collect();
     let mut out = String::with_capacity(xml.len() + 256);
     let mut up = 0usize;
-    let mut eia = 0usize;
-    for line in xml.lines() {
-        if line.contains("name=\"InputActionMaps\"") && line.contains("ref=\"") {
-            let indent_len = line.len() - line.trim_start().len();
-            let indent = &line[..indent_len];
-            if let Some(s) = line.find("ref=\"") {
-                let rest = &line[s + 5..];
-                if let Some(e) = rest.find('"') {
-                    let ref_val = &rest[..e];
-                    if !ref_val.is_empty() && !ref_val.eq_ignore_ascii_case("null") {
-                        let (cref, mref) = map_bc1_input_ref(&ref_val.to_ascii_lowercase());
-                        out.push_str(&format!(
-                            "{indent}<field ref=\"{cref}\" name=\"InputConceptDefinition\" />\n\
-                             {indent}<field ref=\"{mref}\" name=\"InputMapping\" />\n"
-                        ));
-                        up += 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        if line.contains("name=\"InputConceptDefinition\"")
-            && let Some(s) = line.find("ref=\"")
-            && let Some(e) = line[s + 5..].find('"')
-            && let Some(cref) = bc1_console_concept(&line[s + 5..s + 5 + e])
-        {
-            out.push_str(&line[..s + 5]);
-            out.push_str(cref);
-            out.push_str(&line[s + 5 + e..]);
+    // per line index: the mapping that replaces that line's `InputMapping` ref
+    let mut remap: std::collections::HashMap<usize, &'static str> =
+        std::collections::HashMap::new();
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(m) = remap.remove(&i) {
+            let r = ref_of(line).unwrap_or_default();
+            out.push_str(&line.replacen(&format!("ref=\"{r}\""), &format!("ref=\"{m}\""), 1));
             out.push('\n');
-            up += 1;
             continue;
         }
-        if line.contains("EiaCycleSecondaryInventory") {
-            out.push_str(&line.replace("EiaCycleSecondaryInventory", "EiaToggleWeapon"));
-            out.push('\n');
-            eia += 1;
-        } else {
-            out.push_str(line);
-            out.push('\n');
+        let is_concept = line.contains("name=\"InputConceptDefinition\"")
+            || line.contains("name=\"InputActionMaps\"");
+        if is_concept
+            && let Some((concept, mapping)) =
+                ref_of(line).and_then(x360_frostbite::bfbc1::bfbc1_seat_input)
+        {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            out.push_str(&format!(
+                "{indent}<field ref=\"{concept}\" name=\"InputConceptDefinition\" />\n"
+            ));
+            up += 1;
+            // the seat's own mapping line, if it has one before its instance ends
+            let own = lines[i + 1..]
+                .iter()
+                .take_while(|l| !l.trim_start().starts_with("</instance>"))
+                .position(|l| l.contains("name=\"InputMapping\""));
+            match own {
+                Some(k) if ref_of(lines[i + 1 + k]) == Some(mapping) => {}
+                Some(k) => {
+                    remap.insert(i + 1 + k, mapping);
+                }
+                None => out.push_str(&format!(
+                    "{indent}<field ref=\"{mapping}\" name=\"InputMapping\" />\n"
+                )),
+            }
+            continue;
         }
+        out.push_str(line);
+        out.push('\n');
     }
-    (out, up, eia)
+    (out, up)
+}
+
+/// DICE's `BFBC2UAVInputMapping` partition: in `mp_common` only, so DICE's SP level with a UAV (`sp_005`) carries its
+/// own byte-identical copy (`sp_common` lacks it). xenolith points BFBC1's steered projectiles (laser-guided bomb,
+/// cruise missile, artillery shell) at it (BC1-PORT-04), and a BFBC1 SP level stacks on `sp_common`.
+const UAV_MAPPING_ENTRY: &str = "Input/InputMappings/BFBC2UAVInputMapping.dbx";
+
+/// The UAV mapping a BFBC1 SP level needs as DICE's `sp_005` has it: `Some(entry data)` to add when a seat of the
+/// level names it and the level lacks it (read from the BFBC2 install's `mp_common`), `None` when nothing is needed.
+fn uav_mapping_for_sp_level(
+    lv: &str,
+    entries: &[FbrbEntry],
+    bc2_dist: &Path,
+) -> Result<Option<Vec<u8>>, String> {
+    if !lv.to_ascii_lowercase().starts_with("sp_") {
+        return Ok(None);
+    }
+    let needle = x360_frostbite::bfbc1::UAV_MAP.as_bytes();
+    let wants = entries.iter().any(|e| {
+        e.name.to_ascii_lowercase().ends_with(".dbx")
+            && e.data.windows(needle.len()).any(|w| w == needle)
+    });
+    let has = entries
+        .iter()
+        .any(|e| e.name.eq_ignore_ascii_case(UAV_MAPPING_ENTRY) && !e.data.is_empty());
+    if !wants || has {
+        return Ok(None);
+    }
+    let src = bc2_dist
+        .join("levels")
+        .join("mp_common")
+        .join("level-00.fbrb");
+    let mut data = x360_frostbite::fbrb::read_path_uncached(&src, &[UAV_MAPPING_ENTRY])
+        .map_err(|e| format!("{}: {UAV_MAPPING_ENTRY}: {e}", src.display()))?;
+    Ok(data.pop())
 }
 
 fn expand_healthbars_xml(xml: &str, era_tag: &str) -> String {
@@ -1130,10 +1120,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                 continue;
             }
             let has_input = e.data.windows(15).any(|w| w == b"InputActionMaps")
-                || e.data.windows(22).any(|w| w == b"InputConceptDefinition")
-                || e.data
-                    .windows(26)
-                    .any(|w| w == b"EiaCycleSecondaryInventory");
+                || e.data.windows(22).any(|w| w == b"InputConceptDefinition");
             let is_soldier = nl.starts_with("objects/soldiers/")
                 && e.data.windows(17).any(|w| w == b"SoldierEntityData");
             if nl == desc_key || nl == lv_key || has_input || is_soldier {
@@ -1153,8 +1140,8 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                     e_mod = true;
                 }
                 if has_input {
-                    let (uxml, u, eia) = upgrade_input_xml(&xml);
-                    if u > 0 || eia > 0 {
+                    let (uxml, u) = upgrade_input_xml(&xml);
+                    if u > 0 {
                         xml = uxml;
                         up_total += u;
                         e_mod = true;
@@ -1173,6 +1160,21 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                     changed = true;
                 }
             }
+        }
+        // BC1-PORT-04: a steered projectile's seat names BFBC2's UAV mapping, which sp_common lacks
+        let bc2_dist = opfor.join("engine").join("Dist").join("win32");
+        if let Some(uav) = uav_mapping_for_sp_level(&lv, &l0_entries, &bc2_dist)? {
+            upsert_fbrb(
+                &mut l0_entries,
+                UAV_MAPPING_ENTRY.into(),
+                "<non-resource>".into(),
+                x360_frostbite::fbrb::LIVE_FLAGS,
+                uav,
+            );
+            println!(
+                "[era-parity] {lv}: {UAV_MAPPING_ENTRY} added from mp_common (as DICE's sp_005)"
+            );
+            changed = true;
         }
         if let Ok(mm_meshes) = validate_bfbc1_3d_minimap_bundle(&l0_entries) {
             println!("[era-parity] {lv}: 3D minimap scene verified ({mm_meshes} mesh resources)");
@@ -1924,6 +1926,8 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     "[era-parity] deploy screen of kit set {kit_set}: {} ingame bundle(s) updated",
                     d.updated
                 );
+                // FIX-01: ww2_common leaves the DefaultHaloAimer to BFBC2 PC's mp_common
+                crate::console_aimer::drop_module_aimers(&opfor, &["bf1943"])?;
             }
         }
         other => {
@@ -2293,57 +2297,196 @@ pub(crate) mod tests {
         aptcheck_run(&exe, &out, "sample").unwrap();
     }
 
-    #[test]
-    fn upgrades_bfbc1_input_xml_to_dual_kbm_gamepad() {
-        let xml = "\t\t<field ref=\"Objects/Vehicles/Common/Input/HeliVehicleInput/1234\" name=\"InputActionMaps\" />\n\t\t<field name=\"Action\">EiaCycleSecondaryInventory</field>\n";
-        let (out, up, eia) = upgrade_input_xml(xml);
-        assert_eq!(up, 1);
-        assert_eq!(eia, 1);
-        assert!(out.contains(AIR_CONCEPT));
-        assert!(out.contains(AIR_MAPPING));
-        assert!(out.contains("EiaToggleWeapon"));
-        assert!(!out.contains("InputActionMaps"));
-    }
-
-    /// HOST-13: the seats of BFBC1's converted vehicles (Harbour's Humvee: driver `carvehicleinput`, gunner
-    /// `gunnervehicleinput`) and its Specialist soldier (`defaultsoldierinput`) are repointed at BFBC2's PC concept
-    /// partitions, as DICE's MP_005 Humvee and soldiers; BFBC2 references and the mappings are left as they are, and a
+    /// BC1-PORT-04 / HOST-13 on a level ported before xenolith did it: Harbour-shaped seats (the Humvee driver on
+    /// `carvehicleinput` with the old injected mapping, a firing passenger and a laser-guided bomb left on
+    /// `InputActionMaps` with no mapping, an artillery seat with a wrong mapping) all take xenolith's table, the
+    /// mapping right after the concept where it was missing; the old `EiaCycleSecondaryInventory` rename is gone; a
     /// second pass changes nothing.
     #[test]
     fn repoints_bfbc1_console_concepts_to_bfbc2_pc_partitions() {
-        let rows = [
-            ("objects/vehicles/common/input/carvehicleinput/b17e0f3b-bd37-4248-ae7c-b45a7de55e88", "InputConceptDefinition"),
-            (VEHICLE_MAPPING, "InputMapping"),
-            ("objects/vehicles/common/input/gunnervehicleinput/5d708172-1690-4db6-b828-c977ab866b11", "InputConceptDefinition"),
-            ("objects/vehicles/common/input/tankvehicleinput/f45ac45f-915c-4582-9b29-f51a9e165b81", "InputConceptDefinition"),
-            ("objects/vehicles/common/input/helivehicleinput/0b9c4e1a-1111-2222-3333-444455556666", "InputConceptDefinition"),
-            ("objects/vehicles/common/input/soldiervehicleinput/41c7e49a-a882-4705-a35e-66a818c43749", "InputConceptDefinition"),
-            ("objects/soldiers/common/defaultsoldierinput/f58bd403-daa2-4e62-9518-1899aaf67eb6", "InputConceptDefinition"),
-            (VEHICLE_CONCEPT, "InputConceptDefinition"),
-        ];
-        let xml: String = rows
-            .iter()
-            .map(|(r, n)| format!("\t\t<field ref=\"{r}\" name=\"{n}\" />\n"))
+        use x360_frostbite::bfbc1::{
+            AIR_CONCEPTS, AIR_MAP, GUNNER_MAP, SOLDIER_CONCEPTS, SOLDIER_MAP, UAV_MAP,
+            VEHICLE_CONCEPTS, VEHICLE_MAP,
+        };
+        let seat = |ty: &str, rows: &[(&str, &str)]| {
+            let mut s = format!("\t<instance guid=\"G\" type=\"GameSharedResources.{ty}\">\n");
+            for (r, n) in rows {
+                s.push_str(&format!("\t\t<field ref=\"{r}\" name=\"{n}\" />\n"));
+            }
+            s.push_str(
+                "\t\t<field name=\"Action\">EiaCycleSecondaryInventory</field>\n\t</instance>\n",
+            );
+            s
+        };
+        let xml = [
+            seat(
+                "PlayerEntryComponentData",
+                &[
+                    ("objects/vehicles/common/input/carvehicleinput/b17e0f3b-bd37-4248-ae7c-b45a7de55e88", "InputConceptDefinition"),
+                    (VEHICLE_MAP, "InputMapping"),
+                ],
+            ),
+            seat(
+                "SoldierEntryComponentData",
+                &[("objects/vehicles/common/input/soldiervehicleinput/41c7e49a-a882-4705-a35e-66a818c43749", "InputActionMaps")],
+            ),
+            seat(
+                "RemoteEntryComponentData",
+                &[("objects/weapons/common/input/laserguidedbombinput/d4eba4c2-1aca-4187-bc7d-f3cba9cc4ebf", "InputActionMaps")],
+            ),
+            seat(
+                "PlayerEntryComponentData",
+                &[
+                    ("objects/vehicles/common/input/artilleryvehicleinput/0b9c4e1a-1111-2222-3333-444455556667", "InputConceptDefinition"),
+                    (VEHICLE_MAP, "InputMapping"),
+                ],
+            ),
+            seat(
+                "PlayerEntryComponentData",
+                &[
+                    ("objects/vehicles/common/input/sp_helivehicleinput/0b9c4e1a-1111-2222-3333-444455556668", "InputConceptDefinition"),
+                    (AIR_MAP, "InputMapping"),
+                ],
+            ),
+            seat("PlayerEntryComponentData", &[(VEHICLE_CONCEPTS, "InputConceptDefinition"), (GUNNER_MAP, "InputMapping")]),
+        ]
+        .concat();
+        let (out, up) = upgrade_input_xml(&xml);
+        assert_eq!(up, 5);
+        let pairs: Vec<Vec<(String, String)>> = out
+            .split("</instance>")
+            .filter(|b| b.contains("<instance"))
+            .map(|b| {
+                b.lines()
+                    .filter_map(|l| {
+                        let r = ref_of(l)?;
+                        let n = l.split("name=\"").nth(1)?.split('"').next()?;
+                        Some((n.to_owned(), r.to_owned()))
+                    })
+                    .collect()
+            })
             .collect();
-        let xml = xml.as_str();
-        let (out, up, _) = upgrade_input_xml(xml);
-        assert_eq!(up, 6);
-        let concepts: Vec<&str> = out
-            .lines()
-            .filter(|l| l.contains("InputConceptDefinition"))
-            .map(|l| l.split('"').nth(1).unwrap())
-            .collect();
+        let want = |c: &str, m: &str| {
+            vec![
+                ("InputConceptDefinition".to_owned(), c.to_owned()),
+                ("InputMapping".to_owned(), m.to_owned()),
+            ]
+        };
         assert_eq!(
-            concepts,
-            [VEHICLE_CONCEPT, VEHICLE_CONCEPT, VEHICLE_CONCEPT, AIR_CONCEPT, SOLDIER_CONCEPT, SOLDIER_CONCEPT, VEHICLE_CONCEPT]
+            pairs,
+            [
+                want(VEHICLE_CONCEPTS, VEHICLE_MAP),
+                want(SOLDIER_CONCEPTS, SOLDIER_MAP),
+                want(AIR_CONCEPTS, UAV_MAP),
+                want(VEHICLE_CONCEPTS, GUNNER_MAP),
+                want(AIR_CONCEPTS, AIR_MAP),
+                want(VEHICLE_CONCEPTS, GUNNER_MAP),
+            ]
         );
-        assert!(out.contains(VEHICLE_MAPPING), "the mapping is kept");
-        assert!(out.lines().all(|l| l.starts_with("\t\t<field ref=\"")), "{out}");
-        let (again, up2, _) = upgrade_input_xml(&out);
+        assert!(!out.contains("InputActionMaps"));
+        assert!(
+            !out.contains("EiaToggleWeapon"),
+            "the dormant rename is gone (G15)"
+        );
+        assert_eq!(out.matches("EiaCycleSecondaryInventory").count(), 6);
+        let (again, up2) = upgrade_input_xml(&out);
         assert_eq!(up2, 0);
         assert_eq!(again, out);
-        assert_eq!(bc1_console_concept("input/bfbc2soldierinputconcepts/5780a065-4637-4fe3-9466-f8e589382cb9"), None);
-        assert_eq!(bc1_console_concept("objects/weapons/common/input/laserguidedbombinput/0a"), Some(VEHICLE_CONCEPT));
+    }
+
+    /// BC1-PORT-04: the seat XML the pass writes goes back to binary typed by the original partition (a
+    /// `SoldierEntryComponentData` still on `InputActionMaps`, no mapping), and reads back as written.
+    #[test]
+    fn a_repointed_seat_reimports_to_binary() {
+        use x360_frostbite::dbx::{self, DbxFile, Element};
+        let mut f = DbxFile::default();
+        let concept = Element::text(
+            &mut f,
+            "field",
+            &[
+                (
+                    "ref",
+                    "objects/vehicles/common/input/soldiervehicleinput/41c7e49a-a882-4705-a35e-66a818c43749",
+                ),
+                ("name", "InputActionMaps"),
+            ],
+            "",
+        );
+        let class = Element::text(&mut f, "field", &[("name", "EntryClass")], "ecSecondary");
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "11111111-0000-4000-8000-000000000001"),
+                ("type", "GameSharedResources.SoldierEntryComponentData"),
+            ],
+            vec![concept, class],
+        );
+        let p = Element::container(
+            &mut f,
+            "partition",
+            &[("guid", "11111111-0000-4000-8000-000000000000")],
+            vec![inst],
+        );
+        f.roots.push(p);
+        let original = dbx::write(&f).unwrap();
+        let (xml, up) = upgrade_input_xml(&crate::dbxio::to_xml(&original).unwrap());
+        assert_eq!(up, 1);
+        let bin = crate::dbxio::reimport(&xml, &original).unwrap();
+        let back = crate::dbxio::to_xml(&bin).unwrap();
+        assert!(
+            back.contains(&format!(
+                "ref=\"{}\" name=\"InputConceptDefinition\"",
+                x360_frostbite::bfbc1::SOLDIER_CONCEPTS
+            )),
+            "{back}"
+        );
+        assert!(
+            back.contains(&format!(
+                "ref=\"{}\" name=\"InputMapping\"",
+                x360_frostbite::bfbc1::SOLDIER_MAP
+            )),
+            "{back}"
+        );
+        assert_eq!(upgrade_input_xml(&back).1, 0);
+    }
+
+    /// BC1-PORT-04: a BFBC1 SP level whose seat names the UAV mapping and lacks the partition needs it; an MP level
+    /// (on mp_common), a level without such a seat and a level that has it already do not, and none of those reads
+    /// the BFBC2 install.
+    #[test]
+    fn only_an_sp_level_with_a_steered_projectile_needs_the_uav_mapping() {
+        let seat = FbrbEntry::new(
+            "Objects/Weapons/Projectiles/cruisemissile/cruisemissile.dbx",
+            "<non-resource>",
+            format!("..{}..", x360_frostbite::bfbc1::UAV_MAP).into_bytes(),
+        );
+        let other = FbrbEntry::new(
+            "Levels/sp_01/sp_01.dbx",
+            "<non-resource>",
+            b"no seat".to_vec(),
+        );
+        let have = FbrbEntry::new(UAV_MAPPING_ENTRY, "<non-resource>", vec![1]);
+        let nowhere = Path::new("Z:/no/such/bfbc2");
+        assert!(
+            uav_mapping_for_sp_level("mp_harbour_day1", std::slice::from_ref(&seat), nowhere)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            uav_mapping_for_sp_level("sp_01_greenacres", std::slice::from_ref(&other), nowhere)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            uav_mapping_for_sp_level("sp_06_hot_zone", &[seat.clone(), have], nowhere)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            uav_mapping_for_sp_level("sp_06_hot_zone", &[seat, other], nowhere).is_err(),
+            "it would read mp_common"
+        );
     }
 
     #[test]
