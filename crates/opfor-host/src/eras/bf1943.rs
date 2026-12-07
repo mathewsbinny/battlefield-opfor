@@ -271,6 +271,12 @@ fn set_entry_input(state: usize, eia: i32, on: i32) {
     });
 }
 
+/// [`set_entry_input`] for the other input-frame steps (HOST-14's fire gate).
+#[cfg(target_arch = "x86")]
+pub fn set_entry_input_pub(state: usize, eia: i32, on: i32) {
+    set_entry_input(state, eia, on);
+}
+
 #[cfg(target_arch = "x86")]
 unsafe fn entity_position(entity: usize) -> Option<[f32; 3]> {
     let m = unsafe { entity_transform(entity) }?;
@@ -287,6 +293,8 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
         return;
     }
     crate::bots::observe_local_human_player(player as usize);
+    // HOST-14: a clean trigger for the new seat after a vehicle change (every era)
+    crate::fire_gate::on_input_frame(player as usize);
     if !is_pacific_active() {
         return;
     }

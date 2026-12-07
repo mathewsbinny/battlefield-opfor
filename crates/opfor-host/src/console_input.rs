@@ -166,6 +166,90 @@ pub fn translate_wnd_msg(
     }
 }
 
+/// BF43-FIX-16: Tab in a BF1943 match, as the Xbox's Back on the HUD movie. BFBC2's PC HUD (`Menu/hud_root`) reads
+/// Tab itself (its key table has Windows key code 9, `tab_hold` -> `quickScoreBoard`); BF1943's converted console
+/// HUD (`Menu/hud_root_cq`) has no Tab key: it opens the scoreboard on `start2_hold` (key 300, the pad's Back) and
+/// closes it on `start2_release`. The engine's own scoreboard UI input (0x1B) becomes APT key 0x12 at 0x8FE2D0, which
+/// neither movie handles, so in BF1943 Tab went nowhere. In a match with no menu open Tab is sent as Back (down on the
+/// first press, never on auto-repeat; up on release); the movie times the hold itself (tapped: Back tapped, held:
+/// the scoreboard). The message still reaches the game. Menus keep [`translate_wnd_msg`].
+#[must_use]
+pub fn translate_hud_key(
+    mode: ModeId,
+    in_match: bool,
+    in_menu: bool,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+) -> Option<AptPadEvent> {
+    if mode != ModeId::Bf1943 || !in_match || in_menu || wparam != VK_TAB {
+        return None;
+    }
+    match msg {
+        WM_KEYDOWN if lparam & (1 << 30) == 0 => Some(AptPadEvent::new(APT_PAD_BACK, true)),
+        WM_KEYUP => Some(AptPadEvent::new(APT_PAD_BACK, false)),
+        _ => None,
+    }
+}
+
+/// [`translate_hud_key`] sent to the HUD movie (no UI sound: it is not a menu press).
+#[cfg(target_arch = "x86")]
+pub fn handle_hud_key(
+    mode: ModeId,
+    in_match: bool,
+    in_menu: bool,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+) -> bool {
+    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam)
+        .is_some_and(|evt| unsafe { send_pad_event(evt) })
+}
+
+#[cfg(not(target_arch = "x86"))]
+pub fn handle_hud_key(
+    mode: ModeId,
+    in_match: bool,
+    in_menu: bool,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+) -> bool {
+    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam).is_some()
+}
+
+static HUD_PAD_PREV: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// BF43-FIX-16: the pad's Back edges in a BF1943 match with no menu open, as the HUD movie's Back (key 300): the
+/// scoreboard on Back held, as on the Xbox. The engine's pad scoreboard input becomes APT key 0x12, which the console
+/// HUD ignores (see [`translate_hud_key`]). Only Back is forwarded; the state is remembered in every scene so a menu
+/// closing with Back held sends no stray press.
+#[must_use]
+pub fn hud_pad_edges(
+    mode: ModeId,
+    in_match: bool,
+    in_menu: bool,
+    prev: u16,
+    cur: u16,
+) -> Option<AptPadEvent> {
+    const BACK: u16 = 0x0020;
+    if mode != ModeId::Bf1943 || !in_match || in_menu || (prev ^ cur) & BACK == 0 {
+        return None;
+    }
+    Some(AptPadEvent::new(APT_PAD_BACK, cur & BACK != 0))
+}
+
+/// [`hud_pad_edges`] fed from the pad poll.
+pub fn feed_hud_pad(mode: ModeId, in_match: bool, in_menu: bool, buttons: u16) {
+    let prev = HUD_PAD_PREV.swap(buttons, std::sync::atomic::Ordering::AcqRel);
+    if let Some(evt) = hud_pad_edges(mode, in_match, in_menu, prev, buttons) {
+        #[cfg(target_arch = "x86")]
+        let _ = unsafe { send_pad_event(evt) };
+        #[cfg(not(target_arch = "x86"))]
+        let _ = evt;
+    }
+}
+
 /// Send one `AptPadEvent` through Frostbite's `UIManager::SendAptInput` (`0x00F82020`).
 #[cfg(target_arch = "x86")]
 pub unsafe fn send_pad_event(evt: AptPadEvent) -> bool {
@@ -385,6 +469,66 @@ mod tests {
             translate_wnd_msg(ModeId::Vietnam, true, WM_LBUTTONDOWN, 0, 0),
             None
         );
+    }
+
+    /// BF43-FIX-16: Tab and pad Back reach BF1943's console HUD as Back (key 300) in a match, only there.
+    #[test]
+    fn bf1943_match_tab_and_pad_back_are_the_huds_back() {
+        let down = AptPadEvent::new(APT_PAD_BACK, true);
+        let up = AptPadEvent::new(APT_PAD_BACK, false);
+        assert_eq!(APT_PAD_BACK, 300);
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, false, WM_KEYDOWN, VK_TAB, 0),
+            Some(down)
+        );
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, false, WM_KEYUP, VK_TAB, 0),
+            Some(up)
+        );
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, false, WM_KEYDOWN, VK_TAB, 1 << 30),
+            None,
+            "auto-repeat"
+        );
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, true, true, WM_KEYDOWN, VK_TAB, 0),
+            None,
+            "a menu owns it"
+        );
+        assert_eq!(
+            translate_hud_key(ModeId::Bf1943, false, false, WM_KEYDOWN, VK_TAB, 0),
+            None,
+            "front end"
+        );
+        for m in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bfbc1] {
+            assert_eq!(
+                translate_hud_key(m, true, false, WM_KEYDOWN, VK_TAB, 0),
+                None,
+                "{m:?} reads Tab itself"
+            );
+        }
+        for vk in [0x57, 0x41, 0x53, 0x44, VK_RETURN, VK_ESCAPE, VK_SPACE] {
+            assert_eq!(
+                translate_hud_key(ModeId::Bf1943, true, false, WM_KEYDOWN, vk, 0),
+                None,
+                "{vk:#X} untouched"
+            );
+        }
+        assert_eq!(
+            hud_pad_edges(ModeId::Bf1943, true, false, 0, 0x0020),
+            Some(down)
+        );
+        assert_eq!(
+            hud_pad_edges(ModeId::Bf1943, true, false, 0x0020 | 0x1000, 0x1000),
+            Some(up)
+        );
+        assert_eq!(
+            hud_pad_edges(ModeId::Bf1943, true, false, 0, 0x1000 | 0x0010),
+            None,
+            "only Back"
+        );
+        assert_eq!(hud_pad_edges(ModeId::Bf1943, true, true, 0, 0x0020), None);
+        assert_eq!(hud_pad_edges(ModeId::Bfbc2, true, false, 0, 0x0020), None);
     }
 
     #[test]

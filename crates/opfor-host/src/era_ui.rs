@@ -369,6 +369,20 @@ pub const fn deploy_screen_resends(mode: ModeId, bf1943_bfbc2_screen: bool) -> b
     }
 }
 
+/// Whether `[dev] deploy_kit` is set (0 or more).
+pub fn dev_deploy_enabled() -> bool {
+    DEV_DEPLOY_KIT.load(Ordering::Relaxed) >= 0
+}
+
+/// Whether a HUD command shows BFBC2's PC deploy screen is up, for `[dev] deploy_kit`: its own commands
+/// ([`is_deploy_screen_command`]), or, on a screen that sends its commands once (`resends` false), the
+/// `enableGameInput('0')` it sends when it opens. FIX-SMALL (REL-SMOKE s02 / s03): the Rush and Squad Rush attacker
+/// screens (one fixed deployment) logged no kit / spawn command for 300 s, so the fallback never armed.
+#[must_use]
+pub fn marks_deploy_screen(name: &str, args: &str, resends: bool) -> bool {
+    is_deploy_screen_command(name) || (!resends && name == "enableGameInput" && args.trim() == "0")
+}
+
 /// The deploy screens' own commands, sent while the screen is up (BF1943's resends `selectSpawnPoint` each frame).
 #[must_use]
 pub fn is_deploy_screen_command(name: &str) -> bool {
@@ -715,6 +729,15 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         if name == "selectSpawnPoint" {
             SCREEN_POINT.store(true, Ordering::Relaxed);
         }
+    } else if marks_deploy_screen(name, args, deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed))) {
+        // the screen opened without a kit / spawn command (Rush attackers): its HUD object only when none is known
+        if !SCREEN_SEEN.swap(true, Ordering::Relaxed) {
+            crate::log_line(&format!(
+                "era_ui: [dev] deploy_kit: deploy screen taken as up on enableGameInput('0') (hud {:#x})",
+                hud_self as usize
+            ));
+        }
+        let _ = SCREEN_HUD.compare_exchange(0, hud_self as usize, Ordering::Relaxed, Ordering::Relaxed);
     } else if name == "enableGameInput" && args.trim() == "1" {
         // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
@@ -1027,6 +1050,17 @@ mod tests {
     }
 
     /// Once the field is known the guard re-checks every few frames, not every frame.
+    #[test]
+    fn rush_attacker_screen_arms_the_deploy_fallback_on_game_input_off() {
+        assert!(marks_deploy_screen("selectKit", "0", false));
+        assert!(marks_deploy_screen("selectSpawnPoint", "1", true));
+        assert!(marks_deploy_screen("enableGameInput", "0", false), "BFBC2's screen opening");
+        assert!(marks_deploy_screen("enableGameInput", " 0 ", false));
+        assert!(!marks_deploy_screen("enableGameInput", "1", false), "back in the game");
+        assert!(!marks_deploy_screen("enableGameInput", "0", true), "resending screens keep their own commands");
+        assert!(!marks_deploy_screen("enterMenu", "1", false), "pause menus send it too");
+    }
+
     #[test]
     fn idle_kick_guard_rechecks_on_a_period() {
         let mut g = IdleKickGuard::new();

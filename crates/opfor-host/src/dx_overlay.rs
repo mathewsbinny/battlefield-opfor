@@ -1139,12 +1139,24 @@ unsafe extern "system" fn hook_wndproc(
             active_mode,
             opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943
         ) {
-            let in_menu = try_ui(|st| {
-                st.scene == crate::ui_state::GameScene::InMenu
-                    || crate::era_ui::is_ingame_menu_open()
+            let (in_menu, in_match) = try_ui(|st| {
+                (
+                    st.scene == crate::ui_state::GameScene::InMenu
+                        || crate::era_ui::is_ingame_menu_open(),
+                    st.scene == crate::ui_state::GameScene::InMatch,
+                )
             })
-            .unwrap_or(false);
+            .unwrap_or((false, false));
             let _ = crate::console_input::handle_wnd_msg(active_mode, in_menu, msg, wparam, lparam);
+            // BF43-FIX-16: Tab in a BF1943 match is the console HUD's Back (scoreboard held); the game still gets it
+            let _ = crate::console_input::handle_hud_key(
+                active_mode,
+                in_match,
+                in_menu,
+                msg,
+                wparam,
+                lparam,
+            );
         }
     }
 

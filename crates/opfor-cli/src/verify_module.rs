@@ -17,10 +17,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use flate2::read::MultiGzDecoder;
+use flate2::bufread::GzDecoder;
 
 use crate::bfbc1::flag_val;
 use crate::split_store::{self, Table};
@@ -175,6 +175,74 @@ fn hash_payload<R: Read>(src: &mut R, recs: &[Record]) -> Result<Vec<Option<Stri
     Ok(out)
 }
 
+/// A gzip stream as the game reads a bundle's header and payload: gzip members back to back, then nothing but zero
+/// padding. DICE's stock layout (copied exactly by the BF1943 assembler) pads the header's gzip to 4096 bytes with
+/// zeros; a reader that takes those zeros for another member fails on a bundle the game loads (FIX-SMALL,
+/// `ondemand_awards-00.fbrb`). Reading stops at the first byte that does not start a member; [`GzMembers::finish`]
+/// then checks that the rest is zeros.
+struct GzMembers<B: BufRead> {
+    dec: Option<GzDecoder<B>>,
+    rest: Option<B>,
+}
+
+impl<B: BufRead> GzMembers<B> {
+    fn new(src: B) -> Self {
+        GzMembers {
+            dec: Some(GzDecoder::new(src)),
+            rest: None,
+        }
+    }
+
+    /// After the stream is read to its end: every byte after the last member must be zero.
+    fn finish(mut self) -> Result<(), String> {
+        let mut src = match (self.dec.take(), self.rest.take()) {
+            (Some(d), _) => d.into_inner(),
+            (None, Some(r)) => r,
+            (None, None) => return Ok(()),
+        };
+        let mut at = 0u64;
+        loop {
+            let buf = src.fill_buf().map_err(|e| format!("padding: {e}"))?;
+            if buf.is_empty() {
+                return Ok(());
+            }
+            if let Some(i) = buf.iter().position(|b| *b != 0) {
+                return Err(format!(
+                    "a non-zero byte 0x{:02X} {} bytes after the last gzip member",
+                    buf[i],
+                    at + i as u64
+                ));
+            }
+            let n = buf.len();
+            at += n as u64;
+            src.consume(n);
+        }
+    }
+}
+
+impl<B: BufRead> Read for GzMembers<B> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            let Some(dec) = self.dec.as_mut() else {
+                return Ok(0);
+            };
+            let n = dec.read(buf)?;
+            if n > 0 || buf.is_empty() {
+                return Ok(n);
+            }
+            // this member ended: another one only when the next byte starts a gzip magic (padding is zeros)
+            let mut src = self.dec.take().expect("decoder present").into_inner();
+            let next = src.fill_buf()?;
+            if next.first() == Some(&0x1F) {
+                self.dec = Some(GzDecoder::new(src));
+            } else {
+                self.rest = Some(src);
+                return Ok(0);
+            }
+        }
+    }
+}
+
 /// A bundle's header records and whether its payload is zipped; `r` is left at the payload.
 fn read_records<R: Read>(r: &mut R) -> Result<(Vec<Record>, bool), String> {
     let mut head = [0u8; 8];
@@ -188,9 +256,10 @@ fn read_records<R: Read>(r: &mut R) -> Result<(Vec<Record>, bool), String> {
     r.read_exact(&mut raw).map_err(|e| format!("header: {e}"))?;
     let header = if raw.starts_with(&[0x1F, 0x8B]) {
         let mut h = Vec::new();
-        MultiGzDecoder::new(&raw[..])
-            .read_to_end(&mut h)
+        let mut dec = GzMembers::new(&raw[..]);
+        dec.read_to_end(&mut h)
             .map_err(|e| format!("header gzip: {e}"))?;
+        dec.finish().map_err(|e| format!("header: {e}"))?;
         h
     } else {
         raw
@@ -209,9 +278,10 @@ pub fn entry_types(path: &Path) -> Result<Vec<(String, String)>, String> {
 fn hash_reader<R: Read>(r: &mut R) -> Result<(Vec<EntryHash>, bool), String> {
     let (recs, zipped) = read_records(r)?;
     let sums = if zipped {
-        let mut dec = MultiGzDecoder::new(r.by_ref());
+        let mut dec = GzMembers::new(BufReader::with_capacity(1 << 16, r.by_ref()));
         let sums = hash_payload(&mut dec, &recs)?;
         io::copy(&mut dec, &mut io::sink()).map_err(|e| format!("payload gzip: {e}"))?;
+        dec.finish().map_err(|e| format!("payload: {e}"))?;
         sums
     } else {
         hash_payload(r, &recs)?
@@ -1233,6 +1303,69 @@ mod tests {
                 }
             }
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// DICE's stock layout: the header's gzip padded with zeros to 4096 bytes, then a stored payload (FIX-SMALL:
+    /// every fresh BF1943 install stopped at `ondemand_awards-00.fbrb`). The zeros are padding, not a second member;
+    /// a non-zero byte after the member is still an error.
+    fn stock_layout(arc: &Bundle, pad_byte: u8) -> Vec<u8> {
+        let plain = arc.to_bytes_zipped(false).unwrap();
+        let cut = u32::from_be_bytes([plain[4], plain[5], plain[6], plain[7]]) as usize;
+        let mut header = Vec::new();
+        flate2::read::MultiGzDecoder::new(&plain[8..8 + cut])
+            .read_to_end(&mut header)
+            .unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&header).unwrap();
+        let mut region = gz.finish().unwrap();
+        assert!(region.len() < 4096);
+        region.resize(4096, 0);
+        if pad_byte != 0 {
+            region[4000] = pad_byte;
+        }
+        let mut out = b"FbRB".to_vec();
+        out.extend_from_slice(&4096u32.to_be_bytes());
+        out.extend_from_slice(&region);
+        out.extend_from_slice(&plain[8 + cut..]);
+        out
+    }
+
+    #[test]
+    fn stock_layout_header_padding_reads_as_the_game_does() {
+        let dir = scratch("stockpad");
+        let arc = sample();
+        let bytes = stock_layout(&arc, 0);
+        let p = dir.join("stock.fbrb");
+        fs::write(&p, &bytes).unwrap();
+        let h = hash_bundle(&p).unwrap();
+        assert!(!h.zipped);
+        assert_eq!(h.file_sha1, sha1(&bytes));
+        assert_eq!(h.entries.len(), arc.entries.len());
+        for (e, a) in h.entries.iter().zip(&arc.entries) {
+            if a.flags != 0 {
+                assert_eq!(e.sha1.as_deref(), Some(sha1(&a.data).as_str()), "{}", a.name);
+            }
+        }
+        assert_eq!(entry_types(&p).unwrap().len(), arc.entries.len());
+        let bad = dir.join("bad.fbrb");
+        fs::write(&bad, stock_layout(&arc, 0x55)).unwrap();
+        let err = hash_bundle(&bad).unwrap_err();
+        assert!(err.contains("non-zero byte 0x55"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zipped_payload_followed_by_zero_padding() {
+        let dir = scratch("zpad");
+        let arc = sample();
+        let mut bytes = arc.to_bytes_zipped(true).unwrap();
+        bytes.extend_from_slice(&[0u8; 777]);
+        let p = dir.join("z.fbrb");
+        fs::write(&p, &bytes).unwrap();
+        let h = hash_bundle(&p).unwrap();
+        assert!(h.zipped);
+        assert_eq!(h.file_sha1, sha1(&bytes));
         let _ = fs::remove_dir_all(&dir);
     }
 

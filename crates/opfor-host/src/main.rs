@@ -36,6 +36,7 @@ mod era_names;
 mod era_table;
 mod era_ui;
 mod eras;
+mod fire_gate;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
 mod imports;
@@ -664,6 +665,11 @@ fn main() {
             "hud_command_probe",
             false,
         ));
+        // HOST-14: the fire gate across a seat change (`[input] fire_gate`, `[debug] fire_gate_probe`)
+        fire_gate::configure(
+            ini::get_bool(&opfor_ini, "input", "fire_gate", true),
+            ini::get_bool(&opfor_ini, "debug", "fire_gate_probe", false),
+        );
         // MENU-06: `[dev] menu_tree_probe = true` logs the console menus' display tree (user/logs/menu06_tree.log)
         menu_mouse::set_probe(ini::get_bool(&opfor_ini, "dev", "menu_tree_probe", false));
         era_ui::set_dev_deploy(

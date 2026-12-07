@@ -705,10 +705,12 @@ pub fn poll_gamepad() {
     let mut dirty = false;
     let mut pad_took_over = false;
     let mut console_menu = false;
+    let mut in_match = false;
     if let Ok(mut g) = UI_STATE.lock() {
         if let Some(st) = g.as_mut() {
             console_menu = !st.custom_menu_active()
                 && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
+            in_match = st.scene == GameScene::InMatch && !st.custom_menu_active();
             let rising = b & !st.prev_pad_buttons;
             st.prev_pad_buttons = b;
             let stick_up = stick_y == -1 && st.prev_stick_y != -1;
@@ -799,4 +801,6 @@ pub fn poll_gamepad() {
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(opfor_vfs::ModeId::Bfbc2);
     crate::console_input::feed_menu_pad(mode, console_menu, menu_buttons);
+    // BF43-FIX-16: pad Back held is BF1943's scoreboard on its console HUD
+    crate::console_input::feed_hud_pad(mode, in_match, console_menu, b);
 }
