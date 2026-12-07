@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1050 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 116, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 698, Dropped or merged 151.
+1052 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 117, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 698, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (116)
+## Queued next (117)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -28,6 +28,7 @@
 | HOST-13 | bfo | host | BFBC1: a pad gets the soldier into a Humvee but cannot drive it (LT, RT and the left stick do nothing); BFBC2 and BF1943 vehicles drive by pad: HOST-02 live (2026-12-06, Harbour): on foot fire / move / look work by pad, B enters a Humvee, but no pad input drives it. BFBC1's console vehicle input partitions differ (see BC1-PORT-04). |  |  |
 | BF43-FIX-14 | bfo | host | BF1943 Wake: the game crashes when the player presses E to leave a landing craft after driving it on the carrier (0x00FF0FBD, null read in Havok animation sampling): FIX05-HOST02-LIVE (2026-12-06): 4 of 4 tries, also on a build without HOST-02 and with BF1943+'s original weapon values; not inside any bfo hook. Crash logs and minidumps in _rounds/fix05-host02-live/logs/crash_lcvp/. |  |  |
 | BF43-FIX-15 | bfo | host | BF1943 Wake with bots: the player is always put on the Japanese side and the deploy screen will not spawn them: FIX05-HOST02-LIVE (2026-12-06): seen on every bots session on Wake, also without HOST-02. Blocks playing Wake against bots as the player. |  |  |
+| BF43-ERA-01 | bfo | pacific | bf1943 is Vanilla only for v1: freeze the Vanilla / BF1943+ kit-set switch and hide it from Setup, the Hub, era-tags and the launcher; the fresh install builds only Vanilla's recipe set: User ruling (2026-12-07): BF1943+ becomes its own separate era instead of a kit-set switch inside BF1943. For v1, the bf1943 era is Vanilla only; later, bf1943plus is an overlay era on Vanilla (shares unchanged ... |  |  |
 | BOT-44 | nemesis, causeway, bfo | navai | Dynamic cover system live: bots use causeway's generated cover (CW11 tactical layer) in matches - move to cover under fire, crouch behind half cover, peek and fire, reload and heal in cover, no stacking; cover a destructible part guarded is dropped when it breaks; a run-time fallback from navmesh edges and ray tests where the bake has none: User (2026-12-06): a cover system generated from the navmesh, not hand-authored. Much exists: causeway's CW11 bake generates cover points (full / half), exposure per point, pairs blocked by one destructible part ... |  |  |
 | NAV-05 | bfo, causeway | navai | Collision ground truth for causeway: rewrite OPFOR's in-game navsample recorder as a bfo host [dev] probe in Rust that samples the loaded level's Havok world: OPFOR-EXIT0 (2026-12-04) evaluated OPFOR's three in-game recorders for causeway. navgen (runs DICE's orphaned Kynapse generator) stops at a FLEXnet developer-licence check, a dead end under the no-bypass rule ... |  |  |
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
@@ -222,8 +223,8 @@
 | BOT-33 | nemesis, causeway, bfo | navai | Camouflage and lighting in spotting: visibility depends on uniform-background contrast, shadow / light level and motion, with weaker peripheral vision (ARMA 3, The Last of Us): Extends BOT-17's detection meter. Matters most in BF1943's jungles and BFBC2's snow and night-ish maps. Standing rule (user 2026-12-06): bot skill varies but is never perfect: no aimbot accuracy, no omniscience ... |  |  |
 | BF43-FIX-07 | bfo | pacific | BF1943 Pacific kit set: the deploy screen stays BF1943's 3-card igm_mp_cq with blank cards (deploy1943 replaces only Menu/igm_mp): BF43-LIVE-03 (movie_probe): BF1943's HUD (hud_root_cq) loads the deploy movie igm_mp_cq by name, but deploy1943 (BF43-SETUP-03) swaps only Menu/igm_mp, so with --kitset bf1943-pacific the player sees 3 blank cards ... |  |  |
 | BF43-SETUP-03 | bfo | pacific | BF1943: keep the Pacific War kit set assemblable and installable by Setup (bf1943_pacific.kits beside Vanilla's): User 2026-12-04: with Pacific War retired and BF1943 Vanilla's kit set written by era-tags (BF43-FIX-03), the Pacific War's 4 BFBC2-style kits (KIT_ASSAULT/ENGINEER/MEDIC/RECON_NAM, BFBC2-donor weapons) must still be ... |  |  |
-| BF43-SETUP-05 | bfo | pacific | Setup's BF1943 Vanilla / BF1943+ choice selects the recipe set and kit set; repair re-assembles: BF43-SETUP-01 + BF43-SETUP-03: the recipe assembler and the kit-set choice exist; Setup must tie them to the install-time variant choice. User ruling (2026-12-06): BF1943+ is a medium-term objective, after bfo v1; v1 ... |  |  |
 | BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| BF43-ERA-02 | bfo, xenolith | pacific | BF1943+ as its own era (bf1943plus): an overlay on Vanilla with its own module, recipes, kits, career, launcher / Hub entry and server-browser listing; shares unchanged bundles with Vanilla by hash: User ruling (2026-12-07): BF1943+ becomes its own separate era instead of a kit-set switch inside BF1943. For v1, the bf1943 era is Vanilla only; later, bf1943plus is an overlay era on Vanilla (shares unchanged ... |  |  |
 | RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. User 2026-12-04: confirmed long term. |  |  |
 | NAV-07 | causeway, bfo | navai | Onslaught without the DLC: path data for DICE's stock enemies from causeway (in the form their AI reads): ONS-PORT-04: without the Xbox DLC the four Onslaught levels have no .hpd, so the stock enemies cannot navigate; the user chose to wait for causeway rather than bake with the retiring NavKit. NAV-02's rule stays: with ... |  |  |
 | ONS-PORT-06 | bfo | onslaught | Onslaught 'PC assets edition' without the Xbox DLC: recipes only, labelled gaps, PBL for the Mark V: The user (2026-12-04): recipes could recreate Onslaught without the hard-to-find DLC file, shipping no assets. ONS-PORT-04 measured 97.5-99.9 % reach by instance; the gaps: path data (NAV-07), 4 music stingers ... | ONS-PORT-01, NAV-07 |  |
@@ -944,10 +945,11 @@ Most recent first.
 | OPFOR-CORE | 2026-10-14 |  | OPFOR | Core DLL, launcher and real main menu without Project Rome |  |
 | NAVKIT-START | 2026-10-14 |  | OPFOR, suite | NavKit: path-data format decoded and first generator build |  |
 
-## Dropped or merged (151)
+## Dropped or merged (152)
 
 | Task | Repositories | What | Why |
 |---|---|---|---|
+| BF43-SETUP-05 | bfo | Setup's BF1943 Vanilla / BF1943+ choice selects the recipe set and kit set; repair re-assembles | merged into BF43-ERA-02 (Superseded by BF43-ERA-02 (user, 2026-12-07): BF1943+ becomes its own era instead of an install-time variant choice) |
 | NAV-HPD-2 | bfo | NAV-HPD-FIX follow-ups: path data per level at level start, side-file sector units, off-mesh snapping, planning off the game thread | merged into CW13 (Merged by TASKS-TIDY1 (2026-12-04): the .hpd / traversal-v3 / flat-grid path it fixes is replaced by causeway in CW13 (CW12's NavWorld landed 2026-12-04) and retires with NavKit (CW15, the user's ruling of 2026-12-04); the causeway equivalents (per-level load at level start, planning off the game thread) belong to CW13.) |
 | SCR9-DONORS | xenolith, bfo | Translate remaining BF1943/BFBC1 donor shader families (rotors, propellers, glass, particles) & DX10/DX11 parity | merged into BC1-SHD-01, BC1-SHD-04 (Merged by TASKS-TIDY1 (2026-12-04): an umbrella that closes with RX-BC1-3, RX-BC1-4, RX-BC1-7, RX-BF43-2 and RX-BF43-4; RX-BC1-3, RX-BF43-2 and RX-BF43-4 are done, so its rest is RX-BC1-4 and RX-BC1-7.) |
 | XM7-W9 | xenolith | the meshview renderer; pictures + weapon_icons + type95_icon | merged into XM7 |
