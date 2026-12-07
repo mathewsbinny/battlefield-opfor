@@ -39,19 +39,25 @@ const PALETTE_SOURCE: &str = "Menu/igm_mp_cq_textures_Win32/atlas0.res";
 /// The BF1943 ingame bundles holding a deploy screen, under `opfor`.
 #[must_use]
 pub fn ingame_bundles(opfor: &Path) -> Vec<PathBuf> {
-    ["mp_common", "ww2_common"]
+    ingame_bundles_in(&opfor.join("modules").join("bf1943"))
+}
+
+/// The BF1943 ingame bundles (`levels/mp_common`, `levels/ww2_common`) under a module folder (Vanilla's, or the
+/// BF1943+ overlay's, BF43-ERA-02).
+#[must_use]
+pub fn ingame_bundles_in(module_dir: &Path) -> Vec<PathBuf> {
+    INGAME_RELS
         .iter()
-        .map(|c| {
-            opfor
-                .join("modules")
-                .join("bf1943")
-                .join("levels")
-                .join(c)
-                .join("ingame-00.fbrb")
-        })
+        .map(|rel| module_dir.join(rel.replace('/', "\\")))
         .filter(|p| p.is_file())
         .collect()
 }
+
+/// The BF1943 ingame bundles a kit set's deploy screen is written into, module-relative.
+pub const INGAME_RELS: [&str; 2] = [
+    "levels/mp_common/ingame-00.fbrb",
+    "levels/ww2_common/ingame-00.fbrb",
+];
 
 /// BFBC2's stock `mp_common` ingame bundle (the Pacific War's deploy screen), under `opfor`.
 #[must_use]
@@ -279,7 +285,19 @@ pub fn apply_deploy_screens(
     kit_set: &str,
     check: bool,
 ) -> Result<DeployReport, String> {
-    let bundles = ingame_bundles(opfor);
+    apply_deploy_screens_to(opfor, &ingame_bundles(opfor), kit_set, check)
+}
+
+/// [`apply_deploy_screens`] on the ingame bundles `bundles` (the BF1943+ overlay's copies, BF43-ERA-02).
+///
+/// # Errors
+/// As [`apply_deploy_screens`].
+pub fn apply_deploy_screens_to(
+    opfor: &Path,
+    bundles: &[PathBuf],
+    kit_set: &str,
+    check: bool,
+) -> Result<DeployReport, String> {
     let mut rep = DeployReport::default();
     if bundles.is_empty() {
         return Ok(rep);
@@ -295,7 +313,7 @@ pub fn apply_deploy_screens(
         None
     };
     for path in bundles {
-        let (ver, mut entries) = read_fbrb(&path)?;
+        let (ver, mut entries) = read_fbrb(path)?;
         if set_deploy_screen(&mut entries, kit_set, stock.as_deref())
             .map_err(|e| format!("{}: {e}", path.display()))?
         {
@@ -306,7 +324,7 @@ pub fn apply_deploy_screens(
                     path.display()
                 ));
             } else {
-                write_fbrb(&path, ver, &entries, true)?;
+                write_fbrb(path, ver, &entries, true)?;
             }
         } else {
             rep.already_ok += 1;

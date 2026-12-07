@@ -109,7 +109,7 @@ const PACIFIC_KITS: &[KitSpec] = &[
     },
 ];
 
-/// The kits of BF1943's installed kit set.
+/// The kits of the shown era's kit set (BF1943 Vanilla's or BF1943+'s, BF43-ERA-02).
 fn installed_kits(kit_set: &str) -> &'static [KitSpec] {
     if kit_set == opfor_vfs::kitsets::BF1943_PACIFIC {
         PACIFIC_KITS
@@ -160,10 +160,14 @@ pub fn render_bf1943_menu(
 
                 ui.add_space(14.0);
                 ui.label(
-                    RichText::new("BATTLEFIELD 1943")
-                        .font(FontId::proportional(24.0))
-                        .strong()
-                        .color(PARCHMENT),
+                    RichText::new(if state.bf1943_era == opfor_vfs::EraId::Bf1943Plus {
+                        "BATTLEFIELD 1943+"
+                    } else {
+                        "BATTLEFIELD 1943"
+                    })
+                    .font(FontId::proportional(24.0))
+                    .strong()
+                    .color(PARCHMENT),
                 );
                 ui.add_space(6.0);
                 egui::Frame::new()

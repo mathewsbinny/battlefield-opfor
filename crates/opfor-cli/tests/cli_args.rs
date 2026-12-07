@@ -46,7 +46,7 @@ fn unknown_options_fail_and_change_nothing() {
             "--opfor",
             &opfor,
         ],
-        // `install` takes `--bf1943-kitset`, not era-tags' `--kitset`
+        // the kit-set switch is gone (BF43-ERA-01): no command takes `--kitset`
         vec![
             "install",
             "--kitset",

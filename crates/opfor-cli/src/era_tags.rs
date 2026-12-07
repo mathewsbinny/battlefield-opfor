@@ -14,12 +14,16 @@
 //! `LevelData.LevelDescription` (`levels/<lv>.dbx`) in the level bundles and startup bundles,
 //! leaving stock BFBC2 and Vietnam entries untouched.
 //!
-//! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03): the
-//! teams list BF1943's own three kits, whose names BF1943's deploy screen matches (`kits1943`). Every weapon of
-//! either BF1943 kit set gets its weapon presentation entry in the BF1943 startup's `Menu/shared_config`
-//! (`weapons1943`, BF43-FIX-11). Vanilla's kit weapons carry BF1943's own values (ammo, damage, sway, zoom, read from
-//! the player's levels-common); BF1943+ gets the rebuild's BFBC2-convention values back from each level's `.ww2base`
-//! (`weaponvalues1943`, BF43-FIX-05).
+//! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03), the
+//! `bf1943` era's only one since BF43-ERA-01: the teams list BF1943's own three kits, whose names BF1943's deploy
+//! screen matches (`kits1943`). Every Vanilla kit weapon gets its weapon presentation entry in the BF1943 startup's
+//! `Menu/shared_config` (`weapons1943`, BF43-FIX-11). Vanilla's kit weapons carry BF1943's own values (ammo, damage,
+//! sway, zoom, read from the player's levels-common; `weaponvalues1943`, BF43-FIX-05).
+//!
+//! `--era bf1943plus` builds (or with `--check`, verifies) the BF1943+ era's overlay module
+//! from Vanilla's (`plus1943`, BF43-ERA-02): the Pacific War's kit set, the rebuild's values from each level's
+//! `.ww2base`, BFBC2's deploy screen and the Pacific weapons' presentation, in BF1943+'s own copies of the bundles it
+//! changes; Vanilla's files are only read.
 
 use std::path::{Path, PathBuf};
 
@@ -273,8 +277,9 @@ pub struct BundleReport {
 pub enum WeaponValues<'a> {
     /// BF1943 Vanilla: BF1943's own values, from the player's levels-common.
     Vanilla(&'a Source),
-    /// BF1943+ (the Pacific set): the WW2 rebuild's values, from the level's `.ww2base`.
-    Base,
+    /// BF1943+ (the Pacific set): the WW2 rebuild's values, from this `.ww2base` (Vanilla's, beside the level
+    /// bundle the BF1943+ overlay copied; BF43-ERA-02).
+    Base(&'a Path),
 }
 
 /// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle, and write `kits` (an
@@ -347,18 +352,18 @@ pub fn stamp_bundle(
                 apply_vanilla_values(&mut entries, src, check)
                     .map_err(|e| format!("{}: weapon values: {e}", bundle_path.display()))?,
             ),
-            WeaponValues::Base => {
-                let base = bundle_path.with_extension("fbrb.ww2base");
+            WeaponValues::Base(base) => {
                 if base.is_file() {
-                    let (_, b) = read_fbrb(&base)?;
+                    let (_, b) = read_fbrb(base)?;
                     (
                         "the .ww2base values",
                         restore_base_values(&mut entries, &b, check),
                     )
                 } else {
                     eprintln!(
-                        "  warning: {}: no .ww2base, the kit weapons keep their values",
-                        bundle_path.display()
+                        "  warning: {}: no {}, the kit weapons keep their values",
+                        bundle_path.display(),
+                        base.display()
                     );
                     (
                         "the .ww2base values",
@@ -417,40 +422,34 @@ fn collect_level_bundles(levels_dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Stamp (or verify with `check = true`) all console level bundles and startup bundles under
-/// `opfor`. `filter_era` may be `None` (both eras), `Some("bfbc1")`, or `Some("bf1943")`.
+/// `opfor`. `filter_era` may be `None` (every era), `Some("bfbc1")`, `Some("bf1943")` or `Some("bf1943plus")`.
 ///
-/// BF1943's kit set (BF43-SETUP-03): `kit_set` (`bf1943-vanilla` or `bf1943-pacific`), or `None` for the one the
-/// install records (`modules/bf1943/manifest.toml`, [`opfor_vfs::kitsets::installed_bf1943`]). Its kits go into the
-/// BF1943 level bundles, its deploy screen into the BF1943 ingame bundles ([`crate::deploy1943`]), and its id and
-/// kit count into the manifest.
+/// BF1943 is Vanilla only (BF43-ERA-01): BF1943 Vanilla's kit set goes into the BF1943 level bundles, its deploy screen
+/// into the BF1943 ingame bundles ([`crate::deploy1943`]), and its id and kit count into the manifest; an install
+/// that had the Pacific War's set switched in is put back to Vanilla. BF1943+ is its own era: `bf1943plus` builds or
+/// checks its overlay module ([`crate::plus1943`], BF43-ERA-02; `None` leaves it alone: the install's
+/// `bf1943plus-overlay` step derives it once Vanilla's levels are final).
 pub fn stamp_root(
     opfor: &Path,
     filter_era: Option<&str>,
     check: bool,
-    kit_set: Option<&str>,
 ) -> Result<RunReport, String> {
-    let kit_set_id = match kit_set {
-        Some(id) => opfor_vfs::kitsets::BF1943_KIT_SETS
-            .into_iter()
-            .find(|k| k.eq_ignore_ascii_case(id.trim()))
-            .ok_or_else(|| {
-                format!(
-                    "unknown --kitset `{id}` (expected {})",
-                    opfor_vfs::kitsets::BF1943_KIT_SETS.join(" or ")
-                )
-            })?,
-        None => opfor_vfs::kitsets::installed_bf1943(opfor),
-    };
     let filter_tag = match filter_era {
         None => None,
         Some("bfbc1") => Some("BC1"),
-        Some("bf1943") => Some("PACIFIC"),
+        Some("bf1943" | "bf1943plus") => Some("PACIFIC"),
         Some(other) => {
             return Err(format!(
-                "unknown --era `{other}` (expected bfbc1 or bf1943)"
+                "unknown --era `{other}` (expected bfbc1, bf1943 or bf1943plus)"
             ));
         }
     };
+
+    let mut total = RunReport::default();
+    if filter_era == Some("bf1943plus") {
+        crate::plus1943::build(opfor, check)?.add_to(&mut total);
+        return Ok(total);
+    }
 
     let mut targets: Vec<PathBuf> = Vec::new();
     let mut kit_targets: Vec<PathBuf> = Vec::new();
@@ -466,7 +465,7 @@ pub fn stamp_root(
         }
     }
     if matches!(filter_era, None | Some("bf1943")) {
-        // the BF1943 kit set's kits: Vanilla's three a side (BF43-FIX-03) or the Pacific War's four (BF43-SETUP-03)
+        // BF1943 Vanilla's kits, three a side (BF43-FIX-03)
         collect_level_bundles(
             &opfor.join("modules").join("bf1943").join("levels"),
             &mut kit_targets,
@@ -486,27 +485,24 @@ pub fn stamp_root(
         targets.push(cache_startup);
     }
 
-    let set = opfor_vfs::kitsets::by_id(kit_set_id).ok_or("a shipped kit set")?;
-    // the kit weapons' values: BF1943's own for Vanilla (the player's levels-common), the rebuild's for BF1943+
-    let source = if kit_set_id == opfor_vfs::kitsets::BF1943_VANILLA && !kit_targets.is_empty() {
+    let set = opfor_vfs::kitsets::bf1943_vanilla();
+    let kit_set_id = opfor_vfs::kitsets::BF1943_VANILLA;
+    // the kit weapons' values: BF1943's own (the player's levels-common)
+    let source = if kit_targets.is_empty() {
+        None
+    } else {
         match Source::find(opfor) {
             Some(p) => Some(Source::load(&p)?),
             None => {
                 eprintln!(
-                    "  warning: BF1943's levels-common (work/bf1943/extracted or modules/bf1943/ported) not found:                      Vanilla's kit weapons keep their values"
+                    "  warning: BF1943's levels-common (work/bf1943/extracted or modules/bf1943/ported) not found: \
+                     Vanilla's kit weapons keep their values"
                 );
                 None
             }
         }
-    } else {
-        None
     };
-    let weapons = match &source {
-        Some(src) => Some(WeaponValues::Vanilla(src)),
-        None if kit_set_id == opfor_vfs::kitsets::BF1943_VANILLA => None,
-        None => Some(WeaponValues::Base),
-    };
-    let mut total = RunReport::default();
+    let weapons = source.as_ref().map(WeaponValues::Vanilla);
     for path in &targets {
         let kits = kit_targets.contains(path).then_some(&set);
         let w = if kits.is_some() {
@@ -522,15 +518,15 @@ pub fn stamp_root(
         total.mismatches.extend(rep.mismatches);
     }
     if matches!(filter_era, None | Some("bf1943")) {
-        // the kit set's deploy screen: BF1943's own for Vanilla, BFBC2's 4-card one for the Pacific War
+        // Vanilla's deploy screen: BF1943's own
         let d = crate::deploy1943::apply_deploy_screens(opfor, kit_set_id, check)?;
         total.bundles_scanned += d.updated + d.already_ok;
         total.entries_checked += d.updated + d.already_ok;
         total.entries_ok += d.already_ok;
         total.entries_updated += d.updated;
         total.mismatches.extend(d.mismatches);
-        // every kit weapon of either set has its weapon presentation (name, picture) under its own name, or BFBC2's
-        // deploy screen draws its slot empty (BF43-FIX-11); the same for both sets, so the switch leaves it be
+        // every Vanilla kit weapon has its weapon presentation (name, picture) under its own name, or the deploy
+        // screen draws its slot empty (BF43-FIX-11)
         let w = crate::weapons1943::apply_weapon_presentation(opfor, &kit_targets, check)?;
         total.entries_checked += w.already_ok + w.added;
         total.entries_ok += w.already_ok;
@@ -539,7 +535,7 @@ pub fn stamp_root(
         for warning in &w.warnings {
             eprintln!("  warning: {warning}");
         }
-        // the manifest names the installed kit set (the host's and launcher's kit count follow it)
+        // the manifest names Vanilla's kit set (the host's and launcher's kit count follow the era's)
         let manifest = opfor.join("modules").join("bf1943").join("manifest.toml");
         if let Ok(text) = std::fs::read_to_string(&manifest) {
             let want = opfor_vfs::kitsets::with_manifest_kit_set(&text, &set);
@@ -563,16 +559,14 @@ pub fn stamp_root(
     Ok(total)
 }
 
-/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--kitset bf1943-vanilla|bf1943-pacific] [--opfor <dir>]`
-/// (`--kitset`: the BF1943 kit set to install; without it, the one the install records)
+/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943|bf1943plus] [--opfor <dir>]`
 pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
     let opfor = flag_val(args, "--opfor")
         .map_or_else(|| default_root.to_path_buf(), PathBuf::from);
     let era = flag_val(args, "--era").map(|p| p.to_string_lossy().to_ascii_lowercase());
 
-    let kit_set = flag_val(args, "--kitset").map(|p| p.to_string_lossy().into_owned());
-    let rep = stamp_root(&opfor, era.as_deref(), check, kit_set.as_deref())?;
+    let rep = stamp_root(&opfor, era.as_deref(), check)?;
     if check {
         println!(
             "era-tags --check: {} bundles scanned, {} entries checked, {} ok, {} mismatched",
@@ -583,7 +577,7 @@ pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> 
                 eprintln!("  mismatch: {m}");
             }
             return Err(format!(
-                "{} level description(s) or BF1943 kit set parts differ from their era's (MatchmakingModID tag, kits, deploy screen, manifest)",
+                "{} level description(s) or BF1943 kit set parts differ from their era's (MatchmakingModID tag, kits, deploy screen, manifest, BF1943+ overlay)",
                 rep.mismatches.len()
             ));
         }

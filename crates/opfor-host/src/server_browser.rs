@@ -545,7 +545,12 @@ pub unsafe fn fill_server_list(ui: *mut c_void) {
         let mut rec = [0u8; SERVER_RECORD_SIZE];
         unsafe {
             ctor(rec.as_mut_ptr().cast(), std::ptr::null_mut());
-            let title = format!("OPFOR - {} ({})", m.map_name, m.mode_name);
+            // BF1943+'s rows are its own (BF43-ERA-02): the same maps, under the era's name
+            let title = if active_mode == ModeId::Bf1943 && crate::hooks::is_bf1943_plus() {
+                format!("OPFOR 1943+ - {} ({})", m.map_name, m.mode_name)
+            } else {
+                format!("OPFOR - {} ({})", m.map_name, m.mode_name)
+            };
             assign_bc2_string(rec.as_mut_ptr().add(REC_NAME), &title);
             assign_bc2_string(rec.as_mut_ptr().add(REC_ADDRESS), "127.0.0.1");
             assign_bc2_string(rec.as_mut_ptr().add(REC_LEVEL), &m.level_path);

@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::manifest::ModuleManifest;
-use crate::modes::ModeId;
+use crate::modes::{EraId, ModeId};
 
 /// Outcome of routing an intercepted Win32 path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +36,13 @@ const SKIPPED_INTRO_MOVIES: &[&str] = &[
 pub struct VfsRouter {
     engine_dir_lower: String,
     cache_dir: PathBuf,
-    active_mode_dir: Option<PathBuf>,
+    /// The active era's module folders, the top layer first (BF1943+'s, then Vanilla's; BF43-ERA-02).
+    active_dirs: Vec<PathBuf>,
     module_dirs: Vec<PathBuf>,
     skip_intro_movies: bool,
     bf1943_native_menu: Option<PathBuf>,
     /// The active era (`for_era`): its own `cache/package-<era>.mft` is served first.
-    active_mode: Option<ModeId>,
+    active_era: Option<EraId>,
 }
 
 impl VfsRouter {
@@ -75,14 +76,31 @@ impl VfsRouter {
         active_mode: ModeId,
         skip_intro_movies: bool,
     ) -> Self {
+        Self::for_era_id(
+            opfor_root,
+            modules,
+            EraId::of_mode(active_mode),
+            skip_intro_movies,
+        )
+    }
+
+    /// [`Self::for_era`] for an era (BF1943+ is its own on BF1943's engine mode, BF43-ERA-02): an overlay era's
+    /// module comes first, its base era's next, for every era-isolated and module path.
+    #[must_use]
+    pub fn for_era_id(
+        opfor_root: &Path,
+        modules: &[ModuleManifest],
+        era: EraId,
+        skip_intro_movies: bool,
+    ) -> Self {
         let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini"))
             .unwrap_or_default();
         // a UTF-8 byte-order mark (Notepad writes one) would hide the first section
         let ini = ini.strip_prefix('\u{FEFF}').unwrap_or(&ini);
-        Self::for_era_with(
+        Self::for_era_id_with(
             opfor_root,
             modules,
-            active_mode,
+            era,
             skip_intro_movies,
             bf1943_native_menu_enabled(ini),
         )
@@ -97,31 +115,50 @@ impl VfsRouter {
         skip_intro_movies: bool,
         bf1943_native_menu: bool,
     ) -> Self {
-        let active_slug = match active_mode {
-            ModeId::Bfbc2 => "bfbc2",
-            ModeId::Vietnam => "vietnam",
-            ModeId::Bf1943 => "bf1943",
-            ModeId::Bfbc1 => "bfbc1",
-        };
-        let active_mode_dir = modules
-            .iter()
-            .find(|m| m.enabled && m.id.eq_ignore_ascii_case(active_slug))
-            .map(|m| m.root_dir.clone());
-        let native_menu = if active_mode == ModeId::Bf1943 && bf1943_native_menu {
-            active_mode_dir
-                .as_ref()
+        Self::for_era_id_with(
+            opfor_root,
+            modules,
+            EraId::of_mode(active_mode),
+            skip_intro_movies,
+            bf1943_native_menu,
+        )
+    }
+
+    /// [`Self::for_era_id`] with the BF1943 native-menu switch given rather than read from `opfor.ini`.
+    #[must_use]
+    pub fn for_era_id_with(
+        opfor_root: &Path,
+        modules: &[ModuleManifest],
+        era: EraId,
+        skip_intro_movies: bool,
+        bf1943_native_menu: bool,
+    ) -> Self {
+        let active_dirs: Vec<PathBuf> = era
+            .layers()
+            .into_iter()
+            .filter_map(|layer| {
+                modules
+                    .iter()
+                    .find(|m| m.enabled && m.id.eq_ignore_ascii_case(layer.slug()))
+                    .map(|m| m.root_dir.clone())
+            })
+            .collect();
+        // the native menu is Vanilla's (an overlay era does not change it): the bottom layer's
+        let native_menu = if era.mode() == ModeId::Bf1943 && bf1943_native_menu {
+            active_dirs
+                .last()
                 .map(|d| d.join(BF1943_NATIVE_MENU_REL.replace('/', "\\")))
         } else {
             None
         };
         let mut router = Self::for_mode(opfor_root, modules, skip_intro_movies, native_menu);
-        router.active_mode_dir = active_mode_dir;
-        router.active_mode = Some(active_mode);
+        router.active_dirs = active_dirs;
+        router.active_era = Some(era);
         // no cross-era fall-through: a `Package\` or `Output\` path that is not era-isolated may come
         // from the active era's module or an era-neutral one (hub, onslaught, stockmp ...), never
         // from another era's (bfbc1's build_overlay, bf1943's ondemand_awards and ww2_common
         // otherwise loaded in every era)
-        router.module_dirs = era_module_dirs(modules, active_mode);
+        router.module_dirs = era_id_module_dirs(modules, era);
         router
     }
 
@@ -143,11 +180,11 @@ impl VfsRouter {
         Self {
             engine_dir_lower: normalize_win_path(&engine_dir.to_string_lossy()),
             cache_dir,
-            active_mode_dir: None,
+            active_dirs: Vec::new(),
             module_dirs,
             skip_intro_movies,
             bf1943_native_menu,
-            active_mode: None,
+            active_era: None,
         }
     }
 
@@ -177,8 +214,8 @@ impl VfsRouter {
         // 1. Merged cache manifests (keeps engine/Dist/win32 100% pure stock)
         if rel == "dist/win32/package.mft" {
             // the active era's own manifest (CA0 #6), else the one with every module
-            if let Some(era) = self.active_mode {
-                let cand = self.cache_dir.join(crate::manifest::era_mft_name(era));
+            if let Some(era) = self.active_era {
+                let cand = self.cache_dir.join(crate::manifest::era_id_mft_name(era));
                 if exists(&cand) {
                     return VfsResolution::Redirect(cand);
                 }
@@ -195,7 +232,7 @@ impl VfsRouter {
         } else if rel == "dist/win32/overlay-00.fbrb" {
             // An era's own localisation table (written by its era-ui step)
             // comes before the shared cache copy.
-            if let Some(era_dir) = &self.active_mode_dir {
+            for era_dir in &self.active_dirs {
                 let era_cand = era_dir.join("overlay-00.fbrb");
                 if exists(&era_cand) {
                     return VfsResolution::Redirect(era_cand);
@@ -210,7 +247,7 @@ impl VfsRouter {
             // Never override Dist/win32/async/startup-00.fbrb (~1.36 MB base bundle)!
             // Check per-era startup overlay first (carries era-merged Fonts/us_fonts.dbx
             // and font descriptors so console fonts load before menu/shared/fonts_us-00.fbrb).
-            if let Some(era_dir) = &self.active_mode_dir {
+            for era_dir in &self.active_dirs {
                 let era_cand = era_dir.join("async").join("startup-00.fbrb");
                 if exists(&era_cand) {
                     return VfsResolution::Redirect(era_cand);
@@ -231,7 +268,7 @@ impl VfsRouter {
         if let Some(sub) = rel.strip_prefix("dist/win32/")
             && (is_era_isolated_dist_rel(sub) || sub.starts_with("async/levels/"))
         {
-            if let Some(ref active_dir) = self.active_mode_dir {
+            for active_dir in &self.active_dirs {
                 let cand = active_dir.join(sub.replace('/', "\\"));
                 if exists(&cand) {
                     return VfsResolution::Redirect(cand);
@@ -247,7 +284,7 @@ impl VfsRouter {
                 crate::manifest::DIST_LAYER_DIR,
                 sub.replace('/', "\\")
             );
-            if let Some(ref active_dir) = self.active_mode_dir {
+            for active_dir in &self.active_dirs {
                 let cand = active_dir.join(&sub_win);
                 if exists(&cand) {
                     return VfsResolution::Redirect(cand);
@@ -270,7 +307,7 @@ impl VfsRouter {
                 return VfsResolution::Redirect(native_menu.clone());
             }
             if is_era_isolated_rel(sub) {
-                if let Some(ref active_dir) = self.active_mode_dir {
+                for active_dir in &self.active_dirs {
                     let cand = active_dir.join(sub.replace('/', "\\"));
                     if exists(&cand) {
                         return VfsResolution::Redirect(cand);
@@ -281,7 +318,7 @@ impl VfsRouter {
 
             // 2. Package/<rel> -> active era first, then other enabled modules
             let sub_win = sub.replace('/', "\\");
-            if let Some(ref active_dir) = self.active_mode_dir {
+            for active_dir in &self.active_dirs {
                 let cand = active_dir.join(&sub_win);
                 if exists(&cand) {
                     return VfsResolution::Redirect(cand);
@@ -298,7 +335,7 @@ impl VfsRouter {
         // 3. Output/win32/<rel> -> active era first, then other enabled modules (ai/..., movies/...)
         if let Some(sub) = rel.strip_prefix("output/win32/") {
             let sub_win = sub.replace('/', "\\");
-            if let Some(ref active_dir) = self.active_mode_dir {
+            for active_dir in &self.active_dirs {
                 let cand = active_dir.join(&sub_win);
                 if exists(&cand) {
                     return VfsResolution::Redirect(cand);
@@ -335,9 +372,36 @@ impl VfsRouter {
 /// names no era), in discovery order.
 #[must_use]
 pub fn era_module_dirs(modules: &[ModuleManifest], active_mode: ModeId) -> Vec<PathBuf> {
+    era_id_module_dirs(modules, EraId::of_mode(active_mode))
+}
+
+/// [`era_module_dirs`] for an era: an overlay era (BF1943+) reads its own module first, then its base era's, then
+/// the era-neutral ones; a plain era its own and the era-neutral ones in discovery order. No era reads an overlay
+/// era's module but that era itself (BF1943 Vanilla never reads BF1943+'s, BF43-ERA-02).
+#[must_use]
+pub fn era_id_module_dirs(modules: &[ModuleManifest], era: EraId) -> Vec<PathBuf> {
+    let layers = era.layers();
+    let mut out: Vec<PathBuf> = Vec::new();
+    if layers.len() > 1 {
+        for layer in &layers {
+            out.extend(
+                modules
+                    .iter()
+                    .filter(|m| m.enabled && m.era_id() == Some(*layer))
+                    .map(|m| m.root_dir.clone()),
+            );
+        }
+        out.extend(
+            modules
+                .iter()
+                .filter(|m| m.enabled && m.era_id().is_none())
+                .map(|m| m.root_dir.clone()),
+        );
+        return out;
+    }
     modules
         .iter()
-        .filter(|m| m.enabled && m.mode_id().is_none_or(|mid| mid == active_mode))
+        .filter(|m| m.enabled && m.era_id().is_none_or(|e| e == era))
         .map(|m| m.root_dir.clone())
         .collect()
 }
@@ -756,5 +820,95 @@ mod tests {
         assert!(bf1943_native_menu_enabled(
             "[bfbc1]\nnative_menu = false\n[bf1943]\n"
         ));
+    }
+
+    /// BF43-ERA-02: BF1943+ reads its own module's bundles first and every other one from Vanilla's; Vanilla never
+    /// reads BF1943+'s.
+    #[test]
+    fn bf1943_plus_overlays_vanilla() {
+        let root = &test_root();
+        let mods = vec![
+            dummy_module("bf1943", root.join(r"modules\bf1943")),
+            dummy_module("bf1943plus", root.join(r"modules\bf1943plus")),
+            dummy_module("hub", root.join(r"modules\hub")),
+        ];
+        let v = |rel: &str| root.join(r"modules\bf1943").join(rel);
+        let p = |rel: &str| root.join(r"modules\bf1943plus").join(rel);
+        let existing: HashSet<PathBuf> = [
+            v(r"levels\wake_island_s\level-00.fbrb"),
+            v(r"levels\wake_island_s\terrain-00.fbrb"),
+            v(r"levels\mp_common\ingame-00.fbrb"),
+            v(r"async\startup-00.fbrb"),
+            v(r"menu\main\mainmenu-bf1943-x360.fbrb"),
+            p(r"levels\wake_island_s\level-00.fbrb"),
+            p(r"levels\mp_common\ingame-00.fbrb"),
+            p(r"async\startup-00.fbrb"),
+            root.join(r"cache\package-bf1943.mft"),
+            root.join(r"cache\package-bf1943plus.mft"),
+        ]
+        .into_iter()
+        .collect();
+        let plus = VfsRouter::for_era_id_with(root, &mods, EraId::Bf1943Plus, true, true);
+        let vanilla = VfsRouter::for_era_with(root, &mods, ModeId::Bf1943, true, true);
+        let go = |r: &VfsRouter, path: &str| r.resolve_with(path, |q| existing.contains(q));
+        for (path, want_plus, want_vanilla) in [
+            (
+                r"Package\levels\wake_island_s\level-00.fbrb",
+                p(r"levels\wake_island_s\level-00.fbrb"),
+                v(r"levels\wake_island_s\level-00.fbrb"),
+            ),
+            (
+                r"Package\levels\wake_island_s\terrain-00.fbrb",
+                v(r"levels\wake_island_s\terrain-00.fbrb"),
+                v(r"levels\wake_island_s\terrain-00.fbrb"),
+            ),
+            (
+                r"Dist\win32\levels\mp_common\ingame-00.fbrb",
+                p(r"levels\mp_common\ingame-00.fbrb"),
+                v(r"levels\mp_common\ingame-00.fbrb"),
+            ),
+            (
+                r"Package\async\startup-00.fbrb",
+                p(r"async\startup-00.fbrb"),
+                v(r"async\startup-00.fbrb"),
+            ),
+            (
+                r"Package\menu\main\mainmenu-00.fbrb",
+                v(r"menu\main\mainmenu-bf1943-x360.fbrb"),
+                v(r"menu\main\mainmenu-bf1943-x360.fbrb"),
+            ),
+            (
+                r"Dist\win32\package.mft",
+                root.join(r"cache\package-bf1943plus.mft"),
+                root.join(r"cache\package-bf1943.mft"),
+            ),
+        ] {
+            assert_eq!(
+                go(&plus, path),
+                VfsResolution::Redirect(want_plus),
+                "{path}"
+            );
+            assert_eq!(
+                go(&vanilla, path),
+                VfsResolution::Redirect(want_vanilla),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            era_id_module_dirs(&mods, EraId::Bf1943Plus),
+            [
+                root.join(r"modules\bf1943plus"),
+                root.join(r"modules\bf1943"),
+                root.join(r"modules\hub")
+            ]
+        );
+        assert_eq!(
+            era_module_dirs(&mods, ModeId::Bf1943),
+            [root.join(r"modules\bf1943"), root.join(r"modules\hub")]
+        );
+        assert_eq!(
+            era_module_dirs(&mods, ModeId::Vietnam),
+            [root.join(r"modules\hub")]
+        );
     }
 }

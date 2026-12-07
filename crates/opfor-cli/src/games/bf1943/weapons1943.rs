@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use opfor_vfs::kitsets::{BF1943_KIT_SETS, KitSet};
+use opfor_vfs::kitsets::KitSet;
 use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
@@ -280,9 +280,10 @@ fn kit_weapons(
     Ok((out, problems))
 }
 
-/// Give (or with `check`, verify) every weapon of both BF1943 kit sets a weapon presentation entry in the BF1943
+/// Give (or with `check`, verify) every weapon of BF1943 Vanilla's kit set a weapon presentation entry in the BF1943
 /// module's `Menu/shared_config` (`modules/bf1943/async/startup-00.fbrb`), reading the weapons from
-/// `level_bundles`. Nothing to do without that startup bundle.
+/// `level_bundles`. Nothing to do without that startup bundle. Since BF43-ERA-01 Vanilla's startup gets Vanilla's
+/// weapons only; BF1943+'s overlay copy gets the Pacific War's ([`apply_weapon_presentation_to`], BF43-ERA-02).
 ///
 /// # Errors
 /// A bundle or partition that cannot be read or written.
@@ -291,21 +292,35 @@ pub fn apply_weapon_presentation(
     level_bundles: &[PathBuf],
     check: bool,
 ) -> Result<PresentationReport, String> {
-    let mut rep = PresentationReport::default();
     let startup = opfor
         .join("modules")
         .join("bf1943")
         .join("async")
         .join("startup-00.fbrb");
+    apply_weapon_presentation_to(
+        &startup,
+        &[opfor_vfs::kitsets::bf1943_vanilla()],
+        level_bundles,
+        check,
+    )
+}
+
+/// [`apply_weapon_presentation`] for the weapons of `sets`, into the startup bundle `startup`.
+///
+/// # Errors
+/// A bundle or partition that cannot be read or written.
+pub fn apply_weapon_presentation_to(
+    startup: &Path,
+    sets: &[KitSet],
+    level_bundles: &[PathBuf],
+    check: bool,
+) -> Result<PresentationReport, String> {
+    let mut rep = PresentationReport::default();
     if !startup.is_file() || level_bundles.is_empty() {
         return Ok(rep);
     }
-    let sets: Vec<KitSet> = BF1943_KIT_SETS
-        .iter()
-        .filter_map(|id| opfor_vfs::kitsets::by_id(id))
-        .collect();
-    let partitions = kit_weapon_partitions(&sets);
-    let (ver, mut entries) = read_fbrb(&startup)?;
+    let partitions = kit_weapon_partitions(sets);
+    let (ver, mut entries) = read_fbrb(startup)?;
     let (weapons, problems) = kit_weapons(&partitions, level_bundles, &entries)?;
     let label = startup.display().to_string();
     rep.warnings
@@ -336,7 +351,7 @@ pub fn apply_weapon_presentation(
             ));
         } else {
             entries[sc].data = bytes;
-            write_fbrb(&startup, ver, &entries, true)?;
+            write_fbrb(startup, ver, &entries, true)?;
         }
     }
     Ok(rep)
@@ -473,7 +488,7 @@ mod tests {
 
     #[test]
     fn both_kit_sets_weapons_are_collected_once() {
-        let sets: Vec<KitSet> = BF1943_KIT_SETS
+        let sets: Vec<KitSet> = opfor_vfs::kitsets::BF1943_KIT_SETS
             .iter()
             .filter_map(|id| opfor_vfs::kitsets::by_id(id))
             .collect();
