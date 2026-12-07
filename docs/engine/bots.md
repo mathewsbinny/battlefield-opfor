@@ -218,6 +218,20 @@ line in the host log, and the game runs without bots.
   take reads taken to the planner, so no bot boards the seat the human is walking to (`bot_seats::HumanIntent`,
   `bot_veh` `human_hold` lines). Taking a seat a bot already holds is BOT-07's takeover and needs the user's
   decision for the rest of its rules (skipped in BOT-16).
+- **Seated sight (BOT-45).** BOT-16's runs had 0 kills from vehicle seats: seated bots saw a target in 0-2% of
+  samples (on foot 13-15%). Replaying BOT-16's logged pairs against MP_005's causeway sight field showed why:
+  most seated samples came from a tank parked at (4, 61, 329) whose every sight line was blocked at 0 m, at any eye
+  height up to 3.5 m: the field holds the solid the vehicle sits in (its own hull, a gun nest, crushed cover). The
+  host now hands each seated bot's eye to nemesis (`SeatEye`): the seat's gun (the rig's elevation rotor origin,
+  0.4 m up, facing the gun's yaw, so the view cone turns with the turret), else 1.8 m over the vehicle's origin, or
+  1.2 m over a passenger who keeps his own weapon (`bot_veh` `eye` lines). Nemesis starts a seated ray where it
+  leaves that solid (within 4 m) and ends a ray to a seated target where it enters its hull; solid after open air
+  still blocks. Offline on the same pairs: 0 of 82 blocked seated pairs opened before, 16 after.
+- **Vehicle value (BOT-45).** The planner chose by time alone, so bots walked whenever walking was a few seconds
+  faster (2-9 boardings in 10-30 min on MP_005). causeway's `MmOptions::class_time_permille` now counts time
+  aboard at a share of walking time: heavy vehicles (tanks, APCs) 600, light vehicles and boats 800, helicopters
+  900 (`causeway_nav::vehicle_values`); the saving grows with the distance driven, so far objectives favour
+  vehicles. Plans still report true times.
 
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.

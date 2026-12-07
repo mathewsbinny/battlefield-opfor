@@ -4471,7 +4471,7 @@ mod ais_hooks {
     }
 
     /// Where a seated bot looks from (round BOT-45): its seat's gun (the rig's elevation rotor, else its traverse
-    /// rotor: origin raised to the sight, facing the gun's yaw), else the seat's height over the vehicle's origin; a
+    /// rotor: its origin, facing the gun's yaw), else the seat's height over the vehicle's origin; a
     /// passenger who keeps his own weapon looks from his soldier. Frostbite frame; the yaw is Nemesis's (radians,
     /// counter-clockwise from +X). `None` on foot or when nothing is readable.
     fn seat_eye_fb(ps: &PlayerSnapRaw) -> Option<([f32; 3], Option<f32>, &'static str)> {
@@ -4551,8 +4551,8 @@ mod ais_hooks {
             .map(|i| i.kind)
     }
 
-    /// The sight over a gun's elevation pivot, metres (a gunner's optic or a cupola sits above the trunnion) [E].
-    const GUN_SIGHT_OVER_PIVOT_M: f32 = 0.4;
+    /// The eye over a gun's elevation pivot, metres: 0, the gun aims from its pivot (nemesis aims from the eye).
+    const GUN_SIGHT_OVER_PIVOT_M: f32 = 0.0;
     /// A seat without a gun: its eye over the vehicle's origin, metres (a driver's hatch, a jeep's seat) [E].
     const SEAT_EYE_OVER_ORIGIN_M: f32 = 1.8;
     /// A passenger who keeps his own weapon: his eye over his soldier's origin, seated, metres [E].
