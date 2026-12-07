@@ -232,6 +232,13 @@ line in the host log, and the game runs without bots.
   aboard at a share of walking time: heavy vehicles (tanks, APCs) 600, light vehicles and boats 800, helicopters
   900 (`causeway_nav::vehicle_values`); the saving grows with the distance driven, so far objectives favour
   vehicles. Plans still report true times.
+- **BOT-45 live (MP_005).** 10 min before the aim fix: seated bots saw a target in 9.3% of samples (BOT-16:
+  0-1.9%), 12 of 37 in-view chances (on foot 96 of 238); 5 boardings, 20 seatings (BOT-16: 2, 12). A seated gun
+  aimed from the hull's feet (aim pitch +0.09 rad on infantry 15 m away where the gun 3 m up needed about -0.09), so
+  nemesis now aims a seated agent from its seat eye, and a crew that stops to fight is no longer put out by the
+  15 s stall rule. 30 min after: 8 boardings, 18 seatings, but most seated time was one tank parked on the flag at
+  (4, 62, 326) among buildings (seated sight 1.0%, 3 of 33). Still 0 kills from vehicle seats and no seat 2 / 3 in
+  either run; Harbour has no causeway bake, so its bots never plan a vehicle (open).
 
 ### 3.4 Navigation
 - Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it.
