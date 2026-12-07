@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1052 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 117, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 698, Dropped or merged 152.
+1052 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 114, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 701, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (117)
+## Queued next (114)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@
 | BOT-45 | bfo, nemesis, causeway | navai | Bots in vehicles never see or hit anything (0 kills from vehicle seats; seated bots see an enemy in 0-2% of samples vs 13-15% on foot), rarely board vehicles (2-9 per 10-30 min on MP_005, none on Harbour) and never take seats 2 / 3: BOT-16 live (2026-12-06): turrets now turn on the game's rotor actions, but seated sight fails (a slow seated view sweep in nemesis did not help); the cause is in seated eye position / facing fed to perception, the ... |  |  |
 | BOT-15 | nemesis, bfo | navai | Bots fly and sail: helicopter, plane and boat control in every era on top of BOT-07's seat path (BF1943 plane controls and LCVP cradle release with BF43-RE-01): Split from BOT-07 (2026-12-05, _rounds/bot-07-re/plan.md): the seat path and driving are shared by every era; air and sea control need their own nemesis controllers (helicopter hover / strafe, plane take-off / ... |  |  |
 | HOST-13 | bfo | host | BFBC1: a pad gets the soldier into a Humvee but cannot drive it (LT, RT and the left stick do nothing); BFBC2 and BF1943 vehicles drive by pad: HOST-02 live (2026-12-06, Harbour): on foot fire / move / look work by pad, B enters a Humvee, but no pad input drives it. BFBC1's console vehicle input partitions differ (see BC1-PORT-04). |  |  |
-| BF43-FIX-14 | bfo | host | BF1943 Wake: the game crashes when the player presses E to leave a landing craft after driving it on the carrier (0x00FF0FBD, null read in Havok animation sampling): FIX05-HOST02-LIVE (2026-12-06): 4 of 4 tries, also on a build without HOST-02 and with BF1943+'s original weapon values; not inside any bfo hook. Crash logs and minidumps in _rounds/fix05-host02-live/logs/crash_lcvp/. |  |  |
+| BF43-FIX-14 | bfo | host | BF1943 Wake: the game crashes when the player presses E to leave a landing craft after driving it on the carrier (0x00FF0FBD, null read in Havok animation sampling): FIX05-HOST02-LIVE (2026-12-06): 4 of 4 tries, also on a build without HOST-02 and with BF1943+'s original weapon values; not inside any bfo hook. Crash logs and minidumps in ... |  |  |
 | BF43-FIX-15 | bfo | host | BF1943 Wake with bots: the player is always put on the Japanese side and the deploy screen will not spawn them: FIX05-HOST02-LIVE (2026-12-06): seen on every bots session on Wake, also without HOST-02. Blocks playing Wake against bots as the player. |  |  |
 | BF43-ERA-01 | bfo | pacific | bf1943 is Vanilla only for v1: freeze the Vanilla / BF1943+ kit-set switch and hide it from Setup, the Hub, era-tags and the launcher; the fresh install builds only Vanilla's recipe set: User ruling (2026-12-07): BF1943+ becomes its own separate era instead of a kit-set switch inside BF1943. For v1, the bf1943 era is Vanilla only; later, bf1943plus is an overlay era on Vanilla (shares unchanged ... |  |  |
 | BOT-44 | nemesis, causeway, bfo | navai | Dynamic cover system live: bots use causeway's generated cover (CW11 tactical layer) in matches - move to cover under fire, crouch behind half cover, peek and fire, reload and heal in cover, no stacking; cover a destructible part guarded is dropped when it breaks; a run-time fallback from navmesh edges and ray tests where the bake has none: User (2026-12-06): a cover system generated from the navmesh, not hand-authored. Much exists: causeway's CW11 bake generates cover points (full / half), exposure per point, pairs blocked by one destructible part ... |  |  |
@@ -132,11 +132,8 @@
 | TOOL-13 | suite | tooling | Prepared work levels hold the shipped (Dist) copy, not the patched Package copy the game loads first: tools may read unpatched levels: TOOL-12: the data root's prepared work/opfor-bfbc2/levels/mp_005/dist/levels/MP_005.dbx (Dec 1) is Dist/win32's shipped copy (1,278,046 bytes), while the game loads Package/levels/mp_005/level-00.fbrb first ... |  |  |
 | TOOL-14 | suite | tooling | bc2-editor vw2::weather_states_in_both_views fails (brightness correlation 0.41, needs over 0.8) on battlefield-opfor's live mp_002sr: TOOL-12's test run: vw2 failed twice with no editor code change since bfo-data7, where it passed. It renders mp_002sr from bfo's live install, which other rounds were changing at the time. |  |  |
 | SETUP-06 | bfo | release | Setup accepts exactly the console and DLC file versions bfo uses today: record their hashes and refuse others with a clear message: User 2026-12-04: the supported versions of the player-supplied files are the ones the project uses right now (BFBC2 PC build 795745 already ruled). One version per input keeps Setup's detection and testing small. ... |  |  |
-| BF43-PORT-09 | xenolith, bfo | pacific | BF1943 fresh install, producers P1: small shared pieces (menu and loading music, game tips, stings, terrain, UI): BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
-| BF43-PORT-10 | xenolith, bfo | pacific | BF1943 fresh install, producers P2: voice-over (1,912 entries): BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
-| BF43-PORT-11 | xenolith, bfo | pacific | BF1943 fresh install, producers P3: pictures (254, loading pictures), needs the meshview renderer: BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
 | BF43-PORT-12 | xenolith, bfo | pacific | BF1943 fresh install, producers P4: the level build (weapons, vehicles, objects, fx, sounds, soldiers, weather, shaders), several rounds; moves the suite's bc2-convert code into xenolith: BF43-SETUP-01: a fresh BF1943 install needs every entry the old WW2 rebuild produced; each producer is ported to Rust in xenolith (conversion) and proven by `opfor-cli bf1943-assemble` reproducing the recipe's SHA-1s ... |  |  |
-| BF43-SETUP-04 | xenolith, bfo | pacific | BF1943 Vanilla's own recipe set and producers: Vanilla built from BF1943's own content (no Vietnam sea mist or Isla Inocentes shoreline, BF1943's own weapons and balance): BF43-SETUP-01: the installed BF1943 and its recipes are BF1943+ content (Vietnam sea mist and the Isla Inocentes shoreline on Wake, BFBC2-aligned weapons). Vanilla must be 100% faithful, so it needs its own recipe set. |  |  |
+| BF43-SETUP-04 | xenolith, bfo | pacific | BF1943 Vanilla's own recipe set and producers: Vanilla built from BF1943's own content (no Vietnam sea mist or Isla Inocentes shoreline, BF1943's own weapons and balance): BF43-SETUP-01: the installed BF1943 and its recipes are BF1943+ content (Vietnam sea mist and the Isla Inocentes shoreline on Wake, BFBC2-aligned weapons). Vanilla must be 100% faithful, so it needs its own recipe ... |  |  |
 | BF43-PORT-13 | bfo, xenolith | pacific | BF1943 recipes: re-derive the 35 wave entries from today's decoder, source 12 ui entries from era-parity, find hud_root.dbx's producer, and wire bf1943-made into bfo's port-bf1943: BF43-PORT-09: (1) 35 wave .res recipe lines hold hashes from older conversions made with the SIMD decoder path; today's Rust decoder matches ffmpeg's C path (the 2026-11-22 oracle sound ruling), so the recipe lines ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
 
@@ -240,12 +237,15 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (698)
+## Done (701)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| BF43-PORT-11 | 2026-12-07 |  | xenolith, bfo | BF1943 fresh install, producers P3: pictures (254, loading pictures), needs the meshview renderer |  |
+| BF43-PORT-10 | 2026-12-07 |  | xenolith, bfo | BF1943 fresh install, producers P2: voice-over (1,912 entries) |  |
+| BF43-PORT-09 | 2026-12-07 |  | xenolith, bfo | BF1943 fresh install, producers P1: small shared pieces (menu and loading music, game tips, stings, terrain, UI) |  |
 | SETUP-09 | 2026-12-06 |  | bfo | Installed opfor-cli is stale (Dec 3) and silently ignores --kitset, so Setup's BF1943+ switch cannot stamp the Pacific kit set; unknown options must also fail loudly |  |
 | SETUP-08 | 2026-12-06 |  | bfo | Install order: gm3-data must run after era-ui-input-parity, which otherwise drops the GM3 entries |  |
 | SETUP-07 | 2026-12-06 |  | bfo | Setup runs every install step a working game needs, in order: opfor-cli input-maps (without it no pad bindings are written and the soldier never moves), and bfbc1-era-ui after era-tags --era bf1943 (otherwise it goes stale) |  |
