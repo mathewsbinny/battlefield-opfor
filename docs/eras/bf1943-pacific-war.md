@@ -252,6 +252,23 @@ throttle, and the out-of-bounds shelling.
 - **The console list screens** (leaderboards, awards, dog tags) are plans LS4 / LS5. The user's decision for LV3:
   keep achievements and quick match, and hide leaderboards and dog tags until LS4 / LS7 land
   ([../plans/bfo-phase.md](../plans/bfo-phase.md)).
+- **BF1943 Vanilla's content (the user's rulings of 2026-12-06, round BF43-FRESH).** Vanilla is built from the
+  player's own files through xenolith's producers and the recipes (BF43-SETUP-04). It differs from the BF1943+
+  (Pacific) set as follows:
+  - Minimap: Vanilla keeps the rebuild's minimap edge repair (the vignette fill and sea beyond the texture, for
+    BFBC2's pause-menu map). This is a documented difference from BF1943, which has no such fill.
+  - Pause-menu music: BF1943's own. BF1943's in-match bundles hold no music wave (its only menu track,
+    `BMUS_Menu_001`, is in the main-menu bundle), so its pause menu is silent. Vanilla's is silent too: in
+    `Sound/NAM_SoundStates`, the `Menu` state's `BypassSound` is null, as in DICE's own `Default` state
+    (`xenolith bf1943-made --no-vietnam-donor`). The Vietnam donor partition `NAM_InGame_Menu_01` is not
+    re-pointed. BF1943+ keeps that donor, which plays BF1943's menu music.
+  - Pictures: the 254 BF1943+ weapon pictures (BFBC2-style loadout pictures) and the Pacific/Vietnam kit cards stay
+    out of Vanilla. BF1943's deploy screen has its own art.
+  - BF1943+-only content also stays out of Vanilla (the BF43-FRESH round's audit): the Vietnam donor weapons and
+    gadgets, the Pacific War custom weapons, Wake's Vietnam sea mist and splashes, the Isla Inocentes bombardment
+    and shoreline sounds, and the SP_01 Japanese chatter.
+  - Until the Vanilla recipe set lands (it needs the level build, BF43-PORT-12), an install assembles the BF1943+
+    recipes; the Vanilla producers are ready in xenolith.
 - In project-opfor-bfbc2 the Pacific War is a third mode on BFBC2's own menu (the PACIFIC WAR button under VIETNAM,
   2026-11-06; [WW2_MENU.md](../research/opfor/WW2_MENU.md), [WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md)).
 
@@ -270,6 +287,8 @@ Ported: the menu music, the stings, the voice-over and the ambience. The hand-he
 - Planes are single-seaters for bot routing (2026-11-16).
 - Four kit classes a side; Setup requires the Vietnam DLC; the source assets committed, the LCVP photo pending
   (2026-11-28).
+- BF1943 Vanilla (2026-12-06): the minimap edge repair kept, as a documented difference; the pause menu silent, as
+  BF1943's, with no Vietnam donor; the 254 BF1943+ weapon pictures and kit cards left out.
 
 See [../goals/pacific-war.md](../goals/pacific-war.md) and [../decisions/README.md](../decisions/README.md).
 
