@@ -1,6 +1,6 @@
 # bf1943-recipe 1
 target levels/ww2_common/ingame-00.fbrb.ww2base
-file 9e59f42c51f97ae7034169fc2ff35295a79fe747 15634689
+file f296c437fd4769d7159a3f46443aae885ca56524 15634528
 layout zipped=1
 src ported dist/xenon/menu/hud/hud_multiplayer_cq-00.fbrb
 src stock Package/levels/nam_common/ingame-00.fbrb
