@@ -79,6 +79,15 @@ const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
 const SERVER_PLAYER_SET_TEAM_ID: usize = 0x0053_2F60;
+/// The player's own online identity setter (thiscall(player, &identity), `ret 4`): copies the
+/// `OnlineIdentity` into `player + 0x18`. The human's join sets it (call at `0x0065_3A99`); the
+/// scoreboard-stats builder `0x0086_14E0` copies `player + 0x18` into each row record at
+/// `0x0086_1628`, and the client scoreboard rows (`0x0094_1440`, `0x0095_9530`) print that
+/// record's name. `player + 0xC2C` (set by create_player via `0x0056_4AE0`) is not what they read,
+/// so a virtual player made only through create_player shows a blank row.
+const SERVER_PLAYER_SET_ONLINE_ID: usize = 0x0053_1F00;
+/// `player + 0x18`: `OnlineIdentity` (u64 id at +0, NUL-terminated name at +8, 0x81 bytes).
+const SERVER_PLAYER_ONLINE_ID_OFFSET: usize = 0x18;
 const FB_OPERATOR_NEW: usize = 0x0042_0DB0;
 const ENTRY_INPUT_CTOR: usize = 0x0062_3390;
 const ENTRY_INPUT_STATE_CTOR: usize = 0x0061_C790;
@@ -1807,6 +1816,70 @@ pub fn step_global(snap: &FrostbiteWorldSnapshot) -> Vec<BotControlOutput> {
 }
 
 // ---------------------------------------------------------------------------
+// 5b. Bot names: the player's OnlineIdentity (what the scoreboard prints)
+// ---------------------------------------------------------------------------
+
+/// Bytes of `OnlineIdentity`'s name field: 0x80 characters and the NUL (`0x0053_1F00` copies
+/// `8 + 0x80 + 1` bytes; `0x0084_1930` fills it with `strncpy(.., 0x80)`).
+pub(crate) const ONLINE_ID_NAME_LEN: usize = 0x81;
+
+/// BFBC2's `OnlineIdentity` as `0x0053_1F00` copies it into `player + 0x18`: a 64-bit online id
+/// (two dwords) and a NUL-terminated name.
+#[repr(C)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OnlineIdentity {
+    pub id_lo: u32,
+    pub id_hi: u32,
+    pub name: [u8; ONLINE_ID_NAME_LEN],
+}
+
+impl OnlineIdentity {
+    /// The name up to its NUL.
+    #[must_use]
+    pub fn name_str(&self) -> &str {
+        let end = self
+            .name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(ONLINE_ID_NAME_LEN);
+        std::str::from_utf8(&self.name[..end]).unwrap_or("")
+    }
+}
+
+/// The name a virtual bot plays under: its roster name, kept to what the engine's 8-bit `char`
+/// name fields can show (printable ASCII, at most 0x80 bytes, trimmed), else `Nemesis_NN`.
+#[must_use]
+pub(crate) fn bot_display_name(roster_name: Option<&str>, index: u32) -> String {
+    let cleaned: String = roster_name
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(ONLINE_ID_NAME_LEN - 1)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        format!("Nemesis_{:02}", index + 1)
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// The identity a virtual bot gets: online id 0 (no online account; the id test `0x0053_0960`
+/// reads it as unset, so no online lookup is made for it) and `name` NUL-terminated.
+#[must_use]
+pub(crate) fn bot_online_identity(name: &str) -> OnlineIdentity {
+    let mut ident = OnlineIdentity {
+        id_lo: 0,
+        id_hi: 0,
+        name: [0; ONLINE_ID_NAME_LEN],
+    };
+    let bytes = name.as_bytes();
+    let n = bytes.len().min(ONLINE_ID_NAME_LEN - 1);
+    ident.name[..n].copy_from_slice(&bytes[..n]);
+    ident
+}
+
+// ---------------------------------------------------------------------------
 // 6. Live AIS-rest2 x86 Detour Hooks (BFBC2 build 795745)
 // ---------------------------------------------------------------------------
 
@@ -2033,6 +2106,71 @@ mod ais_hooks {
         }
     }
 
+    /// Each virtual bot's player and the name it plays under (BOT-NAMES).
+    static BOT_NAMES: Mutex<BTreeMap<usize, String>> = Mutex::new(BTreeMap::new());
+
+    /// BOT-NAMES: re-reads every virtual bot's `OnlineIdentity` name, puts back any that is not
+    /// its name (`0x0053_1F00`), and logs the count.
+    fn check_bot_names() {
+        let Ok(names) = BOT_NAMES.try_lock() else {
+            return;
+        };
+        type SetOnlineIdFn =
+            unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
+        let set_online_id: SetOnlineIdFn =
+            unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
+        let (mut ok, mut repaired) = (0usize, 0usize);
+        for (&player, name) in names.iter() {
+            if read_online_id_name(player) == *name {
+                ok += 1;
+                continue;
+            }
+            let identity = bot_online_identity(name);
+            let _ = crate::levelfix::seh::call(
+                || {
+                    unsafe { set_online_id(player, std::ptr::null_mut(), &identity) };
+                    1
+                },
+                None,
+            );
+            if read_online_id_name(player) == *name {
+                repaired += 1;
+            }
+        }
+        crate::log_line(&format!(
+            "opfor_nemesis: bot names check: named={ok}/{} repaired={repaired}",
+            names.len()
+        ));
+    }
+
+    /// Reads back the name of `player + 0x18`'s `OnlineIdentity` (the name the scoreboard rows
+    /// print), for the log's evidence.
+    fn read_online_id_name(player: usize) -> String {
+        let mut buf = [0u8; ONLINE_ID_NAME_LEN];
+        let src = player.wrapping_add(SERVER_PLAYER_ONLINE_ID_OFFSET + 8);
+        let ok = crate::levelfix::seh::call(
+            || {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        src as *const u8,
+                        buf.as_mut_ptr(),
+                        ONLINE_ID_NAME_LEN,
+                    );
+                }
+                1
+            },
+            None,
+        );
+        if ok.is_err() {
+            return String::new();
+        }
+        let end = buf
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(ONLINE_ID_NAME_LEN);
+        String::from_utf8_lossy(&buf[..end]).into_owned()
+    }
+
     /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
     /// into `ServerPlayerManager` (`0x0057_5570`), populated from the per-era persistent `BotRoster`
     /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
@@ -2049,7 +2187,10 @@ mod ais_hooks {
         type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
         type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
+        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
 
+        let set_online_id: SetOnlineIdFn =
+            unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
         let create_player: CreatePlayerFn =
             unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
         let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
@@ -2093,12 +2234,18 @@ mod ais_hooks {
         if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
             bg.clear();
         }
+        if let Ok(mut names) = BOT_NAMES.lock() {
+            names.clear();
+        }
 
         let mut created = 0u32;
         for i in 0..count {
             let entry = selected.get(i as usize);
-            let display_name = entry.map_or_else(|| format!("Nemesis_{:02}", i + 1), |e| e.name.clone());
+            let display_name = bot_display_name(entry.map(|e| e.name.as_str()), i);
+            // create_player copies the view into `player + 0xC2C` (`0x0056_4AE0` -> assign
+            // `0x0042_45B0`), so `name_str` may drop after the call.
             let name_str = format!("{display_name}\0");
+            let identity = bot_online_identity(&display_name);
             let bytes = name_str.as_bytes();
             let view = EastlStringView {
                 begin: bytes.as_ptr(),
@@ -2126,11 +2273,23 @@ mod ais_hooks {
                         }
                         // Assign alternating Team 1 / Team 2.
                         unsafe { set_team(player_ptr, std::ptr::null_mut(), i32::from(team)) };
+                        // The scoreboard prints the OnlineIdentity's name, not +0xC2C.
+                        unsafe { set_online_id(player_ptr, std::ptr::null_mut(), &identity) };
                     }
                     1
                 },
                 None,
             );
+            if (0x1_0000..=0x7FFF_0000).contains(&player_ptr) {
+                let shown = read_online_id_name(player_ptr);
+                if let Ok(mut names) = BOT_NAMES.lock() {
+                    names.insert(player_ptr, display_name.clone());
+                }
+                crate::log_line(&format!(
+                    "opfor_nemesis: bot name slot={i} player={player_ptr:#010X} name='{display_name}' online_id_name='{shown}' match={}",
+                    shown == display_name
+                ));
+            }
             if player_ptr >= 0x1_0000 && player_ptr <= 0x7FFF_0000 {
                 if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
                     set.insert(player_ptr);
@@ -2392,6 +2551,7 @@ mod ais_hooks {
     static REDISCOVER_TICKS: AtomicU32 = AtomicU32::new(0);
 
     static SPAWN_COOLDOWN_TICKS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+    static NAME_CHECK_TICKS: AtomicU32 = AtomicU32::new(0);
 
     /// Per-server-frame hook on `ServerPlayer::update(float dt)` (`0x0057_8960`).
     /// Completely bypassed on Singleplayer (`start_type == 3 | 4`).
@@ -2411,6 +2571,11 @@ mod ais_hooks {
             spawn_virtual_server_players(want_bots);
             LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
             discover_live_capture_points();
+        }
+        // BOT-NAMES: about every 60 s, check that each virtual bot's OnlineIdentity still carries its
+        // name (the scoreboard rows print it) and put it back if anything cleared it.
+        if want_bots > 0 && NAME_CHECK_TICKS.fetch_add(1, Ordering::Relaxed) % 24_000 == 23_999 {
+            check_bot_names();
         }
         // cw13-live: retry the capture points about every 10 s (server ticks of all players) until live ones exist.
         if want_bots > 0
@@ -3792,6 +3957,60 @@ pub fn install_hooks(opfor_root: &Path, cfg: &AisRest2Config) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn online_identity_matches_the_engines_layout() {
+        // 0x531F00 copies 8 id bytes then 0x81 name bytes from the argument.
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, id_lo), 0);
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, id_hi), 4);
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, name), 8);
+        assert!(std::mem::size_of::<OnlineIdentity>() >= 8 + 0x81);
+        assert_eq!(ONLINE_ID_NAME_LEN, 0x81);
+    }
+
+    #[test]
+    fn bot_identity_carries_the_roster_name() {
+        let id = bot_online_identity("Kowalski");
+        assert_eq!(id.name_str(), "Kowalski");
+        assert_eq!((id.id_lo, id.id_hi), (0, 0), "no online account");
+        assert_eq!(id.name[8], 0, "NUL-terminated");
+        assert!(id.name[9..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn bot_identity_name_is_capped_and_terminated() {
+        let long = "A".repeat(300);
+        let id = bot_online_identity(&long);
+        assert_eq!(id.name_str().len(), ONLINE_ID_NAME_LEN - 1);
+        assert_eq!(id.name[ONLINE_ID_NAME_LEN - 1], 0);
+    }
+
+    #[test]
+    fn bot_display_name_uses_the_roster_or_the_fallback() {
+        assert_eq!(bot_display_name(Some("Vance"), 0), "Vance");
+        assert_eq!(bot_display_name(Some("  Mercer "), 2), "Mercer");
+        assert_eq!(bot_display_name(None, 0), "Nemesis_01");
+        assert_eq!(bot_display_name(None, 11), "Nemesis_12");
+        assert_eq!(bot_display_name(Some(""), 3), "Nemesis_04");
+        // the engine's name fields are 8-bit chars: non-ASCII is dropped, not mangled
+        assert_eq!(bot_display_name(Some("Lindqvïst"), 0), "Lindqvst");
+        assert_eq!(bot_display_name(Some("Ωμέγα"), 4), "Nemesis_05");
+        assert_eq!(bot_display_name(Some("Tab\tName"), 0), "TabName");
+    }
+
+    #[test]
+    fn every_default_roster_name_reaches_the_identity_unchanged() {
+        for era in ["bfbc2", "bf1943", "bfbc1"] {
+            let roster = crate::bot_roster::BotRoster::default_for_era(era);
+            let picked = roster.select_for_match(32);
+            assert!(!picked.is_empty(), "{era}: roster has bots");
+            for (i, e) in picked.iter().enumerate() {
+                let shown = bot_display_name(Some(&e.name), i as u32);
+                assert_eq!(shown, e.name.trim(), "{era}: roster name kept as is");
+                assert_eq!(bot_online_identity(&shown).name_str(), shown, "{era}");
+            }
+        }
+    }
 
     #[test]
     fn yup_zup_conversion_roundtrips_and_preserves_right_handedness() {
