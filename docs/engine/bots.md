@@ -315,6 +315,27 @@ line in the host log, and the game runs without bots.
   armed vehicle nobody drives loses up to 250 per mille, scaled by the share of its team's armour that stands
   empty. A crewed vehicle with an empty gun seat loses 150. Unarmed and full vehicles keep their class value
   (`bot_veh` `need` lines when the values change).
+- **Flying and sailing (BOT-15).** A bot in the driver's seat of a helicopter, plane or boat is flown by Nemesis's
+  pilot (`flight.rs`; its rules are in Nemesis's BEHAVIOUR_SPEC §12). The host feeds it only through the occupant
+  input path, as a pad would; it never writes to the vehicle.
+  - Each tick `craft_step` reads the vehicle's matrix and its speed from two samples, and the seat count (cached
+    for 1 s), and hands Nemesis a `CraftState` (`craft.rs`). A seated pilot's domain is the vehicle's (rotary air,
+    fixed-wing air or naval), so its axes go through that domain's controller: a helicopter's collective on
+    `EiaThrottle` (0), yaw 4, pitch 5, roll 6; a plane's throttle 0, yaw 4, pitch 5, roll 6, brake 2; a boat's
+    throttle 0, brake 2, steer on yaw 4. A plane's gear goes on EIA 36 (held, as BF43-RE-01 found) and its bombs on
+    `EiaFireCountermeasure` (11). The turret rig is skipped for an air pilot's seat, whose rotors share
+    `EiaRoll`/`EiaPitch` with flight.
+  - **LCVP release.** A bot driving a BF1943 landing craft still in its cradle asks the host for the cradle release
+    a human's throttle gets (`HostServices::request_lcvp_release`, ABI 2). The host's request slot is now a queue
+    of up to 8 releases; the boat spawner's update detour claims the one within 4 m of it and drops any older than
+    2 s, so a bot's request and a human's never overwrite each other.
+  - Causeway's air fields give the pilot its floor (`NavWorld::air_floor`, the highest solid under a point); a level
+    with no bake has none, and the pilot keeps its clearance over the height it took off from. Levels with no
+    causeway bake (BFBC1 today) give bots no vehicle plans, so no bot flies or sails there yet.
+  - **Log.** `bot_air` lines (always on while a bot pilots): `takeoff`, `landed`, `release`, `beached`, `lcvp_release`
+    and a `tick` every 2 s with phase, height over the floor, speed, attitude, axes, crew and airborne seconds.
+  - **Left over:** plane landing, vehicle health for bail-out, the collective's sign (only pitch, roll and yaw are
+    learnt), and all tunings are estimates until the live train.
 - **Coaxial / roof MG switch: left over.** No cheap RE result showed that a seat switches between guns on one
   input (`EiaSwitchPrimaryWeapon` 7). Guns on their own inputs are pressed together as described above.
 
@@ -373,7 +394,7 @@ line in the host log, and the game runs without bots.
 | BOT-12 | Every game mode's objective model | planned (v1) | 22 h |
 | BOT-13 | v1 acceptance gate: live matrix per era, mode and vehicle class | planned (v1) | 8 h |
 | BOT-14 | Faithful vs BFBC2-style display | planned (v1) | 6 h |
-| BOT-15 | Flying and sailing | planned (v1) | 12 h |
+| BOT-15 | Flying and sailing | built: helicopters, BF1943 planes and boats through the seat input path, LCVP release for bots (§3.3); live check pending; plane landing left over | |
 | BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | built: turret aim on the game's rotor actions, named seat refusals and the vehicle cap, humans first (§3.3); human seat takeover needs the user | |
 | BOT-19 | Personalities | planned (v1) | 10 h |
 | BOT-20 | Human-like aim | planned (v1) | 14 h |

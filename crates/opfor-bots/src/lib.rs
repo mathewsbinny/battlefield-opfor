@@ -27,6 +27,7 @@ mod bot_squads;
 mod causeway_events;
 mod causeway_nav;
 mod combat_log;
+mod craft;
 mod fall_watch;
 #[cfg(test)]
 mod causeway_tests;

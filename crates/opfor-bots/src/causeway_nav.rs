@@ -531,6 +531,13 @@ impl Bc2Vehicle {
             Some(Self::Aeroplane)
         } else if any(&[
             "uh60",
+            "uh-60",
+            "uh1",
+            "uh-1",
+            "black hawk",
+            "ah-64",
+            "mi-24",
+            "mi-28",
             "ah60",
             "ah64",
             "mi24",
@@ -547,7 +554,16 @@ impl Bc2Vehicle {
             Some(Self::Helicopter)
         } else if any(&["pwc", "jetski"]) {
             Some(Self::Jetski)
-        } else if any(&["pbl", "pbr", "rhib", "lcvp", "boat", "patrol"]) {
+        } else if any(&[
+            "pbl",
+            "pbr",
+            "rhib",
+            "lcvp",
+            "landing craft",
+            "landingcraft",
+            "boat",
+            "patrol",
+        ]) {
             Some(Self::PatrolBoat)
         } else if any(&[
             "m1a2", "abrams", "t90", "t-90", "sherman", "chiha", "chi-ha", "type97", "tank",
@@ -1019,6 +1035,10 @@ impl NavWorld for SharedNav {
         lock(&self.inner).capabilities()
     }
 
+    fn air_floor(&self, x: f32, y: f32) -> Option<f32> {
+        lock(&self.inner).air_floor(x, -y)
+    }
+
     fn nearest(&self, point: Vec3, domain: LocomotionDomain, max_dist: f32) -> Option<Vec3> {
         lock(&self.inner)
             .nearest(mirror(point), domain, max_dist)
@@ -1347,6 +1367,8 @@ mod tests {
             ("BMD3", Bc2Vehicle::Apc),
             ("PBL", Bc2Vehicle::PatrolBoat),
             ("PWC", Bc2Vehicle::Jetski),
+            ("UH-1 Huey", Bc2Vehicle::Helicopter),
+            ("Landing Craft", Bc2Vehicle::PatrolBoat),
             ("AH64", Bc2Vehicle::Helicopter),
             ("Mi24", Bc2Vehicle::Helicopter),
             ("UH60", Bc2Vehicle::Helicopter),

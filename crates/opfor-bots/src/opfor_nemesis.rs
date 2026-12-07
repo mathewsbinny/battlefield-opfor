@@ -140,6 +140,8 @@ const EIA_ROLL: usize = 6;
 /// `EiaSwitchPrimaryWeapon`: back to the primary weapon (round BOT-38, `crate::weapon_select`).
 const EIA_SWITCH_PRIMARY: i32 = 7;
 const EIA_FIRE: i32 = 8;
+/// `EiaFireCountermeasure` (BF43-FIX-6789: BF1943's aircraft bombs fire on it).
+const EIA_FIRE_COUNTERMEASURE: i32 = 11;
 const EIA_ALT_FIRE: i32 = 12;
 /// `EiaZoom`: aim down the sights, held (round BOT-40).
 const EIA_ZOOM: i32 = 14;
@@ -554,6 +556,10 @@ pub struct FrostbiteEntryInputState {
     pub vehicle_yaw: f32,
     pub vehicle_collective: f32,
     pub seat_command: SeatCommand,
+    /// Hold an aeroplane's landing gear up (round BOT-15; `EiaDynamicGadget2` in the air partition, BF43-RE-01).
+    pub gear_up: bool,
+    /// Fire the seat's countermeasure weapon: BF1943's aircraft bombs (round BOT-15; BF43-FIX-6789).
+    pub countermeasure: bool,
 }
 
 /// Dispatched per-bot control output from `OpforNemesisAdapter`.
@@ -647,6 +653,8 @@ pub fn map_command_to_frostbite(
                 vehicle_yaw: cmd.vehicle_controls.yaw_rate,
                 vehicle_collective: cmd.vehicle_controls.collective,
                 seat_command: cmd.seat_command,
+                gear_up: cmd.actions.contains(ActionFlags::GEAR_UP),
+                countermeasure: cmd.actions.contains(ActionFlags::FIRE_COUNTERMEASURE),
             })
         }
     }
@@ -728,11 +736,17 @@ pub fn write_entry_input_guarded(
     push_eia(EIA_THROW_GRENADE, input.throw_ordnance);
     push_eia(EIA_ORDER, input.spot_target);
     push_eia(EIA_SWITCH_PRIMARY, input.switch_primary);
+    push_eia(EIA_FIRE_COUNTERMEASURE, input.countermeasure);
+    // In an aeroplane's seat `EiaDynamicGadget2` is the landing gear, held up (BF43-RE-01; the host's gear watch
+    // holds it the same way for the human).
+    push_eia(
+        EIA_DYNAMIC_GADGET2,
+        input.gear_up || input.desired_slot == Some(4),
+    );
     if let Some(slot) = input.desired_slot {
         match slot {
             2 => push_eia(EIA_STATIC_GADGET, true),
             3 => push_eia(EIA_DYNAMIC_GADGET1, true),
-            4 => push_eia(EIA_DYNAMIC_GADGET2, true),
             _ => {}
         }
     }
@@ -1124,6 +1138,19 @@ impl OpforNemesisAdapter {
     /// A seated bot's eye, by entity index (round BOT-45): its seat's gun or camera; `None` clears it.
     pub fn set_seat_eye(&mut self, entity_index: u32, eye: Option<nemesis_ai::SeatEye>) {
         self.manager.set_seat_eye(EntityId::new(entity_index, 0), eye);
+    }
+
+    /// A seated bot's craft, by entity index (round BOT-15; `crate::craft`): a driver of a helicopter, aeroplane or
+    /// boat flies or steers it with nemesis's pilot; `None` clears it.
+    pub fn set_craft(&mut self, entity_index: u32, craft: Option<nemesis_ai::CraftState>) {
+        self.manager.set_craft(EntityId::new(entity_index, 0), craft);
+    }
+
+    /// What a bot's pilot did on its last step, by entity index: the output and its axis-sign flips so far.
+    pub fn pilot_output(&self, entity_index: u32) -> Option<(nemesis_ai::PilotOutput, u32)> {
+        let entity = EntityId::new(entity_index, 0);
+        let po = self.manager.pilot_output_of(entity)?;
+        Some((po, self.manager.pilot_flips_of(entity)))
     }
 
     /// Whether a seated bot's seat has a gun of its own (round BOT-45b; `crate::vehicle_weapons`): an armed crew
@@ -1592,13 +1619,36 @@ impl OpforNemesisAdapter {
                 .insert(e, (cmd.intent, cmd.actions.contains(ActionFlags::FIRE_PRIMARY)));
         }
         let components = self.runtime.components();
+        // A bot flying or steering with nemesis's pilot (round BOT-15) gets its seat's controller: its craft's live
+        // domain (the runtime keeps the domain an entity spawned with). Other seats keep the path they had.
+        let live_domain: BTreeMap<u32, LocomotionDomain> = snap
+            .updates
+            .iter()
+            .chain(snap.spawns.iter())
+            .filter(|u| {
+                matches!(
+                    u.domain,
+                    LocomotionDomain::RotaryAir
+                        | LocomotionDomain::FixedWingAir
+                        | LocomotionDomain::Naval
+                )
+            })
+            .map(|u| (u.entity_id.index(), u.domain))
+            .collect();
+        let manager = &self.manager;
         self.last_outputs.clear();
         self.last_outputs.extend(out.commands.iter().map(|cmd| {
-            let domain = components
-                .domains
-                .get(cmd.entity_id)
+            let piloted = live_domain
+                .get(&cmd.entity_id.index())
                 .copied()
-                .unwrap_or(LocomotionDomain::Foot);
+                .filter(|_| manager.pilot_output_of(cmd.entity_id).is_some());
+            let domain = piloted.unwrap_or_else(|| {
+                components
+                    .domains
+                    .get(cmd.entity_id)
+                    .copied()
+                    .unwrap_or(LocomotionDomain::Foot)
+            });
             let yaw = components
                 .transforms
                 .get(cmd.entity_id)
@@ -1895,7 +1945,14 @@ pub fn classify_vehicle_domain_opt(name_sid: &str) -> Option<LocomotionDomain> {
     {
         Some(LocomotionDomain::FixedWingAir)
     } else if s.contains("uh60")
+        || s.contains("uh-60")
+        || s.contains("uh1")
+        || s.contains("uh-1")
+        || s.contains("black hawk")
         || s.contains("ah64")
+        || s.contains("ah-64")
+        || s.contains("mi-24")
+        || s.contains("mi-28")
         || s.contains("mi24")
         || s.contains("mi28")
         || s.contains("havoc")
@@ -1911,6 +1968,8 @@ pub fn classify_vehicle_domain_opt(name_sid: &str) -> Option<LocomotionDomain> {
         Some(LocomotionDomain::RotaryAir)
     } else if s.contains("pbr")
         || s.contains("lcvp")
+        || s.contains("rhib")
+        || s.contains("pbl")
         || s.contains("boat")
         || s.contains("landing")
         || s.contains("craft")
@@ -4607,6 +4666,7 @@ mod ais_hooks {
             batcher.observe_cues(ps.pid, ps.cues);
             if is_virtual_bot {
                 seat_eye_step(adapter, &ps);
+                craft_step(adapter, &ps);
             }
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
@@ -4705,9 +4765,137 @@ mod ais_hooks {
             if inp.fire_primary && seat_guns.as_ref().is_some_and(|g| g.alt_fire) {
                 inp.fire_secondary = true;
             }
+            lcvp_step(&ps, &inp);
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
         }
+    }
+
+    // ---- Aircraft and boats (round BOT-15, `crate::craft`) -----------------------------------------------------
+
+    /// Per vehicle: its motion (velocity from successive positions).
+    static CRAFT_MOTION: Mutex<BTreeMap<usize, crate::craft::Motion>> = Mutex::new(BTreeMap::new());
+    /// Per vehicle: (read at, occupied seats, seats), refreshed every second.
+    static CRAFT_CREW: Mutex<BTreeMap<usize, (f32, u8, u8)>> = Mutex::new(BTreeMap::new());
+    /// Per piloting bot: the vehicle and its `bot_air` log state.
+    static AIR_LOGS: Mutex<BTreeMap<u32, (usize, crate::craft::AirLog)>> =
+        Mutex::new(BTreeMap::new());
+    /// Landing craft releases asked for by bot drivers.
+    static LCVP_WATCH: Mutex<Option<crate::craft::LcvpWatch>> = Mutex::new(None);
+    /// `bot_air` periodic lines, seconds.
+    const AIR_LOG_EVERY_S: f32 = 2.0;
+
+    fn craft_crew(vehicle: usize, now: f32) -> (u8, u8) {
+        let Ok(mut g) = CRAFT_CREW.try_lock() else {
+            return (1, 1);
+        };
+        if let Some(&(t, crew, seats)) = g.get(&vehicle)
+            && now - t < 1.0
+        {
+            return (crew, seats);
+        }
+        let seats = live_seats(vehicle);
+        let crew = seats.iter().filter(|s| s.occupant != 0).count();
+        let v = (
+            u8::try_from(crew).unwrap_or(u8::MAX),
+            u8::try_from(seats.len()).unwrap_or(u8::MAX),
+        );
+        if g.len() > 512 {
+            g.clear();
+        }
+        g.insert(vehicle, (now, v.0, v.1));
+        v
+    }
+
+    /// Hands a seated bot's craft (a helicopter, aeroplane or boat it sits in) to nemesis's pilot, and logs what a
+    /// piloting bot does (`bot_air`).
+    fn craft_step(adapter: &mut OpforNemesisAdapter, ps: &PlayerSnapRaw) {
+        let now = seat_clock_s();
+        let state = (|| {
+            if !ps.alive {
+                return None;
+            }
+            let (vehicle, _) = ps.seat?;
+            let kind = crate::craft::craft_kind(ps.domain)?;
+            let m = read_entity_matrix_fb(vehicle)?;
+            let vel = CRAFT_MOTION.try_lock().ok().map_or(Vec3::ZERO, |mut g| {
+                if g.len() > 512 {
+                    g.clear();
+                }
+                g.entry(vehicle)
+                    .or_default()
+                    .sample([m[12], m[13], m[14]], now)
+            });
+            let (crew, seats) = craft_crew(vehicle, now);
+            let landing =
+                read_entity_name_sid(vehicle).is_some_and(|s| crate::craft::is_landing_craft(&s));
+            Some((
+                vehicle,
+                crate::craft::craft_state(kind, &m, vel, crew, seats, landing),
+            ))
+        })();
+        adapter.set_craft(ps.pid, state.map(|s| s.1));
+        let Ok(mut logs) = AIR_LOGS.try_lock() else {
+            return;
+        };
+        let (Some((vehicle, st)), Some((po, flips))) = (state, adapter.pilot_output(ps.pid)) else {
+            logs.remove(&ps.pid);
+            if state.is_none()
+                && let Ok(mut w) = LCVP_WATCH.try_lock()
+            {
+                w.get_or_insert_with(Default::default).left(ps.pid);
+            }
+            return;
+        };
+        let entry = logs
+            .entry(ps.pid)
+            .or_insert((vehicle, crate::craft::AirLog::default()));
+        if entry.0 != vehicle {
+            *entry = (vehicle, crate::craft::AirLog::default());
+        }
+        for line in crate::craft::air_lines(
+            &mut entry.1,
+            now,
+            ps.pid,
+            vehicle,
+            &st,
+            &po,
+            flips,
+            AIR_LOG_EVERY_S,
+        ) {
+            crate::host::log_line(&line);
+        }
+    }
+
+    /// A bot driving BF1943's landing craft opens its throttle: the host releases the cradle, as for the human
+    /// (BF43-RE-01; the release is the host's spawner hook).
+    fn lcvp_step(ps: &PlayerSnapRaw, inp: &FrostbiteEntryInputState) {
+        let Some((boat, 0)) = ps.seat else {
+            return;
+        };
+        if ps.domain != LocomotionDomain::Naval {
+            return;
+        }
+        let throttle = inp.vehicle_throttle.abs().max(inp.move_forward.abs());
+        let ask = LCVP_WATCH.try_lock().is_ok_and(|mut w| {
+            w.get_or_insert_with(Default::default)
+                .should_request(ps.pid, boat, true, throttle)
+        });
+        if !ask || !read_entity_name_sid(boat).is_some_and(|s| crate::craft::is_landing_craft(&s)) {
+            return;
+        }
+        let Some(pos) = read_entity_pos_fb(boat) else {
+            return;
+        };
+        let queued = crate::host::request_lcvp_release(pos);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_air","t":{:.1},"pid":{},"vehicle":"{boat:#x}","kind":"boat","event":"lcvp_release","queued":{queued},"pos":[{:.1},{:.1},{:.1}]}}"#,
+            seat_clock_s(),
+            ps.pid,
+            pos[0],
+            pos[1],
+            pos[2]
+        ));
     }
 
     // ---- Seats (round BOT-LIVE1, `crate::bot_seats`) --------------------------------------------------------
@@ -5183,7 +5371,13 @@ mod ais_hooks {
             .try_lock()
             .ok()
             .is_some_and(|g| g.contains_key(&seat.0));
-        let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) {
+        // An aircraft's pilot seat flies with pitch and roll; a rotor there would read the same axes (round BOT-15).
+        let air_pilot = seat.1 == 0
+            && matches!(
+                inp.domain,
+                LocomotionDomain::RotaryAir | LocomotionDomain::FixedWingAir
+            );
+        let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) || air_pilot {
             crate::turret::Rig::default()
         } else {
             turret_rig(seat.0, seat.1)

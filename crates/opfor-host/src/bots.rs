@@ -31,6 +31,7 @@ static SERVICES: HostServices = HostServices {
     active_mode: svc_active_mode,
     last_start_type: svc_last_start_type,
     active_documents: svc_active_documents,
+    request_lcvp_release: svc_request_lcvp_release,
 };
 
 #[link(name = "kernel32")]
@@ -282,6 +283,15 @@ unsafe extern "C" fn svc_active_documents(buf: *mut u16, cap: usize) -> usize {
         unsafe { std::ptr::copy_nonoverlapping(w.as_ptr(), buf, w.len()) };
     }
     w.len()
+}
+
+/// Round BOT-15: a bot driver's throttle in a landing craft (`eras::bf1943::request_boat_release`).
+unsafe extern "C" fn svc_request_lcvp_release(pos: *const f32) -> bool {
+    if pos.is_null() {
+        return false;
+    }
+    let p = unsafe { [*pos, *pos.add(1), *pos.add(2)] };
+    crate::bf1943::request_boat_release(p)
 }
 
 #[cfg(test)]
