@@ -38,6 +38,7 @@ mod loadout;
 mod mcom_watch;
 mod mode_state;
 mod opfor_nemesis;
+mod pose_ctl;
 mod ptr;
 mod scavenge;
 mod shot_stats;

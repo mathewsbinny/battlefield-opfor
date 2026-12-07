@@ -156,6 +156,8 @@ const EIA_SPRINT: i32 = 31;
 const EIA_STATIC_GADGET: i32 = 34;
 const EIA_DYNAMIC_GADGET1: i32 = 35;
 const EIA_DYNAMIC_GADGET2: i32 = 36;
+/// `EiaMeleeAttack` (`EntryInputActionEnum` 37 in the game's TypeInfo; round BOT-44).
+const EIA_MELEE_ATTACK: i32 = 37;
 const EIA_THROW_GRENADE: i32 = 38;
 const EIA_ORDER: i32 = 39;
 
@@ -560,6 +562,9 @@ pub struct FrostbiteEntryInputState {
     pub gear_up: bool,
     /// Fire the seat's countermeasure weapon: BF1943's aircraft bombs (round BOT-15; BF43-FIX-6789).
     pub countermeasure: bool,
+    /// A melee swing on `EiaMeleeAttack` (37): the stuck ladder's first stage at a breach (ROADMAP 11.2, round
+    /// BOT-44).
+    pub melee: bool,
 }
 
 /// Dispatched per-bot control output from `OpforNemesisAdapter`.
@@ -655,6 +660,7 @@ pub fn map_command_to_frostbite(
                 seat_command: cmd.seat_command,
                 gear_up: cmd.actions.contains(ActionFlags::GEAR_UP),
                 countermeasure: cmd.actions.contains(ActionFlags::FIRE_COUNTERMEASURE),
+                melee: cmd.actions.contains(ActionFlags::MELEE),
             })
         }
     }
@@ -737,6 +743,7 @@ pub fn write_entry_input_guarded(
     push_eia(EIA_ORDER, input.spot_target);
     push_eia(EIA_SWITCH_PRIMARY, input.switch_primary);
     push_eia(EIA_FIRE_COUNTERMEASURE, input.countermeasure);
+    push_eia(EIA_MELEE_ATTACK, input.melee);
     // In an aeroplane's seat `EiaDynamicGadget2` is the landing gear, held up (BF43-RE-01; the host's gear watch
     // holds it the same way for the human).
     push_eia(
@@ -795,6 +802,52 @@ pub struct OpforNemesisAdapter {
     facing: BTreeMap<u32, f32>,
     /// Each bot's last command: (intent, fire primary), by entity index (the combat log's fight state).
     last_command: BTreeMap<u32, (HighLevelIntent, bool)>,
+}
+
+/// One cover event as a `bot_cover` line (round BOT-44): `{"ev":"bot_cover","t","pid","event","why","source","full",
+/// "destructible","pos"}`; `why` is the leave reason (null otherwise), `pos` the spot in the game's frame.
+pub fn cover_event_line(now_s: f32, pid: u32, e: &nemesis_ai::CoverEvent) -> String {
+    let why = match e.kind {
+        nemesis_ai::CoverEventKind::Leave(w) => format!("\"{}\"", w.name()),
+        _ => "null".to_string(),
+    };
+    let p = nemesis_to_fb(e.spot.pos);
+    format!(
+        r#"{{"ev":"bot_cover","t":{now_s:.1},"pid":{pid},"event":"{}","why":{why},"source":"{}","full":{},"destructible":{},"pos":[{:.1},{:.1},{:.1}]}}"#,
+        e.kind.name(),
+        e.spot.source.name(),
+        e.spot.full,
+        e.spot.destructible,
+        p[0],
+        p[1],
+        p[2]
+    )
+}
+
+/// A bot's cover counters for its `bot_combat` line (round BOT-44): `"cover":"<phase>","cov":{...}`; times in
+/// seconds (cumulative over the match).
+pub fn cover_json(c: Option<&nemesis_ai::CoverStatus>) -> String {
+    let Some(c) = c else {
+        return "\"cover\":null".to_string();
+    };
+    let s = &c.stats;
+    format!(
+        r#""cover":"{}","cov":{{"moves":{},"arrivals":{},"peeks":{},"baked":{},"sampled":{},"in_s":{:.1},"in_fire_s":{:.1},"open_fire_s":{:.1},"reload_s":{:.1},"heal_s":{:.1},"destroyed":{},"exposed":{},"empty":{}}}"#,
+        c.phase.name(),
+        s.moves,
+        s.arrivals,
+        s.peeks,
+        s.baked,
+        s.sampled,
+        s.in_cover_s,
+        s.in_cover_fire_s,
+        s.open_fire_s,
+        s.reload_in_cover_s,
+        s.heal_in_cover_s,
+        s.dropped_destroyed,
+        s.dropped_exposed,
+        s.searches_empty
+    )
 }
 
 /// What the host asked for one bot, by entity index, until (and after) it reaches the bot's agent.
@@ -1183,6 +1236,31 @@ impl OpforNemesisAdapter {
         Some(format!(
             r#"{{"ev":"bot_veh","t":{now_s:.1},"pid":{entity_index},"kind":"overwatch","moves":{moves},"why":"{why}","vantage":{vantage}}}"#
         ))
+    }
+
+    /// The cover events since the last call as `bot_cover` log lines (round BOT-44; positions in the game's frame).
+    /// Peeks are left out (counted in the fight-state line's `cov`); claims, arrivals and leaves carry the spot.
+    pub fn cover_lines(&mut self, now_s: f32) -> Vec<String> {
+        self.manager
+            .take_cover_events()
+            .into_iter()
+            .filter(|e| !matches!(e.event.kind, nemesis_ai::CoverEventKind::Peek))
+            .map(|e| cover_event_line(now_s, e.entity.index(), &e.event))
+            .collect()
+    }
+
+    /// A bot's cover state (round BOT-44), by entity index.
+    pub fn cover_of(&self, entity_index: u32) -> Option<nemesis_ai::CoverStatus> {
+        let agent = self
+            .runtime
+            .agents()
+            .agent_for_entity(EntityId::new(entity_index, 0))?;
+        self.manager.cover_status(agent)
+    }
+
+    /// The runtime blocks the bots' stuck ladder placed (ROADMAP 11.1 / 11.2): how many are live.
+    pub fn area_blocks_live(&self) -> usize {
+        self.manager.area_blocks().blocks().len()
     }
 
     /// The level's ground cover for the bots' sight (round BOT-17; `None`: no grass).
@@ -4667,6 +4745,7 @@ mod ais_hooks {
             if is_virtual_bot {
                 seat_eye_step(adapter, &ps);
                 craft_step(adapter, &ps);
+                cover_step(adapter, &ps, seat_clock_s());
             }
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
@@ -4766,9 +4845,67 @@ mod ais_hooks {
                 inp.fire_secondary = true;
             }
             lcvp_step(&ps, &inp);
+            if ps.alive && !ps.in_vehicle {
+                pose_step(&mut inp, &ps, now);
+            }
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
         }
+    }
+
+    // ---- Cover and stance (round BOT-44) ---------------------------------------------------------------------
+
+    /// Each bot's cover phase as last seen alive (its `bot_cover` death line reads it: Nemesis forgets the spot
+    /// once it sees the death).
+    static COVER_SEEN: Mutex<BTreeMap<u32, &'static str>> = Mutex::new(BTreeMap::new());
+    /// Each bot's pose button (`crate::pose_ctl`).
+    static POSE_CTL: Mutex<BTreeMap<u32, crate::pose_ctl::PoseCtl>> = Mutex::new(BTreeMap::new());
+
+    /// The cover events as `bot_cover` lines (with `[dev] bot_combat_log`), and the bot's phase for its death line.
+    fn cover_step(adapter: &mut OpforNemesisAdapter, ps: &PlayerSnapRaw, now: f32) {
+        let lines = adapter.cover_lines(now);
+        if COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0 {
+            for l in &lines {
+                crate::host::log_line(l);
+            }
+        }
+        if ps.alive
+            && let Ok(mut m) = COVER_SEEN.try_lock()
+        {
+            let phase = adapter
+                .cover_of(ps.pid)
+                .map_or("none", |c| c.phase.name());
+            m.insert(ps.pid, phase);
+        }
+    }
+
+    /// The bot's phase as last seen alive.
+    fn cover_seen(pid: u32) -> &'static str {
+        COVER_SEEN
+            .try_lock()
+            .ok()
+            .and_then(|m| m.get(&pid).copied())
+            .unwrap_or("none")
+    }
+
+    /// The pose button from the wanted stance and the read pose (`crate::pose_ctl`).
+    fn pose_step(inp: &mut FrostbiteEntryInputState, ps: &PlayerSnapRaw, now: f32) {
+        if let Ok(mut m) = POSE_CTL.try_lock() {
+            let c = m.entry(ps.pid).or_default();
+            inp.crouch = c.step(
+                inp.crouch,
+                ps.cues.pose.map(|p| u8::try_from(p).unwrap_or(u8::MAX)),
+                now,
+            );
+        }
+    }
+
+    /// The bot's pose button counters: (presses, seconds the read pose differed from the wanted one).
+    fn pose_counters(pid: u32) -> Option<(u32, f32)> {
+        POSE_CTL
+            .try_lock()
+            .ok()
+            .and_then(|m| m.get(&pid).map(|c| (c.presses, c.mismatch_s)))
     }
 
     // ---- Aircraft and boats (round BOT-15, `crate::craft`) -----------------------------------------------------
@@ -7680,6 +7817,16 @@ mod ais_hooks {
             }
             if let Some(d) = log.observe(now, ps.pid, ps.team_id, bot, ps.alive, ps.pos_fb, ps.in_vehicle) {
                 crate::host::log_line(&d.line());
+                // Round BOT-44: where the bot died, in cover or in the open (its phase as last seen alive).
+                if bot && !ps.in_vehicle {
+                    let phase = cover_seen(ps.pid);
+                    let in_cover = matches!(phase, "hidden" | "peek");
+                    crate::host::log_line(&format!(
+                        r#"{{"ev":"bot_cover","t":{now:.1},"pid":{},"event":"death","phase":"{phase}","in_cover":{in_cover},"cause":"{}"}}"#,
+                        ps.pid,
+                        d.cause.name()
+                    ));
+                }
             }
             if log.minute_due(now) {
                 // each team's tickets (Conquest) or lives (Rush) as the mode's counters read now; -1 = none
@@ -7734,9 +7881,16 @@ mod ais_hooks {
         let fire = counters.unwrap_or_default();
         let state = GLOBAL_ADAPTER.try_lock().ok().and_then(|g| {
             g.as_ref()
-                .map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid)))
+                .map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid), a.cover_of(ps.pid)))
         });
-        let (state, facing) = state.unwrap_or((None, None));
+        let (state, facing, cover) = state.unwrap_or((None, None, None));
+        // Round BOT-44: cover phase and counters, the read pose and the pose button's counters.
+        let cover_txt = format!(
+            "{},\"pose\":{},\"pose_ctl\":{}",
+            super::cover_json(cover.as_ref()),
+            ps.cues.pose.map_or("null".to_string(), |p| p.to_string()),
+            pose_counters(ps.pid).map_or("null".to_string(), |(n, m)| format!("[{n},{m:.1}]"))
+        );
         let near = FRAME_BATCHER
             .try_lock()
             .ok()
@@ -7779,7 +7933,7 @@ mod ais_hooks {
             |w| format!("\"slot\":{},\"slots\":{}", w.current, slots_json(w)),
         );
         crate::host::log_line(&format!(
-            "{{\"ev\":\"bot_combat\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"alive\":{},\"veh\":{},\"pos\":[{:.0},{:.0},{:.0}],\"facing_deg\":{:.0},{st_txt},\"fire_cmd\":{},\"fire_seen\":{},\"miss\":{},{ammo_txt},{near_txt}}}",
+            "{{\"ev\":\"bot_combat\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"alive\":{},\"veh\":{},\"pos\":[{:.0},{:.0},{:.0}],\"facing_deg\":{:.0},{st_txt},\"fire_cmd\":{},\"fire_seen\":{},\"miss\":{},{ammo_txt},{near_txt},{cover_txt}}}",
             ps.pid,
             ps.team_id,
             ps.alive,
