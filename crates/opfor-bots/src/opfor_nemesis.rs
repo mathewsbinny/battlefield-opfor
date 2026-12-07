@@ -819,6 +819,8 @@ pub struct OpforNemesisAdapter {
     last_command: BTreeMap<u32, (HighLevelIntent, bool)>,
     /// Fire only at live full-awareness sight, and each new sighting (rounds BOT-17 / BOT-18).
     awareness: crate::awareness_audit::AwarenessAudit,
+    /// Rounds BOT-20 / BOT-22: reaction, time to first hit, aim error, snaps and movement (`bot_aimstat` lines).
+    aim_audit: crate::aim_audit::AimAudit,
 }
 
 /// One cover event as a `bot_cover` line (round BOT-44): `{"ev":"bot_cover","t","pid","event","why","source","full",
@@ -954,6 +956,7 @@ impl OpforNemesisAdapter {
             facing: BTreeMap::new(),
             last_command: BTreeMap::new(),
             awareness: crate::awareness_audit::AwarenessAudit::default(),
+            aim_audit: crate::aim_audit::AimAudit::default(),
         }
     }
 
@@ -1041,6 +1044,64 @@ impl OpforNemesisAdapter {
             }
             crate::host::log_line(&s.line(now));
         }
+    }
+
+    /// Rounds BOT-20 / BOT-22: each bot's aim and movement this step against the truth the host reads (the threat's
+    /// true body, never shown to the bot), plus the hits `shot_stats` credited since the last step; with
+    /// `[dev] bot_combat_log` a cumulative `bot_aimstat` line every six log periods.
+    fn audit_aim(&mut self, commands: &[AgentCommand], dt_s: f32) {
+        self.aim_audit.tick(dt_s);
+        for (shooter, target) in crate::aim_audit::take_pending_hits() {
+            self.aim_audit.note_hit(shooter, target);
+        }
+        let components = self.runtime.components();
+        let posture = |f: EntityStateFlags| {
+            nemesis_ai::posture_index(
+                f.contains(EntityStateFlags::CROUCHED),
+                f.contains(EntityStateFlags::PRONE),
+            )
+        };
+        for cmd in commands {
+            let me = cmd.entity_id.index();
+            let flags = components.flags.get(cmd.entity_id).copied().unwrap_or(EntityStateFlags::NONE);
+            let on_foot = flags.contains(EntityStateFlags::ALIVE) && !flags.contains(EntityStateFlags::IN_VEHICLE);
+            let primary = self.manager.belief_for(cmd.agent_id).and_then(|b| b.primary_threat().copied());
+            let eye = components
+                .transforms
+                .get(cmd.entity_id)
+                .map(|t| t.position + Vec3::new(0.0, 0.0, nemesis_ai::EYE_HEIGHT_M[posture(flags)]));
+            let body = primary.and_then(|c| {
+                let tf = components.flags.get(c.entity_id).copied().unwrap_or(EntityStateFlags::NONE);
+                components
+                    .transforms
+                    .get(c.entity_id)
+                    .map(|t| t.position + Vec3::new(0.0, 0.0, nemesis_ai::BODY_AIM_HEIGHT_M[posture(tf)]))
+            });
+            let view = crate::aim_audit::StepView {
+                bot: me,
+                on_foot,
+                aim: cmd.aim_dir,
+                move_dir: cmd.move_dir,
+                moving: cmd.desired_speed > 0.1 && cmd.move_dir.length_sq() > 1e-6,
+                fire: cmd.actions.contains(ActionFlags::FIRE_PRIMARY),
+                crouch: cmd.actions.contains(ActionFlags::CROUCH),
+                sprint: cmd.actions.contains(ActionFlags::SPRINT),
+                threat: primary.map(|c| (c.entity_id.index(), c.engageable())),
+                eye,
+                body,
+            };
+            self.aim_audit
+                .observe(&view, dt_s, nemesis_ai::HUMAN_MAX_TURN_RATE_RAD_PER_SEC);
+        }
+        let every = COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) as f32;
+        if every > 0.0 && self.aim_audit.line_due(every * 6.0) {
+            crate::host::log_line(&self.aim_audit.line());
+        }
+    }
+
+    /// The aim audit (rounds BOT-20 / BOT-22).
+    pub fn aim_audit(&self) -> &crate::aim_audit::AimAudit {
+        &self.aim_audit
     }
 
     /// Every bot's fire counters summed (`blind_fire` must be 0).
@@ -1786,6 +1847,7 @@ impl OpforNemesisAdapter {
         }
         self.log_decisions(&out.commands);
         self.audit_awareness(&out.commands, input.dt_seconds);
+        self.audit_aim(&out.commands, input.dt_seconds);
         for cmd in &out.commands {
             let e = cmd.entity_id.index();
             if let Some(yaw) = facing_yaw(cmd) {
@@ -8007,7 +8069,10 @@ mod ais_hooks {
             } else {
                 None
             };
-            stats.observe_health(now, ps.pid, health);
+            if let Some((shooter, target)) = stats.observe_health(now, ps.pid, health) {
+                // Round BOT-20: the aim audit's time to first hit (taken on the adapter's next step).
+                crate::aim_audit::queue_hit(shooter, target);
+            }
             if bot {
                 match weapons.and_then(|w| w.slot(w.current).map(|s| (w.current, s.in_mag))) {
                     Some((slot, mag)) => stats.observe_magazine(now, ps.pid, slot, mag, aim_target),
@@ -8681,6 +8746,53 @@ mod tests {
             assert_eq!(st.threat_src, Some("visual"));
             assert_eq!(st.threat_aw, Some(1.0));
         }
+    }
+
+    #[test]
+    fn the_aim_audit_sees_human_reactions_no_snaps_and_strafes() {
+        // Rounds BOT-20 / BOT-22: the same two bots; the audit's reaction, error and movement counters.
+        let mut adapter = OpforNemesisAdapter::new(
+            795_746,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let soldier = |i: u32, team: u16, x: f32| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: LocomotionDomain::Foot,
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: true,
+            in_vehicle: false,
+            cues: SoldierCues::default(),
+        };
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        for _ in 0..300 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let _ = adapter.ingest_world_snapshot(&snap);
+        }
+        let a = adapter.aim_audit();
+        assert!(a.engagements >= 1 && a.fire_steps > 0, "{}", a.line());
+        assert_eq!(a.snaps, 0, "{}", a.line());
+        // at least the 200 ms floor between full awareness and the first shot
+        assert!(a.reactions_ms().iter().all(|&r| r >= 199.0), "{:?}", a.reactions_ms());
+        assert!(a.strafe_steps > 0, "a fight at 15 m strafes: {}", a.line());
+        // (a queued hit is global: another test's adapter may take it first, so it is not asserted here)
+        assert!(a.engagements_hit <= a.engagements);
     }
 
     #[test]

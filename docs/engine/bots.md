@@ -1,6 +1,6 @@
 # Bots in OPFOR
 
-**Status:** checked 2026-12-06. This page is OPFOR's bot specification: the project's rulings, how bots behave in
+**Status:** checked 2026-12-07. This page is OPFOR's bot specification: the project's rulings, how bots behave in
 each era and game mode, how the host connects them to the game, and what is built or still planned.
 
 How bots behave in general (perception, aim, squads, the commander, learning) is specified engine-neutrally in
@@ -267,7 +267,27 @@ line in the host log, and the game runs without bots.
   1.5 s, and gives a bag up after 20 s; it never knows of bags it could not have seen or heard (`scavenge.rs`,
   `bot_scavenge` lines). Other eras' bags refill nothing by walking (spec ANIM-KIT-3), so this runs on BF1943 only.
 - **Aim (BOT-40).** Bots raise their sights (`EiaZoom`) past 12 m and fire 0.3 s after; they aim from their eye at the
-  target's body by its posture, and lead at bullet speed. Human-like aim error stays BOT-20's.
+  target's body by its posture, and lead at bullet speed.
+- **Human-like aim (BOT-20).** Nemesis's aimer (its BEHAVIOUR_SPEC §5): a reaction of at least 200 ms before the aim
+  moves and again from full awareness to the first shot, a flick that misses by a share of its turn and settles, a
+  lag in following a moving target, lead with error, a sway that never vanishes, recoil only partly taken out,
+  a flinch when hit, wider opening shots, bursts by range. Each bot's traits are its own inside its difficulty's
+  band and inside the human caps; adaptive difficulty (`bot_roster` form and momentum) moves skill only inside them.
+  All of it is Nemesis tuning, not DICE data. The host still writes the aim the bot asks for; the game's own recoil
+  on that aim is not read yet (the kick per round is Nemesis's 0.012 rad until a host reads the weapon's own).
+- **Moving like a player (BOT-22).** Nemesis's `MoveStyle` (BEHAVIOUR_SPEC §6): strafes and stops in a fight within
+  45 m, backing off when hurt, crouching when stopped at range or under suppression (no prone: none of OPFOR's games
+  has one), sprinting between cover and on long walks with nothing in sight (`EiaSprint`), and a move direction that
+  turns like a stick. The host turns the move direction into throttle and strafe in the aim's frame (BOT-MOVE1), so
+  a strafe is the game's own strafe input, and the crouch goes through the pose button (`pose_ctl`).
+- **Aim and movement audit (BOT-20 / BOT-22; `aim_audit.rs`).** With `[dev] bot_combat_log` the host writes a
+  cumulative `bot_aimstat` line every six log periods, measured from the commands against the true positions it
+  reads (never shown to a bot): engagements and those hit, reaction (`react_ms` p10 / p50 / p90, full awareness to
+  the first fire command), time to first hit (`ttfh_s`, to the first hit `shot_stats` credits the bot on that
+  target), aim error at the first shot and on every firing step (degrees: quantiles and a histogram with edges 1, 2,
+  4, 8, 16), aim `snaps` (steps on foot turning faster than the cap; must be 0) and `max_turn_dps`, and movement:
+  steps on foot, moving, in fights, strafing, sprinting, crouched, stance changes and move-direction snaps (more
+  than 90 degrees in one step).
 
 ### 3.3 Vehicles (BOT-07)
 - Bots board natively first and choose a seat while respecting the per-seat AI restrictions; stationary guns are
@@ -435,9 +455,9 @@ line in the host log, and the game runs without bots.
 | BOT-15 | Flying and sailing | built: helicopters, BF1943 planes and boats through the seat input path, LCVP release for bots (§3.3); live check pending; plane landing left over | |
 | BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | built: turret aim on the game's rotor actions, named seat refusals and the vehicle cap, humans first (§3.3); human seat takeover needs the user | |
 | BOT-19 | Personalities | planned (v1) | 10 h |
-| BOT-20 | Human-like aim | planned (v1) | 14 h |
+| BOT-20 | Human-like aim | built: per-bot reaction, flick and settle, tracking lag, lead error, sway, recoil, flinch, opening shots, bursts by range, caps; `bot_aimstat` audit (§3.2); live check pending | 14 h |
 | BOT-21 | Hearing and investigating | planned (v1) | 10 h |
-| BOT-22 | Moving like a player | planned (v1) | 14 h |
+| BOT-22 | Moving like a player | built: strafes and stops, back-off, stance with hold, sprint, heading limit (§3.2); live check pending; route variety left over | 14 h |
 | BOT-23 | Using destruction | planned (v1) | 14 h |
 | BOT-24 | Voice callouts in each era's VO | planned (v1) | 8 h |
 | BOT-25 | Learning on every map | planned (v1) | 12 h |

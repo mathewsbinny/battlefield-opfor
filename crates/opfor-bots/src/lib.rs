@@ -20,6 +20,7 @@
 )]
 
 mod ai_runtime;
+mod aim_audit;
 mod area_guard;
 mod awareness_audit;
 mod bot_roster;

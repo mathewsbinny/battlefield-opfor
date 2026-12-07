@@ -33,6 +33,7 @@ pub fn band_of(dist_m: f32) -> usize {
 #[derive(Copy, Clone, Debug)]
 struct Shot {
     t: f32,
+    shooter: u32,
     target: u32,
     band: usize,
 }
@@ -78,7 +79,12 @@ impl ShotStats {
             let band = band_of(dist);
             self.shots[band] += fired;
             for _ in 0..fired {
-                self.recent.push_back(Shot { t, target, band });
+                self.recent.push_back(Shot {
+                    t,
+                    shooter,
+                    target,
+                    band,
+                });
             }
         }
         while self.recent.front().is_some_and(|s| t - s.t > HIT_WINDOW_S) {
@@ -92,15 +98,16 @@ impl ShotStats {
     }
 
     /// A player's health now (`None`: no soldier, which after a living one is a drop to 0: the killing hit). A drop
-    /// within [`HIT_WINDOW_S`] of a shot at it is a hit.
-    pub fn observe_health(&mut self, t: f32, pid: u32, health: Option<f32>) {
+    /// within [`HIT_WINDOW_S`] of a shot at it is a hit; returns (shooter, target) of the hit (round BOT-20: the
+    /// aim audit's time to first hit).
+    pub fn observe_health(&mut self, t: f32, pid: u32, health: Option<f32>) -> Option<(u32, u32)> {
         let prev = match health.filter(|h| h.is_finite()) {
             Some(h) => self.health.insert(pid, h).map(|p| (p, h)),
             None => self.health.remove(&pid).map(|p| (p, 0.0)),
         };
-        let Some((p, h)) = prev else { return };
+        let (p, h) = prev?;
         if p - h < MIN_DROP {
-            return;
+            return None;
         }
         if let Some(i) = self
             .recent
@@ -109,7 +116,9 @@ impl ShotStats {
             && let Some(s) = self.recent.remove(i)
         {
             self.hits[s.band] += 1;
+            return Some((s.shooter, s.target));
         }
+        None
     }
 
     /// The tally as one JSON line.
@@ -158,14 +167,15 @@ mod tests {
     #[test]
     fn magazine_drops_are_shots_and_health_drops_after_them_are_hits() {
         let mut s = ShotStats::new();
-        s.observe_health(0.0, 7, Some(100.0));
+        assert_eq!(s.observe_health(0.0, 7, Some(100.0)), None);
         s.observe_magazine(0.0, 1, 0, 30, Some((7, 30.0)));
         s.observe_magazine(0.1, 1, 0, 28, Some((7, 30.0)));
         assert_eq!(s.shots[2], 2);
-        s.observe_health(0.2, 7, Some(80.0));
+        // round BOT-20: the hit names its shooter and target (the aim audit's time to first hit)
+        assert_eq!(s.observe_health(0.2, 7, Some(80.0)), Some((1, 7)));
         assert_eq!(s.hits[2], 1);
         // a drop long after any shot is not this bot's hit
-        s.observe_health(2.0, 7, Some(60.0));
+        assert_eq!(s.observe_health(2.0, 7, Some(60.0)), None);
         assert_eq!(s.hits[2], 1);
         // a reload and a slot change re-base, they are not shots
         s.observe_magazine(3.0, 1, 0, 30, Some((7, 30.0)));
