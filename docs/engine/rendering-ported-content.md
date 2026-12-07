@@ -51,6 +51,11 @@ recorded ([CONVERSION_RECURRENCE_PREVENTION_2026-11-12.md](../research/opfor/CON
 - **Effects BFBC2 cannot express:** BF1943's aircraft-only flak proximity list (`VehicleDetonationTargets`), the
   emitters' `ClipScaleAlphaThreshold` and `OnCollisionSpeedThreshold`.
 - **Dx9** draws donors in OPFOR's pipeline (see [rendering-shaders.md](rendering-shaders.md#24-the-dx9-port)).
+  GFX-01 (2026-12-07): the host writes `DxVersion=11` (`10` where the GPU lacks Direct3D 11, from a feature-level
+  probe) into the BFBC1 and BF1943 era folders' `settings.ini` when it prepares them, also over a Dx9 copied from the
+  base game's settings on first use; a Dx9 the player set later is kept and the Hub's era page and the host log show a
+  one-line notice (also for BFBC2's folder when the Onslaught levels are installed). BFBC2 and Vietnam are unchanged.
+  Rules: `opfor_vfs::gfx`; the notice goes when GFX-02 makes Dx9 faithful.
 - **Look.** Wake's ambient effects (BF1943's clouds, fog and flies; BFBC2's mist and ambient-war set pieces) and the
   ported props' missing detail and dirt layers ([WW2_VISUAL_PARITY.md](../research/opfor/WW2_VISUAL_PARITY.md)
   sections 1 and 3) are improvement ideas, not defects; some clouds and fog came back with the effects port of

@@ -41,83 +41,9 @@ pub mod rules {
     #[cfg(test)]
     pub const OPFOR_KEY: &str = "Software\\Battlefield OPFOR\\BFBC2";
     pub const OBJECT_SUFFIX: &str = "-OPFOR";
-    /// The default user-data root's name under Documents (project-opfor-bfbc2 has `Project OPFOR`).
-    pub const ROOT_NAME: &str = "Battlefield OPFOR";
-
-    /// Where the user data goes: `None` for `shared` (the base game's folders).
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub enum Root {
-        Shared,
-        /// `<Documents>\Battlefield OPFOR` (resolved at the first lookup)
-        Default,
-        Path(PathBuf),
-    }
-
-    /// `[paths] userdata`: empty = the default, `shared`, or a path (environment variables expanded by
-    /// `expand`; a relative path is taken from the install root).
-    #[must_use]
-    pub fn parse_root(cfg: &str, install_root: &Path, expand: impl Fn(&str) -> String) -> Root {
-        let v = cfg.trim();
-        if v.is_empty() {
-            return Root::Default;
-        }
-        if v.eq_ignore_ascii_case("shared") {
-            return Root::Shared;
-        }
-        let e = expand(v);
-        let p = PathBuf::from(&e);
-        let absolute =
-            e.as_bytes().get(1) == Some(&b':') || e.starts_with("\\\\") || e.starts_with('\\');
-        Root::Path(if absolute { p } else { install_root.join(p) })
-    }
-
-    /// The `[paths] userdata` value in effect: the environment override when set, else the ini's.
-    #[must_use]
-    pub fn userdata_setting(env: Option<&str>, ini: Option<&str>) -> String {
-        env.or(ini).unwrap_or_default().to_string()
-    }
-
-    /// `%NAME%` expansion (unknown names stay as written, as `ExpandEnvironmentStrings` leaves them).
-    #[must_use]
-    pub fn expand_env(s: &str, get: impl Fn(&str) -> Option<String>) -> String {
-        let mut out = String::new();
-        let mut rest = s;
-        while let Some(i) = rest.find('%') {
-            out.push_str(&rest[..i]);
-            let after = &rest[i + 1..];
-            match after.find('%') {
-                Some(j) if j > 0 => {
-                    let name = &after[..j];
-                    match get(name) {
-                        Some(v) => out.push_str(&v),
-                        None => {
-                            out.push('%');
-                            out.push_str(name);
-                            out.push('%');
-                        }
-                    }
-                    rest = &after[j + 1..];
-                }
-                _ => {
-                    out.push('%');
-                    rest = after;
-                }
-            }
-        }
-        out.push_str(rest);
-        out
-    }
-
-    /// The era's folder under the root (the game appends `\BFBC2` to it). Vietnam is BFBC2's game mod and
-    /// shares BFBC2's folder, as in the base game.
-    #[must_use]
-    pub const fn era_folder(mode: ModeId) -> &'static str {
-        match mode {
-            ModeId::Bfbc2 | ModeId::Vietnam => "BFBC2",
-            ModeId::Bfbc1 => "BFBC1",
-            ModeId::Bf1943 => "BF1943",
-        }
-    }
+    pub use opfor_vfs::userdata::{
+        ROOT_NAME, Root, era_folder, expand_env, parse_root, userdata_setting,
+    };
 
     /// This host's earlier folder for an era (`<Documents>\Project OPFOR\<era>`), whose data is the era's own:
     /// BFBC1 and BF1943 only. Its BFBC2 era shared project-opfor-bfbc2's folder, which stays that project's.
@@ -262,7 +188,7 @@ unsafe extern "system" {
 }
 
 /// The environment variable that overrides `[paths] userdata`.
-pub const USERDATA_ENV: &str = "OPFOR_USERDATA";
+pub use opfor_vfs::userdata::USERDATA_ENV;
 static ROOT: OnceLock<rules::Root> = OnceLock::new();
 static INSTALL_ROOT: OnceLock<std::path::PathBuf> = OnceLock::new();
 static DEFAULT_SETTINGS: OnceLock<String> = OnceLock::new();
@@ -376,6 +302,16 @@ pub fn active_documents() -> Option<PathBuf> {
             &era_dir.join("BFBC2").join("input"),
             folder,
             INSTALL_ROOT.get().map(PathBuf::as_path),
+        );
+        // GFX-01: the ported eras on Dx10 / Dx11, before the game reads settings.ini
+        let onslaught = INSTALL_ROOT
+            .get()
+            .is_some_and(|r| r.join("modules").join("onslaught").is_dir());
+        crate::gfx_api::apply(
+            &era_dir.join("BFBC2").join("settings.ini"),
+            mode,
+            fresh,
+            onslaught,
         );
     }
     Some(era_dir)
