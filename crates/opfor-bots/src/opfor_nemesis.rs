@@ -1047,6 +1047,11 @@ impl OpforNemesisAdapter {
         self.nav = Some(nav);
     }
 
+    /// A seated bot's eye, by entity index (round BOT-45): its seat's gun or camera; `None` clears it.
+    pub fn set_seat_eye(&mut self, entity_index: u32, eye: Option<nemesis_ai::SeatEye>) {
+        self.manager.set_seat_eye(EntityId::new(entity_index, 0), eye);
+    }
+
     /// The level's ground cover for the bots' sight (round BOT-17; `None`: no grass).
     pub fn set_concealment(&mut self, grid: Option<nemesis_ai::ConcealmentGrid>) {
         self.manager.set_concealment(grid);
@@ -4187,6 +4192,9 @@ mod ais_hooks {
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
             );
             batcher.observe_cues(ps.pid, ps.cues);
+            if is_virtual_bot {
+                seat_eye_step(adapter, &ps);
+            }
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
             }
@@ -4462,6 +4470,94 @@ mod ais_hooks {
         ])
     }
 
+    /// Where a seated bot looks from (round BOT-45): its seat's gun (the rig's elevation rotor, else its traverse
+    /// rotor: origin raised to the sight, facing the gun's yaw), else the seat's height over the vehicle's origin; a
+    /// passenger who keeps his own weapon looks from his soldier. Frostbite frame; the yaw is Nemesis's (radians,
+    /// counter-clockwise from +X). `None` on foot or when nothing is readable.
+    fn seat_eye_fb(ps: &PlayerSnapRaw) -> Option<([f32; 3], Option<f32>, &'static str)> {
+        let (vehicle, seat_no) = ps.seat?;
+        let kind = cached_seat_kind(vehicle, seat_no);
+        if kind == Some(crate::bot_seats::SeatKind::Soldier) {
+            let p = ps.pos_fb?;
+            return Some(([p[0], p[1] + SOLDIER_SEAT_EYE_M, p[2]], None, "soldier"));
+        }
+        let m = read_entity_matrix_fb(vehicle)?;
+        let rig = turret_rig(vehicle, seat_no);
+        if let Some(r) = rig.elevation.or(rig.traverse)
+            && let Some((_, org)) = crate::turret::forward_and_origin(&LiveMemory, r.transform)
+            && let Some(fw) = turret_forward(vehicle, &rig)
+        {
+            let d = [org[0] - m[12], org[1] - m[13], org[2] - m[14]];
+            let world = if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 20.0 * 20.0 {
+                org
+            } else {
+                [
+                    m[12] + org[0] * m[0] + org[1] * m[4] + org[2] * m[8],
+                    m[13] + org[0] * m[1] + org[1] * m[5] + org[2] * m[9],
+                    m[14] + org[0] * m[2] + org[1] * m[6] + org[2] * m[10],
+                ]
+            };
+            let n = super::fb_to_nemesis(fw);
+            let yaw = (n.x * n.x + n.y * n.y > 1e-6).then(|| n.y.atan2(n.x));
+            return Some(([world[0], world[1] + GUN_SIGHT_OVER_PIVOT_M, world[2]], yaw, "gun"));
+        }
+        Some(([m[12], m[13] + SEAT_EYE_OVER_ORIGIN_M, m[14]], None, "seat"))
+    }
+
+    /// Per bot: the seat whose eye was last logged.
+    static SEAT_EYE_LOGGED: Mutex<BTreeMap<u32, (usize, u8, &'static str)>> = Mutex::new(BTreeMap::new());
+
+    /// Hands a seated bot's eye to its perception (round BOT-45; `nemesis_ai::SeatEye`), logged once per seat.
+    fn seat_eye_step(adapter: &mut OpforNemesisAdapter, ps: &PlayerSnapRaw) {
+        let eye = if ps.alive { seat_eye_fb(ps) } else { None };
+        adapter.set_seat_eye(
+            ps.pid,
+            eye.map(|(e, yaw, _)| nemesis_ai::SeatEye {
+                eye: super::fb_to_nemesis(e),
+                yaw_rad: yaw,
+            }),
+        );
+        let (Some((e, yaw, src)), Some((v, s))) = (eye, ps.seat) else {
+            return;
+        };
+        let Ok(mut g) = SEAT_EYE_LOGGED.try_lock() else {
+            return;
+        };
+        if g.get(&ps.pid) == Some(&(v, s, src)) {
+            return;
+        }
+        g.insert(ps.pid, (v, s, src));
+        let p = ps.pos_fb.unwrap_or([0.0; 3]);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_veh","t":{:.1},"pid":{},"kind":"eye","vehicle":"{v:#x}","seat":{s},"src":"{src}","eye_over_pos":[{:.2},{:.2},{:.2}],"yaw_deg":{}}}"#,
+            seat_clock_s(),
+            ps.pid,
+            e[0] - p[0],
+            e[1] - p[1],
+            e[2] - p[2],
+            yaw.map_or("null".into(), |y| format!("{:.0}", y.to_degrees())),
+        ));
+    }
+
+    /// A seat's kind from the scan's seat tables (`None` until the vehicle is scanned).
+    fn cached_seat_kind(vehicle: usize, seat_no: u8) -> Option<crate::bot_seats::SeatKind> {
+        SEAT_CACHE
+            .try_lock()
+            .ok()?
+            .get(&vehicle)?
+            .1
+            .iter()
+            .find(|i| i.index == seat_no)
+            .map(|i| i.kind)
+    }
+
+    /// The sight over a gun's elevation pivot, metres (a gunner's optic or a cupola sits above the trunnion) [E].
+    const GUN_SIGHT_OVER_PIVOT_M: f32 = 0.4;
+    /// A seat without a gun: its eye over the vehicle's origin, metres (a driver's hatch, a jeep's seat) [E].
+    const SEAT_EYE_OVER_ORIGIN_M: f32 = 1.8;
+    /// A passenger who keeps his own weapon: his eye over his soldier's origin, seated, metres [E].
+    const SOLDIER_SEAT_EYE_M: f32 = 1.2;
+
     /// A seated bot's axes (round BOT-16): a seat with a turret drives its rotors toward the aim (the rotors' own
     /// `RotationInput`, measured on the rotor's world transform; `crate::turret`), keeping the driver's own axes on
     /// a driver's seat of a vehicle; the gun fires only when it points near the aim (`hold_fire`). A gunner's or
@@ -4593,16 +4689,7 @@ mod ais_hooks {
             .try_lock()
             .map(|mut d| d.entry(player).or_default().step(goal, &view))
             .unwrap_or((SeatAct::None, None));
-        let kind = ps.seat.and_then(|(v, s)| {
-            SEAT_CACHE
-                .try_lock()
-                .ok()?
-                .get(&v)?
-                .1
-                .iter()
-                .find(|i| i.index == s)
-                .map(|i| i.kind)
-        });
+        let kind = ps.seat.and_then(|(v, s)| cached_seat_kind(v, s));
         let (axes, hold_fire) = ps
             .seat
             .map_or((None, false), |s| seat_axes(player, s, inp, kind));

@@ -24,7 +24,7 @@ use causeway_format::common::{AgentClass, Domain};
 use causeway_format::scene::{SEAT_PARACHUTE, SceneView, SiteKind};
 use causeway_nemesis::{BridgeCounters, BridgeOptions, CausewayNav, VehicleTemplate};
 use causeway_runtime::air::{HeliSpec, PlaneSpec};
-use causeway_runtime::multimodal::{SeatInfo, SeatRole, VehicleKind};
+use causeway_runtime::multimodal::{MmOptions, SeatInfo, SeatRole, VehicleKind};
 use causeway_runtime::vehicle::VehicleSpec;
 use causeway_runtime::{AgentClassId, RebuildBudget, World};
 use causeway_steer::{Buttons, Controller, SteerOutput};
@@ -608,6 +608,18 @@ impl Bc2Vehicle {
     }
 }
 
+/// What each vehicle class is worth over walking, per mille of its time (round BOT-45; causeway
+/// `MmOptions::class_time_permille`): armour and a main gun (tanks, APCs) 600, a transport (jeeps, quads) or a boat
+/// 800, a helicopter 900. With time alone the planner walked whenever walking was a few seconds faster, so bots
+/// rarely boarded (BOT-16: 2-9 boardings in 10-30 min on MP_005); a vehicle's value is the time it saves plus the
+/// fight it brings. The value grows with the distance driven, so a far objective favours a vehicle more.
+pub fn vehicle_values(c: &LevelClasses) -> Vec<(AgentClassId, u32)> {
+    [(c.heavy, 600), (c.light, 800), (c.boat, 800), (c.heli, 900)]
+        .into_iter()
+        .filter_map(|(id, w)| id.map(|id| (id, w)))
+        .collect()
+}
+
 /// A vehicle spawner of the level's scene (the `.cwscene` beside the `.cwnav`): seats in the spawner's frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpawnerSite {
@@ -775,6 +787,10 @@ impl NavHandle {
             boat: classes.boat,
             tick_hz: 30,
             rebuild_budget: Some(RebuildBudget::tiles(rebuild_tiles.max(1))),
+            mm: MmOptions {
+                class_time_permille: vehicle_values(&classes),
+                ..MmOptions::default()
+            },
             ..BridgeOptions::default()
         };
         let nav = CausewayNav::new(bytes, opts)
