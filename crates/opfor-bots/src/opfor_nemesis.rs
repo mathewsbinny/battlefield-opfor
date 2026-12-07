@@ -160,6 +160,17 @@ const EIA_DYNAMIC_GADGET2: i32 = 36;
 const EIA_MELEE_ATTACK: i32 = 37;
 const EIA_THROW_GRENADE: i32 = 38;
 const EIA_ORDER: i32 = 39;
+/// Whether bots may press the spot / order input (round BOT-11-14: the era's [`crate::bot_squads::CommandProfile`]
+/// shows spots; off in BFBC1 Faithful). Updated by the squad tick.
+static BOT_SPOT_INPUT: AtomicBool = AtomicBool::new(true);
+/// The player's command display choices (`user/commands.ini`, task BOT-14), read at install.
+static COMMAND_SETTINGS: std::sync::OnceLock<opfor_vfs::CommandSettings> = std::sync::OnceLock::new();
+
+/// The active era's command profile (task BOT-14): the era and the player's saved display choice.
+fn active_command_profile() -> crate::bot_squads::CommandProfile {
+    let settings = COMMAND_SETTINGS.get().copied().unwrap_or_default();
+    crate::bot_squads::CommandProfile::for_settings(crate::host::active_mode(), &settings)
+}
 
 // Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, `spec-task-notes.md`).
 const PLAYER_TEAM_OFFSET: usize = 0xA8;
@@ -740,7 +751,11 @@ pub fn write_entry_input_guarded(
         input.use_gadget || input.heal_or_revive || input.repair || input.resupply,
     );
     push_eia(EIA_THROW_GRENADE, input.throw_ordnance);
-    push_eia(EIA_ORDER, input.spot_target);
+    // A spot is pressed only where the era's command display shows spots (round BOT-11-14; BFBC1 Faithful: none).
+    push_eia(
+        EIA_ORDER,
+        input.spot_target && BOT_SPOT_INPUT.load(Ordering::Relaxed),
+    );
     push_eia(EIA_SWITCH_PRIMARY, input.switch_primary);
     push_eia(EIA_FIRE_COUNTERMEASURE, input.countermeasure);
     push_eia(EIA_MELEE_ATTACK, input.melee);
@@ -1357,6 +1372,26 @@ impl OpforNemesisAdapter {
     /// The smallest route graph used as navigation (round BOT-MODES-2; default [`MIN_ROUTE_NODES`]).
     pub fn set_min_route_nodes(&mut self, nodes: usize) {
         self.min_route_nodes = nodes;
+    }
+
+    /// The bots' communications since the last call (round BOT-11-14): spots, requests, claims.
+    pub fn take_comms(&mut self) -> Vec<nemesis_ai::CommsEvent> {
+        self.manager.take_comms_events()
+    }
+
+    /// The player id of a bot's agent (its game squad member), for carrying out its communications.
+    pub fn pid_of_agent(&self, agent: nemesis_proto::AgentId) -> Option<u32> {
+        self.manager
+            .game_squads()
+            .member_of_agent(agent)
+            .map(|(_, m)| m.member.0)
+    }
+
+    /// A spot the game shows `team` on the player `pid` (a human's, auto-spot, or a bot's own echoed): that team's
+    /// bots count it as spotted from the next tick, as the team's players see it on the minimap.
+    pub fn observe_game_spot(&mut self, team: u16, pid: u32) {
+        self.manager
+            .observe_spot(FactionId(team), EntityId::new(pid, 0), Tick(self.tick));
     }
 
     /// Decision B2's switch: a bot squad leader hands the lead to a human who joins (on by default).
@@ -4461,7 +4496,7 @@ mod ais_hooks {
 
     // ---- Game squads (round BOT-SQ1) -------------------------------------------------------------------------
 
-    use crate::bot_squads::{CommandDisplay, GameMemory, SquadCalls, SquadPoller};
+    use crate::bot_squads::{GameMemory, SquadCalls, SquadPoller};
 
     /// Every player's squad fields, polled each server frame (`on_server_player_update`).
     static SQUAD_POLLER: Mutex<Option<SquadPoller>> = Mutex::new(None);
@@ -4521,6 +4556,111 @@ mod ais_hooks {
             .unwrap_or(0)
                 != 0
         }
+
+        /// 0x659400 with `leader` as the sender, both spot vectors empty, request type 0 and `target`: the server's
+        /// own order path for a squad leader (the callee pops 0x6C bytes: 4 + 0x30 + 0x30 + 4 + 4; ecx unused).
+        /// An empty fixed vector is begin = end = capacity = 0 (the handler only walks [begin, end) and frees
+        /// nothing), so no buffer of ours is ever touched.
+        fn place_order(&mut self, leader: usize, target: usize) -> bool {
+            if !crate::ptr::is_user_ptr(leader) || !crate::ptr::is_user_ptr(target) {
+                return false;
+            }
+            #[rustfmt::skip]
+            type OrderFn = unsafe extern "stdcall" fn(
+                u32,
+                u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32,
+                u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32,
+                u32,
+                u32,
+            );
+            let handler: OrderFn = unsafe { std::mem::transmute(crate::bot_squads::ORDER_HANDLER_FN) };
+            let (l, t) = (leader as u32, target as u32);
+            crate::host::seh::call(
+                || {
+                    #[rustfmt::skip]
+                    unsafe {
+                        handler(
+                            l,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0,
+                            t,
+                        )
+                    };
+                    1
+                },
+                None,
+            )
+            .unwrap_or(0)
+                != 0
+        }
+
+        /// What 0x659400 does for each enemy in its spot vector: 0x6B6A10(spotter, 2) on the enemy's controllables
+        /// (player vtable +0x2C, then +0x30 when it is another one); only across teams.
+        fn spot(&mut self, spotter: usize, enemy: usize) -> bool {
+            if !crate::ptr::is_user_ptr(spotter) || !crate::ptr::is_user_ptr(enemy) {
+                return false;
+            }
+            let (Some(st), Some(et)) = (
+                guarded_u32(spotter + crate::bot_squads::PLAYER_TEAM_OFFSET),
+                guarded_u32(enemy + crate::bot_squads::PLAYER_TEAM_OFFSET),
+            ) else {
+                return false;
+            };
+            if st == et {
+                return false;
+            }
+            type SpotFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, u32);
+            let spot_fn: SpotFn = unsafe { std::mem::transmute(crate::bot_squads::SPOT_FN) };
+            let ctrls = player_controllables(enemy);
+            let mut any = false;
+            for (i, &c) in ctrls.iter().enumerate() {
+                if c == 0 || (i == 1 && c == ctrls[0]) {
+                    continue;
+                }
+                any |= crate::host::seh::call(
+                    || {
+                        unsafe { spot_fn(c, std::ptr::null_mut(), spotter, crate::bot_squads::SPOT_KIND_ACTIVE) };
+                        1
+                    },
+                    None,
+                )
+                .unwrap_or(0)
+                    != 0;
+            }
+            any
+        }
+    }
+
+    /// A player's controllables (player vtable +0x2C and +0x30, thiscall, no args), SEH-guarded; 0 for none.
+    fn player_controllables(player: usize) -> [usize; 2] {
+        let mut out = [0usize; 2];
+        let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
+            return out;
+        };
+        for (slot, o) in crate::bot_squads::PLAYER_CONTROLLABLE_VSLOTS
+            .iter()
+            .zip(out.iter_mut())
+        {
+            let Some(f) = guarded_u32(vt + slot).map(|f| f as usize) else {
+                continue;
+            };
+            if !crate::ptr::is_user_ptr(f) {
+                continue;
+            }
+            type GetFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+            let get: GetFn = unsafe { std::mem::transmute(f) };
+            let mut got = 0usize;
+            let _ = crate::host::seh::call(
+                || {
+                    got = unsafe { get(player, std::ptr::null_mut()) };
+                    1
+                },
+                None,
+            );
+            *o = if crate::ptr::is_user_ptr(got) { got } else { 0 };
+        }
+        out
     }
 
     /// About once a second: the polled squads go to nemesis, its joins and leaders go into the game, bot leaders'
@@ -4541,9 +4681,29 @@ mod ais_hooks {
         };
         let now_s = adapter.manager().clock_s();
         let actions = adapter.sync_squads(poller, now_s);
-        let display = era_command_display();
-        for e in poller.execute(&actions, &mut LiveSquadCalls, display) {
+        let profile = active_command_profile();
+        BOT_SPOT_INPUT.store(profile.spots, Ordering::Relaxed);
+        for e in poller.execute(&actions, &mut LiveSquadCalls, profile) {
             crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        // Round BOT-11-14: the bots' spots / requests / claims, shown per the era's command profile; then the spots
+        // the game shows (humans', auto-spot, the bots' own) go back to the spotted players' enemies.
+        let comms = adapter.take_comms();
+        let done = poller.execute_comms(&comms, &mut LiveSquadCalls, profile, |a| {
+            adapter.pid_of_agent(a)
+        });
+        for e in done {
+            crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        let shown = poller.spots_shown(&LiveMemory, player_controllables);
+        for &(team, pid) in &shown {
+            adapter.observe_game_spot(team, pid);
+        }
+        if !shown.is_empty() && frame.is_multiple_of(SQUAD_SYNC_EVERY * 10) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"spots_seen","n":{}}}"#,
+                shown.len()
+            ));
         }
         for o in poller.new_orders(&LiveMemory) {
             let verdict = adapter.observe_squad_order(&o, now_s);
@@ -4558,14 +4718,6 @@ mod ais_hooks {
             ));
         }
         poller.end_poll();
-    }
-
-    /// The display of squad commands for the active era (BOT-14 will read the user's choice; until then B1's
-    /// defaults).
-    fn era_command_display() -> CommandDisplay {
-        crate::host::active_mode()
-            .map(CommandDisplay::default_for)
-            .unwrap_or(CommandDisplay::Bfbc2Style)
     }
 
     /// Per-server-frame hook on `ServerPlayer::update(float dt)` (`0x0057_8960`).
@@ -8278,6 +8430,13 @@ pub fn install_hooks(opfor_root: &Path, cfg: &AisRest2Config) -> usize {
         return 0;
     }
     init_global(opfor_root, cfg);
+    let commands = opfor_vfs::CommandSettings::load(opfor_root);
+    let _ = COMMAND_SETTINGS.set(commands);
+    crate::host::log_line(&format!(
+        "opfor_nemesis: command display (user/commands.ini): bfbc1={} bf1943={}",
+        commands.bfbc1.as_str(),
+        commands.bf1943.as_str()
+    ));
     #[cfg(target_arch = "x86")]
     {
         ais_hooks::install()

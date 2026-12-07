@@ -34,7 +34,7 @@ These rulings hold until the project changes them.
 - **Behaviour depends on the game mode (2026-12-06),** not only the objective plan (BOT-34).
 
 ### 1.2 Squads, orders and display (2026-12-05)
-- **B1, display in BFBC1 and BF1943 Vanilla.** Two styles, chosen in Setup and in the Hub (BOT-14):
+- **B1, display in BFBC1 and BF1943 Vanilla.** Two styles, chosen in Setup and in the Hub (BOT-14; `user/commands.ini`):
   - **Faithful** (the default): bots coordinate internally and nothing the original game lacked is shown.
   - **BFBC2-style:** orders, the request wheel and spot markers are shown.
 
@@ -168,6 +168,34 @@ line in the host log, and the game runs without bots.
   every 21-38 s: the commander's reserve commit to a threatened own flag is urgent and skips the hysteresis, and as
   the threat flickered the ordinary re-plan took the squad away again. Nemesis now holds an urgent defend order for
   45 s after the last tick it was still urgent (`GameSquadConfig::urgent_hold_s`; BEHAVIOUR_SPEC §8.1).
+- **Orders, spots and requests in the game (BOT-11, round BOT-11-14; `bot_squads.rs`).**
+  - A bot leader's order goes through the server's own order handler 0x659400, the path a human's order takes: the
+    bot as sender, no spot targets, the flag or M-COM as target. The server does not check that the sender leads
+    the squad, so the host does (B3): it places an order only for a polled bot that the game shows leading that
+    squad, on its zone's target object. `bot_cmd` `order` lines say `placed` and `why` (`display`, `not_leader`,
+    `human`, `no_target`, `call_failed`).
+  - Reading orders: a member's `+0xB8C` points at a weak-reference cell whose word is the target object plus 4, so
+    the host resolves `*(*(+0xB8C)) - 4` (it read the word itself until this round, so a human's order never
+    resolved to a zone).
+  - A bot's spot is 0x6B6A10 (kind 2, active) on the enemy's controllables (player vtable +0x2C, +0x30), as the
+    handler does for a human's spot; only across teams, at most one per bot every 3 s, never on Hardcore. Spots the
+    game shows (a controllable's `+0x44` kind 1 or 2 with `+0xB0` seconds left; spotter at `+0xAC`) go back to
+    Nemesis for the spotter's team, so a human's spot helps the bots exactly as it helps players.
+  - Requests and claims ("let me heal") are logged (`bot_cmd` `request` / `ack`) but not voiced: the request
+    message is client-side (BOT-RE2 R2), so voicing them needs a hook site in the suite's patch-site table first.
+- **Display (BOT-14).** `user/commands.ini` (`[commands] bfbc1 = faithful | bfbc2`, `bf1943 = ...`), written by
+  Setup (on Install and Repair) and the Hub's settings page, read by the host at start. The host turns it into a
+  command profile per era:
+
+  | Era | Faithful (default) | BFBC2-style |
+  |---|---|---|
+  | BFBC2, Vietnam | everything (their own UI; no choice) | everything |
+  | BFBC1 | nothing: no game orders, no spots, the bots' spot input not pressed | orders, spots, requests |
+  | BF1943 Vanilla | orders and spots (BF1943's radio menu had them), no request wheel | orders, spots, requests |
+
+  Nemesis runs the same either way; the sim test `the_bots_act_the_same_whether_their_orders_are_shown_or_not`
+  proves equal state hashes with and without the orders shown. A human's own spot / order input in BFBC1 Faithful
+  is not blocked yet (it needs a client-side hook).
 
 ### 3.2 Perception inputs (BOT-17, BOT-18)
 - **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
@@ -390,10 +418,10 @@ line in the host log, and the game runs without bots.
 | BOT-03 | Targeting per vehicle seat and hand-held weapon | planned (later) | 32 h |
 | BOT-08 | Rush objectives found from the level | planned | 12 h |
 | BOT-09 | Object part index vs causeway's bake ordinal | planned | 6.5 h |
-| BOT-11 | Bots issue and follow orders and requests | planned (v1) | 24 h |
+| BOT-11 | Bots issue and follow orders and requests | built: game squads, bot leaders' orders through 0x659400, spots both ways, request board; requests not voiced; live check pending (§3.1) | 24 h |
 | BOT-12 | Every game mode's objective model | planned (v1) | 22 h |
 | BOT-13 | v1 acceptance gate: live matrix per era, mode and vehicle class | planned (v1) | 8 h |
-| BOT-14 | Faithful vs BFBC2-style display | planned (v1) | 6 h |
+| BOT-14 | Faithful vs BFBC2-style display | built: `user/commands.ini` from Setup and the Hub, per-era profile in the host (§3.1); live screenshots pending | 6 h |
 | BOT-15 | Flying and sailing | built: helicopters, BF1943 planes and boats through the seat input path, LCVP release for bots (§3.3); live check pending; plane landing left over | |
 | BOT-16 | Vehicle follow-ups: turrets, passenger seats, vehicle choice | built: turret aim on the game's rotor actions, named seat refusals and the vehicle cap, humans first (§3.3); human seat takeover needs the user | |
 | BOT-19 | Personalities | planned (v1) | 10 h |

@@ -20,14 +20,27 @@
 //! Every game-memory access goes through [`GameMemory`] and every game call through [`SquadCalls`], so the logic
 //! here runs in unit tests on synthetic memory. The live implementations sit in `opfor_nemesis`'s x86 hook module.
 //!
-//! Placing a bot leader's order in the game (the server handler 0x659400) waits for RE item R1 (its signature and
-//! message); until then a [`SquadAction::PlaceOrder`] is logged, and the squad follows it inside nemesis. Whether
-//! orders are shown at all is [`CommandDisplay`]'s choice (BOT-14's seam); nemesis behaves the same either way.
+//! Orders, spots and requests (round BOT-11-14; BOT-RE2's R1 / R4, re-read from the code this round):
+//! - A bot leader's order is placed the way a human's is: the server handler 0x659400 (callee pops 0x6C bytes:
+//!   sender player, two by-value 0x30-byte fixed vectors of spot targets, the request type, the order target
+//!   object), with empty vectors. It sets the order on the sender (player vtable +0x28), then attack / defend
+//!   (0x716D90), Rush's attacker flag (0x67A600) and the order event (0x669720). The server does not check the
+//!   sender leads the squad, so the host does (B3).
+//! - The order target a member holds: `+0xB8C` points at a weak-reference cell whose word is the target object
+//!   plus 4 (0x659400 compares `*(*(+0xB8C)) - 4` with the target).
+//! - A spot is 0x6B6A10 (thiscall on the spotted player's controllables, player vtable +0x2C and +0x30; args
+//!   spotter player and kind 2 = active), as 0x659400 does for each enemy in its spot vector. The spot state lives
+//!   on the controllable: `+0x44` kind (0 none, 1 passive, 2 active, 3 never), `+0xAC` the spotter (weak
+//!   reference), `+0xB0` seconds left (writer 0x6B2710, clear 0x6B27D0).
+//!
+//! What is shown is [`CommandProfile`]'s choice, from the era and the player's [`CommandDisplay`] (task BOT-14,
+//! `user/commands.ini`); nemesis behaves the same either way.
 
 use std::collections::BTreeMap;
 
-use nemesis_ai::{MemberId, MemberObservation, OrderKind, SquadAction};
+use nemesis_ai::{CommsEvent, MemberId, MemberObservation, OrderKind, RequestKind, SquadAction};
 use nemesis_proto::{AgentId, FactionId, ZoneId};
+pub use opfor_vfs::CommandDisplay;
 
 pub const PLAYER_TEAM_OFFSET: usize = 0xA8;
 pub const PLAYER_SQUAD_OFFSET: usize = 0xAC;
@@ -45,6 +58,20 @@ pub const SQUAD_JOIN_FN: usize = 0x0054_F430;
 pub const SQUAD_SET_LEADER_FN: usize = 0x0054_8E60;
 /// Teams 1..=4 (Conquest / Rush / Squad Rush use 1 and 2; Squad Deathmatch all four).
 pub const MAX_TEAMS: u16 = 4;
+/// The spot / order / request server handler (callee pops 0x6C: sender, vector, vector, type, target).
+pub const ORDER_HANDLER_FN: usize = 0x0065_9400;
+/// Spots a controllable (thiscall on the spotted controllable: spotter player, kind; ret 8).
+pub const SPOT_FN: usize = 0x006B_6A10;
+/// The player's controllables (soldier and vehicle; thiscall, no args), whose spot state shows the spot.
+pub const PLAYER_CONTROLLABLE_VSLOTS: [usize; 2] = [0x2C, 0x30];
+/// Spot kind active (a player's spot).
+pub const SPOT_KIND_ACTIVE: u32 = 2;
+pub const CONTROLLABLE_SPOT_KIND_OFFSET: usize = 0x44;
+pub const CONTROLLABLE_SPOTTER_OFFSET: usize = 0xAC;
+pub const CONTROLLABLE_SPOT_SECONDS_OFFSET: usize = 0xB0;
+/// Offsets from a player at which a weak reference's word may point (the object itself, its weak-reference base
+/// at +4 as the order target's, and the +0xC18 sub-object the spot vector's references hold).
+pub const PLAYER_REF_OFFSETS: [usize; 3] = [0, 4, 0xC18];
 
 /// Reads game memory (live: SEH-guarded reads; tests: a synthetic blob).
 pub trait GameMemory {
@@ -52,12 +79,16 @@ pub trait GameMemory {
     fn read_u8(&self, addr: usize) -> Option<u8>;
 }
 
-/// The game's squad calls (live: 0x54F430 / 0x548E60; tests: a recorder).
+/// The game's squad calls (live: 0x54F430 / 0x548E60 / 0x659400 / 0x6B6A10; tests: a recorder).
 pub trait SquadCalls {
     /// Puts `player` into `squad` of its team. True when the call ran.
     fn join_squad(&mut self, player: usize, squad: u8) -> bool;
     /// Makes `player` its squad's leader. True when the call ran.
     fn make_leader(&mut self, player: usize) -> bool;
+    /// Places `leader`'s squad order on the `target` object (a capture point or M-COM entity). True when it ran.
+    fn place_order(&mut self, leader: usize, target: usize) -> bool;
+    /// `spotter` spots the enemy player `enemy`. True when at least one of its controllables was spotted.
+    fn spot(&mut self, spotter: usize, enemy: usize) -> bool;
 }
 
 /// A raw `+0xA8` value as a team: 1..=4, else none (never made up from the player id).
@@ -266,29 +297,94 @@ pub fn should_log_skip(previous: Option<SpawnSkip>, now: SpawnSkip) -> bool {
     previous != Some(now)
 }
 
-/// How squad commands are shown (BOT-14's seam; the setting itself is BOT-14's). nemesis's behaviour never
-/// depends on it: only whether the host shows a bot leader's order in the game.
+/// What the host shows of the bots' squad commands in the active era (task BOT-14, the user's decision B1 and the
+/// coordinator's note on BF1943): the era and the player's [`CommandDisplay`] decide. The bots behave the same
+/// whatever this says; a hidden order, spot or request still happens inside nemesis.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub enum CommandDisplay {
-    /// The original's own UI only: bots coordinate internally (BFBC1, BF1943 Vanilla by default; B1).
-    Faithful,
-    /// BFBC2's orders, request wheel and spot markers.
-    Bfbc2Style,
+pub struct CommandProfile {
+    /// A bot leader's order is placed in the game (the squad's HUD shows it, the game's order scoring applies).
+    pub game_orders: bool,
+    /// A bot's spot is placed in the game (a spot marker for its team).
+    pub spots: bool,
+    /// A bot's requests and answers are voiced to the players (the commo rose's requests).
+    pub requests: bool,
 }
 
-impl CommandDisplay {
-    /// The default per era (B1): BFBC2 and Vietnam show BFBC2's commands; BFBC1 and BF1943 are faithful.
-    pub fn default_for(mode: opfor_vfs::ModeId) -> Self {
-        match mode {
-            opfor_vfs::ModeId::Bfbc2 | opfor_vfs::ModeId::Vietnam => Self::Bfbc2Style,
-            opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943 => Self::Faithful,
+impl CommandProfile {
+    /// Everything shown: BFBC2 and Vietnam (their original), or the BFBC2-style choice.
+    pub const ALL: Self = Self {
+        game_orders: true,
+        spots: true,
+        requests: true,
+    };
+    /// Nothing shown: BFBC1 Faithful (the console game had no orders, commo rose or spotting).
+    pub const NONE: Self = Self {
+        game_orders: false,
+        spots: false,
+        requests: false,
+    };
+
+    /// The profile of `mode` (None: no era known, BFBC2's) under `display`. BF1943 Vanilla's Faithful display
+    /// shows orders and spots (BF1943's own radio menu carried attack / defend and spot) but no request wheel.
+    pub fn for_era(mode: Option<opfor_vfs::ModeId>, display: CommandDisplay) -> Self {
+        use opfor_vfs::ModeId;
+        match (mode, display) {
+            (None | Some(ModeId::Bfbc2 | ModeId::Vietnam), _) | (_, CommandDisplay::Bfbc2Style) => {
+                Self::ALL
+            }
+            (Some(ModeId::Bfbc1), CommandDisplay::Faithful) => Self::NONE,
+            (Some(ModeId::Bf1943), CommandDisplay::Faithful) => Self {
+                game_orders: true,
+                spots: true,
+                requests: false,
+            },
         }
     }
 
-    /// A bot leader's order is placed visibly in the game.
-    pub fn shows_game_orders(self) -> bool {
-        self == Self::Bfbc2Style
+    /// The profile of `mode` under the player's saved choices.
+    pub fn for_settings(
+        mode: Option<opfor_vfs::ModeId>,
+        settings: &opfor_vfs::CommandSettings,
+    ) -> Self {
+        let display = mode.map_or(CommandDisplay::Bfbc2Style, |m| settings.display_for(m));
+        Self::for_era(mode, display)
     }
+}
+
+/// One controllable's spot state (BOT-RE2 R4).
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct SpotState {
+    pub kind: u32,
+    /// The spotter's weak-reference word (resolved against the polled players).
+    pub spotter_ref: u32,
+    pub seconds_left: f32,
+}
+
+impl SpotState {
+    /// Shown to the spotter's team now: a passive or active spot with time left.
+    pub fn shown(&self) -> bool {
+        matches!(self.kind, 1 | 2) && self.seconds_left > 0.0
+    }
+}
+
+/// Reads a controllable's spot state.
+pub fn read_spot_state(mem: &dyn GameMemory, controllable: usize) -> Option<SpotState> {
+    let kind = mem.read_u32(controllable + CONTROLLABLE_SPOT_KIND_OFFSET)?;
+    let cell = mem
+        .read_u32(controllable + CONTROLLABLE_SPOTTER_OFFSET)
+        .unwrap_or(0);
+    let spotter_ref = if cell == 0 {
+        0
+    } else {
+        mem.read_u32(cell as usize).unwrap_or(0)
+    };
+    let seconds_left =
+        f32::from_bits(mem.read_u32(controllable + CONTROLLABLE_SPOT_SECONDS_OFFSET)?);
+    Some(SpotState {
+        kind,
+        spotter_ref,
+        seconds_left,
+    })
 }
 
 /// One polled player.
@@ -326,12 +422,32 @@ pub enum Executed {
         squad: u8,
         ok: bool,
     },
-    /// A bot leader's order: logged (the game call waits for R1); `shown` is the display's choice.
+    /// A bot leader's order: `shown` is the profile's choice; `placed` whether the game took it; `why` the
+    /// reason it was not (`display`, `not_leader`, `human`, `no_target`, `call_failed`) or `placed`.
     Order {
         pid: u32,
         squad: u8,
         zone: u32,
         attack: bool,
+        shown: bool,
+        placed: bool,
+        why: &'static str,
+    },
+    /// A bot's spot of an enemy player: `shown` is the profile's choice, `ok` whether the game marked it.
+    Spot {
+        pid: u32,
+        target: u32,
+        shown: bool,
+        ok: bool,
+    },
+    /// A bot's request (`ack` false) or its claim of one (`ack` true; `pid` the responder, `other` the requester).
+    /// Requests are not voiced yet (no game path: BOT-RE2 R2's request message is client-side), so `shown` stays
+    /// false until it is.
+    Request {
+        pid: u32,
+        other: u32,
+        kind: RequestKind,
+        ack: bool,
         shown: bool,
     },
     /// The player is not known (left, or not polled yet).
@@ -387,16 +503,90 @@ impl SquadPoller {
         self.targets.insert(entity, (zone, pos_fb));
     }
 
-    /// The zone an order target names: the reference itself, or the object it points at (weak reference layout:
-    /// RE item R1 confirms which).
+    /// The zone an order target names. `+0xB8C` points at a weak-reference cell whose word is the target object
+    /// plus 4 (0x659400 compares `*(*(+0xB8C)) - 4` with the order target, round BOT-11-14); the reference itself
+    /// and the cell's word unchanged are accepted too.
     pub fn resolve_target(&self, mem: &dyn GameMemory, target: u32) -> Option<(u32, [f32; 3])> {
         if target == 0 {
             return None;
         }
         self.targets.get(&target).copied().or_else(|| {
             let inner = mem.read_u32(target as usize)?;
-            self.targets.get(&inner).copied()
+            self.targets
+                .get(&inner.wrapping_sub(4))
+                .or_else(|| self.targets.get(&inner))
+                .copied()
         })
+    }
+
+    /// The order target object of `zone` (the lowest registered entity of that zone).
+    pub fn zone_target(&self, zone: u32) -> Option<u32> {
+        self.targets
+            .iter()
+            .find(|(_, (z, _))| *z == zone)
+            .map(|(&e, _)| e)
+    }
+
+    /// The polled player a weak-reference word points into ([`PLAYER_REF_OFFSETS`]).
+    pub fn player_by_ref(&self, word: u32) -> Option<u32> {
+        if word == 0 {
+            return None;
+        }
+        let w = word as usize;
+        self.players.iter().find_map(|(&pid, p)| {
+            PLAYER_REF_OFFSETS
+                .iter()
+                .any(|&o| p.player.wrapping_add(o) == w)
+                .then_some(pid)
+        })
+    }
+
+    /// The spots the game shows now, as (the team that sees it, the spotted player's id): every polled player's
+    /// controllables (`controllables_of`, live: player vtable +0x2C / +0x30) are read for a shown spot; the team is
+    /// the spotter's, else (an unresolved spotter) the other team when only two teams play.
+    pub fn spots_shown(
+        &self,
+        mem: &dyn GameMemory,
+        controllables_of: impl Fn(usize) -> [usize; 2],
+    ) -> Vec<(u16, u32)> {
+        let teams: std::collections::BTreeSet<u16> = self
+            .players
+            .values()
+            .filter_map(|p| p.fields.team)
+            .collect();
+        let mut out = Vec::new();
+        for (&pid, p) in &self.players {
+            let Some(my_team) = p.fields.team else {
+                continue;
+            };
+            let mut seen = None;
+            for c in controllables_of(p.player) {
+                if c == 0 {
+                    continue;
+                }
+                let Some(st) = read_spot_state(mem, c).filter(SpotState::shown) else {
+                    continue;
+                };
+                let by_spotter = self
+                    .player_by_ref(st.spotter_ref)
+                    .and_then(|s| self.players.get(&s))
+                    .and_then(|s| s.fields.team)
+                    .filter(|&t| t != my_team);
+                let team = by_spotter.or_else(|| {
+                    (teams.len() == 2)
+                        .then(|| teams.iter().copied().find(|&t| t != my_team))
+                        .flatten()
+                });
+                if let Some(t) = team {
+                    seen = Some(t);
+                    break;
+                }
+            }
+            if let Some(t) = seen {
+                out.push((t, pid));
+            }
+        }
+        out
     }
 
     /// Every polled player in a team as a nemesis observation; `agent_of` maps a bot's player id to its agent.
@@ -469,13 +659,14 @@ impl SquadPoller {
         out
     }
 
-    /// Carries out nemesis's squad actions. Joins and leaders go to the game through `calls`; orders are logged
-    /// (shown or not by `display`).
+    /// Carries out nemesis's squad actions. Joins and leaders go to the game through `calls`; a bot leader's order
+    /// is placed in the game when `profile` shows orders, the leader is a polled bot and the game shows it leading
+    /// that squad (B3), and its zone has a target object.
     pub fn execute(
         &self,
         actions: &[SquadAction],
         calls: &mut dyn SquadCalls,
-        display: CommandDisplay,
+        profile: CommandProfile,
     ) -> Vec<Executed> {
         let mut out = Vec::new();
         for a in actions {
@@ -504,12 +695,95 @@ impl SquadPoller {
                     zone: ZoneId(zone),
                     kind,
                     ..
-                } => out.push(Executed::Order {
-                    pid: leader.0,
-                    squad,
-                    zone,
-                    attack: kind == OrderKind::Attack,
-                    shown: display.shows_game_orders(),
+                } => {
+                    let shown = profile.game_orders;
+                    let (placed, why) = if !shown {
+                        (false, "display")
+                    } else {
+                        match self.players.get(&leader.0) {
+                            None => (false, "unknown_player"),
+                            Some(p) if p.human => (false, "human"),
+                            Some(p) if !(p.fields.leader && p.fields.squad == Some(squad)) => {
+                                (false, "not_leader")
+                            }
+                            Some(p) => match self.zone_target(zone) {
+                                None => (false, "no_target"),
+                                Some(t) if calls.place_order(p.player, t as usize) => {
+                                    (true, "placed")
+                                }
+                                Some(_) => (false, "call_failed"),
+                            },
+                        }
+                    };
+                    out.push(Executed::Order {
+                        pid: leader.0,
+                        squad,
+                        zone,
+                        attack: kind == OrderKind::Attack,
+                        shown,
+                        placed,
+                        why,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// Carries out nemesis's communications: a spot is placed in the game when `profile` shows spots and both the
+    /// spotter and the enemy are polled players of different teams; requests and claims are only logged (no game
+    /// path yet). `pid_of` maps a nemesis agent to its player id.
+    pub fn execute_comms(
+        &self,
+        events: &[CommsEvent],
+        calls: &mut dyn SquadCalls,
+        profile: CommandProfile,
+        pid_of: impl Fn(AgentId) -> Option<u32>,
+    ) -> Vec<Executed> {
+        let mut out = Vec::new();
+        for e in events {
+            match *e {
+                CommsEvent::Spot { agent, target, .. } => {
+                    let Some(pid) = pid_of(agent) else { continue };
+                    let target_pid = target.index();
+                    let ok = profile.spots
+                        && match (self.players.get(&pid), self.players.get(&target_pid)) {
+                            (Some(me), Some(them))
+                                if !me.human
+                                    && me.fields.team.is_some()
+                                    && me.fields.team != them.fields.team =>
+                            {
+                                calls.spot(me.player, them.player)
+                            }
+                            _ => false,
+                        };
+                    out.push(Executed::Spot {
+                        pid,
+                        target: target_pid,
+                        shown: profile.spots,
+                        ok,
+                    });
+                }
+                CommsEvent::Request {
+                    requester, kind, ..
+                } => out.push(Executed::Request {
+                    pid: requester.0,
+                    other: requester.0,
+                    kind,
+                    ack: false,
+                    shown: false,
+                }),
+                CommsEvent::Ack {
+                    responder,
+                    requester,
+                    kind,
+                    ..
+                } => out.push(Executed::Request {
+                    pid: responder.0,
+                    other: requester.0,
+                    kind,
+                    ack: true,
+                    shown: false,
                 }),
             }
         }
@@ -536,9 +810,38 @@ pub fn bot_cmd_json(e: &Executed, now_s: f32) -> String {
             zone,
             attack,
             shown,
+            placed,
+            why,
         } => format!(
-            r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"order","pid":{pid},"squad":{squad},"zone":{zone},"attack":{attack},"shown":{shown}}}"#
+            r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"order","pid":{pid},"squad":{squad},"zone":{zone},"attack":{attack},"shown":{shown},"placed":{placed},"why":"{why}"}}"#
         ),
+        Executed::Spot {
+            pid,
+            target,
+            shown,
+            ok,
+        } => format!(
+            r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"spot","pid":{pid},"target":{target},"shown":{shown},"ok":{ok}}}"#
+        ),
+        Executed::Request {
+            pid,
+            other,
+            kind,
+            ack,
+            shown,
+        } => {
+            let what = match kind {
+                RequestKind::Medic => "medic",
+                RequestKind::Ammo => "ammo",
+                RequestKind::Repair => "repair",
+                RequestKind::Ride => "ride",
+                RequestKind::Revive => "revive",
+            };
+            let ev = if ack { "ack" } else { "request" };
+            format!(
+                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"{ev}","pid":{pid},"other":{other},"what":"{what}","shown":{shown}}}"#
+            )
+        }
         Executed::UnknownPlayer { pid } => {
             format!(r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"unknown_player","pid":{pid}}}"#)
         }
@@ -602,6 +905,8 @@ mod tests {
     struct Recorder {
         joins: Vec<(usize, u8)>,
         leaders: Vec<usize>,
+        orders: Vec<(usize, usize)>,
+        spots: Vec<(usize, usize)>,
     }
 
     impl SquadCalls for Recorder {
@@ -612,6 +917,16 @@ mod tests {
 
         fn make_leader(&mut self, player: usize) -> bool {
             self.leaders.push(player);
+            true
+        }
+
+        fn place_order(&mut self, leader: usize, target: usize) -> bool {
+            self.orders.push((leader, target));
+            true
+        }
+
+        fn spot(&mut self, spotter: usize, enemy: usize) -> bool {
+            self.spots.push((spotter, enemy));
             true
         }
     }
@@ -768,8 +1083,9 @@ mod tests {
     #[test]
     fn finds_new_squad_orders_once_and_resolves_their_targets() {
         let mut m = Blob::default();
-        // A weak reference cell at 0x3000_0000 pointing at the capture point entity 0x2000_0000.
-        m.put_u32(0x3000_0000, 0x2000_0000);
+        // A weak reference cell at 0x3000_0000 whose word is the capture point entity 0x2000_0000 plus 4 (the
+        // game's layout, 0x659400).
+        m.put_u32(0x3000_0000, 0x2000_0004);
         m.player(P1, 1, 0, SQUAD_FLAG_LEADER, (0x3000_0000, 5, 1));
         m.player(P2, 1, 0, 0, (0x3000_0000, 5, 1));
         m.player(P3, 2, 1, SQUAD_FLAG_LEADER, (0x2000_0100, 2, 0));
@@ -845,7 +1161,7 @@ mod tests {
             },
         ];
         let mut rec = Recorder::default();
-        let done = p.execute(&actions, &mut rec, CommandDisplay::Faithful);
+        let done = p.execute(&actions, &mut rec, CommandProfile::NONE);
         assert_eq!(rec.joins, vec![(P1, 0)], "a human is never moved");
         assert_eq!(rec.leaders, vec![P2]);
         assert_eq!(
@@ -855,16 +1171,28 @@ mod tests {
                 squad: 0,
                 zone: 2,
                 attack: true,
-                shown: false
+                shown: false,
+                placed: false,
+                why: "display",
             }
         );
+        assert!(rec.orders.is_empty(), "Faithful BFBC1: no game order");
         assert_eq!(done[4], Executed::UnknownPlayer { pid: 99 });
+        // Shown, but pid 10 does not lead squad 0 in the game (B3: the host checks; the server would not).
         let shown = p.execute(
             &actions[3..4],
             &mut Recorder::default(),
-            CommandDisplay::Bfbc2Style,
+            CommandProfile::ALL,
         );
-        assert!(matches!(shown[0], Executed::Order { shown: true, .. }));
+        assert!(matches!(
+            shown[0],
+            Executed::Order {
+                shown: true,
+                placed: false,
+                why: "not_leader",
+                ..
+            }
+        ));
         assert_eq!(
             bot_cmd_json(&done[0], 12.0),
             r#"{"ev":"bot_cmd","t":12.0,"kind":"join","pid":10,"squad":0,"ok":true}"#
@@ -872,11 +1200,184 @@ mod tests {
     }
 
     #[test]
-    fn display_defaults_follow_b1() {
-        assert!(CommandDisplay::default_for(opfor_vfs::ModeId::Bfbc2).shows_game_orders());
-        assert!(CommandDisplay::default_for(opfor_vfs::ModeId::Vietnam).shows_game_orders());
-        assert!(!CommandDisplay::default_for(opfor_vfs::ModeId::Bfbc1).shows_game_orders());
-        assert!(!CommandDisplay::default_for(opfor_vfs::ModeId::Bf1943).shows_game_orders());
+    fn the_profile_follows_b1_per_era_and_display() {
+        use opfor_vfs::ModeId;
+        for m in [None, Some(ModeId::Bfbc2), Some(ModeId::Vietnam)] {
+            for d in CommandDisplay::ALL {
+                assert_eq!(
+                    CommandProfile::for_era(m, d),
+                    CommandProfile::ALL,
+                    "{m:?} {d:?}"
+                );
+            }
+        }
+        assert_eq!(
+            CommandProfile::for_era(Some(ModeId::Bfbc1), CommandDisplay::Faithful),
+            CommandProfile::NONE,
+            "BFBC1 Faithful: internal only"
+        );
+        let bf43 = CommandProfile::for_era(Some(ModeId::Bf1943), CommandDisplay::Faithful);
+        assert!(
+            bf43.game_orders && bf43.spots && !bf43.requests,
+            "BF1943's radio menu: orders and spots"
+        );
+        for m in [ModeId::Bfbc1, ModeId::Bf1943] {
+            assert_eq!(
+                CommandProfile::for_era(Some(m), CommandDisplay::Bfbc2Style),
+                CommandProfile::ALL
+            );
+        }
+        // The saved choices: the default file shows BFBC1 nothing, BF1943 its radio menu.
+        let s = opfor_vfs::CommandSettings::default();
+        assert_eq!(
+            CommandProfile::for_settings(Some(ModeId::Bfbc1), &s),
+            CommandProfile::NONE
+        );
+        assert_eq!(CommandProfile::for_settings(Some(ModeId::Bf1943), &s), bf43);
+        assert_eq!(CommandProfile::for_settings(None, &s), CommandProfile::ALL);
+    }
+
+    #[test]
+    fn a_bot_leaders_order_is_placed_on_its_zones_target_when_shown() {
+        let mut m = Blob::default();
+        m.player(P1, 1, 0, SQUAD_FLAG_LEADER, (0, 0, 0));
+        m.player(P2, 1, 1, SQUAD_FLAG_LEADER, (0, 0, 0));
+        let mut p = SquadPoller::new();
+        p.set_target(0x2000_0000, 2, [0.0; 3]);
+        p.observe(&m, P1, 10, false);
+        p.observe(&m, P2, 11, true);
+        let order = |leader: u32, squad: u8, zone: u32| SquadAction::PlaceOrder {
+            leader: MemberId(leader),
+            team: FactionId(1),
+            squad,
+            zone: ZoneId(zone),
+            position: nemesis_proto::Vec3::ZERO,
+            kind: OrderKind::Defend,
+        };
+        let mut rec = Recorder::default();
+        let done = p.execute(
+            &[
+                order(10, 0, 2),
+                order(10, 0, 7),
+                order(11, 1, 2),
+                order(10, 1, 2),
+            ],
+            &mut rec,
+            CommandProfile::ALL,
+        );
+        let whys: Vec<&str> = done
+            .iter()
+            .map(|e| match e {
+                Executed::Order { why, .. } => *why,
+                _ => "?",
+            })
+            .collect();
+        assert_eq!(whys, ["placed", "no_target", "human", "not_leader"]);
+        assert_eq!(rec.orders, vec![(P1, 0x2000_0000)]);
+        assert_eq!(
+            bot_cmd_json(&done[0], 3.0),
+            r#"{"ev":"bot_cmd","t":3.0,"kind":"order","pid":10,"squad":0,"zone":2,"attack":false,"shown":true,"placed":true,"why":"placed"}"#
+        );
+    }
+
+    #[test]
+    fn spots_are_placed_on_enemies_only_when_shown_and_requests_are_logged() {
+        use nemesis_proto::EntityId;
+        let mut m = Blob::default();
+        m.player(P1, 1, 0, 0, (0, 0, 0));
+        m.player(P2, 2, 0, 0, (0, 0, 0));
+        m.player(P3, 1, 0, 0, (0, 0, 0));
+        let mut p = SquadPoller::new();
+        for (ptr, pid) in [(P1, 1), (P2, 2), (P3, 3)] {
+            p.observe(&m, ptr, pid, false);
+        }
+        let spot = |agent: u32, target: u32| CommsEvent::Spot {
+            agent: AgentId::new(agent, 0),
+            faction: FactionId(1),
+            target: EntityId::new(target, 0),
+        };
+        let events = [
+            spot(1, 2),
+            spot(1, 3),
+            CommsEvent::Ack {
+                faction: FactionId(1),
+                id: nemesis_ai::RequestId(4),
+                responder: MemberId(3),
+                requester: MemberId(1),
+                kind: RequestKind::Medic,
+            },
+        ];
+        let pid_of = |a: AgentId| Some(a.index());
+        let mut rec = Recorder::default();
+        let done = p.execute_comms(&events, &mut rec, CommandProfile::ALL, pid_of);
+        assert_eq!(rec.spots, vec![(P1, P2)], "a teammate is never spotted");
+        assert!(matches!(done[0], Executed::Spot { ok: true, .. }));
+        assert!(matches!(done[1], Executed::Spot { ok: false, .. }));
+        assert_eq!(
+            bot_cmd_json(&done[2], 1.0),
+            r#"{"ev":"bot_cmd","t":1.0,"kind":"ack","pid":3,"other":1,"what":"medic","shown":false}"#
+        );
+        let mut hidden = Recorder::default();
+        let done = p.execute_comms(&events[..1], &mut hidden, CommandProfile::NONE, pid_of);
+        assert!(hidden.spots.is_empty(), "Faithful BFBC1: no spot marker");
+        assert_eq!(
+            done[0],
+            Executed::Spot {
+                pid: 1,
+                target: 2,
+                shown: false,
+                ok: false
+            }
+        );
+    }
+
+    #[test]
+    fn spots_the_game_shows_are_read_with_the_spotters_team() {
+        let mut m = Blob::default();
+        m.player(P1, 1, 0, 0, (0, 0, 0));
+        m.player(P2, 2, 0, 0, (0, 0, 0));
+        m.player(P3, 3, 0, 0, (0, 0, 0));
+        // P2's soldier is actively spotted by P3 (the reference word points at P3 + 0xC18), 4.5 s left; P1's
+        // soldier has an expired spot; P3 has no controllable.
+        let soldier = |p: usize| p + 0x10_0000;
+        m.put_u32(
+            soldier(P2) + CONTROLLABLE_SPOT_KIND_OFFSET,
+            SPOT_KIND_ACTIVE,
+        );
+        m.put_u32(soldier(P2) + CONTROLLABLE_SPOTTER_OFFSET, 0x4000_0000);
+        m.put_u32(0x4000_0000, (P3 + 0xC18) as u32);
+        m.put_u32(
+            soldier(P2) + CONTROLLABLE_SPOT_SECONDS_OFFSET,
+            4.5f32.to_bits(),
+        );
+        m.put_u32(
+            soldier(P1) + CONTROLLABLE_SPOT_KIND_OFFSET,
+            SPOT_KIND_ACTIVE,
+        );
+        m.put_u32(soldier(P1) + CONTROLLABLE_SPOTTER_OFFSET, 0);
+        m.put_u32(
+            soldier(P1) + CONTROLLABLE_SPOT_SECONDS_OFFSET,
+            0f32.to_bits(),
+        );
+        let mut p = SquadPoller::new();
+        for (ptr, pid) in [(P1, 1), (P2, 2), (P3, 3)] {
+            p.observe(&m, ptr, pid, false);
+        }
+        let ctrl = |player: usize| {
+            if player == P3 {
+                [0, 0]
+            } else {
+                [soldier(player), 0]
+            }
+        };
+        assert_eq!(p.spots_shown(&m, ctrl), vec![(3, 2)]);
+        // Two teams only, and an unresolved spotter: the other team sees it.
+        let mut two = SquadPoller::new();
+        for (ptr, pid) in [(P1, 1), (P2, 2)] {
+            two.observe(&m, ptr, pid, false);
+        }
+        m.put_u32(0x4000_0000, 0x7777_0000);
+        assert_eq!(two.spots_shown(&m, ctrl), vec![(1, 2)]);
     }
 
     #[test]
