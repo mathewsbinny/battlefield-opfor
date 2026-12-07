@@ -616,6 +616,117 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     assert_eq!(firing, 0, "bots fire with no enemy in sight: {last:?}");
 }
 
+/// Round NAV-BAKE (NAV-CONSOLE-01): any level's bake through the host's own loader. `NAV_BAKE_CWNAV` names the
+/// `.cwnav` (its `.cwscene` beside it); run once per level, since the host keeps a loaded file for the process.
+/// The level must load as the host loads it (classes, part table, spawner sites), have a foot class, carry the
+/// tactical layer, and route on foot from a soldier spawn to an objective; one `nav-bake-host {...}` line gives the
+/// figures (load time, classes per domain, cover / perches / lanes / chokes, routes, one multimodal plan).
+#[test]
+fn a_baked_levels_cwnav_loads_in_the_host_loader() {
+    let Some(path) = std::env::var_os("NAV_BAKE_CWNAV").map(PathBuf::from) else {
+        eprintln!("nav-bake: NAV_BAKE_CWNAV not set; skipped");
+        return;
+    };
+    let t0 = std::time::Instant::now();
+    let h = NavHandle::load(&path, 4).expect("the host loader");
+    let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let lv = std::sync::Arc::clone(&h.level);
+    assert!(lv.classes.foot.is_some(), "no foot class");
+    let bytes = crate::causeway_nav::load_static(&path).expect("bytes");
+    let world = causeway_runtime::World::load(bytes).expect("world");
+    let (covers, perches, lanes, chokes) =
+        causeway_runtime::tact::Tactical::load(&world).map_or((0, 0, 0, 0), |t| {
+            let v = t.view();
+            (
+                v.covers.len(),
+                v.perches.len(),
+                v.lanes.len(),
+                v.chokes.len(),
+            )
+        });
+    drop(world);
+    let scene_bytes =
+        std::fs::read(crate::causeway_nav::scene_beside(&path)).expect("the .cwscene");
+    let scene = SceneView::open(&scene_bytes).expect("scene");
+    let (mut spawns, mut objectives) = (Vec::new(), Vec::new());
+    for i in 0..scene.seeds.len() {
+        let s = scene.seeds.get(i).expect("seed");
+        if s.kind == SeedKind::SoldierSpawn as u8 {
+            spawns.push((s.team, s.pos));
+        } else if s.kind == SeedKind::Objective as u8 {
+            objectives.push(s.pos);
+        }
+    }
+    let mut w = h.world();
+    let nv = |p: [f32; 3]| mirror(Vec3::new(p[0], p[1], p[2]));
+    let (mut tried, mut found, mut off) = (0usize, 0usize, 0usize);
+    for &(_, sp) in spawns.iter().take(40) {
+        for &ob in objectives.iter().take(12) {
+            tried += 1;
+            let (Some(a), Some(b)) = (
+                w.nearest(nv(sp), LocomotionDomain::Foot, 15.0),
+                w.nearest(nv(ob), LocomotionDomain::Foot, 15.0),
+            ) else {
+                off += 1;
+                continue;
+            };
+            found += usize::from(
+                w.find_path(a, b, LocomotionDomain::Foot, &NoOverlay)
+                    .is_some_and(|p| p.waypoints.len() >= 2),
+            );
+        }
+    }
+    let plan_legs = match (spawns.first(), objectives.first()) {
+        (Some(&(team, sp)), Some(&ob)) => w
+            .plan(
+                &NavPlanRequest {
+                    agent: AgentId::new(1, 0),
+                    entity: EntityId::new(1, 0),
+                    faction: FactionId(u16::from(team.max(1))),
+                    start: NavStart::Foot(nv(sp)),
+                    goal: nv(ob),
+                    now: Tick(1),
+                    profile: nemesis_nav::NavAgentProfile::default(),
+                    vehicles: None,
+                },
+                &NoOverlay,
+            )
+            .map_or(0, |p| p.legs.len()),
+        _ => 0,
+    };
+    let c = &lv.classes;
+    eprintln!(
+        "nav-bake-host {{\"cwnav\":\"{}\",\"bytes\":{},\"load_ms\":{load_ms:.0},\"classes\":{},\"foot\":{},\
+         \"ground\":{},\"boat\":{},\"heli\":{},\"plane\":{},\"objects\":{},\"parts\":{},\"spawner_sites\":{},\
+         \"covers\":{covers},\"perches\":{perches},\"lanes\":{lanes},\"chokes\":{chokes},\"spawns\":{},\
+         \"objectives\":{},\"routes_tried\":{tried},\"routes_found\":{found},\"routes_off_mesh\":{off},\
+         \"plan_legs\":{plan_legs}}}",
+        path.display().to_string().replace('\\', "/"),
+        lv.bytes,
+        c.all.len(),
+        c.foot.is_some(),
+        c.light.is_some() || c.heavy.is_some(),
+        c.boat.is_some(),
+        c.heli.is_some(),
+        c.plane.is_some(),
+        lv.parts.objects(),
+        lv.parts.parts(),
+        lv.sites.len(),
+        spawns.len(),
+        objectives.len(),
+    );
+    assert!(covers > 0, "no tactical layer (cover points)");
+    // an air level (BF1943's Coral Sea: carriers and islets, objectives in the air) has no spawn -> objective foot
+    // route, in DICE's .hpd either: NAV_BAKE_FOOT_ROUTES=0 says so
+    let foot_routes = std::env::var("NAV_BAKE_FOOT_ROUTES").map_or(true, |v| v.trim() != "0");
+    if foot_routes && !spawns.is_empty() && !objectives.is_empty() {
+        assert!(
+            found > 0,
+            "no spawn -> objective route of {tried} ({off} off the mesh)"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Concealment (round BOT-17)
 // ---------------------------------------------------------------------------------------------------------------

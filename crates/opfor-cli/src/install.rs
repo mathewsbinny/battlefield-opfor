@@ -255,6 +255,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["mp-navmeshes"],
     },
+    StepSpec {
+        id: "causeway-navmeshes",
+        label: "Bake causeway navmeshes (.cwnav) for every MP level of the installed eras (NAV-CONSOLE-01)",
+        era: EraScope::Core,
+        deps: &["mp-navmeshes", "bf1943-navmeshes"],
+    },
 ];
 
 #[derive(Debug, Clone)]
@@ -295,6 +301,10 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
         EraScope::Core => match step.id {
             "preflight" | "gm3-data" | "console-movies" | "sync-cache" => false,
             "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
+            // a re-ported era's levels get their bakes again (round NAV-BAKE)
+            "causeway-navmeshes" => !only
+                .iter()
+                .any(|e| matches!(e, EraScope::Vietnam | EraScope::Bfbc1 | EraScope::Bf1943)),
             _ => true,
         },
         era => !only.contains(&era),
@@ -833,6 +843,14 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("level-00.fbrb"),
             );
         }
+        "causeway-navmeshes" => {
+            material.push_str(&causeway_eras(opts).join(","));
+            outputs.push(crate::suite_cli::SuiteTool::cwnav_path(
+                &opts.opfor,
+                "bfbc2",
+                "mp_001",
+            ));
+        }
         _ => {}
     }
 
@@ -1221,8 +1239,40 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             }
             crate::stockmp_ai::cmd_mp_bots(&opts.opfor, &a)
         }
+        "causeway-navmeshes" => {
+            let mut a = vec![
+                "--opfor".into(),
+                opfor_s,
+                "--era".into(),
+                causeway_eras(opts).join(","),
+            ];
+            if opts.repair {
+                a.push("--force".into());
+            }
+            crate::suite_cli::cmd_causeway_bakes(&opts.opfor, &a)
+        }
         other => Err(format!("unknown install step `{other}`")),
     }
+}
+
+/// The eras whose MP levels the `causeway-navmeshes` step bakes (round NAV-BAKE): BFBC2 and every enabled era, or
+/// with `--only` the listed (enabled) eras alone.
+fn causeway_eras(opts: &InstallOpts) -> Vec<&'static str> {
+    let wanted = |e: EraScope| opts.only.is_empty() || opts.only.contains(&e);
+    let mut eras = Vec::new();
+    if opts.only.is_empty() {
+        eras.push("bfbc2");
+    }
+    if opts.enable_vietnam && wanted(EraScope::Vietnam) {
+        eras.push("vietnam");
+    }
+    if opts.enable_bfbc1 && wanted(EraScope::Bfbc1) {
+        eras.push("bfbc1");
+    }
+    if opts.enable_bf1943 && wanted(EraScope::Bf1943) {
+        eras.push("bf1943");
+    }
+    eras
 }
 
 /// Uninstall one or all eras through `xenolith-ledger`, clearing their step-cache entries and

@@ -316,6 +316,31 @@ impl SuiteTool {
         ]
     }
 
+    /// Build contracted arguments for `prepare_level <level> --root <root>` (round NAV-BAKE): NavKit's prepare of the
+    /// level (objects, collision, ladders, spawns; a module level's era commons with it) and its terrain unpack, what
+    /// `causeway bake` reads.
+    #[must_use]
+    pub fn prepare_level_args(bfo_root: &Path, level: &str) -> Vec<String> {
+        vec![
+            "prepare_level".into(),
+            level.into(),
+            "--root".into(),
+            bfo_root.display().to_string(),
+        ]
+    }
+
+    /// The `bc2-causeway` binary `causeway ...` forwards to: `BC2_CAUSEWAY_EXE`, else beside the suite binary.
+    #[must_use]
+    pub fn causeway_exe(&self) -> Option<PathBuf> {
+        std::env::var_os("BC2_CAUSEWAY_EXE")
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .or_else(|| {
+                let p = self.exe.with_file_name("bc2-causeway.exe");
+                p.is_file().then_some(p)
+            })
+    }
+
     /// Execute a contracted suite command and return its stdout on exit 0.
     pub fn run(&self, args: &[String]) -> Result<String, String> {
         let out = Command::new(&self.exe)
@@ -404,6 +429,142 @@ pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
     let stdout = tool.run(&SuiteTool::causeway_bake_args(&opfor, &era, &level))?;
     print!("{stdout}");
     println!("[causeway-bake] {level}: {}", out.display());
+    Ok(())
+}
+
+/// The eras `causeway-bakes` knows, in install order.
+pub const CAUSEWAY_ERAS: &[&str] = &["bfbc2", "vietnam", "bfbc1", "bf1943"];
+
+/// The installed multiplayer levels of an era whose injected bots navigate on causeway (round NAV-BAKE): every
+/// level the host can load by name, so the bake's folder is the host's slug.
+/// - `bfbc2`: the MP levels of `engine\Dist` and `engine\Package` (`mp_*`, and the Package-only `bc1_*` maps);
+/// - `vietnam`, `bfbc1`: as `mp-navmeshes` finds them;
+/// - `bf1943`: every level of `modules\bf1943\levels` (Wake, Guadalcanal, Iwo Jima, Coral Sea).
+#[must_use]
+pub fn causeway_levels_for_era(opfor: &Path, era: &str) -> Vec<String> {
+    let listed = |dir: &Path, prefix: &str| -> Vec<String> {
+        std::fs::read_dir(dir)
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| e.path().join("level-00.fbrb").is_file())
+                    .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+                    .filter(|n| n.starts_with(prefix) && !n.ends_with("_common"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut out: std::collections::BTreeSet<String> = match era {
+        "bfbc2" | "vietnam" | "bfbc1" => crate::stockmp_ai::discover_mp_levels_for_era(opfor, era)
+            .into_iter()
+            .collect(),
+        "bf1943" => listed(&opfor.join("modules").join("bf1943").join("levels"), "")
+            .into_iter()
+            .collect(),
+        _ => std::collections::BTreeSet::new(),
+    };
+    if era == "bfbc2" {
+        out.extend(listed(
+            &opfor.join("engine").join("Package").join("levels"),
+            "bc1_",
+        ));
+    }
+    out.into_iter().collect()
+}
+
+/// CLI entrypoint: `opfor-cli causeway-bakes [--era bfbc2,vietnam,bfbc1,bf1943|all] [--levels a,b] [--force]
+/// [--threads <n>] [--keep-prepared] [--opfor <dir>] [--suite-cli <exe>]` (round NAV-BAKE, NAV-CONSOLE-01).
+///
+/// Bakes the causeway nav file of every installed MP level of the eras (one at a time) into
+/// `modules/<era>/ai/levels/<level>/<level>.cwnav` (with its `.cwscene`), where the host finds it: the level is
+/// prepared (`prepare_level`: NavKit's prepare with the era's own common bundles, and the terrain), baked
+/// (`causeway bake`), and its prepared copy deleted again (as `mp-navmeshes` does). A level with a bake is skipped
+/// unless `--force`. Like `mp-navmeshes`, a missing suite binary (or `bc2-causeway.exe` beside it) skips the step,
+/// and a level that fails is reported and the rest go on; the host falls back to the level's `.hpd` there. Nothing
+/// is committed: the files come from the user's own game data.
+pub fn cmd_causeway_bakes(root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let force = args.iter().any(|a| a == "--force");
+    let keep = args.iter().any(|a| a == "--keep-prepared");
+    let text = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.trim().to_ascii_lowercase())
+    };
+    let eras: Vec<&str> = match text("--era").as_deref() {
+        None | Some("all") => CAUSEWAY_ERAS.to_vec(),
+        Some(list) => CAUSEWAY_ERAS
+            .iter()
+            .copied()
+            .filter(|e| list.split(',').any(|x| x.trim() == *e))
+            .collect(),
+    };
+    let only: Option<Vec<String>> =
+        text("--levels").map(|s| s.split(',').map(|x| x.trim().to_owned()).collect());
+    let threads = text("--threads");
+    let Some(tool) = SuiteTool::discover(&opfor, flag_val(args, "--suite-cli")) else {
+        println!(
+            "[causeway] suite binary (bc2tools.exe / bfbc2.exe) not found; skipping the causeway bakes"
+        );
+        return Ok(());
+    };
+    if tool.causeway_exe().is_none() {
+        println!(
+            "[causeway] bc2-causeway.exe not found beside {} (or BC2_CAUSEWAY_EXE); skipping the causeway bakes",
+            tool.exe.display()
+        );
+        return Ok(());
+    }
+    tool.probe_version()?;
+    let work = crate::stockmp_ai::suite_work(&tool.exe, &opfor);
+    let (mut baked, mut skipped, mut failed) = (0usize, 0usize, Vec::<String>::new());
+    for era in eras {
+        for lv in causeway_levels_for_era(&opfor, era) {
+            if only.as_ref().is_some_and(|o| !o.contains(&lv)) {
+                continue;
+            }
+            let out = SuiteTool::cwnav_path(&opfor, era, &lv);
+            if out.is_file() && !force {
+                skipped += 1;
+                continue;
+            }
+            if let Some(dir) = out.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            }
+            println!("[causeway] ({era}) {lv}: preparing and baking ...");
+            let mut bake = SuiteTool::causeway_bake_args(&opfor, era, &lv);
+            if let Some(t) = &threads {
+                bake.extend(["--threads".to_owned(), t.clone()]);
+            }
+            let r = tool
+                .run(&SuiteTool::prepare_level_args(&opfor, &lv))
+                .and_then(|_| tool.run(&bake));
+            match r {
+                Ok(stdout) => {
+                    print!("{stdout}");
+                    baked += 1;
+                }
+                Err(e) => {
+                    eprintln!("[causeway] ({era}) WARN: {lv}: {e}");
+                    failed.push(format!("{era}/{lv}"));
+                }
+            }
+            // the prepared copy is scratch (hundreds of MB a level): gone again, as mp-navmeshes leaves it
+            if !keep && let Some(w) = &work {
+                let _ = std::fs::remove_dir_all(w.join("levels").join(&lv));
+            }
+        }
+    }
+    println!(
+        "[causeway] Done: baked {baked}, skipped {skipped} (already baked), failed {}.",
+        failed.len()
+    );
+    if !failed.is_empty() {
+        println!(
+            "[causeway] Failed (their bots use the .hpd): {}",
+            failed.join(", ")
+        );
+    }
     Ok(())
 }
 

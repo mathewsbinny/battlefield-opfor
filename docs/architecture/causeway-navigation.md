@@ -15,6 +15,7 @@ navigation.
 | `crates/opfor-bots/src/causeway_events.rs` | battlefield-opfor | the channel-0x23 listener, message decoding, the vehicle and seat tracker |
 | `crates/opfor-bots/src/opfor_nemesis.rs` | battlefield-opfor | the adapter: installs the bridge as the manager's `NavWorld`, feeds vehicles and navigation events each tick |
 | `opfor-cli causeway-bake` | `crates/opfor-cli/src/suite_cli.rs` | runs the suite's bake into the place the host reads |
+| `opfor-cli causeway-bakes`, install step `causeway-navmeshes` | `crates/opfor-cli/src/suite_cli.rs`, `install.rs` | every MP level of the installed eras, at install (round NAV-BAKE) |
 
 Nemesis is a git dependency at the same rev for the bot DLL and for causeway (one `nemesis-nav` in `Cargo.lock`).
 
@@ -24,10 +25,20 @@ battlefield-opfor ships the recipe, never the file: a `.cwnav` is built from the
 1. The level is prepared from the user's install (`bfbc2 prepare_level`, round BFO-DATA1).
 2. The suite builds the level's scene and bakes it: `bc2tools causeway bake <level> --out <file.cwnav> --root <root>` (suite contract 2; `--opfor` still works)
    (the suite's `bc2-causeway` adapter). `opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>]` runs that
-   command with the output set to the place below; Setup is to call it per installed level.
+   command with the output set to the place below.
 3. The output is `modules/<era>/ai/levels/<level>/<level>.cwnav`, with `<level>.cwscene` written beside it. Both are
    ignored by git (`modules/` holds built content). The scene stays: it carries the vehicle spawners' seats, which
    the `.cwnav` does not.
+
+**Setup** (round NAV-BAKE, NAV-CONSOLE-01): the install step `causeway-navmeshes` (after `mp-navmeshes` and
+`bf1943-navmeshes`) runs `opfor-cli causeway-bakes --era <the installed eras>`: every MP level of BFBC2 (the `mp_*`
+levels and the Package-only `bc1_*` maps), Vietnam, BFBC1 (the 8 Gold Rush maps) and BF1943 (Wake, Guadalcanal,
+Iwo Jima, Coral Sea), one at a time: `prepare_level`, `causeway bake`, then the prepared copy deleted again (as
+`mp-navmeshes` does). A level already baked is skipped (`--repair` bakes again); a level that fails is reported and
+its bots keep the `.hpd`. Without the suite binary, or `bc2-causeway.exe` beside it, the step is skipped, as
+`mp-navmeshes` is. For a console level the suite's prepare also unpacks the era's own common bundles (BF1943's
+`ww2_common` and `mp_common` overlay, BFBC1's `mp_common` overlay, Vietnam's `nam_common`) in the order the level
+loads them, so its collision and destruction parts resolve as in the game (`era_commons.json` in the prepared level).
 
 The host looks for `modules/<module>/ai/levels/<slug>/<slug>.cwnav` in each module folder in name order and takes
 the first one found (the slug is the level path's last part in lower case), or takes `[dev] cwnav = <file>` (relative
