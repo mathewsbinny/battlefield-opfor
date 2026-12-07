@@ -341,10 +341,29 @@ static DEV_DEPLOY_DONE: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomic
 #[cfg(target_arch = "x86")]
 const DEV_DEPLOY_TRIES: u32 = 3;
 
+/// `[dev] deploy_cycle` (0 = off): after each deploy the next death deploys again (up to [`DEV_DEPLOY_TRIES`]
+/// tries each time), the kit moving on by one modulo this count (1 keeps the kit). A test aid for repeated spawns
+/// (BF43-FIX-15).
+static DEV_DEPLOY_CYCLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Set `[dev] deploy_kit` / `deploy_delay_ms` (from `opfor.ini`).
 pub fn set_dev_deploy(kit: i32, delay_ms: u32) {
     DEV_DEPLOY_KIT.store(kit, Ordering::Relaxed);
     DEV_DEPLOY_DELAY_MS.store(delay_ms, Ordering::Relaxed);
+}
+
+/// Set `[dev] deploy_cycle` (from `opfor.ini`).
+pub fn set_dev_deploy_cycle(kits: u32) {
+    DEV_DEPLOY_CYCLE.store(kits, Ordering::Relaxed);
+}
+
+/// The kit after `kit` for `[dev] deploy_cycle = kits` (the same kit when the cycle is off or 1).
+#[must_use]
+pub fn next_cycle_kit(kit: i32, kits: u32) -> i32 {
+    match i32::try_from(kits) {
+        Ok(n) if n > 1 && kit >= 0 => (kit + 1) % n,
+        _ => kit,
+    }
 }
 
 /// BF43-FIX-11: BF1943+ (the Pacific kit set, BF43-SETUP-03) shows BFBC2's own PC deploy screen (`Menu/igm_mp`),
@@ -718,6 +737,12 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     } else if name == "enableGameInput" && args.trim() == "1" {
         // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
+        let cycle = DEV_DEPLOY_CYCLE.load(Ordering::Relaxed);
+        if cycle > 0 && DEV_DEPLOY_DONE.swap(0, Ordering::Relaxed) > 0 {
+            let next = next_cycle_kit(DEV_DEPLOY_KIT.load(Ordering::Relaxed), cycle);
+            DEV_DEPLOY_KIT.store(next, Ordering::Relaxed);
+            crate::log_line(&format!("era_ui: [dev] deploy_cycle: deployed; the next deploy takes kit {next}"));
+        }
     }
     let resends = deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed));
     if (resends && !is_deploy_screen_command(name)) || !SCREEN_SEEN.load(Ordering::Relaxed) {
@@ -1180,6 +1205,16 @@ mod tests {
         let wake_live = [0, 0, 0, 0, 0, 2, 1];
         assert_eq!(pick_auto_spawn_index(&wake_live, 1), Some(6));
         assert_eq!(pick_auto_spawn_index(&wake_live, 2), Some(5));
+    }
+
+    #[test]
+    fn deploy_cycle_moves_the_kit_on() {
+        // BF1943's three kits in turn; a cycle of 0 or 1 keeps the kit, an off deploy (-1) stays off
+        assert_eq!(next_cycle_kit(0, 3), 1);
+        assert_eq!(next_cycle_kit(2, 3), 0);
+        assert_eq!(next_cycle_kit(1, 1), 1);
+        assert_eq!(next_cycle_kit(1, 0), 1);
+        assert_eq!(next_cycle_kit(-1, 3), -1);
     }
 
     #[test]

@@ -674,6 +674,11 @@ fn main() {
                 .and_then(|v| v.trim().trim_matches('"').parse().ok())
                 .unwrap_or(8000),
         );
+        era_ui::set_dev_deploy_cycle(
+            ini::get(&opfor_ini, "dev", "deploy_cycle")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(0),
+        );
         era_ui::set_dev_enter_battle(
             ini::get(&opfor_ini, "dev", "enter_battle_kit")
                 .and_then(|v| v.trim().trim_matches('"').parse().ok())

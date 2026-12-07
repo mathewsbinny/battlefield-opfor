@@ -2458,6 +2458,9 @@ pub struct AisRest2Config {
     /// `[dev] human_takeover_test` (a test aid, off by default): once, the human on foot takes the first bot-held
     /// seat of any vehicle, without the reach test.
     pub human_takeover_test: bool,
+    /// `[dev] human_team` (a test aid, 0 = off): the human is moved to this team before their first spawn, so a
+    /// test can join either side (BF43-FIX-15).
+    pub human_team: u16,
 }
 
 /// The teams the virtual bots are dealt to (`[dev] bot_teams`).
@@ -2468,6 +2471,8 @@ static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 static HUMAN_RIDE_REQUEST: AtomicBool = AtomicBool::new(false);
 /// `[dev] human_takeover_test` (off by default; one-shot).
 static HUMAN_TAKEOVER_TEST: AtomicBool = AtomicBool::new(false);
+/// `[dev] human_team` (0 = off).
+static HUMAN_TEAM: AtomicU32 = AtomicU32::new(0);
 
 /// The active era's kit count (BOT-10): the mode table's (BFBC1: 5, BF1943 Vanilla: 3), else BFBC2's 4.
 fn active_kit_count() -> u8 {
@@ -2614,6 +2619,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
     HUMAN_TAKEOVER_TEST.store(cfg.human_takeover_test, Ordering::Relaxed);
+    HUMAN_TEAM.store(u32::from(cfg.human_team), Ordering::Relaxed);
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
@@ -3350,11 +3356,16 @@ mod ais_hooks {
             };
             let team = crate::bot_squads::team_for_bot(i, BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16);
             let mut player_ptr = 0usize;
-            let conn_id = 0x1000u32 + i;
+            // The argument is the player's local-player slot (one-based; the byte at `ServerPlayer + 0xC28`), which
+            // the client matches against its own local players: 0 is no local slot, as the engine's own AI players
+            // get (0x72D1D8). The old `0x1000 + i` stored slot `i`, so bot 1 held slot 1, the human's, and the
+            // client took that bot as its local player: the deploy screen showed the bot's team and spawned on it,
+            // which the server refused whenever the human's own team differed (BF43-FIX-15).
+            let local_slot = 0u32;
             let _ = crate::host::seh::call(
                 || {
                     player_ptr = unsafe {
-                        create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
+                        create_player(mgr, std::ptr::null_mut(), local_slot, &view as *const _)
                     };
                     if crate::ptr::is_user_ptr(player_ptr) {
                         // Attach EntryInput (0x1A8 bytes) if not already present.
@@ -4085,6 +4096,7 @@ mod ais_hooks {
         }
         if human {
             human_vehicle_intent(&ps);
+            human_team_test_aid(player, &ps);
         }
 
         // Track per-match alive ticks & deaths for persistent BotRoster stats, and resolve kit.
@@ -4352,6 +4364,31 @@ mod ais_hooks {
     }
     /// Seat tables of the planner's vehicles (refreshed every few seconds; occupants come from the players).
     static SEAT_CACHE: Mutex<BTreeMap<usize, (u32, Vec<SeatInfo>)>> = Mutex::new(BTreeMap::new());
+    /// `[dev] human_team` (a test aid, BF43-FIX-15): a human who has a team but no soldier yet is moved to the
+    /// asked team with the setter the bots use (0x532F60), so a test can join either side; the server's auto team
+    /// join otherwise puts the human on the smaller team, the lower one on a tie.
+    fn human_team_test_aid(player: usize, ps: &PlayerSnapRaw) {
+        let want = HUMAN_TEAM.load(Ordering::Relaxed);
+        if want == 0 || ps.team_id == 0 || u32::from(ps.team_id) == want || ps.alive {
+            return;
+        }
+        type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
+        let set_team: SetTeamIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_TEAM_ID) };
+        let r = crate::host::seh::call(
+            || {
+                unsafe { set_team(player, std::ptr::null_mut(), want as i32) };
+                1
+            },
+            None,
+        );
+        crate::host::log_line(&format!(
+            "opfor_nemesis: [dev] human_team: human pid={} team {} -> {want} ({})",
+            ps.pid,
+            ps.team_id,
+            if r.is_ok() { "ok" } else { "faulted" }
+        ));
+    }
+
     /// Per human: the last takeover attempt (seconds).
     static TAKEOVER_LAST: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
     /// Per human: alive since (seconds), for the takeover test aid.

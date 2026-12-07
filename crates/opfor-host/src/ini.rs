@@ -131,6 +131,7 @@ mod tests {
             // era_ui.rs (the host's own deploy, BF43-LIVE-03)
             ("dev", "deploy_kit"),
             ("dev", "deploy_delay_ms"),
+            ("dev", "deploy_cycle"),
             // era_ui.rs (the host's own BFBC1 enter battle, BC1-LIVE-04)
             ("dev", "enter_battle_kit"),
             ("dev", "enter_battle_delay_ms"),
