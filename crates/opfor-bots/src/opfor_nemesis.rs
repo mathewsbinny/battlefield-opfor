@@ -2461,6 +2461,8 @@ pub struct AisRest2Config {
     /// `[dev] human_team` (a test aid, 0 = off): the human is moved to this team before their first spawn, so a
     /// test can join either side (BF43-FIX-15).
     pub human_team: u16,
+    /// `[dev] human_trace` (a test aid, off by default): the human's spawns, seat changes and position every 5 s.
+    pub human_trace: bool,
 }
 
 /// The teams the virtual bots are dealt to (`[dev] bot_teams`).
@@ -2473,6 +2475,10 @@ static HUMAN_RIDE_REQUEST: AtomicBool = AtomicBool::new(false);
 static HUMAN_TAKEOVER_TEST: AtomicBool = AtomicBool::new(false);
 /// `[dev] human_team` (0 = off).
 static HUMAN_TEAM: AtomicU32 = AtomicU32::new(0);
+/// `[dev] human_trace` (off by default).
+static HUMAN_TRACE: AtomicBool = AtomicBool::new(false);
+/// `ServerPlayer` -> its requested team (read by the auto team join 0x573FC0 while the player has no team).
+const PLAYER_REQUESTED_TEAM_OFFSET: usize = 0x140;
 
 /// The active era's kit count (BOT-10): the mode table's (BFBC1: 5, BF1943 Vanilla: 3), else BFBC2's 4.
 fn active_kit_count() -> u8 {
@@ -2620,6 +2626,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
     HUMAN_TAKEOVER_TEST.store(cfg.human_takeover_test, Ordering::Relaxed);
     HUMAN_TEAM.store(u32::from(cfg.human_team), Ordering::Relaxed);
+    HUMAN_TRACE.store(cfg.human_trace, Ordering::Relaxed);
 
     let (off_x, off_z) = cfg.sector_offsets.unwrap_or((0, 0));
 
@@ -4097,6 +4104,7 @@ mod ais_hooks {
         if human {
             human_vehicle_intent(&ps);
             human_team_test_aid(player, &ps);
+            human_trace(&ps);
         }
 
         // Track per-match alive ticks & deaths for persistent BotRoster stats, and resolve kit.
@@ -4364,29 +4372,80 @@ mod ais_hooks {
     }
     /// Seat tables of the planner's vehicles (refreshed every few seconds; occupants come from the players).
     static SEAT_CACHE: Mutex<BTreeMap<usize, (u32, Vec<SeatInfo>)>> = Mutex::new(BTreeMap::new());
-    /// `[dev] human_team` (a test aid, BF43-FIX-15): a human who has a team but no soldier yet is moved to the
-    /// asked team with the setter the bots use (0x532F60), so a test can join either side; the server's auto team
-    /// join otherwise puts the human on the smaller team, the lower one on a tie.
-    fn human_team_test_aid(player: usize, ps: &PlayerSnapRaw) {
-        let want = HUMAN_TEAM.load(Ordering::Relaxed);
-        if want == 0 || ps.team_id == 0 || u32::from(ps.team_id) == want || ps.alive {
+    /// `[dev] human_trace` (a test aid, BF43-FIX-15): JSON lines `{"ev":"human",...}` when the human spawns or
+    /// dies, when their seat changes (vehicle address and seat index), and every 5 s, with team and position, so a
+    /// live test can measure where a team spawns and what an LCVP exit does.
+    fn human_trace(ps: &PlayerSnapRaw) {
+        static LAST: Mutex<Option<(bool, Option<(usize, u8)>, f32)>> = Mutex::new(None);
+        if !HUMAN_TRACE.load(Ordering::Relaxed) {
             return;
         }
-        type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
-        let set_team: SetTeamIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_TEAM_ID) };
-        let r = crate::host::seh::call(
+        let now = super::update_clock_s();
+        let Ok(mut last) = LAST.try_lock() else {
+            return;
+        };
+        let kind = match *last {
+            None => "first",
+            Some((alive, _, _)) if alive != ps.alive => {
+                if ps.alive {
+                    "spawn"
+                } else {
+                    "death"
+                }
+            }
+            Some((_, seat, _)) if seat != ps.seat => "seat",
+            Some((_, _, t)) if now - t >= 5.0 => "tick",
+            _ => return,
+        };
+        *last = Some((ps.alive, ps.seat, now));
+        drop(last);
+        let pos = ps
+            .pos_fb
+            .map_or_else(|| "null".to_owned(), |p| format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2]));
+        let seat = ps
+            .seat
+            .map_or_else(|| "null".to_owned(), |(v, i)| format!("{{\"vehicle\":\"{v:#x}\",\"seat\":{i}}}"));
+        crate::host::log_line(&format!(
+            r#"{{"ev":"human","t":{now:.1},"kind":"{kind}","pid":{},"team":{},"alive":{},"in_vehicle":{},"seat":{seat},"pos":{pos}}}"#,
+            ps.pid, ps.team_id, ps.alive, ps.in_vehicle
+        ));
+    }
+
+    /// `[dev] human_team` (a test aid, BF43-FIX-15): before the server's auto team join, the human's requested team
+    /// (`ServerPlayer + 0x140`) is set to the asked one; the join (0x573FC0) takes a requested team over its own
+    /// choice (the smaller team, the lower one on a tie) while the player has none, and joins it through the
+    /// engine's own path (0x56D980). The first live train called the bots' team setter (0x532F60) on a human who
+    /// already had a team instead: it faulted every time.
+    fn human_team_test_aid(player: usize, ps: &PlayerSnapRaw) {
+        static LOGGED: AtomicU32 = AtomicU32::new(0);
+        let want = HUMAN_TEAM.load(Ordering::Relaxed);
+        if want == 0 || u32::from(ps.team_id) == want {
+            return;
+        }
+        let at = player.wrapping_add(PLAYER_REQUESTED_TEAM_OFFSET);
+        let outcome = if ps.team_id != 0 {
+            "too late: the auto team join already ran"
+        } else if guarded_u32(at) == Some(want) {
+            return;
+        } else if crate::host::seh::call(
             || {
-                unsafe { set_team(player, std::ptr::null_mut(), want as i32) };
+                unsafe { *(at as *mut u32) = want };
                 1
             },
             None,
-        );
-        crate::host::log_line(&format!(
-            "opfor_nemesis: [dev] human_team: human pid={} team {} -> {want} ({})",
-            ps.pid,
-            ps.team_id,
-            if r.is_ok() { "ok" } else { "faulted" }
-        ));
+        )
+        .is_ok()
+        {
+            "requested"
+        } else {
+            "faulted"
+        };
+        if LOGGED.fetch_add(1, Ordering::Relaxed) < 4 {
+            crate::host::log_line(&format!(
+                "opfor_nemesis: [dev] human_team: human pid={} team {} -> {want}: {outcome}",
+                ps.pid, ps.team_id
+            ));
+        }
     }
 
     /// Per human: the last takeover attempt (seconds).

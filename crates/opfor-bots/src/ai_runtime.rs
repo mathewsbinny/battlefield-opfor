@@ -120,6 +120,7 @@ struct DevConfig {
     human_ride_request: bool,
     human_takeover_test: bool,
     human_team: u16,
+    human_trace: bool,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -143,6 +144,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         human_ride_request: false,
         human_takeover_test: false,
         human_team: 0,
+        human_trace: false,
     };
     let txt = crate::host::ini_read(path);
     let mut sec = String::new();
@@ -195,6 +197,8 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             // A test aid (BOT-LIVE1): once, the human takes the first bot-held seat anywhere (no reach test).
             "human_takeover_test" => cfg.human_takeover_test = truthy,
             // A test aid (BF43-FIX-15): the human is moved to this team (1 or 2) before their first spawn.
+            // A test aid (BF43-FIX-15): the human's spawns, seat changes and position every 5 s as JSON lines.
+            "human_trace" => cfg.human_trace = truthy,
             "human_team" => {
                 if let Ok(n) = val.parse::<u16>() {
                     cfg.human_team = n.min(4);
@@ -824,6 +828,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             human_ride_request: cfg.human_ride_request,
             human_takeover_test: cfg.human_takeover_test,
             human_team: cfg.human_team,
+            human_trace: cfg.human_trace,
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }
