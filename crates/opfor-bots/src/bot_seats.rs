@@ -1116,11 +1116,11 @@ mod tests {
         let mut p = Probe::default();
         m.d.insert(VEH + VEHICLE_SEATS_BEGIN, VEC as u32);
         m.d.insert(VEH + VEHICLE_SEATS_END, (VEC + 16) as u32);
-        for i in 0..4usize {
+        for (i, &occupant) in occupants.iter().enumerate().take(4) {
             let seat = 0x2200_0000 + i * 0x1000;
             let data = 0x2300_0000 + i * 0x1000;
             m.d.insert(VEC + 4 * i, seat as u32);
-            m.d.insert(seat + SEAT_OCCUPANT, occupants[i] as u32);
+            m.d.insert(seat + SEAT_OCCUPANT, occupant as u32);
             m.b.insert(seat + SEAT_DENY_AI, 0);
             m.b.insert(seat + SEAT_DENY_HUMAN, 0);
             m.d.insert(data + ENTRY_DATA_RADIUS, 2.5f32.to_bits());

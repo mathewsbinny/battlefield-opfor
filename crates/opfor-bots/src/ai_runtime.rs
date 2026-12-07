@@ -137,7 +137,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         level: None,
         causeway: crate::causeway_nav::CausewayConfig::default(),
         squad_lead_to_human: true,
-        bot_teams: 2,
+        bot_teams: 0,
         seat_takeover: true,
         human_ride_request: false,
         human_takeover_test: false,
@@ -192,9 +192,12 @@ fn parse_dev_config(path: &Path) -> DevConfig {
             "human_ride_request" => cfg.human_ride_request = truthy,
             // A test aid (BOT-LIVE1): once, the human takes the first bot-held seat anywhere (no reach test).
             "human_takeover_test" => cfg.human_takeover_test = truthy,
+            // 0 or `auto` (the default since round BOT-12): the mode's own teams and sizes.
             "bot_teams" => {
-                if let Ok(n) = val.parse::<u16>() {
-                    cfg.bot_teams = n.clamp(1, 4);
+                if val.eq_ignore_ascii_case("auto") {
+                    cfg.bot_teams = 0;
+                } else if let Ok(n) = val.parse::<u16>() {
+                    cfg.bot_teams = n.min(4);
                 }
             }
             "nemesis_bots" => {
@@ -627,7 +630,7 @@ pub fn dump_unit_counters(reason: &str) {
         .ok()
         .map(|m| m.iter().map(|(&k, v)| (k, v.clone())).collect())
         .unwrap_or_default();
-    rows.sort_by(|a, b| b.1.requests.cmp(&a.1.requests));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1.requests));
     let elapsed_s = UNIT_START_TIME
         .lock()
         .ok()

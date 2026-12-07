@@ -763,6 +763,10 @@ pub struct OpforNemesisAdapter {
     human_ride_last: BTreeMap<u32, f32>,
     /// The commanders' last logged postures (round BOT-36).
     posture_watch: crate::mode_state::PostureWatch,
+    /// The use board's counters last logged (round BOT-08).
+    use_stats_logged: nemesis_ai::UseStats,
+    /// Each team's hunt orders last logged (round BOT-12).
+    hunt_logged: BTreeMap<u16, Vec<u32>>,
     /// Each Conquest flag's owner as last told to Nemesis (round BOT-41): a `ZoneControlChanged` goes out only when it
     /// changes. Sending every flag every step invalidated every squad order at every plan, so the squads' 20 s
     /// order hysteresis never held and a squad's order flipped between two flags about every second.
@@ -854,6 +858,8 @@ impl OpforNemesisAdapter {
             entity_setup: BTreeMap::new(),
             human_ride_last: BTreeMap::new(),
             posture_watch: crate::mode_state::PostureWatch::default(),
+            use_stats_logged: nemesis_ai::UseStats::default(),
+            hunt_logged: BTreeMap::new(),
             flag_owner_sent: BTreeMap::new(),
             facing: BTreeMap::new(),
             last_command: BTreeMap::new(),
@@ -935,6 +941,59 @@ impl OpforNemesisAdapter {
             if let Some(line) = self.posture_watch.observe(team, posture, self.manager.mode_state()) {
                 crate::host::log_line(&line);
             }
+            // Hunting squads (round BOT-12): each team's hunt targets, when they change.
+            let hunt: Vec<u32> = self
+                .manager
+                .team_plan(FactionId(team))
+                .map(|p| {
+                    p.tasks
+                        .iter()
+                        .filter_map(|t| t.zone.map(|z| z.0))
+                        .filter(|z| *z >= nemesis_ai::HUNT_SEARCH_ZONE_BASE)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !hunt.is_empty() && self.hunt_logged.get(&team) != Some(&hunt) {
+                let profile = self.manager.mode_profile(FactionId(team));
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_mode","kind":"hunt","team":{team},"phase":"{:?}","zones":{hunt:?}}}"#,
+                    profile.phase
+                ));
+                self.hunt_logged.insert(team, hunt);
+            }
+        }
+        // Objectives used by holding interact (round BOT-08): claims, uses started, give-ups.
+        let stats = self.manager.use_board().stats;
+        if stats != self.use_stats_logged {
+            let board = self.manager.use_board();
+            let points: Vec<String> = board
+                .points()
+                .iter()
+                .map(|p| {
+                    format!(
+                        r#"{{"zone":{},"team":{},"kind":"{:?}","claimant":{}}}"#,
+                        p.zone.0,
+                        p.team.0,
+                        p.kind,
+                        board
+                            .claimant(p.zone)
+                            .and_then(|a| self.runtime.agents().get(a))
+                            .map(|r| r.entity_id)
+                            .map_or_else(
+                                || "null".to_string(),
+                                |e: EntityId| e.index().to_string()
+                            )
+                    )
+                })
+                .collect();
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"use","claims":{},"uses_started":{},"timeouts":{},"points":[{}]}}"#,
+                stats.claims,
+                stats.uses_started,
+                stats.timeouts,
+                points.join(",")
+            ));
+            self.use_stats_logged = stats;
         }
     }
 
@@ -1130,6 +1189,18 @@ impl OpforNemesisAdapter {
             r#"{{"ev":"bot_veh","t":{now:.1},"kind":"ride_request","human":{pid},"team":{team_id},"id":{},"pos":[{:.1},{:.1},{:.1}]}}"#,
             id.0, pos.x, pos.y, pos.z
         ));
+    }
+
+    /// Squad Deathmatch's search points (round BOT-12), Frostbite positions with weights.
+    pub fn set_search_points_fb(&mut self, points: &[([f32; 3], f32)]) {
+        let pts: Vec<nemesis_ai::SearchPoint> = points
+            .iter()
+            .map(|&(p, weight)| nemesis_ai::SearchPoint {
+                position: fb_to_nemesis(p),
+                weight,
+            })
+            .collect();
+        self.manager.set_search_points(&pts);
     }
 
     /// This tick's stationary guns (round BOT-LIVE1).
@@ -1343,6 +1414,10 @@ impl OpforNemesisAdapter {
                 contested: mcom.armed,
             });
         }
+        // Round BOT-08: the M-COMs in play as use points: unarmed ones for the attackers to arm, armed ones for the
+        // defenders to defuse (every player's HUD marks them; a planted charge blinks).
+        let uses = use_points(&snap.mcoms);
+        self.manager.set_use_points(&uses);
 
         for s in &snap.spawns {
             let flags = entity_state_flags(s.alive, s.in_vehicle, &s.cues);
@@ -1576,6 +1651,77 @@ pub fn mission_position(mission: &nemesis_ai::MissionType) -> Option<Vec3> {
 /// Whether two objectives are the same place (1 m).
 fn same_objective(a: [f32; 3], b: [f32; 3]) -> bool {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2) < 1.0
+}
+
+/// DICE's hold times (BFBC2 Rush and BFBC1 Gold Rush alike: `HoldToInteractTime` arm 2 s, defuse 5 s; BOT-RE2 R8d).
+pub const ARM_HOLD_S: f32 = 2.0;
+pub const DEFUSE_HOLD_S: f32 = 5.0;
+
+/// The use points of the M-COMs in play (round BOT-08): an unarmed one is armed by the attackers (the defenders'
+/// other side), an armed one defused by its defenders.
+pub fn use_points(mcoms: &[McomSnap]) -> Vec<nemesis_ai::UsePoint> {
+    mcoms
+        .iter()
+        .filter(|m| m.in_play && !m.destroyed)
+        .map(|m| {
+            let (team, kind, hold_s) = if m.armed {
+                (m.defender_team, nemesis_ai::UseKind::Defuse, DEFUSE_HOLD_S)
+            } else {
+                (
+                    if m.defender_team == 1 { 2 } else { 1 },
+                    nemesis_ai::UseKind::Arm,
+                    ARM_HOLD_S,
+                )
+            };
+            nemesis_ai::UsePoint {
+                zone: ZoneId(m.zone_id),
+                position: fb_to_nemesis(m.pos_fb),
+                team: FactionId(team),
+                kind,
+                hold_s,
+            }
+        })
+        .collect()
+}
+
+/// Squad Deathmatch's search points (round BOT-12) from its four squads' base points: each base, the middle (worth
+/// more: the shared vehicle and the most traffic) and the midpoint of each pair of bases. Level data every player
+/// knows from the map; Frostbite positions with weights.
+pub fn search_points_from_bases(bases: &[[f32; 3]]) -> Vec<([f32; 3], f32)> {
+    if bases.is_empty() {
+        return Vec::new();
+    }
+    let n = bases.len() as f32;
+    let mid = |a: [f32; 3], b: [f32; 3]| {
+        [
+            (a[0] + b[0]) / 2.0,
+            (a[1] + b[1]) / 2.0,
+            (a[2] + b[2]) / 2.0,
+        ]
+    };
+    let centre = [
+        bases.iter().map(|b| b[0]).sum::<f32>() / n,
+        bases.iter().map(|b| b[1]).sum::<f32>() / n,
+        bases.iter().map(|b| b[2]).sum::<f32>() / n,
+    ];
+    let mut out: Vec<([f32; 3], f32)> = bases.iter().map(|&b| (b, 1.0)).collect();
+    out.push((centre, 1.5));
+    for i in 0..bases.len() {
+        for j in i + 1..bases.len() {
+            out.push((mid(bases[i], bases[j]), 1.0));
+        }
+    }
+    // Points closer than 15 m to an earlier one add nothing.
+    let mut kept: Vec<([f32; 3], f32)> = Vec::new();
+    for (p, w) in out {
+        let near = kept
+            .iter()
+            .any(|(q, _)| (p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2) < 15.0 * 15.0);
+        if !near {
+            kept.push((p, w));
+        }
+    }
+    kept
 }
 
 /// The fallback objective when the commander has no plan for a bot yet (BOT-MOVE1; since round BOT-37 only then):
@@ -2452,8 +2598,8 @@ pub struct AisRest2Config {
     /// `[dev] bot_squad_lead_to_human` (decision B2; on unless set false): a bot squad leader hands the lead to a
     /// human who joins its squad.
     pub squad_lead_to_human: bool,
-    /// `[dev] bot_teams` (1..=4, default 2): the teams the virtual bots are dealt to (4 for Squad Deathmatch until
-    /// BOT-12's mode detection sets it).
+    /// `[dev] bot_teams` (1..=4; 0 or `auto`, the default since round BOT-12: the mode's own teams and team sizes,
+    /// `crate::bot_squads::mode_roster`): the teams the virtual bots are dealt to.
     pub bot_teams: u16,
     /// `[dev] bot_seat_takeover` (the user's ruling 2026-12-05; on unless set false): a human may take any seat a
     /// bot holds; the bot moves to a free seat or gets out (`crate::bot_seats`).
@@ -2466,8 +2612,12 @@ pub struct AisRest2Config {
     pub human_takeover_test: bool,
 }
 
-/// The teams the virtual bots are dealt to (`[dev] bot_teams`).
-static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(2);
+/// The teams the virtual bots are dealt to (`[dev] bot_teams`; 0: the mode's).
+static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(0);
+/// Server player updates waited for the mode's counters before dealing the bots (round BOT-12).
+static MODE_WAIT_UPDATES: AtomicU32 = AtomicU32::new(0);
+/// Updates to wait at most (about 30 s with one human at 30 Hz); then the bots are dealt over two teams.
+const MODE_WAIT_MAX: u32 = 900;
 /// `[dev] bot_seat_takeover` (on by default).
 static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 /// `[dev] human_ride_request` (off by default).
@@ -2591,9 +2741,10 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     AIS_HOLD_THROTTLE_PID.store(cfg.ai_hold_throttle.unwrap_or(u32::MAX), Ordering::Release);
     NEMESIS_VIRTUAL_BOT_COUNT.store(cfg.nemesis_bots.min(31), Ordering::Release);
     BOT_TEAM_COUNT.store(
-        u32::from(cfg.bot_teams.clamp(1, crate::bot_squads::MAX_TEAMS)),
+        u32::from(cfg.bot_teams.min(crate::bot_squads::MAX_TEAMS)),
         Ordering::Release,
     );
+    MODE_WAIT_UPDATES.store(0, Ordering::Release);
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
 
     if !active {
@@ -3287,7 +3438,46 @@ mod ais_hooks {
     /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
     /// `AgentPerformanceProfile`, attaches a fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`),
     /// assigns alternating Team 1 / Team 2 via `0x0053_2F60`, and loads persisted map `TacticalMemory`.
-    fn spawn_virtual_server_players(count: u32) {
+    /// The team of each bot to create (round BOT-12), or `None` while the mode's counters are not readable yet (auto
+    /// teams only). `player` is the server player whose update runs (the human, before any bot exists).
+    fn bot_team_plan(want: u32, player: usize) -> Option<Vec<u16>> {
+        let forced = BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16;
+        if forced > 0 {
+            return Some(
+                (0..want)
+                    .map(|i| crate::bot_squads::team_for_bot(i, forced))
+                    .collect(),
+            );
+        }
+        let snap = read_live_mode();
+        let kind = snap.kind();
+        if kind.is_none() && MODE_WAIT_UPDATES.fetch_add(1, Ordering::Relaxed) < MODE_WAIT_MAX {
+            return None;
+        }
+        let kill_teams = snap
+            .counters
+            .iter()
+            .filter(|c| c.kind == crate::mode_state::CounterKind::Kills)
+            .map(|c| c.team)
+            .collect::<BTreeSet<_>>()
+            .len();
+        let era = current_era_namespace();
+        let roster = crate::bot_squads::mode_roster(kind, &era, kill_teams);
+        let human = crate::bot_squads::read_squad_fields(&LiveMemory, player).and_then(|f| f.team);
+        let plan = crate::bot_squads::deal_teams(want, roster, human.as_slice());
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_mode","kind":"deal","mode":"{}","era":"{era}","teams":{},"per_team":{},"human_team":{},"asked":{want},"dealt":{}}}"#,
+            kind.map_or("unknown", |k| k.key()),
+            roster.teams,
+            roster.per_team,
+            human.map_or(0, u32::from),
+            plan.len()
+        ));
+        Some(plan)
+    }
+
+    fn spawn_virtual_server_players(plan: &[u16]) {
+        let count = u32::try_from(plan.len()).unwrap_or(0);
         let mgr = server_player_manager();
         if mgr == 0 {
             return;
@@ -3354,7 +3544,7 @@ mod ais_hooks {
                 end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
                 cap: unsafe { bytes.as_ptr().add(bytes.len()) },
             };
-            let team = crate::bot_squads::team_for_bot(i, BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16);
+            let team = plan.get(i as usize).copied().unwrap_or(1);
             let mut player_ptr = 0usize;
             let conn_id = 0x1000u32 + i;
             let _ = crate::host::seh::call(
@@ -3794,6 +3984,8 @@ mod ais_hooks {
         let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
 
         let mut flags = Vec::new();
+        // Teams' base points (owned by a team and takeable only by it): Squad Deathmatch's four squads' bases.
+        let mut bases: Vec<[f32; 3]> = Vec::new();
         let mut iter_buf = [0u32; 8];
         let _ = crate::host::seh::call(
             || {
@@ -3829,9 +4021,11 @@ mod ais_hooks {
                         // A team's base point (owned by it and takeable only by it) is nobody's objective; any other
                         // point starts owned by its initial owner.
                         let data = guarded_u32(cp + 0x0C).unwrap_or(0) as usize;
+                        // Teams 1-4 (round BOT-12: Squad Deathmatch's bases belong to teams 3 and 4 too; read as
+                        // 1-2 only, they passed for neutral flags).
                         let side = |v: Option<u32>| {
                             v.and_then(|t| u16::try_from(t).ok())
-                                .filter(|t| (1..=2).contains(t))
+                                .filter(|t| (1..=4).contains(t))
                         };
                         let (initial, only_by) = if crate::ptr::is_user_ptr(data) {
                             (
@@ -3846,6 +4040,7 @@ mod ais_hooks {
                             guarded_u32(cp + 0x7C)
                         ));
                         if initial.is_some() && initial == only_by {
+                            bases.push(pos_fb);
                             continue;
                         }
                         flags.push(ConquestFlagSnap {
@@ -3883,6 +4078,36 @@ mod ais_hooks {
                 }
             }
             flags = reachable_flags(flags, linked.as_deref());
+        }
+
+        // Squad Deathmatch (round BOT-12): no flags, only the squads' bases. No fallback objective: the squads hunt,
+        // sweeping search points made from the bases (level data every player knows).
+        if flags.is_empty() && bases.len() >= 3 {
+            let search = search_points_from_bases(&bases);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"search_points","bases":{},"points":[{}]}}"#,
+                bases.len(),
+                search
+                    .iter()
+                    .map(|(p, w)| format!("[{:.1},{:.1},{:.1},{w}]", p[0], p[1], p[2]))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ));
+            let mut set = false;
+            if let Ok(mut g) = GLOBAL_ADAPTER.try_lock()
+                && let Some(a) = g.as_mut()
+            {
+                a.set_search_points_fb(&search);
+                set = true;
+            }
+            if let Ok(mut guard) = FRAME_BATCHER.try_lock()
+                && let Some(batcher) = guard.as_mut()
+            {
+                batcher.set_objectives(Vec::new(), Vec::new());
+            }
+            // Tried again at the next rediscovery when the adapter was busy.
+            LIVE_FLAGS_FOUND.store(set, Ordering::Relaxed);
+            return;
         }
 
         // The level's entities may not exist yet (the first discovery runs during the level load): the fallback
@@ -4053,12 +4278,17 @@ mod ais_hooks {
 
         // Once the first MP ServerPlayer ticks, spawn our requested virtual ServerPlayers once.
         let want_bots = NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed);
-        if want_bots > 0
+        // Round BOT-12: with `bot_teams` auto, the bots wait for the mode's counters (Squad Deathmatch has four
+        // teams of four, Squad Rush two of four), at most MODE_WAIT_MAX updates.
+        let plan = (want_bots > 0 && !VIRTUAL_BOTS_SPAWNED.load(Ordering::Relaxed))
+            .then(|| bot_team_plan(want_bots, player))
+            .flatten();
+        if let Some(plan) = plan
             && VIRTUAL_BOTS_SPAWNED
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
                 .is_ok()
         {
-            spawn_virtual_server_players(want_bots);
+            spawn_virtual_server_players(&plan);
             LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
             DISCOVERY_MISSES.store(0, Ordering::Relaxed);
             discover_live_capture_points();
@@ -4523,7 +4753,9 @@ mod ais_hooks {
         });
         let (owned, n_guns) = read.unwrap_or_default();
         if let Ok(mut g) = VEHICLE_GUNS.try_lock() {
-            if !g.contains_key(&vehicle) {
+            // Logged when the read changes, not only the first time (round BOT-MODES: MP_004's vehicles were read
+            // at 6 s, before their weapons existed, and the train only ever saw that first "guns 0").
+            if g.get(&vehicle).is_none_or(|(_, old)| *old != owned) {
                 crate::host::log_line(&format!(
                     r#"{{"ev":"bot_veh","t":{now:.1},"kind":"guns","vehicle":"{vehicle:#x}","guns":{n_guns},"owned":[{}]}}"#,
                     owned
@@ -5770,7 +6002,7 @@ mod ais_hooks {
         });
         for_each_entity(CAPTURE_POINT_TYPEINFO, 32, |idx, cp| {
             snap.capture_points += 1;
-            let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=2).contains(t));
+            let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=4).contains(t));
             let (initial, only_by) = entity_data(cp).map_or((None, None), |d| {
                 (side(guarded_u32(d + 0x120)), side(guarded_u32(d + 0x84)))
             });
@@ -8033,7 +8265,7 @@ mod tests {
     #[test]
     fn flags_no_soldier_can_walk_to_are_nobodys_objective() {
         // MP_005 (BOT-38): three middle flags joined by foot paths, two base flags on ground no path reaches.
-        let flags = vec![flag(1, 0.0), flag(2, 2000.0), flag(3, 100.0), flag(4, 200.0), flag(5, 3000.0)];
+        let flags = [flag(1, 0.0), flag(2, 2000.0), flag(3, 100.0), flag(4, 200.0), flag(5, 3000.0)];
         let pts: Vec<Vec3> = flags.iter().map(|f| fb_to_nemesis(f.pos_fb)).collect();
         let linked = foot_linked(&Islands, &pts);
         // the two far flags reach each other, so both count as linked; a lone one does not
@@ -8322,5 +8554,75 @@ mod tests {
             .map(|m| m.zone_id)
             .collect();
         assert_eq!(zones.len(), 2);
+    }
+
+    /// Round BOT-08: M-COMs in play become use points: unarmed ones for the attackers to arm (2 s), armed ones for
+    /// their defenders to defuse (5 s); destroyed and later-stage ones none.
+    #[test]
+    fn mcoms_in_play_are_use_points_for_the_right_side() {
+        let m = |zone_id, armed, destroyed, in_play| McomSnap {
+            zone_id,
+            pos_fb: [10.0, 0.0, 5.0],
+            defender_team: 2,
+            armed,
+            destroyed,
+            in_play,
+        };
+        let pts = use_points(&[
+            m(101, false, false, true),
+            m(102, true, false, true),
+            m(103, false, true, false),
+            m(104, false, false, false),
+        ]);
+        assert_eq!(pts.len(), 2);
+        assert_eq!(
+            (pts[0].zone, pts[0].team, pts[0].kind, pts[0].hold_s),
+            (
+                ZoneId(101),
+                FactionId(1),
+                nemesis_ai::UseKind::Arm,
+                ARM_HOLD_S
+            )
+        );
+        assert_eq!(
+            (pts[1].zone, pts[1].team, pts[1].kind, pts[1].hold_s),
+            (
+                ZoneId(102),
+                FactionId(2),
+                nemesis_ai::UseKind::Defuse,
+                DEFUSE_HOLD_S
+            )
+        );
+        assert_eq!(pts[0].position, fb_to_nemesis([10.0, 0.0, 5.0]));
+    }
+
+    /// Round BOT-12: Squad Deathmatch's four bases give the bases, the middle (weighted) and the pairs' midpoints;
+    /// points within 15 m of an earlier one are dropped.
+    #[test]
+    fn squad_deathmatch_search_points_come_from_the_bases() {
+        let bases = [
+            [0.0, 0.0, 0.0],
+            [200.0, 0.0, 0.0],
+            [0.0, 0.0, 200.0],
+            [200.0, 0.0, 200.0],
+        ];
+        let pts = search_points_from_bases(&bases);
+        // 4 bases + the middle + 6 midpoints, less the two diagonals' midpoints (both the middle).
+        assert_eq!(pts.len(), 9);
+        assert!(
+            pts.iter().any(|(p, w)| *w > 1.0
+                && (p[0] - 100.0).abs() < 1e-3
+                && (p[2] - 100.0).abs() < 1e-3)
+        );
+        assert!(search_points_from_bases(&[]).is_empty());
+        // The adapter takes them and its squads hunt in Squad Deathmatch.
+        let mut a = OpforNemesisAdapter::new(
+            1,
+            [-300.0, -10.0, -300.0],
+            [300.0, 120.0, 300.0],
+            ControlPath::HybridOrder,
+        );
+        a.set_search_points_fb(&pts);
+        assert_eq!(a.manager().search_points().len(), 9);
     }
 }

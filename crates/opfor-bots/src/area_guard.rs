@@ -156,7 +156,11 @@ pub fn listed_players(
     const ENTRY: usize = 12;
     const PLAYER_IN_CELL: usize = 0xC18;
     let mut out = Vec::new();
-    if begin == 0 || end < begin || (end - begin) % ENTRY != 0 || (end - begin) / ENTRY > 64 {
+    if begin == 0
+        || end < begin
+        || !(end - begin).is_multiple_of(ENTRY)
+        || (end - begin) / ENTRY > 64
+    {
         return out;
     }
     let mut e = begin;

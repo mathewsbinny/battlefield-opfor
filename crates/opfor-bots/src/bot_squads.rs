@@ -79,6 +79,67 @@ pub fn team_for_bot(index: u32, team_count: u16) -> u16 {
     (index % n) as u16 + 1
 }
 
+/// The mode's teams and players a team (round BOT-12), for dealing the bots: DICE's sizes per mode and era.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub struct ModeRoster {
+    pub teams: u16,
+    /// Players a team may have (humans included).
+    pub per_team: u32,
+}
+
+/// The roster of a mode (`crate::mode_state::ModeKind`) in an era (`bc2`, `vietnam`, `bc1`, `pacific`): Squad
+/// Deathmatch 4 squads of 4 (`kill_teams` counters: the teams that exist), Squad Rush 4 v 4, the rest 16 a side in
+/// BFBC2 and Vietnam (32 players), 12 in BFBC1 and BF1943 (24: GAME-SDM-1, GAME-RUSH-3, the eras' server sizes).
+pub fn mode_roster(
+    kind: Option<crate::mode_state::ModeKind>,
+    era: &str,
+    kill_teams: usize,
+) -> ModeRoster {
+    use crate::mode_state::ModeKind;
+    let big = if matches!(era, "bc1" | "pacific") {
+        12
+    } else {
+        16
+    };
+    match kind {
+        Some(ModeKind::SquadDeathmatch) => ModeRoster {
+            teams: u16::try_from(kill_teams.clamp(2, usize::from(MAX_TEAMS))).unwrap_or(4),
+            per_team: 4,
+        },
+        Some(ModeKind::SquadRush) => ModeRoster {
+            teams: 2,
+            per_team: 4,
+        },
+        _ => ModeRoster {
+            teams: 2,
+            per_team: big,
+        },
+    }
+}
+
+/// The team of each of `count` bots: round-robin over the roster's teams, skipping a team once it is full (its
+/// humans count), so a human's team gets one bot fewer; bots that fit nowhere are not created.
+pub fn deal_teams(count: u32, roster: ModeRoster, human_teams: &[u16]) -> Vec<u16> {
+    let teams = roster.teams.clamp(1, MAX_TEAMS);
+    let mut room: Vec<u32> = (1..=teams)
+        .map(|t| {
+            let humans = human_teams.iter().filter(|&&h| h == t).count() as u32;
+            roster.per_team.saturating_sub(humans)
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut next = 0usize;
+    while out.len() < count as usize && room.iter().any(|r| *r > 0) {
+        let t = next % room.len();
+        next += 1;
+        if room[t] > 0 {
+            room[t] -= 1;
+            out.push(t as u16 + 1);
+        }
+    }
+    out
+}
+
 /// One player's squad fields.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct PlayerSquadFields {
@@ -580,6 +641,51 @@ mod tests {
         assert_eq!(team_for_bot(5, 9), 2, "clamped to four teams");
         assert_eq!(team_for_bot(5, 0), 1);
         assert!(is_playing_team(4) && !is_playing_team(5) && !is_playing_team(0));
+    }
+
+    #[test]
+    fn bots_are_dealt_by_the_modes_roster() {
+        use crate::mode_state::ModeKind;
+        let sdm = mode_roster(Some(ModeKind::SquadDeathmatch), "bc2", 4);
+        assert_eq!(
+            sdm,
+            ModeRoster {
+                teams: 4,
+                per_team: 4
+            }
+        );
+        // 16 asked, a human on team 2: 15 bots, team 2 gets 3.
+        let d = deal_teams(16, sdm, &[2]);
+        assert_eq!(d.len(), 15);
+        assert_eq!(d.iter().filter(|&&t| t == 2).count(), 3);
+        assert!(
+            (1..=4u16)
+                .filter(|t| *t != 2)
+                .all(|t| d.iter().filter(|&&x| x == t).count() == 4)
+        );
+        // Squad Rush: 4 v 4 with the human.
+        let sqr = deal_teams(
+            16,
+            mode_roster(Some(ModeKind::SquadRush), "vietnam", 0),
+            &[1],
+        );
+        assert_eq!(sqr, vec![1, 2, 1, 2, 1, 2, 2]);
+        // Conquest in BFBC2 deals as before; BFBC1 caps at 12 a side.
+        assert_eq!(
+            deal_teams(4, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[]),
+            vec![1, 2, 1, 2]
+        );
+        assert_eq!(
+            deal_teams(31, mode_roster(Some(ModeKind::Rush), "bc1", 0), &[1]).len(),
+            23
+        );
+        assert_eq!(
+            mode_roster(None, "bc2", 0),
+            ModeRoster {
+                teams: 2,
+                per_team: 16
+            }
+        );
     }
 
     #[test]

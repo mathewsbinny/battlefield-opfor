@@ -73,6 +73,23 @@ and a large lead makes them hold.
 **Hardcore (BFBC2)** has no 3D spot markers or minimap cues, so bots get none either. Hearing (BOT-21), probability
 maps (BOT-27) and callouts (BOT-28) must not use them there, and the honesty audit (BOT-26) checks this per mode.
 
+**Built (round BOT-MODES).** The host reads the mode and its live state (`mode_state.rs`) and hands Nemesis a mode
+state named `era/key` (`bc2/rush`, `vietnam/conquest`, `bc1/rush` for Gold Rush, `pacific/airsuperiority`); Nemesis
+picks the profile from it (nemesis BEHAVIOUR_SPEC §10):
+- **Conquest** (every era): back-capping quiet enemy flags; the ticket postures of §8.1 of the spec.
+- **Rush and Gold Rush:** the attacking team is the side whose lives count down; attackers need more strength
+  before an assault and regroup sooner, defenders keep a reserve and stay close to their M-COMs. Bots arm and defuse
+  M-COMs themselves (§3.1, objective use).
+- **Squad Rush:** 4 v 4, no reserve, tight squads.
+- **Squad Deathmatch:** four teams of four, each hunting: the team's reported contacts first, otherwise a sweep of
+  search points made from the four team bases. The kill counters give each team's score and the target; a team
+  far behind plays more carefully, a team near losing takes more risks.
+- **Hardcore:** Nemesis turns spot markers off when the mode state says Hardcore, but the host has found no reader
+  for the server's Hardcore setting yet (`Server.IsHardcore` has no reader in the decomp), so it always sends normal
+  rules. Follow-up.
+- **BFBC1:** the same mode states and profiles; its levels have no causeway bake yet (NAV-CONSOLE-01), so its bots
+  move on the Kynapse .hpd path, which the objective use and hunting also steer.
+
 ---
 
 ## 3. How the host drives bots
@@ -85,7 +102,16 @@ line in the host log, and the game runs without bots.
 ### 3.1 Commanders and squads
 - The bot code runs in `opfor_bots.dll` (crates/opfor-bots, HOST-11), loaded above the game's image in the same process and on the same tick, behind a small version-checked C table (crates/opfor-bots-abi). Without the DLL the game runs without bots.
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
-  so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
+  so the human's squad and the bots' squads share one plan. The host supports teams 1 to 4 (Squad Deathmatch).
+- **Teams by mode (BOT-MODES).** With `bot_teams = auto` (the default) the host waits for the mode, then deals the
+  bots by the mode's roster: Squad Deathmatch four teams of four (as many teams as the level has kill counters),
+  Squad Rush 4 v 4, everything else 16 a side in BFBC2 and Vietnam and 12 a side in BFBC1 and BF1943. The human's
+  team counts its human, and bots that fit nowhere are not created (a `bot_mode` `deal` log line). A number 1-4
+  forces that many teams, dealt round-robin.
+- **M-COMs are armed and defused by bots (BOT-08).** The M-COMs in play (read live, below) are use points: the
+  attackers' to arm (2 s hold), the defenders' to defuse an armed one (5 s). One bot per M-COM claims it, walks to it,
+  faces it and holds interact (`EIA_INTERACT`), the game's own use test (2 m, facing). The host logs the use board's
+  counts as `bot_mode` `use` lines.
 - Bot leaders receive the commander's ranked objectives; human leaders' orders override them. Objectives that score
   the same (every neutral flag at a Conquest round's start) rank nearest-first from the team's squads, so each side
   takes the flags on its own half first (BOT-39; before, both sides ran for the lowest-numbered flags, and on Wake
