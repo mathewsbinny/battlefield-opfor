@@ -1139,12 +1139,14 @@ unsafe extern "system" fn hook_wndproc(
             active_mode,
             opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943
         ) {
-            let in_menu = try_ui(|st| {
-                st.scene == crate::ui_state::GameScene::InMenu
-                    || crate::era_ui::is_ingame_menu_open()
-            })
-            .unwrap_or(false);
+            let front_end =
+                try_ui(|st| st.scene == crate::ui_state::GameScene::InMenu).unwrap_or(false);
+            let in_menu = front_end || crate::era_ui::is_ingame_menu_open();
             let _ = crate::console_input::handle_wnd_msg(active_mode, in_menu, msg, wparam, lparam);
+            // MENU-07: a translated key in the front-end menus stops here, so the game never acts on it twice
+            if crate::console_input::swallows(active_mode, front_end, msg, wparam) {
+                return 0;
+            }
         }
     }
 
