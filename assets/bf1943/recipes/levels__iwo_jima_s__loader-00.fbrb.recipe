@@ -3,4 +3,4 @@ target levels/iwo_jima_s/loader-00.fbrb
 file f85f1d7a0b2dabb9efff018aabb067ac06adfecc 6352816
 layout zipped=1
 e m:loading-music|ed2f982f810a4b1861eb52ec55147d68c0544cee|sound/beach_music/bmus_jploadingloop_wave.dbx|<non-resource>|00010000|675|675
-e m:loading-music|cae20c169e67935a88535a01f02a6ba1393ab6d5|sound/beach_music/BMUS_JPLoadingLoop_Wave.res|Wave|00010000|6958112|6958112
+e m:loading-music|eeed34d38c7310061964fb8a3c18bee4fd687b11|sound/beach_music/BMUS_JPLoadingLoop_Wave.res|Wave|00010000|6958112|6958112
