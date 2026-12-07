@@ -277,7 +277,7 @@ fn print_usage() {
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
-           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
+           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill]
            opfor-cli bf1943-weapon-audit <level-00.fbrb> [--source <levels-common-00.fbrb>] [--json <file>]   (BF1943 Vanilla weapons vs BF1943's own values)
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\

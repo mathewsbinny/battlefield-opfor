@@ -713,6 +713,18 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         flag_val(args, "--recipes").unwrap_or_else(|| crate::recipe_cli::default_recipes(&opfor_dir));
     if recipes.is_dir() {
         let made = flag_val(args, "--made").unwrap_or_else(|| crate::recipe_cli::default_made(&opfor_dir));
+        // BF43-FRESH: the made entries whose producers are ported, made from the player's own files first
+        println!("[Stage 2/3] Making the ported WW2 rebuild entries from the player's files (bf1943-made)...");
+        let ported_dist = mod_dir.join("ported").join("dist").join("xenon");
+        crate::recipe_cli::fill_made(
+            &xenolith,
+            &bfbc2_dir,
+            &raw_dir.join("dist").join("xenon"),
+            &ported_dist,
+            &ported_dist.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb"),
+            &recipes,
+            &made,
+        )?;
         println!("[Stage 2/3] Assembling the WW2-built BF1943 bundles from their recipes...");
         let rep = crate::recipe_cli::assemble_module(&opfor_dir, &bfbc2_dir, &recipes, &made, false, &[])?;
         println!(

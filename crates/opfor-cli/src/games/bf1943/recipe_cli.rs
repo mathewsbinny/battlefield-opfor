@@ -250,6 +250,103 @@ pub fn assemble_module(
     Ok(rep)
 }
 
+/// The SHA-1s of every made entry the recipes in `recipes` ask for ([`TARGETS`]).
+///
+/// # Errors
+/// A recipe that cannot be read.
+pub fn wanted_made(recipes: &Path) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut out = std::collections::BTreeSet::new();
+    for t in TARGETS {
+        let r = read_recipe(recipes, t)?;
+        for l in &r.lines {
+            if matches!(l.from, recipe::From::Made(_)) {
+                out.insert(l.sha1.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The entries of `entries` some recipe asks for by SHA-1, written to the made store (content-addressed; an entry
+/// already there is left alone). Returns how many entries matched.
+///
+/// # Errors
+/// A write error.
+pub fn store_wanted(
+    wanted: &std::collections::BTreeSet<String>,
+    made: &Path,
+    entries: &[(String, Vec<u8>)],
+) -> Result<usize, String> {
+    let mut n = 0;
+    for (_, data) in entries {
+        let sha = sha1_smol::Sha1::from(data).digest().to_string();
+        if !wanted.contains(&sha) {
+            continue;
+        }
+        n += 1;
+        let p = recipe::made_path(made, &sha);
+        if p.is_file() {
+            continue;
+        }
+        if let Some(d) = p.parent() {
+            fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
+        fs::write(&p, data).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    Ok(n)
+}
+
+/// BF43-FRESH: fills the made store from the player's own files before a fresh assembly: xenolith's ported producers
+/// (`xenolith bf1943-made`: P1 small shared pieces, P2 voice-over, P3 loading pictures; BF43-PORT-09..11) and the
+/// entries era-parity makes from the ported HUD ([`crate::era_parity::bf1943_hud_made_entries`]). A xenolith without
+/// `bf1943-made` (older than BF43-PORT-09) is reported and skipped: the assembly then names what is missing.
+///
+/// # Errors
+/// A producer that fails; a store write error.
+pub fn fill_made(
+    xenolith: &Path,
+    bfbc2: &Path,
+    xbla_dist: &Path,
+    ported_dist: &Path,
+    hud_cq: &Path,
+    recipes: &Path,
+    made: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(made).map_err(|e| format!("{}: {e}", made.display()))?;
+    let out = std::process::Command::new(xenolith)
+        .arg("bf1943-made")
+        .arg("--bfbc2")
+        .arg(bfbc2)
+        .arg("--xbla")
+        .arg(xbla_dist)
+        .arg("--ported")
+        .arg(ported_dist)
+        .arg("--store")
+        .arg(made)
+        .output()
+        .map_err(|e| format!("{}: {e}", xenolith.display()))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if out.status.success() {
+        for l in text.lines().filter(|l| !l.trim().is_empty()) {
+            println!("  [bf1943-made] {l}");
+        }
+    } else if text.contains("unknown subcommand `bf1943-made`") {
+        println!("  [bf1943-made] {} has no bf1943-made (older than BF43-PORT-09): skipped", xenolith.display());
+    } else {
+        return Err(format!("xenolith bf1943-made failed: {}", text.trim()));
+    }
+    let wanted = wanted_made(recipes)?;
+    if hud_cq.is_file() {
+        let tmp_dir = made.join("_hud_tmp");
+        let entries = crate::era_parity::bf1943_hud_made_entries(bfbc2, hud_cq, &tmp_dir.join("ingame-00.fbrb"));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let entries = entries?;
+        let n = store_wanted(&wanted, made, &entries)?;
+        println!("  [bf1943-made] era-parity's HUD entries: {n} of {} the recipes ask for", entries.len());
+    }
+    Ok(())
+}
+
 /// The made store's default place.
 #[must_use]
 pub fn default_made(opfor: &Path) -> PathBuf {
@@ -280,14 +377,15 @@ pub fn missing_message(rep: &ModuleReport, made: &Path) -> String {
     )
 }
 
-/// `opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]`.
+/// `opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
+/// [--fill [--xenolith <exe>] [--xbla-dist <dir>]]` (`--fill`: [`fill_made`] first).
 ///
 /// # Errors
 /// Missing arguments; made entries missing or differing; read and write errors.
 pub fn cmd_bf1943_assemble(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let bfbc2 = flag_val(args, "--bfbc2").ok_or(
-        "usage: opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]",
+        "usage: opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill [--xenolith <exe>] [--xbla-dist <dir>]]",
     )?;
     let recipes = flag_val(args, "--recipes").unwrap_or_else(|| default_recipes(&opfor));
     let made = flag_val(args, "--made").unwrap_or_else(|| default_made(&opfor));
@@ -297,6 +395,20 @@ pub fn cmd_bf1943_assemble(default_root: &Path, args: &[String]) -> Result<(), S
     } else {
         Vec::new()
     };
+    if args.iter().any(|a| a == "--fill") {
+        // BF43-FRESH: the made store filled from the player's files first (as port-bf1943 does)
+        let ported = opfor.join("modules").join("bf1943").join("ported").join("dist").join("xenon");
+        fill_made(
+            &flag_val(args, "--xenolith").unwrap_or_else(|| opfor.join("utility").join("xenolith.exe")),
+            &bfbc2,
+            &flag_val(args, "--xbla-dist")
+                .unwrap_or_else(|| opfor.join("work").join("bf1943").join("extracted").join("dist").join("xenon")),
+            &ported,
+            &ported.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb"),
+            &recipes,
+            &made,
+        )?;
+    }
     let rep = assemble_module(&opfor, &bfbc2, &recipes, &made, force, &only)?;
     println!(
         "[bf1943-assemble] {} written ({} identical to the reference), {} kept",

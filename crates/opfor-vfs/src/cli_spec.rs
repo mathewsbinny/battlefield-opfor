@@ -273,8 +273,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     ),
     cmd(
         "bf1943-assemble",
-        &["--opfor", "--bfbc2", "--recipes", "--made", "--targets"],
-        &["--force"],
+        &["--opfor", "--bfbc2", "--recipes", "--made", "--targets", "--xenolith", "--xbla-dist"],
+        &["--force", "--fill"],
         NONE,
     ),
     cmd(

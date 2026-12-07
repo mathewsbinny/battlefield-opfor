@@ -1630,6 +1630,64 @@ pub fn cmd_bf1943_hud_fix(default_root: &Path, args: &[String]) -> Result<(), St
     Ok(())
 }
 
+/// DICE's own `icons_data` extras (the IconColor / RotationSpeed of each icon BF1943's groups share), from the stock
+/// `mp_common` ingame bundle.
+fn bf1943_dice_icons(stock_mp: &Path) -> Result<std::collections::HashMap<String, (Vec<u32>, u32)>, String> {
+    let (_, stock) = read_fbrb(stock_mp)?;
+    let e = stock
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
+        .ok_or_else(|| format!("{}: no Menu/minimap/icons_data.dbx", stock_mp.display()))?;
+    let d = x360_frostbite::dbx::parse(&e.data).map_err(|e| format!("stock icons_data: {e}"))?;
+    Ok(crate::icons1943::dice_icon_extras(&d))
+}
+
+/// One BF1943 common ingame bundle (`mp_common` or `ww2_common`): `base` with the BF1943 HUD (`hud_cq`) laid over
+/// it, as era-parity builds it.
+fn build_bf1943_ingame(
+    xenolith: &Path,
+    base: &Path,
+    hud_cq: &Path,
+    out: &Path,
+    common: &str,
+    dice_icons: &std::collections::HashMap<String, (Vec<u32>, u32)>,
+) -> Result<(), String> {
+    build_era_ingame(
+        xenolith,
+        base,
+        hud_cq,
+        out,
+        &format!("bf1943_{common}"),
+        0xFFF2_E6C8,
+        &[("Menu/hud_root_cq", "Menu/hud_root"), ("Menu/igm_mp_cq", "Menu/igm_mp")],
+        false,
+        true,
+        Some(dice_icons),
+    )
+}
+
+/// BF43-FRESH (BF43-PORT-13 item 2): the entries era-parity makes from the ported BF1943 HUD, for a fresh install's
+/// recipe assembly. The rebuild's `ww2_common/ingame-00.fbrb.ww2base` carries 12 of them (the HUD movies and atlas
+/// partitions an earlier era-parity run laid over it): era-parity's own output, not the WW2 rebuild's, so they are
+/// made here as era-parity makes them: stock `mp_common`'s ingame with the ported HUD laid over it, built into `tmp`
+/// (deleted after). Returns every entry of that build (name, bytes); the caller keeps the ones a recipe asks for by
+/// SHA-1.
+///
+/// # Errors
+/// The stock bundle or the ported HUD missing or unreadable; a build error.
+pub fn bf1943_hud_made_entries(bfbc2: &Path, hud_cq: &Path, tmp: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let stock_mp = bfbc2.join("Dist").join("win32").join("levels").join("mp_common").join("ingame-00.fbrb");
+    let dice_icons = bf1943_dice_icons(&stock_mp)?;
+    if let Some(p) = tmp.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    // the DBX conversions are in process (`dbx_to_xml` / `xml_to_dbx` ignore the xenolith path)
+    let r = build_bf1943_ingame(Path::new("xenolith.exe"), &stock_mp, hud_cq, tmp, "mp_common", &dice_icons)
+        .and_then(|()| read_fbrb(tmp));
+    let _ = fs::remove_file(tmp);
+    Ok(r?.1.into_iter().map(|e| (e.name, e.data)).collect())
+}
+
 /// Refuse a rebuilt ww2_common ingame that lost the WW2 HUD entries.
 fn check_ww2_common_ingame(path: &Path) -> Result<(), String> {
     let (_, entries) = read_fbrb(path)?;
@@ -1802,18 +1860,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     .join("mp_common")
                     .join("ingame-00.fbrb");
                 // DICE's own icons_data: the IconColor / RotationSpeed of each icon BF1943's groups share
-                let dice_icons = {
-                    let (_, stock) = read_fbrb(&stock_mp)?;
-                    let e = stock
-                        .iter()
-                        .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
-                        .ok_or_else(|| {
-                            format!("{}: no Menu/minimap/icons_data.dbx", stock_mp.display())
-                        })?;
-                    let d = x360_frostbite::dbx::parse(&e.data)
-                        .map_err(|e| format!("stock icons_data: {e}"))?;
-                    crate::icons1943::dice_icon_extras(&d)
-                };
+                let dice_icons = bf1943_dice_icons(&stock_mp)?;
                 let mut targets = Vec::new();
                 if !ww2_only {
                     targets.push((
@@ -1832,21 +1879,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     ),
                 }
                 for (base, out, common) in targets {
-                    build_era_ingame(
-                        &xenolith,
-                        &base,
-                        &hud_cq,
-                        &out,
-                        &format!("bf1943_{common}"),
-                        0xFFF2_E6C8,
-                        &[
-                            ("Menu/hud_root_cq", "Menu/hud_root"),
-                            ("Menu/igm_mp_cq", "Menu/igm_mp"),
-                        ],
-                        false,
-                        true,
-                        Some(&dice_icons),
-                    )?;
+                    build_bf1943_ingame(&xenolith, &base, &hud_cq, &out, common, &dice_icons)?;
                     if common == "ww2_common" {
                         // one icon set per session: mp_common's (crate::icons1943::ERA_COMMON_DUPLICATES; FIX7a)
                         let (ver, mut entries) = read_fbrb(&out)?;
