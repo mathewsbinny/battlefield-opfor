@@ -286,6 +286,11 @@ fn apply_team(
     let mut kit_refs = Vec::new();
     let mut soldiers: Vec<(usize, Vec<u8>)> = Vec::new();
     for kit in &team.kits {
+        // each kit's own weapons first among its choices (BF43-TR2, `Kit::unlocks_default_first`)
+        let kit = &Kit {
+            unlocks: kit.unlocks_default_first(),
+            ..kit.clone()
+        };
         let i = *index
             .get(&key(&kit.soldier))
             .ok_or_else(|| format!("kit {}: {}.dbx is not in the bundle", kit.name, kit.soldier))?;

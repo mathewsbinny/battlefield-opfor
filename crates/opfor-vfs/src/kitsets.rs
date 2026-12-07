@@ -298,6 +298,48 @@ impl KitSet {
     }
 }
 
+impl Kit {
+    /// The kit's `WeaponUnlocks` in the order they are written (BF43-TR2): for each slot the kit has a weapon in,
+    /// the selectable unlock of that weapon (with the unlocks bundled after it) goes before the slot's other
+    /// selectable unlocks. DICE's kits never offer another weapon ahead of the kit's own: its default
+    /// (`Weapons[n]`) is no selectable unlock at all, and the alternatives follow (BFBC2's stock US / RU kits,
+    /// mp_common level-00, read with `opfor-cli kitset-capture`). The Pacific War's captured lists start every
+    /// kit with the M1 Garand / Type 5; this keeps each kit's own default its first choice. Everything else keeps
+    /// its order.
+    #[must_use]
+    pub fn unlocks_default_first(&self) -> Vec<KitUnlock> {
+        // a selectable unlock and the non-selectable unlocks after it are one group
+        let mut groups: Vec<Vec<KitUnlock>> = Vec::new();
+        for u in &self.unlocks {
+            match groups.last_mut() {
+                Some(g) if !u.selectable => g.push(u.clone()),
+                _ => groups.push(vec![u.clone()]),
+            }
+        }
+        for w in &self.weapons {
+            let is_default = |g: &Vec<KitUnlock>| {
+                g[0].selectable
+                    && g[0].slot == w.slot
+                    && g[0].partition.eq_ignore_ascii_case(&w.partition)
+            };
+            let Some(from) = groups.iter().position(is_default) else {
+                continue;
+            };
+            let Some(to) = groups
+                .iter()
+                .position(|g| g[0].selectable && g[0].slot == w.slot)
+            else {
+                continue;
+            };
+            if to < from {
+                let g = groups.remove(from);
+                groups.insert(to, g);
+            }
+        }
+        groups.into_iter().flatten().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,5 +527,42 @@ mod tests {
             "team without kits"
         );
         assert!(KitSet::parse("kitset x\nbogus\n").is_err());
+    }
+
+    #[test]
+    fn each_pacific_kit_offers_its_own_weapons_first() {
+        // train 2: every BF1943+ kit offered the M1 Garand / Type 5 first and spawned with it
+        for team in &bf1943_pacific().teams {
+            for kit in &team.kits {
+                let ordered = kit.unlocks_default_first();
+                let mut a: Vec<String> = ordered.iter().map(|u| format!("{u:?}")).collect();
+                let mut b: Vec<String> = kit.unlocks.iter().map(|u| format!("{u:?}")).collect();
+                a.sort();
+                b.sort();
+                assert_eq!(a, b, "{} keeps every unlock", kit.name);
+                for w in &kit.weapons {
+                    let offered = kit
+                        .unlocks
+                        .iter()
+                        .any(|u| u.selectable && u.slot == w.slot && u.partition == w.partition);
+                    let first = ordered.iter().find(|u| u.selectable && u.slot == w.slot);
+                    if let (true, Some(first)) = (offered, first) {
+                        assert_eq!(
+                            first.partition, w.partition,
+                            "{} {} slot {}",
+                            team.team, kit.name, w.slot
+                        );
+                    }
+                }
+            }
+        }
+        // the bundled entries move with their weapon
+        let mut kit = bf1943_pacific().teams[0].kits[1].clone();
+        assert!(kit.weapons[0].partition.ends_with("Thompson_WW2"));
+        let o = kit.unlocks_default_first();
+        assert!(o[0].partition.ends_with("Thompson_WW2") && o[0].selectable);
+        assert!(o[1].partition.ends_with("us_longknife_knife") && o[1].bundled);
+        kit.unlocks.clear();
+        assert!(kit.unlocks_default_first().is_empty());
     }
 }

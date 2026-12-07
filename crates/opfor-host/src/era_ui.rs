@@ -765,6 +765,22 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         }
     }
     unsafe {
+        // BF43-TR2: BFBC2's deploy screen keeps a weapon choice per slot (HUD +0x27200, `selectWeapon`) for the kit
+        // card it shows first, and doSpawn (0x764020) sends that choice whatever kit is selected: with the aid's
+        // `selectKit` alone every BF1943+ kit spawned with kit 0's M1 Garand (train 2). The screen's own
+        // `clearKitConfiguration` (0x776B36 -> 0x749710) empties the choice first, so the server keeps the selected
+        // kit's own weapons (`SoldierEntityData.Weapons`), as for a player who picks that card and changes nothing.
+        if !resends {
+            detour_ingame_fscommand(
+                hud_self,
+                edx,
+                c"clearKitConfiguration".as_ptr().cast(),
+                c"".as_ptr().cast(),
+            );
+            crate::log_line(
+                "era_ui: [dev] deploy_kit: clearKitConfiguration (the kit's own weapons)",
+            );
+        }
         detour_ingame_fscommand(
             hud_self,
             edx,
