@@ -277,7 +277,7 @@ impl OpforApp {
         };
         let payload = opfor_vfs::LaunchIni {
             era: Some(era),
-            level,
+            level: level.clone(),
             profile_name: self.player_name.clone(),
             clan_tag: self.clan_tag.clone(),
             width: self.display_w,
