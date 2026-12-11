@@ -1,6 +1,7 @@
-//! GFX-01: the ported eras run on Dx11 (Dx10 where the GPU lacks 11) by default; a Dx9 the player chose is kept
-//! and noticed. The rules are `opfor_vfs::gfx`; this applies them to an era's `settings.ini` when the host
-//! prepares the era's folder, before the game reads it.
+//! GFX-01 / GFX-01b: the ported eras' renderer setting stays `auto`, which the game resolves to Dx11, then Dx10,
+//! then Dx9; a Dx9 the player chose is kept and noticed. The rules are `opfor_vfs::gfx`; this applies them to an
+//! era's `settings.ini` when the host prepares the era's folder, before the game reads it. The GPU probe only
+//! predicts the renderer for the log and the notice; nothing is written from it.
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -84,33 +85,40 @@ fn gpu() -> Option<GpuDx> {
 }
 
 /// Apply GFX-01 to an era's `settings.ini` (`fresh`: the era's folder was made this run, its settings copied from
-/// the base game's): a ported era's default is written; a Dx9 run of a ported era (or of BFBC2's folder with the
-/// Onslaught levels installed) is logged with the notice.
+/// the base game's): a ported era's missing, invalid or first-use Dx9 value becomes `auto`; the renderer `auto`
+/// resolves to is logged; a Dx9 run of a ported era (or of BFBC2's folder with the Onslaught levels installed) is
+/// logged with the notice.
 pub fn apply(settings_ini: &Path, mode: ModeId, fresh: bool, onslaught: bool) {
     let Ok(text) = std::fs::read_to_string(settings_ini) else {
         return;
     };
     let mut setting = gfx::read_dx_setting(&text);
-    let gpu = if gfx::is_ported_era(mode) || setting == DxSetting::Dx9 {
-        gpu()
-    } else {
-        None
-    };
-    if gfx::is_ported_era(mode)
-        && let Some(v) = gfx::ported_dx_policy(&setting, gpu, fresh)
-    {
+    let ported = gfx::is_ported_era(mode);
+    if ported && let Some(v) = gfx::ported_dx_policy(&setting, fresh) {
         let tmp = settings_ini.with_extension("ini.tmp");
         let written = std::fs::write(&tmp, gfx::write_dx_setting(&text, v))
             .and_then(|()| std::fs::rename(&tmp, settings_ini));
         match written {
             Ok(()) => {
                 crate::log_line(&format!(
-                    "gfx: {mode:?} DxVersion {setting:?} -> {v} (GFX-01: the ported eras run on Dx10 / Dx11)"
+                    "gfx: {mode:?} DxVersion {setting:?} -> {v} (GFX-01: auto, Dx11 first, then Dx10, then Dx9)"
                 ));
-                setting = gfx::read_dx_setting(&format!("[Graphics]\nDxVersion={v}\n"));
+                setting = DxSetting::Auto;
             }
             Err(e) => crate::log_line(&format!("gfx: write {}: {e}", settings_ini.display())),
         }
+    }
+    let gpu = if ported || setting == DxSetting::Dx9 {
+        gpu()
+    } else {
+        None
+    };
+    if ported {
+        crate::log_line(&format!(
+            "gfx: {mode:?} DxVersion {setting:?}: the game tries {:?}; expected renderer {:?}",
+            gfx::renderer_order(&setting),
+            gfx::resolve_renderer(&setting, gpu)
+        ));
     }
     if gfx::runs_on_dx9(&setting, gpu)
         && let Some(notice) = gfx::dx9_notice(mode, onslaught)
@@ -134,32 +142,96 @@ mod tests {
     }
 
     #[test]
-    fn gfx01_apply_rewrites_a_ported_era_and_keeps_bfbc2() {
-        let dir = std::env::temp_dir().join(format!("opfor-gfx01-{}", std::process::id()));
+    fn gfx01b_apply_keeps_ported_eras_on_auto_and_bfbc2_unchanged() {
+        let dir = std::env::temp_dir().join(format!("opfor-gfx01b-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let ini = dir.join("settings.ini");
+        let read = |p: &Path| std::fs::read_to_string(p).unwrap();
         // BFBC2: never changed, whatever it says
-        std::fs::write(&ini, "[Graphics]\r\nDxVersion=9\r\n").unwrap();
+        std::fs::write(
+            &ini,
+            "[Graphics]
+DxVersion=9
+",
+        )
+        .unwrap();
         apply(&ini, ModeId::Bfbc2, true, false);
         assert_eq!(
-            std::fs::read_to_string(&ini).unwrap(),
-            "[Graphics]\r\nDxVersion=9\r\n"
+            read(&ini),
+            "[Graphics]
+DxVersion=9
+"
         );
-        // an invalid value in a ported era is never left as "no renderer"
-        std::fs::write(&ini, "[Graphics]\r\nDxVersion=dx11\r\n").unwrap();
-        apply(&ini, ModeId::Bf1943, false, false);
-        let after = gfx::read_dx_setting(&std::fs::read_to_string(&ini).unwrap());
-        assert!(matches!(
-            after,
-            DxSetting::Auto | DxSetting::Dx10 | DxSetting::Dx11
-        ));
-        // the player's later Dx9 in a ported era is kept
-        std::fs::write(&ini, "[Graphics]\r\nDxVersion=9\r\n").unwrap();
+        // a ported era's auto is left exactly as it is (no explicit 11 / 10)
+        std::fs::write(
+            &ini,
+            "[Graphics]
+DxVersion=auto
+Fov=55
+",
+        )
+        .unwrap();
+        apply(&ini, ModeId::Bf1943, true, false);
+        assert_eq!(
+            read(&ini),
+            "[Graphics]
+DxVersion=auto
+Fov=55
+"
+        );
+        // a Dx9 copied in on first use becomes auto
+        std::fs::write(
+            &ini,
+            "[Graphics]
+DxVersion=9
+Fov=55
+",
+        )
+        .unwrap();
+        apply(&ini, ModeId::Bf1943, true, false);
+        assert_eq!(
+            read(&ini),
+            "[Graphics]
+DxVersion=auto
+Fov=55
+"
+        );
+        // an invalid value and a missing key become auto
+        std::fs::write(
+            &ini,
+            "[Graphics]
+DxVersion=dx11
+",
+        )
+        .unwrap();
+        apply(&ini, ModeId::Bfbc1, false, false);
+        assert_eq!(gfx::read_dx_setting(&read(&ini)), DxSetting::Auto);
+        std::fs::write(
+            &ini,
+            "[Graphics]
+Fov=55
+",
+        )
+        .unwrap();
         apply(&ini, ModeId::Bfbc1, false, false);
         assert_eq!(
-            std::fs::read_to_string(&ini).unwrap(),
-            "[Graphics]\r\nDxVersion=9\r\n"
+            read(&ini),
+            "[Graphics]
+Fov=55
+DxVersion=auto
+"
         );
+        // the player's later Dx9, 10 and 11 are kept
+        for v in ["9", "10", "11"] {
+            let text = format!(
+                "[Graphics]
+DxVersion={v}
+"
+            );
+            std::fs::write(&ini, &text).unwrap();
+            apply(&ini, ModeId::Bfbc1, false, false);
+            assert_eq!(read(&ini), text);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

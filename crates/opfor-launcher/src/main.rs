@@ -1316,8 +1316,8 @@ fn documents_dir() -> Option<PathBuf> {
 }
 
 /// GFX-01: the one-line notice when the era's `settings.ini` forces Dx9 where Dx9 is not faithful yet (BF1943,
-/// BFBC1; BFBC2's folder when the Onslaught levels are installed). The host sets the ported eras to Dx10 / Dx11
-/// itself; only a Dx9 the player chose stays.
+/// BFBC1; BFBC2's folder when the Onslaught levels are installed). The host keeps the ported eras on `auto`
+/// (Dx11, then Dx10, then Dx9); only a Dx9 the player chose stays.
 fn dx9_notice(root: &Path, mode: ModeId, modules: &[ModuleManifest]) -> Option<String> {
     use opfor_vfs::gfx;
     use opfor_vfs::userdata;

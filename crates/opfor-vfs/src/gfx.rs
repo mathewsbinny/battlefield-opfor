@@ -1,16 +1,20 @@
 //! The Direct3D version each era runs on (GFX-01).
 //!
 //! The ported games (BFBC1, BF1943 and the Onslaught levels) have faithful shaders on Dx10 and Dx11 only; their Dx9
-//! path still draws donor shaders until GFX-02 (the user's ruling, 2026-12-04). So:
-//! - a ported era's `settings.ini` gets `DxVersion=11`, or `10` where the GPU lacks Direct3D 11 (the host, when the
-//!   era's folder is prepared, [`ported_dx_policy`]); a Dx9 copied in from the base game's settings on the era's
-//!   first use is replaced the same way;
-//! - a `DxVersion=9` the player set later is kept, and the Hub and the host log show [`dx9_notice`];
+//! path still draws donor shaders until GFX-02 (the user's ruling, 2026-12-04). So (GFX-01b, the user's ruling
+//! 2026-12-07: the setting stays `auto`, never an explicit 11 or 10):
+//! - a ported era's `settings.ini` says `DxVersion=auto`: the host writes `auto` when the era's folder is prepared
+//!   over a missing or invalid value, and over a Dx9 copied in from the base game's settings on the era's first use
+//!   ([`ported_dx_policy`]); `auto` already prefers Dx11, then Dx10, then Dx9 ([`renderer_order`]);
+//! - a `DxVersion` the player set later (9, 10 or 11) is kept; a Dx9 run shows [`dx9_notice`] in the Hub and the
+//!   host log;
 //! - BFBC2 and Vietnam are unchanged (DICE's own Dx9 path); Onslaught shares BFBC2's settings, so it is only
 //!   noticed.
 //!
-//! The game reads `[Graphics] DxVersion` once at start-up: `auto` (the device is detected), else an integer 9, 10
-//! or 11; any other value selects no renderer (spec SET-INI-2, SET-PARSE-1), so the policy rewrites it too.
+//! The game reads `[Graphics] DxVersion` once at start-up (0x7DBD60): `auto`, else an integer 9, 10 or 11 to
+//! `Render.Renderer` (spec SET-INI-2, SET-PARSE-1). `auto` leaves the renderer at `SelectedRenderer_None` (0), as
+//! does any other value; the renderer start-up 0x5EF3B0 treats 0 like `Dx11` (4): it tries the Dx11 renderer
+//! (0x5EED40), then Dx10 (0x5EEF60), then Dx9 (0x5EF190); `Dx10` (2, 3) starts at Dx10; `Dx9` (1) is Dx9 only.
 
 use crate::ModeId;
 
@@ -122,38 +126,42 @@ pub const fn is_ported_era(mode: ModeId) -> bool {
     matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1)
 }
 
-/// The value a ported era runs on by default: 11, or 10 where the GPU lacks Direct3D 11; `None` when the GPU has
-/// neither (Dx9 only) or the probe failed.
+/// The value the host writes for a ported era (GFX-01b): always `auto`, never an explicit version.
+pub const PORTED_DX_VALUE: &str = "auto";
+
+/// The renderers the game tries, in order, for a setting (0x5EF3B0): `auto`, a missing key, an invalid value
+/// (all `SelectedRenderer_None`) and `11` try Dx11, then Dx10, then Dx9; `10` tries Dx10, then Dx9; `9` is Dx9 only.
 #[must_use]
-pub const fn ported_default(gpu: Option<GpuDx>) -> Option<&'static str> {
-    match gpu {
-        Some(GpuDx::Dx11) => Some("11"),
-        Some(GpuDx::Dx10) => Some("10"),
-        _ => None,
+pub const fn renderer_order(setting: &DxSetting) -> &'static [GpuDx] {
+    match setting {
+        DxSetting::Dx9 => &[GpuDx::Dx9],
+        DxSetting::Dx10 => &[GpuDx::Dx10, GpuDx::Dx9],
+        DxSetting::Missing | DxSetting::Auto | DxSetting::Dx11 | DxSetting::Invalid(_) => {
+            &[GpuDx::Dx11, GpuDx::Dx10, GpuDx::Dx9]
+        }
     }
 }
 
-/// What the host does to a ported era's `DxVersion`: `Some(value)` to write, `None` to keep it.
-/// - missing, `auto` or an invalid value: the default ([`ported_default`]; an invalid value with no probe becomes
-///   `auto`, the game's own detection, rather than no renderer);
-/// - `9`: replaced only on the era folder's first use (copied from the base game's settings, not the player's
-///   choice for this era); later it is the player's and is kept (with the notice);
-/// - `11` on a GPU with only Direct3D 10: `10`;
-/// - `10`, or `11` where supported: kept.
+/// The renderer a setting ends on for a GPU whose newest Direct3D is `gpu`: the first in [`renderer_order`] the
+/// GPU supports; `None` when the probe failed.
 #[must_use]
-pub fn ported_dx_policy(
-    setting: &DxSetting,
-    gpu: Option<GpuDx>,
-    first_use: bool,
-) -> Option<&'static str> {
-    let best = ported_default(gpu);
+pub fn resolve_renderer(setting: &DxSetting, gpu: Option<GpuDx>) -> Option<GpuDx> {
+    let gpu = gpu?;
+    renderer_order(setting).iter().copied().find(|r| *r <= gpu)
+}
+
+/// What the host does to a ported era's `DxVersion`: `Some(value)` to write, `None` to keep it. The value is
+/// always [`PORTED_DX_VALUE`] (`auto`, which prefers Dx11, then Dx10, then Dx9):
+/// - missing or an invalid value: `auto`, so the file says what the game does;
+/// - `9` on the era folder's first use (copied from the base game's settings, not the player's choice for this
+///   era): `auto`; a later `9` is the player's and is kept (with the notice);
+/// - `auto`, `10`, `11`: kept (an explicit 10 or 11 is the player's; the game steps down by itself).
+#[must_use]
+pub fn ported_dx_policy(setting: &DxSetting, first_use: bool) -> Option<&'static str> {
     match setting {
-        DxSetting::Missing | DxSetting::Auto => best,
-        DxSetting::Invalid(_) => best.or(Some("auto")),
-        DxSetting::Dx9 if first_use => best,
-        DxSetting::Dx9 | DxSetting::Dx10 => None,
-        DxSetting::Dx11 if gpu == Some(GpuDx::Dx10) => Some("10"),
-        DxSetting::Dx11 => None,
+        DxSetting::Missing | DxSetting::Invalid(_) => Some(PORTED_DX_VALUE),
+        DxSetting::Dx9 if first_use => Some(PORTED_DX_VALUE),
+        DxSetting::Dx9 | DxSetting::Dx10 | DxSetting::Dx11 | DxSetting::Auto => None,
     }
 }
 
@@ -168,7 +176,7 @@ pub fn dx9_notice(mode: ModeId, onslaught: bool) -> Option<String> {
         ModeId::Bfbc2 | ModeId::Vietnam => return None,
     };
     Some(format!(
-        "Dx9 is not faithful for {what} yet (stand-in shaders); set DxVersion=auto in its settings.ini for Dx10 / Dx11."
+        "Dx9 is not faithful for {what} yet (stand-in shaders); set DxVersion=auto in its settings.ini for Dx11 (Dx10 on older GPUs)."
     ))
 }
 
@@ -176,7 +184,7 @@ pub fn dx9_notice(mode: ModeId, onslaught: bool) -> Option<String> {
 /// GPU with no Direct3D 10.
 #[must_use]
 pub fn runs_on_dx9(setting: &DxSetting, gpu: Option<GpuDx>) -> bool {
-    *setting == DxSetting::Dx9 || gpu == Some(GpuDx::Dx9)
+    *setting == DxSetting::Dx9 || resolve_renderer(setting, gpu) == Some(GpuDx::Dx9)
 }
 
 #[cfg(test)]
@@ -244,30 +252,69 @@ mod tests {
     }
 
     #[test]
-    fn gfx01_ported_eras_default_to_dx11_or_dx10() {
+    fn gfx01b_ported_eras_stay_auto_never_an_explicit_version() {
         use DxSetting as S;
-        let (g11, g10, g9) = (Some(GpuDx::Dx11), Some(GpuDx::Dx10), Some(GpuDx::Dx9));
-        assert_eq!(ported_dx_policy(&S::Missing, g11, true), Some("11"));
-        assert_eq!(ported_dx_policy(&S::Auto, g11, false), Some("11"));
-        assert_eq!(ported_dx_policy(&S::Auto, g10, false), Some("10"));
-        // Dx9 copied from the base game on first use: replaced; the player's later Dx9: kept
-        assert_eq!(ported_dx_policy(&S::Dx9, g11, true), Some("11"));
-        assert_eq!(ported_dx_policy(&S::Dx9, g11, false), None);
-        // 11 on a Dx10 GPU steps down; the player's 10 is kept
-        assert_eq!(ported_dx_policy(&S::Dx11, g10, false), Some("10"));
-        assert_eq!(ported_dx_policy(&S::Dx11, g11, false), None);
-        assert_eq!(ported_dx_policy(&S::Dx10, g11, false), None);
-        // no probe / Dx9-only GPU: auto stays, an invalid value becomes auto instead of no renderer
-        assert_eq!(ported_dx_policy(&S::Auto, None, true), None);
-        assert_eq!(ported_dx_policy(&S::Auto, g9, true), None);
+        // missing / invalid: auto (never 11 or 10)
+        assert_eq!(ported_dx_policy(&S::Missing, true), Some("auto"));
+        assert_eq!(ported_dx_policy(&S::Missing, false), Some("auto"));
         assert_eq!(
-            ported_dx_policy(&S::Invalid("dx11".into()), None, false),
+            ported_dx_policy(&S::Invalid("dx11".into()), false),
             Some("auto")
         );
+        // auto is kept as it is
+        assert_eq!(ported_dx_policy(&S::Auto, true), None);
+        assert_eq!(ported_dx_policy(&S::Auto, false), None);
+        // Dx9 copied from the base game on first use: auto; the player's later Dx9: kept
+        assert_eq!(ported_dx_policy(&S::Dx9, true), Some("auto"));
+        assert_eq!(ported_dx_policy(&S::Dx9, false), None);
+        // the player's explicit 10 / 11: kept, also on first use (copied, but already Dx10+)
+        for first in [true, false] {
+            assert_eq!(ported_dx_policy(&S::Dx10, first), None);
+            assert_eq!(ported_dx_policy(&S::Dx11, first), None);
+        }
+        // every value the policy writes reads back as auto
+        for s in [S::Missing, S::Invalid("x".into()), S::Dx9] {
+            let v = ported_dx_policy(&s, true).unwrap();
+            assert_eq!(
+                read_dx_setting(&write_dx_setting(
+                    "[Graphics]
+DxVersion=9
+",
+                    v
+                )),
+                S::Auto
+            );
+            assert_ne!(v, "11");
+            assert_ne!(v, "10");
+        }
+    }
+
+    #[test]
+    fn gfx01b_auto_prefers_dx11_then_dx10_then_dx9() {
+        use DxSetting as S;
+        let (g11, g10, g9) = (Some(GpuDx::Dx11), Some(GpuDx::Dx10), Some(GpuDx::Dx9));
         assert_eq!(
-            ported_dx_policy(&S::Invalid("dx11".into()), g11, false),
-            Some("11")
+            renderer_order(&S::Auto),
+            &[GpuDx::Dx11, GpuDx::Dx10, GpuDx::Dx9]
         );
+        // SelectedRenderer_None (missing, invalid) is started like auto by 0x5EF3B0
+        assert_eq!(renderer_order(&S::Missing), renderer_order(&S::Auto));
+        assert_eq!(
+            renderer_order(&S::Invalid("dx11".into())),
+            renderer_order(&S::Auto)
+        );
+        assert_eq!(renderer_order(&S::Dx11), renderer_order(&S::Auto));
+        assert_eq!(renderer_order(&S::Dx10), &[GpuDx::Dx10, GpuDx::Dx9]);
+        assert_eq!(renderer_order(&S::Dx9), &[GpuDx::Dx9]);
+        // auto on each GPU
+        assert_eq!(resolve_renderer(&S::Auto, g11), Some(GpuDx::Dx11));
+        assert_eq!(resolve_renderer(&S::Auto, g10), Some(GpuDx::Dx10));
+        assert_eq!(resolve_renderer(&S::Auto, g9), Some(GpuDx::Dx9));
+        assert_eq!(resolve_renderer(&S::Auto, None), None);
+        // explicit values
+        assert_eq!(resolve_renderer(&S::Dx10, g11), Some(GpuDx::Dx10));
+        assert_eq!(resolve_renderer(&S::Dx11, g10), Some(GpuDx::Dx10));
+        assert_eq!(resolve_renderer(&S::Dx9, g11), Some(GpuDx::Dx9));
     }
 
     #[test]
