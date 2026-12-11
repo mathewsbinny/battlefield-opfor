@@ -65,12 +65,12 @@ it as a Rush objective (contradiction K20, settled).
 A more faithful port with no dependence on the community mod (**on hold**; keep the mod install for now).
 
 ## Sources
-- [../procedures/ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md),
-  [../research/opfor/MP_APPLICATION_LOG.md](../research/opfor/MP_APPLICATION_LOG.md),
-  [../research/opfor/left-out-summaries.md](../research/opfor/left-out-summaries.md) (the community mod research).
+- [../procedures/ONSLAUGHT_PROCEDURE.md](../../../procedures/ONSLAUGHT_PROCEDURE.md),
+  [../research/opfor/MP_APPLICATION_LOG.md](../../../research/opfor/MP_APPLICATION_LOG.md),
+  [../research/opfor/left-out-summaries.md](../../../research/opfor/left-out-summaries.md) (the community mod research).
 - `<suite>/spec/transforms/console.md` (XCONS-*), `<suite>/spec/engine/onslaught.md` (ONS-*).
 - `<suite>/rust/BENCHMARKS.md` OR9-OR12; `<suite>/ROADMAP.md` rows OR13, ONS4-S7; the suite's `or13` branch (its
   Done row and commit 13f467a2, 2026-11-27 / 28).
 - battlefield-opfor commit 70e84e2 (bfo-fix3, 2026-11-27).
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md).
+- [MV0 report](../../../research/rounds/MV0_REPORT_2026-11-27.md).
 - Round results (by round name, 2026-11-28): VR3, FIX7b, XBM34-0.

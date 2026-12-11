@@ -5,8 +5,8 @@ SPG2-rest2 / rest3, NKS and NKS-deep, read from `BFBC2Game.exe` build 795745); t
 seen in game in project-opfor-bfbc2 before the pause (2026-10-20 to 2026-10-26). Addresses checked against DC0's
 database on 2026-11-28.
 
-The goals are [../goals/bots.md](../goals/bots.md) (bots, then vehicle AI) and
-[../goals/navkit-parity.md](../goals/navkit-parity.md) (path data equal to DICE's).
+The goals are [../goals/bots.md](../../../goals/bots.md) (bots, then vehicle AI) and
+[../goals/navkit-parity.md](../../../goals/navkit-parity.md) (path data equal to DICE's).
 
 ## 1. Current truth: DICE's AI in the PC client
 - **The whole campaign AI is in the client.** The server's level load (0x574FB0) tests the level's `HasAI` byte
@@ -43,7 +43,7 @@ The goals are [../goals/bots.md](../goals/bots.md) (bots, then vehicle AI) and
 - **Crashes the AI is known to give** (AI-CRASH-1 to AI-CRASH-4): the AI's sphere query walks the static cull tree
   (0x56C4E0); the AI start can wait for a resource that never loads; an AI level needs the server's static-group
   physics; unsorted path data crashes the game on exit (fault 0x401090). The host's guards are in
-  [host-patching/](host-patching/README.md).
+  [host-patching/](../../../engine/host-patching/README.md).
 
 ## 2. The level data: orders and what a bot level needs
 - **Fifteen order classes** (`AreaOrderEntityData`, `PatrolOrderEntityData`, `SearchAndDestroyOrderEntityData`,
@@ -106,7 +106,7 @@ A2-rest, A3 (from "valid" to "plays like DICE").
 ## 5. Bots on OPFOR's levels
 ### Onslaught (project-opfor-bfbc2, 2026-10-20 to 2026-10-26)
 Valparaiso (ONS_MP_002), Isla Inocentes (ONS_MP_004), Atacama (ONS_MP_005GR) and Nelson Bay (ONS_MP_008) run DICE's
-AI; the state per map is in [../procedures/ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md). The MP
+AI; the state per map is in [../procedures/ONSLAUGHT_PROCEDURE.md](../../../procedures/ONSLAUGHT_PROCEDURE.md). The MP
 application log's conclusions, in order:
 - the reference path data on ONS_MP_002 is DICE's console file, not Napisal's; the PC port lacks
   `Precomputed/Infantry/SectorOffsets`, so routes outside sector (0, 0) failed until offsets were supplied (first by
@@ -124,7 +124,7 @@ the suite's Rust in OR13 (**issued**).
 
 ### Stock multiplayer maps
 The suite's stock-MP AI layer (`bfbc2 stockmp generate | build | validate | install`, XSMP-*,
-`<suite>/spec/transforms/stockmp.md`; plan: [STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md) option c) adds
+`<suite>/spec/transforms/stockmp.md`; plan: [STOCK_MP_AI_PLAN.md](../../../plans/opfor/STOCK_MP_AI_PLAN.md) option c) adds
 `HasAI`, `PathfindingTypes`, AI spawners with the grunt template, area orders at the objectives and the path data.
 Atacama Conquest (MP_005) and Valparaiso Rush were built and validated offline (2026-10-26); the in-game procedure is
 **on hold** until a play test.
@@ -139,7 +139,7 @@ Atacama Conquest (MP_005) and Valparaiso Rush were built and validated offline (
   `HasAI` at the 0x575046 test; `sector_offsets = X,Z` replaces zero offsets at 0x00F20B48 / 0x00F20BB0;
   `unit_counters_dump = true` (`unit_counters_interval_s`) logs per-pathfinder requests, successes, failures and
   distance to `user/logs/opfor_host.log`. HK0 marked the two `force_ai` sites **retire** (a data patch of the level
-  does the same) in the patch-site table; see [host-patching/probes.md](host-patching/probes.md).
+  does the same) in the patch-site table; see [host-patching/probes.md](../../../engine/host-patching/probes.md).
 
 ### Vehicle bots and the 2026-11-28 research (WW2-BOT0, BOTM-AIR0, NAP-AI0)
 - **DICE's runtime builds one path database per path-finding type** (the setup 0xF2EFF0 sizes its memory by the list's
@@ -167,7 +167,7 @@ Atacama Conquest (MP_005) and Valparaiso Rush were built and validated offline (
   cutscene fly-bys and an airframe given helicopter AI. What he shows works: the seat binding, raising the mobile
   vehicle cap above 16, the armed helicopter data. His values are a measured starting point only (ruling). One of his
   levels has no AI flag set, so its tanks get no AI at all. Reuse is credited; DICE content stays recipes.
-- **NavKit causes:** [../plans/navkit-gaps.md](../plans/navkit-gaps.md) (NAV-GAPS0).
+- **NavKit causes:** [../plans/navkit-gaps.md](../../../plans/navkit-gaps.md) (NAV-GAPS0).
 
 ### Not yet
 Combat squads and scoreboard rows for bots, bots that board vehicles, team play (revive, resupply, objective
@@ -190,11 +190,11 @@ parts, the order and squad runtime beyond `IssueOrder`, who sets the seat-entry 
   `<suite>/spec/transforms/navkit.md` (XNAV-*), `<suite>/spec/transforms/stockmp.md` (XSMP-*).
 - `<suite>/rust/BENCHMARKS.md` sections NK3 - NK6, NKG1 - NKG3, NKS, NKS-rest, NKS-deep A - E (D: 2026-11-27), A1, A2;
   `<suite>/ROADMAP.md` rows PX1, OR13, NKG-rest, NKM0 - NKMn, A2-rest, A3, AIS-rest2 (read 2026-11-28).
-- [MP_APPLICATION_LOG.md](../research/opfor/MP_APPLICATION_LOG.md) (2026-10-20 to 2026-10-26),
-  [STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md) (2026-10-21, sections 12 - 14 2026-10-26),
-  [BFBC2_CONSOLE_RESEARCH.md](../research/opfor/BFBC2_CONSOLE_RESEARCH.md) section 4 (the console's AI data),
-  [left-out-summaries.md](../research/opfor/left-out-summaries.md) (DEVELOPMENT_NOTES section 6, AUDIT.md, the
-  Napisal research), [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md).
+- [MP_APPLICATION_LOG.md](../../../research/opfor/MP_APPLICATION_LOG.md) (2026-10-20 to 2026-10-26),
+  [STOCK_MP_AI_PLAN.md](../../../plans/opfor/STOCK_MP_AI_PLAN.md) (2026-10-21, sections 12 - 14 2026-10-26),
+  [BFBC2_CONSOLE_RESEARCH.md](../../../research/opfor/BFBC2_CONSOLE_RESEARCH.md) section 4 (the console's AI data),
+  [left-out-summaries.md](../../../research/opfor/left-out-summaries.md) (DEVELOPMENT_NOTES section 6, AUDIT.md, the
+  Napisal research), [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../../../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md).
 - battlefield-opfor `crates/opfor-cli/src/main.rs` (the stock-MP commands), `crates/opfor-bots/src/ai_runtime.rs`,
   `crates/opfor-cli/src/bfbc1.rs` (`bfbc1-navmeshes`); xenolith `engines/frostbite/src/bfbc1/hpd.rs`.
 - The loose `docs/STOCK_MP_AI.md` (KB0) was folded into sections 2 and 5 in KB1 (2026-11-28).

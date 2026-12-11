@@ -64,7 +64,7 @@ XAS-*, IR-*); this article summarises them and adds the per-era state.
 - **The event enum** `VOEventType` has 125 values: 0 `ETLoiteringSquad` to 124 `ETNone` (`SND-EVT-1`). The table
   is at .rdata 0x01C33688. A BF1943 event with no name in this enum (`ETHeadshotKill`, `ETRoadkill`,
   `ETVehicleRepaired`, ...) cannot be expressed in data. This is why the KB follows 124 for `ETNone`
-  ([contradictions K24](../issues/contradictions.md)).
+  ([contradictions K24](../../../issues/contradictions.md)).
 - **One raise, two systems** (`SND-EVT-2`):
   - `VoiceOverSystem::raise` at 0x637770 is called from 71 sites. The constructor is at 0x633330.
   - There is a server system and a client system. The game's AI raises its events on the server system only.
@@ -111,7 +111,7 @@ XAS-*, IR-*); this article summarises them and adds the per-era state.
     LGPL code. It runs the `xenolith` executable for the streamed sounds, and CREDITS.md excludes `x360-xma`.
 - **The oracle ruling** (2026-11-22; regenerated cleanly in WW2-ORC1, 2026-11-23): the sound files in OPFOR's WW2
   oracles were re-recorded from ffmpeg's C path, and non-sound files had to stay identical. The rebuild oracle is now
-  7,945 files and the install oracle 21,149 ([../deliverables/README.md](../deliverables/README.md)).
+  7,945 files and the install oracle 21,149 ([../deliverables/README.md](../../../deliverables/README.md)).
 
 ## Per-era state (2026-11-28)
 - **BFBC2, Vietnam:** stock sound.
@@ -133,8 +133,8 @@ XAS-*, IR-*); this article summarises them and adds the per-era state.
   - The voice-over set-up walk at 0x006EA340 is guarded against null objects on WW2 kits
     (`crates/opfor-host/src/levelfix/vo.rs`).
   - A development probe watches the raise at 0x637770.
-  - All three are audited in [host-patching/ww2.md](host-patching/ww2.md) and
-    [host-patching/levelfix-vo.md](host-patching/levelfix-vo.md).
+  - All three are audited in [host-patching/ww2.md](../../../engine/host-patching/ww2.md) and
+    [host-patching/levelfix-vo.md](../../../engine/host-patching/levelfix-vo.md).
 - **BFBC1:**
   - In battlefield-opfor's installed content (CA0 #11, 2026-11-27), the voice-over is silent: 6,449 of 6,570 Waves
     are 44-byte stubs.
@@ -159,12 +159,12 @@ XAS-*, IR-*); this article summarises them and adds the per-era state.
 - `<suite>/rust/BENCHMARKS.md` "PR1b-1c" (2026-11-22: the in-process XMA2 decoder); `<suite>/rust/bc2-xma/`.
 - `<xenolith>/platform/x360-xma/README.md` (the licence), `<xenolith>/engines/frostbite/src/wavport.rs`, `sns.rs`.
 - `crates/opfor-cli/src/port.rs` (`port-bfbc1`'s streamed-sound stage), `crates/opfor-cli/Cargo.toml`,
-  `crates/opfor-host/src/pacific.rs`, `crates/opfor-host/src/levelfix/vo.rs`, [../../CREDITS.md](../../CREDITS.md).
-- [WW2_SHADER_AUDIO_AUDIT.md](../research/opfor/WW2_SHADER_AUDIO_AUDIT.md) (2026-11-09: the converter against DICE),
-  [WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md](../research/opfor/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md),
-  [EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md](../research/opfor/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md),
-  [PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) section 1.8 (2026-11-20).
+  `crates/opfor-host/src/pacific.rs`, `crates/opfor-host/src/levelfix/vo.rs`, [../../CREDITS.md](../../../../CREDITS.md).
+- [WW2_SHADER_AUDIO_AUDIT.md](../../../research/opfor/WW2_SHADER_AUDIO_AUDIT.md) (2026-11-09: the converter against DICE),
+  [WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md](../../../research/opfor/WW2_VEHICLE_SOUNDS_AUDIT_2026-11-15.md),
+  [EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md](../../../research/opfor/EFFECTS_WEAPONS_VEHICLES_REVIEW_2026-11-11.md),
+  [PACIFIC_GAP_ANALYSIS.md](../../../research/opfor/PACIFIC_GAP_ANALYSIS.md) section 1.8 (2026-11-20).
 - `<private>/opfor-research/research/WW2_VO_EVENTS_RE_2026-11-14.md` and `WW2_LOADING_SCREENS_VO_RESEARCH_2026-11-14.md`
   (private research notes; their facts are in SND-EVT-* and SND-VO-*).
-- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) #11.
-- [Decisions](../decisions/README.md): the XMA2 decoder's LGPL licence and the oracle sound ruling (both 2026-11-22).
+- [CA0 report](../../../research/rounds/CA0_REPORT_2026-11-27.md) #11.
+- [Decisions](../../../decisions/README.md): the XMA2 decoder's LGPL licence and the oracle sound ruling (both 2026-11-22).

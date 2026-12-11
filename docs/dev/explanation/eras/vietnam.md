@@ -28,10 +28,10 @@ appears only after a round.
   ruling (MV0 rank 2, XB3D0 D). The fix waits for the end (licensing deferred). GM2's cave for eras 2 / 3 removes the
   need for the unconditional gate patch; HK1's branch already makes the setter check its caller (HK1a-2).
 - Vietnam's maps get bots and restoration to playability (the user, 2026-11-28; contradiction K15 in
-  [../issues/contradictions.md](../issues/contradictions.md), settled): NavKit builds and the stock-MP AI layers for
+  [../issues/contradictions.md](../../../issues/contradictions.md), settled): NavKit builds and the stock-MP AI layers for
   every Vietnam map. The stock-MP AI plan's "Vietnam out of scope" line (2026-10-21) is overtaken.
 
 ## Sources
-- The rulings in [../decisions/README.md](../decisions/README.md).
-- [../research/opfor/WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md) (how the Vietnam switch works).
-- `<suite>/spec/engine/eras.md` (ERA-LIC-2), [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
+- The rulings in [../decisions/README.md](../../../decisions/README.md).
+- [../research/opfor/WW2_THIRD_MODE.md](../../../research/opfor/WW2_THIRD_MODE.md) (how the Vietnam switch works).
+- `<suite>/spec/engine/eras.md` (ERA-LIC-2), [MV0 report](../../../research/rounds/MV0_REPORT_2026-11-27.md), [XB3D0 report](../../../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.

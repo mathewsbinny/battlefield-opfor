@@ -41,8 +41,8 @@ fixed in bfo-fix2 and bfo-fix3.
 - `<suite>/spec/model/bundles.md` (PART-*, BNDL-*, PREC-*), `<suite>/spec/model/registration.md` (REG-*, CSUM-*),
   `<suite>/spec/formats/fbrb.md` (FBRB-*), `<suite>/spec/engine/streaming.md` (STRM-*),
   `<suite>/spec/transforms/install.md` (XINST-*).
-- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (the install model), [ONSLAUGHT_PROCEDURE.md](../procedures/ONSLAUGHT_PROCEDURE.md) (registration),
-  [PACIFIC_BOUNDARY_AUDIT.md](../research/opfor/PACIFIC_BOUNDARY_AUDIT.md).
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (the install model), [ONSLAUGHT_PROCEDURE.md](../../../procedures/ONSLAUGHT_PROCEDURE.md) (registration),
+  [PACIFIC_BOUNDARY_AUDIT.md](../../../research/opfor/PACIFIC_BOUNDARY_AUDIT.md).
 - The user's note of 2026-11-06 on registering new levels on both sides.
-- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) #5, #6, #13 to #15 (2026-11-27).
+- [CA0 report](../../../research/rounds/CA0_REPORT_2026-11-27.md) #5, #6, #13 to #15 (2026-11-27).
 - battlefield-opfor commits 4aabbda, 14739c5 (bfo-fix2) and c85202f (bfo-fix3), merged 2026-11-27.

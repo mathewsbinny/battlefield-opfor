@@ -67,7 +67,7 @@ blade (as trophies) and quick match are kept; leaderboards and dog tags are hidd
 LS7) feed them. The Gunrack and BFBC1's 3D minimap are implemented ([ui-3d-scenes.md](ui-3d-scenes.md)).
 
 Note on addresses: DC0's function index has no function starting at the HUD handler 0x7764F0 (nor at the session
-handler 0x56A890 in [network-offline.md](network-offline.md)); both are jump-table handlers the decompiler did not
+handler 0x56A890 in [network-offline.md](offline-network.md)); both are jump-table handlers the decompiler did not
 split out. The spec's evidence lines (`spec/engine/menus.md`, `network.md`) cite them, and the patch-site table
 records them.
 
@@ -78,7 +78,7 @@ records them.
   routes). Findings that change earlier text:
   - the PC never sends `userLogin` (sender 0x94F490, no caller); `settingsLoaded` has a PC sender (0x94C1D0) gated
     on a UI byte; the host must send both, once per era, after `readyToLogin` / `startPressed`;
-  - BFBC1's `startPressed` waits on that handshake (a stall seen live in VR3; [../issues/README.md](../issues/README.md) B45);
+  - BFBC1's `startPressed` waits on that handshake (a stall seen live in VR3; [../issues/README.md](../../../issues/README.md) B45);
   - the PC APT runtime lacks `addProperty` (script getters and setters never run), `getTextWidth`, `setNewTextFormat`,
     `XMLSocket` and `ASSetPropFlags`; an `.length` or `[0]` on an undefined extern is the menu-editor crash class
     (B51);
@@ -91,7 +91,7 @@ records them.
 - **Onslaught front end (ruled 2026-11-28):** DICE's PC main menu plus a host-fed Onslaught page now; the Xbox DLC
   front end later (reasons in [../eras/onslaught.md](../eras/onslaught.md)).
 - **BFBC1's campaign (XBM6-0):** the menu's start routes are traced; the blockers are listed in
-  [../eras/bfbc1.md](../eras/bfbc1.md) and B52.
+  [../eras/bfbc1.md](../../../eras/bfbc1.md) and B52.
 - **Decisions the trace left:** BF1943 ranks 26 to 50 (open since XBM1); keyboard and mouse in console-era menus show
   Xbox art until UI7 adds PC prompts.
 
@@ -182,6 +182,6 @@ Redeem Code. battlefield-opfor applies them since round SP-2 (branch `sp2`, 2026
 - `<suite>/spec/engine/menus.md` (MENU-*, 42 rules: MENU-WPN-1, MENU-RT-2, MENU-RT-5, MENU-RT-7, MENU-EVT-1, MENU-EVT-2,
   MENU-DLG-1, MENU-ED-*), `<suite>/spec/formats/apt.md` (APT-*, including APT-CODE-5), `<suite>/spec/formats/bigf.md`,
   `<suite>/spec/engine/hud.md` (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
-- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) question 1, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) (2026-11-27).
-- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), [WW2_MENU.md](../research/opfor/WW2_MENU.md).
+- [XBM0 report](../../../research/rounds/XBM0_REPORT_2026-11-27.md) question 1, [MC0 report](../../../research/rounds/MC0_REPORT_2026-11-27.md) (2026-11-27).
+- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (APT, the menu build), [WW2_MENU.md](../../../research/opfor/WW2_MENU.md).
 - battlefield-opfor commits 4e201a2, 22c2477, 2c46139, 5575f3a (2026-11-27).

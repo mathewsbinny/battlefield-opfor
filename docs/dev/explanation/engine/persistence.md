@@ -76,13 +76,13 @@ dog-tag tables are mapped in the spec. The award engine is not built.
 50 ranks (PERS-WW2-2, verified; the awards ruling; EP0, 2026-11-27: 60 RankLevelData entries, 50 referenced). XBM0
 and an earlier coordinator note said 25; BFBC1 has 25 named ranks, and BF1943's r001-r025 textures look like an
 earlier 25-rank version, the likely sources of the mix-up. Row S1 of
-[../issues/contradictions.md](../issues/contradictions.md).
+[../issues/contradictions.md](../../../issues/contradictions.md).
 
 ## Sources
 - `<suite>/spec/engine/persistence.md` (PERS-*, 25 rules; PERS-SCORE-2, PERS-WW2-2, PERS-AWD-4 / 5),
   `<suite>/spec/engine/settings.md` (SET-*), `<suite>/spec/engine/bot_ai.md` (scoring gates).
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 4,
-  [WW2_AWARDS_COMPARISON_2026-11-15.md](../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md).
+  [WW2_AWARDS_COMPARISON_2026-11-15.md](../../../research/opfor/WW2_AWARDS_COMPARISON_2026-11-15.md).
 - The promotional codes: project-opfor-bfbc2 `README_UNLOCKS.md` (commit 857487e, 2026-10-19), merged into
   `docs/PROMO_UNLOCKS.md` in KB0 and folded here in KB1 (2026-11-28).
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headline 3, [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section C, [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md) finding 9.
+- [MV0 report](../../../research/rounds/MV0_REPORT_2026-11-27.md) headline 3, [XB3D0 report](../../../research/rounds/XB3D0_REPORT_2026-11-27.md) section C, [MC0 report](../../../research/rounds/MC0_REPORT_2026-11-27.md) finding 9.

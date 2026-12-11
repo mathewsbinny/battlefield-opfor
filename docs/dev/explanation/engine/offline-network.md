@@ -31,7 +31,7 @@ decision there; battlefield-opfor leaves it out, because licensing is deferred t
 - Settings: the network settings (ports, title id, protocol version, the build string as `Network.Version`, max
   clients) and 41 named start-up options such as `-listen`.
 - The level checksum runs on both load paths; a level registered without its bundles crashes it
-  ([bundles-registration.md](bundles-registration.md)). PunkBuster loads only from `pb\`.
+  ([bundles-registration.md](bundles-and-registration.md)). PunkBuster loads only from `pb\`.
 - The client contains the whole server and can join by address. The back end is EA's Plasma (FESL then Theater);
   Plasma's game manager has a LAN broadcast mode. Remote and LAN play are studied in `network_feasibility.md`, not
   built.
@@ -46,7 +46,7 @@ decision there; battlefield-opfor leaves it out, because licensing is deferred t
 
 ### In battlefield-opfor (SP-2, branch `sp2`, 2026-11-28, static only)
 The 12 menu patches are applied by `opfor-cli bfbc2-menus` into the BFBC2 era's overlay
-([menus-apt.md](menus-apt.md#opfors-menu-patches)); the host has the catalogue hooks: 0x95178F (a digitless level
+([menus-apt.md](menus-and-apt.md#opfors-menu-patches)); the host has the catalogue hooks: 0x95178F (a digitless level
 name kept whole), 0x956C2F (an OPFOR Conquest / Air Superiority row looked up under its own catalogue mode name) and
 0x9421F0 (one ONSLAUGHT record per installed maps.ini Onslaught map in the Offline Matches panel, BFBC2 era; its
 `startFindServer` starts that level as an offline match). The suite's patch-site table does not list these three sites
@@ -71,7 +71,7 @@ yet (`PENDING_SUITE` in `patch_sites_check.rs`).
 - **The campaign save** is `GameSettings.bin` (its `header` and `body` streams, CAMP-SAVE-1) in the era's user-data
   folder, `<Documents>\Battlefield OPFOR\BFBC2\BFBC2\`. On that folder's first use the host copies the base game's
   `settings.ini`, `GameSettings.ini` and `GameSettings.bin` in once (`userdata.rs` `FIRST_USE_FILES`), so a base-game
-  campaign continues; kept by the user's ruling of 2026-11-28 ([../decisions/README.md](../decisions/README.md)).
+  campaign continues; kept by the user's ruling of 2026-11-28 ([../decisions/README.md](../../../decisions/README.md)).
 
 ## The network guard
 - **OPFOR:** loopback only. WinHTTP always fails; DNS answers only localhost. It matched the import table by resolved
@@ -100,9 +100,9 @@ movies test "Ps3".
   `<suite>/spec/engine/loading.md` (LOAD-*: session states).
 - `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 2 (the network guard, the offline MP call chain, online gates, the offline
   server browser), `<private>/opfor-research/research/AUDIT.md`.
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md) headlines 1 and 4; [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
+- [MV0 report](../../../research/rounds/MV0_REPORT_2026-11-27.md) headlines 1 and 4; [XB3D0 report](../../../research/rounds/XB3D0_REPORT_2026-11-27.md) section D.
 - battlefield-opfor commits 5c978fd (the network guard by address) and 18058ba (the start-queue hook and `[dev]`
   trigger), bfo-fix3, merged 2026-11-27 (4036e32).
-- [DQ7 report](../research/rounds/DQ7_REPORT_2026-11-28.md); `<suite>/spec/engine/persistence.md` PERS-SAVE-2,
+- [DQ7 report](../../../research/rounds/DQ7_REPORT_2026-11-28.md); `<suite>/spec/engine/persistence.md` PERS-SAVE-2,
   `<suite>/spec/engine/campaign.md` CAMP-SAVE-1 / CAMP-SAVE-4; round SP-2 (branch `sp2`).
 - The October 2026 static RE of the host path (summarised here; the decompiler notes behind it are private).

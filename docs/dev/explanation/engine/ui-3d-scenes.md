@@ -2,7 +2,7 @@
 
 **Status:** **written**, **static only** (XB3D0, 2026-11-27); checked 2026-11-28 (KB1). No spec chapter covers this
 yet; a spec rule family is a suggested follow-up. The rounds GRK0-GRK4 and MMAP0-MMAP2 are **queued** (renamed on
-2026-11-27 from GR / MM, whose codes clashed with suite rounds; see [../plans/README.md](../plans/README.md)), and
+2026-11-27 from GR / MM, whose codes clashed with suite rounds; see [../plans/README.md](../../../plans/README.md)), and
 HK0 planned the host side as HK4 (the scene glue: 0xFA8D80, 0xFA4BF0, 0xFA4550, 0xFA7EB0), to run with the GRK
 rounds. The addresses here were rechecked against DC0 on 2026-11-28; each is a function start.
 
@@ -55,10 +55,10 @@ One scene's texture appears; all 40 cycled 10 times while memory and handles are
 captures from the BFBC1 recompilation.
 
 ## Sources
-- [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md) sections A, B, E (2026-11-27).
-- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) shader rank 1 and 6.
-- [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md) 1.1 (the Gunrack inventory).
+- [XB3D0 report](../../../research/rounds/XB3D0_REPORT_2026-11-27.md) sections A, B, E (2026-11-27).
+- [CA0 report](../../../research/rounds/CA0_REPORT_2026-11-27.md) shader rank 1 and 6.
+- [XBM0 report](../../../research/rounds/XBM0_REPORT_2026-11-27.md) 1.1 (the Gunrack inventory).
 - The ruling of 2026-11-27 that the Gunrack and 3D minimap are implemented, not dropped
-  ([../decisions/README.md](../decisions/README.md)).
+  ([../decisions/README.md](../../../decisions/README.md)).
 - Related spec: `<suite>/spec/engine/hud.md` (the minimap), `<suite>/spec/engine/menus.md` (the callback),
   `<suite>/spec/formats/granny.md`, `<suite>/spec/formats/mesh.md`.

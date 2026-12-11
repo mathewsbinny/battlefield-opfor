@@ -7,7 +7,7 @@ its merge will change section 2.3.
 How BFBC2's PC renderer (build 795745; Dx9, Dx10, Dx11) draws a level, and how the content battlefield-opfor ports
 from the Xbox 360 (BF1943, BFBC1) gets shader code the PC can draw. The rules live in the suite's specification; this
 article summarises them and records the project's state. What went wrong when Wake Island was first ported, and what
-was fixed, is in [rendering-ported-content.md](rendering-ported-content.md).
+was fixed, is in [rendering-ported-content.md](../../../engine/rendering-ported-content.md).
 
 ## 1. The renderer in one page
 
@@ -123,10 +123,10 @@ translator's output 10.1 (`d3dcompiler_47`) (CA0's method).
   provenance (`<rounds>/bfo-shaders/stage/provenance/`) and is moving the capability into xenolith (2.1). Until SC1
   merges, **no repository reproduces battlefield-opfor's installed shader databases**; `opfor-cli` at HEAD only copies
   mp_012gr's three donor databases into the BFBC1 levels (`crates/opfor-cli/src/port.rs`, `DONOR_LEVEL`). This
-  settles the provenance question of contradiction K1 ([../issues/contradictions.md](../issues/contradictions.md)).
+  settles the provenance question of contradiction K1 ([../issues/contradictions.md](../../../issues/contradictions.md)).
 
 ### 2.4 The Dx9 port
-The plan of 2026-11-15 ([WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md))
+The plan of 2026-11-15 ([WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../../../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md))
 measured what Dx9 needs and what it cannot take: SM3 only; 33 BF1943 terrain patch entries need 17 - 22 pixel samplers
 (the cap is 16); 4 pixel shaders read 11 interpolators (the cap is 10); no integers, bit operations or texture-size
 queries; no NaN or infinity literals; a hardware comparison shadow map instead of raw depth; only cascade 0's
@@ -137,7 +137,7 @@ over-16-sampler patches is unreviewed (**to confirm** in SC1's report).
 
 ## 3. Host-side render patches
 battlefield-opfor's host and OPFOR's module patch two render paths, both for the Pacific minimap (full records:
-[host-patching/era-menus.md](host-patching/era-menus.md) and the suite's patch-site table, `era_menus.toml`, on the
+[host-patching/era-menus.md](../../../engine/host-patching/era-menus.md) and the suite's patch-site table, `era_menus.toml`, on the
 suite's hk0 branch):
 - **0x921CF7**, in the minimap draw (0x921680): skips the second quad, the `CombatAreaShader` overlay that blacked out
   everything outside the combat area, resuming at 0x921E29. Gated on the session era in the host; OPFOR gates it on
@@ -159,7 +159,7 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
   default, the translations are switchable output.
 - RNDR-CRASH-1, RNDR-CRASH-2, RNDR-SKY-3, and the open questions at the end of each spec chapter.
 - The spec rules XSH-DX-1 and XSH-SCOPE-1 were corrected to the shaders-100% facts (Dx9 translated through xenolith's
-  SM3 mode) by BFO-TIDY1a, 2026-12-04; see K27 in [../issues/contradictions.md](../issues/contradictions.md).
+  SM3 mode) by BFO-TIDY1a, 2026-12-04; see K27 in [../issues/contradictions.md](../../../issues/contradictions.md).
 
 ## Sources
 - `<suite>/spec/engine/rendering.md` (RNDR-*, 45 rules), `<suite>/spec/engine/lighting.md` (LIGHT-*),
@@ -169,14 +169,14 @@ panoramic clouds) need RenderDoc captures, which wait for in-game testing to res
 - Addresses checked on 2026-11-28 against DC0 (`bc2tools exedb --info`) and the patch-site table
   (`<suite>/spec/engine/patch_sites/era_menus.toml`, suite branch hk0): 0x98BD6E lies in the draw-record builder
   0x98BCE0; 0x921CF7, 0x921CDB and 0x921E29 in the minimap draw 0x921680; 0x921420 is a function start.
-- [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md) (2026-11-27) and its
-  [summary](../research/rounds/ca0-summary.md).
+- [CA0 report](../../../research/rounds/CA0_REPORT_2026-11-27.md) (2026-11-27) and its
+  [summary](../../../research/rounds/ca0-summary.md).
 - SC1's branch (xenolith `a1c0aab`, `0b8e1e5`, `3935701`, `f0e6609`, `5a23ded`; battlefield-opfor `fece73e`) and its
   stage folder (2026-11-27 / 28), read only.
 - project-opfor-bfbc2 commits `c45fcb4` (terrain patches, 2026-11-12), `73fe510` and `8deebdb` (soldiers, 2026-11-15),
   `4a0b259` (Dx9 deferred, 2026-11-15), `0831d0a` (OR3c, 2026-11-23).
-- [WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md),
-  [WW2_SHADER_AUDIO_AUDIT.md](../research/opfor/WW2_SHADER_AUDIO_AUDIT.md),
-  [WW2_VISUAL_PARITY.md](../research/opfor/WW2_VISUAL_PARITY.md),
-  [PACIFIC_GAP_ANALYSIS.md](../research/opfor/PACIFIC_GAP_ANALYSIS.md) (its 2026-11-15 entries), and the Wake reviews
-  listed in [rendering-ported-content.md](rendering-ported-content.md).
+- [WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md](../../../plans/opfor/WW2_DX9_SHADER_PORT_PLAN_2026-11-15.md),
+  [WW2_SHADER_AUDIO_AUDIT.md](../../../research/opfor/WW2_SHADER_AUDIO_AUDIT.md),
+  [WW2_VISUAL_PARITY.md](../../../research/opfor/WW2_VISUAL_PARITY.md),
+  [PACIFIC_GAP_ANALYSIS.md](../../../research/opfor/PACIFIC_GAP_ANALYSIS.md) (its 2026-11-15 entries), and the Wake reviews
+  listed in [rendering-ported-content.md](../../../engine/rendering-ported-content.md).

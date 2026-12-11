@@ -2,7 +2,7 @@
 
 The plan for running battlefield-opfor's bots on causeway in the game on three levels: what to set up, what to
 measure, the telemetry, and what passes. It also checks the facts the host takes from causeway's doc 07 as inferred.
-How the path works is in [../architecture/causeway-navigation.md](../architecture/causeway-navigation.md).
+How the path works is in [../architecture/causeway-navigation.md](../../architecture/causeway-navigation.md).
 
 **Status:** planned (CW13, 2026-12-04). Needs the user's approval and the live slot; not started.
 
@@ -74,6 +74,6 @@ Fail: a crash, the listener not registering, bots not moving, or `unknown_object
 switches the level to `nav_backend = legacy` until fixed.
 
 ## Sources
-- [../architecture/causeway-navigation.md](../architecture/causeway-navigation.md).
+- [../architecture/causeway-navigation.md](../../architecture/causeway-navigation.md).
 - causeway `docs/07-bfbc2-runtime-events.md` (CW-RE1) and the CW-RE2 presets in `causeway-runtime`.
 - Round CW13's offline results (MP_005 in the host path).

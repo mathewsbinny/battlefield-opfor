@@ -13,8 +13,8 @@ the round reports, and the commits. Each article says what is true now and then 
 |---|---|---|
 | [goals/](goals/README.md) | the project's goals and scope, one article per goal | [goals/README.md](goals/README.md) |
 | [decisions/](decisions/README.md) | the rulings and decisions log, newest first | [decisions/README.md](decisions/README.md) |
-| [architecture/](architecture/README.md) | the repositories, their remotes, processes and how they relate (the three-repo plan) | [architecture/README.md](architecture/README.md) |
-| [engine/](engine/README.md) | topic articles on the BFBC2 PC engine (build 795745), grouped by theme, each linked to the spec's rules; the host's patch trail in [engine/host-patching/](engine/host-patching/README.md) | [engine/README.md](engine/README.md) |
+| [architecture/](dev/explanation/repositories.md) | the repositories, their remotes, processes and how they relate (the three-repo plan) | [architecture/README.md](dev/explanation/repositories.md) |
+| [engine/](dev/explanation/engine/README.md) | topic articles on the BFBC2 PC engine (build 795745), grouped by theme, each linked to the spec's rules; the host's patch trail in [engine/host-patching/](engine/host-patching/README.md) | [engine/README.md](dev/explanation/engine/README.md) |
 | [eras/](eras/README.md) | BFBC2, Vietnam, BF1943 (Pacific War), BFBC1, Onslaught: content, status, gaps | [eras/README.md](eras/README.md) |
 | [plans/](plans/README.md) | round plans by family, with sizes, order and state; project-opfor-bfbc2's plans in [plans/opfor/](plans/README.md) | [plans/README.md](plans/README.md) |
 | [tasks/](tasks/TASKS.md) | every task of every repository by lane, **generated** from the suite's task registry (`<suite>/tasks/registry/`, one file per lane; round TK0); the spec chapters' playtests and reverse engineering behind some of its tasks in [tasks/spec-task-notes.md](tasks/spec-task-notes.md) (KB2) | [tasks/TASKS.md](tasks/TASKS.md) |
@@ -23,8 +23,8 @@ the round reports, and the commits. Each article says what is true now and then 
 | [issues/](issues/README.md) | known defects, open questions and [contradictions between sources](issues/contradictions.md) | [issues/README.md](issues/README.md) |
 | [research/](research/README.md) | the dated sources: [round reports](research/rounds/README.md), [project-opfor-bfbc2's research](research/opfor/README.md), [the BFBC1 and unified specs](research/README.md#other-document-sets) | [research/README.md](research/README.md) |
 
-Reading order for a newcomer: [goals](goals/README.md), [architecture](architecture/README.md),
-[eras](eras/README.md), then the [engine](engine/README.md) article for the topic at hand.
+Reading order for a newcomer: [goals](goals/README.md), [architecture](dev/explanation/repositories.md),
+[eras](eras/README.md), then the [engine](dev/explanation/engine/README.md) article for the topic at hand.
 
 ## Conventions
 
@@ -159,8 +159,8 @@ This repository has a public remote and may be published.
 Brought up to date from the day's rounds, cited by round name: [eras/](eras/README.md) (VR3's first live run: BFBC2
 campaign and multiplayer and Vietnam pass; BFBC1, BF1943 and Onslaught diagnosed, FIX7b's fixes pending live proof;
 the conversion audit and the BC1-DICE finding), [issues/](issues/README.md) (rows B44-B52, C11-C12, Q4 answered; B13,
-B26, B28, B37 updated), [engine/menus-apt.md](engine/menus-apt.md) (XBM34-0, XBM6-0), [engine/input.md](engine/input.md)
-(CUI0 and the controller-look rulings), [engine/ai-navkit.md](engine/ai-navkit.md) and
+B26, B28, B37 updated), [engine/menus-apt.md](dev/explanation/engine/menus-and-apt.md) (XBM34-0, XBM6-0), [engine/input.md](engine/input.md)
+(CUI0 and the controller-look rulings), [engine/ai-navkit.md](dev/explanation/engine/dice-ai.md) and
 [plans/navkit-gaps.md](plans/navkit-gaps.md) (WW2-BOT0, BOTM-AIR0, NAP-AI0, NAV-GAPS0),
 [goals/map-editor.md](goals/map-editor.md) (Asset Viewer, level inspector, the Sandtable rename),
 [decisions/](decisions/README.md) (five new rows). Task status stays in [tasks/TASKS.md](tasks/TASKS.md).

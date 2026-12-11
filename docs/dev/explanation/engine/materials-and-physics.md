@@ -47,7 +47,7 @@ the suite's `rust/bc2-convert/src/havokport.rs` (`subpart_w_lanes`, `aabb_w`; po
 ## 3. OPFOR's decisions for its BF1943 objects (the user, 2026-11-09)
 DICE re-assigned the physics materials of 47 of the 88 objects both games share. The user approved copying DICE's
 rules onto the BF1943-only objects by role, with each ambiguous case reviewed
-([PHYSICS_MATERIALS.md](../research/opfor/PHYSICS_MATERIALS.md) section 1):
+([PHYSICS_MATERIALS.md](../../../research/opfor/PHYSICS_MATERIALS.md) section 1):
 - **applied** (project-opfor-bfbc2, 2026-11-10, `physmat.py` and `bf1943_objects`; in the suite's Rust since OR4,
   2026-11-27): WallWooden's panel Wood to Wood_Fragile; the two antenna bangers to Metal; the Zero's and Corsair's
   part materials back to BF1943's airframe materials instead of DICE's Metal_Light (which takes about three times the
@@ -66,9 +66,9 @@ keep them (MAT-SLOT-2).
 - `<suite>/spec/engine/materials.md` (MAT-GRID-*, MAT-SLOT-*, MAT-PEN-*, MAT-FX-*, MAT-TEX-*),
   `<suite>/spec/formats/havok.md` (HAVOK-RUN-1 to HAVOK-RUN-3, HAVOK-AABBW-1), `<suite>/spec/formats/collision.md`
   (COLL-MG-1).
-- [MATERIAL_SLOTS_RE.md](../research/opfor/MATERIAL_SLOTS_RE.md) (2026-11-09),
-  [PHYSICS_MATERIALS.md](../research/opfor/PHYSICS_MATERIALS.md) (2026-11-09),
-  [HAVOK_AABB_W.md](../research/opfor/HAVOK_AABB_W.md) (2026-11-09).
+- [MATERIAL_SLOTS_RE.md](../../../research/opfor/MATERIAL_SLOTS_RE.md) (2026-11-09),
+  [PHYSICS_MATERIALS.md](../../../research/opfor/PHYSICS_MATERIALS.md) (2026-11-09),
+  [HAVOK_AABB_W.md](../../../research/opfor/HAVOK_AABB_W.md) (2026-11-09).
 - project-opfor-bfbc2 commits 4f2782a and 3201e3d (2026-11-10: the decisions applied) and merge 706b909 (round OR4,
   2026-11-27: physmat on the suite's Rust); the suite's ROADMAP row F2b (2026-11-18).
 - DC0's database (`bc2tools exedb`, read 2026-11-28) for the narrowed open row.

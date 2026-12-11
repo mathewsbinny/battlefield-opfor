@@ -6,7 +6,7 @@ bfo-fix3 (18058ba, merged 2026-11-27).
 
 The host can queue a level start itself, through the engine's own start queue (`processStartRequests`, 0x951E00),
 so a test reaches gameplay without clicking through the menus. It is the same path the menus use
-([../engine/network-offline.md](../engine/network-offline.md)).
+([../engine/network-offline.md](../explanation/engine/offline-network.md)).
 
 ## Steps
 1. Pick the era. The trigger starts the level in the era the host was launched in: `mode=` in `config/launch.ini`

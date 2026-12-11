@@ -29,7 +29,7 @@ all-progression, the network guard, separate user data. Bots: two stock maps aut
 - **Still open:** input (MOD-IN-1, curves, HUD key names, bindings), the PERS-SCORE-2 kill fix,
   `[unlocks] all_progression`, the 51 diagnostic probes (to become `[dev]` features).
 
-Ranked list: [mv0-summary.md](../research/rounds/mv0-summary.md).
+Ranked list: [mv0-summary.md](../../../research/rounds/mv0-summary.md).
 
 ## The first live run of the toolchain (round VR3, 2026-11-28)
 - **Passed:** the campaign (New Campaign, SP_01 Operation Aurora's intro, first-person play, the pause menu, EXIT GAME
@@ -56,16 +56,16 @@ Ranked list: [mv0-summary.md](../research/rounds/mv0-summary.md).
   game's file is copied in once (kept by the user's ruling, 2026-11-28). A save is written only while the local soldier
   lives, and each save finalizes the stats (CAMP-SAVE-4).
 - **Stats:** the campaign's go to `user\stats_campaign.txt`, the career in `user\stats.txt` only at a multiplayer
-  round's end ([../engine/network-offline.md](../engine/network-offline.md#the-stats-hand-overs-and-the-save-location)).
+  round's end ([../engine/network-offline.md](../engine/offline-network.md#the-stats-hand-overs-and-the-save-location)).
 - **Mission load, AI start, weather, server voice-over, controller states:** worked in OPFOR or settled statically
   (DQ7). Cutscenes likely work; the next mission's order is a data question.
 - The live order for a verification run: DQ7's 3 -> 7 -> 5 (with a `stats.txt` diff) -> 2 -> 4 -> 1
-  ([DQ7 report](../research/rounds/DQ7_REPORT_2026-11-28.md)).
+  ([DQ7 report](../../../research/rounds/DQ7_REPORT_2026-11-28.md)).
 
 ## Sources
-- `<opfor>/README.md` (now [OPFOR_README.md](../research/opfor/OPFOR_README.md)),
-  [../plans/opfor/STOCK_MP_AI_PLAN.md](../plans/opfor/STOCK_MP_AI_PLAN.md).
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md); battlefield-opfor's bfo-fix3 commits (merge 4036e32).
-- [DQ7 report](../research/rounds/DQ7_REPORT_2026-11-28.md); round SP-2 (branch `sp2`); `<suite>/spec/engine/menus.md`
+- `<opfor>/README.md` (now [OPFOR_README.md](../../../research/opfor/OPFOR_README.md)),
+  [../plans/opfor/STOCK_MP_AI_PLAN.md](../../../plans/opfor/STOCK_MP_AI_PLAN.md).
+- [MV0 report](../../../research/rounds/MV0_REPORT_2026-11-27.md); battlefield-opfor's bfo-fix3 commits (merge 4036e32).
+- [DQ7 report](../../../research/rounds/DQ7_REPORT_2026-11-28.md); round SP-2 (branch `sp2`); `<suite>/spec/engine/menus.md`
   MENU-RT-8, `<suite>/spec/engine/persistence.md` PERS-SAVE-2, `<private>/pseudo/0095.c` (0x951E00).
 - `<suite>/spec/engine/gameplay.md` (GAME-*), `<suite>/spec/engine/campaign.md` (CAMP-*).
