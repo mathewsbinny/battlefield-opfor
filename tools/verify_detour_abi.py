@@ -13,6 +13,9 @@ Exit code 0 = all detours verified; non-zero = ABI or prologue mismatch found.
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import re
 import struct
 import sys
@@ -234,7 +237,12 @@ def find_detour_fn(src: str, fn_name: str) -> tuple[str, str, bool] | None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inventory", type=Path, help="Write resolved detour sites to a new JSON file")
+    args = parser.parse_args()
     if not FROSTBITE_BIN.is_file():
+        if args.inventory is not None:
+            parser.error(f"cannot export inventory: {FROSTBITE_BIN} not found")
         print(f"SKIP: {FROSTBITE_BIN} not found")
         return 0
 
@@ -250,6 +258,7 @@ def main() -> int:
     checked = 0
     skipped = 0
     failures: list[str] = []
+    sites: list[dict] = []
 
     for f in rs_files:
         raw = f.read_text(encoding="utf-8")
@@ -288,8 +297,10 @@ def main() -> int:
             # Check prologue bytes if literal/const resolved
             pro_key = pro_expr.split("::")[-1]
             pro_bytes = prologues.get(pro_expr) or prologues.get(f"{f.stem}::{pro_key}") or prologues.get(pro_key)
+            prologue = "unresolved"
             if pro_bytes is not None:
                 actual_pro = pe.read(va, len(pro_bytes))
+                prologue = "match" if actual_pro == pro_bytes else "mismatch"
                 if actual_pro != pro_bytes:
                     failures.append(
                         f"{rel}: {fn_expr} @ {va:#010x} prologue mismatch: "
@@ -302,6 +313,18 @@ def main() -> int:
                 rets = {KNOWN_TAIL_CLEANUP[va]}
 
             checked += 1
+            if args.inventory is not None:
+                if not rets:
+                    cleanup = "no-reachable-return"
+                elif rets == {expected_ret}:
+                    cleanup = "match"
+                else:
+                    cleanup = "mismatch"
+                sites.append({
+                    "rva": va - pe.image_base, "source": rel.as_posix(), "detour": fn_expr, "abi": abi,
+                    "verification": {"prologue": prologue, "return_cleanup": cleanup,
+                                     "expected_ret": expected_ret, "observed_rets": sorted(rets)},
+                })
             if not rets:
                 print(f"  WARN  {rel}: {fn_expr} @ {va:#010x} ({abi}, expect ret {expected_ret}) -> no reachable ret found (tail-call/mid-fn)")
                 continue
@@ -314,6 +337,18 @@ def main() -> int:
                 )
             else:
                 print(f"  OK    {rel}: {fn_expr} @ {va:#010x} ({abi}, ret {expected_ret})")
+
+    if args.inventory is not None:
+        report = {"schema": "opfor.detour-inventory.v1", "image_sha256": hashlib.sha256(pe.data).hexdigest(),
+                  "preferred_base": pe.image_base, "skipped": skipped,
+                  "sites": sorted(sites, key=lambda row: (row["rva"], row["source"], row["detour"]))}
+        try:
+            with args.inventory.open("x", encoding="utf-8") as stream:
+                json.dump(report, stream, indent=2)
+                stream.write("\n")
+        except OSError as error:
+            print(f"ERROR: cannot write detour inventory: {error}", file=sys.stderr)
+            return 2
 
     print(f"\n[Gate 1 ABI Check] verified={checked}, dynamic/skipped={skipped}, failures={len(failures)}")
     if failures:
