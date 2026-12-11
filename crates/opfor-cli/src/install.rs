@@ -558,7 +558,10 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             outputs.push(opts.opfor.join("cache").join("overlay-00.fbrb"));
         }
         "build-hub" => {
-            outputs.push(opts.opfor.join("modules").join("hub").join("layout.toml"));
+            // the files `cmd_build_hub` writes (was `layout.toml`, a name it never wrote, so the step never cached)
+            let hub = opts.opfor.join("modules").join("hub");
+            outputs.push(hub.join("hub_layout.toml"));
+            outputs.push(hub.join("hub_chrome.tga"));
         }
         "bfbc2-menus" => {
             material.push_str(&format!("vietnam={}|", opts.enable_vietnam));
@@ -1584,6 +1587,11 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
     Ok(())
 }
 
+/// Setup end to end on a synthetic stock tree, and the BFO_ROOT game-tier variant (round TEST-GAPS1).
+#[cfg(test)]
+#[path = "install_e2e.rs"]
+mod e2e;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1978,7 +1986,8 @@ mod tests {
         let t = tmp("cache");
         let opts = base_opts(&t.0);
         fs::create_dir_all(opts.opfor.join("modules/hub")).unwrap();
-        fs::write(opts.opfor.join("modules/hub/layout.toml"), b"ok").unwrap();
+        fs::write(opts.opfor.join("modules/hub/hub_layout.toml"), b"ok").unwrap();
+        fs::write(opts.opfor.join("modules/hub/hub_chrome.tga"), b"tga").unwrap();
         // Also satisfy stage-engine outputs so build-hub's dependency doesn't force a rerun
         fs::create_dir_all(opts.opfor.join("engine/Dist/win32")).unwrap();
         fs::write(opts.opfor.join("engine/frostbite.bin"), b"pe").unwrap();
@@ -2029,7 +2038,7 @@ mod tests {
         );
 
         // Deleting an output must invalidate that step's cache hit
-        fs::remove_file(opts.opfor.join("modules/hub/layout.toml")).unwrap();
+        fs::remove_file(opts.opfor.join("modules/hub/hub_layout.toml")).unwrap();
         let p_miss = plan_install(&opts, &reloaded).unwrap();
         assert_eq!(
             p_miss
