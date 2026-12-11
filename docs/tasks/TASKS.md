@@ -1,24 +1,28 @@
 # Tasks
 
-**Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
+**Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1070 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 128, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 705, Dropped or merged 152.
+1093 tasks; the suite at version 0.40.0. Lanes: In progress 4, Ready to merge 0, Queued next 140, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 7, Done 711, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (0)
+## In progress (4)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
+| CONC-ALL | causeway, suite, bfo | navai | Every causeway bake carries the concealment layer (CONC): find why 22 of 73 bakes have none, write it in every bake, rebake a bake without CONC on install or repair: The user, 2026-12-11: 22 of the 73 NAV-BAKE .cwnav files have no CONC (concealment) layer, and the 3 install bakes (mp_004, mp_005, mp_012gr) predate it (BOT-CONTRACT1), so bots get no grass concealment there. Round ... | conc-all |  |
+| HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
+| HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
+| UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras / UNINSTALL-RESTORE |  |
 
 ## Ready to merge (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (128)
+## Queued next (140)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -84,7 +88,7 @@
 | BC1-SHD-07 | xenolith | shaders | BFBC1 Lotus_01 (SP_02): an instancing adapter so a non-instanced layout gets a program from DICE's instanced-only template: RX-BC1-7: Lotus_01 is still a donor on every API: its PC data has only non-instanced Standard parts (layout 931d0e3f), DICE's PC template entry has only instanced programs (key byte 4 = 1 or 2), and the planner wants ... |  |  |
 | SETUP-05 | bfo | release | Setup's Onslaught flow: detect what the player has, check the PC build, apply the recipes, port the DLC parts, label the edition: The user (2026-12-04): every Onslaught decision is accounted for in Setup. Decisions it must carry: recipes ship in bfo and apply to the player's PC MP levels (ONS-PORT-01); recipes accept only BFBC2's final PC build ... | ONS-PORT-01 |  |
 | HOST-07 | bfo | input | Wider pad support from DS4Windows and DsHidMini: DualShock 3 / 4, DualSense and other controllers, studied from the two reference clones: Reference clones (2026-12-04, shallow, read-only) in C:/Programming/Projects: DS4Windows (ds4windowsapp, 43c4aed, GPL-3.0: facts only, no code copied into MIT bfo) and DsHidMini (nefarius, 166eba5, BSD-3-Clause: code ... |  |  |
-| GFX-01 | bfo | eras | Ported eras run on Dx10 / Dx11 by default: launcher and Setup steer BFBC1, BF1943 and Onslaught off Dx9 with a notice: User 2026-12-04: faithful shaders are scoped to Dx10 and Dx11 for bfo's completion; Dx9 parity for the ported games is a medium-term goal (GFX-02). Until GFX-02, the ported games' Dx9 path keeps the donor shaders it ... |  |  |
+| GFX-01 | bfo | eras | Ported eras start on Dx11 by default: DxVersion stays auto (Dx11 preferred, then Dx10, then Dx9), and a player who forces Dx9 in BFBC1, BF1943 or Onslaught gets a notice: User 2026-12-04: faithful shaders are scoped to Dx10 and Dx11 for bfo's completion; Dx9 parity for the ported games is a medium-term goal (GFX-02). Until GFX-02, the ported games' Dx9 path keeps the donor shaders it ... | LIVE-TRAIN-5 |  |
 | BF43-FIX-06 | bfo, xenolith | pacific | BF1943 loading screens show the donor level's name (PORT VALDEZ); Coral Sea shows 'Missing GM tag: airsuperiority': MENU-09 live captures: every BF1943 level's loading screen names the BFBC2 donor level (PORT VALDEZ), and Coral Sea's shows the string 'Missing GM tag: airsuperiority'. Research 2026-12-05 ... |  |  |
 | HOST-09 | bfo | input | Rerun HOST-02's 8 virtual-pad live plans (Vietnam, BFBC1, BF1943, Onslaught and the console menus) once the firewall prompt is answered: HOST-02: only BFBC2 MP_005 ran live; the plans and driver are ready (_rounds/host-02/drive.py, plans/, mkplans.py). One session also fell back to the main menu during the MP_005 load, once in 4 runs, cause unknown. |  |  |
 | BF43-FIX-08 | bfo, xenolith | pacific | BF1943 in-game HUD text draws as blank grey boxes: BF43-LIVE-03 screenshots: after spawning, BF1943's in-game HUD text renders as blank grey boxes (pre-existing). Research 2026-12-05 (_rounds/bf43-fix-678/plan.md): the HUD text draws; the grey boxes are images ... |  |  |
@@ -114,9 +118,8 @@
 | BF43-FIX-13 | bfo | bf1943-native | BF1943 levels: a main-menu readyToLogin during level load flips the host's scene back to InMenu: BF43-FIX-11 (2026-12-06) blocked Guadalcanal and Iwo Jima's auto-deploy; the fix stopped auto-deploy depending on the scene, but the flip itself remains and other scene-gated host features may misbehave. |  |  |
 | BC1-FIX-10 | bfo | bfbc1 | BFBC1 campaign: after the level intro the screen stays black (SP_01 and SP_02), and START is ignored during the intro, so the SP HUD and pause menu are never seen: APT-SMOKE (2026-12-06) on SP_01: the loading movie and subtitles draw and the HUD and pause movies load with no fault, but the game ignores START during the intro and then stays black; LIVE-05 saw the same black ... |  |  |
 | BC1-MENU-05 | bfo | menus | BFBC1 MP pause menu: its sub-pages do not open with A: APT-SMOKE (2026-12-06) on Harbour: the pause menu draws, but pressing A on its items opens nothing. |  |  |
-| NAV-CONSOLE-01 | causeway, bfo | navai | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2: BOT-39 (2026-12-06): console levels have no causeway bake, so Nemesis runs on the HPD infantry graph and sight ignores walls (terrain only). |  |  |
+| NAV-CONSOLE-01 | causeway, bfo | navai | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2: BOT-39 (2026-12-06): console levels have no causeway bake, so Nemesis runs on the HPD infantry graph and sight ignores walls (terrain only). Round NAV-BAKE (2026-12-07, _rounds/nav-bake/results.json; suite nav-bake ... | LIVE-TRAIN-5 |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
-| REPO-04 | suite | repos | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder: The only live dependency: bc2-cli's bf1943src.rs:85 requires bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py with a SHA-1 check; the suite already has a Rust FbRB reader (bc2-formats / xenolith frostbite-core). Its ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
 | REPO-05 | suite | repos | Stop the suite reading OPFOR's working folder: spec citations from a clone of the archived bundle, then repoint or remove the about 55 OPFOR fallbacks and the retired data-registry entries: OPFOR-EXIT0 item B4. The spec pins 390 citations to opfor@5d0feba and reads them with git cat-file from OPFOR's checkout; about 55 suite code paths still fall back to OPFOR's folder. Also retired since 2026-12-04 ... |  |  |
 | SETUP-04 | bfo | release | Prove the install model: Setup and every era at run time never write the player's BFBC2 install, its settings or saves, or its registry key: Baseline: bfo's Setup.exe extracts, converts and organises the player's games into its own Battlefield: OPFOR folder wherever the player chooses, and never overrides or affects the player's BFBC2 install, settings or ... |  |  |
@@ -139,16 +142,29 @@
 | BF43-FIX-17 | xenolith, bfo | pacific | BF1943 on Dx9: the game crashes at 0x009AFB8D about 30 s into a level (FX-PROC-4 emitter processor setup, 0x9AF940): Live train 3 (VIS-BF43 V2 / V4, 2026-12-07, _rounds/live-queue/done/VIS-BF43.json): BF1943 Dx9 on Wake and Guadalcanal crashes at eip 0x009AFB8D, 31-33 s after ingame, in 0x9AF940 (emitter processor setup), return ... |  |  |
 | BF43-PORT-14 | xenolith, bfo | pacific | BF1943 fresh install: port grime.py (--apply weathering of Type38_D and other items across the roots) to xenolith: BF43-P4H finding (2026-12-07, _rounds/bf43-p4h/results.json): the rebuild root's Type38_D.res is grime.py --apply's weathered copy (plus other items across the roots), so a fresh install does not reproduce the ... |  |  |
 | BF43-PORT-15 | xenolith, bfo | pacific | BF1943 fresh install: port soldiers.py, kitbags.py and kits.py (about 1,750 lines of Python) to xenolith: BF43-P4G / P4H (_rounds/bf43-p4g, bf43-p4h results.json, 2026-12-07): soldiers.py (691 lines), kitbags.py (481) and kits.py (582) are the remaining unported producers of the p4-weapons / p4-levels roots (mesh port ... | BF43-PORT-12 |  |
+| BF43-WAKE | bfo | pacific | Fix round for live train 4's BF1943 Wake leftovers: the T5 K98 counter re-run without the harness key, and bf43-wake's opfor-bots conflict with bot-modes and bot-15: Live train 4 (2026-12-07, live-queue/done/BF43-WAKE-T4.json; rounds BF43-TR2 / BF43-FIX-15): T1 passes 3 of 3 (bots per team 15 / 16 on either side, spawn team right, no too-late lines) and the human_shot metric is ... |  |  |
 | BOT-46 | nemesis, causeway, bfo | navai | Navmesh area costs and runtime blocking: FENCE (breachable barrier) 4x, STEEP_SLOPE 3x, WATER 10x traversal cost; breach_required on path waypoints; block_area / unblock_area at run time without a rebuild: nemesis ROADMAP Phase 11.1 (user spec, registered 2026-12-07): add semantic area flags and cost multipliers to NavMesh polygons (FENCE / breachable barrier 4x, STEEP_SLOPE 3x to avoid hillside sliding, WATER 10x) ... |  |  |
 | BOT-47 | nemesis, bfo | navai | Breach-based staged stuck recovery: ActionFlags::MELEE, melee across breach_required waypoints, then jump / lateral escape, then block_area and replan: nemesis ROADMAP Phase 11.2 (user spec, registered 2026-12-07): add ActionFlags::MELEE (or a breach flag) to nemesis-proto so agents can swing across any host adapter; trigger it automatically on a breach_required ... | BOT-46 |  |
 | BOT-48 | nemesis | navai | Focused vs peripheral field of view: SensorConfig focused ~100 deg and peripheral ~150 deg bands, vertical limits, no vision behind; the peripheral band sees only moving or firing targets: nemesis ROADMAP Phase 11.3 (user spec, registered 2026-12-07); the continuous awareness (0.0 -> 1.0 buildup by distance, view-centre angle, movement / sprint / firing, crouch penalty, decay, engagement only at >= ... | BOT-17 |  |
 | BOT-49 | nemesis, bfo | navai | Virtual Player host contract (is_ai = false) documented and validated in nemesis INTEGRATION.md: match-lifetime slots, native respawn / kit / vehicle / objective ownership, roster + TacticalMemory lifecycle, AgentCommand coverage: nemesis ROADMAP Phase 11.6 (user spec, registered 2026-12-07): document and validate the Virtual Player integration contract in nemesis INTEGRATION.md (persistent match-lifetime player slots, native respawn / kit / ... |  |  |
 | BOT-50 | nemesis, bfo | navai | Plane landing for bots: nemesis planes loiter and never land (BOT-15 left-over): BOT-15 (round bot-15, 2026-12-07, _rounds/bot-15/results.json; code done offline, live package queued): the plane pilot does take-off, transit and strafe but landing is not implemented, so planes loiter and the pilot ... | BOT-15 |  |
 | BOT-51 | bfo, nemesis | navai | Host reads vehicle health so bots bail out: nemesis bail-out never fires live because bfo does not read vehicle health: BOT-15 (round bot-15, 2026-12-07): nemesis applies bail-out itself, but the host does not read vehicle health, so the input is always full and the bail-out never fires in a live match (unit-tested only). | BOT-15 |  |
+| BOT-MODES | nemesis, causeway, bfo | navai | Fix round for live train 4's BOT-MODES failures: the exit crash at 0x006C4802, the M-COM reader finding 0 interactions, Vietnam bots not moving, the parked tank: Live train 4 (2026-12-07, live-queue/done/BOT-MODES-T4.json; round BOT-MODES-2 through bot-15, which holds every bot-modes commit): fail. m5 and m7 pass; the deal fix and the posture / guns / overwatch lines work. ... |  |  |
 | HOST-15 | suite, bfo | host | The 0x00AF82B0 soldier-teardown guard is needed in every era, root cause unknown: the suite's patch-site record lf.vo.sp_af82b0_guard wrongly says era bfbc1, verdict retire: Live train 2 (BOT-MODES, 2026-12-07): MP_005 and MP_005SR with bots crash 2 of 2 at eip 0x00AF82B0 (read [ecx+0x44], ecx 0; 355 s and 1772 s; return chain 0x006C47A2 / 0x006C6608 ServerSoldierEntity, 0x00610B7D ... |  |  |
+| LIVE-TRAIN-5 | all | tooling | Live train 5: every queued package tested in shared sessions on one merged build, verdicts per package, the passing ones merged: The next LIVE-TRAIN round (agent_rules.md, 'Live train'). Packages in _rounds/live-queue on 2026-12-11: the BC1 stack (bc1-fix-09 v3, vis-bc1, bc1-anim, bc1-fix-10b), fix-small-2 (a6413b6), menu-09-07 (658ad48) ... |  |  |
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
-| CI-FAST1 | suite, causeway, xenolith | tooling | Faster CI with the same checks: suite, causeway, xenolith: The CI test audit's CI-FAST1 items. Suite: checks.yml takes bfbc2.exe and bc2tools.exe from the test build (no 430 s release build only for --version, tasks --check and spec --check), links the tests with rust-lld ... |  |  |
-| TEST-PRUNE2 | suite, xenolith, bfo, nemesis | tooling | Prune the dead and duplicated tests the CI test audit found; the game tier green again: The CI test audit's TEST-PRUNE2 and TEST-PRUNE3 items with the user's rulings of 2026-12-11: tests/goldens deleted (nothing read it) with the runner's goldens entries and its retired-Python list; bc2-install's ... |  |  |
+| BOT-PROTO-04 | nemesis, causeway, bfo | navai | Bot protocol 0.4: ActionFlags FIRE_COUNTERMEASURE (16), GEAR_UP (17) and MELEE (18) in nemesis-proto; causeway and bfo pins moved: Round BOT-PROTO-04 (2026-12-11, _rounds/bot-proto-04/results.json), branch bot-proto-04 in each repo, push order nemesis, causeway, bfo. nemesis a6ae413 (protocol.rs: the three flags with the bot branches' exact ... | LIVE-TRAIN-5 |  |
+| CLIPPY-HOST1 | bfo | tooling | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating: From CI-32BIT1 (_rounds/ci-32bit1/results.json): opfor-host alone has 139 clippy errors on Rust 1.100.0 (53 collapsible_if, 48 manual C-string literals, 12 upper_case_acronyms on Win32 type names, 5 deref_addrof and ... | CI-32BIT1 |  |
+| DOCS-STD-BFO | bfo | docs | battlefield-opfor's docs rewritten to the DOCS-STD0 standard (the product first): The first rewrite round after the user approves DOCS-STD0's plan: bfo's docs folded, rewritten, renamed and moved per the mapping table, with the style guide and template; links valid (docs_check). Queued. | DOCS-STD0 |  |
+| DOCS-STD-CAUSEWAY | causeway | docs | causeway's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: causeway's docs (its numbered docs/ plan and design pages) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
+| DOCS-STD-NEMESIS | nemesis | docs | nemesis' docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: nemesis' docs (README, INTEGRATION.md, ROADMAP, CHANGELOG) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
+| DOCS-STD-SUITE | suite | docs | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: the suite's docs (READMEs, docs/, tools' docs; the spec keeps its own rule format) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
+| DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
+| DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
+| NET-02 | bfo | host | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later: Round NET-02 (2026-12-11, _rounds/net-02/results.json): bfo branch net-02 75500ae, based on test-gaps1 9c4f029 (merge test-gaps1 first). net_guard hooks the 26 functions in place (WSAConnectByName / ByList ... | LIVE-TRAIN-5, TEST-GAPS1 |  |
+| TEST-DATA1 | suite, bfo, xenolith | tooling | Game-data tests resolve their data from BFO_ROOT with a minimum count instead of skipping silently; bfo's game tier in bc2tools test game: The CI test audit's TEST-DATA1 item with the user's ruling of 2026-12-11 (a bfo game-data tier through BFO_ROOT): the env-gated tests that pass unrun when their data is missing become #[ignore = "game: ..."] and read ... |  |  |
+| TEST-GAPS1 | bfo, nemesis, suite | tooling | Fill the test gaps the CI test audit found: a synthetic Setup end-to-end, one shared launch.ini type, the network-guard coverage table, pad patch sites, the bot contract checks: Round TEST-GAPS1 (2026-12-11, _rounds/test-gaps1/results.json). nemesis merged (f6cff0c); suite 7adf4b0c merged (the vw2 weather correlation checks gated as blocked: ONS-PORT-01). bfo branch test-gaps1 (9c4f029 ... | LIVE-TRAIN-5 |  |
+| UNINSTALL-RESTORE | bfo | release | uninstall --era all returns the folder to its exact pre-install state; --keep-settings keeps the settings and saves; Setup's 'Keep settings & saves' box ticked by default: Round UNINSTALL-RESTORE (2026-12-11, _rounds/uninstall-restore/results.json): bfo branch uninstall-restore 43ef06a, based on test-gaps1 9c4f029. The first install run records the pre-install state ... | LIVE-TRAIN-5, TEST-GAPS1 |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
@@ -156,7 +172,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | BOT-02 | bfo | navai | The battlefield-opfor Nemesis bot family: the next layers (squads, Conquest re-targeting, patrols, named bots on the scoreboard, random MP kits, runtime breach links): Next layers of battlefield-opfor's multiplayer bots, now Nemesis simulated players (virtual ServerPlayers on player input): Conquest re-targeting on capture, squads, vehicles and patrols as Nemesis behaviour ... |  |  |
-| BF43-HOST-01 | bfo, xenolith | pacific | BF1943: the air raid as a battlefield-opfor host round (with BFBC-M4's entity factory), exact BF1943 fidelity: OPFOR's branch ww2/air-raid (reference only, kept in _archive/opfor-bfbc2's bundle at 99db092; 34 ahead / 176 behind, last 2026-11-15, never run in a human game; the _rounds/airraid copy is gone). Audit 2026-12-04 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| BF43-HOST-01 | bfo, xenolith | pacific | BF1943: the air raid as a battlefield-opfor host round (with BFBC-M4's entity factory), exact BF1943 fidelity: OPFOR's branch ww2/air-raid (reference only, kept in _archive/opfor-bfbc2's bundle at 99db092; 34 ahead / 176 behind, last 2026-11-15, never run in a human game; the _rounds/airraid copy is gone). Audit 2026-12-04 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | BF43-FIX-02 | bfo | pacific | Coral Sea plane-death crash: fault-report decode (needs the live repro first): Coral Sea plane-death crash: fault-report decode (needs the live repro first). CT1 impact: broken; when: after LIVE-CT1; 2 tracker items; groups: coral-sea-crash, hut-c7-live. | LIVE-03 |  |
 | MENU-03 | bfo | menus | The in-engine 4-blade hub: HUB0 static (with UI0), HUB1 mutable router (UI6a), HUB2 superset registration (UI6b), HUB3 hub v0 via host overlay, HUB4 APT hub movie, HUB5 grafted Back buttons. |  |  |
 | MENU-04 | bfo | menus | Quick match: a mode and map picker authored in each menu's own style: From the LV decision to keep quick match; new-screen work (MC0 option 3) once UI1 / UI3 exist. | MENU-02 |  |
@@ -189,10 +205,10 @@
 | BF43-PORT-03 | xenolith | pacific | BF1943 mesh converter keeps the binormal sign (position.w) on mirrored UVs: RX-BF43-A computes the missing binormal for DICE's skinned layout as cross(tangent, normal) * position.w, as DICE's shaders do; it matches the Xbox binormal on 98% of 2,994 matched M1 Garand vertices. The converter ... |  |  |
 | BF43-PORT-04 | xenolith | pacific | BF1943 tripod pose tree from its own data (KORD window): BF1943 tripod pose tree from its own data (KORD window). CT1 impact: donor; when: after WW2B0; 2 tracker items; groups: tripod-pose-tree, remap-30cal-window-proof. |  |  |
 | BF43-PORT-05 | xenolith | pacific | BF1943 weapon animation audit -> per-weapon conversion list: BF1943 weapon animation audit -> per-weapon conversion list. CT1 impact: partial; when: after WW2B0; 1 tracker items; groups: weapon-anims-audit. |  |  |
-| BF43-BOT-01 | bfo | navai | BF1943 bot behaviour as Nemesis controllers in the host: roles, seat claims, cradle release, pilot missions and damage policy: Role allocator (pilot / AA gunner / boat crew / infantry) as Nemesis decision layers over virtual ServerPlayers, planning through causeway's multimodal planner and seat reservations (CW9) and driving legs with CW6 / ... | CW13, BF43-RE-01, BOT-05 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| BF43-RE-01 | suite | navai | Static RE for BF1943 vehicle bots: plane input, air exit, parachute, bot cradle release: Facts and addresses: the ported Zero / Corsair seat input mapping and bomb action; exit in the air and an AI soldier's parachute; a server-side cradle release for a bot driver (boatrelease.cpp triggers only from the ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| BF43-LIVE-02 | bfo | navai | BF1943 bots live block (Nemesis on causeway): carrier to beach by LCVP, pilots, AA: Needs the user's approval. Wake: Nemesis bots board, drop, land and capture; a pilot takes off, strafes and bails; AA manned. Pass lines: carrier-to-flag time within 1.5x offline, < 0.5 stuck events per bot-minute, a ... | BF43-BOT-01 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| BF43-NAV-01 | suite | navai | botmeasure on causeway: multimodal routes (carrier to objective by craft) and their gate: The BOTM-GATE idea kept, measured on causeway's .cwnav and multimodal planner (CW9, folded into CW14's gate): per team carrier spawn x objective, found by foot / craft, trip split walk1 / ride / walk2, alight zones ... |  | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| BF43-BOT-01 | bfo | navai | BF1943 bot behaviour as Nemesis controllers in the host: roles, seat claims, cradle release, pilot missions and damage policy: Role allocator (pilot / AA gunner / boat crew / infantry) as Nemesis decision layers over virtual ServerPlayers, planning through causeway's multimodal planner and seat reservations (CW9) and driving legs with CW6 / ... | CW13, BF43-RE-01, BOT-05 |  |
+| BF43-RE-01 | suite | navai | Static RE for BF1943 vehicle bots: plane input, air exit, parachute, bot cradle release: Facts and addresses: the ported Zero / Corsair seat input mapping and bomb action; exit in the air and an AI soldier's parachute; a server-side cradle release for a bot driver (boatrelease.cpp triggers only from the ... |  |  |
+| BF43-LIVE-02 | bfo | navai | BF1943 bots live block (Nemesis on causeway): carrier to beach by LCVP, pilots, AA: Needs the user's approval. Wake: Nemesis bots board, drop, land and capture; a pilot takes off, strafes and bails; AA manned. Pass lines: carrier-to-flag time within 1.5x offline, < 0.5 stuck events per bot-minute, a ... | BF43-BOT-01 |  |
+| BF43-NAV-01 | suite | navai | botmeasure on causeway: multimodal routes (carrier to objective by craft) and their gate: The BOTM-GATE idea kept, measured on causeway's .cwnav and multimodal planner (CW9, folded into CW14's gate): per team carrier spawn x objective, found by foot / craft, trip split walk1 / ride / walk2, alight zones ... |  |  |
 | TOOL-05 | suite | shaders | The exact sun, exposure and fog from a RenderDoc capture: Also R5d's capture leftovers: StreamInstancingFloat programs, panoramic clouds' composite, MinScreenArea, far-water pixels. |  |  |
 | ONS-REPO-01 | bfo, xenolith | onslaught | Retire Napisal's Onslaught levels once the generated path (ONS-PORT-01) replaces them; until then they stay as developer stand-ins under the Xbox data: Baseline 2026-12-04: Napisal's Onslaught work is retired; the faithful port from Xbox data (ONS-PORT-01) is the only path. Known traces: _data/sources/opfor/napisal_ons_2026-10-29 ... | ONS-PORT-01 |  |
 | ONS-BOT-01 | bfo, nemesis, causeway | navai | Onslaught: inject friendly bots to fill the co-op squad, Nemesis on causeway, beside the stock enemies on DICE's .hpd: Ruling 2026-12-04 (NAV-02): Onslaught's stock enemy bots keep reading their own .hpd as designed; the friendly bots we inject to fill out the squad use causeway's navmeshes. Nothing injects friendlies yet (ONS-BOTS ... |  |  |
@@ -228,19 +244,19 @@
 | BF43-SHD-06 | xenolith | shaders | BF1943 Dx9 sky: xenolith's translated Dx9 sky program is a 1-instruction stub that draws solid green: RX-REND1: the sky passes on Dx10/11 for Wake, Iwo, Guadalcanal and Coral Sea (clouds with the skydome mesh), but on Dx9 the translated sky program is a 1-instruction stub drawing solid green. Also open from RX-REND1 ... |  |  |
 | GFX-02 | xenolith, bfo, suite | shaders | Medium term: faithful Dx9 for the ported games (BFBC1, BF1943, Onslaught): the Dx9 shader tasks parked on 2026-12-04: User 2026-12-04: faithful shaders are scoped to Dx10 and Dx11 for bfo's completion; Dx9 parity for the ported games is a medium-term goal (GFX-02). Umbrella for the parked Dx9 work: BC1-SHD-01 (Dx9 terrain, 20 h) ... |  |  |
 | GFX-03 | bfo | shaders | Medium term study: Vulkan for bfo by intercepting the graphics API (DXVK as an opt-in D3D9/10/11 -> Vulkan layer), and what a deeper Vulkan path would take: User 2026-12-04: could bfo intercept the graphics API and support Vulkan? DXVK (zlib licence, MIT-compatible with its notice) translates D3D9 / 10 / 11 to Vulkan as drop-in DLLs beside the exe; Proton already runs ... |  |  |
-| BF43-BOT-02 | bfo | navai | Per-map learning for BF1943 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | BF43-LIVE-02, CW13 | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| BF43-BOT-02 | bfo | navai | Per-map learning for BF1943 bots (landing zones, AA danger, craft stuck spots) on causeway data: Phoenix-style statistics (facts and ideas only): landing-zone and AA danger, plane-loss cells, craft stuck spots, faded on load; stored on causeway nav nodes / tiles (not .hpd or side-file nodes), read by Nemesis as ... | BF43-LIVE-02, CW13 |  |
 | BOT-31 | nemesis, causeway, bfo | navai | Learn from the human's own play (Drivatar idea): record routes, engagement ranges, aggression and kit use to seed bot personalities or tune difficulty: Forza Drivatar's idea, done as parameter learning for the existing systems (BOT-19 traits, BOT-20 aim, BOT-26 difficulty), not neural networks: small, local, explainable, deterministic. Optional 'squadmates who play ... |  |  |
 | BOT-32 | nemesis, causeway, bfo | navai | The team commander as an honest match-pacing director: nemesis's simulated commander (not a bot or player) shapes its own team's tempo: regroup and push in waves, Rush defenders surge when an M-COM is armed, quiet lulls: User 2026-12-06: the team commander, simulated in nemesis itself (strategic.rs Theatre Commander), acts as the match pacing director (Left 4 Dead AI Director idea). It only knows what its team knows (BOT-28 reports ... |  |  |
 | BOT-33 | nemesis, causeway, bfo | navai | Camouflage and lighting in spotting: visibility depends on uniform-background contrast, shadow / light level and motion, with weaker peripheral vision (ARMA 3, The Last of Us): Extends BOT-17's detection meter. Matters most in BF1943's jungles and BFBC2's snow and night-ish maps. Standing rule (user 2026-12-06): bot skill varies but is never perfect: no aimbot accuracy, no omniscience ... |  |  |
 | BF43-FIX-07 | bfo | pacific | BF1943 Pacific kit set: the deploy screen stays BF1943's 3-card igm_mp_cq with blank cards (deploy1943 replaces only Menu/igm_mp): BF43-LIVE-03 (movie_probe): BF1943's HUD (hud_root_cq) loads the deploy movie igm_mp_cq by name, but deploy1943 (BF43-SETUP-03) swaps only Menu/igm_mp, so with --kitset bf1943-pacific the player sees 3 blank cards ... |  |  |
 | BF43-SETUP-03 | bfo | pacific | BF1943: keep the Pacific War kit set assemblable and installable by Setup (bf1943_pacific.kits beside Vanilla's): User 2026-12-04: with Pacific War retired and BF1943 Vanilla's kit set written by era-tags (BF43-FIX-03), the Pacific War's 4 BFBC2-style kits (KIT_ASSAULT/ENGINEER/MEDIC/RECON_NAM, BFBC2-donor weapons) must still be ... |  |  |
-| BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| BF43-PORT-06 | bfo | pacific | BF1943+: deferred extra content (glTF BAR / Type 99, Type 38 Arisaka, bazooka, destroyer fire support, US battle chatter, kit unlock polish): BF1943+ items (moved from the retired Pacific War side project; OPFOR's install test bed dropped 2026-12-02): free BAR / Type 99 glTF models, Type 38 Arisaka, bazooka rendering (G23), destroyer fire support, US ... | BF43-SETUP-01 | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | BF43-ERA-02 | bfo, xenolith | pacific | BF1943+ as its own era (bf1943plus): an overlay on Vanilla with its own module, recipes, kits, career, launcher / Hub entry and server-browser listing; shares unchanged bundles with Vanilla by hash: User ruling (2026-12-07): BF1943+ becomes its own separate era instead of a kit-set switch inside BF1943. For v1, the bf1943 era is Vanilla only; later, bf1943plus is an overlay era on Vanilla (shares unchanged ... |  |  |
 | RE-05 | private, suite | re | Static x64 recompilation of BFBC2Game.exe: Readable, modifiable, private; an end-user replay tool; no EA-derived code distributed. User 2026-12-04: confirmed long term. |  |  |
 | NAV-07 | causeway, bfo | navai | Onslaught without the DLC: path data for DICE's stock enemies from causeway (in the form their AI reads): ONS-PORT-04: without the Xbox DLC the four Onslaught levels have no .hpd, so the stock enemies cannot navigate; the user chose to wait for causeway rather than bake with the retiring NavKit. NAV-02's rule stays: with ... |  |  |
 | ONS-PORT-06 | bfo | onslaught | Onslaught 'PC assets edition' without the Xbox DLC: recipes only, labelled gaps, PBL for the Mark V: The user (2026-12-04): recipes could recreate Onslaught without the hard-to-find DLC file, shipping no assets. ONS-PORT-04 measured 97.5-99.9 % reach by instance; the gaps: path data (NAV-07), 4 music stingers ... | ONS-PORT-01, NAV-07 |  |
 
-## On hold (6)
+## On hold (7)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -248,17 +264,24 @@
 | LIVE-01 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 | BC2-LIVE-01 | suite, bfo | editor | The first in-game test of an exported Aurora level: Waits for in-game tests. Includes the first in-game test of any exported level (OPFOR, raised 2026-11-19). OPFOR's 2026-11-05 hold (no Aurora reuse until a full map editor) was lifted by the 2026-11-16 editor ruling. ... |  |  |
 | REL-01 | suite | release | The full suite release: The final suite task; ask the user before starting; ships without tests, with the IN1 diagnostics. |  |  |
-| LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
+| CI-32BIT1 | bfo, nemesis | tooling | 32-bit CI: i686 tests for opfor-host and opfor-bots and a nemesis i686 job; bfo rustfmt at width 120 and a gating fmt step; game-data tests behind BFO_ROOT: The CI test audit's CI-32BIT1 item (_rounds/ci-32bit1/results.json). nemesis: the i686 job, merged (bed48a5). bfo branch ci-32bit1 (6acbb8e: rustfmt.toml max_width 120 and cargo fmt over the workspace, 151 files ... | LIVE-TRAIN-5 |  |
 
-## Done (705)
+## Done (711)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
-| SUITE-CW-PIN | 2026-12-11 | unreleased | suite | bc2-causeway pins causeway fda5bf7, the revision battlefield-opfor uses (was d825101) |  |
-| REGISTRY-SPLIT | 2026-12-11 | unreleased | suite | Split the task registry into one file per lane (tasks/registry/<lane>.toml), each under 1 MB | `<suite>/rust/BENCHMARKS.md` "REGISTRY-SPLIT" |
+| TEST-PRUNE2 | 2026-12-11 | 0.40.0 | suite, xenolith, bfo, nemesis | Prune the dead and duplicated tests the CI test audit found; the game tier green again |  |
+| SUITE-CW-PIN | 2026-12-11 | 0.40.0 | suite | bc2-causeway pins causeway fda5bf7, the revision battlefield-opfor uses (was d825101) |  |
+| REPO-04 | 2026-12-11 | 0.40.0 | suite | Retire bf1943-tool-suite: switch the suite's bf1943import to the Rust FbRB reader, prove nothing else needs it, then delete the local folder |  |
+| REGISTRY-SPLIT | 2026-12-11 | 0.40.0 | suite | Split the task registry into one file per lane (tasks/registry/<lane>.toml), each under 1 MB | `<suite>/rust/BENCHMARKS.md` "REGISTRY-SPLIT" |
+| HK-REG | 2026-12-11 | 0.40.0 | suite, bfo | Housekeeping items 1 and 9: the task registry in line with the handoff of 2026-12-07 to 2026-12-11, the MOD-DEV-1 citations re-pointed to opfor-bots, the generated trackers name tasks/registry/ |  |
+| CI-TEST-AUDIT | 2026-12-11 |  | all | Audit every repository's CI and tests: dead, duplicated, skipped and missing tests, CI time; follow-up rounds and rulings |  |
+| CI-FAST1 | 2026-12-11 | 0.40.0 | suite, causeway, xenolith | Faster CI with the same checks: suite, causeway, xenolith |  |
+| BOT-CONTRACT1 | 2026-12-11 |  | nemesis, causeway, bfo | Bot contract tests: a NavWorld conformance suite in nemesis run by causeway, a nemesis state-hash ratchet, the bake format checked between the suite's baker pin and bfo's runtime pin |  |
 | SHD-01 | 2026-12-07 |  | xenolith | Translated emitter shaders: feed the real vertex-shadow factor per API, read PC linear depth, drop invScreenSize, fix Wake's Dx9 emitter VS (BFBC1 and BF1943) |  |
 | BF43-PORT-11 | 2026-12-07 |  | xenolith, bfo | BF1943 fresh install, producers P3: pictures (254, loading pictures), needs the meshview renderer |  |
 | BF43-PORT-10 | 2026-12-07 |  | xenolith, bfo | BF1943 fresh install, producers P2: voice-over (1,912 entries) |  |
@@ -299,11 +322,11 @@ Most recent first.
 | BC1-FIX-08 | 2026-12-05 |  | xenolith, bfo | BFBC1: remaining crashes after BC1-LIVE-04 (SP staticCullMerge, audio 0x130F120, SP_03 0xF2F6D4, Ignition D2 null mesh LOD) + bfo xenolith pin to ab603f3 |  |
 | BC1-FIX-06 | 2026-12-05 |  | bfo, xenolith | BFBC1 campaign: all 7 SP levels crash during load reading null+0x24 (eip 0x58FA09 on SP_01/02/03/07, 0x5AC4DD on SP_05/06/08) |  |
 | BC1-FIX-05 | 2026-12-05 |  | bfo | BFBC1: crash after spawning on MP_Harbour_Day1 (eip 0x7A957B, read of +0xC through a null object) |  |
-| TOOL-12 | 2026-12-04 | unreleased | suite | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones | `<suite>/rust/BENCHMARKS.md` "TOOL-12" |
-| TOOL-03 | 2026-12-04 | unreleased | suite | bc2-render: emitter / particle renderer for offline emitter checks |  |
+| TOOL-12 | 2026-12-04 | 0.40.0 | suite | dbxedit_parity: 194 graft answers on MP_005SR differ from DbxEditGUI's recorded ones | `<suite>/rust/BENCHMARKS.md` "TOOL-12" |
+| TOOL-03 | 2026-12-04 | 0.40.0 | suite | bc2-render: emitter / particle renderer for offline emitter checks |  |
 | TOOL-01 | 2026-12-04 |  | suite | bc2-render draws the sky: volumetric cloud constants fed from the level's DynamicCloudLayerData, as the PC engine does |  |
 | TEST-PRUNE1 | 2026-12-04 | 0.39.0 | suite, xenolith, bfo | Prune the tests that slow the suite down: duplicates, screenshot-only tests, the kill sweeps run side by side |  |
-| RX-TOOLS-1 | 2026-12-04 | unreleased | suite, xenolith | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes |  |
+| RX-TOOLS-1 | 2026-12-04 | 0.40.0 | suite, xenolith | Render QA on bfo's install: bc2-render loads bfo modules, SP terrains, placements; renderqa / shaderdb / coverage fixes |  |
 | RX-BF43-7 | 2026-12-04 |  | bfo | BF1943: 32 DICE textures missing from the WW2 level stack (hedgehogs black) |  |
 | RX-BF43-5 | 2026-12-04 |  | xenolith | BF1943 weapons translated mode: M1 Garand 3p family pass 5 vs pass 0; non-BF1943 weapons native on the BFBC2 shader |  |
 | RX-BF43-4 | 2026-12-04 |  | xenolith | BF1943 matched donors: DragonTeeth, Pillbox, WallWooden, House_06 bricks, ConcreteShard, Coral boulders |  |
@@ -312,12 +335,12 @@ Most recent first.
 | RX-BC1-3 | 2026-12-04 |  | xenolith, bfo | BFBC1 emitters: translate BFBC1's own emitter VTex by default (12 Systems/Emitter entries ship mixed) |  |
 | RX-BC1-2 | 2026-12-04 |  | xenolith, bfo | BFBC1 water and undergrowth-cache system entries missing on every level and API |  |
 | RX-BC1-1 | 2026-12-04 |  | xenolith, bfo | BFBC1 terrain holes: translated patch VS reads TEXCOORD2 per-instance from stream 2 (9 levels, Dx10/11) |  |
-| REPO-01 | 2026-12-04 | unreleased | suite | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again |  |
+| REPO-01 | 2026-12-04 | 0.40.0 | suite | Point the OPFOR-only game-tier tests at battlefield-opfor or a retail install so they run again |  |
 | ONS-PORT-04 | 2026-12-04 |  | bfo, xenolith | Onslaught method study: recipe on a copied PC level vs a full port of the Xbox level, decided per level by evidence |  |
-| INSP-ONS1 | 2026-12-04 | unreleased | suite | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity |  |
+| INSP-ONS1 | 2026-12-04 | 0.40.0 | suite | Re-record the map inspector's ons_mp_004 reference on the current Onslaught port (7,100 recorded vs 6,575 now) and compare it again in inspector_parity |  |
 | CW9 | 2026-12-04 |  | causeway | causeway: the multimodal planner - transition nodes (board, dismount, beach, dock, take-off, land, parachute, ladder, breach), seat reservations, time-aware legs, replanning |  |
 | CW7 | 2026-12-04 |  | causeway, suite | causeway: boats - water layer from the WaterMesh with draft and waterline collision, beach / dock transitions |  |
-| CW14 | 2026-12-04 | unreleased | suite, causeway | causeway validation gates: botmeasure on causeway for all 73 levels, routes vs NavKit and DICE, multimodal scenarios, perf and determinism ratchet |  |
+| CW14 | 2026-12-04 | 0.40.0 | suite, causeway | causeway validation gates: botmeasure on causeway for all 73 levels, routes vs NavKit and DICE, multimodal scenarios, perf and determinism ratchet |  |
 | CW12 | 2026-12-04 |  | causeway | causeway + nemesis: NavWorld trait (a nemesis round, the user's repo), causeway-nemesis bridge, leg executor, nav events in replays |  |
 | CW11 | 2026-12-04 |  | causeway | causeway: tactical layer - cover points, visibility clusters, exposure, role-scored vantage points and baked spawn-to-objective lanes, destruction-aware |  |
 | BOT-01 | 2026-12-04 |  | bfo, nemesis, causeway | Bots move on battlefield-opfor: Nemesis emits movement and asks causeway for paths; EntryInputState reaches the soldier; MP_012GR score-award crash diagnosed |  |
@@ -325,7 +348,7 @@ Most recent first.
 | BFO-DATA5 | 2026-12-04 |  | xenolith | xenolith: the shader ratchet and corpus tests off OPFOR's paths |  |
 | BFO-DATA4 | 2026-12-04 | 0.39.0 | suite, bfo | The other NavKit / nav / harness / stockmp tools on game_dir / work_dir, --opfor renamed --root |  |
 | BFO-DATA3 | 2026-12-04 | 0.39.0 | suite | spec: re-cite the ~1,300 opfor: citations that resolve to the OPFOR checkout |  |
-| BFO-DATA2 | 2026-12-04 | unreleased | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
+| BFO-DATA2 | 2026-12-04 | 0.40.0 | suite, OPFOR | Move the data that only OPFOR has into the data root (navsample, Onslaught builds, Napisal backup, the WW2 oracle) |  |
 | BFO-DATA1 | 2026-12-04 | 0.39.0 | suite | battlefield-opfor and the suite's tools independent of Project OPFOR: prepared levels from bfo into the data root |  |
 | BF43-FIX-03 | 2026-12-04 |  | bfo | BF1943: no spawn - kit selection sends selectKit('undefined') after the levels load |  |
 | BF43-FIX-01 | 2026-12-04 |  | bfo | BF1943: every level crashes 2 s into the load at 0x980480 after the host reports engine mode 2 |  |
@@ -359,7 +382,7 @@ Most recent first.
 | TK0 | 2026-12-02 |  | suite, bfo | The progress trackers as one generated system: the task registry, its generator and check |  |
 | SETUP-R1 | 2026-12-02 |  | bfo | Hub mod tracker with toggles and visible mod state; Setup repair and uninstall |  |
 | PAC-SYSTEMS-BFO | 2026-12-02 |  | bfo | The Pacific War systems' DLL parts carried over to battlefield-opfor's host (DMZ, repair stations, Air Superiority, landing gear, loading, VO) |  |
-| PAC-AWARDS | 2026-12-02 |  | bfo, OPFOR | The Pacific War career and awards | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| PAC-AWARDS | 2026-12-02 |  | bfo, OPFOR | The Pacific War career and awards | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | NAV-SETUP1 | 2026-12-02 |  | bfo | Setup's NavKit stage: per installed MP level per enabled era, input-hash cache, background, resumable, ledger |  |
 | MV0-15 | 2026-12-02 |  | bfo, OPFOR | Behaviour tests on battlefield-opfor's Rust host (the C++ test port dropped); the docs condensed |  |
 | MV0-13 | 2026-12-02 |  | bfo, suite | Dev and research hooks; testrun and the crash reader retargeted at bfo |  |
@@ -384,11 +407,11 @@ Most recent first.
 | XM8 | 2026-12-01 |  | xenolith, suite | The BFBC1 upgraders and a versioned CLI contract in xenolith |  |
 | XM7 | 2026-12-01 |  | xenolith, suite | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943 |  |
 | XM6 | 2026-12-01 |  | xenolith, suite | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles |  |
-| WW2-SEA1 | 2026-12-01 |  | suite | Boat worlds in Rust: LCVP / PBL / PWC water meshes with cradle, beach and dock transfers | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| WW2-NAV1 | 2026-12-01 |  | suite | WW2 soldier worlds for bots: decks, AA platforms, PathfindingTypes and SectorOffsets | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| WW2-GND1 | 2026-12-01 |  | suite | Kynapse vehicle worlds for WW2 ground vehicles (DICE driver) | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| WW2-AIR1 | 2026-12-01 |  | suite | Air worlds in Rust: altitude floor, cruise surface, take-off lanes, parachute drops | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
-| WW2-AIKITS | 2026-12-01 |  | suite, bfo | The AI toolkit's WW2 mode: no modern kits on WW2 levels | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| WW2-SEA1 | 2026-12-01 |  | suite | Boat worlds in Rust: LCVP / PBL / PWC water meshes with cradle, beach and dock transfers |  |
+| WW2-NAV1 | 2026-12-01 |  | suite | WW2 soldier worlds for bots: decks, AA platforms, PathfindingTypes and SectorOffsets |  |
+| WW2-GND1 | 2026-12-01 |  | suite | Kynapse vehicle worlds for WW2 ground vehicles (DICE driver) |  |
+| WW2-AIR1 | 2026-12-01 |  | suite | Air worlds in Rust: altitude floor, cruise surface, take-off lanes, parachute drops |  |
+| WW2-AIKITS | 2026-12-01 |  | suite, bfo | The AI toolkit's WW2 mode: no modern kits on WW2 levels |  |
 | UI3D-SPEC | 2026-12-01 |  | suite | A spec chapter for the UI 3D scenes |  |
 | TEX-L8 | 2026-12-01 |  | bfo, OPFOR | Wake reinstalled from the WW2 pipeline's current build (17 L8 tails unpadded, 8 orphaned short-name tinted bakes) |  |
 | TERR-BC1 | 2026-12-01 |  | suite, xenolith | BFBC1 height-field headers and 512-sample tiles in the spec; console platform detection |  |
@@ -430,7 +453,7 @@ Most recent first.
 | ERA-TAGS | 2026-12-01 |  | xenolith, suite, bfo | The converters write each level description's real era tag (BC1 / PACIFIC), not the donor's BC2 |  |
 | ERA-MODID-ALIGN | 2026-12-01 |  | bfo | Align ModeSpec::matchmaking_mod_id for BFBC1 from BFBC1 to canonical BC1 (ERA-NAT-1) |  |
 | EP1-EP4 | 2026-12-01 |  | bfo | Each era's own gameplay data model through engine patching |  |
-| DX9-PORT | 2026-12-01 |  | OPFOR, xenolith | The WW2 levels' Dx9 shader port | [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../research/bfbc/BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) |
+| DX9-PORT | 2026-12-01 |  | OPFOR, xenolith | The WW2 levels' Dx9 shader port | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | DOC1-check | 2026-12-01 |  | all | The coordinator's DOC1 merge checks |  |
 | CV8d | 2026-12-01 |  | xenolith | BFBC1 HPD: sector/coverage parity with NavKit regen as the fallback oracle |  |
 | CV8c | 2026-12-01 |  | xenolith | BFBC1 HPD: all 13 SP files through hpdtool info/roundtrip/meshtrip/hpdcheck |  |
@@ -465,7 +488,7 @@ Most recent first.
 | XBM3 | 2026-11-30 |  | bfo | The console services that keep state, per era |  |
 | XBM2 | 2026-11-30 |  | bfo | (= UI4) one command registry, one value registry, one event sender; era_ui off 0x753540 |  |
 | XBM-POLISH | 2026-11-30 |  | bfo | Console menu polish: BFBC1 0x0041B07D caught fault, missing splash/menu loc keys, BF1943 TRIAL EXPIRED badge |  |
-| XBM-FONTS | 2026-11-30 |  | bfo | Console menu font rendering for BFBC1 and BF1943 (startup font maps, BorderSize=3, style font override) + fresh-install wiring | [menus-apt.md](../engine/menus-apt.md) |
+| XBM-FONTS | 2026-11-30 |  | bfo | Console menu font rendering for BFBC1 and BF1943 (startup font maps, BorderSize=3, style font override) + fresh-install wiring | [menus-and-apt.md](../dev/explanation/engine/menus-and-apt.md) |
 | UG-LAYOUT | 2026-11-30 |  | xenolith | BFBC1 vertex layouts in DICE's PC form: the stride rule and the instanced undergrowth layouts (AUD-D2, AUD-D3) |  |
 | TAG-BACKFILL | 2026-11-30 |  | suite | Tag the suite's versions 0.25.0 to 0.37.0 on their merge commits |  |
 | SKIN-REMAP | 2026-11-30 |  | suite | The BF1943 hand-held weapons' remapped bone palettes proven by bone name (AUD-R1) |  |
@@ -528,7 +551,7 @@ Most recent first.
 | SC1b-4 | 2026-11-29 |  | xenolith, suite | SC1b-4: the translator's fork pair kept identical (xenolith hlsl.rs and the suite's bc2-shader) |  |
 | SC1b-2 | 2026-11-29 |  | xenolith, suite | SC1b-2: BF1943's shaders (Wake and the other levels) on the proven rebuild input |  |
 | SC1-SM3 | 2026-11-29 |  | suite, xenolith | Port SC1's SM3 emission back into the suite's bc2-shader |  |
-| SC1 | 2026-11-29 |  | bfo, xenolith | Shader coverage round 1 (from CA0's ranking) | [ca0-summary.md](../research/rounds/ca0-summary.md) |
+| SC1 | 2026-11-29 |  | bfo, xenolith | Shader coverage round 1 (from CA0's ranking) |  |
 | HK1a-c | 2026-11-29 |  | bfo | Host correctness (HK1a), level-fix mechanics (HK1b), the patch-site table check in bfo CI (HK1c) |  |
 | FIX6 | 2026-11-29 |  | bfo | Fixes for VR2's findings: BFBC1 APT movie load crash (V1), BF1943 HUD icon-set null (V3), the exit report, BFBC2 JOIN GAME presence, the crash report |  |
 | CV2 | 2026-11-29 |  | bfo | BFBC1 VO streams: referenced-SNS keys and --waves from every bundle under levels/<lv>/ incl. vo/en-00 (B21) |  |
@@ -540,7 +563,7 @@ Most recent first.
 | WW2B2 | 2026-11-28 | 0.39.0 | bfo | bfo's BF1943 kit_count 4 to match the content and the rulings |  |
 | WW2B1 | 2026-11-28 | 0.39.0 | bfo | bfo's assets/ww2: the own and CC-BY assets split under 1 MB with manifest, licences and credits |  |
 | WW2B0 | 2026-11-28 | 0.39.0 | bfo, xenolith, suite | The WW2 asset inventory and the Setup-side design (read-only) |  |
-| WW2-BOT0 | 2026-11-28 | 0.39.0 | suite, bfo | WW2 bots design: water meshes, nearest capable vehicle, multimodal planner, pilots | [WW2_BOT_ROUTES_PLANNING_2026-11-16.md](../plans/opfor/WW2_BOT_ROUTES_PLANNING_2026-11-16.md) |
+| WW2-BOT0 | 2026-11-28 | 0.39.0 | suite, bfo | WW2 bots design: water meshes, nearest capable vehicle, multimodal planner, pilots |  |
 | VR2 | 2026-11-28 | 0.39.0 | bfo | The second verification run: BFBC2 campaign and MP pass in game, BFBC1 and BF1943 still crash at level load |  |
 | VR-fix4 | 2026-11-28 |  | bfo | Verification run after fix 4 and HK1, reaching Wake through the dev trigger |  |
 | TR1 | 2026-11-28 |  | all | The whole-history task list (this round) |  |
@@ -552,7 +575,7 @@ Most recent first.
 | REG2 | 2026-11-28 | 0.39.0 | suite | Registry update from the research rounds of 2026-11-28 |  |
 | REF1 | 2026-11-28 |  | suite, bfo | The old community tools read for ideas: FBOneTools and the Unity BC2 map editor, and their UI against ours |  |
 | PHX0 | 2026-11-28 |  | suite, bfo | Project Phoenix's server-side mechanisms mapped to BFBC2Game.exe |  |
-| OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../eras/onslaught.md) |
+| OR13 | 2026-11-28 | 0.38.0 | suite, OPFOR | OPFOR in Rust, the rest of the Onslaught console port (stage 14, shader audit, community-mod level fixes, driver); fixes ONS4-S7 | [onslaught.md](../dev/explanation/eras/onslaught.md) |
 | NAV-MP1 | 2026-11-28 | 0.39.0 | suite | NavKit path data rebuilt for every multiplayer level with the current generator, SectorOffsets, and the baseline | `<suite>/rust/BENCHMARKS.md` "NAV-MP1" |
 | NAV-FEAT | 2026-11-28 | 0.39.0 | suite | NavKit's optional OPFOR features: ladder links, floors of buildings and towers joined, interiors and doorways | `<suite>/rust/BENCHMARKS.md` "NAV-FEAT" |
 | NAP0 | 2026-11-28 | 0.39.0 | xenolith, suite | The community mod's Onslaught install taken apart: provenance of 286,427 entries and the recipe |  |
@@ -576,15 +599,15 @@ Most recent first.
 | AV-CORE | 2026-11-28 | 0.39.0 | suite | Asset viewer core: panel framework in the Asset preview, compare mode, bfbc2 assetview --json, P1 Geometry and P2 Textures | `<suite>/rust/BENCHMARKS.md` "AV-CORE" |
 | AUD-FIX1 | 2026-11-28 | 0.39.0 | suite, xenolith | AUD-CV1's small fixes: undergrowth / vertex strides, Wake's L8 tails, the WW2 weapon palettes, TEX-FMT-1 |  |
 | APT-FN2 | 2026-11-28 | 0.39.0 | xenolith, suite | xenolith's AptSwapper swaps DefineFunction2's register count and flags as two u16s (FIX6 V1 at the source); patch site lf.ui.sp_f9caa0_guard registered |  |
-| bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 | [mv0-summary.md](../research/rounds/mv0-summary.md) |
+| bfo-fix3 | 2026-11-27 |  | bfo | battlefield-opfor fix round 3 |  |
 | bfo-fix2 | 2026-11-27 |  | bfo | battlefield-opfor fix round 2 |  |
 | bfo-fix1 | 2026-11-27 |  | bfo | battlefield-opfor fix round 1 |  |
 | XM0 | 2026-11-27 |  | all | Repo decoupling audit and the XM plan |  |
 | XENO-MOD | 2026-11-27 |  | xenolith | xenolith modularised; xma behind a Cargo feature |  |
 | XENO-DBXC | 2026-11-27 |  | xenolith | A pure-Rust xml-to-dbx compiler |  |
 | XD2 | 2026-11-27 | 0.29.0 | suite | The shader translator's differential proof widened | `<suite>/rust/BENCHMARKS.md` "XD2" |
-| XBM0 | 2026-11-27 |  | bfo | Research: BF1943's and BFBC1's original Xbox menus in the PC engine | [xbm0-summary.md](../research/rounds/xbm0-summary.md) |
-| XB3D0 | 2026-11-27 |  | bfo | Research: the Xbox UI 3D scenes (Gunrack, 3D minimap, list screens, Live) | [xb3d0-summary.md](../research/rounds/xb3d0-summary.md) |
+| XBM0 | 2026-11-27 |  | bfo | Research: BF1943's and BFBC1's original Xbox menus in the PC engine |  |
+| XB3D0 | 2026-11-27 |  | bfo | Research: the Xbox UI 3D scenes (Gunrack, 3D minimap, list screens, Live) |  |
 | TG4 | 2026-11-27 | 0.31.0 | suite | Vegetation, tiled layers and sculpt on a generated terrain | `<suite>/rust/BENCHMARKS.md` "TG4" |
 | SUITE-PINS | 2026-11-27 |  | OPFOR, suite | SUITE_REQUIRES version pins |  |
 | SPLIT1 | 2026-11-27 | 0.33.0 | suite | The specification's rule index split before it met the 1,000,000-byte limit | `<suite>/rust/BENCHMARKS.md` "SPLIT1" |
@@ -604,8 +627,8 @@ Most recent first.
 | OR11 | 2026-11-27 | 0.34.0 | suite, OPFOR | OPFOR in Rust, the Onslaught console port's stages 8 - 10 | `<suite>/rust/BENCHMARKS.md` "OR11" |
 | OR10 | 2026-11-27 | 0.36.0 | suite, OPFOR | OPFOR in Rust, the Onslaught console port's stages 5 - 7 | `<suite>/rust/BENCHMARKS.md` "OR10" |
 | NKS-deep D | 2026-11-27 | 0.29.0 | suite | Walkability and extent | `<suite>/rust/BENCHMARKS.md` "NKS-deep D" |
-| MV0 | 2026-11-27 |  | bfo | Research: what bfo must take over from OPFOR (ranked move list) | [mv0-summary.md](../research/rounds/mv0-summary.md) |
-| MC0 | 2026-11-27 |  | bfo | Research: menu calls and the list service | [mc0-summary.md](../research/rounds/mc0-summary.md) |
+| MV0 | 2026-11-27 |  | bfo | Research: what bfo must take over from OPFOR (ranked move list) |  |
+| MC0 | 2026-11-27 |  | bfo | Research: menu calls and the list service |  |
 | KB0 | 2026-11-27 |  | bfo | battlefield-opfor's engineering knowledge base | [README.md](../README.md) |
 | JS0 | 2026-11-27 |  | all | Junk and duplicate scan of the projects folder |  |
 | GM4 | 2026-11-27 | 0.36.0 | suite | N native eras, research, static only | `<suite>/rust/BENCHMARKS.md` "GM4" |
@@ -617,7 +640,7 @@ Most recent first.
 | E4-rest2 | 2026-11-27 | 0.29.0 | suite | What E4 and E4-rest left | `<suite>/rust/BENCHMARKS.md` "E4-rest2" |
 | DOC1 | 2026-11-27 | 0.36.0 | all, OPFOR, bfo, private | OPFOR's superseded documents removed, its private research moved | `<suite>/rust/BENCHMARKS.md` "DOC1" |
 | DC0 | 2026-11-27 | 0.36.0 | private, suite | The decompiled database of BFBC2Game.exe | `<suite>/rust/BENCHMARKS.md` "DC0" |
-| CA0 | 2026-11-27 |  | bfo | Research: shader coverage audit and ranking | [ca0-summary.md](../research/rounds/ca0-summary.md) |
+| CA0 | 2026-11-27 |  | bfo | Research: shader coverage audit and ranking |  |
 | BFO-RUNTIME | 2026-11-27 |  | bfo, xenolith | OPFOR's runtime features, the stock-MP bots layer and the console aimer in bfo |  |
 | BFO-LIVE-1127 | 2026-11-27 |  | bfo | Approved verification runs of bfo (2026-11-27) |  |
 | BFO-ERAMENUS | 2026-11-27 |  | bfo | Era-isolated menus for BFBC1 and BF1943 |  |
