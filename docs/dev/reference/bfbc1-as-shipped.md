@@ -1,33 +1,33 @@
-# Battlefield: Bad Company (Xbox 360 Gold Edition)
+---
+title: BFBC1 as shipped
+type: reference
+audience: developer
+status: current
+owner: eras
+last-reviewed: 2026-12-11
+applies-to: Battlefield: Bad Company, Xbox 360 Gold Edition (NA, En/Fr), Title ID 0x454107F9
+---
 
-> Origin: project-opfor-bfbc (not a git repository; the only copy): `BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md`, sha256 a3b1bfffb546..., copied in round KB0 (2026-11-27); absolute paths rewritten to the placeholders in `docs/README.md`, the content otherwise unchanged.
+# BFBC1 as shipped
 
-> **KB1 (2026-11-28):** current as a description of BFBC1 as shipped (it makes no claims about the port). Its 25
-> named ranks are BFBC1's (BF1943 has 50; contradiction S1). One point is still open: its map table (9.3) names
-> `MP_Ignition_Day1` "Oasis" and `MP_Beachhead_Day1` "Harvest Day", while the porting spec and the port's
-> `opfor-cli port-bfbc1 --mode oasis` (`crates/opfor-cli/src/port.rs`) call `mp_beachhead_day1` "Oasis"; settling it
-> needs the level descriptions' localised names (contradiction K7). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md).
+What Battlefield: Bad Company shipped on the Xbox 360 Gold Edition disc: product, controls, rules, content, data
+layout and online dependencies. It describes the original game, not bfo's port. For the port, see
+[../../eras/bfbc1.md](../../eras/bfbc1.md).
 
-> **KB3 (2026-11-28):** current. The open point is settled (K7, 2026-11-28): its 9.3 table is right. The BFBC1 data
-> names `MP_Ignition_Day1` Oasis (`LOADING_MP_OASIS_NAME`) and `MP_Beachhead_Day1` Harvest Day
-> (`LOADING_MP_HARVEST_NAME`); BFBC2 has its own version of Oasis, the level `BC1_Oasis`. The port's "Oasis" labels
-> are wrong (defect B36). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
-> [../../issues/contradictions.md](../../issues/contradictions.md).
+| Field | Value |
+|---|---|
+| Disc image | `Battlefield - Bad Company (USA) (En,Fr) (Gold Edition).iso` |
+| Disc SHA-256 | `44EDF84A558BF7C2D73C6F89B7CCA2B81D1698B183798BC7A65137CFE8354FDA` |
+| Build | Xbox 360, North American English/French Gold Edition, one disc |
 
-## Reverse-engineered software and gameplay specification
-
-**Document version:** 1.0  
-**Artifact analyzed:** `Battlefield - Bad Company (USA) (En,Fr) (Gold Edition).iso`  
-**Artifact SHA-256:** `44EDF84A558BF7C2D73C6F89B7CCA2B81D1698B183798BC7A65137CFE8354FDA`  
-**Analysis date:** 2026-11-23  
-**Target build:** Xbox 360, North American English/French Gold Edition, one disc  
-**Purpose:** Describe the observable product, gameplay rules, content, runtime architecture, data layout, interfaces, persistence, and external-service dependencies well enough to guide preservation, testing, or a clean-room reimplementation.
+Map names: the BFBC1 data names `MP_Ignition_Day1` Oasis (`LOADING_MP_OASIS_NAME`) and `MP_Beachhead_Day1`
+Harvest Day (`LOADING_MP_HARVEST_NAME`). BFBC2 has its own Oasis, the level `BC1_Oasis`.
 
 ---
 
 ## 1. Scope, evidence, and interpretation
 
-This is an **as-shipped behavioral specification**, not original DICE source documentation. It combines:
+This is an **as-shipped behavioural description**, not original DICE source documentation. It combines:
 
 1. direct observations from the supplied disc;
 2. configuration and Lua files recovered from the shipped `config.zz`;
@@ -45,13 +45,15 @@ This is an **as-shipped behavioral specification**, not original DICE source doc
 | C | Corroborated by a secondary catalogue or preservation source. |
 | I | Inference from multiple observations; exact implementation remains unknown. |
 
-Normative words such as **shall** describe the behavior a conforming reconstruction needs to reproduce. Exact numeric values are normative only where this document gives a direct source.
+Bracketed tags such as [A:S2] give the grade and the source from [Evidence sources](#20-evidence-sources). All
+grades are static: nothing here was traced at run time. **Shall** marks behaviour a faithful reproduction needs.
+Exact numbers are binding only where a source is given.
 
 ### 1.2 Important boundaries
 
 - The disc is readable as an XGD2/XDVDFS image and contains 305 files in 89 directories. [A:S1]
-- The retail executable is an encrypted/compressed Xbox 360 XEX2 image. Its clear header is inspectable, but the connected REA native provider rejected XEX2 as an unsupported binary format. Function-level decompilation was therefore not available.
-- Static inspection does not prove runtime behavior. Configuration flags are treated as intended defaults, not as executed traces.
+- The retail executable is an encrypted/compressed Xbox 360 XEX2 image. Its clear header is readable; the code was not decompiled for this page.
+- Static inspection does not prove runtime behaviour. Configuration flags are treated as intended defaults, not as executed traces.
 - The disc contains the launch-era eight Gold Rush multiplayer levels. Conquest and later map packs depended on post-launch delivery and are specified separately.
 - EA retired the original online services on 2023-12-08. The original network mode is therefore a historical interface, not a currently usable service. [B:S9]
 
@@ -77,17 +79,17 @@ EA describes Frostbite 1 as having been built alongside this game for large-scal
 
 1. **Battlefield freedom:** objectives permit approach by foot, vehicle, long-range fire, flanking, or direct demolition.
 2. **Tactical destruction:** walls, vegetation, bridges, and cover can be damaged to create routes and sight lines.
-3. **Combined arms:** infantry roles and multiple vehicle armor classes counter one another.
+3. **Combined arms:** infantry roles and multiple vehicle armour classes counter one another.
 4. **Readable squad play:** HUD, minimap, tags, spawn-on-squad, healing, repair, spotting, and objective markers support team coordination.
 5. **Character-led campaign:** a comic military-adventure tone follows four mismatched soldiers who abandon their official mission to pursue mercenary gold.
 
 ### 2.3 Supported product states
 
-| State | Required behavior |
+| State | Required behaviour |
 |---|---|
 | First boot | Request or select an Xbox user profile and storage device before persistent progress is written. |
 | Offline | Campaign, settings, local statistics, collectibles, and offline achievements remain usable without EA services. |
-| Online (historical) | Authenticate through Xbox Live/EA, matchmake into a ranked 24-player session, synchronize progression, awards, and stats. |
+| Online (historical) | Authenticate through Xbox Live/EA, matchmake into a ranked 24-player session, synchronise progression, awards, and stats. |
 | No online service | Fail gracefully, preserve offline play, and do not corrupt local save data. This is the present-day expected state. |
 
 ---
@@ -119,7 +121,7 @@ EA describes Frostbite 1 as having been built alongside this game for large-scal
 | Gold/Special Edition switch | `Client.IsSpecialEdition true` |
 | Region switch | `Client.IsNorthAmerica true` |
 
-The complete decoded values are in analysis/xex2_metadata.json (`<bfbc>/analysis/xex2_metadata.json`) and the filesystem inventory is in analysis/disc_inventory.csv (`<bfbc>/analysis/disc_inventory.csv`). [A:S1, A:S2, A:S3, A:S4]
+[A:S1, A:S2, A:S3, A:S4]
 
 ### 3.1 Linked Xbox libraries
 
@@ -135,7 +137,7 @@ These names establish use of Xbox networking/online APIs, the Xbox kernel and ap
 
 A conforming implementation shall perform this logical sequence:
 
-1. Initialize the platform, storage, renderer, audio, input, networking stubs, and Frostbite resource manager.
+1. Initialise the platform, storage, renderer, audio, input, networking stubs, and Frostbite resource manager.
 2. Load global settings, game defaults, platform settings, and any command-line/custom overrides in that order. The shipped Lua configuration explicitly follows this precedence. [A:S2]
 3. Mount final resource bundles and loose streaming resources.
 4. Present publisher/technology logos and the attraction/intro sequence unless movies are disabled.
@@ -236,7 +238,7 @@ The application shall support aim sensitivity, vertical-look inversion, controll
 
 The HUD shall present:
 
-- center reticle and contextual interaction prompts;
+- centre reticle and contextual interaction prompts;
 - current weapon/item and attachment state;
 - magazine/reserve ammunition;
 - player health;
@@ -287,12 +289,12 @@ Exact health values, damage multipliers, invulnerability windows, and regenerati
 - Vehicles and stationary weapons use the same contextual interaction path.
 - Campaign weapon pickups update collectible discovery when the weapon is unique and not already recorded.
 
-### 7.4 Weapon behavior
+### 7.4 Weapon behaviour
 
 Each firearm requires data for:
 
 - fire mode and cyclic rate;
-- projectile or hitscan behavior;
+- projectile or hitscan behaviour;
 - base and range-dependent damage;
 - magazine and reserve capacity;
 - reload timing and animation;
@@ -339,11 +341,11 @@ The squad discovers that the Legionnaire's mercenaries are paid in gold and purs
 
 | # | Public mission | Internal level | Primary product function |
 |---:|---|---|---|
-| 1 | Welcome to Bad Company | `SP_01_GreenAcres` | Tutorialize squad movement, infantry combat, interaction, destruction, and basic vehicles. |
+| 1 | Welcome to Bad Company | `SP_01_GreenAcres` | Teach squad movement, infantry combat, interaction, destruction, and basic vehicles. |
 | 2 | Acta Non Verba | `SP_02_Traitor_of_Zabograd` | Establish the gold pursuit and broaden open-area objectives. |
 | 3 | Crossing Over | `SP_03_Crossroads` | Cross the border and escalate combined-arms encounters. |
 | 4 | Par for the Course | `SP_05_Par_for_the_course` | Vehicle-heavy pursuit through the palace/golf-course region. |
-| 5 | Air Force One | `SP_06_Hot_Zone` | Center the mission on an attack-helicopter sequence and recovery. |
+| 5 | Air Force One | `SP_06_Hot_Zone` | Centre the mission on an attack-helicopter sequence and recovery. |
 | 6 | Crash and Grab | `SP_07_POW` | Rescue/recovery operation leading toward the final pursuit. |
 | 7 | Ghost Town | `SP_08_Ghost_Town` | Final urban/desert operation and confrontation over the gold. |
 
@@ -396,9 +398,9 @@ These user-visible rules are documented in the official manual. [B:S7]
 
 ### 8.7 Collectibles
 
-| Collectible | Required behavior |
+| Collectible | Required behaviour |
 |---|---|
-| Unique weapons | Record the first pickup of each campaign collectible weapon; 29 are recognized by the complete campaign achievement set. |
+| Unique weapons | Record the first pickup of each campaign collectible weapon; 29 are recognised by the complete campaign achievement set. |
 | Gold bars | Record 30 total: none in mission 1 and five in each of missions 2–7. |
 
 Collection progress shall persist in the user profile/save and be viewable from the menu. [A:S5, C:S10]
@@ -443,11 +445,11 @@ Objectives can be damaged directly and through surrounding combat/destruction. E
 
 The decoded bundles establish the internal-to-public mapping below. [A:S6]
 
-| Public operation | Internal level | Manual characterization |
+| Public operation | Internal level | Manual characterisation |
 |---|---|---|
 | Harvest Day | `MP_Beachhead_Day1` | Vehicle and infantry; European farmland |
 | Over and Out | `MP_Beachhead_Day2` | Infantry; mountainside communications station |
-| Valley Run | `MP_Harbour_Day1` | Infantry; militarized Russian forest |
+| Valley Run | `MP_Harbour_Day1` | Infantry; militarised Russian forest |
 | Deconstruction | `MP_Harbour_Day2` | Infantry; Russian industrial zone |
 | Oasis | `MP_Ignition_Day1` | Vehicle; Middle Eastern river valley and city |
 | Final Ignition | `MP_Ignition_Day2` | Infantry; Middle Eastern industrial area |
@@ -492,7 +494,7 @@ The award-asset counts are direct bundle observations; eligibility formulas need
 
 ## 10. Weapons and equipment catalogue
 
-Names below normalize internal asset names and public HUD names. The disc contains separate faction, AI, single-player, attachment, mesh, audio, UI, and award references, so duplicate internal assets do not imply distinct player weapons. [A:S1, A:S5]
+Names below normalise internal asset names and public HUD names. The disc contains separate faction, AI, single-player, attachment, mesh, audio, UI, and award references, so duplicate internal assets do not imply distinct player weapons. [A:S1, A:S5]
 
 ### 10.1 Firearms
 
@@ -540,7 +542,7 @@ The special-edition entitlement shall unlock one additional weapon per kit:
 
 ### 10.5 “Find All Five” set
 
-The original product also defined five promotional unlocks: F2000, USAS-12, QBU-88, Uzi, and M60. Their historical online acquisition paths no longer function; a preservation build should expose them through an offline-safe entitlement or completion rule. [C:S12]
+The original product also defined five promotional unlocks: F2000, USAS-12, QBU-88, Uzi, and M60. They were earned online; that path no longer works. [C:S12]
 
 ---
 
@@ -552,10 +554,10 @@ The official gameplay model groups vehicles by survivability and role:
 
 | Class | Function |
 |---|---|
-| Soft armor | Light transports, trucks, and stationary weapons |
-| Light armor | Armored transports and patrol boats |
-| Medium armor | Infantry fighting vehicles |
-| Heavy armor | Main battle tanks |
+| Soft armour | Light transports, trucks, and stationary weapons |
+| Light armour | Armored transports and patrol boats |
+| Medium armour | Infantry fighting vehicles |
+| Heavy armour | Main battle tanks |
 | Attack helicopters | Light gunships |
 
 ### 11.2 Vehicle catalogue
@@ -571,7 +573,7 @@ The official gameplay model groups vehicles by survivability and role:
 
 ### 11.3 Vehicle simulation requirements
 
-- Vehicles have faction, seat, weapon, armor, health, collision, camera, and audio definitions.
+- Vehicles have faction, seat, weapon, armour, health, collision, camera, and audio definitions.
 - Seat switching shall preserve vehicle state and update the available weapon/control set.
 - Tanks expose driver-controlled main fire and smoke; other seats expose mounted weapons as configured.
 - Vehicles shall damage destructible objects through collision and weapons.
@@ -579,11 +581,11 @@ The official gameplay model groups vehicles by survivability and role:
 - Tracer darts create a temporary guided-rocket lock target.
 - Vehicle destruction shall produce lethal damage, wreck/debris presentation, audio, and network events.
 
-Exact armor facings, damage values, seat layouts, and respawn timers remain content-level tunables requiring runtime measurement.
+Exact armour facings, damage values, seat layouts, and respawn timers remain content-level tunables requiring runtime measurement.
 
 ---
 
-## 12. Audio, music, dialogue, and localization
+## 12. Audio, music, dialogue, and localisation
 
 ### 12.1 Audio model
 
@@ -594,8 +596,8 @@ The product shall provide:
 - on-demand sound bundles;
 - menu/UI feedback sounds;
 - radio music channels in transports and trucks;
-- dynamic mix behavior for critical health and combat; and
-- lip synchronization for dialogue.
+- dynamic mix behaviour for critical health and combat; and
+- lip synchronisation for dialogue.
 
 The configuration caps a client at 40 simultaneous sounds, enables varied voice-over, sound, lip sync, and streaming/on-demand paths. [A:S2]
 
@@ -607,7 +609,7 @@ The configuration caps a client at 40 simultaneous sounds, enables varied voice-
 | Hi-Fi | Default/normal dynamic range for headphones or medium speakers |
 | TV | Reduced dynamic range for quieter playback/small speakers |
 
-### 12.3 Localization
+### 12.3 Localisation
 
 - This disc shall offer English and French UI/text/voice resources.
 - Subtitles are supported and enabled by the base game configuration.
@@ -682,7 +684,7 @@ The Xbox product defines 50 achievements totaling 1,000 Gamerscore. They cover:
 - ranked-match participation and placement;
 - squad spawning, dog tags, vehicle kills, ranks, awards, screenshots, and 10,002 online kills.
 
-Because the EA service is retired, online-only achievements are no longer obtainable through the unmodified historical service path. A preservation implementation must not silently award them under the original title ID unless it reproduces the platform contract lawfully and intentionally. [B:S9, C:S10]
+Because the EA service is retired, online-only achievements are no longer obtainable through the unmodified historical service path. [B:S9, C:S10]
 
 ---
 
@@ -724,15 +726,15 @@ A historical implementation requires:
 
 - The authority decides damage, death, objective state, score, tickets, unlock credit, and match result.
 - Clients predict local movement and vehicle response sufficiently to remain playable under latency.
-- Replication prioritizes nearby players, vehicles, active objectives, and gameplay-relevant destruction.
+- Replication prioritises nearby players, vehicles, active objectives, and gameplay-relevant destruction.
 - Late joiners receive a complete current snapshot for objectives, tickets, team assignments, destructible state required for play, and active vehicles.
 - Timeouts return users to a safe menu state without losing already-committed progression.
 
 The archive contains explicit development settings for latency, packet loss, duplication, reordering, and corruption simulation, demonstrating that adverse-network testing was part of the engine workflow. Those simulators are disabled by default. [A:S2]
 
-### 15.4 Present-day behavior
+### 15.4 Present-day behaviour
 
-EA's online shutdown means the original title shall be expected to fail online authentication/matchmaking while retaining offline campaign behavior. Any replacement service is a new compatibility layer and must be identified as such rather than represented as the original EA service. [B:S9]
+EA's online shutdown means the original title shall be expected to fail online authentication/matchmaking while retaining offline campaign behaviour. Any replacement service is a new compatibility layer and must be identified as such rather than represented as the original EA service. [B:S9]
 
 ---
 
@@ -755,11 +757,11 @@ The shipped configuration and resource types establish these logical components:
 | Renderer | Terrain, meshes, overgrowth, shadows, water, decals, particles, post-process, UI composition |
 | Audio | Streaming/on-demand waves, classification/mixing, spatial audio, UI and music |
 | UI | Scaleform/SWF-style movies, text manager, menus, loading, HUD, awards, collectible views |
-| AI/navigation | Infantry and vehicle path data, perception, behavior, throttling |
+| AI/navigation | Infantry and vehicle path data, perception, behaviour, throttling |
 
 ### 16.2 Client/server split
 
-The configuration defines `Client` and `Server` settings even in a single executable. A clean reconstruction should preserve this logical split:
+The configuration defines `Client` and `Server` settings even in a single executable. The split is:
 
 - **Server simulation:** authoritative world and rules, usable in single-player locally and multiplayer through a network host/service.
 - **Client presentation:** input, camera, UI, rendering, audio, and interpolation/prediction.
@@ -790,7 +792,7 @@ A reimplementation need not preserve thread numbers, but shall preserve:
 | `dist/xenon/build_overlay-00.fbrb` | Shared build/runtime bundle |
 | `dist/xenon/streaming_sounds-00.fbrb` | Large streaming-audio bundle |
 | `dist/xenon/async/*` | On-demand awards, sound, cutscene, and weapon bundles |
-| `dist/xenon/levels/*` | Level, terrain, UI, and localized voice bundles |
+| `dist/xenon/levels/*` | Level, terrain, UI, and localised voice bundles |
 | `dist/xenon/menu/*` | Main menu, HUD, shared fonts |
 | `Output/xenon/ai/levels/*/*.hpd` | Infantry/vehicle path data |
 | `Output/xenon/movies/*` | Pre-rendered movies and Gold Edition extras |
@@ -800,7 +802,7 @@ A reimplementation need not preserve thread numbers, but shall preserve:
 ### 17.2 Resource formats
 
 - `.fbrb` begins with `FbRB`, followed by a concatenated gzip payload.
-- Decompressed bundles contain resource/path indices and serialized Frostbite assets including `.dbx` metadata and `.res` bulk resources.
+- Decompressed bundles contain resource/path indices and serialised Frostbite assets including `.dbx` metadata and `.res` bulk resources.
 - `.hpd` carries compiled AI path data.
 - `.res` is a generic compiled-resource carrier used here for movies, textures, maps, waves, and height data.
 - `config.zz` is an ordinary ZIP despite its custom extension.
@@ -833,9 +835,9 @@ Level, menu, weapon, movie, and path resources are loaded through additional bun
 ### 18.1 Performance
 
 - Gameplay shall remain responsive during combined infantry, vehicle, physics, audio, particle, and destruction load.
-- Expensive systems shall use bounded jobs and distance/visibility prioritization.
+- Expensive systems shall use bounded jobs and distance/visibility prioritisation.
 - Streaming shall avoid long main-thread stalls during ordinary traversal.
-- Network state shall prioritize gameplay relevance over cosmetic debris.
+- Network state shall prioritise gameplay relevance over cosmetic debris.
 - V-sync is enabled in the shipped Xbox configuration.
 
 The original frame-rate target is commonly reported as 30 fps, but the provided static files do not encode a definitive cap. Treat exact pacing, resolution, and worst-case budgets as runtime-verification items.
@@ -846,100 +848,63 @@ The original frame-rate target is commonly reported as 30 fps, but the provided 
 - Save operations must be power-loss tolerant.
 - Missing/corrupt optional movies shall not invalidate campaign progress.
 - Match/session failure must return to a recoverable menu.
-- Resource decompression and deserialization must validate bounds and reject malformed data.
+- Resource decompression and deserialisation must validate bounds and reject malformed data.
 
 ### 18.3 Accessibility and user options
 
-The original product supports subtitles, sound dynamic-range profiles, aim sensitivity, vertical inversion, controller vibration, brightness/display adjustment through settings UI, and alternate vehicle controls. A preservation/remaster implementation should additionally support remapping, caption scaling, color alternatives, and modern safe-area configuration, clearly marked as extensions.
+The original product supports subtitles, sound dynamic-range profiles, aim sensitivity, vertical inversion, controller vibration, brightness/display adjustment through settings UI, and alternate vehicle controls.
 
 ### 18.4 Security and trust boundaries
 
 - Treat disc assets as trusted only after container/path/bounds validation.
 - Treat online identity, ranked results, and unlock grants as authority-controlled.
 - Do not let clients authoritatively report kills, awards, objective destruction, or rank.
-- Validate all serialized bundle offsets, decompressed sizes, save records, and network messages.
+- Validate all serialised bundle offsets, decompressed sizes, save records, and network messages.
 
 ---
 
-## 19. Acceptance criteria for a conforming reconstruction
+## 19. Residual unknowns
 
-### 19.1 Minimum offline conformance
-
-1. Boot to a functional menu with profile and settings persistence.
-2. Support all seven missions in order with checkpoints and replay.
-3. Implement first-person infantry controls, weapons, gadgets, knife, pickups, health, and auto-injector.
-4. Implement friendly/enemy AI, infantry and vehicle navigation, scripted objectives, and dialogue flow.
-5. Implement driveable/gunnable land, sea, and air vehicles required by campaign progression.
-6. Implement gameplay-relevant destruction of walls, vegetation, selected bridges/cover, and vehicle collision with structures.
-7. Track 29 collectible weapons and 30 gold bars.
-8. Render the required HUD, minimap, prompts, subtitles, and loading screens.
-9. Support English and French resources for this SKU.
-10. Complete the campaign without any EA online dependency.
-
-### 19.2 Historical multiplayer conformance
-
-1. Host and join a 24-client match.
-2. Implement four-person squads and spawn-on-squad.
-3. Implement all five kits and their cooperative gadgets.
-4. Complete a Gold Rush round as either team on all eight launch maps.
-5. Correctly transition bases, objectives, combat boundaries, reinforcements, and win/loss states.
-6. Synchronize soldiers, vehicles, objectives, damage, and gameplay-relevant destruction.
-7. Record ranks, weapon unlocks, dog tags, awards, and match statistics.
-8. Handle disconnect, timeout, full session, and service-unavailable states without save corruption.
-
-### 19.3 Full lifecycle conformance
-
-In addition to the above, implement the Conquest update, its eight maps, post-launch entitlements, and the final historical award/unlock catalogue. These features shall be versioned separately from the launch Gold Edition disc baseline.
-
----
-
-## 20. Residual unknowns and required runtime probes
-
-The following are intentionally not fabricated:
+Static evidence does not give:
 
 - exact weapon damage, spread, recoil, magazine, and reload tables;
-- exact soldier health, armor, movement speeds, jump physics, and damage falloff;
-- exact vehicle health, armor facings, acceleration, steering, and weapon values;
+- exact soldier health, armour, movement speeds, jump physics, and damage falloff;
+- exact vehicle health, armour facings, acceleration, steering, and weapon values;
 - AI perception, accuracy, reaction, and difficulty-scaling constants;
 - Gold Rush reinforcement counts, crate health, spawn delays, and per-map combat-area timing;
 - Conquest ticket counts and flag-capture rates by playlist version;
-- exact renderer resolution, frame cap, anti-aliasing mode, and per-level performance budgets;
-- wire protocol, packet schemas, encryption/authentication, NAT behavior, and host migration;
-- complete save-file schema and platform stat-service calls;
+- exact render resolution, frame cap, anti-aliasing mode, and per-level performance budgets;
+- wire protocol, packet schemas, encryption/authentication, NAT behaviour, and host migration;
+- the complete save-file schema and platform stat-service calls;
 - every DBX field and the binary layout of `.res` and `.hpd`; and
-- post-launch executable/title-update differences.
+- post-launch title-update differences.
 
-Closing these gaps requires controlled runtime capture on compatible hardware/emulation, a legally obtained decrypted executable for function-level analysis, and preserved title updates/DLC. Measurements should be recorded per build and never generalized across versions without comparison.
+Closing them needs run-time capture on hardware or an emulator, a decrypted executable, and the preserved title
+updates and DLC. Record measurements per build.
 
 ---
 
-## 21. Evidence index
+## 20. Evidence sources
 
-### Local shipped-artifact evidence
+### Shipped disc (grade A)
 
-- **S1 — Disc inventory:** analysis/disc_inventory.csv (`<bfbc>/analysis/disc_inventory.csv`) and analysis/disc_inventory.json (`<bfbc>/analysis/disc_inventory.json`)
-- **S2 — Frostbite/game configuration:** analysis/extracted/config/Game.cfg (`<bfbc>/analysis/extracted/config/Game.cfg`), analysis/extracted/config/Scripts/Game/Configure.lua (`<bfbc>/analysis/extracted/config/Scripts/Game/Configure.lua`), and analysis/extracted/config/Scripts/Game/Settings.lua (`<bfbc>/analysis/extracted/config/Scripts/Game/Settings.lua`)
-- **S3 — Network/game settings:** analysis/extracted/config/GameSettings.cfg (`<bfbc>/analysis/extracted/config/GameSettings.cfg`)
-- **S4 — XEX2 metadata:** analysis/xex2_metadata.json (`<bfbc>/analysis/xex2_metadata.json`) and analysis/xex_strings.tsv (`<bfbc>/analysis/xex_strings.tsv`)
-- **S5 — Decoded main-menu/resource strings:** analysis/mainmenu_strings.tsv (`<bfbc>/analysis/mainmenu_strings.tsv`)
-- **S6 — Decoded multiplayer-bundle strings:** analysis/fbrb_decompressed_strings.tsv (`<bfbc>/analysis/fbrb_decompressed_strings.tsv`)
+- **S1:** disc inventory (XDVDFS file list and hashes).
+- **S2:** Frostbite and game configuration from `config.zz`: `Game.cfg`, `Scripts/Game/Configure.lua`, `Scripts/Game/Settings.lua`.
+- **S3:** network and game settings: `GameSettings.cfg` from `config.zz`.
+- **S4:** XEX2 header metadata and executable strings.
+- **S5:** decoded main-menu and resource strings.
+- **S6:** decoded multiplayer-bundle strings.
 
 ### External documentation
 
-- **S7 — Official Xbox 360 manual:** [Microsoft-hosted Battlefield: Bad Company manual](https://nxeassets.xbox.com/shaxam/0201/20/b2/20b26088-3535-4e99-8adc-26c786705c0d.PDF)
-- **S8 — Engine provenance:** [EA Frostbite — The Engine](https://www.ea.com/frostbite/engine?isLocalized=true)
-- **S9 — Service lifecycle:** [EA Online Services Shutdown — A–H](https://www.ea.com/legal/service-updates/a-h)
-- **S10 — Xbox achievement catalogue:** [Exophase — Battlefield: Bad Company achievements](https://www.exophase.com/game/battlefield-bad-co-xbox-360/achievements/)
-- **S11 — Historical Frostbite presentation:** [EA/DICE GDC presentation referencing Bad Company and Frostbite 1](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/gdc11-lightingyouupinbattlefield3.pdf)
-- **S12 — Post-launch/content corroboration:** [Battlefield Wiki — Battlefield: Bad Company](https://battlefield.fandom.com/wiki/Battlefield:_Bad_Company)
+- **S7:** [Microsoft-hosted Battlefield: Bad Company manual](https://nxeassets.xbox.com/shaxam/0201/20/b2/20b26088-3535-4e99-8adc-26c786705c0d.PDF)
+- **S8:** [EA Frostbite: The Engine](https://www.ea.com/frostbite/engine?isLocalized=true)
+- **S9:** [EA Online Services Shutdown: A-H](https://www.ea.com/legal/service-updates/a-h)
+- **S10:** [Exophase: Battlefield: Bad Company achievements](https://www.exophase.com/game/battlefield-bad-co-xbox-360/achievements/)
+- **S11:** [EA/DICE GDC presentation referencing Bad Company and Frostbite 1](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/gdc11-lightingyouupinbattlefield3.pdf)
+- **S12:** [Battlefield Wiki: Battlefield: Bad Company](https://battlefield.fandom.com/wiki/Battlefield:_Bad_Company)
 
----
+## See also
 
-## 22. Reproducibility tools produced during analysis
-
-- tools/xdvdfs_inventory.py (`<bfbc>/tools/xdvdfs_inventory.py`) reads the XDVDFS tree, hashes/extracts selected files, and emits CSV/JSON inventories.
-- tools/xex2_metadata.py (`<bfbc>/tools/xex2_metadata.py`) parses non-secret XEX2 header metadata.
-- tools/fbrb_decompress.py (`<bfbc>/tools/fbrb_decompress.py`) validates the `FbRB` marker and decompresses the concatenated gzip payload.
-- tools/binary_strings.py (`<bfbc>/tools/binary_strings.py`) extracts offset-tagged ASCII and UTF-16 strings for evidence review.
-
-All four tools are read-only with respect to the source ISO. Extraction outputs are written under `analysis/`.
+- [../../eras/bfbc1.md](../../eras/bfbc1.md): the BFBC1 era in bfo.
+- [bf1943-as-shipped.md](bf1943-as-shipped.md): the other Xbox 360 Frostbite 1.x title.

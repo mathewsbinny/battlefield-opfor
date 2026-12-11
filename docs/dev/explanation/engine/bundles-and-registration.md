@@ -1,48 +1,96 @@
+---
+title: Bundles and level registration
+type: explanation
+audience: developer
+status: current
+owner: engine
+last-reviewed: 2026-12-11
+---
 # Bundles and level registration
 
-**Status:** **written**; checked 2026-11-28 (KB1). The rules are verified on DICE's files and proven by the suite's
-install code; of the registration defects CA0 listed in battlefield-opfor, all but the `bundleManifest` gaps were
-fixed in bfo-fix2 and bfo-fix3.
+This page explains how the engine finds a level's data in bundles, what registers a level, and how bfo's virtual file
+system (VFS) serves each game's modules without changing the stock install. The step-by-step procedure is in
+[register a new level](../../how-to/register-a-new-level.md).
 
-## Current truth
-- **Partitions and bundles.** A partition is one `.dbx`; a bundle (`.fbrb`) is an archive of partitions.
-- **Stacks.** A level loads a stack of bundles. The first copy wins; the `Package` copy beats `Dist`. `*deleted*`
-  markers hide shared data, so a level made from another must re-provide what its base hides.
-- **`package.mft`** (in `Dist\win32\`) lists each source bundle with its target stack (BundleSource blocks: the
-  level's own bundles plus its overlay, `mp_common`, `sp_common` or `nam_common`, the VO bundle). Its Signature is not
-  checked.
-- **`bundleManifest`** is a flat list: one line per bundle.
-- **The level description** goes into the startup bundle (`Package\async\startup-00.fbrb`); without it the game
-  crashes during load at state 13. Map exports also write the overlay bundle (names) and the on-demand awards bundle
-  (pictures).
-- **A new level** needs one block and one manifest line per bundle, under new names only, on both the server and the
-  client. The server checksums every registered level; a registered bundle that is missing crashes it.
-- **Install order:** copy the bundles first, write the registration last; remove the registration first.
-- Level folders: `Dist\win32\levels\<lv>`, `Package\levels\<lv>`, `Output\win32\ai\levels\<lv>` (path data).
+## The problem
+bfo adds levels from four games to one BFBC2 engine, and it never writes into the stock `engine/` tree. The engine
+loads levels from stacks of bundles listed in two registration files. A level that is registered but missing, or
+present but not registered, crashes the game. One game's registrations must also not leak into another game.
 
-## battlefield-opfor
-- The host's VFS (`opfor-vfs`) routes paths to `modules/<era>/` and merges the registrations into `cache/`. Since
-  bfo-fix3 (c85202f) `sync-cache` writes one `cache/package-<era>.mft` per era beside `package.mft` (stock, the
-  era's module and the era-neutral ones), and the router serves the active era's, so BF1943's `ww2_common` and
-  BFBC1's blocks are no longer registered in other eras.
-- What CA0 (2026-11-27) found, and where each went:
+## How it works
 
-  | CA0 | Defect | State (2026-11-28) |
-  |---|---|---|
-  | #5 | BFBC1's `package.mft` blocks had one target each, so no stacking on `mp_common` / `sp_common` | fixed, bfo-fix2 (4aabbda) |
-  | #6 | cross-era router leaks: BFBC1's build overlay, BF1943's awards and `ww2_common` loading in every era | fixed: no cross-era fall-through for Package and Output paths (bfo-fix2, 14739c5); per-era `package-<era>.mft` (bfo-fix3, c85202f) |
-  | #13 | a `*deleted*` tombstone in the shared startup bundle hid the stock minimap overlay in every era | fixed: `sync-cache` drops the tombstones from `cache/startup-00.fbrb` (bfo-fix3) |
-  | #14 | gaps in `bundleManifest`; 536 LF-only lines and a non-`-00` name in `package.mft` | partly fixed: every line CRLF; `mainmenu-bf1943-x360.fbrb`, served as `mainmenu-00` by the router, no longer registered (bfo-fix3); the `bundleManifest` gaps **open** |
-  | #15 | BFBC1 descriptions pointed their minimap texture at a 3D scene name | fixed: they name the level's own `minimapTexture` (bfo-fix3) |
+### Partitions, bundles and stacks
+- A partition is one `.dbx`; a bundle (`.fbrb`) is an archive of partitions (`<suite>/spec/formats/fbrb.md`,
+  FBRB-*).
+- A level loads a stack of bundles. The first copy of a partition wins, and the `Package` copy beats the `Dist` copy.
+  `*deleted*` markers (tombstones) hide shared data, so a level made from another must provide again what its base
+  hides (`<suite>/spec/model/bundles.md`, PART-*, BNDL-*, PREC-*).
 
-- XBM5 registers each console game's menu bundle under its own name; that needs checksum checks for the new names.
+### The two registration files
+- **`package.mft`** (in `Dist\win32\`) lists each source bundle with its target stack: the level's own bundles plus
+  its overlay, `mp_common`, `sp_common` or `nam_common`, and the voice-over bundle. Its signature is not checked.
+- **`bundleManifest`** is a flat list of the `Dist` bundles, one line per bundle.
+- **The level description** goes into the startup bundle (`Package\async\startup-00.fbrb`). Without it the game
+  crashes during load at state 13.
+- The server checksums every registered level on both load paths. A registered bundle that is missing crashes it
+  (`<suite>/spec/model/registration.md`, REG-*, CSUM-*). A new level therefore needs its entries on both the server
+  and the client, under new names only.
+- Install order: copy the bundles first and write the registration last; on removal, remove the registration first
+  (`<suite>/spec/transforms/install.md`, XINST-*).
 
-## Sources
-- `<suite>/spec/model/bundles.md` (PART-*, BNDL-*, PREC-*), `<suite>/spec/model/registration.md` (REG-*, CSUM-*),
-  `<suite>/spec/formats/fbrb.md` (FBRB-*), `<suite>/spec/engine/streaming.md` (STRM-*),
-  `<suite>/spec/transforms/install.md` (XINST-*).
-- `<private>/opfor-research/DEVELOPMENT_NOTES.md` section 3 (the install model), [ONSLAUGHT_PROCEDURE.md](../../../procedures/ONSLAUGHT_PROCEDURE.md) (registration),
-  [PACIFIC_BOUNDARY_AUDIT.md](../../../research/opfor/PACIFIC_BOUNDARY_AUDIT.md).
-- The user's note of 2026-11-06 on registering new levels on both sides.
-- [CA0 report](../../../research/rounds/CA0_REPORT_2026-11-27.md) #5, #6, #13 to #15 (2026-11-27).
-- battlefield-opfor commits 4aabbda, 14739c5 (bfo-fix2) and c85202f (bfo-fix3), merged 2026-11-27.
+Level folders: `Dist\win32\levels\<level>`, `Package\levels\<level>`, `Output\win32\ai\levels\<level>` (path data).
+
+### What bfo does
+The router in `crates/opfor-vfs/src/router.rs` redirects the engine's file requests:
+
+```text
+engine\Dist\win32\package.mft      -> cache\package-<era>.mft  (the active era's)
+engine\Dist\win32\bundleManifest   -> cache\bundleManifest
+engine\Package\async\startup-00.fbrb -> modules\<era>\async\startup-00.fbrb, else cache\startup-00.fbrb
+engine\Package\<rel>               -> modules\<active era>\<rel>, then the other enabled modules
+engine\Output\win32\<rel>          -> modules\<active era>\<rel>, then the other enabled modules
+engine\Dist\win32\<rel>            -> modules\<era>\dist\<rel> (a module's base layer)
+anything else                      -> the untouched engine\ tree
+```
+
+Era-isolated paths (menus, HUD, fonts, the startup bundle) are served from the active era's module only and never
+fall through to another module.
+
+`opfor-cli sync-cache` writes the files under `cache/`:
+- `cache/package.mft` (every module) and one `cache/package-<era>.mft` per era: the stock text plus the era's own
+  module and the era-neutral ones (`merge_package_mft`, `crates/opfor-vfs/src/manifest.rs`). BF1943's `ww2_common`
+  stacks and BFBC1's `mp_common` stacks are therefore never registered in another era. Every line ends in CRLF, as the
+  stock file's do.
+- `cache/bundleManifest`: every enabled module's base-layer bundle (`modules/<era>/dist/<rel>`, served as
+  `Dist\win32\<rel>`), one line each, as `<rel without -00.fbrb>`, a zero GUID and `1` (`merge_bundle_manifest`).
+- the level descriptions of every installed BFBC1, BF1943 and Onslaught level in `cache/startup-00.fbrb` and the
+  per-era `modules/<era>/async/startup-00.fbrb`, through `xenolith register-level` for any that are missing
+  (`ensure_installed_levels_registered`, `crates/opfor-cli/src/port.rs`).
+- the era tags (`MatchmakingModID`) on the console level descriptions, and no tombstones in `cache/startup-00.fbrb`,
+  so the stock minimap overlay is not hidden in every era.
+
+Two module bundles are served but not registered: a module's base layer (registered with its `Package` bundle) and
+BF1943's ported menu `menu/main/mainmenu-bf1943-x360.fbrb`, served as `menu/main/mainmenu-00.fbrb`
+(`is_registered_bundle`).
+
+## Design choices
+- **The stock install stays stock.** Modules and `cache/` hold everything bfo adds; `engine/` is never written. A
+  repair or an uninstall only has to rebuild `cache/`.
+- **One manifest per era.** Per-era files stop one game's stacks from loading in another, at the cost of rebuilding
+  each file whenever a module changes. `sync-cache` does that on every install, repair and era toggle.
+- **Base layer plus patch.** A level built the way DICE builds levels (a base bundle plus a patch bundle) keeps its
+  base under `modules/<era>/dist/`, so `engine\Dist\win32` stays stock.
+
+## Limits
+- The registration is rebuilt by `sync-cache`. A bundle copied into `modules/` by hand is not registered until it
+  runs.
+- The router matches paths, not contents: a module file with a stock name always wins over the stock copy for that
+  era.
+
+## See also
+- [Register a new level](../../how-to/register-a-new-level.md).
+- Spec: `<suite>/spec/model/bundles.md`, `<suite>/spec/model/registration.md`, `<suite>/spec/formats/fbrb.md`,
+  `<suite>/spec/engine/streaming.md` (STRM-*), `<suite>/spec/transforms/install.md`.
+- Code: `crates/opfor-vfs/src/router.rs`, `crates/opfor-vfs/src/manifest.rs`, `crates/opfor-cli/src/main.rs`
+  (`sync-cache`).
+- [Level reachability](../../reference/level-reachability.md).
