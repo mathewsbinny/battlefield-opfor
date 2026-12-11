@@ -774,7 +774,7 @@ mod tests {
     /// The real level graphs (BOT-39 live diagnosis): set `OPFOR_HPD_INFANTRY` to a level's infantry `pathdata.hpd`
     /// and `OPFOR_HPD_PAIRS` to `x,y,z>x,y,z;...` (Frostbite frame); every pair must plan.
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_spawn_to_flag_plans() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
         let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
@@ -802,7 +802,7 @@ mod tests {
 
     /// Diagnosis: graph holes along sight lines (`OPFOR_HPD_INFANTRY`, `OPFOR_HPD_PAIRS`).
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_sight_holes() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
         let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
@@ -843,7 +843,7 @@ mod tests {
 
     /// Diagnosis: the graph's connected parts (`OPFOR_HPD_INFANTRY`).
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_components() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
         let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read")).expect("decode");

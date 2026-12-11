@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import struct
 import sys
@@ -32,7 +33,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "crates" / "opfor-host" / "src"
 # the bot code's detours are in opfor_bots.dll (round HOST-11)
 BOTS_SRC_ROOT = REPO_ROOT / "crates" / "opfor-bots" / "src"
-FROSTBITE_BIN = REPO_ROOT / "engine" / "frostbite.bin"
+# the game tier (README, "Game-data tests"): BFO_ROOT names the install whose engine is checked
+FROSTBITE_BIN = Path(os.environ.get("BFO_ROOT") or REPO_ROOT) / "engine" / "frostbite.bin"
 
 # Known tail-call-only or mid-function detours whose CFG exits via jmp to another function
 # (mapped to their verified stack cleanup bytes, verified manually against frostbite.bin).

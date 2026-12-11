@@ -353,11 +353,14 @@ mod tests {
 
     /// `OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;<bundle.fbrb>...]`: every movie passes the gate after the pass.
     #[test]
+    #[ignore = "game: OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;...] for at least one game"]
     fn the_pristine_bundles_pass_the_gate() {
+        let mut games = 0;
         for (g, _) in ROUTES {
             let Ok(list) = std::env::var(format!("OPFOR_CONSOLE_MENU_{}", g.to_ascii_uppercase())) else {
                 continue;
             };
+            games += 1;
             let t = table(g).unwrap();
             for p in list.split(';').filter(|s| !s.is_empty()) {
                 let (_, entries) = read_fbrb(Path::new(p)).unwrap();
@@ -367,5 +370,9 @@ mod tests {
                 }
             }
         }
+        assert!(
+            games > 0,
+            "game tier: set OPFOR_CONSOLE_MENU_<GAME> for at least one console game"
+        );
     }
 }

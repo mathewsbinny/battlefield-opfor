@@ -2057,11 +2057,10 @@ pub(crate) mod tests {
     /// With `OPFOR_APTCHECK` naming the suite's `bfbc2.exe`, the suite's `aptcheck check` must report
     /// 0 errors on an injected movie (skipped without it).
     #[test]
+    #[ignore = "game: OPFOR_APTCHECK=<the suite's bc2tools.exe>"]
     fn suite_aptcheck_passes_injected_movie() {
-        let Some(exe) = aptcheck_exe() else {
-            eprintln!("OPFOR_APTCHECK not set: suite aptcheck test skipped");
-            return;
-        };
+        opfor_vfs::game_tier::var("OPFOR_APTCHECK");
+        let exe = aptcheck_exe().expect("OPFOR_APTCHECK names no file");
         let out = inject_apt_mouse_hittest(&mouse_hittest::sample_movie(), "sample")
             .unwrap()
             .unwrap();

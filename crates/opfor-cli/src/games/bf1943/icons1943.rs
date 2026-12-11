@@ -574,10 +574,9 @@ mod tests {
     /// `OPFOR_ICONS_BASELINE=<that bundle translated by FIX6's original tree writer>` the XML of the translation
     /// is identical to the baseline's, field for field.
     #[test]
+    #[ignore = "game: OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb> (+ OPFOR_ICONS_BF1943, _BASELINE)"]
     fn real_data_matches_dice() {
-        let Some(stock) = std::env::var_os("OPFOR_ICONS_STOCK") else {
-            return;
-        };
+        let stock = std::ffi::OsString::from(opfor_vfs::game_tier::var("OPFOR_ICONS_STOCK"));
         let load_bytes = |p: &std::ffi::OsStr| -> Vec<u8> {
             let (_, entries) =
                 crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap_or_else(|e| panic!("{p:?}: {e}"));
@@ -626,6 +625,7 @@ mod tests {
                 .unwrap(),
         );
         let Some(ww2) = std::env::var_os("OPFOR_ICONS_BF1943") else {
+            eprintln!("OPFOR_ICONS_BF1943 not set: DICE's lists checked, the BF1943 translation not");
             return;
         };
         let mut d = load(&ww2);

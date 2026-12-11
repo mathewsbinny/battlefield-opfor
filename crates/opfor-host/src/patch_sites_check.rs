@@ -398,17 +398,16 @@ fn the_vendored_table_is_well_formed() {
     assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
 }
 
-/// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
+/// Gate 1 (game tier): run `tools/verify_detour_abi.py` against `BFO_ROOT`'s `engine/frostbite.bin`,
 /// verifying every detour's prologue bytes and x86 epilogue `ret N` stack cleanup.
 #[test]
+#[ignore = "game: BFO_ROOT with engine/frostbite.bin; python with capstone"]
 fn gate1_detour_abi_matches_frostbite_bin() {
     let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir.parent().and_then(|p| p.parent()).expect("workspace root");
     let script = repo_root.join("tools").join("verify_detour_abi.py");
-    let bin = repo_root.join("engine").join("frostbite.bin");
-    if !script.is_file() || !bin.is_file() {
-        return;
-    }
+    let bin = opfor_vfs::game_tier::root().join("engine").join("frostbite.bin");
+    assert!(bin.is_file(), "game tier: {} not found", bin.display());
     let out = std::process::Command::new("python")
         .arg(&script)
         .output()

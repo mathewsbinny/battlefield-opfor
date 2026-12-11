@@ -113,12 +113,11 @@ mod tests {
     /// every movie is either repaired with all of its functions exchanged, or left (a PC donor movie: at most a few
     /// functions read that way); the repair is idempotent; a PC bundle's movies are all left. Nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_FN2_BUNDLE=<converted bundle>[;...]"]
     fn real_bundles() {
-        let Some(v) = std::env::var_os("OPFOR_FN2_BUNDLE") else {
-            return;
-        };
+        let v = opfor_vfs::game_tier::var("OPFOR_FN2_BUNDLE");
         let (mut repaired, mut left) = (0, 0);
-        for p in v.to_string_lossy().split(';').filter(|p| !p.is_empty()) {
+        for p in v.split(';').filter(|p| !p.is_empty()) {
             let (_, entries) = read_fbrb(Path::new(p)).unwrap();
             for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();

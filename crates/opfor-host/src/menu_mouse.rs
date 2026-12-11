@@ -1604,10 +1604,9 @@ mod live_fixtures {
     }
 
     #[test]
+    #[ignore = "game: MENU06_FIXTURES=<folder of MENU-06 .tsv captures>"]
     fn replay_live_fixtures() {
-        let Ok(dir) = std::env::var("MENU06_FIXTURES") else {
-            return;
-        };
+        let dir = opfor_vfs::game_tier::var("MENU06_FIXTURES");
         let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
         paths.sort();
         for p in paths.iter().filter(|p| p.extension().is_some_and(|e| e == "tsv")) {

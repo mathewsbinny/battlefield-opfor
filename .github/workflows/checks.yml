@@ -3,15 +3,18 @@
 # errors, the workspace's tests, a --locked build of the workspace, and the 32-bit (i686-pc-windows-msvc) build of
 # opfor-host (OPFOREngine.exe; the dinput8.dll proxy, opfor-dll, was retired in HK1a) and opfor-bots
 # (opfor_bots.dll, the bot code, HOST-11), with the host image's headroom below the game's image (HOST-11). Nothing
-# here needs a game copy; nothing is published.
+# here needs a game copy; nothing is published. The test-i686 job runs opfor-host's and opfor-bots' tests as 32-bit
+# code, as they ship (round CI-32BIT1): the #[cfg(target_arch = "x86")] tests (net_guard's in-place offline proof,
+# the levelfix SEH guards, the start queue, the 32-bit pointer checks) exist only there. Tests that need game data are
+# #[ignore = "game: ..."] and show as ignored here; they run in the BFO_ROOT tier (README, tools/game_tier.ps1).
 #
 # Gating today:
 #   - clippy -D warnings gates the crates that are clippy-clean: opfor-vfs, opfor-apt, opfor-cli, opfor-launcher,
 #     opfor-setup, opfor-bots-abi. opfor-host and opfor-bots (the bot code moved out of the host, HOST-11) still
 #     carry warnings; their clippy runs and reports without failing.
 #   - the host image must leave at least 256 KB below 0x00400000 (crates/opfor-host/tools/host_headroom.ps1).
-#   - cargo fmt --check reports without failing: the workspace has not been through rustfmt yet (one formatting
-#     commit, once the open branches have merged, then remove continue-on-error).
+#   - cargo fmt --check gates (rustfmt.toml: max_width 120, as the sibling repos; the workspace was formatted in
+#     round CI-32BIT1).
 name: checks
 
 on:
@@ -69,8 +72,7 @@ jobs:
           cargo test --locked -p opfor-cli --test lockfile
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: cargo fmt --check (reported, not yet gating)
-        continue-on-error: true
+      - name: cargo fmt --check
         run: cargo fmt --all --check
 
       - name: cargo build --locked (the workspace, 64-bit)
@@ -92,9 +94,58 @@ jobs:
           cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: cargo clippy (opfor-host, 32-bit; reported, not yet gating)
+      - name: cargo clippy (opfor-host and opfor-bots, 32-bit; reported, not yet gating - about 140 findings, CI-32BIT1)
         continue-on-error: true
         run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 
       - name: cargo test (the workspace)
         run: cargo test --locked --workspace
+
+  test-i686:
+    # The shipped OPFOREngine.exe and opfor_bots.dll are 32-bit; the x64 runner runs i686 test executables
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --target i686-pc-windows-msvc
+          cargo --version
+
+      - name: Cargo cache (registry, git checkouts and target)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        with:
+          shared-key: test-i686
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: The x86-only tests are compiled in
+        # a cfg change that drops them would otherwise pass unnoticed: the 32-bit list must name each one
+        run: |
+          $list = cargo test --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots -- --list 2>$null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $want = @(
+            'net_guard::tests::exports_hooked_in_place_apply_the_rules'
+            'levelfix::seh::tests::a_fault_is_handled_and_the_call_returns'
+            'levelfix::seh::tests::the_resume_path_survives_rtl_unwind'
+            'levelfix::seh::tests::a_declining_filter_passes_the_exception_on'
+            'start_queue::tests::dev_trigger_settings_and_firing'
+            'start_queue::tests::a_start_is_noted_once_while_queued'
+            'imports::tests::bink_path_reads_a_path_and_survives_a_bad_pointer'
+            'levelfix::ptr::tests::the_whole_laa_user_range_is_plausible'
+            'levelfix::ptr::tests::readable_asks_the_memory'
+          )
+          $missing = $want | Where-Object { -not ($list -contains "${_}: test") }
+          if ($missing) { Write-Error "x86-only tests missing from the 32-bit build: $($missing -join ', ')"; exit 1 }
+
+      - name: cargo test (opfor-host and opfor-bots, 32-bit)
+        run: cargo test --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
