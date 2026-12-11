@@ -17,7 +17,7 @@ the round reports, and the commits. Each article says what is true now and then 
 | [engine/](engine/README.md) | topic articles on the BFBC2 PC engine (build 795745), grouped by theme, each linked to the spec's rules; the host's patch trail in [engine/host-patching/](engine/host-patching/README.md) | [engine/README.md](engine/README.md) |
 | [eras/](eras/README.md) | BFBC2, Vietnam, BF1943 (Pacific War), BFBC1, Onslaught: content, status, gaps | [eras/README.md](eras/README.md) |
 | [plans/](plans/README.md) | round plans by family, with sizes, order and state; project-opfor-bfbc2's plans in [plans/opfor/](plans/README.md) | [plans/README.md](plans/README.md) |
-| [tasks/](tasks/TASKS.md) | every task of every repository by lane, **generated** from the suite's task registry (`<suite>/tasks/registry.toml`, round TK0); the spec chapters' playtests and reverse engineering behind some of its tasks in [tasks/spec-task-notes.md](tasks/spec-task-notes.md) (KB2) | [tasks/TASKS.md](tasks/TASKS.md) |
+| [tasks/](tasks/TASKS.md) | every task of every repository by lane, **generated** from the suite's task registry (`<suite>/tasks/registry/`, one file per lane; round TK0); the spec chapters' playtests and reverse engineering behind some of its tasks in [tasks/spec-task-notes.md](tasks/spec-task-notes.md) (KB2) | [tasks/TASKS.md](tasks/TASKS.md) |
 | [deliverables/](deliverables/README.md) | what exists and works today, and how it is proven | [deliverables/README.md](deliverables/README.md) |
 | [procedures/](procedures/README.md) | step-by-step procedures (installs, imports, ports, the dev start trigger) | [procedures/README.md](procedures/README.md) |
 | [issues/](issues/README.md) | known defects, open questions and [contradictions between sources](issues/contradictions.md) | [issues/README.md](issues/README.md) |
@@ -171,7 +171,7 @@ B26, B28, B37 updated), [engine/menus-apt.md](engine/menus-apt.md) (XBM34-0, XBM
 - A new document gets a row in its folder's `README.md`; a moved or deleted one gets a row in MIGRATION.md and every
   link to it is repointed (the checker finds the ones missed).
 - A round that starts, finishes or stops changes its task's lane in the suite's task registry
-  (`<suite>/tasks/registry.toml`; `<suite>/tasks/README.md`) and runs `python <suite>/tasks/build.py`, which
+  (`<suite>/tasks/registry/<lane>.toml`; `<suite>/tasks/README.md`) and runs the suite's `bc2tools tasks`, which
   writes [tasks/TASKS.md](tasks/TASKS.md) here. Nothing in this repository keeps a status of its own: other pages
   cite a task by its code.
 - A new ruling gets a row in [decisions/README.md](decisions/README.md) and, if it changes a goal, an edit to the

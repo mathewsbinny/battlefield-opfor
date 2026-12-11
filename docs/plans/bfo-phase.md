@@ -3,7 +3,7 @@
 **Status:** written; checked 2026-11-28 (KB1).
 
 All **queued** unless marked; all static first, with in-game proof when tests resume. Sizes as the reports give
-them. Sources: the suite's task registry (`<suite>/tasks/registry.toml`, each task's `scope`: GM2, GM3, UI0-UI3, UI7,
+them. Sources: the suite's task registry (`<suite>/tasks/registry/`, each task's `scope`: GM2, GM3, UI0-UI3, UI7,
 XBM1-XBM7, INP0-INP6, HUB0-HUB5; until 2026-11-28 the ROADMAP's rows); the reports XBM0,
 MC0, XB3D0, CA0, MV0, HK0; the round branches on 2026-11-28 ([../research/README.md](../research/README.md)).
 
