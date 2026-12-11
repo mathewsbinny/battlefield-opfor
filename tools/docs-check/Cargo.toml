@@ -1,0 +1,12 @@
+[package]
+name = "docs-check"
+description = "The documentation checker of the five repositories: links and anchors, public-text hygiene, front matter, file names, forbidden folders, control characters and generated-file banners"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# No dependencies, on purpose: any repository's CI can build it in seconds with
+# `cargo install --locked --git <battlefield-opfor URL> docs-check`.
+[dependencies]
