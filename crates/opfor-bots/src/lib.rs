@@ -30,6 +30,8 @@ mod combat_log;
 mod fall_watch;
 #[cfg(test)]
 mod causeway_tests;
+#[cfg(test)]
+mod contract_tests;
 mod host;
 mod hpd_nav;
 mod hpd_world;
