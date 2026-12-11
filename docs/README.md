@@ -64,7 +64,7 @@ are written with a placeholder for the repository root:
 | `<bfbc>` | project-opfor-bfbc: the BFBC1 specifications (not a git repository; its five specs are copied into [research/bfbc/](research/README.md#other-document-sets)) |
 | `<rounds>` | the round worktrees and reports, kept outside every repository (the round reports are copied into [research/rounds/](research/README.md#round-reports-2026-11-27-static-research-for-battlefield-opfor)) |
 | `<archive>` | the retired BF1943 repositories' documents (`_archive/bf1943-legacy` beside the repositories), kept outside every repository; its private part moved to `battlefield-decomp-work/bf1943-decomp` (2026-11-27) |
-| `<bf1943-suite>` | bf1943-tool-suite, the BF1943 tools (public, still alive) |
+| `<bf1943-suite>` | bf1943-tool-suite, the BF1943 tools (retired 2026-12-10; GitHub repository archived, bundle in `<data>/archive`) |
 | `<projects>` | the folder that holds these repositories side by side |
 | `<data>` | the suite's data root (round DA0): `BFBC2_DATA`, else `<projects>/_data` |
 | `<bfbc2-install>`, `<bf1943-install>`, `<napisal-install>`, `<games>` | the user's game installs (the base BFBC2 install, the BF1943 copy, the community mod's install, their parent folder) |

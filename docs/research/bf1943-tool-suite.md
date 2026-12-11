@@ -14,7 +14,7 @@ peculiarities, as a reference for later". The proposed homes are in
 - **Purpose when it was built (2026-10-23 to 2026-11-06):** the tool side of the native BF1943 PC client
   (project-opfor-bf1943) and its research repository (operation-rising-sun). Both were retired on 2026-11-27
   ([../architecture/retired-and-planned.md](../architecture/retired-and-planned.md#retired-project-opfor-bf1943-and-operation-rising-sun-2026-11-27));
-  bf1943-tool-suite stays ([decisions](../decisions/README.md), row of 2026-11-27).
+  bf1943-tool-suite itself was retired on 2026-12-10 ([decisions](../decisions/README.md)). bf1943-tool-suite is retired (2026-12-10): its GitHub repository is archived read-only, a git bundle is kept in `<data>/archive/projects/bf1943-legacy/`, and the local folder (with its `work/`) is deleted. The suite keeps the bundle reader's reference copy (`<suite>/rust/bc2-formats/reference/fbrb1943.py.txt`, SHA-1 pinned).
 - **Origin:** a copy of the BFBC2 suite at its commit `fab30c0` (114 files), made with its own
   `tools/import_opfor.py`, which records each copied file's hash in `provenance/opfor-imports.json` and can pull later
   suite changes (`--update`, conflicts reported). Tools from operation-rising-sun moved in on 2026-10-23 and are
@@ -221,10 +221,10 @@ BFBC2 levels only; the suite's cull-tree tool (`<suite>/bfbc2-culltree`) builds 
   B43TS-HARNESS, the planned map and bot tests; B43TS-NKLE, NavKit on PC-converted BF1943 data; B43TS-PLACEHOLDERS,
   the three empty tool folders). The user's note on B43TS-DOCS sets the order: unique content to the suite or
   xenolith first, then this reference.
-- **A live dependency:** the suite still reads BF1943's bundles through this repository. `<suite>/rust/bc2-cli/src/bf1943src.rs`
+- **A live dependency (removed 2026-12-10):** the suite read BF1943's bundles through this repository. `<suite>/rust/bc2-cli/src/bf1943src.rs`
   and `<suite>/bfbc2-bf1943-import/bf1943import.py` look for `bf1943-tool-suite/bf1943-fbrb-tool/fbrb1943.py` beside
   the suite (or `BF1943_SUITE_FBRB`), check its SHA-1 against the version `<suite>/rust/bc2-formats/src/bf1943.rs`
-  ports, and fail without it. Archiving the repository before that lookup is removed breaks the suite's BF1943 import.
+  ports, and fail without it. Round BF43-SUITE-RETIRE moved the reader into the suite (`rust/bc2-formats/reference/fbrb1943.py.txt`, `BF1943_SUITE_FBRB` still overrides), so the archived repository is no longer needed.
 - **Its README is stale:** it still describes the native client, OPFOR's suite in a game folder, and the status of
   2026-10-23 (B43TS-DOCS).
 
@@ -237,7 +237,7 @@ suite, the game's behaviour to battlefield-opfor).
 |---|---|---|---|---|
 | U1 | the BF1943 bundle reader the suite loads at run time | `bf1943-fbrb-tool/fbrb1943.py` | `<suite>/rust/bc2-formats/src/bf1943.rs` ports its verdict and payload reads, but `bf1943src.rs` and `bf1943import.py` still require the Python file | **first**: the suite stops requiring it (the Rust reader made whole, or the file vendored with its SHA-1); later xenolith's `engines/frostbite/src/fbrb.rs` |
 | U2 | NavKit's BF1943 profile: `soldier1943.SETTINGS`, the seam rules, `column_sectors_cm`, `normal_links_own_grid`, offline Havok 4.6.1 sampling, jump links, `routecheck1943`, `navaudit1943` and its checks | `bf1943-auto-navkit-big-endian/tools/`, `bf1943-auto-navkit-common/tools/navbuild/` | none: the suite's NavKit has no WW2 mode | the suite's NavKit WW2 mode (`<suite>/rust/bc2-navbuild`), with the WW2-NAV planning (on hold) |
-| U3 | the built navigation of the four MP maps (`.hpd`, RSNV, vehicle worlds) | `work/levels/*/navkit/` (git-ignored, about 6.7 GB with samples) | none (G1: not started) | keep as data under `<data>` (round DA0's root) for WW2-NAV to compare against; not into a repository |
+| U3 | the built navigation of the four MP maps (`.hpd`, RSNV, vehicle worlds) | `work/levels/*/navkit/` (git-ignored, about 6.7 GB with samples) | none (G1: not started) | deleted 2026-12-10 with `work/` (user decision); causeway now bakes the four maps (NAV-BAKE) |
 | U4 | vehicle navigation worlds: ground, sea, air with take-off lanes, trips across worlds | `bf1943-auto-navkit-big-endian/tools/{groundnav,seanav,airnav,rsnvgrid,vehicleclasses}1943.py`, `core/bfbc2core/rsnvtrip.py` | none (vehicle AI is a later goal) | a reference for the vehicle-AI rounds in battlefield-opfor; no code move |
 | U5 | the RSNV format, its reader, search and `rsnvtool` | `core/bfbc2core/rsnv*.py`, `.../tools/rsnvtool.py` | none (rsnav retired) | drop as a format; keep this page as the record; `rsnvtool`'s diagnostics (tight edges, pockets, line of sight) as a pattern for a Kynapse `.hpd` tool in the suite |
 | U6 | DbxEdit's BF1943 level rules, the reflection schema and its generator, the BF1943 cull-slot rules, the slot fixer for BF1943 | `bf1943-dbx-tools/DbxEdit.LevelRules1943.cs`, `DbxEdit.Schema1943.cs`, `DbxEdit.CullTrees1943.cs`, `schema1943.py` | none: the suite's DbxEdit checks BFBC2 only; the suite's cull-tree tool builds BFBC2 trees | the suite's DbxEdit level check as a BF1943 rule set (and the editor's WW2 mode), ported to Rust; the cull-slot findings into the suite's spec |

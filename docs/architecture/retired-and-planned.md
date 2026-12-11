@@ -14,7 +14,7 @@
   controller: its 18 AI order entities have no creators.
 - **What is kept:** a git bundle per repository and their documents, outside every repo (`<archive>`). The BF1943
   decompilation moved on 2026-11-27 from the archive to `battlefield-decomp-work/bf1943-decomp` (private, beside
-  `<private>`) and is never a source. bf1943-tool-suite (public) stays alive.
+  `<private>`) and is never a source. bf1943-tool-suite is retired (2026-12-10): its GitHub repository is archived read-only, a git bundle is kept in `<data>/archive/projects/bf1943-legacy/`, and the local folder (with its `work/`) is deleted. The suite keeps the bundle reader's reference copy (`<suite>/rust/bc2-formats/reference/fbrb1943.py.txt`, SHA-1 pinned).
 - **Its lessons for battlefield-opfor:** navigation built for all four BF1943 maps from Havok 4.6.1 collision with
   soldier parameters (radius 0.35 m, step 0.37 m, height 1.8 m, 45 degrees, water 1.4 m); Coral Sea's South Base flag
   is on walkable rock; Iwo Jima's beach pocket is an AI no-go zone; destruction edges are not exported. Measured BF1943
