@@ -160,13 +160,11 @@ pub fn clone_dbx_partition(
             }
         }
         if let Some(new_ref) = updated {
-            d.set_ref(n, new_ref.as_bytes())
-                .map_err(|e| format!("set ref: {e}"))?;
+            d.set_ref(n, new_ref.as_bytes()).map_err(|e| format!("set ref: {e}"))?;
         }
     }
 
-    d.write()
-        .map_err(|e| format!("dbx write ({new_path}): {e}"))
+    d.write().map_err(|e| format!("dbx write ({new_path}): {e}"))
 }
 
 /// `ERA-LIC-3`: Strip `Licenses` entries (e.g. `nam`) and set `KickIfLicenseMissing = false` on a
@@ -190,16 +188,12 @@ pub fn strip_console_licenses(dbx: &[u8]) -> Result<Option<Vec<u8>>, String> {
             && let Some(kids) = d.children(lic)
             && !kids.is_empty()
         {
-            d.children_mut(lic)
-                .map_err(|e| format!("clear Licenses: {e}"))?
-                .clear();
+            d.children_mut(lic).map_err(|e| format!("clear Licenses: {e}"))?.clear();
             changed = true;
         }
         if let Some(kick) = d.child(desc, b"KickIfLicenseMissing") {
             if d.kind(kick) == TEXT {
-                if d.text(kick)
-                    .is_some_and(|t| t.eq_ignore_ascii_case(b"true"))
-                {
+                if d.text(kick).is_some_and(|t| t.eq_ignore_ascii_case(b"true")) {
                     d.set_text(kick, b"false")
                         .map_err(|e| format!("set KickIfLicenseMissing text: {e}"))?;
                     changed = true;
@@ -308,14 +302,11 @@ impl BundleCloneCtx<'_> {
             return;
         }
         if self.check {
-            self.rep
-                .missing
-                .push(format!("{}:{new_entry_name}", self.bundle_label));
+            self.rep.missing.push(format!("{}:{new_entry_name}", self.bundle_label));
             return;
         }
-        self.entries.push(
-            FbrbEntry::new(new_entry_name, src.type_name, src.data.to_vec()).with_flags(src.flags),
-        );
+        self.entries
+            .push(FbrbEntry::new(new_entry_name, src.type_name, src.data.to_vec()).with_flags(src.flags));
         self.rep.assets_added += 1;
         *self.dirty = true;
     }
@@ -347,8 +338,7 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
     let bf1943_mp_common_path = opfor.join("modules/bf1943/levels/mp_common/ingame-00.fbrb");
     let pacific_tips_src: Option<(Vec<u8>, String, u32)> = if ww2_common_path.is_file() {
         let (_, ents) = read_fbrb(&ww2_common_path)?;
-        find_entry(&ents, "Menu/GameTips/pacific_GameTips.dbx")
-            .map(|e| (e.data.clone(), e.type_name.clone(), e.flags))
+        find_entry(&ents, "Menu/GameTips/pacific_GameTips.dbx").map(|e| (e.data.clone(), e.type_name.clone(), e.flags))
     } else {
         None
     };
@@ -545,10 +535,7 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
             )?;
         }
         if let Some(src) = find_entry(ctx.entries, "menu/minimap/icons0.res").cloned() {
-            ctx.ensure_cloned_raw(
-                CloneSource::from_entry(&src),
-                "menu/minimap/icons_bc10.res",
-            );
+            ctx.ensure_cloned_raw(CloneSource::from_entry(&src), "menu/minimap/icons_bc10.res");
         }
         if let Some(src) = find_entry(ctx.entries, "Menu/minimap/icons_data.dbx").cloned() {
             ctx.ensure_cloned_dbx(
@@ -623,9 +610,7 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
                 )?;
             }
         }
-        if want_pacific
-            && let Some((td, tt, tf)) = &pacific_tips_src
-        {
+        if want_pacific && let Some((td, tt, tf)) = &pacific_tips_src {
             ctx.ensure_cloned_raw(
                 CloneSource {
                     data: td,
@@ -635,9 +620,7 @@ pub fn apply_gm3_root(opfor: &Path, check: bool) -> Result<Gm3Report, String> {
                 "Menu/GameTips/pacific_GameTips.dbx",
             );
         }
-        if want_bc1
-            && let Some((td, tt, tf)) = &stock_tips_src
-        {
+        if want_bc1 && let Some((td, tt, tf)) = &stock_tips_src {
             ctx.ensure_cloned_dbx(
                 CloneSource {
                     data: td,
@@ -751,9 +734,7 @@ mod tests {
             d.text(d.child(inst, b"Name").unwrap()),
             Some(&b"menu/minimap/icons_pacific_data"[..])
         );
-        let tex_ref = String::from_utf8_lossy(
-            d.attr(d.child(inst, b"Texture").unwrap(), b"ref").unwrap(),
-        );
+        let tex_ref = String::from_utf8_lossy(d.attr(d.child(inst, b"Texture").unwrap(), b"ref").unwrap());
         assert!(tex_ref.starts_with("menu/minimap/icons_pacific0/"));
     }
 
@@ -762,12 +743,7 @@ mod tests {
     #[test]
     fn clone_dbx_partition_remaps_the_partition_and_bare_refs() {
         let mut f = DbxFile::default();
-        let item = Element::text(
-            &mut f,
-            "item",
-            &[("ref", "b5629d3d-5588-11de-ad94-c76f993a7e1f")],
-            "",
-        );
+        let item = Element::text(&mut f, "item", &[("ref", "b5629d3d-5588-11de-ad94-c76f993a7e1f")], "");
         let groups = Element::container(&mut f, "array", &[("name", "Groups")], vec![item]);
         let top = Element::container(
             &mut f,
@@ -778,12 +754,7 @@ mod tests {
             ],
             vec![groups],
         );
-        let icon = Element::text(
-            &mut f,
-            "field",
-            &[("name", "Icon")],
-            "UIHudIcon_RpgTargetLocking",
-        );
+        let icon = Element::text(&mut f, "field", &[("name", "Icon")], "UIHudIcon_RpgTargetLocking");
         let group = Element::container(
             &mut f,
             "instance",
@@ -804,13 +775,8 @@ mod tests {
         );
         f.roots.push(part);
         let raw = dbx::write(&f).unwrap();
-        let cloned = clone_dbx_partition(
-            &raw,
-            "menu/minimap/icons_data",
-            "menu/minimap/icons_pacific_data",
-            &[],
-        )
-        .unwrap();
+        let cloned =
+            clone_dbx_partition(&raw, "menu/minimap/icons_data", "menu/minimap/icons_pacific_data", &[]).unwrap();
         let d = EditDbx::parse(&cloned).unwrap();
         let p = d.partition().unwrap();
         let lower = |b: &[u8]| String::from_utf8_lossy(b).to_ascii_lowercase();
@@ -820,23 +786,14 @@ mod tests {
         );
         let insts = d.instances();
         let guid = |i: NodeId| lower(d.attr(i, b"guid").unwrap());
-        assert_eq!(
-            lower(d.attr(p, b"primaryInstance").unwrap()),
-            guid(insts[0])
-        );
+        assert_eq!(lower(d.attr(p, b"primaryInstance").unwrap()), guid(insts[0]));
         let arr = d.child(insts[0], b"Groups").unwrap();
         let r = lower(d.attr(d.children(arr).unwrap()[0], b"ref").unwrap());
         assert_eq!(r, guid(insts[1]), "the group reference follows the group");
         // the same source gives the same bytes (the refresh compares them)
         assert_eq!(
             cloned,
-            clone_dbx_partition(
-                &raw,
-                "menu/minimap/icons_data",
-                "menu/minimap/icons_pacific_data",
-                &[]
-            )
-            .unwrap()
+            clone_dbx_partition(&raw, "menu/minimap/icons_data", "menu/minimap/icons_pacific_data", &[]).unwrap()
         );
     }
 

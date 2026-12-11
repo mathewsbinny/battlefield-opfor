@@ -27,10 +27,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("console_input.rs", include_str!("console_input.rs")),
     ("console_lists.rs", include_str!("console_lists.rs")),
     ("console_menu.rs", include_str!("console_menu.rs")),
-    (
-        "console_menu_hooks.rs",
-        include_str!("console_menu_hooks.rs"),
-    ),
+    ("console_menu_hooks.rs", include_str!("console_menu_hooks.rs")),
     ("console_services.rs", include_str!("console_services.rs")),
     ("controller.rs", include_str!("controller.rs")),
     ("crash_record.rs", include_str!("crash_record.rs")),
@@ -49,10 +46,7 @@ const SOURCES: &[(&str, &str)] = &[
         "opfor-bots/opfor_nemesis.rs",
         include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
     ),
-    (
-        "eras/onslaught_hud.rs",
-        include_str!("eras/onslaught_hud.rs"),
-    ),
+    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),
@@ -238,11 +232,7 @@ fn name(s: &str) -> &str {
 
 fn bytes_of(list: &str) -> Vec<u8> {
     list.split(',')
-        .filter_map(|t| {
-            t.trim()
-                .strip_prefix("0x")
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-        })
+        .filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok()))
         .collect()
 }
 
@@ -362,9 +352,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a)
-                || PENDING_SUITE.contains(&a)
-                || c.kind == "bytes_match(" => {}
+            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name
@@ -382,11 +370,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
 
 #[test]
 fn every_table_site_is_named_by_the_host() {
-    let text: String = SOURCES
-        .iter()
-        .map(|(_, s)| *s)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
     let mut named = std::collections::HashSet::new();
     for part in text.split("0x").skip(1) {
         if let Some(v) = hex(part) {
@@ -398,10 +382,7 @@ fn every_table_site_is_named_by_the_host() {
         .filter(|s| !named.contains(&s.address) && !COMPUTED.contains(&s.address))
         .map(|s| format!("{} 0x{:08X}", s.id, s.address))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "table sites the host does not name: {missing:?}"
-    );
+    assert!(missing.is_empty(), "table sites the host does not name: {missing:?}");
 }
 
 #[test]
@@ -414,10 +395,7 @@ fn the_vendored_table_is_well_formed() {
             s.id
         );
     }
-    assert_eq!(
-        crate::patch_sites::id_at(0x0075_FCB0),
-        Some("era.hooks.set_game_mod")
-    );
+    assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
 }
 
 /// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
@@ -425,10 +403,7 @@ fn the_vendored_table_is_well_formed() {
 #[test]
 fn gate1_detour_abi_matches_frostbite_bin() {
     let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let repo_root = manifest_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("workspace root");
+    let repo_root = manifest_dir.parent().and_then(|p| p.parent()).expect("workspace root");
     let script = repo_root.join("tools").join("verify_detour_abi.py");
     let bin = repo_root.join("engine").join("frostbite.bin");
     if !script.is_file() || !bin.is_file() {

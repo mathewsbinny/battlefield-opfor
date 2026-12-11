@@ -87,8 +87,7 @@ impl Instance {
                 return;
             }
         }
-        self.members
-            .push(Member::Field(name.to_string(), value.to_string()));
+        self.members.push(Member::Field(name.to_string(), value.to_string()));
     }
 
     fn is(&self, short_type: &str) -> bool {
@@ -155,15 +154,11 @@ impl Doc {
 
     #[must_use]
     pub fn get(&self, guid: &str) -> Option<&Instance> {
-        self.instances
-            .iter()
-            .find(|i| i.guid.eq_ignore_ascii_case(guid))
+        self.instances.iter().find(|i| i.guid.eq_ignore_ascii_case(guid))
     }
 
     fn index_of(&self, guid: &str) -> Option<usize> {
-        self.instances
-            .iter()
-            .position(|i| i.guid.eq_ignore_ascii_case(guid))
+        self.instances.iter().position(|i| i.guid.eq_ignore_ascii_case(guid))
     }
 
     fn first_of(&self, short_type: &str) -> Option<usize> {
@@ -174,11 +169,7 @@ impl Doc {
     #[must_use]
     pub fn map_data_version(&self) -> Option<u32> {
         let i = self.first_of("EntryInputActionMapDataVersion")?;
-        self.instances[i]
-            .field("MapDataVersion")?
-            .trim()
-            .parse()
-            .ok()
+        self.instances[i].field("MapDataVersion")?.trim().parse().ok()
     }
 
     /// The game's XML instance form: UTF-8 with a BOM, LF line ends, tabs (as the game's writer 0x47B1E0).
@@ -186,10 +177,7 @@ impl Doc {
     pub fn to_game_xml(&self) -> String {
         let mut s = String::from("\u{FEFF}<?xml version=\"1.0\"?>\n<root>\n\t<instances>\n");
         for inst in &self.instances {
-            s.push_str(&format!(
-                "\t\t<instance guid=\"{}\" type=\"{}\">\n",
-                inst.guid, inst.ty
-            ));
+            s.push_str(&format!("\t\t<instance guid=\"{}\" type=\"{}\">\n", inst.guid, inst.ty));
             for m in &inst.members {
                 match m {
                     Member::Field(n, v) => {
@@ -340,9 +328,7 @@ fn concept_block(doc: &Doc, map: &Instance) -> Result<(Vec<String>, Vec<Instance
     let mut out = Vec::new();
     for r in map.array("Actions").cloned().unwrap_or_default() {
         let g = ref_guid(&r).ok_or("map: Actions item is not a reference")?;
-        let c = doc
-            .get(g)
-            .ok_or_else(|| format!("map: concept {g} missing"))?;
+        let c = doc.get(g).ok_or_else(|| format!("map: concept {g} missing"))?;
         refs.push(r.clone());
         out.push(c.clone());
         for a in c.array("InputActions").cloned().unwrap_or_default() {
@@ -377,9 +363,7 @@ pub fn user_map_from_partitions(main: &Doc, shared: Option<&Doc>) -> Result<Doc,
         ty: map.ty.clone(),
         members: Vec::new(),
     };
-    out_map
-        .members
-        .push(Member::Array("Actions".into(), actions));
+    out_map.members.push(Member::Array("Actions".into(), actions));
     for m in &map.members {
         if let Member::Field(n, v) = m {
             out_map.members.push(Member::Field(n.clone(), v.clone()));
@@ -393,10 +377,7 @@ pub fn user_map_from_partitions(main: &Doc, shared: Option<&Doc>) -> Result<Doc,
         ty: format!("{T_PREFIX}EntryInputActionMapDataVersion"),
         members: vec![
             Member::Field("MapDataVersion".into(), MAP_DATA_VERSION.to_string()),
-            Member::Field(
-                "EntryInputActionMapData".into(),
-                format!("GUID{}", map.guid),
-            ),
+            Member::Field("EntryInputActionMapData".into(), format!("GUID{}", map.guid)),
         ],
     };
     let mut doc = Doc {
@@ -456,9 +437,7 @@ impl Layout {
                 l.sections.push((s.trim().to_string(), Vec::new()));
                 continue;
             }
-            let (concept, spec) = line
-                .split_once('=')
-                .ok_or_else(|| format!("line {}: no '='", n + 1))?;
+            let (concept, spec) = line.split_once('=').ok_or_else(|| format!("line {}: no '='", n + 1))?;
             let concept = concept.trim();
             if !CONCEPTS.contains(&concept) {
                 return Err(format!("line {}: unknown concept {concept}", n + 1));
@@ -483,9 +462,7 @@ impl Layout {
                         }
                         rule.keys.push(k.to_string());
                     } else if let Some(v) = tok.strip_prefix("scale=") {
-                        rule.scale = v
-                            .parse()
-                            .map_err(|_| format!("line {}: bad scale {v}", n + 1))?;
+                        rule.scale = v.parse().map_err(|_| format!("line {}: bad scale {v}", n + 1))?;
                     } else {
                         let (neg, name) = match tok.strip_prefix('-') {
                             Some(t) => (true, t),
@@ -523,11 +500,7 @@ impl Layout {
         if map != "shared" {
             for (s, rules) in &self.sections {
                 if s == "shared" {
-                    out.extend(
-                        rules
-                            .iter()
-                            .filter(|r| !own.iter().any(|o| o.concept == r.concept)),
-                    );
+                    out.extend(rules.iter().filter(|r| !own.iter().any(|o| o.concept == r.concept)));
                 }
             }
         }
@@ -878,7 +851,11 @@ ConceptPitch = IDA_Axis1Y sq
 /// The retired rows of an era folder (an empty layout for none).
 #[must_use]
 pub fn retired_for(folder: &str) -> Layout {
-    let f = if folder == "BF1943" || folder == "BFBC1" { folder } else { "BFBC2" };
+    let f = if folder == "BF1943" || folder == "BFBC1" {
+        folder
+    } else {
+        "BFBC2"
+    };
     RETIRED_ROWS
         .iter()
         .find(|(n, _)| *n == f)
@@ -912,10 +889,7 @@ fn pad_is_bound(i: &Instance) -> bool {
 }
 
 fn analog_button(name: &str) -> bool {
-    matches!(
-        name,
-        "IDB_Ltrigger" | "IDB_Rtrigger" | "IDB_Rtopleft" | "IDB_Rtopright"
-    )
+    matches!(name, "IDB_Ltrigger" | "IDB_Rtrigger" | "IDB_Rtopleft" | "IDB_Rtopright")
 }
 
 fn fmt_scale(v: f32) -> String {
@@ -947,7 +921,10 @@ pub fn retire_rows(doc: &mut Doc, map: &str, retired: &Layout) -> Result<Vec<Str
                 .unwrap_or_default()
                 .iter()
                 .filter_map(|r| ref_guid(r))
-                .filter(|g| doc.get(g).is_some_and(|i| i.is("PadInputActionData") && pad_is_bound(i)))
+                .filter(|g| {
+                    doc.get(g)
+                        .is_some_and(|i| i.is("PadInputActionData") && pad_is_bound(i))
+                })
                 .map(str::to_string)
                 .collect();
             if bound.len() != rule.binds.len() {
@@ -959,8 +936,11 @@ pub fn retire_rows(doc: &mut Doc, map: &str, retired: &Layout) -> Result<Vec<Str
                 let input = if axis { i.field("Axis") } else { i.field("Button") };
                 input == Some(b.input.as_str())
                     && i.field("NegateValue").unwrap_or("false") == if b.negate { "true" } else { "false" }
-                    && i.field("UseSquareInput").unwrap_or("false") == if axis && rule.square { "true" } else { "false" }
-                    && i.field("ScaleValue").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| (v - rule.scale).abs() < 1e-4)
+                    && i.field("UseSquareInput").unwrap_or("false")
+                        == if axis && rule.square { "true" } else { "false" }
+                    && i.field("ScaleValue")
+                        .and_then(|v| v.parse::<f32>().ok())
+                        .is_some_and(|v| (v - rule.scale).abs() < 1e-4)
             });
             if !same {
                 continue;
@@ -998,10 +978,7 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
     let mut changes = Vec::new();
     let mut taken: HashSet<String> = doc.instances.iter().map(|i| i.guid.clone()).collect();
     for rule in layout.rules_for(map) {
-        let actions = doc.instances[mi]
-            .array("Actions")
-            .cloned()
-            .unwrap_or_default();
+        let actions = doc.instances[mi].array("Actions").cloned().unwrap_or_default();
         let mut concepts: Vec<String> = actions
             .iter()
             .filter_map(|r| ref_guid(r))
@@ -1050,10 +1027,7 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
         }
         for cg in concepts {
             let ci = doc.index_of(&cg).ok_or("concept vanished")?;
-            let items = doc.instances[ci]
-                .array("InputActions")
-                .cloned()
-                .unwrap_or_default();
+            let items = doc.instances[ci].array("InputActions").cloned().unwrap_or_default();
             let pads: Vec<String> = items
                 .iter()
                 .filter_map(|r| ref_guid(r))
@@ -1067,9 +1041,7 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
             let mut insert_at = ci + 1 + items.len().min(doc.instances.len() - ci - 1);
             for (k, bind) in rule.binds.iter().enumerate() {
                 let pos = free.iter().position(|g| {
-                    doc.get(g)
-                        .and_then(|i| i.field("NegateValue"))
-                        .unwrap_or("false")
+                    doc.get(g).and_then(|i| i.field("NegateValue")).unwrap_or("false")
                         == if bind.negate { "true" } else { "false" }
                 });
                 let pi = if let Some(p) = pos {
@@ -1117,10 +1089,7 @@ pub fn apply_layout(doc: &mut Doc, map: &str, layout: &Layout) -> Result<Vec<Str
                 p.set_field("NegateValue", if bind.negate { "true" } else { "false" });
                 p.set_field("Axis", if axis { &bind.input } else { "IDA_Undefined" });
                 p.set_field("ScaleValue", &fmt_scale(rule.scale));
-                p.set_field(
-                    "UseSquareInput",
-                    if axis && rule.square { "true" } else { "false" },
-                );
+                p.set_field("UseSquareInput", if axis && rule.square { "true" } else { "false" });
                 p.set_field("Button", if axis { "IDB_Undefined" } else { &bind.input });
                 changes.push(format!(
                     "{map}: {} {}{}",
@@ -1268,10 +1237,7 @@ mod tests {
         assert_eq!(p.field("ScaleValue"), Some("0.0556"));
         assert_eq!(p.field("Button"), Some("IDB_Undefined"));
         // the shared concept appended in infantry got B
-        assert!(
-            ch.iter()
-                .any(|c| c.contains("ConceptChangeVehicle +IDB_Rright"))
-        );
+        assert!(ch.iter().any(|c| c.contains("ConceptChangeVehicle +IDB_Rright")));
         // a second pass changes nothing: every concept is bound now
         let again = apply_layout(&mut d, "infantry", &l).unwrap();
         assert!(again.is_empty(), "{again:?}");
@@ -1297,17 +1263,12 @@ mod tests {
             .find(|i| i.guid == "AAAAAAAA-0000-0000-0000-000000000003")
             .unwrap()
             .set_field("Button", "IDB_Rup");
-        let l = Layout::parse(
-            "[land]\nConceptReload = IDB_Rleft\nConceptNextPosition = IDB_Rdown add\n",
-        )
-        .unwrap();
+        let l = Layout::parse("[land]\nConceptReload = IDB_Rleft\nConceptNextPosition = IDB_Rdown add\n").unwrap();
         let ch = apply_layout(&mut d, "land", &l).unwrap();
         assert!(!ch.iter().any(|c| c.contains("ConceptReload")), "{ch:?}");
         assert!(ch.iter().any(|c| c == "land: ConceptNextPosition added"));
         assert_eq!(
-            d.get("AAAAAAAA-0000-0000-0000-000000000003")
-                .unwrap()
-                .field("Button"),
+            d.get("AAAAAAAA-0000-0000-0000-000000000003").unwrap().field("Button"),
             Some("IDB_Rup")
         );
         let map = &d.instances[map_index(&d).unwrap()];
@@ -1346,11 +1307,7 @@ mod tests {
                 let rules = l.rules_for(map);
                 let mut seen = HashSet::new();
                 for r in &rules {
-                    assert!(
-                        seen.insert(r.concept.clone()),
-                        "{folder} {map}: {} twice",
-                        r.concept
-                    );
+                    assert!(seen.insert(r.concept.clone()), "{folder} {map}: {} twice", r.concept);
                     assert!(!r.binds.is_empty(), "{folder} {map}: {} unbound", r.concept);
                 }
             }
@@ -1400,9 +1357,12 @@ mod tests {
     #[test]
     fn an_added_concept_keeps_its_key() {
         let mut d = infantry();
-        let l = Layout::parse("[shared]
+        let l = Layout::parse(
+            "[shared]
 ConceptScoreboard = IDB_Rtopleft add key=IDK_Tab
-").unwrap();
+",
+        )
+        .unwrap();
         let ch = apply_layout(&mut d, "infantry", &l).unwrap();
         assert!(ch.iter().any(|c| c == "infantry: ConceptScoreboard added"), "{ch:?}");
         let c = d
@@ -1435,9 +1395,14 @@ ConceptScoreboard = IDB_Rtopleft add key=IDK_Tab
                 assert!(s.add && s.keys == ["IDK_Tab"], "{folder} {map}");
             }
         }
-        assert!(Layout::parse("[shared]
+        assert!(
+            Layout::parse(
+                "[shared]
 ConceptScoreboard = IDB_alt key=Tab
-").is_err());
+"
+            )
+            .is_err()
+        );
     }
 
     /// HOST-02 live: the look is shaped by the host; soldier rows unscaled, vehicle right-stick rows scaled back to
@@ -1461,7 +1426,12 @@ ConceptScoreboard = IDB_alt key=Tab
                             "IDA_Axis1Y" => sy,
                             _ => continue,
                         };
-                        assert!((r.scale / want - 1.0).abs() < 1e-5, "{folder} {map} {}: {} vs {want}", r.concept, r.scale);
+                        assert!(
+                            (r.scale / want - 1.0).abs() < 1e-5,
+                            "{folder} {map} {}: {} vs {want}",
+                            r.concept,
+                            r.scale
+                        );
                         assert!(!r.square, "{folder} {map} {}", r.concept);
                     }
                 }
@@ -1473,23 +1443,40 @@ ConceptScoreboard = IDB_alt key=Tab
         assert!((x - 0.001).abs() < 1e-7 && (y - 1.25 / 1750.0).abs() < 1e-7);
         // migration: the old row goes, the new one comes; a player's row stays
         let mut d = infantry();
-        let old = Layout::parse("[infantry]
+        let old = Layout::parse(
+            "[infantry]
 ConceptYaw = IDA_Axis1X sq scale=0.0556
-").unwrap();
+",
+        )
+        .unwrap();
         apply_layout(&mut d, "infantry", &old).unwrap();
         let ch = retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap();
         assert_eq!(ch, ["infantry: ConceptYaw retired row unbound"]);
-        let new = Layout::parse("[infantry]
+        let new = Layout::parse(
+            "[infantry]
 ConceptYaw = IDA_Axis1X
-").unwrap();
+",
+        )
+        .unwrap();
         assert_eq!(apply_layout(&mut d, "infantry", &new).unwrap().len(), 1);
-        assert!(retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap().is_empty());
+        assert!(
+            retire_rows(&mut d, "infantry", &retired_for("BFBC2"))
+                .unwrap()
+                .is_empty()
+        );
         let mut d = infantry();
-        let mine = Layout::parse("[infantry]
+        let mine = Layout::parse(
+            "[infantry]
 ConceptYaw = IDA_Axis1X sq scale=0.03
-").unwrap();
+",
+        )
+        .unwrap();
         apply_layout(&mut d, "infantry", &mine).unwrap();
-        assert!(retire_rows(&mut d, "infantry", &retired_for("BFBC2")).unwrap().is_empty());
+        assert!(
+            retire_rows(&mut d, "infantry", &retired_for("BFBC2"))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

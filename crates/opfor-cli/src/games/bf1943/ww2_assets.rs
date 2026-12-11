@@ -59,12 +59,9 @@ fn unquote(v: &str, line: usize) -> Result<String, String> {
 }
 
 fn number(v: &str, line: usize) -> Result<u64, String> {
-    v.trim().parse().map_err(|_| {
-        format!(
-            "manifest line {line}: expected a number, got `{}`",
-            v.trim()
-        )
-    })
+    v.trim()
+        .parse()
+        .map_err(|_| format!("manifest line {line}: expected a number, got `{}`", v.trim()))
 }
 
 /// Parse the subset of TOML `manifest.toml` uses: `[[asset]]`, `[[asset.part]]`, `[[licence]]` tables of
@@ -144,10 +141,7 @@ pub fn parse_manifest(text: &str) -> Result<Manifest, String> {
     }
     for a in &m.assets {
         if a.id.is_empty() || a.path.is_empty() || a.sha256.len() != 64 {
-            return Err(format!(
-                "asset `{}`: id, path and a 64-digit sha256 are required",
-                a.id
-            ));
+            return Err(format!("asset `{}`: id, path and a 64-digit sha256 are required", a.id));
         }
         if a.parts.len() != a.parts_declared {
             return Err(format!(
@@ -180,10 +174,7 @@ fn read_checked(root: &Path, p: &Part) -> Result<Vec<u8>, String> {
     }
     let h = sha256_hex(&data);
     if h != p.sha256 {
-        return Err(format!(
-            "{}: sha256 {h}, the manifest says {}",
-            p.file, p.sha256
-        ));
+        return Err(format!("{}: sha256 {h}, the manifest says {}", p.file, p.sha256));
     }
     Ok(data)
 }
@@ -209,10 +200,7 @@ pub fn reassemble(root: &Path, a: &Asset) -> Result<Vec<u8>, String> {
     }
     let h = sha256_hex(&data);
     if h != a.sha256 {
-        return Err(format!(
-            "{}: sha256 {h}, the manifest says {}",
-            a.id, a.sha256
-        ));
+        return Err(format!("{}: sha256 {h}, the manifest says {}", a.id, a.sha256));
     }
     Ok(data)
 }
@@ -220,8 +208,7 @@ pub fn reassemble(root: &Path, a: &Asset) -> Result<Vec<u8>, String> {
 /// Verify every licence file and asset under `root`; with `out`, write each reassembled asset there.
 /// Returns (asset id, bytes) for each asset.
 pub fn verify_all(root: &Path, out: Option<&Path>) -> Result<Vec<(String, u64)>, String> {
-    let text = fs::read_to_string(root.join("manifest.toml"))
-        .map_err(|e| format!("manifest.toml: {e}"))?;
+    let text = fs::read_to_string(root.join("manifest.toml")).map_err(|e| format!("manifest.toml: {e}"))?;
     let m = parse_manifest(&text)?;
     for l in &m.licences {
         read_checked(root, l)?;
@@ -280,16 +267,7 @@ mod tests {
         let root = repo_root().join("assets").join("ww2");
         let done = verify_all(&root, None).expect("assets/ww2 verifies");
         let ids: Vec<&str> = done.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(
-            ids,
-            [
-                "type38",
-                "type30",
-                "m1897",
-                "permanent_marker",
-                "lcvp_photo"
-            ]
-        );
+        assert_eq!(ids, ["type38", "type30", "m1897", "permanent_marker", "lcvp_photo"]);
         let m = parse_manifest(&fs::read_to_string(root.join("manifest.toml")).unwrap()).unwrap();
         let parts: Vec<usize> = m.assets.iter().map(|a| a.parts.len()).collect();
         assert_eq!(parts, [7, 0, 9, 0, 3]);
@@ -301,9 +279,7 @@ mod tests {
         assert_eq!(type38.bytes, 6_825_056);
         for a in &m.assets {
             assert!(
-                !a.author.is_empty()
-                    && !a.licence.is_empty()
-                    && a.source_url.starts_with("https://"),
+                !a.author.is_empty() && !a.licence.is_empty() && a.source_url.starts_with("https://"),
                 "{}",
                 a.id
             );
@@ -344,10 +320,7 @@ mod tests {
         p2[0] ^= 1;
         fs::write(dir.join("x.bin.part02"), &p2).unwrap();
         let err = verify_all(&dir, None).unwrap_err();
-        assert!(
-            err.contains("x.bin.part02") && err.contains("sha256"),
-            "{err}"
-        );
+        assert!(err.contains("x.bin.part02") && err.contains("sha256"), "{err}");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -356,11 +329,7 @@ mod tests {
         let t = "[[asset]]\nid = \"x\"\npath = \"x\"\nbytes = 1\nsha256 = \"".to_string()
             + &"0".repeat(64)
             + "\"\nparts = 2\n";
-        assert!(
-            parse_manifest(&t)
-                .unwrap_err()
-                .contains("2 parts declared, 0 listed")
-        );
+        assert!(parse_manifest(&t).unwrap_err().contains("2 parts declared, 0 listed"));
     }
 
     /// The repository's size rule: no tracked file reaches 1,000,000 bytes (split it as assets/ww2 does).

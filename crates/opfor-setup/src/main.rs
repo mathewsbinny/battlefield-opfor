@@ -74,9 +74,7 @@ impl WeaponShaders {
 /// Whether BF1943+ (`bf1943plus`, BF43-ERA-02) is installed under `opfor`: its module's manifest is there and
 /// enabled, so a repair keeps it.
 fn bf1943plus_installed(opfor: &Path) -> bool {
-    let dir = opfor
-        .join("modules")
-        .join(opfor_vfs::EraId::Bf1943Plus.slug());
+    let dir = opfor.join("modules").join(opfor_vfs::EraId::Bf1943Plus.slug());
     std::fs::read_to_string(dir.join("manifest.toml"))
         .ok()
         .and_then(|t| opfor_vfs::ModuleManifest::parse_str(&t, dir).ok())
@@ -171,8 +169,7 @@ impl Default for SetupApp {
         .map(|s| (*s).to_owned())
         .unwrap_or_default();
 
-        let bf1943_default =
-            r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
+        let bf1943_default = r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
         let bf1943_xbla = if Path::new(bf1943_default).is_file() {
             bf1943_default.to_owned()
         } else {
@@ -223,10 +220,7 @@ fn cli_identity_problem(cli: &Path, ran: Result<(bool, String), String>) -> Opti
          (from source: cargo build --release -p opfor-setup -p opfor-cli, and copy both). Setup expects cli-spec {want}."
     );
     match ran {
-        Err(e) => Some(format!(
-            "{}: could not run `version` ({e}). {fix}",
-            cli.display()
-        )),
+        Err(e) => Some(format!("{}: could not run `version` ({e}). {fix}", cli.display())),
         Ok((ok, stdout)) => match opfor_vfs::cli_spec::parse_identity(&stdout) {
             Some(got) if ok && got == want => None,
             Some(got) => Some(format!(
@@ -249,12 +243,7 @@ fn check_cli_identity(cli: &Path) -> Result<(), String> {
         .arg("version")
         .stdin(Stdio::null())
         .output()
-        .map(|o| {
-            (
-                o.status.success(),
-                String::from_utf8_lossy(&o.stdout).into_owned(),
-            )
-        })
+        .map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()))
         .map_err(|e| e.to_string());
     cli_identity_problem(cli, ran).map_or(Ok(()), Err)
 }
@@ -329,10 +318,7 @@ impl SetupApp {
     fn validate_install_paths(&self) -> Result<(), String> {
         let bfbc2 = PathBuf::from(self.bfbc2_dir.trim());
         if self.bfbc2_dir.trim().is_empty() || !bfbc2.is_dir() {
-            return Err(format!(
-                "Stock BFBC2 directory not found: {}",
-                self.bfbc2_dir.trim()
-            ));
+            return Err(format!("Stock BFBC2 directory not found: {}", self.bfbc2_dir.trim()));
         }
         if self.enable_bfbc1 {
             let p = PathBuf::from(self.bfbc1_iso.trim());
@@ -343,27 +329,20 @@ impl SetupApp {
         if self.enable_bf1943 {
             let p = PathBuf::from(self.bf1943_xbla.trim());
             if self.bf1943_xbla.trim().is_empty() || !p.is_file() {
-                return Err(
-                    "BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned(),
-                );
+                return Err("BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned());
             }
         }
         if self.enable_onslaught {
             let p = PathBuf::from(self.onslaught_dir.trim());
             if self.onslaught_dir.trim().is_empty() || !p.is_dir() {
-                return Err(
-                    "Onslaught is enabled but Xbox Onslaught levels directory is empty or missing."
-                        .to_owned(),
-                );
+                return Err("Onslaught is enabled but Xbox Onslaught levels directory is empty or missing.".to_owned());
             }
         }
         Ok(())
     }
 
     fn spawn_cli(&mut self, title: &str, args: Vec<String>, is_install_run: bool) {
-        if is_install_run
-            && let Err(msg) = self.validate_install_paths()
-        {
+        if is_install_run && let Err(msg) = self.validate_install_paths() {
             if let Ok(mut p) = self.progress.lock() {
                 p.running = false;
                 p.done = true;
@@ -375,9 +354,7 @@ impl SetupApp {
             return;
         }
         let opfor_dir = self.opfor_dir.trim().to_owned();
-        let opfor_cli = PathBuf::from(&opfor_dir)
-            .join("utility")
-            .join("opfor-cli.exe");
+        let opfor_cli = PathBuf::from(&opfor_dir).join("utility").join("opfor-cli.exe");
         let progress = Arc::clone(&self.progress);
         let title_owned = title.to_owned();
         self.auto_launched = false;
@@ -456,9 +433,7 @@ impl SetupApp {
     fn launch_hub(&self) {
         let exe = PathBuf::from(self.opfor_dir.trim()).join("OPFOR.exe");
         if exe.is_file() {
-            let _ = Command::new(&exe)
-                .current_dir(self.opfor_dir.trim())
-                .spawn();
+            let _ = Command::new(&exe).current_dir(self.opfor_dir.trim()).spawn();
         }
     }
 }
@@ -509,8 +484,7 @@ impl eframe::App for SetupApp {
             .unwrap_or_default();
 
         if running {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
         }
         if done && succeeded && is_install_run && self.launch_after && !self.auto_launched {
             self.auto_launched = true;
@@ -561,8 +535,7 @@ impl eframe::App for SetupApp {
                         ui.label("BFBC2 PC Folder (read-only):");
                         ui.add(egui::TextEdit::singleline(&mut self.bfbc2_dir).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) =
-                                pick_folder("Select Battlefield: Bad Company 2 installation")
+                            && let Some(p) = pick_folder("Select Battlefield: Bad Company 2 installation")
                         {
                             self.bfbc2_dir = p;
                         }
@@ -582,14 +555,9 @@ impl eframe::App for SetupApp {
                         ui.end_row();
 
                         ui.label("BF1943 XBLA File (optional):");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0),
-                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) = pick_file(
-                                "Select BF1943 XBLA STFS Package",
-                                "All Files (*.*)|*.*",
-                            )
+                            && let Some(p) = pick_file("Select BF1943 XBLA STFS Package", "All Files (*.*)|*.*")
                         {
                             self.bf1943_xbla = p;
                             self.enable_bf1943 = true;
@@ -597,13 +565,9 @@ impl eframe::App for SetupApp {
                         ui.end_row();
 
                         ui.label("Onslaught Xbox Levels Dir (optional):");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.onslaught_dir)
-                                .desired_width(480.0),
-                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.onslaught_dir).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) =
-                                pick_folder("Select extracted Xbox Onslaught levels folder")
+                            && let Some(p) = pick_folder("Select extracted Xbox Onslaught levels folder")
                         {
                             self.onslaught_dir = p;
                             self.enable_onslaught = true;
@@ -621,26 +585,10 @@ impl eframe::App for SetupApp {
                     egui::ComboBox::from_id_salt("bfbc1_mode")
                         .selected_text(self.bfbc1_mode.label())
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::Oasis,
-                                Bfbc1Mode::Oasis.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::MpAll,
-                                Bfbc1Mode::MpAll.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::SpAll,
-                                Bfbc1Mode::SpAll.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::Full,
-                                Bfbc1Mode::Full.label(),
-                            );
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Oasis, Bfbc1Mode::Oasis.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::MpAll, Bfbc1Mode::MpAll.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::SpAll, Bfbc1Mode::SpAll.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Full, Bfbc1Mode::Full.label());
                         });
                 });
                 ui.horizontal(|ui| {
@@ -673,10 +621,7 @@ impl eframe::App for SetupApp {
                             .color(egui::Color32::from_rgb(220, 170, 60)),
                     );
                 }
-                ui.checkbox(
-                    &mut self.enable_onslaught,
-                    "Enable Onslaught Co-op module (Xbox DLC)",
-                );
+                ui.checkbox(&mut self.enable_onslaught, "Enable Onslaught Co-op module (Xbox DLC)");
                 ui.checkbox(
                     &mut self.launch_after,
                     "Launch OPFOR.exe (Hub) automatically after Install",
@@ -684,17 +629,14 @@ impl eframe::App for SetupApp {
             });
 
             ui.add_space(12.0);
-            let can_run =
-                !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
+            let can_run = !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         can_run,
-                        egui::Button::new(
-                            egui::RichText::new("Install & Port").strong().size(15.0),
-                        )
-                        .fill(egui::Color32::from_rgb(224, 168, 46))
-                        .min_size(egui::vec2(145.0, 32.0)),
+                        egui::Button::new(egui::RichText::new("Install & Port").strong().size(15.0))
+                            .fill(egui::Color32::from_rgb(224, 168, 46))
+                            .min_size(egui::vec2(145.0, 32.0)),
                     )
                     .clicked()
                 {
@@ -705,8 +647,7 @@ impl eframe::App for SetupApp {
                 if ui
                     .add_enabled(
                         can_run,
-                        egui::Button::new("Preview Plan (Dry Run)")
-                            .min_size(egui::vec2(145.0, 32.0)),
+                        egui::Button::new("Preview Plan (Dry Run)").min_size(egui::vec2(145.0, 32.0)),
                     )
                     .clicked()
                 {
@@ -715,10 +656,7 @@ impl eframe::App for SetupApp {
                 }
 
                 if ui
-                    .add_enabled(
-                        can_run,
-                        egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)),
-                    )
+                    .add_enabled(can_run, egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)))
                     .clicked()
                 {
                     let args = self.build_install_args(true, false);
@@ -954,16 +892,11 @@ mod tests {
                 } else {
                     String::new()
                 };
-                a.onslaught_dir = if mask & 8 != 0 {
-                    r"C:\ons".into()
-                } else {
-                    String::new()
-                };
+                a.onslaught_dir = if mask & 8 != 0 { r"C:\ons".into() } else { String::new() };
                 for (repair, dry_run) in [(false, false), (false, true), (true, false)] {
                     let args = a.build_install_args(repair, dry_run);
                     assert_eq!(args[0], "install");
-                    opfor_vfs::cli_spec::check("install", &args[1..])
-                        .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+                    opfor_vfs::cli_spec::check("install", &args[1..]).unwrap_or_else(|e| panic!("{args:?}: {e}"));
                     n += 1;
                 }
             }
@@ -986,10 +919,7 @@ mod tests {
     fn a_stale_or_foreign_cli_is_refused() {
         let cli = Path::new(r"C:\OPFOR\utility\opfor-cli.exe");
         let own = opfor_vfs::cli_spec::identity_line("0.1.0");
-        assert_eq!(
-            cli_identity_problem(cli, Ok((true, format!("{own}\n")))),
-            None
-        );
+        assert_eq!(cli_identity_problem(cli, Ok((true, format!("{own}\n")))), None);
         // the Dec 3 CLI: no `version` command (`error: unknown command` on stderr, exit 1, nothing on stdout)
         let stale = cli_identity_problem(cli, Ok((false, String::new()))).unwrap();
         assert!(
@@ -997,19 +927,10 @@ mod tests {
             "{stale}"
         );
         // a CLI with another option table
-        let other = cli_identity_problem(
-            cli,
-            Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into())),
-        )
-        .unwrap();
-        assert!(
-            other.contains("another build (cli-spec 0123456789abcdef)"),
-            "{other}"
-        );
-        assert!(
-            other.contains(&opfor_vfs::cli_spec::fingerprint()),
-            "{other}"
-        );
+        let other =
+            cli_identity_problem(cli, Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into()))).unwrap();
+        assert!(other.contains("another build (cli-spec 0123456789abcdef)"), "{other}");
+        assert!(other.contains(&opfor_vfs::cli_spec::fingerprint()), "{other}");
         // one that cannot run
         assert!(cli_identity_problem(cli, Err("not found".into())).is_some());
         // a missing file is refused too (Command fails)
@@ -1042,18 +963,12 @@ mod tests {
         let tmp = std::env::temp_dir();
         app.bfbc2_dir = tmp.to_string_lossy().into_owned();
         let err_bc1 = app.validate_install_paths().unwrap_err();
-        assert!(
-            err_bc1.contains("BFBC1"),
-            "expected BFBC1 ISO error, got: {err_bc1}"
-        );
+        assert!(err_bc1.contains("BFBC1"), "expected BFBC1 ISO error, got: {err_bc1}");
 
         app.enable_bfbc1 = false;
         app.enable_bf1943 = true;
         let err_43 = app.validate_install_paths().unwrap_err();
-        assert!(
-            err_43.contains("BF1943"),
-            "expected BF1943 XBLA error, got: {err_43}"
-        );
+        assert!(err_43.contains("BF1943"), "expected BF1943 XBLA error, got: {err_43}");
 
         app.enable_bf1943 = false;
         app.enable_onslaught = true;

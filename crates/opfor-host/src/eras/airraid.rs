@@ -374,14 +374,8 @@ static ICON_LOGGED_BUNKER: AtomicBool = AtomicBool::new(false);
 type TypeMapFn = unsafe extern "C" fn() -> i32;
 static ORIG_TYPE_MAP_BUILD: OnceLock<TypeMapFn> = OnceLock::new();
 
-type SelectorFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut i32,
-    *mut u8,
-    *mut u8,
-) -> bool;
+type SelectorFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut i32, *mut u8, *mut u8) -> bool;
 static ORIG_SELECTOR: OnceLock<SelectorFn> = OnceLock::new();
 
 #[inline]
@@ -688,11 +682,7 @@ unsafe extern "C" fn tracker_data_new(mut mem: *mut c_void) -> *mut c_void {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn listener_dtor(
-    self_ptr: *mut c_void,
-    _edx: *mut c_void,
-    _flags: i32,
-) -> *mut c_void {
+unsafe extern "fastcall" fn listener_dtor(self_ptr: *mut c_void, _edx: *mut c_void, _flags: i32) -> *mut c_void {
     self_ptr
 }
 
@@ -819,21 +809,8 @@ unsafe extern "fastcall" fn spawn_detour(
     a10: u32,
 ) {
     type HandleFn = unsafe extern "fastcall" fn(*mut c_void) -> *mut c_void;
-    type SpawnFn = unsafe extern "fastcall" fn(
-        *mut c_void,
-        *mut c_void,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-    );
+    type SpawnFn =
+        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32);
     unsafe {
         let data = *((self_ptr as usize + ENTITY_DATA) as *const *mut c_void);
         let mut slot_idx = None;
@@ -863,11 +840,7 @@ unsafe extern "fastcall" fn spawn_detour(
             *((player as usize + PLAYER_TEAM) as *const i32)
         };
         let v_count = *((data as usize + OFF_VEHICLES + 0x0C) as *const u32) as i32;
-        let idx = if team > 0 && team <= v_count {
-            team - 1
-        } else {
-            -1
-        };
+        let idx = if team > 0 && team <= v_count { team - 1 } else { -1 };
         let others = LIVE_SLOTS
             .iter()
             .filter(|s| !s.entity.is_null() && s.data == data)
@@ -900,18 +873,12 @@ unsafe extern "fastcall" fn spawn_detour(
             a10,
         );
         *((self_ptr as usize + ENTITY_DATA) as *mut *mut c_void) = data;
-        crate::log_line(&format!(
-            "air raid: fired by team {team} -> bombers Vehicles[{idx}]"
-        ));
+        crate::log_line(&format!("air raid: fired by team {team} -> bombers Vehicles[{idx}]"));
     }
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn update_detour(
-    self_ptr: *mut c_void,
-    _edx: *mut c_void,
-    dt_ptr: *const f32,
-) {
+unsafe extern "fastcall" fn update_detour(self_ptr: *mut c_void, _edx: *mut c_void, dt_ptr: *const f32) {
     type HandleFn = unsafe extern "fastcall" fn(*mut c_void) -> *mut c_void;
     type UpdateFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const f32);
     type EnterFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, i32);
@@ -943,8 +910,8 @@ unsafe extern "fastcall" fn update_detour(
         let get_veh: HandleFn = std::mem::transmute(HANDLE_VEHICLE);
         let player = get_owner((self_ptr as usize + ENTITY_OWNER) as *mut c_void);
         let vehicle = get_veh((self_ptr as usize + ENTITY_VEHICLE) as *mut c_void);
-        let owner_in_veh = !player.is_null()
-            && !(*((player as usize + PLAYER_VEHICLE) as *const *mut c_void)).is_null();
+        let owner_in_veh =
+            !player.is_null() && !(*((player as usize + PLAYER_VEHICLE) as *const *mut c_void)).is_null();
 
         if slot.state.entered && !LISTENING.load(Ordering::Acquire) {
             subscribe_listener();
@@ -1018,12 +985,7 @@ unsafe extern "fastcall" fn creator_create(
     a1: *mut c_void,
     a2: *mut c_void,
 ) -> *mut c_void {
-    type CreateFn = unsafe extern "fastcall" fn(
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-    ) -> *mut c_void;
+    type CreateFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void) -> *mut c_void;
     let create: CreateFn = unsafe { std::mem::transmute(VP_CREATE) };
     let e = unsafe { create(creator, std::ptr::null_mut(), a1, a2) };
     if !e.is_null() {
@@ -1077,12 +1039,8 @@ unsafe fn register_classes() -> bool {
             ENTITY_VTABLE_TVP.as_mut_ptr(),
             ENTITY_SLOTS,
         );
-        if ENTITY_VTABLE_TVP[SLOT_UPDATE] as usize != VP_UPDATE
-            || ENTITY_VTABLE_TVP[SLOT_SPAWN] as usize != VP_SPAWN
-        {
-            crate::log_line(
-                "air raid: VehicleProjectile vtable mismatch; skipping creator registration",
-            );
+        if ENTITY_VTABLE_TVP[SLOT_UPDATE] as usize != VP_UPDATE || ENTITY_VTABLE_TVP[SLOT_SPAWN] as usize != VP_SPAWN {
+            crate::log_line("air raid: VehicleProjectile vtable mismatch; skipping creator registration");
             return false;
         }
         ENTITY_VTABLE_TVP[SLOT_UPDATE] = update_detour as *mut c_void;
@@ -1090,11 +1048,7 @@ unsafe fn register_classes() -> bool {
         let get_reg: RegGetFn = std::mem::transmute(CREATOR_REGISTRY);
         let add_reg: RegAddFn = std::mem::transmute(REGISTER_CREATOR);
         let registry = get_reg();
-        add_reg(
-            registry,
-            std::ptr::null_mut(),
-            CREATOR_TVP.as_mut_ptr().cast(),
-        );
+        add_reg(registry, std::ptr::null_mut(), CREATOR_TVP.as_mut_ptr().cast());
 
         // 2. AirRaidEffectsData
         std::ptr::copy_nonoverlapping(
@@ -1141,11 +1095,7 @@ unsafe fn register_classes() -> bool {
         CLIENT_VTABLE_SCORE[1] = score_data_type as *mut c_void;
         SERVER_CREATOR_SCORE[0] = SERVER_VTABLE_SCORE.as_mut_ptr().cast();
         CLIENT_CREATOR_SCORE[0] = CLIENT_VTABLE_SCORE.as_mut_ptr().cast();
-        add_reg(
-            registry,
-            std::ptr::null_mut(),
-            SERVER_CREATOR_SCORE.as_mut_ptr().cast(),
-        );
+        add_reg(registry, std::ptr::null_mut(), SERVER_CREATOR_SCORE.as_mut_ptr().cast());
         let get_cli: RegGetFn = std::mem::transmute(CLIENT_REGISTRY);
         let add_cli: RegAddFn = std::mem::transmute(REGISTER_CLIENT_CREATOR);
         add_cli(
@@ -1271,15 +1221,7 @@ unsafe extern "fastcall" fn detour_minimap_selector(
                         *mut u8,
                     );
                     let team_test: TeamTestFn = std::mem::transmute(TEAM_TEST);
-                    team_test(
-                        hud,
-                        std::ptr::null_mut(),
-                        entity,
-                        a4,
-                        &mut friendly,
-                        &mut squad,
-                        a3,
-                    );
+                    team_test(hud, std::ptr::null_mut(), entity, a4, &mut friendly, &mut squad, a3);
                     *icon = bc2_minimap_icon(hud_type, *a4 != 0, squad != 0, friendly != 0);
                     if hud_type == HUD_BOMB_RAID {
                         *a4 = 0;
@@ -1333,10 +1275,7 @@ pub fn tick_bunker_trigger(hud_type: i32) -> Option<bool> {
         return None;
     };
     let now = Instant::now();
-    let dt = st
-        .last_tick
-        .map(|t| now.duration_since(t).as_secs_f32())
-        .unwrap_or(0.0);
+    let dt = st.last_tick.map(|t| now.duration_since(t).as_secs_f32()).unwrap_or(0.0);
     st.last_tick = Some(now);
     let dt = if (0.0..=0.25).contains(&dt) { dt } else { 0.0 };
 
@@ -1386,8 +1325,7 @@ pub unsafe fn install() -> usize {
             detour_type_map_build as *const c_void,
         )
     } {
-        let _ = ORIG_TYPE_MAP_BUILD
-            .set(unsafe { std::mem::transmute::<*const c_void, TypeMapFn>(tramp) });
+        let _ = ORIG_TYPE_MAP_BUILD.set(unsafe { std::mem::transmute::<*const c_void, TypeMapFn>(tramp) });
         installed += 1;
         crate::log_line(
             "air raid: type-map hook installed (TeamVehicleProjectileEntityData + AirRaidEffectsData + ScorePartComponentData + CarHornComponentData + HudVehicleTrackerData)",
@@ -1401,8 +1339,7 @@ pub unsafe fn install() -> usize {
             detour_minimap_selector as *const c_void,
         )
     } {
-        let _ =
-            ORIG_SELECTOR.set(unsafe { std::mem::transmute::<*const c_void, SelectorFn>(tramp) });
+        let _ = ORIG_SELECTOR.set(unsafe { std::mem::transmute::<*const c_void, SelectorFn>(tramp) });
         installed += 1;
         crate::log_line("air raid: minimap icon selector hooked (0x0090A920)");
     }
@@ -1423,15 +1360,9 @@ mod tests {
     fn cv11a_bf1943_typeinfo_field_counts_and_layouts_match() {
         assert_eq!((TYPE_INFO_TVP.flags >> 8) & 0xFF, FIELDS_TVP.len() as u32);
         assert_eq!((TYPE_INFO_FX.flags >> 8) & 0xFF, 0);
-        assert_eq!(
-            (TYPE_INFO_SCORE.flags >> 8) & 0xFF,
-            FIELDS_SCORE.len() as u32
-        );
+        assert_eq!((TYPE_INFO_SCORE.flags >> 8) & 0xFF, FIELDS_SCORE.len() as u32);
         assert_eq!((TYPE_INFO_HORN.flags >> 8) & 0xFF, FIELDS_HORN.len() as u32);
-        assert_eq!(
-            (TYPE_INFO_TRACKER.flags >> 8) & 0xFF,
-            FIELDS_TRACKER.len() as u32
-        );
+        assert_eq!((TYPE_INFO_TRACKER.flags >> 8) & 0xFF, FIELDS_TRACKER.len() as u32);
         assert!(OFF_HORN_SOUND_EFFECT + 4 <= HORN_SIZE);
         assert!(OFF_TRACKER_SPECIFIC + 1 <= TRACKER_SIZE);
         assert!(OFF_TRACKER_VEHICLES + 0x14 <= OFF_TRACKER_MAX_DIST);

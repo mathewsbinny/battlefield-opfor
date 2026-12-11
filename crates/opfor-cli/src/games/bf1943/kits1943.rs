@@ -62,12 +62,11 @@ fn asset_ref(
         .get(&key(partition))
         .ok_or_else(|| format!("{partition}.dbx is not in the bundle"))?;
     let d = EditDbx::parse(&entries[i].data).map_err(|e| format!("{partition}: dbx parse: {e}"))?;
-    let inst = d.of_type(suffix).into_iter().next().ok_or_else(|| {
-        format!(
-            "{partition}: no {} instance",
-            String::from_utf8_lossy(suffix)
-        )
-    })?;
+    let inst = d
+        .of_type(suffix)
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("{partition}: no {} instance", String::from_utf8_lossy(suffix)))?;
     let guid = d
         .attr(inst, b"guid")
         .ok_or_else(|| format!("{partition}: instance without a guid"))?;
@@ -82,9 +81,7 @@ fn asset_ref(
 /// `dbxbin` writes one). The first existing item is the pattern for added ones.
 fn set_ref_items(d: &mut EditDbx, arr: NodeId, refs: &[String]) -> Result<(), String> {
     if refs.is_empty() {
-        return d
-            .make_text(arr, b"")
-            .map_err(|e| format!("empty array: {e}"));
+        return d.make_text(arr, b"").map_err(|e| format!("empty array: {e}"));
     }
     let pattern = d
         .children(arr)
@@ -96,8 +93,7 @@ fn set_ref_items(d: &mut EditDbx, arr: NodeId, refs: &[String]) -> Result<(), St
         items.push(d.clone_node(pattern));
     }
     for (&item, r) in items.iter().zip(refs) {
-        d.set_ref(item, r.as_bytes())
-            .map_err(|e| format!("item ref: {e}"))?;
+        d.set_ref(item, r.as_bytes()).map_err(|e| format!("item ref: {e}"))?;
     }
     *d.children_mut(arr).map_err(|e| format!("array: {e}"))? = items;
     Ok(())
@@ -117,13 +113,7 @@ fn new_unlock(d: &mut EditDbx, weapon_ref: &str, u: &KitUnlock) -> NodeId {
     slot.extend_from_slice(&u32::from(u.slot).to_be_bytes());
     let slot = d.new_node(b"field", NUMBERS, &[(b"name", b"WeaponSlot")], b"", slot);
     let flag = |d: &mut EditDbx, name: &[u8], v: bool| {
-        d.new_node(
-            b"field",
-            BOOL,
-            &[(b"name", name)],
-            b"",
-            vec![0x01, u8::from(v)],
-        )
+        d.new_node(b"field", BOOL, &[(b"name", name)], b"", vec![0x01, u8::from(v)])
     };
     let selectable = flag(d, b"IsSelectable", u.selectable);
     let bundled = flag(d, b"IsBundledWithSelectable", u.bundled);
@@ -138,16 +128,9 @@ fn new_unlock(d: &mut EditDbx, weapon_ref: &str, u: &KitUnlock) -> NodeId {
 const BOOL: u8 = 6;
 
 /// Sets `WeaponUnlocks` to `unlocks` (an empty array when there are none). Unlocks already as wanted are kept.
-fn set_unlocks(
-    d: &mut EditDbx,
-    arr: NodeId,
-    unlocks: &[KitUnlock],
-    refs: &[String],
-) -> Result<(), String> {
+fn set_unlocks(d: &mut EditDbx, arr: NodeId, unlocks: &[KitUnlock], refs: &[String]) -> Result<(), String> {
     if unlocks.is_empty() {
-        return d
-            .make_text(arr, b"")
-            .map_err(|e| format!("empty array: {e}"));
+        return d.make_text(arr, b"").map_err(|e| format!("empty array: {e}"));
     }
     let have: Vec<NodeId> = d.children(arr).unwrap_or_default().to_vec();
     let current = read_unlocks(d, arr);
@@ -156,23 +139,14 @@ fn set_unlocks(
             .iter()
             .zip(unlocks.iter().zip(refs))
             .all(|((r, u0), (u, want))| {
-                r == want
-                    && u0.slot == u.slot
-                    && u0.selectable == u.selectable
-                    && u0.bundled == u.bundled
+                r == want && u0.slot == u.slot && u0.selectable == u.selectable && u0.bundled == u.bundled
             });
     if same && !have.is_empty() {
         return Ok(());
     }
-    d.make_container(arr)
-        .map_err(|e| format!("WeaponUnlocks: {e}"))?;
-    let kids: Vec<NodeId> = unlocks
-        .iter()
-        .zip(refs)
-        .map(|(u, r)| new_unlock(d, r, u))
-        .collect();
-    *d.children_mut(arr)
-        .map_err(|e| format!("WeaponUnlocks: {e}"))? = kids;
+    d.make_container(arr).map_err(|e| format!("WeaponUnlocks: {e}"))?;
+    let kids: Vec<NodeId> = unlocks.iter().zip(refs).map(|(u, r)| new_unlock(d, r, u)).collect();
+    *d.children_mut(arr).map_err(|e| format!("WeaponUnlocks: {e}"))? = kids;
     Ok(())
 }
 
@@ -236,9 +210,7 @@ pub fn write_soldier(
         .into_iter()
         .next()
         .ok_or("no SoldierEntityData instance")?;
-    let name = d
-        .child(soldier, b"Name")
-        .ok_or("SoldierEntityData without a Name")?;
+    let name = d.child(soldier, b"Name").ok_or("SoldierEntityData without a Name")?;
     d.set_text(name, kit.name.as_bytes())
         .map_err(|e| format!("Name: {e}"))?;
     let weapons = d
@@ -366,9 +338,7 @@ fn partition_name(entries: &[FbrbEntry], index: &HashMap<String, usize>, lower: 
 
 /// The partition a reference (`<partition>/<guid>`) names, lower case.
 fn ref_partition(r: &str) -> String {
-    r.rsplit_once('/')
-        .map_or(r, |(p, _)| p)
-        .to_ascii_lowercase()
+    r.rsplit_once('/').map_or(r, |(p, _)| p).to_ascii_lowercase()
 }
 
 /// The kit set the bundle's `teams` hold, in the form [`apply_kit_set`] writes back: each team's `Kits`, each kit's
@@ -376,11 +346,7 @@ fn ref_partition(r: &str) -> String {
 ///
 /// # Errors
 /// A team or kit partition missing or unreadable.
-pub fn capture_kit_set(
-    entries: &[FbrbEntry],
-    id: &str,
-    teams: &[String],
-) -> Result<KitSet, String> {
+pub fn capture_kit_set(entries: &[FbrbEntry], id: &str, teams: &[String]) -> Result<KitSet, String> {
     let index = dbx_index(entries);
     let mut set = KitSet {
         id: id.to_string(),
@@ -402,26 +368,18 @@ pub fn capture_kit_set(
             kits: Vec::new(),
         };
         for &item in d.children(kits).unwrap_or_default() {
-            let soldier = ref_partition(&String::from_utf8_lossy(
-                d.attr(item, b"ref").unwrap_or_default(),
-            ));
+            let soldier = ref_partition(&String::from_utf8_lossy(d.attr(item, b"ref").unwrap_or_default()));
             let s = *index
                 .get(&soldier)
                 .ok_or_else(|| format!("{team}: kit {soldier} is not in the bundle"))?;
-            kt.kits
-                .push(read_kit(entries, &index, &soldier, &entries[s].data)?);
+            kt.kits.push(read_kit(entries, &index, &soldier, &entries[s].data)?);
         }
         set.teams.push(kt);
     }
     Ok(set)
 }
 
-fn read_kit(
-    entries: &[FbrbEntry],
-    index: &HashMap<String, usize>,
-    soldier: &str,
-    dbx: &[u8],
-) -> Result<Kit, String> {
+fn read_kit(entries: &[FbrbEntry], index: &HashMap<String, usize>, soldier: &str, dbx: &[u8]) -> Result<Kit, String> {
     let d = EditDbx::parse(dbx).map_err(|e| format!("{soldier}: {e}"))?;
     let s = d
         .of_type(b".SoldierEntityData")
@@ -440,11 +398,7 @@ fn read_kit(
             if r != b"null" {
                 weapons.push(KitWeapon {
                     slot: u8::try_from(slot).unwrap_or(u8::MAX),
-                    partition: partition_name(
-                        entries,
-                        index,
-                        &ref_partition(&String::from_utf8_lossy(r)),
-                    ),
+                    partition: partition_name(entries, index, &ref_partition(&String::from_utf8_lossy(r))),
                 });
             }
         }
@@ -474,10 +428,8 @@ fn read_kit(
 pub fn cmd_kitset_capture(args: &[String]) -> Result<(), String> {
     let usage = "usage: opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <id>] [--team <partition>]...";
     let bundle = crate::bfbc1::flag_val(args, "--bundle").ok_or(usage)?;
-    let id = crate::bfbc1::flag_val(args, "--id").map_or_else(
-        || "captured".to_string(),
-        |p| p.to_string_lossy().into_owned(),
-    );
+    let id = crate::bfbc1::flag_val(args, "--id")
+        .map_or_else(|| "captured".to_string(), |p| p.to_string_lossy().into_owned());
     let mut teams: Vec<String> = args
         .windows(2)
         .filter(|w| w[0] == "--team")
@@ -519,19 +471,14 @@ pub(crate) mod tests {
         let asset = Element::container(
             &mut f,
             "instance",
-            &[
-                ("guid", asset_guid),
-                ("type", "GameSharedResources.SoldierAsset"),
-            ],
+            &[("guid", asset_guid), ("type", "GameSharedResources.SoldierAsset")],
             vec![],
         );
         let nm = Element::text(&mut f, "field", &[("name", "Name")], name);
         let w = items(
             &mut f,
             "Weapons",
-            &[
-                "a/1", "null", "a/2", "null", "null", "a/3", "null", "a/4", "a/5",
-            ],
+            &["a/1", "null", "a/2", "null", "null", "a/3", "null", "a/4", "a/5"],
         );
         let wf = Element::text(&mut f, "field", &[("name", "Weapon"), ("ref", "a/1")], "");
         let unlock = Element::container(&mut f, "complex", &[], vec![wf]);
@@ -562,10 +509,7 @@ pub(crate) mod tests {
         let w = Element::container(
             &mut f,
             "instance",
-            &[
-                ("guid", guid),
-                ("type", "GameSharedResources.SoldierWeaponAsset"),
-            ],
+            &[("guid", guid), ("type", "GameSharedResources.SoldierWeaponAsset")],
             vec![],
         );
         part(&mut f, vec![other, w])
@@ -644,10 +588,7 @@ pub(crate) mod tests {
                 }
                 for k in &t.kits {
                     if seen.insert(key(&k.soldier)) {
-                        out.push(entry(
-                            &format!("{}.dbx", k.soldier),
-                            soldier(&guid(), "KIT_UNSET"),
-                        ));
+                        out.push(entry(&format!("{}.dbx", k.soldier), soldier(&guid(), "KIT_UNSET")));
                     }
                     let weapons = k.weapons.iter().map(|w| &w.partition);
                     for p in weapons.chain(k.unlocks.iter().map(|u| &u.partition)) {
@@ -702,20 +643,11 @@ pub(crate) mod tests {
         );
         let demo = EditDbx::parse(&b[2].data).unwrap();
         let s = demo.of_type(b".SoldierEntityData")[0];
-        assert_eq!(
-            demo.text(demo.child(s, b"Name").unwrap()),
-            Some(&b"Infantry"[..])
-        );
+        assert_eq!(demo.text(demo.child(s, b"Name").unwrap()), Some(&b"Infantry"[..]));
         let w = refs(&b[2].data, b".SoldierEntityData", b"Weapons");
         assert_eq!(w.len(), 9);
-        assert_eq!(
-            w[0],
-            "objects/weapons/gun/12345678-abcd-0000-0000-000000000000"
-        );
-        assert_eq!(
-            w[8],
-            "objects/weapons/nade/87654321-abcd-0000-0000-000000000000"
-        );
+        assert_eq!(w[0], "objects/weapons/gun/12345678-abcd-0000-0000-000000000000");
+        assert_eq!(w[8], "objects/weapons/nade/87654321-abcd-0000-0000-000000000000");
         assert!(w[1..8].iter().all(|r| r == "null"));
         assert!(
             demo.children(demo.child(s, b"WeaponUnlocks").unwrap())
@@ -738,11 +670,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_missing_weapon_changes_nothing() {
-        let set = KitSet::parse(&SET.replace(
-            "slot 0 Objects/Weapons/Gun\n",
-            "slot 0 Objects/Weapons/Missing\n",
-        ))
-        .unwrap();
+        let set =
+            KitSet::parse(&SET.replace("slot 0 Objects/Weapons/Gun\n", "slot 0 Objects/Weapons/Missing\n")).unwrap();
         let mut b = bundle();
         let before = b.clone();
         let err = apply_kit_set(&mut b, &set).unwrap_err();

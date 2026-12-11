@@ -28,10 +28,7 @@ pub(crate) fn repair_entries(entries: &mut [FbrbEntry], label: &str) -> (usize, 
                 functions += r.functions;
             }
             Ok((None, _)) => {}
-            Err(err) => println!(
-                "[apt-fn2-fix] {label}:{}: not read ({err}) - left as it is",
-                e.name
-            ),
+            Err(err) => println!("[apt-fn2-fix] {label}:{}: not read ({err}) - left as it is", e.name),
         }
     }
     (movies, functions, read)
@@ -43,10 +40,7 @@ fn bundles_under(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         if p.is_dir() {
             bundles_under(&p, out);
-        } else if p
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
-        {
+        } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fbrb")) {
             out.push(p);
         }
     }
@@ -59,10 +53,7 @@ pub fn fix_bundles(bundles: &[PathBuf], check: bool) -> Result<usize, String> {
         let (ver, mut entries) = match read_fbrb(b) {
             Ok(x) => x,
             Err(e) => {
-                println!(
-                    "[apt-fn2-fix] {}: not a bundle ({e}) - skipped",
-                    b.display()
-                );
+                println!("[apt-fn2-fix] {}: not a bundle ({e}) - skipped", b.display());
                 continue;
             }
         };
@@ -133,11 +124,7 @@ mod tests {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();
                 eprintln!("{p}:{}: {r:?}", e.name);
                 if let Some(out) = out {
-                    assert_eq!(
-                        r.exchanged, r.functions,
-                        "{}: every function exchanged",
-                        e.name
-                    );
+                    assert_eq!(r.exchanged, r.functions, "{}: every function exchanged", e.name);
                     assert!(
                         opfor_apt::fn2::repair_res(&out).unwrap().0.is_none(),
                         "{}: idempotent",

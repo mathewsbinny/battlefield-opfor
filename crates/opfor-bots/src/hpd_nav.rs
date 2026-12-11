@@ -221,9 +221,7 @@ pub fn decode_hpd_route_graph(data: &[u8]) -> Result<HpdRouteGraph, String> {
         };
         let n_nodes = rd_u32_le(sec, 0).unwrap_or(0) as usize;
         let n_edges = rd_u32_le(sec, 4).unwrap_or(0) as usize;
-        let nodes_end = n_nodes
-            .checked_mul(HPD_NODE_LEN)
-            .and_then(|n| n.checked_add(8));
+        let nodes_end = n_nodes.checked_mul(HPD_NODE_LEN).and_then(|n| n.checked_add(8));
         let edges_end = nodes_end.and_then(|ne| n_edges.checked_mul(edge_len)?.checked_add(ne));
         let (Some(nodes_end), Some(edges_end)) = (nodes_end, edges_end) else {
             graph.bad_sectors += 1;
@@ -264,8 +262,7 @@ pub fn decode_hpd_route_graph(data: &[u8]) -> Result<HpdRouteGraph, String> {
 
         for e in 0..n_edges {
             let eoff = nodes_end + e * edge_len;
-            let (Some(src), Some(dst)) = (rd_u32_le(sec, eoff + 4), rd_u32_le(sec, eoff + 8))
-            else {
+            let (Some(src), Some(dst)) = (rd_u32_le(sec, eoff + 4), rd_u32_le(sec, eoff + 8)) else {
                 continue;
             };
             graph.raw_edges += 1;
@@ -356,11 +353,7 @@ impl HpdRouteGraph {
         };
         let mut g = WaypointGraph::new();
         for (i, n) in self.nodes.iter().enumerate() {
-            g.add_node(
-                WaypointId(id_base + i as u32),
-                fb_to_nemesis(n.pos_fb),
-                flags,
-            );
+            g.add_node(WaypointId(id_base + i as u32), fb_to_nemesis(n.pos_fb), flags);
         }
         for &(a, b) in &self.edges {
             g.connect_bidirectional(WaypointId(id_base + a), WaypointId(id_base + b), 1.0, flags);
@@ -401,22 +394,9 @@ pub fn build_route_navmesh_with(
     let mut next_id = 0u32;
     for &(graph, layer) in layers {
         if graph.nodes.len() <= exact_max_nodes {
-            add_exact_layer(
-                &mut mesh,
-                &mut stats,
-                &mut next_id,
-                graph,
-                layer.poly_flags(),
-            );
+            add_exact_layer(&mut mesh, &mut stats, &mut next_id, graph, layer.poly_flags());
         } else {
-            add_cell_layer(
-                &mut mesh,
-                &mut stats,
-                &mut next_id,
-                graph,
-                layer.poly_flags(),
-                cell_m,
-            );
+            add_cell_layer(&mut mesh, &mut stats, &mut next_id, graph, layer.poly_flags(), cell_m);
             stats.cell_layers += 1;
         }
     }
@@ -434,11 +414,7 @@ pub fn add_exact_layer(
     flags: PolyFlags,
 ) {
     let node_base = *next_id;
-    let pos: Vec<Vec3> = graph
-        .nodes
-        .iter()
-        .map(|n| fb_to_nemesis(n.pos_fb))
-        .collect();
+    let pos: Vec<Vec3> = graph.nodes.iter().map(|n| fb_to_nemesis(n.pos_fb)).collect();
     for p in &pos {
         let h = NODE_HALF_M;
         mesh.add_polygon(
@@ -515,10 +491,7 @@ pub fn add_cell_layer(
     let n = graph.nodes.len();
     let key = |i: usize| {
         let p = graph.nodes[i].pos_fb;
-        (
-            (p[0] / cell_m).floor() as i32,
-            (p[2] / cell_m).floor() as i32,
-        )
+        ((p[0] / cell_m).floor() as i32, (p[2] / cell_m).floor() as i32)
     };
     let keys: Vec<(i32, i32)> = (0..n).map(key).collect();
     let mut parent: Vec<u32> = (0..n as u32).collect();
@@ -562,12 +535,7 @@ pub fn add_cell_layer(
         // Counter-clockwise in Nemesis x / y (y = -z).
         mesh.add_polygon(
             PolyId(id),
-            vec![
-                corner(x0, z1),
-                corner(x1, z1),
-                corner(x1, z0),
-                corner(x0, z0),
-            ],
+            vec![corner(x0, z1), corner(x1, z1), corner(x1, z0), corner(x0, z0)],
             flags,
         );
         stats.cell_polys += 1;
@@ -575,28 +543,16 @@ pub fn add_cell_layer(
     // Cluster pair -> (squared length, midpoint) of the shortest edge joining them.
     let mut joins: BTreeMap<(u32, u32), (f32, [f32; 3])> = BTreeMap::new();
     for &(a, b) in &graph.edges {
-        let (Some(&ca), Some(&cb)) = (cluster_of.get(a as usize), cluster_of.get(b as usize))
-        else {
+        let (Some(&ca), Some(&cb)) = (cluster_of.get(a as usize), cluster_of.get(b as usize)) else {
             continue;
         };
         if ca == cb {
             continue;
         }
-        let (pa, pb) = (
-            graph.nodes[a as usize].pos_fb,
-            graph.nodes[b as usize].pos_fb,
-        );
-        let d2 = (0..3)
-            .map(|k| (pb[k] - pa[k]) * (pb[k] - pa[k]))
-            .sum::<f32>();
-        let mid = [
-            (pa[0] + pb[0]) * 0.5,
-            (pa[1] + pb[1]) * 0.5,
-            (pa[2] + pb[2]) * 0.5,
-        ];
-        let e = joins
-            .entry((ca.min(cb), ca.max(cb)))
-            .or_insert((f32::MAX, mid));
+        let (pa, pb) = (graph.nodes[a as usize].pos_fb, graph.nodes[b as usize].pos_fb);
+        let d2 = (0..3).map(|k| (pb[k] - pa[k]) * (pb[k] - pa[k])).sum::<f32>();
+        let mid = [(pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5, (pa[2] + pb[2]) * 0.5];
+        let e = joins.entry((ca.min(cb), ca.max(cb))).or_insert((f32::MAX, mid));
         if d2 < e.0 {
             *e = (d2, mid);
         }
@@ -618,10 +574,7 @@ pub fn resolve_level_hpds(
     level: Option<&str>,
 ) -> Vec<(std::path::PathBuf, HpdLayer)> {
     let layer_of = |p: &std::path::Path| {
-        let parent = p
-            .parent()
-            .and_then(|d| d.file_name())
-            .and_then(|n| n.to_str());
+        let parent = p.parent().and_then(|d| d.file_name()).and_then(|n| n.to_str());
         if parent.is_some_and(|n| n.eq_ignore_ascii_case("vehicle")) {
             HpdLayer::Vehicle
         } else {
@@ -631,11 +584,7 @@ pub fn resolve_level_hpds(
     let mut out = Vec::new();
     if let Some(c) = configured.map(str::trim).filter(|c| !c.is_empty()) {
         let p = std::path::Path::new(c);
-        let full = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            root.join(p)
-        };
+        let full = if p.is_absolute() { p.to_path_buf() } else { root.join(p) };
         let layer = layer_of(&full);
         let in_infantry = full
             .parent()
@@ -669,13 +618,9 @@ pub fn resolve_level_hpds(
             .join(&slug),
     ];
     if let Ok(rd) = std::fs::read_dir(root.join("modules")) {
-        let mut mods: Vec<std::path::PathBuf> =
-            rd.filter_map(Result::ok).map(|e| e.path()).collect();
+        let mut mods: Vec<std::path::PathBuf> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
         mods.sort();
-        dirs.extend(
-            mods.into_iter()
-                .map(|m| m.join("ai").join("levels").join(&slug)),
-        );
+        dirs.extend(mods.into_iter().map(|m| m.join("ai").join("levels").join(&slug)));
     }
     for d in dirs {
         for layer in [HpdLayer::Infantry, HpdLayer::Vehicle] {
@@ -829,11 +774,7 @@ mod tests {
         assert_eq!(g.sectors.len(), 2);
         assert_eq!(g.raw_nodes, 6);
         assert_eq!(g.raw_edges, 8);
-        assert_eq!(
-            g.nodes.len(),
-            5,
-            "the border node's two copies are one node"
-        );
+        assert_eq!(g.nodes.len(), 5, "the border node's two copies are one node");
         assert_eq!(g.edges.len(), 4, "directed pairs are one undirected edge");
         // Positions are read at +4 (not the id at +0) and are not shifted by the offsets.
         assert_eq!(g.nodes[0].pos_fb, [10.0, 120.0, 210.0]);
@@ -860,10 +801,7 @@ mod tests {
         assert!(last.distance(goal) < 1e-3);
         // Every waypoint is on the graph at its height (120-160 m), none at 0.
         for w in &path.waypoints {
-            assert!(
-                (119.0..=161.0).contains(&w.z),
-                "waypoint {w:?} off the graph's heights"
-            );
+            assert!((119.0..=161.0).contains(&w.z), "waypoint {w:?} off the graph's heights");
         }
         // The turning border node at (50, 130, 300) is on the path.
         let border = fb_to_nemesis([50.0, 130.0, 300.0]);
@@ -871,34 +809,21 @@ mod tests {
         // Midway along an edge locates too (corridor polygon).
         assert!(mesh.is_traversable(fb_to_nemesis([25.0, 122.5, 235.0]), LocomotionDomain::Foot));
         // Far off the graph, or 50 m under it, does not.
-        assert!(!mesh.is_traversable(
-            fb_to_nemesis([10.0, 120.0, 230.0 + 50.0]),
-            LocomotionDomain::Foot
-        ));
+        assert!(!mesh.is_traversable(fb_to_nemesis([10.0, 120.0, 230.0 + 50.0]), LocomotionDomain::Foot));
         assert!(!mesh.is_traversable(fb_to_nemesis([10.0, 70.0, 210.0]), LocomotionDomain::Foot));
         // Infantry polygons are not vehicle ground.
-        assert!(
-            mesh.find_path(start, goal, LocomotionDomain::Wheeled)
-                .is_none()
-        );
+        assert!(mesh.find_path(start, goal, LocomotionDomain::Wheeled).is_none());
     }
 
     #[test]
     fn vehicle_layer_shares_the_mesh_with_its_own_flags() {
         let g = decode_hpd_route_graph(&two_sector_level()).unwrap();
-        let (mesh, stats) =
-            build_route_navmesh(&[(&g, HpdLayer::Infantry), (&g, HpdLayer::Vehicle)]);
+        let (mesh, stats) = build_route_navmesh(&[(&g, HpdLayer::Infantry), (&g, HpdLayer::Vehicle)]);
         assert_eq!(stats.node_polys, 10);
         let start = fb_to_nemesis([10.0, 120.0, 210.0]);
         let goal = fb_to_nemesis([90.0, 160.0, 390.0]);
-        assert!(
-            mesh.find_path(start, goal, LocomotionDomain::Wheeled)
-                .is_some()
-        );
-        assert!(
-            mesh.find_path(start, goal, LocomotionDomain::Foot)
-                .is_some()
-        );
+        assert!(mesh.find_path(start, goal, LocomotionDomain::Wheeled).is_some());
+        assert!(mesh.find_path(start, goal, LocomotionDomain::Foot).is_some());
     }
 
     #[test]
@@ -934,19 +859,13 @@ mod tests {
         let g = decode_hpd_route_graph(&two_sector_level()).unwrap();
         // Force cells (limit 0), 4 m: every node is its own cluster here.
         let (mesh, stats) = build_route_navmesh_with(&[(&g, HpdLayer::Infantry)], 0, 4.0);
-        assert_eq!(
-            (stats.cell_layers, stats.cell_polys, stats.node_polys),
-            (1, 5, 0)
-        );
+        assert_eq!((stats.cell_layers, stats.cell_polys, stats.node_polys), (1, 5, 0));
         assert_eq!(stats.portals, 4);
         let start = fb_to_nemesis([10.5, 120.2, 210.3]);
         let goal = fb_to_nemesis([90.0, 160.0, 390.0]);
         let path = mesh.find_path(start, goal, LocomotionDomain::Foot).unwrap();
         for w in &path.waypoints {
-            assert!(
-                (119.0..=161.0).contains(&w.z),
-                "waypoint {w:?} off the graph's heights"
-            );
+            assert!((119.0..=161.0).contains(&w.z), "waypoint {w:?} off the graph's heights");
         }
         // Anywhere in a cluster's cell at its height locates; under it does not.
         assert!(mesh.is_traversable(fb_to_nemesis([11.9, 120.0, 211.9]), LocomotionDomain::Foot));
@@ -956,11 +875,7 @@ mod tests {
         let hpd = synth_hpd(&[(
             0x0101,
             [0.0, 100.0, 0.0, 50.0, 0.0, 100.0],
-            vec![
-                (1, [10.0, 5.0, 10.0]),
-                (2, [20.0, 5.0, 10.0]),
-                (3, [15.0, 9.0, 12.0]),
-            ],
+            vec![(1, [10.0, 5.0, 10.0]), (2, [20.0, 5.0, 10.0]), (3, [15.0, 9.0, 12.0])],
             vec![(0, 1)],
         )]);
         let g = decode_hpd_route_graph(&hpd).unwrap();
@@ -976,11 +891,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let eng = root.join("engine/Output/win32/ai/levels/sp_01");
         let modl = root.join("modules/bfbc2/ai/levels/mp_005");
-        for d in [
-            eng.join("infantry"),
-            eng.join("vehicle"),
-            modl.join("infantry"),
-        ] {
+        for d in [eng.join("infantry"), eng.join("vehicle"), modl.join("infantry")] {
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("pathdata.hpd"), b"x").unwrap();
         }

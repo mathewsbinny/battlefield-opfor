@@ -31,7 +31,10 @@ mod stext_guard;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943, weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{
+    bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943,
+    weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9,
+};
 
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
@@ -145,16 +148,12 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
                 .filter(|a| !a.starts_with("--"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-            let sources =
-                engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
+            let sources = engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
             cmd_setup_engine(root, &src, &sources)
         }
         "version" => {
             // what Setup compares with its own before it runs this CLI (SETUP-09)
-            println!(
-                "{}",
-                opfor_vfs::cli_spec::identity_line(env!("CARGO_PKG_VERSION"))
-            );
+            println!("{}", opfor_vfs::cli_spec::identity_line(env!("CARGO_PKG_VERSION")));
             Ok(())
         }
         "sync-cache" => cmd_sync_cache(root),
@@ -297,11 +296,7 @@ fn print_usage() {
     );
 }
 
-fn cmd_setup_engine(
-    root: &Path,
-    src: &Path,
-    sources: &engine_stage::BinarySources,
-) -> Result<(), String> {
+fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySources) -> Result<(), String> {
     if !src.join("BFBC2Game.exe").is_file() {
         return Err(format!("BFBC2Game.exe not found in {}", src.display()));
     }
@@ -356,23 +351,18 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     fs::write(&ledger_path, ledger).map_err(|e| e.to_string())?;
 
-    let stock_mft = root
-        .join("engine")
-        .join("Dist")
-        .join("win32")
-        .join("package.mft");
+    let stock_mft = root.join("engine").join("Dist").join("win32").join("package.mft");
     let cache_mft = root.join("cache").join("package.mft");
     if stock_mft.is_file() {
-        let (base, added) =
-            merge_package_mft(&stock_mft, &modules, &cache_mft).map_err(|e| e.to_string())?;
+        let (base, added) = merge_package_mft(&stock_mft, &modules, &cache_mft).map_err(|e| e.to_string())?;
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
     }
     // the modules' base layers (served as Dist\win32) in the engine's Dist bundle list, as package.mft's
     // `BundleTarget game:` lines name them (MENU-09: the Onslaught bases)
-    let bm_added = merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules)
-        .map_err(|e| e.to_string())?;
+    let bm_added =
+        merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules).map_err(|e| e.to_string())?;
     if bm_added > 0 {
         println!("cache/bundleManifest: registered {bm_added} module base-layer bundle(s).");
     }
@@ -416,11 +406,7 @@ pub(crate) fn cmd_build_hub(root: &Path) -> Result<(), String> {
 fn cmd_apt_info(path: &Path) -> Result<(), String> {
     let raw = fs::read(path).map_err(|e| e.to_string())?;
     let entries = opfor_apt::bigf::parse(&raw)?;
-    println!(
-        "{}: BIGF archive ({} entries)",
-        path.display(),
-        entries.len()
-    );
+    println!("{}: BIGF archive ({} entries)", path.display(), entries.len());
     let apt_len = entries
         .iter()
         .find(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
@@ -434,11 +420,7 @@ fn cmd_apt_info(path: &Path) -> Result<(), String> {
         {
             println!(
                 "    -> endian={}, movie_offset=0x{:x}, constants={}",
-                if ci.big_endian {
-                    "BE (Xbox 360)"
-                } else {
-                    "LE (PC)"
-                },
+                if ci.big_endian { "BE (Xbox 360)" } else { "LE (PC)" },
                 ci.movie_offset,
                 ci.count
             );
@@ -508,10 +490,7 @@ mod cli_spec_tests {
     /// `flag_str`, `has_flag`, `a == "--x"`, `w[0] == "--x"`.
     fn parsed_options() -> BTreeMap<String, BTreeSet<String>> {
         let mut files = Vec::new();
-        rust_files(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut files,
-        );
+        rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
         let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();
@@ -545,9 +524,7 @@ mod cli_spec_tests {
                     while let Some(i) = rest.find(pat) {
                         let lit = &rest[i + pat.len() - 2..];
                         let end = lit[1..].find('"').map_or(lit.len(), |e| e + 1);
-                        out.entry(func.clone())
-                            .or_default()
-                            .insert(lit[..end].to_string());
+                        out.entry(func.clone()).or_default().insert(lit[..end].to_string());
                         rest = &lit[end..];
                     }
                 }
@@ -561,10 +538,7 @@ mod cli_spec_tests {
         let arms = dispatch_arms();
         let names: BTreeSet<&str> = arms.iter().map(|(n, _)| n.as_str()).collect();
         for (name, _) in &arms {
-            assert!(
-                cli_spec::spec(name).is_some(),
-                "`{name}` has no cli_spec entry"
-            );
+            assert!(cli_spec::spec(name).is_some(), "`{name}` has no cli_spec entry");
         }
         for c in COMMANDS {
             assert!(

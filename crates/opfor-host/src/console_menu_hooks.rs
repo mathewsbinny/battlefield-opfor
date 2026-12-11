@@ -293,11 +293,7 @@ static ORIG_TEXT_BUILD: OnceLock<TextBuildFn> = OnceLock::new();
 static TEXT_BUILD_LOG_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_hud_getter(
-    this: *mut c_void,
-    edx: *mut c_void,
-    key_ptr: *const i8,
-) -> u32 {
+unsafe extern "fastcall" fn detour_hud_getter(this: *mut c_void, edx: *mut c_void, key_ptr: *const i8) -> u32 {
     if !key_ptr.is_null()
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
     {
@@ -317,11 +313,7 @@ unsafe extern "fastcall" fn detour_hud_getter(
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_generic_getter(
-    this: *mut c_void,
-    edx: *mut c_void,
-    key_ptr: *const i8,
-) -> u32 {
+unsafe extern "fastcall" fn detour_generic_getter(this: *mut c_void, edx: *mut c_void, key_ptr: *const i8) -> u32 {
     if !key_ptr.is_null()
         && let Ok(key) = unsafe { CStr::from_ptr(key_ptr) }.to_str()
     {
@@ -330,9 +322,7 @@ unsafe extern "fastcall" fn detour_generic_getter(
             return unsafe { crate::console_menu::extern_to_apt(&val) };
         }
         if let Some(val) = generic_getter_override(mode, key) {
-            crate::log_line(&format!(
-                "hk3(generic_getter): key='{key}' -> override '{val}'"
-            ));
+            crate::log_line(&format!("hk3(generic_getter): key='{key}' -> override '{val}'"));
         }
     }
     if let Some(orig) = ORIG_GENERIC_GETTER.get() {
@@ -354,17 +344,11 @@ unsafe extern "fastcall" fn detour_event_drain(this: *mut c_void, edx: *mut c_vo
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_font_load(
-    this: *mut c_void,
-    edx: *mut c_void,
-    name_str: *const usize,
-) -> usize {
+unsafe extern "fastcall" fn detour_font_load(this: *mut c_void, edx: *mut c_void, name_str: *const usize) -> usize {
     let label = if !name_str.is_null() {
         let cptr = unsafe { *name_str } as *const i8;
         if !cptr.is_null() {
-            unsafe { CStr::from_ptr(cptr) }
-                .to_str()
-                .unwrap_or("<non-utf8>")
+            unsafe { CStr::from_ptr(cptr) }.to_str().unwrap_or("<non-utf8>")
         } else {
             "<null-cstr>"
         }
@@ -381,11 +365,7 @@ unsafe extern "fastcall" fn detour_font_load(
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_text_build(
-    this: *mut c_void,
-    edx: *mut c_void,
-    info: *mut u32,
-) -> usize {
+unsafe extern "fastcall" fn detour_text_build(this: *mut c_void, edx: *mut c_void, info: *mut u32) -> usize {
     let Some(orig) = ORIG_TEXT_BUILD.get() else {
         return 0;
     };
@@ -461,8 +441,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_hud_getter as *const c_void,
         )
     } {
-        let _ = ORIG_HUD_GETTER
-            .set(unsafe { std::mem::transmute::<*const c_void, HudGetterFn>(tramp) });
+        let _ = ORIG_HUD_GETTER.set(unsafe { std::mem::transmute::<*const c_void, HudGetterFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -472,8 +451,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_generic_getter as *const c_void,
         )
     } {
-        let _ = ORIG_GENERIC_GETTER
-            .set(unsafe { std::mem::transmute::<*const c_void, GenericGetterFn>(tramp) });
+        let _ = ORIG_GENERIC_GETTER.set(unsafe { std::mem::transmute::<*const c_void, GenericGetterFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -483,8 +461,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_event_drain as *const c_void,
         )
     } {
-        let _ = ORIG_EVENT_DRAIN
-            .set(unsafe { std::mem::transmute::<*const c_void, EventDrainFn>(tramp) });
+        let _ = ORIG_EVENT_DRAIN.set(unsafe { std::mem::transmute::<*const c_void, EventDrainFn>(tramp) });
         installed += 1;
     }
     let mut expected = 3usize;
@@ -500,8 +477,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
                 detour_text_build as *const c_void,
             )
         } {
-            let _ = ORIG_TEXT_BUILD
-                .set(unsafe { std::mem::transmute::<*const c_void, TextBuildFn>(tramp) });
+            let _ = ORIG_TEXT_BUILD.set(unsafe { std::mem::transmute::<*const c_void, TextBuildFn>(tramp) });
             if initial_mode == ModeId::Bf1943 {
                 installed += 1;
             }
@@ -509,15 +485,10 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
     }
     if trace_fonts
         && let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                FONT_LOAD_ADDR,
-                &FONT_LOAD_PROLOGUE,
-                detour_font_load as *const c_void,
-            )
+            crate::hooks::install_detour(FONT_LOAD_ADDR, &FONT_LOAD_PROLOGUE, detour_font_load as *const c_void)
         }
     {
-        let _ = ORIG_FONT_LOAD
-            .set(unsafe { std::mem::transmute::<*const c_void, FontLoadFn>(tramp) });
+        let _ = ORIG_FONT_LOAD.set(unsafe { std::mem::transmute::<*const c_void, FontLoadFn>(tramp) });
         crate::log_line("font_trace: installed loadFont @ 0x00F9D0A0");
     }
     crate::log_line(&format!(
@@ -532,12 +503,8 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
 #[cfg(target_arch = "x86")]
 pub unsafe fn install_mainmenu_name_thunk(initial_mode: ModeId, root: &std::path::Path) -> usize {
     let (target_cstr, label) = match initial_mode {
-        ModeId::Bfbc1 if has_bfbc1_named_mainmenu(root) => {
-            (MAINMENU_BC1_CSTR, "menu/main/mainmenu_bc1")
-        }
-        ModeId::Bf1943 if has_bf1943_named_mainmenu(root) => {
-            (MAINMENU_BF1943_CSTR, "menu/main/mainmenu_bf1943")
-        }
+        ModeId::Bfbc1 if has_bfbc1_named_mainmenu(root) => (MAINMENU_BC1_CSTR, "menu/main/mainmenu_bc1"),
+        ModeId::Bf1943 if has_bf1943_named_mainmenu(root) => (MAINMENU_BF1943_CSTR, "menu/main/mainmenu_bf1943"),
         _ => return 0,
     };
     let ptr = target_cstr.as_ptr() as u32;
@@ -591,25 +558,13 @@ mod tests {
 
     #[test]
     fn generic_and_hud_getters_answer_console_externs_only() {
-        assert_eq!(
-            generic_getter_override(ModeId::Bf1943, "isTrial"),
-            Some("0")
-        );
-        assert_eq!(
-            generic_getter_override(ModeId::Bf1943, "hasCoralSea"),
-            Some("1")
-        );
+        assert_eq!(generic_getter_override(ModeId::Bf1943, "isTrial"), Some("0"));
+        assert_eq!(generic_getter_override(ModeId::Bf1943, "hasCoralSea"), Some("1"));
         assert_eq!(generic_getter_override(ModeId::Bfbc1, "hasCoralSea"), None);
-        assert_eq!(
-            generic_getter_override(ModeId::Bfbc1, "hasProfile"),
-            Some("1")
-        );
+        assert_eq!(generic_getter_override(ModeId::Bfbc1, "hasProfile"), Some("1"));
         assert_eq!(generic_getter_override(ModeId::Bfbc2, "isTrial"), None);
         assert_eq!(generic_getter_override(ModeId::Vietnam, "hasProfile"), None);
-        assert_eq!(
-            hud_getter_override(ModeId::Bf1943, "hasCoralSea"),
-            Some("1")
-        );
+        assert_eq!(hud_getter_override(ModeId::Bf1943, "hasCoralSea"), Some("1"));
         assert_eq!(hud_getter_override(ModeId::Bfbc2, "isTrial"), None);
     }
 
@@ -623,10 +578,7 @@ mod tests {
             filter_event(ModeId::Bf1943, "presenceOffline"),
             EventFilterDecision::Remap("presenceConnected")
         );
-        assert_eq!(
-            filter_event(ModeId::Bfbc1, "userLogin"),
-            EventFilterDecision::Pass
-        );
+        assert_eq!(filter_event(ModeId::Bfbc1, "userLogin"), EventFilterDecision::Pass);
         assert_eq!(
             filter_event(ModeId::Bfbc2, "showMarketplace"),
             EventFilterDecision::Pass
@@ -650,7 +602,10 @@ mod tests {
     fn ui7_opfor_device_extern_tracks_kbm_xbox_and_ps3() {
         assert_eq!(opfor_device_str(crate::ui_state::InputDevice::KeyboardMouse), "kbm");
         assert_eq!(opfor_device_str(crate::ui_state::InputDevice::GamepadXbox), "xbox");
-        assert_eq!(opfor_device_str(crate::ui_state::InputDevice::GamepadPlayStation), "ps3");
+        assert_eq!(
+            opfor_device_str(crate::ui_state::InputDevice::GamepadPlayStation),
+            "ps3"
+        );
         OPFOR_DEVICE.store(1, Ordering::Release);
         assert_eq!(generic_getter_override(ModeId::Bfbc2, "opforDevice"), Some("xbox"));
         assert_eq!(hud_getter_override(ModeId::Bf1943, "opforDevice"), Some("xbox"));

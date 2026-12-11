@@ -68,11 +68,7 @@ fn clean_name(raw: &str) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == ' ')
         .take(20)
         .collect();
-    if s.len() >= 2 {
-        s
-    } else {
-        "Player".to_string()
-    }
+    if s.len() >= 2 { s } else { "Player".to_string() }
 }
 
 /// Clan tag: ASCII letters and digits only, up to 4 (the game's own rule at 0x00743A70; OPFOR's
@@ -82,10 +78,7 @@ fn clean_tag(raw: &str) -> String {
     if t == "-1" {
         return String::new();
     }
-    t.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(4)
-        .collect()
+    t.chars().filter(char::is_ascii_alphanumeric).take(4).collect()
 }
 
 fn load_ini(path: &Path) -> (String, String) {
@@ -95,8 +88,8 @@ fn load_ini(path: &Path) -> (String, String) {
     if let Some(v) = crate::ini::get(&txt, "profile", "name") {
         name = clean_name(&v);
     }
-    if let Some(v) = crate::ini::get(&txt, "profile", "clantag")
-        .or_else(|| crate::ini::get(&txt, "profile", "clan_tag"))
+    if let Some(v) =
+        crate::ini::get(&txt, "profile", "clantag").or_else(|| crate::ini::get(&txt, "profile", "clan_tag"))
     {
         tag = clean_tag(&v);
     }
@@ -113,9 +106,7 @@ fn rewrite_profile_ini(existing: &str, name: &str, tag: &str) -> String {
     for raw in crate::ini::strip_bom(existing).lines() {
         let line = raw.trim();
         if line.starts_with('[') && line.ends_with(']') {
-            in_profile = line[1..line.len() - 1]
-                .trim()
-                .eq_ignore_ascii_case("profile");
+            in_profile = line[1..line.len() - 1].trim().eq_ignore_ascii_case("profile");
             if !in_profile {
                 rest.push_str(raw.trim_end_matches('\r'));
                 rest.push('\n');
@@ -124,11 +115,8 @@ fn rewrite_profile_ini(existing: &str, name: &str, tag: &str) -> String {
         }
         if in_profile {
             // other [profile] keys stay; name / clantag are the new ones
-            let key = line
-                .split_once('=')
-                .map(|(k, _)| k.trim().to_ascii_lowercase());
-            if !line.is_empty() && !matches!(key.as_deref(), Some("name" | "clantag" | "clan_tag"))
-            {
+            let key = line.split_once('=').map(|(k, _)| k.trim().to_ascii_lowercase());
+            if !line.is_empty() && !matches!(key.as_deref(), Some("name" | "clantag" | "clan_tag")) {
                 kept_profile_keys.push(raw.trim_end_matches('\r').to_string());
             }
             continue;
@@ -153,10 +141,7 @@ fn save_ini(p: &ProfileData) {
         let _ = fs::create_dir_all(parent);
     }
     let existing = crate::ini::read(&p.ini_path);
-    let _ = fs::write(
-        &p.ini_path,
-        rewrite_profile_ini(&existing, &p.name, &p.clan_tag),
-    );
+    let _ = fs::write(&p.ini_path, rewrite_profile_ini(&existing, &p.name, &p.clan_tag));
 }
 
 pub fn current_name() -> String {
@@ -178,9 +163,7 @@ pub fn current_tag() -> String {
 pub unsafe fn install(opfor_root: &Path) -> usize {
     let ini_path = opfor_root.join("user").join("profile.ini");
     let (name, clan_tag) = load_ini(&ini_path);
-    crate::log_line(&format!(
-        "profile: loaded name='{name}', clantag='{clan_tag}'"
-    ));
+    crate::log_line(&format!("profile: loaded name='{name}', clantag='{clan_tag}'"));
     if let Ok(mut g) = PROFILE.lock() {
         *g = Some(ProfileData {
             ini_path,
@@ -199,8 +182,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
                 detour_client_send_join as *const c_void,
             )
         } {
-            let _ = ORIG_SEND_JOIN
-                .set(unsafe { std::mem::transmute::<*const c_void, ClientSendJoinFn>(tramp) });
+            let _ = ORIG_SEND_JOIN.set(unsafe { std::mem::transmute::<*const c_void, ClientSendJoinFn>(tramp) });
             installed += 1;
         }
 
@@ -210,9 +192,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             let detour_addr = (detour_identity as *const () as usize).to_le_bytes();
             if unsafe { crate::hooks::write_code(IDENTITY_SLOT, &detour_addr) } {
                 installed += 1;
-                crate::log_line(
-                    "profile: scoreboard identity slot patched (replaces 'Human player')",
-                );
+                crate::log_line("profile: scoreboard identity slot patched (replaces 'Human player')");
             }
         }
     }
@@ -220,12 +200,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_identity(
-    self_ptr: *mut c_void,
-    edx: *mut c_void,
-    arg: i32,
-    out: *mut u8,
-) -> bool {
+unsafe extern "fastcall" fn detour_identity(self_ptr: *mut c_void, edx: *mut c_void, arg: i32, out: *mut u8) -> bool {
     let ok = if let Some(&orig) = ORIG_IDENTITY.get() {
         unsafe { orig(self_ptr, edx, arg, out) }
     } else {
@@ -385,15 +360,10 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     // Answer them immediately offline so the menu unlocks Multiplayer & Campaign without stalling.
     if active_mode == opfor_vfs::ModeId::Bfbc1 {
         match name {
-            "presenceRequestOnline"
-            | "readyToLogin"
-            | "presenceCreateAccount"
-            | "presenceRestartLogin" => {
+            "presenceRequestOnline" | "readyToLogin" | "presenceCreateAccount" | "presenceRestartLogin" => {
                 unsafe { send_simple_menu_event(ui, b"presenceConnected\0") };
                 PRESENCE_ANSWERED.store(true, std::sync::atomic::Ordering::Release);
-                crate::log_line(&format!(
-                    "profile(BFBC1): '{name}' -> sent offline 'presenceConnected'"
-                ));
+                crate::log_line(&format!("profile(BFBC1): '{name}' -> sent offline 'presenceConnected'"));
                 return true;
             }
             "memCardResponse" => {
@@ -413,10 +383,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
     // The PC engine answers none of the console ones; the host does, offline.
     if active_mode == opfor_vfs::ModeId::Bf1943 {
         match name {
-            "presenceRequestOnline"
-            | "readyToLogin"
-            | "presenceCreateAccount"
-            | "presenceRestartLogin" => {
+            "presenceRequestOnline" | "readyToLogin" | "presenceCreateAccount" | "presenceRestartLogin" => {
                 unsafe { send_simple_menu_event(ui, b"presenceConnected\0") };
                 PRESENCE_ANSWERED.store(true, std::sync::atomic::Ordering::Release);
                 crate::log_line(&format!(
@@ -459,15 +426,10 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
 
             let evt = unsafe { acquire(ui, std::ptr::null_mut()) };
             if !evt.is_null() {
-                let n = CString::new(current_name())
-                    .unwrap_or_else(|_| CString::new("Player").unwrap());
+                let n = CString::new(current_name()).unwrap_or_else(|_| CString::new("Player").unwrap());
                 let t = CString::new(current_tag()).unwrap_or_else(|_| CString::new("").unwrap());
                 unsafe {
-                    add_str(
-                        evt,
-                        std::ptr::null_mut(),
-                        b"presenceLoginAccount\0".as_ptr(),
-                    );
+                    add_str(evt, std::ptr::null_mut(), b"presenceLoginAccount\0".as_ptr());
                     add_val(evt, std::ptr::null_mut(), make_str(n.as_ptr().cast()));
                     add_val(evt, std::ptr::null_mut(), make_str(t.as_ptr().cast()));
                     queue(ui, std::ptr::null_mut(), evt);
@@ -484,10 +446,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                     p.name = clean_name(raw_name);
                     p.clan_tag = clean_tag(raw_tag);
                     save_ini(p);
-                    crate::log_line(&format!(
-                        "profile: saved name='{}', clantag='{}'",
-                        p.name, p.clan_tag
-                    ));
+                    crate::log_line(&format!("profile: saved name='{}', clantag='{}'", p.name, p.clan_tag));
                 }
             }
             true
@@ -528,21 +487,12 @@ mod tests {
     fn saving_keeps_the_other_sections() {
         let old = "\u{FEFF}[profile]\r\nname=Old\r\nclantag=XX\r\nregion=2\r\n\r\n[unlocks]\r\nall_progression=1\r\n[redeemed]\r\nf2000=1\r\n";
         let new = rewrite_profile_ini(old, "Ann", "AB1");
-        assert!(
-            new.starts_with("[profile]\nname=Ann\nclantag=AB1\nregion=2\n"),
-            "{new}"
-        );
+        assert!(new.starts_with("[profile]\nname=Ann\nclantag=AB1\nregion=2\n"), "{new}");
         assert!(new.contains("[unlocks]\nall_progression=1\n"));
         assert!(new.contains("[redeemed]\nf2000=1\n"));
         assert!(!new.contains("Old") && !new.contains('\u{FEFF}'));
-        assert_eq!(
-            crate::ini::get(&new, "redeemed", "f2000").as_deref(),
-            Some("1")
-        );
-        assert_eq!(
-            rewrite_profile_ini("", "Ann", ""),
-            "[profile]\nname=Ann\nclantag=\n"
-        );
+        assert_eq!(crate::ini::get(&new, "redeemed", "f2000").as_deref(), Some("1"));
+        assert_eq!(rewrite_profile_ini("", "Ann", ""), "[profile]\nname=Ann\nclantag=\n");
         let p = std::env::temp_dir().join(format!("bfo-profile-{}.ini", std::process::id()));
         std::fs::write(&p, old).unwrap();
         save_ini(&ProfileData {

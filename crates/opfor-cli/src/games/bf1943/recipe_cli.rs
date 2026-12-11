@@ -99,10 +99,7 @@ pub fn cmd_bf1943_recipe(args: &[String]) -> Result<(), String> {
             for r in &report {
                 println!("  {r}");
             }
-            println!(
-                "[bf1943-recipe] {} source bundles indexed",
-                index.sources.len()
-            );
+            println!("[bf1943-recipe] {} source bundles indexed", index.sources.len());
             fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
             for t in &targets {
                 let r = recipe::derive(&install.join(t), t, &index)?;
@@ -241,8 +238,7 @@ pub fn assemble_module(
             if let Some(plain) = t.strip_suffix(".ww2base") {
                 let p = mod_dir.join(plain);
                 if !p.is_file() {
-                    fs::copy(&out, &p)
-                        .map_err(|e| format!("{} -> {}: {e}", out.display(), p.display()))?;
+                    fs::copy(&out, &p).map_err(|e| format!("{} -> {}: {e}", out.display(), p.display()))?;
                 }
             }
         }
@@ -325,13 +321,20 @@ pub fn fill_made(
         .arg(made)
         .output()
         .map_err(|e| format!("{}: {e}", xenolith.display()))?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     if out.status.success() {
         for l in text.lines().filter(|l| !l.trim().is_empty()) {
             println!("  [bf1943-made] {l}");
         }
     } else if text.contains("unknown subcommand `bf1943-made`") {
-        println!("  [bf1943-made] {} has no bf1943-made (older than BF43-PORT-09): skipped", xenolith.display());
+        println!(
+            "  [bf1943-made] {} has no bf1943-made (older than BF43-PORT-09): skipped",
+            xenolith.display()
+        );
     } else {
         return Err(format!("xenolith bf1943-made failed: {}", text.trim()));
     }
@@ -342,7 +345,10 @@ pub fn fill_made(
         let _ = fs::remove_dir_all(&tmp_dir);
         let entries = entries?;
         let n = store_wanted(&wanted, made, &entries)?;
-        println!("  [bf1943-made] era-parity's HUD entries: {n} of {} the recipes ask for", entries.len());
+        println!(
+            "  [bf1943-made] era-parity's HUD entries: {n} of {} the recipes ask for",
+            entries.len()
+        );
     }
     Ok(())
 }
@@ -362,11 +368,7 @@ pub fn default_recipes(opfor: &Path) -> PathBuf {
 /// The error a fresh install stops with while made entries are missing.
 #[must_use]
 pub fn missing_message(rep: &ModuleReport, made: &Path) -> String {
-    let groups: Vec<String> = rep
-        .missing_by_group()
-        .iter()
-        .map(|(g, n)| format!("{g} {n}"))
-        .collect();
+    let groups: Vec<String> = rep.missing_by_group().iter().map(|(g, n)| format!("{g} {n}")).collect();
     format!(
         "BF1943: {} of the WW2-built bundles need entries only the retired WW2 rebuild made, and the made store {} \
          does not hold them (by producer: {}). Their producers are not ported to Rust yet (BF43-SETUP-01 follow-ups); \
@@ -397,12 +399,23 @@ pub fn cmd_bf1943_assemble(default_root: &Path, args: &[String]) -> Result<(), S
     };
     if args.iter().any(|a| a == "--fill") {
         // BF43-FRESH: the made store filled from the player's files first (as port-bf1943 does)
-        let ported = opfor.join("modules").join("bf1943").join("ported").join("dist").join("xenon");
+        let ported = opfor
+            .join("modules")
+            .join("bf1943")
+            .join("ported")
+            .join("dist")
+            .join("xenon");
         fill_made(
             &flag_val(args, "--xenolith").unwrap_or_else(|| opfor.join("utility").join("xenolith.exe")),
             &bfbc2,
-            &flag_val(args, "--xbla-dist")
-                .unwrap_or_else(|| opfor.join("work").join("bf1943").join("extracted").join("dist").join("xenon")),
+            &flag_val(args, "--xbla-dist").unwrap_or_else(|| {
+                opfor
+                    .join("work")
+                    .join("bf1943")
+                    .join("extracted")
+                    .join("dist")
+                    .join("xenon")
+            }),
             &ported,
             &ported.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb"),
             &recipes,
@@ -420,10 +433,7 @@ pub fn cmd_bf1943_assemble(default_root: &Path, args: &[String]) -> Result<(), S
         println!("  mismatch {t}: {n}: {w}");
     }
     if !rep.mismatched.is_empty() {
-        return Err(format!(
-            "{} entries differ from their recipes",
-            rep.mismatched.len()
-        ));
+        return Err(format!("{} entries differ from their recipes", rep.mismatched.len()));
     }
     if !rep.missing.is_empty() {
         return Err(missing_message(&rep, &made));
