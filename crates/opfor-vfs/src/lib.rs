@@ -7,6 +7,7 @@
 
 pub mod cli_spec;
 pub mod config;
+pub mod game_tier;
 pub mod inputmap;
 pub mod kitsets;
 
