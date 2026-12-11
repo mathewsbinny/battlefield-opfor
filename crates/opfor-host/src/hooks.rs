@@ -1404,7 +1404,8 @@ mod tests {
         let start = src
             .find("pub fn run_main_menu_command(")
             .expect("run_main_menu_command");
-        let body = &src[start..start + src[start..].find("\n}\n").expect("end of fn")];
+        // the function's closing brace is the first one at column 0 (LF or CRLF checkouts alike)
+        let body = &src[start..start + src[start..].find("\n}").expect("end of fn")];
         assert!(body.contains("detour_main_menu_disp("), "{body}");
         assert!(!body.contains("orig("), "{body}");
     }
