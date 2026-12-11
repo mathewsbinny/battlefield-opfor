@@ -83,11 +83,23 @@ battlefield-opfor/
   `stats_campaign.txt` and each era's folder of them, `eras\`, `base_bfbc2\`, `onslaught_times.ini`). The stock BFBC2
   folder is never written, and the game's own settings and key bindings under
   `Documents\Battlefield OPFOR\<era>` (the default `[paths] userdata`) are outside the folder and stay. `--dry-run`
-  counts what it would do and writes nothing. `--era <era>` takes out one era through the ledger as before (the era
-  ports' own files are not ledger-owned yet: only `--era all` removes them). An install made before this round gets
+  counts what it would do and writes nothing. An install made before this round gets
   its pre-install record at its next install or repair: its `engine\`, `cache\`, `modules\` and `user\` are then taken
   as the installer's and the game's, its `work\` is left as it is, and `config\` comes back to what it was at that run;
   with no record at all, `config\` and `work\` are left as they are.
+- **Uninstall one era (round UNINSTALL-ERAS):** `opfor-cli uninstall --era bfbc1|bf1943|bf1943plus|onslaught|vietnam`
+  leaves the folder as an install without that era would have it. Every era port step (the BFBC1, BF1943 and
+  Onslaught steps) records what it wrote under its own owner, `opfor:<era>:<step>`; the core steps that write into
+  the eras' modules (`gm3-data`, `console-movies`, `mp-navmeshes`, `mp-bots`, and `sync-cache`'s level registrations)
+  record a write under `modules\<era>\` as that era's (`opfor:bfbc1:mp-navmeshes`) and the rest as the core's. A
+  step that rewrites a file another era or the core holds (the shared `cache\` startup and localization bundles,
+  `cache\bundleManifest`, another era's startup) puts a layer on it, so the uninstall gives the file back as the
+  other owner left it; where another era's layer sits on top (BF1943's kit set over BFBC1's level registration), the
+  era's own change is taken out entry by entry (bundles) or line by line (text) and the rest is kept (if both eras
+  changed the same entry the uninstall stops before writing anything and names the era to take out first). A file
+  the era made goes with what other eras put on it, the era's manifest is left as an install without it writes it
+  (`enabled = false`), the folders it leaves empty go, and `sync-cache` runs again. An install made before this
+  round adopts an era's module files at the next repair of that era; until then `--era all` still removes them.
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands

@@ -952,21 +952,7 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
             }
         }
     }
-    let ons_manifest = format!(
-        "id = \"onslaught\"\r\n\
-         name = \"Onslaught Co-op\"\r\n\
-         era_order = 4\r\n\
-         enabled = {}\r\n\
-         matchmaking_mod_id = \"BC2\"\r\n\
-         label = \"BFBC2Ons\"\r\n\
-         accent_hex = \"#f07b19\"\r\n\
-         subtitle = \"4 Co-op Maps · AI\"\r\n\
-         menu_config = \"menuConfig\"\r\n\
-         hud_config = \"hudConfig\"\r\n\
-         game_tips = \"Menu/GameTips/GameTips\"\r\n\
-         kit_count = 4\r\n",
-        opts.enable_onslaught
-    );
+    let ons_manifest = onslaught_manifest(opts.enable_onslaught);
     led.install(
         EraScope::Onslaught.ledger_owner(),
         &[(
@@ -984,9 +970,59 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
     Ok(())
 }
 
+/// The Onslaught module's manifest (`write-manifests`).
+fn onslaught_manifest(enabled: bool) -> String {
+    format!(
+        "id = \"onslaught\"\r\n\
+         name = \"Onslaught Co-op\"\r\n\
+         era_order = 4\r\n\
+         enabled = {enabled}\r\n\
+         matchmaking_mod_id = \"BC2\"\r\n\
+         label = \"BFBC2Ons\"\r\n\
+         accent_hex = \"#f07b19\"\r\n\
+         subtitle = \"4 Co-op Maps · AI\"\r\n\
+         menu_config = \"menuConfig\"\r\n\
+         hud_config = \"hudConfig\"\r\n\
+         game_tips = \"Menu/GameTips/GameTips\"\r\n\
+         kit_count = 4\r\n"
+    )
+}
+
+/// The manifest `write-manifests` writes for an era an install leaves out (`enabled = false`), under the era's own
+/// owner; None for the core and for BF1943+ (whose manifest is written only when it is chosen).
+fn opted_out_manifest(scope: EraScope) -> Option<(String, Vec<u8>)> {
+    let mode = match scope {
+        EraScope::Vietnam => ModeId::Vietnam,
+        EraScope::Bfbc1 => ModeId::Bfbc1,
+        EraScope::Bf1943 => ModeId::Bf1943,
+        EraScope::Onslaught => {
+            return Some((
+                "modules/onslaught/manifest.toml".to_string(),
+                onslaught_manifest(false).into_bytes(),
+            ));
+        }
+        EraScope::Core | EraScope::Bf1943Plus => return None,
+    };
+    let slug = opfor_vfs::ModeTable::new(0x0F).spec(mode).slug;
+    Some((
+        format!("modules/{slug}/manifest.toml"),
+        render_mode_manifest(mode, false).into_bytes(),
+    ))
+}
+
 /// Runs one step as the installer does: the pre-install record first (the first run only), then the step, then what a
-/// captured core step wrote is recorded in the ledger under its own owner (round UNINSTALL-RESTORE).
+/// captured core step wrote is recorded in the ledger under its own owner (round UNINSTALL-RESTORE), and what an era
+/// port step wrote under its era's (round UNINSTALL-ERAS).
 fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
+    run_step_with(step_id, opts, || execute_step(step_id, opts))
+}
+
+/// [`run_step`] with the step's work given (the e2e tests stand in for the steps that need console sources).
+fn run_step_with(
+    step_id: &str,
+    opts: &InstallOpts,
+    work: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     if step_id != "preflight" && restore::PreInstall::ensure(&opts.opfor)? {
         println!(
             "  [ledger] recorded the folder before the install: {}",
@@ -994,9 +1030,15 @@ fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         );
     }
     let capture = restore::StepCapture::begin(&opts.opfor, step_id);
-    execute_step(step_id, opts)?;
+    let era_capture = eras::EraCapture::begin(&opts.opfor, step_id)?;
+    work()?;
     if let Some(c) = capture {
         println!("  [ledger] {}", c.finish(&opts.opfor)?);
+    }
+    if let Some(c) = era_capture {
+        for line in c.finish(&opts.opfor)? {
+            println!("  [ledger] {line}");
+        }
     }
     Ok(())
 }
@@ -1333,46 +1375,58 @@ pub fn uninstall_eras(
     let mut cache = StepCache::load(opfor);
     let mut actions = Vec::new();
 
-    let owners: Vec<(EraScope, &str)> = scopes
-        .iter()
-        .flat_map(|&scope| {
-            let mut o = Vec::new();
-            if scope == EraScope::Bf1943Plus {
-                o.push((scope, crate::plus1943::LEDGER_OWNER));
-            }
-            o.push((scope, scope.ledger_owner()));
-            // the core steps' own owners, last step first (UNINSTALL-RESTORE)
-            if scope == EraScope::Core {
-                o.extend(restore::CAPTURE_OWNERS.iter().rev().map(|w| (scope, *w)));
-            }
-            o
-        })
-        .collect();
-    for (scope, owner) in owners {
-        let plan = led
-            .uninstall(owner, dry_run)
-            .map_err(|e| format!("ledger uninstall {owner}: {e}"))?;
-        let summary = if plan.writes.is_empty() {
-            format!("{owner}: nothing recorded in ledger")
-        } else {
-            format!(
-                "{owner}: {} file(s) {}",
-                plan.writes.len(),
-                if dry_run {
-                    "would be reverted"
-                } else {
-                    "reverted"
-                }
+    for &scope in &scopes {
+        let family = scope.as_str();
+        let own = scope.ledger_owner();
+        let steps = eras::step_owners(&led, family)?;
+        // the core's manifest owner first, then its steps' owners (UNINSTALL-RESTORE); an era's step owners from the
+        // last step to the first (UNINSTALL-ERAS), then its manifest as an install without the era writes it
+        let mut owners: Vec<String> = Vec::new();
+        if scope == EraScope::Core {
+            owners.push(own.to_string());
+        }
+        owners.extend(steps.iter().cloned());
+        let opted_out = opted_out_manifest(scope).filter(|_| {
+            led.owner_files(own).is_ok_and(|f| !f.is_empty())
+        });
+        if scope != EraScope::Core && opted_out.is_none() {
+            owners.push(own.to_string());
+        }
+        for owner in &owners {
+            actions.push(eras::uninstall_owner(&mut led, opfor, owner, dry_run)?);
+        }
+        if let Some((rel, bytes)) = opted_out {
+            led.install(
+                own,
+                &[(rel.clone(), bytes)],
+                false,
+                &format!("SETUP-G1 manifest ({family}, enabled=false): uninstalled"),
+                dry_run,
             )
-        };
-        actions.push(summary);
+            .map_err(|e| format!("ledger install {own}: {e}"))?;
+            actions.push(format!(
+                "{own}: {rel} {} with enabled = false (as an install without {family} writes it)",
+                if dry_run { "would be written" } else { "written" }
+            ));
+        }
         if !dry_run {
             cache.clear_era(scope);
+            // the core steps that wrote into this era's module run again on the next install
+            for o in &steps {
+                if let Some(step) = o.rsplit(':').next() {
+                    cache.entries.remove(step);
+                }
+            }
         }
     }
 
     if !dry_run {
         cache.save(opfor)?;
+        let families: Vec<&str> = scopes.iter().map(|s| s.as_str()).collect();
+        let pruned = eras::prune_empty_dirs(opfor, &families)?;
+        if pruned > 0 {
+            actions.push(format!("{pruned} empty folder(s) removed"));
+        }
         if opfor
             .join("engine")
             .join("Dist")
@@ -1380,7 +1434,18 @@ pub fn uninstall_eras(
             .join("package.mft")
             .is_file()
         {
-            let _ = crate::cmd_sync_cache(opfor);
+            drop(led);
+            // recorded as the install's own sync-cache step records it
+            let capture = restore::StepCapture::begin(opfor, "sync-cache");
+            let era_capture = eras::EraCapture::begin(opfor, "sync-cache")?;
+            if crate::cmd_sync_cache(opfor).is_ok() {
+                if let Some(c) = capture {
+                    actions.push(c.finish(opfor)?);
+                }
+                if let Some(c) = era_capture {
+                    actions.extend(c.finish(opfor)?);
+                }
+            }
         }
     }
     Ok(actions)
@@ -1433,9 +1498,13 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
                 files.len()
             );
         }
-        for owner in restore::CAPTURE_OWNERS {
-            let files = led.owner_files(owner).map_err(|e| e.to_string())?;
-            println!("  ledger {owner:26} {} file(s)", files.len());
+        // the core steps' and the era steps' own owners (UNINSTALL-RESTORE, UNINSTALL-ERAS)
+        for owner in led.records().map_err(|e| e.to_string())?.into_keys() {
+            if owner.matches(':').count() < 2 {
+                continue;
+            }
+            let files = led.owner_files(&owner).map_err(|e| e.to_string())?;
+            println!("  ledger {owner:34} {} file(s)", files.len());
         }
         println!(
             "  BF1943+ (bf1943plus): {}",
@@ -1645,6 +1714,10 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
 /// The pre-install record, the core steps' capture and the full uninstall (round UNINSTALL-RESTORE).
 #[path = "install_restore.rs"]
 pub(crate) mod restore;
+
+/// The era port steps' writes through the ledger and the single-era uninstall (round UNINSTALL-ERAS).
+#[path = "install_eras.rs"]
+pub(crate) mod eras;
 
 #[cfg(test)]
 #[path = "install_e2e.rs"]
@@ -2139,8 +2212,15 @@ mod tests {
             uninstall_eras(&opts.opfor, "vietnam", true, false).is_err(),
             "--keep-settings is for --era all"
         );
-        assert!(msgs[0].contains("1 file(s) reverted"), "{msgs:?}");
-        assert!(!opts.opfor.join("modules/vietnam/manifest.toml").exists());
+        // UNINSTALL-ERAS: the era's manifest is left as an install without the era writes it
+        assert!(
+            msgs.iter().any(|m| m.contains("enabled = false")),
+            "{msgs:?}"
+        );
+        assert_eq!(
+            fs::read(opts.opfor.join("modules/vietnam/manifest.toml")).unwrap(),
+            render_mode_manifest(ModeId::Vietnam, false).into_bytes()
+        );
         assert!(opts.opfor.join("modules/bfbc1/manifest.toml").is_file());
     }
 }

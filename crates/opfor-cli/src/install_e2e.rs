@@ -511,9 +511,13 @@ fn uninstall_core_reverts_the_core_steps_through_the_ledger() {
     let t = tmp("corescope");
     let (opts, (before_files, _)) = core_install(&t);
     let opfor = opts.opfor.clone();
+    let recorded = all_owners(&opfor);
     let msgs = uninstall_eras(&opfor, "core", false, false).unwrap();
+    // every core step owner that recorded files (input-maps does not run on synthetic data)
     for owner in restore::CAPTURE_OWNERS {
-        assert!(msgs.iter().any(|m| m.starts_with(owner)), "{owner}: {msgs:?}");
+        if recorded.iter().any(|o| o == owner) {
+            assert!(msgs.iter().any(|m| m.starts_with(owner)), "{owner}: {msgs:?}");
+        }
     }
     let led = open_ledger(&opfor).unwrap();
     for owner in restore::CAPTURE_OWNERS {
@@ -626,4 +630,417 @@ fn a_core_install_from_the_stock_game_installs_and_uninstalls() {
     );
     assert_eq!(tree(&opfor).1, BTreeSet::new(), "no folder is left");
     assert_eq!(files_under(&bfbc2).len(), stock_before, "the stock folder is untouched");
+}
+
+// ---------------------------------------------------------------------------------- era ports (round UNINSTALL-ERAS)
+
+/// Sets (or adds) one entry of a bundle, making the bundle when it is missing, written as the era steps write bundles.
+fn fbrb_set(path: &Path, name: &str, data: &[u8]) {
+    let (ver, mut entries, zipped) = if path.is_file() {
+        let b = x360_frostbite::fbrb::Bundle::parse(&fs::read(path).unwrap()).unwrap();
+        (b.version, b.entries, b.layout.zipped)
+    } else {
+        (2, Vec::new(), true)
+    };
+    match entries.iter_mut().find(|e| e.name == name) {
+        Some(e) => e.data = data.to_vec(),
+        None => entries.push(FbrbEntry::new(name, "<non-resource>", data.to_vec())),
+    }
+    write_fbrb(path, ver, &entries, zipped).unwrap();
+}
+
+fn append(path: &Path, line: &str) {
+    let mut t = fs::read_to_string(path).unwrap_or_default();
+    t.push_str(line);
+    put(path, t.as_bytes());
+}
+
+/// The era steps (and the core steps writing into the eras' modules) that need console sources or levels, stood in
+/// for: each writes what its real step writes, as a function of the folder and the options: its era's module files,
+/// the shared `cache\` bundles (the level registrations, the localization overlay, the bundle manifest), a core entry
+/// (era-tags' kit set), the other era's startup (the console levels' registration), the eras' navmeshes.
+const STAND_INS: [&str; 15] = [
+    "bfbc1-port",
+    "bfbc1-ui-parity",
+    "bfbc1-mainmenu",
+    "bfbc1-movies",
+    "bfbc1-cutscenes",
+    "bfbc1-mp-loaders",
+    "bfbc1-navmeshes",
+    "bf1943-port",
+    "bf1943-era-parity",
+    "era-tags-bf1943",
+    "bfbc1-era-parity",
+    "gm3-data",
+    "bf1943-navmeshes",
+    "mp-navmeshes",
+    "mp-bots",
+];
+
+fn stand_in(id: &str, opts: &InstallOpts) {
+    let m = |rel: &str| opts.opfor.join(rel);
+    let startup = m("cache/startup-00.fbrb");
+    match id {
+        "bfbc1-port" => {
+            fbrb_set(
+                &m("modules/bfbc1/levels/sp_01/level-00.fbrb"),
+                "Levels/SP_01/SP_01.dbx",
+                b"bc1 level",
+            );
+            fbrb_set(&startup, "Levels/SP_01/Description.dbx", b"bc1 description");
+            append(
+                &m("cache/bundleManifest"),
+                "levels/sp_01/level\t11111111-0000-0000-0000-000000000000\t1\n",
+            );
+        }
+        "bfbc1-ui-parity" => {
+            fbrb_set(
+                &m("modules/bfbc1/menu/shared/fonts_us-00.fbrb"),
+                "Fonts/us_fonts.dbx",
+                b"bc1 fonts",
+            );
+            fbrb_set(
+                &m("modules/bfbc1/async/startup-00.fbrb"),
+                "Fonts/us_fonts.dbx",
+                b"bc1 fonts",
+            );
+            fbrb_set(&m("cache/overlay-00.fbrb"), "Localization/bc1.bin", b"bc1 strings");
+        }
+        "bfbc1-mainmenu" => fbrb_set(
+            &m("modules/bfbc1/menu/main/mainmenu-00.fbrb"),
+            "Menu/Main.dbx",
+            b"bc1 menu",
+        ),
+        "bfbc1-movies" => put(&m("modules/bfbc1/movies/intro.res"), b"bc1 movie"),
+        "bfbc1-cutscenes" => put(&m("modules/bfbc1/async/cutscenes.tsv"), b"cut01\tsp_01\n"),
+        "bfbc1-mp-loaders" => {
+            fbrb_set(&startup, "Levels/SP_01/Description.dbx", b"bc1 description + loader");
+            fbrb_set(
+                &m("modules/bfbc1/levels/sp_01/level-00.fbrb"),
+                "Levels/SP_01/Loader.dbx",
+                b"loader",
+            );
+        }
+        "bfbc1-navmeshes" => put(
+            &m("modules/bfbc1/ai/levels/sp_01_greenacres/infantry/pathdata.hpd"),
+            b"bc1 navmesh",
+        ),
+        "bf1943-port" => {
+            fbrb_set(
+                &m("modules/bf1943/levels/wake_island_s/level-00.fbrb"),
+                "Levels/Wake/Wake.dbx",
+                b"wake",
+            );
+            fbrb_set(
+                &m("modules/bf1943/menu/shared/fonts_us-00.fbrb"),
+                "Fonts/us_fonts.dbx",
+                b"ww2 fonts",
+            );
+            fbrb_set(
+                &m("modules/bf1943/menu/main/mainmenu-00.fbrb"),
+                "Menu/Main.dbx",
+                b"ww2 menu",
+            );
+            fbrb_set(&startup, "Levels/WAKE_ISLAND_S/Description.dbx", b"wake description");
+            fbrb_set(&m("cache/overlay-00.fbrb"), "Localization/ww2.bin", b"ww2 strings");
+            append(
+                &m("cache/bundleManifest"),
+                "levels/wake_island_s/level\t22222222-0000-0000-0000-000000000000\t1\n",
+            );
+            // the console levels are registered in every console era's startup too (port.rs)
+            let bc1 = m("modules/bfbc1/async/startup-00.fbrb");
+            if bc1.is_file() {
+                fbrb_set(&bc1, "Levels/WAKE_ISLAND_S/Description.dbx", b"wake description");
+            }
+        }
+        "bf1943-era-parity" => fbrb_set(
+            &m("modules/bf1943/levels/mp_common/ingame-00.fbrb"),
+            "Ui/Hud.dbx",
+            b"ww2 hud",
+        ),
+        "era-tags-bf1943" => {
+            fbrb_set(&startup, "Test/plain.dbx", b"plain + bf1943-vanilla kit set");
+            append(&m("modules/bf1943/manifest.toml"), "kit_stamped = true\r\n");
+        }
+        "bfbc1-era-parity" => {
+            fbrb_set(
+                &startup,
+                "Levels/SP_01/Description.dbx",
+                b"bc1 description + loader + parity",
+            );
+            fbrb_set(
+                &m("modules/bfbc1/menu/main/mainmenu-00.fbrb"),
+                "Menu/Parity.dbx",
+                b"bc1 parity",
+            );
+        }
+        "gm3-data" => {
+            for (era, name) in [
+                ("bf1943", "Menu/GameTips/pacific_GameTips.dbx"),
+                ("bfbc1", "Menu/GameTips/bc1_GameTips.dbx"),
+            ] {
+                let menu = m(&format!("modules/{era}/menu/main/mainmenu-00.fbrb"));
+                if menu.is_file() {
+                    fbrb_set(&menu, name, b"tips");
+                }
+            }
+        }
+        "bf1943-navmeshes" => {
+            put(
+                &m("modules/bf1943/ai/levels/wake_island_s/infantry/pathdata.hpd"),
+                b"wake navmesh",
+            );
+            fbrb_set(
+                &m("modules/bf1943/levels/wake_island_s/level-00.fbrb"),
+                "Ai/SectorOffsets.dbx",
+                b"offsets",
+            );
+        }
+        "mp-navmeshes" => {
+            put(
+                &m("modules/bfbc2/ai/levels/mp_001/infantry/pathdata.hpd"),
+                b"mp_001 navmesh",
+            );
+            if opts.enable_bfbc1 {
+                put(
+                    &m("modules/bfbc1/ai/levels/mp_01/infantry/pathdata.hpd"),
+                    b"bc1 mp navmesh",
+                );
+                fbrb_set(
+                    &m("modules/bfbc1/levels/sp_01/level-00.fbrb"),
+                    "Ai/Pathfinding.dbx",
+                    b"wired",
+                );
+            }
+        }
+        "mp-bots" => fbrb_set(
+            &m("modules/stockmp/levels/mp_001/level-00.fbrb"),
+            "Ai/Bots.dbx",
+            b"bots",
+        ),
+        other => panic!("no stand-in for {other}"),
+    }
+}
+
+/// A synthetic bfo folder `sub` with BFBC1 and / or BF1943 chosen (the synthetic stock tree shared).
+fn era_opts(t: &Tmp, sub: &str, bfbc1: bool, bf1943: bool) -> InstallOpts {
+    let (bfbc2, opfor) = (t.0.join("bfbc2"), t.0.join(sub));
+    if !bfbc2.is_dir() {
+        synthetic_stock(&bfbc2);
+    }
+    synthetic_bfo(&opfor);
+    // no xenolith: sync-cache's console-level registration (run by xenolith) is the real game's, not this fixture's
+    fs::remove_file(opfor.join("utility").join("xenolith.exe")).unwrap();
+    let mut o = opts_for(&bfbc2, &opfor, None);
+    o.enable_bfbc1 = bfbc1;
+    o.enable_bf1943 = bf1943;
+    o
+}
+
+/// The install graph in order, as `run_plan` runs it: the core steps that run on synthetic data, the stand-ins for
+/// the chosen eras' steps (each through the installer's capture), the rest (input-maps, bfbc2-menus, console-movies)
+/// left out.
+fn era_install(opts: &InstallOpts) {
+    let mut cache = StepCache::load(&opts.opfor);
+    for spec in INSTALL_GRAPH {
+        let chosen = match spec.era {
+            EraScope::Bfbc1 => opts.enable_bfbc1,
+            EraScope::Bf1943 => opts.enable_bf1943,
+            EraScope::Onslaught => opts.enable_onslaught,
+            EraScope::Bf1943Plus => opts.enable_bf1943plus,
+            EraScope::Core | EraScope::Vietnam => true,
+        };
+        let id = spec.id;
+        if !chosen {
+            continue;
+        }
+        if CORE_SYNTHETIC.contains(&id) {
+            run_step(id, opts).unwrap_or_else(|e| panic!("{id}: {e}"));
+        } else if STAND_INS.contains(&id) {
+            run_step_with(id, opts, || {
+                stand_in(id, opts);
+                Ok(())
+            })
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
+        } else {
+            continue;
+        }
+        cache
+            .entries
+            .insert(id.to_string(), step_hash_and_outputs(spec, opts).0);
+        cache.save(&opts.opfor).unwrap();
+    }
+}
+
+/// The installed folder: every file and folder but the installer's own state (`ledger\`, whose records and step
+/// cache name what was installed when), and the module state `ledger\state.toml` that sync-cache writes.
+fn installed(root: &Path) -> (Tree, Option<Vec<u8>>) {
+    let (files, dirs) = tree(root);
+    let keep = |k: &String| !(k == "ledger" || k.starts_with("ledger/"));
+    (
+        (
+            files.into_iter().filter(|(k, _)| keep(k)).collect(),
+            dirs.into_iter().filter(keep).collect(),
+        ),
+        fs::read(root.join("ledger/state.toml")).ok(),
+    )
+}
+
+/// Every contribution is the file as recorded (a layer under another is "buried", never changed outside the ledger
+/// or missing).
+fn assert_consistent(led: &xenolith_ledger::ledger::Ledger) {
+    let st = led.status().unwrap();
+    assert!(
+        st.iter().all(|l| l.ends_with(" ok") || l.contains(" buried under ")),
+        "{st:?}"
+    );
+}
+
+fn all_owners(opfor: &Path) -> Vec<String> {
+    open_ledger(opfor).unwrap().records().unwrap().into_keys().collect()
+}
+
+/// Installs core + BFBC1 + BF1943, takes `gone` out, and checks the folder against an install of core + the other era
+/// alone (byte for byte, files and folders); then `--era all` returns it to the folder before the install.
+fn one_era_out(gone: &str) {
+    let t = tmp(&format!("eras-{gone}"));
+    let a = era_opts(&t, "a", true, true);
+    let (before_files, before_dirs) = tree(&a.opfor);
+    era_install(&a);
+    let opfor = a.opfor.clone();
+
+    // every file the install wrote is held by an owner
+    let led = open_ledger(&opfor).unwrap();
+    let mut owned = BTreeSet::new();
+    for o in all_owners(&opfor) {
+        owned.extend(led.owner_files(&o).unwrap().into_iter().map(|f| f.to_ascii_lowercase()));
+    }
+    let unowned: Vec<String> = files_under(&opfor)
+        .into_iter()
+        .filter(|f| !before_files.contains_key(f) && !f.starts_with("ledger/"))
+        .filter(|f| !owned.contains(&f.to_ascii_lowercase()))
+        .collect();
+    assert!(unowned.is_empty(), "written outside the ledger: {unowned:?}");
+    // the shared startup bundle: the core's seed, BFBC1's registration, BF1943's on top, BFBC1's parity over both
+    assert_eq!(
+        led.holders("cache/startup-00.fbrb").unwrap(),
+        [
+            "opfor:core:bootstrap-cache",
+            "opfor:bfbc1:bfbc1-port",
+            "opfor:bf1943:bf1943-port",
+            "opfor:bfbc1:bfbc1-era-parity"
+        ]
+    );
+    assert_eq!(
+        led.holders("modules/bfbc1/async/startup-00.fbrb").unwrap(),
+        ["opfor:bfbc1:bfbc1-ui-parity", "opfor:bf1943:bf1943-port"],
+        "BF1943's registration in BFBC1's startup is BF1943's layer"
+    );
+    assert_eq!(
+        led.holders("modules/bfbc1/ai/levels/mp_01/infantry/pathdata.hpd")
+            .unwrap(),
+        ["opfor:bfbc1:mp-navmeshes"],
+        "a core step's write into an era's module is the era's"
+    );
+    assert_eq!(
+        led.holders("modules/bfbc2/ai/levels/mp_001/infantry/pathdata.hpd")
+            .unwrap(),
+        ["opfor:core:mp-navmeshes"]
+    );
+    assert_eq!(
+        led.holders("modules/bf1943/menu/main/mainmenu-00.fbrb").unwrap(),
+        ["opfor:bf1943:bf1943-port"],
+        "gm3-data's rewrite restated by the era's owner"
+    );
+    assert_consistent(&led);
+    drop(led);
+
+    // a dry run changes nothing
+    let full = tree(&opfor);
+    let dry = uninstall_eras(&opfor, gone, false, true).unwrap();
+    assert!(dry.iter().any(|l| l.contains("would be")), "{dry:?}");
+    assert_eq!(tree(&opfor), full, "a dry run changed the folder");
+
+    let msgs = uninstall_eras(&opfor, gone, false, false).unwrap();
+    println!("{msgs:?}");
+    assert!(
+        msgs.iter().any(|l| l.contains("separated")),
+        "a buried layer was separated: {msgs:?}"
+    );
+    let led = open_ledger(&opfor).unwrap();
+    assert!(
+        all_owners(&opfor)
+            .iter()
+            .all(|o| !o.starts_with(&format!("opfor:{gone}:"))),
+        "{:?}",
+        all_owners(&opfor)
+    );
+    assert_consistent(&led);
+    drop(led);
+
+    // the reference: core + the other era alone
+    let b = era_opts(&t, "b", gone != "bfbc1", gone != "bf1943");
+    era_install(&b);
+    let ((a_files, a_dirs), a_state) = installed(&opfor);
+    let ((b_files, b_dirs), b_state) = installed(&b.opfor);
+    let diff = differing(&a_files, &b_files);
+    assert!(
+        diff.is_empty(),
+        "--era {gone} left the folder unlike an install without it: {diff:?}"
+    );
+    assert_eq!(a_dirs, b_dirs, "folders");
+    assert_eq!(a_state, b_state, "ledger/state.toml");
+
+    // then everything: back to the folder before the install
+    uninstall_eras(&opfor, "all", false, false).unwrap();
+    let (after_files, after_dirs) = tree(&opfor);
+    let diff = differing(&before_files, &after_files);
+    assert!(diff.is_empty(), "--era all after --era {gone}: {diff:?}");
+    assert_eq!(after_dirs, before_dirs, "folders");
+}
+
+#[test]
+fn uninstalling_bfbc1_leaves_core_and_bf1943_as_installed_without_it() {
+    one_era_out("bfbc1");
+}
+
+#[test]
+fn uninstalling_bf1943_leaves_core_and_bfbc1_as_installed_without_it() {
+    one_era_out("bf1943");
+}
+
+/// An install from before this round: BFBC1's files are there but unrecorded. A BF1943 step that registers its levels
+/// in BFBC1's startup adopts that file over its bytes from before the step, so `--era bf1943` gives BFBC1's startup back
+/// (not removed), and BF1943's own files go.
+#[test]
+fn uninstalling_an_era_gives_back_another_eras_unrecorded_file() {
+    let t = tmp("eras-legacy");
+    let opts = era_opts(&t, "a", false, true);
+    era_install(&opts);
+    let bc1_startup = opts.opfor.join("modules/bfbc1/async/startup-00.fbrb");
+    fbrb_set(&bc1_startup, "Fonts/us_fonts.dbx", b"bc1 fonts from an earlier install");
+    let bc1_before = fs::read(&bc1_startup).unwrap();
+    run_step_with("bf1943-port", &opts, || {
+        stand_in("bf1943-port", &opts);
+        Ok(())
+    })
+    .unwrap();
+    assert_ne!(
+        fs::read(&bc1_startup).unwrap(),
+        bc1_before,
+        "the stand-in registered Wake there"
+    );
+    let led = open_ledger(&opts.opfor).unwrap();
+    assert_eq!(
+        led.holders("modules/bfbc1/async/startup-00.fbrb").unwrap(),
+        ["opfor:bf1943:bf1943-port"]
+    );
+    drop(led);
+    uninstall_eras(&opts.opfor, "bf1943", false, false).unwrap();
+    assert_eq!(
+        fs::read(&bc1_startup).unwrap(),
+        bc1_before,
+        "BFBC1's startup as it was before the BF1943 step"
+    );
+    assert!(!opts.opfor.join("modules/bf1943/levels").exists());
 }

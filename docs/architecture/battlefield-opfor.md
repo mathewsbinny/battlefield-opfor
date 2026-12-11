@@ -25,7 +25,8 @@ checker, KB1).
 `config/` (opfor.ini, display.ini, launch.ini, maps.ini), `user/` (profile, stats, logs), `cache/` (merged
 `package.mft`, `bundleManifest`, startup and overlay bundles), `ledger/` (module state, the install ledger, the
 step cache and `pre-install.tsv`, the folder as it was before the first install: `opfor-cli uninstall --era all`
-returns the folder to it, `--keep-settings` keeping `config/*.ini` and `user/` but its logs; README, "Uninstall"),
+returns the folder to it, `--keep-settings` keeping `config/*.ini` and `user/` but its logs; `--era <era>` takes one
+era out through its step owners `opfor:<era>:<step>`; README, "Uninstall"),
 `engine/` (the staged stock
 engine and data), `modules/<era>/`, `utility/` (`opfor-cli.exe`, `xenolith.exe`). The game's own user data
 (settings, key bindings, screenshots) goes to `<Documents>/Battlefield OPFOR/<BFBC2 | BFBC1 | BF1943>` (bfo-fix3).

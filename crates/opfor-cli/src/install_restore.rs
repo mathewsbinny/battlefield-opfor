@@ -87,6 +87,7 @@ pub fn capture_spec(step: &str) -> Option<(&'static str, &'static [&'static str]
 }
 
 /// The owners of [`capture_spec`], in install order.
+#[cfg(test)]
 pub const CAPTURE_OWNERS: [&str; 6] = [
     "opfor:core:stage-engine",
     "opfor:core:bootstrap-cache",
@@ -96,7 +97,7 @@ pub const CAPTURE_OWNERS: [&str; 6] = [
     "opfor:core:sync-cache",
 ];
 
-type Stat = (u64, u128);
+pub(super) type Stat = (u64, u128);
 
 fn stat_of(p: &Path) -> Option<Stat> {
     let m = fs::metadata(p).ok()?;
@@ -109,7 +110,7 @@ fn stat_of(p: &Path) -> Option<Stat> {
 }
 
 /// Every file under `opfor\<rel>` (or that one file), install-relative and `/`-separated, with its size and time.
-fn scan(opfor: &Path, rels: &[&str]) -> BTreeMap<String, Stat> {
+pub(super) fn scan(opfor: &Path, rels: &[&str]) -> BTreeMap<String, Stat> {
     fn walk(opfor: &Path, dir: &Path, out: &mut BTreeMap<String, Stat>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
         for e in rd.flatten() {
@@ -143,7 +144,7 @@ fn rel_of(opfor: &Path, p: &Path) -> String {
 }
 
 /// Every folder under `opfor\<root>` (the root included when it is there), install-relative.
-fn dirs_under(opfor: &Path, root: &str) -> Vec<String> {
+pub(super) fn dirs_under(opfor: &Path, root: &str) -> Vec<String> {
     fn walk(opfor: &Path, dir: &Path, out: &mut Vec<String>) {
         out.push(rel_of(opfor, dir));
         let Ok(rd) = fs::read_dir(dir) else { return };
