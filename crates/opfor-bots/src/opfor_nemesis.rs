@@ -2520,7 +2520,7 @@ pub fn install_concealment(
         Ok(None) => {
             adapter.set_concealment(None);
             format!(
-                "'{}' has no CONC layer (bake it with ground cover); bots see through grass; {grass_line}",
+                "'{}' has no CONC layer: a stale bake (run Setup's install or repair); bots see through grass; {grass_line}",
                 path.display()
             )
         }

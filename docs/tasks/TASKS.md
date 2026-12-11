@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1052 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 114, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 701, Dropped or merged 152.
+1053 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 115, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 701, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (114)
+## Queued next (115)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -136,6 +136,7 @@
 | BF43-SETUP-04 | xenolith, bfo | pacific | BF1943 Vanilla's own recipe set and producers: Vanilla built from BF1943's own content (no Vietnam sea mist or Isla Inocentes shoreline, BF1943's own weapons and balance): BF43-SETUP-01: the installed BF1943 and its recipes are BF1943+ content (Vietnam sea mist and the Isla Inocentes shoreline on Wake, BFBC2-aligned weapons). Vanilla must be 100% faithful, so it needs its own recipe ... |  |  |
 | BF43-PORT-13 | bfo, xenolith | pacific | BF1943 recipes: re-derive the 35 wave entries from today's decoder, source 12 ui entries from era-parity, find hud_root.dbx's producer, and wire bf1943-made into bfo's port-bf1943: BF43-PORT-09: (1) 35 wave .res recipe lines hold hashes from older conversions made with the SIMD decoder path; today's Rust decoder matches ffmpeg's C path (the 2026-11-22 oracle sound ruling), so the recipe lines ... |  |  |
 | EDIT-07 | suite | editor | The asset viewer: one audit and modding viewer in the editor's asset browser (panels P1-P16, compare mode): Unified 16-panel audit & modding Asset Viewer in the editor's asset browser (absorbs AV-P1 through AV-P16) in 3 slices: (1) Compare-to-ground-truth + DBX diff + headless `bc2tools assetaudit` (P13), Geometry & LODs ... |  |  |
+| CONC-ALL | suite, causeway, bfo | navai | Every causeway bake carries its concealment layer: ground cover on the Package and BF1943 levels, stale bakes rebaked: 22 of NAV-BAKE's 73 bakes had no CONC. Causes: the Package levels' bundles are deltas over their registry targets (visual terrain, mask-tile atlas and undergrowth meshes now read through the level's stacks) ... | BOT-18 |  |
 
 ## Queued: battlefield-opfor's phase (7)
 

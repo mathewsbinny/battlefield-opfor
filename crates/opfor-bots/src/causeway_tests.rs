@@ -247,6 +247,14 @@ fn real_level() -> Option<(PathBuf, Vec<u8>)> {
     if !nav.is_file() {
         return None;
     }
+    // round CONC-ALL: an install's stale bake (no CONC) is refused by the host loader; skip until Setup re-bakes it
+    if let Some(why) = std::fs::read(&nav)
+        .ok()
+        .and_then(|b| crate::causeway_nav::stale_bake(&b))
+    {
+        eprintln!("real level {}: {why}; skipped", nav.display());
+        return None;
+    }
     let scene = std::fs::read(crate::causeway_nav::scene_beside(&nav)).ok()?;
     Some((nav, scene))
 }
@@ -627,6 +635,9 @@ fn a_baked_levels_cwnav_loads_in_the_host_loader() {
         eprintln!("nav-bake: NAV_BAKE_CWNAV not set; skipped");
         return;
     };
+    // round CONC-ALL: every bake carries the concealment layer (empty with a reason when the level has no grass)
+    let raw = std::fs::read(&path).expect("the .cwnav");
+    assert_eq!(crate::causeway_nav::stale_bake(&raw), None, "a stale bake");
     let t0 = std::time::Instant::now();
     let h = NavHandle::load(&path, 4).expect("the host loader");
     let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -762,6 +773,26 @@ fn grass_setting_comes_from_dev_then_settings_ini() {
     assert_eq!(GrassSetting::Enhanced.view().draw_distance(55.0), 96.0);
     assert!(cfg.apply_key("bot_concealment", "off"));
     assert!(!cfg.concealment);
+}
+
+#[test]
+fn the_host_loader_refuses_a_stale_bake_without_conc() {
+    // round CONC-ALL: the wall bakes without grass; this runtime's causeway (before .cwnav 1.6) writes no CONC for it,
+    // which is what an install's old bake looks like; the meadow has one
+    assert!(
+        crate::causeway_nav::stale_bake(wall())
+            .is_some_and(|w| w.starts_with("stale bake (.cwnav 1.")),
+        "{:?}",
+        crate::causeway_nav::stale_bake(wall())
+    );
+    assert_eq!(crate::causeway_nav::stale_bake(meadow()), None);
+    let dir = std::env::temp_dir().join(format!("opfor-conc-all-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stale = dir.join("wall.cwnav");
+    std::fs::write(&stale, wall()).expect("write");
+    let err = NavHandle::load(&stale, 2).err().expect("refused");
+    assert!(err.contains("stale bake"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
