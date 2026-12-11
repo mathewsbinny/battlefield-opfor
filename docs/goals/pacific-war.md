@@ -44,7 +44,7 @@ are gone.
 - Planes are single-seaters for bot routing (2026-11-16): bot pilots dogfight and attack, and bail out or fly back
   to repair when damaged.
 - **The BF1943 repositories retired** (2026-11-27): project-opfor-bf1943 and operation-rising-sun are archived.
-  BF1943 is covered here, and bf1943-tool-suite stays.
+  BF1943 is covered here. bf1943-tool-suite was retired and archived too (2026-12-10).
 - **The three-repo plan** (2026-11-27): the WW2 pipeline moves from project-opfor-bfbc2 into xenolith, and
   battlefield-opfor is rebuilt on it.
 
