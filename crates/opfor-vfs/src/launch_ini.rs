@@ -7,7 +7,15 @@
 use crate::EraId;
 
 /// The handoff's keys, in the order [`LaunchIni::to_ini`] writes them.
-pub const KEYS: [&str; 7] = ["mode", "level", "profile_name", "clan_tag", "width", "height", "fullscreen"];
+pub const KEYS: [&str; 7] = [
+    "mode",
+    "level",
+    "profile_name",
+    "clan_tag",
+    "width",
+    "height",
+    "fullscreen",
+];
 
 /// What `OPFOR.exe` hands the engine for one launch.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -56,7 +64,9 @@ impl LaunchIni {
             if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
                 continue;
             }
-            let Some((key, val)) = line.split_once('=') else { continue };
+            let Some((key, val)) = line.split_once('=') else {
+                continue;
+            };
             let val = val.trim();
             match key.trim() {
                 "mode" => out.era = EraId::from_id(val),
@@ -145,10 +155,17 @@ mod tests {
     fn the_template_documents_every_key_and_era() {
         let t = crate::config::LAUNCH_INI_TEMPLATE;
         for key in KEYS {
-            assert!(t.contains(&format!("{key}=")), "launch.ini.example does not mention {key}=");
+            assert!(
+                t.contains(&format!("{key}=")),
+                "launch.ini.example does not mention {key}="
+            );
         }
         for era in EraId::ALL {
-            assert!(t.contains(era.slug()), "launch.ini.example does not list era {}", era.slug());
+            assert!(
+                t.contains(era.slug()),
+                "launch.ini.example does not list era {}",
+                era.slug()
+            );
         }
     }
 

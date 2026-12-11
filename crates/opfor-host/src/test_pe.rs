@@ -49,10 +49,20 @@ impl<'a> PeFile<'a> {
         let sections = (0..nsec)
             .map(|i| {
                 let h = sec0 + i * 40;
-                Some((u32_at(bytes, h + 12)?, u32_at(bytes, h + 8)?, u32_at(bytes, h + 20)?, u32_at(bytes, h + 16)?))
+                Some((
+                    u32_at(bytes, h + 12)?,
+                    u32_at(bytes, h + 8)?,
+                    u32_at(bytes, h + 20)?,
+                    u32_at(bytes, h + 16)?,
+                ))
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(Self { bytes, image_base, sections, import_rva })
+        Some(Self {
+            bytes,
+            image_base,
+            sections,
+            import_rva,
+        })
     }
 
     /// The file offset of `rva`, when a section holds it in its raw data.
@@ -80,10 +90,14 @@ impl<'a> PeFile<'a> {
     /// The import table: `(module name in lower case, function)` for every import.
     pub fn imports(&self) -> Vec<(String, Import)> {
         let mut out = Vec::new();
-        let Some(mut desc) = self.offset(self.import_rva) else { return out };
-        while let (Some(ilt), Some(name), Some(iat)) =
-            (u32_at(self.bytes, desc), u32_at(self.bytes, desc + 12), u32_at(self.bytes, desc + 16))
-        {
+        let Some(mut desc) = self.offset(self.import_rva) else {
+            return out;
+        };
+        while let (Some(ilt), Some(name), Some(iat)) = (
+            u32_at(self.bytes, desc),
+            u32_at(self.bytes, desc + 12),
+            u32_at(self.bytes, desc + 16),
+        ) {
             if name == 0 {
                 break;
             }
@@ -148,9 +162,15 @@ mod tests {
         let pe = PeFile::parse(&b).expect("PE32");
         assert_eq!(
             pe.imports(),
-            vec![("ws2_32.dll".into(), Import::Name("connect".into())), ("ws2_32.dll".into(), Import::Ordinal(20))]
+            vec![
+                ("ws2_32.dll".into(), Import::Name("connect".into())),
+                ("ws2_32.dll".into(), Import::Ordinal(20))
+            ]
         );
-        assert_eq!(pe.at_va(0x0040_1100, 6), Some(&[0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8][..]));
+        assert_eq!(
+            pe.at_va(0x0040_1100, 6),
+            Some(&[0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8][..])
+        );
         assert_eq!(pe.at_va(0x0040_5000, 1), None);
         assert!(PeFile::parse(b"MZ").is_none());
     }

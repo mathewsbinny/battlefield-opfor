@@ -25,7 +25,8 @@ const CONNECTED: &str = "only on a socket bound or connected through the guarded
 const LOCAL: &str = "reads this PC's own tables (hosts / protocols / services / adapters); no query is sent";
 const HTTP_AFTER: &str = "works on a request WinHttpConnect / WinHttpSendRequest (guarded, always refused) never made";
 const HANDLE: &str = "opens or closes a handle; no traffic";
-const NET02: &str = "NET-02 (proposed): not imported by BFBC2Game.exe; reachable only from another module in the process";
+const NET02: &str =
+    "NET-02 (proposed): not imported by BFBC2Game.exe; reachable only from another module in the process";
 
 /// `(module, function, cover)`. `ws2_32.dll` extension functions (reached through `WSAIoctl`, not exports) are
 /// listed under the pseudo-module `ws2_32.dll+ext`.
@@ -103,7 +104,11 @@ const TABLE: &[(&str, &str, Cover)] = &[
     ("ws2_32.dll", "getnameinfo", Gap(NET02)),
     ("ws2_32.dll", "WSAAsyncGetHostByName", Gap(NET02)),
     ("ws2_32.dll", "WSAAsyncGetHostByAddr", Gap(NET02)),
-    ("ws2_32.dll+ext", "ConnectEx", Gap("logged by WSAIoctl's extension lookup, not refused; NET-02 (proposed)")),
+    (
+        "ws2_32.dll+ext",
+        "ConnectEx",
+        Gap("logged by WSAIoctl's extension lookup, not refused; NET-02 (proposed)"),
+    ),
     ("ws2_32.dll+ext", "TransmitFile", Allowed(CONNECTED)),
     ("ws2_32.dll+ext", "AcceptEx", Allowed(CONNECTED)),
     // --- winhttp
@@ -147,18 +152,28 @@ const TABLE: &[(&str, &str, Cover)] = &[
 ];
 
 fn cover(dll: &str, name: &str) -> Option<Cover> {
-    TABLE.iter().find(|(d, n, _)| d.eq_ignore_ascii_case(dll) && *n == name).map(|&(_, _, c)| c)
+    TABLE
+        .iter()
+        .find(|(d, n, _)| d.eq_ignore_ascii_case(dll) && *n == name)
+        .map(|&(_, _, c)| c)
 }
 
 #[test]
 fn the_guard_and_the_table_agree() {
     let guarded: Vec<(&str, &str)> = super::guarded().iter().map(|g| (g.dll, g.name)).collect();
     for &(dll, name) in &guarded {
-        assert_eq!(cover(dll, name), Some(Guarded), "{dll}!{name} is guarded but not listed as such");
+        assert_eq!(
+            cover(dll, name),
+            Some(Guarded),
+            "{dll}!{name} is guarded but not listed as such"
+        );
     }
     for &(dll, name, c) in TABLE {
         if c == Guarded {
-            assert!(guarded.contains(&(dll, name)), "{dll}!{name} is listed as guarded but the guard has no hook");
+            assert!(
+                guarded.contains(&(dll, name)),
+                "{dll}!{name} is listed as guarded but the guard has no hook"
+            );
         }
     }
 }
@@ -167,9 +182,15 @@ fn the_guard_and_the_table_agree() {
 fn the_table_is_well_formed() {
     let mut seen = std::collections::HashSet::new();
     for &(dll, name, c) in TABLE {
-        assert!(seen.insert((dll.to_ascii_lowercase(), name)), "{dll}!{name} listed twice");
+        assert!(
+            seen.insert((dll.to_ascii_lowercase(), name)),
+            "{dll}!{name} listed twice"
+        );
         let module = dll.trim_end_matches("+ext");
-        assert!(is_net_module(module) || name == "GetProcAddress", "{dll}: not a module the guard watches");
+        assert!(
+            is_net_module(module) || name == "GetProcAddress",
+            "{dll}: not a module the guard watches"
+        );
         match c {
             Allowed(r) | Gap(r) => assert!(!r.trim().is_empty(), "{dll}!{name}: no reason"),
             Guarded => {}
@@ -208,8 +229,16 @@ fn every_listed_export_exists() {
 #[test]
 fn the_shipped_config_keeps_the_guard_on() {
     let shipped = crate::ini::decode(include_bytes!("../../../config/opfor.ini"));
-    assert_eq!(crate::ini::get(&shipped, "patches", "offline_network_guard").as_deref(), Some("true"));
-    assert!(crate::ini::get_bool(&shipped, "patches", "offline_network_guard", false));
+    assert_eq!(
+        crate::ini::get(&shipped, "patches", "offline_network_guard").as_deref(),
+        Some("true")
+    );
+    assert!(crate::ini::get_bool(
+        &shipped,
+        "patches",
+        "offline_network_guard",
+        false
+    ));
 }
 
 /// Game tier: every network import of the game image is guarded or allowed, never a gap or unlisted. Ordinal imports
@@ -235,10 +264,13 @@ fn the_games_network_imports_are_all_covered() {
                 let dll_c = std::ffi::CString::new(dll.as_str()).unwrap();
                 let module = unsafe { win32::LoadLibraryA(dll_c.as_ptr().cast()) };
                 let by_ord = unsafe { win32::GetProcAddress(module, usize::from(ord) as *const u8) };
-                let named = TABLE.iter().filter(|(d, _, _)| d.eq_ignore_ascii_case(&dll)).find(|(_, n, _)| {
-                    let n = std::ffi::CString::new(*n).unwrap();
-                    !by_ord.is_null() && unsafe { win32::GetProcAddress(module, n.as_ptr().cast()) } == by_ord
-                });
+                let named = TABLE
+                    .iter()
+                    .filter(|(d, _, _)| d.eq_ignore_ascii_case(&dll))
+                    .find(|(_, n, _)| {
+                        let n = std::ffi::CString::new(*n).unwrap();
+                        !by_ord.is_null() && unsafe { win32::GetProcAddress(module, n.as_ptr().cast()) } == by_ord
+                    });
                 match named {
                     Some((_, n, _)) => (*n).to_string(),
                     None => {
@@ -255,6 +287,10 @@ fn the_games_network_imports_are_all_covered() {
             None => problems.push(format!("{dll}!{name}: imported by the game, not in the coverage table")),
         }
     }
-    assert!(checked >= 20, "only {checked} network imports read from {}", exe.display());
+    assert!(
+        checked >= 20,
+        "only {checked} network imports read from {}",
+        exe.display()
+    );
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

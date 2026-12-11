@@ -455,7 +455,7 @@ fn every_patching_source_is_read() {
     // files that call with a constant but patch nothing of the game's
     let exempt = [
         "patch_sites_check.rs", // this file's own text
-        "opfor-bots/host.rs",   // the bots' forwarder to the host; its one constant call is a test's
+        "opfor-bots/host.rs", // the bots' forwarder to the host; its one constant call is a test's
     ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut missing = Vec::new();
@@ -464,7 +464,11 @@ fn every_patching_source_is_read() {
         let mut files = Vec::new();
         walk(&src, &mut files);
         for f in files {
-            let rel = f.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+            let rel = f
+                .strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             let key = format!("{prefix}{rel}");
             let text = std::fs::read_to_string(&f).unwrap();
             if patches_a_constant_site(&text)
@@ -475,7 +479,10 @@ fn every_patching_source_is_read() {
             }
         }
     }
-    assert!(missing.is_empty(), "patching sources missing from SOURCES: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "patching sources missing from SOURCES: {missing:?}"
+    );
 }
 
 /// Game tier: the sites the vendored table does not hold yet (PENDING_SUITE, pad.rs's among them)
@@ -505,7 +512,10 @@ fn pending_sites_match_the_game_image() {
         }
     }
     for site in [0x007C_C4A0, 0x007D_24F9] {
-        assert!(checked.contains(&site), "pad.rs site 0x{site:08X} not checked");
+        assert!(
+            checked.contains(&site),
+            "pad.rs site 0x{site:08X} not checked"
+        );
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
