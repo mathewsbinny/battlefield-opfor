@@ -13,7 +13,7 @@ battlefield-opfor/
 ├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
-├── ledger/                   # state.toml, step-cache.json (per-step SHA-256 cache), opfor/ (`xenolith-ledger` `opfor-ledger/1` ownership & recovery store)
+├── ledger/                   # state.toml, step-cache.json (per-step SHA-256 cache), opfor/ (`xenolith-ledger` `opfor-ledger/1` ownership & recovery store), pre-install.tsv + pre-install/ (the folder before the first install, for the uninstall)
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
@@ -69,6 +69,25 @@ battlefield-opfor/
   Times measured on the 15 GB development PC (2026-12-04): BFBC1 about 4.6 min per level (all 15: about 70 min),
   its era steps about 13 min, streaming sounds 2-3 min (needs about 5 GB of free RAM: xenolith builds the 3.2 GB
   bundle in memory); BF1943 re-import about 17 min (level shaders about 3 min per level).
+- **Uninstall (round UNINSTALL-RESTORE):** `utility\opfor-cli.exe uninstall --era all` (the same as
+  `install --uninstall --era all`, and Setup's Uninstall with *All Eras*) returns the folder to exactly what it was before
+  Setup first ran in it: every file an install step wrote is in the install ledger (the core steps `stage-engine`,
+  `bootstrap-cache`, `input-maps`, `build-hub`, `bfbc2-menus` and `sync-cache` record theirs under their own owners,
+  `opfor:core:<step>`), so each goes back to the bytes it had before the install, or is removed when it is new; what
+  the first install found under `engine\`, `cache\`, `modules\`, `work\` and `user\` and the `config\` settings
+  files is recorded in `ledger\pre-install.tsv` (with copies of their bytes), so everything the engine and the eras
+  wrote there since goes too (logs, flags, work files) and the recorded files come back; `ledger\` itself is removed
+  last. `--keep-settings` (Setup's *Keep settings & saves* box, ticked by default) keeps the player's settings and
+  saves exactly as they are: `config\opfor.ini`, `config\display.ini`, `config\maps.ini`, `config\launch.ini`,
+  `config\opfor_console_aimer.ini`, and everything under `user\` except `user\logs\` (`profile.ini`, `stats.txt`,
+  `stats_campaign.txt` and each era's folder of them, `eras\`, `base_bfbc2\`, `onslaught_times.ini`). The stock BFBC2
+  folder is never written, and the game's own settings and key bindings under
+  `Documents\Battlefield OPFOR\<era>` (the default `[paths] userdata`) are outside the folder and stay. `--dry-run`
+  counts what it would do and writes nothing. `--era <era>` takes out one era through the ledger as before (the era
+  ports' own files are not ledger-owned yet: only `--era all` removes them). An install made before this round gets
+  its pre-install record at its next install or repair: its `engine\`, `cache\`, `modules\` and `user\` are then taken
+  as the installer's and the game's, its `work\` is left as it is, and `config\` comes back to what it was at that run;
+  with no record at all, `config\` and `work\` are left as they are.
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands

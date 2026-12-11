@@ -149,6 +149,9 @@ struct SetupApp {
     /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
     enable_bf1943plus: bool,
     uninstall_scope: UninstallScope,
+    /// Uninstall of All Eras keeps the player's settings and saves (`--keep-settings`, UNINSTALL-RESTORE); off: the
+    /// folder goes back exactly to what it was before the install.
+    keep_settings: bool,
     launch_after: bool,
     auto_launched: bool,
     progress: Arc<Mutex<SharedProgress>>,
@@ -193,6 +196,7 @@ impl Default for SetupApp {
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: bf1943plus_installed(&exe_dir),
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: true,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress {
@@ -274,6 +278,23 @@ fn parse_step_progress(line: &str) -> Option<(f32, String)> {
 }
 
 impl SetupApp {
+    /// The Uninstall button's arguments: `install --uninstall --era <scope>`, with `--keep-settings` when All Eras is
+    /// uninstalled and the box is ticked.
+    fn uninstall_args(&self) -> Vec<String> {
+        let mut args = vec![
+            "install".to_owned(),
+            "--uninstall".to_owned(),
+            "--era".to_owned(),
+            self.uninstall_scope.as_arg().to_owned(),
+            "--opfor".to_owned(),
+            self.opfor_dir.trim().to_owned(),
+        ];
+        if self.uninstall_scope == UninstallScope::All && self.keep_settings {
+            args.push("--keep-settings".to_owned());
+        }
+        args
+    }
+
     fn build_install_args(&self, repair: bool, dry_run: bool) -> Vec<String> {
         let mut args = vec![
             "install".to_owned(),
@@ -761,18 +782,18 @@ impl eframe::App for SetupApp {
                                 UninstallScope::Onslaught.label(),
                             );
                         });
+                    if self.uninstall_scope == UninstallScope::All {
+                        ui.checkbox(&mut self.keep_settings, "Keep settings & saves")
+                            .on_hover_text(
+                                "Uninstalling all eras returns the folder to how it was before Setup ran. \
+                                 Ticked: config\\*.ini and user\\ (profile, stats, era saves) stay.",
+                            );
+                    }
                     if ui
                         .add(egui::Button::new("Uninstall").min_size(egui::vec2(80.0, 32.0)))
                         .clicked()
                     {
-                        let args = vec![
-                            "install".to_owned(),
-                            "--uninstall".to_owned(),
-                            "--era".to_owned(),
-                            self.uninstall_scope.as_arg().to_owned(),
-                            "--opfor".to_owned(),
-                            self.opfor_dir.trim().to_owned(),
-                        ];
+                        let args = self.uninstall_args();
                         let scope_label = self.uninstall_scope.label();
                         self.spawn_cli(&format!("Uninstall ({scope_label})"), args, false);
                     }
@@ -852,6 +873,7 @@ mod tests {
             weapon_shaders: WeaponShaders::Translated,
             enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
@@ -903,6 +925,7 @@ mod tests {
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: plus,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
@@ -969,16 +992,24 @@ mod tests {
             }
         }
         assert_eq!(n, 96);
-        // the Uninstall button's list
-        let uninstall = [
-            "--uninstall",
-            "--era",
-            UninstallScope::Bf1943Plus.as_arg(),
-            "--opfor",
-            r"C:\OPFOR",
-        ]
-        .map(str::to_owned);
-        opfor_vfs::cli_spec::check("install", &uninstall).unwrap();
+        // the Uninstall button's lists (UNINSTALL-RESTORE: All Eras with or without --keep-settings)
+        let mut a = app(false);
+        a.opfor_dir = r"C:\OPFOR".into();
+        for scope in [UninstallScope::All, UninstallScope::Bf1943Plus] {
+            for keep in [false, true] {
+                a.uninstall_scope = scope;
+                a.keep_settings = keep;
+                let args = a.uninstall_args();
+                assert_eq!(args[..2], ["install", "--uninstall"]);
+                assert_eq!(
+                    args.iter().any(|x| x == "--keep-settings"),
+                    keep && scope == UninstallScope::All,
+                    "{args:?}"
+                );
+                opfor_vfs::cli_spec::check("install", &args[1..])
+                    .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            }
+        }
     }
 
     /// SETUP-09: Setup runs only a CLI that names its own option table.
@@ -1032,6 +1063,7 @@ mod tests {
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),

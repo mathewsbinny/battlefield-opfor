@@ -1,7 +1,8 @@
 //! Setup end to end (round TEST-GAPS1): `opfor-cli install`'s core scope run through the installer's own steps on a
 //! synthetic stock BFBC2 tree, then re-planned (cached), repaired after a deleted output, interrupted mid-commit
-//! (ledger crash recovery) and uninstalled (`--uninstall --era all`); the game tier runs the same on the real stock
-//! game into a temporary folder.
+//! (ledger crash recovery) and uninstalled (`--uninstall --era all`): the folder ends byte for byte as it was before the
+//! install, or with only the player's settings and saves left (`--keep-settings`, round UNINSTALL-RESTORE); the game
+//! tier runs the same on the real stock game into a temporary folder.
 //!
 //! Out of scope here: the steps that need EA data to do anything (`bfbc2-menus` needs the stock main menu bundle,
 //! `input-maps` DICE's input partitions in `startup-00.fbrb`, `mp-navmeshes` / `mp-bots` / `gm3-data` /
@@ -132,11 +133,12 @@ fn preflight(opts: &InstallOpts, min_disk: Option<u64>, xenolith: Option<PathBuf
     assert!(fails.is_empty(), "preflight: {fails:?}");
 }
 
-/// Runs `ids` as `run_plan` does: each step, then its input hash cached.
+/// Runs `ids` as `run_plan` does: each step (with the pre-install record and the core steps' capture), then its input
+/// hash cached.
 fn run_steps(opts: &InstallOpts, ids: &[&str]) {
     let mut cache = StepCache::load(&opts.opfor);
     for &id in ids {
-        execute_step(id, opts).unwrap_or_else(|e| panic!("{id}: {e}"));
+        run_step(id, opts).unwrap_or_else(|e| panic!("{id}: {e}"));
         let spec = INSTALL_GRAPH.iter().find(|s| s.id == id).unwrap();
         cache
             .entries
@@ -148,6 +150,38 @@ fn run_steps(opts: &InstallOpts, ids: &[&str]) {
 fn action(opts: &InstallOpts, id: &str) -> StepAction {
     let plan = plan_install(opts, &StepCache::load(&opts.opfor)).unwrap();
     plan.iter().find(|s| s.spec.id == id).unwrap().action
+}
+
+/// A folder's files (relative path, bytes) and folders.
+type Tree = (BTreeMap<String, Vec<u8>>, BTreeSet<String>);
+
+/// Every file under `root` with its bytes, and every folder.
+fn tree(root: &Path) -> Tree {
+    fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>, dirs: &mut BTreeSet<String>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            if p.is_dir() {
+                dirs.insert(rel);
+                walk(root, &p, files, dirs);
+            } else {
+                files.insert(rel, fs::read(&p).unwrap());
+            }
+        }
+    }
+    let (mut files, mut dirs) = (BTreeMap::new(), BTreeSet::new());
+    walk(root, root, &mut files, &mut dirs);
+    (files, dirs)
+}
+
+/// The files that differ between two trees (added, removed or changed).
+fn differing(a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
+    a.keys()
+        .chain(b.keys())
+        .filter(|k| a.get(*k) != b.get(*k))
+        .cloned()
+        .collect()
 }
 
 /// Every owner the installer records files under.
@@ -164,6 +198,7 @@ fn owners() -> Vec<&'static str> {
     .map(|s| s.ledger_owner())
     .collect();
     o.push(crate::plus1943::LEDGER_OWNER);
+    o.extend(restore::CAPTURE_OWNERS);
     o
 }
 
@@ -189,18 +224,57 @@ const CORE_SYNTHETIC: [&str; 5] = [
     "sync-cache",
 ];
 
-/// What `--uninstall --era all` leaves behind of a core install: everything but the era manifests. Staging, the cache
-/// overlays, the Hub assets and the step cache are not ledger-owned (finding, TEST-GAPS1); the ledger's own store and
-/// `ledger/state.toml` (rewritten by the uninstall's sync-cache) stay too.
-fn expected_leftovers(left: &BTreeSet<String>) -> Vec<&String> {
-    left.iter()
-        .filter(|f| {
-            !(f.starts_with("engine/")
-                || f.starts_with("cache/")
-                || f.starts_with("modules/hub/")
-                || f.starts_with("ledger/"))
-        })
-        .collect()
+const SHIPPED_OPFOR_INI: &[u8] = b"[paths]\r\nengine = engine\r\n";
+const OWN_HUB_LAYOUT: &[u8] = b"# a Hub layout that was there before the install\n";
+
+/// What a fresh bfo folder brings (xenolith, the built host, the shipped `config\` files), plus one file the install
+/// replaces (`modules\hub\hub_layout.toml`, written by build-hub) and an empty folder: both must come back.
+fn synthetic_bfo(opfor: &Path) {
+    put(&opfor.join("utility").join("xenolith.exe"), &stub_pe(b"xenolith"));
+    put(&opfor.join("utility").join("OPFOREngine.exe"), &stub_pe(b"host"));
+    put(&opfor.join("config").join("opfor.ini"), SHIPPED_OPFOR_INI);
+    put(&opfor.join("config").join("display.ini"), b"[display]\nwidth = 1280\n");
+    put(
+        &opfor.join("modules").join("hub").join("hub_layout.toml"),
+        OWN_HUB_LAYOUT,
+    );
+    fs::create_dir_all(opfor.join("modules").join("mine")).unwrap();
+}
+
+/// What playing writes after the install: the Hub's settings, the host's saves, logs and flags.
+const PLAYED_SETTINGS: [&str; 6] = [
+    "config/display.ini",
+    "config/launch.ini",
+    "config/opfor.ini",
+    "user/eras/bf1943/console_state.ini",
+    "user/profile.ini",
+    "user/stats.txt",
+];
+
+fn play(opfor: &Path) {
+    put(&opfor.join("config").join("display.ini"), b"[display]\nwidth = 1920\n");
+    put(&opfor.join("config").join("launch.ini"), b"name = Player\n");
+    put(
+        &opfor.join("config").join("opfor.ini"),
+        b"[paths]\r\nengine = engine\r\n[dev]\r\nx = 1\r\n",
+    );
+    put(&opfor.join("user").join("profile.ini"), b"[profile]\nname=Player\n");
+    put(&opfor.join("user").join("stats.txt"), b"score=250\n");
+    put(&opfor.join("user/eras/bf1943/console_state.ini"), b"[state]\n");
+    put(&opfor.join("user/logs/opfor_host.log"), b"log\n");
+    put(&opfor.join("cache").join("engine_ready.flag"), b"ready\n");
+}
+
+/// A core install of the synthetic stock tree into a synthetic bfo folder: (options, the folder before the install).
+fn core_install(t: &Tmp) -> (InstallOpts, Tree) {
+    let (bfbc2, opfor) = (t.0.join("bfbc2"), t.0.join("opfor"));
+    synthetic_stock(&bfbc2);
+    synthetic_bfo(&opfor);
+    let before = tree(&opfor);
+    let opts = opts_for(&bfbc2, &opfor, None);
+    preflight(&opts, Some(1), None);
+    run_steps(&opts, &CORE_SYNTHETIC);
+    (opts, before)
 }
 
 #[test]
@@ -208,10 +282,8 @@ fn a_synthetic_core_install_caches_repairs_recovers_and_uninstalls() {
     let t = tmp("core");
     let (bfbc2, opfor) = (t.0.join("bfbc2"), t.0.join("opfor"));
     synthetic_stock(&bfbc2);
-    // what a fresh bfo checkout brings: xenolith and the built host
-    put(&opfor.join("utility").join("xenolith.exe"), &stub_pe(b"xenolith"));
-    put(&opfor.join("utility").join("OPFOREngine.exe"), &stub_pe(b"host"));
-    let before = files_under(&opfor);
+    synthetic_bfo(&opfor);
+    let (before_files, before_dirs) = tree(&opfor);
     let opts = opts_for(&bfbc2, &opfor, None);
 
     // fresh install
@@ -240,6 +312,40 @@ fn a_synthetic_core_install_caches_repairs_recovers_and_uninstalls() {
     for m in MANIFESTS {
         assert!(led_files.iter().any(|f| f == m), "{m} is ledger-owned: {led_files:?}");
     }
+    // UNINSTALL-RESTORE: every file the core steps wrote is ledger-owned (the pre-install record and the step cache are
+    // the installer's own state, removed last)
+    let owned: BTreeSet<String> = led_files.iter().map(|f| f.to_ascii_lowercase()).collect();
+    let unowned: Vec<String> = files_under(&opfor)
+        .into_iter()
+        .filter(|f| !before_files.contains_key(f) && !f.starts_with("ledger/"))
+        .filter(|f| !owned.contains(&f.to_ascii_lowercase()))
+        .collect();
+    assert!(unowned.is_empty(), "written outside the ledger: {unowned:?}");
+    let led = open_ledger(&opfor).unwrap();
+    assert_eq!(
+        led.holders("modules/hub/hub_layout.toml").unwrap(),
+        ["opfor:core:build-hub"]
+    );
+    assert_eq!(
+        fs::read(led.original("modules/hub/hub_layout.toml").unwrap().unwrap()).unwrap(),
+        OWN_HUB_LAYOUT,
+        "the replaced file's bytes are kept"
+    );
+    assert!(
+        led.holders("ledger/state.toml").unwrap() == ["opfor:core:sync-cache"]
+            && led.holders("cache/package.mft").unwrap() == ["opfor:core:sync-cache"]
+    );
+    // sync-cache rewrote bootstrap-cache's startup overlay (the tombstone dropped): restated, not taken over
+    assert_eq!(
+        led.holders("cache/startup-00.fbrb").unwrap(),
+        ["opfor:core:bootstrap-cache"]
+    );
+    assert!(
+        led.status().unwrap().iter().all(|l| l.ends_with(" ok")),
+        "{:?}",
+        led.status().unwrap()
+    );
+    drop(led);
     let mft = fs::read_to_string(opfor.join("cache").join("package.mft")).unwrap();
     // the stock lines first (the merge may change line endings)
     assert!(mft.lines().zip(STOCK_MFT.lines()).all(|(a, b)| a == b), "{mft:?}");
@@ -337,38 +443,94 @@ fn a_synthetic_core_install_caches_repairs_recovers_and_uninstalls() {
         "rolled back to the committed manifest"
     );
 
-    // uninstall everything: the ledger empties and its files go
-    let actions = uninstall_eras(&opfor, "all", false).unwrap();
-    assert_eq!(actions.len(), owners().len(), "{actions:?}");
-    assert!(ledger_files(&opfor).is_empty());
-    for m in MANIFESTS {
-        assert!(!opfor.join(m).exists(), "{m} removed");
-    }
-    let after = files_under(&opfor);
-    assert!(before.is_subset(&after), "files from before the install were removed");
-    let left: BTreeSet<String> = after.difference(&before).cloned().collect();
-    // finding: only the manifests are ledger-owned; staging, cache, Hub and step cache stay after `--era all`
-    let unexpected = expected_leftovers(&left);
-    println!("uninstall --era all left {} file(s): {left:?}", left.len());
-    assert!(unexpected.is_empty(), "uninstall left unexpected files: {unexpected:?}");
-    for f in [
-        "engine/frostbite.bin",
-        "engine/OPFOREngine.exe",
-        "cache/package.mft",
-        "modules/hub/hub_layout.toml",
-    ] {
-        assert!(
-            left.contains(f),
-            "the known leftover {f} is gone: update TEST-GAPS1's finding ({left:?})"
-        );
-    }
+    // a dry run writes nothing
+    play(&opfor);
+    let played = tree(&opfor);
+    let dry = uninstall_eras(&opfor, "all", false, true).unwrap();
+    assert!(dry[0].contains("would be"), "{dry:?}");
+    assert_eq!(tree(&opfor), played, "a dry run changed the folder");
+
+    // uninstall everything: the folder is as it was before the install, byte for byte
+    let actions = uninstall_eras(&opfor, "all", false, false).unwrap();
+    println!("{actions:?}");
+    let (after_files, after_dirs) = tree(&opfor);
+    let diff = differing(&before_files, &after_files);
     assert!(
-        StepCache::load(&opfor)
-            .entries
-            .keys()
-            .all(|k| INSTALL_GRAPH.iter().any(|s| s.id == k && s.era != EraScope::Core)),
-        "uninstall --era all clears the core steps' cache"
+        diff.is_empty(),
+        "uninstall --era all left the folder different: {diff:?}"
     );
+    assert_eq!(after_dirs, before_dirs, "folders");
+    assert_eq!(
+        fs::read(opfor.join("modules/hub/hub_layout.toml")).unwrap(),
+        OWN_HUB_LAYOUT,
+        "the replaced original is back"
+    );
+    assert!(!opfor.join("ledger").exists(), "the ledger goes last");
+}
+
+/// `--keep-settings`: everything the install wrote goes, the settings and saves stay exactly as the player left them,
+/// and nothing else differs from the folder before the install (the logs and the engine's flag go).
+#[test]
+fn uninstall_keep_settings_leaves_only_the_settings_and_saves() {
+    let t = tmp("keep");
+    let (opts, (before_files, _)) = core_install(&t);
+    let opfor = opts.opfor.clone();
+    play(&opfor);
+    let (played, _) = tree(&opfor);
+    let mut args: Vec<String> = ["uninstall", "--era", "all", "--keep-settings", "--opfor"]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+    args.push(opfor.display().to_string());
+    opfor_vfs::cli_spec::check("uninstall", &args[1..]).unwrap();
+    crate::dispatch(&t.0, &args).unwrap();
+    let (after, _) = tree(&opfor);
+    let diff = differing(&before_files, &after);
+    assert_eq!(
+        diff.iter().map(String::as_str).collect::<Vec<_>>(),
+        PLAYED_SETTINGS,
+        "only the settings and saves differ from the folder before the install"
+    );
+    for f in &diff {
+        assert_eq!(after.get(f), played.get(f), "{f} is kept as the player left it");
+        assert!(restore::is_setting(f), "{f}");
+    }
+    for gone in ["user/logs/opfor_host.log", "cache/engine_ready.flag"] {
+        assert!(!opfor.join(gone).exists(), "{gone}");
+        assert!(!restore::is_setting(gone));
+    }
+    assert!(!opfor.join("ledger").exists());
+    // the same list through the install command's switch
+    assert!(opfor_vfs::cli_spec::check("install", &["--uninstall".into(), "--keep-settings".into()]).is_ok());
+}
+
+/// `--era core` goes through the ledger alone: the core steps' owners revert what they wrote, the replaced Hub layout
+/// comes back, the eras' manifests stay.
+#[test]
+fn uninstall_core_reverts_the_core_steps_through_the_ledger() {
+    let t = tmp("corescope");
+    let (opts, (before_files, _)) = core_install(&t);
+    let opfor = opts.opfor.clone();
+    let msgs = uninstall_eras(&opfor, "core", false, false).unwrap();
+    for owner in restore::CAPTURE_OWNERS {
+        assert!(msgs.iter().any(|m| m.starts_with(owner)), "{owner}: {msgs:?}");
+    }
+    let led = open_ledger(&opfor).unwrap();
+    for owner in restore::CAPTURE_OWNERS {
+        assert!(led.owner_files(owner).unwrap().is_empty(), "{owner}");
+    }
+    assert!(!opfor.join("engine").join("frostbite.bin").exists());
+    assert!(!opfor.join("cache").join("package.mft").exists());
+    assert!(!opfor.join("modules/bfbc2/manifest.toml").exists());
+    assert!(
+        opfor.join("modules/vietnam/manifest.toml").is_file(),
+        "an era's manifest is the era's"
+    );
+    assert_eq!(
+        fs::read(opfor.join("modules/hub/hub_layout.toml")).unwrap(),
+        before_files["modules/hub/hub_layout.toml"]
+    );
+    assert!(!opfor.join("modules/hub/hub_chrome.tga").exists());
 }
 
 /// Game tier: the same core install on the real stock game (read only) into a temporary folder on the system drive,
@@ -444,40 +606,24 @@ fn a_core_install_from_the_stock_game_installs_and_uninstalls() {
         assert_eq!(action(&opts, id), StepAction::SkipCached, "{id}");
     }
 
-    // finding (TEST-GAPS1): stage-engine runs bfbc2-menus itself, which writes modules/bfbc2/manifest.toml outside the
-    // ledger before write-manifests; the ledger then holds that file's pre-image, so `--uninstall --era all` restores
-    // it instead of removing it
-    let ledger_manifest = fs::read(opfor.join("modules/bfbc2/manifest.toml")).unwrap();
-    uninstall_eras(&opfor, "all", false).unwrap();
-    assert!(ledger_files(&opfor).is_empty());
-    for m in MANIFESTS.iter().filter(|m| **m != "modules/bfbc2/manifest.toml") {
-        assert!(!opfor.join(m).exists(), "{m} removed");
-    }
-    let restored = fs::read(opfor.join("modules/bfbc2/manifest.toml")).ok();
-    assert!(
-        restored.is_some(),
-        "the bfbc2 manifest is removed now: update TEST-GAPS1's finding"
+    // stage-engine's own bfbc2-menus run wrote modules/bfbc2/manifest.toml before write-manifests: it is the
+    // stage-engine owner's now, under write-manifests' layer, so the uninstall removes it (TEST-GAPS1's finding)
+    let led = open_ledger(&opfor).unwrap();
+    assert_eq!(
+        led.holders("modules/bfbc2/manifest.toml").unwrap(),
+        ["opfor:core:stage-engine", "opfor:core"]
     );
-    println!(
-        "bfbc2 manifest restored to bfbc2-menus' copy: {}",
-        restored.as_deref() != Some(&ledger_manifest[..])
-    );
+    assert!(led.original("modules/bfbc2/manifest.toml").unwrap().is_none());
+    drop(led);
+    let installed = files_under(&opfor).len();
+    let actions = uninstall_eras(&opfor, "all", false, false).unwrap();
+    println!("{installed} file(s) installed; {actions:?}");
     let left: BTreeSet<String> = files_under(&opfor).difference(&before).cloned().collect();
-    // and the menus and Vietnam levels stage-engine writes into modules\ are not ledger-owned either
-    let unexpected: Vec<_> = expected_leftovers(&left)
-        .into_iter()
-        .filter(|f| !(f.starts_with("modules/bfbc2/") || f.starts_with("modules/vietnam/")))
-        .collect();
-    let in_modules: Vec<_> = left
-        .iter()
-        .filter(|f| f.starts_with("modules/") && !f.starts_with("modules/hub/"))
-        .collect();
-    println!(
-        "uninstall --era all left {} file(s), {} of them in modules\\ outside the Hub (bfbc2 / vietnam menus, \
-         the bfbc2 manifest, Vietnam levels)",
-        left.len(),
-        in_modules.len()
+    assert!(
+        left.is_empty(),
+        "uninstall --era all left {} file(s): {left:?}",
+        left.len()
     );
-    assert!(unexpected.is_empty(), "uninstall left unexpected files: {unexpected:?}");
+    assert_eq!(tree(&opfor).1, BTreeSet::new(), "no folder is left");
     assert_eq!(files_under(&bfbc2).len(), stock_before, "the stock folder is untouched");
 }

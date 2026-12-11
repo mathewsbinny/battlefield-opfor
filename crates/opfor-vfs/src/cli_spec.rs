@@ -381,8 +381,17 @@ pub const COMMANDS: &[CommandSpec] = &[
             "--json",
             "--status",
             "--uninstall",
+            "--keep-settings",
             "--verify",
         ],
+        NONE,
+    ),
+    // UNINSTALL-RESTORE: `install --uninstall`'s own name; `--era all` (the default) returns the folder to its state
+    // before the install, `--keep-settings` keeps the player's settings and saves
+    cmd(
+        "uninstall",
+        &["--opfor", "--era"],
+        &["--keep-settings", "--dry-run"],
         NONE,
     ),
 ];
