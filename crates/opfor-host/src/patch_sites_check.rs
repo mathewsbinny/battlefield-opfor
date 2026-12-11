@@ -419,29 +419,3 @@ fn the_vendored_table_is_well_formed() {
         Some("era.hooks.set_game_mod")
     );
 }
-
-/// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
-/// verifying every detour's prologue bytes and x86 epilogue `ret N` stack cleanup.
-#[test]
-fn gate1_detour_abi_matches_frostbite_bin() {
-    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let repo_root = manifest_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("workspace root");
-    let script = repo_root.join("tools").join("verify_detour_abi.py");
-    let bin = repo_root.join("engine").join("frostbite.bin");
-    if !script.is_file() || !bin.is_file() {
-        return;
-    }
-    let out = std::process::Command::new("python")
-        .arg(&script)
-        .output()
-        .expect("run tools/verify_detour_abi.py");
-    assert!(
-        out.status.success(),
-        "Gate 1 ABI check failed:\n{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-}

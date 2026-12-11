@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry.toml`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1065 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 125, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 703, Dropped or merged 152.
+1067 tasks; the suite at version 0.39.0. Lanes: In progress 0, Ready to merge 0, Queued next 127, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 703, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -18,7 +18,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (125)
+## Queued next (127)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -147,6 +147,8 @@
 | BOT-51 | bfo, nemesis | navai | Host reads vehicle health so bots bail out: nemesis bail-out never fires live because bfo does not read vehicle health: BOT-15 (round bot-15, 2026-12-07): nemesis applies bail-out itself, but the host does not read vehicle health, so the input is always full and the bail-out never fires in a live match (unit-tested only). | BOT-15 |  |
 | HOST-15 | suite, bfo | host | The 0x00AF82B0 soldier-teardown guard is needed in every era, root cause unknown: the suite's patch-site record lf.vo.sp_af82b0_guard wrongly says era bfbc1, verdict retire: Live train 2 (BOT-MODES, 2026-12-07): MP_005 and MP_005SR with bots crash 2 of 2 at eip 0x00AF82B0 (read [ecx+0x44], ecx 0; 355 s and 1772 s; return chain 0x006C47A2 / 0x006C6608 ServerSoldierEntity, 0x00610B7D ... |  |  |
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
+| TEST-PRUNE2 | suite, xenolith, bfo, nemesis | tooling | Prune the dead and duplicated tests the CI test audit found; the game tier green again: The CI test audit's TEST-PRUNE2 and TEST-PRUNE3 items with the user's rulings of 2026-12-11: tests/goldens deleted (nothing read it) with the runner's goldens entries and its retired-Python list; bc2-install's ... |  |  |
+| XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
