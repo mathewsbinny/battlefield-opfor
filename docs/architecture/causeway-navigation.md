@@ -40,6 +40,13 @@ its bots keep the `.hpd`. Without the suite binary, or `bc2-causeway.exe` beside
 `ww2_common` and `mp_common` overlay, BFBC1's `mp_common` overlay, Vietnam's `nam_common`) in the order the level
 loads them, so its collision and destruction parts resolve as in the game (`era_commons.json` in the prepared level).
 
+**Stale bakes** (round CONC-ALL): every bake since `.cwnav` 1.6 carries the concealment layer `CONC` (empty, with
+its reason in the META key `conc_none`, when the level has no ground cover). A `.cwnav` without `CONC` is a stale
+bake: the step's cache key names the current format (`cwnav-1.6+CONC`), the step runs again whenever any installed
+`.cwnav` is stale, and `causeway-bakes` bakes the stale ones again even without `--repair`; each new bake is checked
+for `CONC` before it counts. The host refuses a stale file (`NavHandle::load`) and the bots keep the `.hpd` until
+Setup's install or repair bakes the level again.
+
 The host looks for `modules/<module>/ai/levels/<slug>/<slug>.cwnav` in each module folder in name order and takes
 the first one found (the slug is the level path's last part in lower case), or takes `[dev] cwnav = <file>` (relative
 to the install root). A bake of MP_005 takes about

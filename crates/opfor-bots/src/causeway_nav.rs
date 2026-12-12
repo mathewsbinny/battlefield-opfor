@@ -267,6 +267,21 @@ pub fn grass_setting(cfg: &CausewayConfig, settings_ini: Option<&str>) -> (Grass
     }
 }
 
+/// Why a `.cwnav` is a stale bake, if it is (round CONC-ALL): it has no concealment layer (`CONC`). Every bake since
+/// causeway's `.cwnav` 1.6 writes one (empty, with its reason in `META` `conc_none`, when the level has no ground
+/// cover), so a file without it was baked before and its missing ground cover cannot be told from a level without
+/// any. The host refuses it (the level's bots fall back as for a level without a bake) and Setup's
+/// `causeway-navmeshes` step bakes it again (install or repair).
+pub fn stale_bake(nav: &[u8]) -> Option<String> {
+    match causeway_format::nav::NavView::open(nav) {
+        Ok(v) if v.conc.is_none() => Some(format!(
+            "stale bake (.cwnav {}.{} without the concealment layer CONC); run Setup's install or repair to bake it again",
+            v.container.header.major, v.container.header.minor
+        )),
+        _ => None,
+    }
+}
+
 /// The ground cover of a `.cwnav` (its `CONC` layer) in the host's Nemesis frame; `None` when it has none.
 pub fn concealment_grid(nav: &[u8]) -> Result<Option<nemesis_ai::ConcealmentGrid>, String> {
     causeway_nemesis::concealment::concealment_grid(nav, causeway_nemesis::concealment::ConcFrame::MirrorY)
@@ -720,8 +735,14 @@ fn lock(m: &Mutex<CausewayNav>) -> MutexGuard<'_, CausewayNav> {
 impl NavHandle {
     /// Loads `cwnav` (and the `.cwscene` beside it when present) and builds the bridge: foot / ground / boat classes
     /// from the level, 30 Hz, a tile rebuilder with `rebuild_tiles` tiles per tick.
+    ///
+    /// A stale bake (no `CONC`, [`stale_bake`]; round CONC-ALL) is refused: the level runs as without a bake until
+    /// Setup bakes it again.
     pub fn load(cwnav: &Path, rebuild_tiles: u32) -> Result<Self, String> {
         let bytes = load_static(cwnav)?;
+        if let Some(why) = stale_bake(bytes) {
+            return Err(format!("{}: {why}", cwnav.display()));
+        }
         Self::from_bytes(
             cwnav,
             bytes,
