@@ -138,7 +138,8 @@ struct SetupApp {
     bfbc1_iso: String,
     bf1943_xbla: String,
     onslaught_dir: String,
-    /// The player's BFBC2 Xbox 360 copy (PAD-AIM-ERA-2, optional): a disc image, an extracted folder or `mp_common`'s
+    /// The player's BFBC2 Xbox 360 copy (PAD-AIM-ERA-2, optional): a disc image, a Games on Demand copy (its header
+    /// file or `.data` folder), an STFS package, an extracted folder or `mp_common`'s
     /// `level-00.fbrb`, read only for BFBC2's pad aimer (`--bfbc2-xbox`); empty: BFBC2's pads keep the PC aimer.
     bfbc2_xbox: String,
     enable_vietnam: bool,
@@ -610,16 +611,17 @@ impl eframe::App for SetupApp {
                         ui.end_row();
 
                         // PAD-AIM-ERA-2: read only for BFBC2's controller aim (its console original); never shipped
-                        ui.label("BFBC2 Xbox 360 ISO (optional, pad aim):").on_hover_text(
-                            "Your BFBC2 Xbox 360 disc image (or its extracted folder): Setup reads only its \
-                                 controller aim settings, so a pad aims in BFBC2 as on the console. Left empty, \
-                                 pads use the PC aim settings.",
+                        ui.label("BFBC2 Xbox 360 copy (optional, pad aim):").on_hover_text(
+                            "Your BFBC2 Xbox 360 copy: the disc image (.iso), a Games on Demand copy (the file \
+                                 without an extension next to its .data folder, or that folder), an STFS package \
+                                 or the extracted folder. Setup reads only its controller aim settings, so a pad \
+                                 aims in BFBC2 as on the console. Left empty, pads use the PC aim settings.",
                         );
                         ui.add(egui::TextEdit::singleline(&mut self.bfbc2_xbox).desired_width(480.0));
                         if ui.button("Browse...").clicked()
                             && let Some(p) = pick_file(
-                                "Select BFBC2 Xbox 360 ISO",
-                                "ISO Images (*.iso)|*.iso|All Files (*.*)|*.*",
+                                "Select BFBC2 Xbox 360 copy (ISO, or Games on Demand / STFS file)",
+                                "ISO Images (*.iso)|*.iso|Games on Demand / STFS (*.*)|*.*",
                             )
                         {
                             self.bfbc2_xbox = p;

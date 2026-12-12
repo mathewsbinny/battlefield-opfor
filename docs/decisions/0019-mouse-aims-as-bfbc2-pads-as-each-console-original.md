@@ -59,11 +59,13 @@ check.
   shin-gunto on BF1943's melee instance `94577843`, the bayonets and Japanese wrench on the knife slot). BF1943+
   keeps the rebuild's references.
 - The live instances are still matched to sections by address order: DICE's patched copy makes all 7 look the same.
-- One BFBC1 weapon keeps a console aimer with the mouse: `us_rif_xm8` (in `sp_01_greenacres` only) carries its own
-  inline `HaloAimerData` with Xbox stick values (1.4 / 0.5), which neither the module copy nor the pad swap touches.
-  Pointing it at `defaulthaloaimer` is open.
+- One BFBC1 weapon carried a console aimer of its own: `us_rif_xm8` (in `sp_01_greenacres` only) points at an
+  inline `HaloAimerData` with Xbox stick values (1.4 / 0.5). `patch-module-aimers` now points it at BFBC2 PC's shared
+  `defaulthaloaimer/467d18bb` like every other BFBC1 rifle (TRAIN8-PREP, within the aim ruling), so the mouse turns
+  at 5000 with it too and a pad takes the BFBC1 set's values for that instance.
 - Without the BFBC2 Xbox 360 copy in Setup, `opfor_console_aimer.ini` is not written and BFBC2's pads keep the PC
-  aimer, as before. Setup copies only `mp_common`'s `level-00.fbrb` from the image into `work\bfbc2\extracted`.
+  aimer, as before. Setup copies only `mp_common`'s `level-00.fbrb` from the copy (disc image, Games on Demand copy
+  or STFS package) into `work\bfbc2\extracted`.
 
 ## Alternatives considered
 - **Keep FIX-01 (retail 50 / 105 for BF1943 and Onslaught).** Rejected: BFBC2's own stock levels play 5000, so the

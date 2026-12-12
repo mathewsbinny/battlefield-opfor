@@ -61,7 +61,8 @@ bundles) resolve to BFBC2 PC's own
 `DefaultHaloAimer` instances, the same `HaloAimerData` class, and the aimer math 0x626540 (called from 0x629E10 and
 0x62A080) reads only the instance's fields, with no game mode or era check. One BFBC1 weapon differs:
 `us_rif_xm8` (in `sp_01_greenacres` only) carries its own inline `HaloAimerData` with Xbox stick values (1.4 / 0.5,
-`SuckUserInputMultiplier` 0.7), which neither the module copy nor the pad swap touches.
+`SuckUserInputMultiplier` 0.7); `patch-module-aimers` points it at the shared `defaulthaloaimer/467d18bb` like the
+other BFBC1 rifles, leaving the inline instance unused.
 
 BF1943 and BFBC1 also have a prone pose (BFBC2 does not) and their own pad layouts: BF1943 has 8 soldier presets plus
 plane, bombing raid, vehicle and mounted-gun curves; BFBC1 has Xbox and PS3 maps, vehicle and laser-designator inputs,
@@ -118,7 +119,8 @@ The mouse aims as BFBC2 PC in every game; a pad aims as each game's console orig
   1. Setup writes one ini per console game from the player's disc (`opfor_vfs::AimerSet`; never shipped):
      `config/opfor_console_aimer.ini` (BFBC2 Xbox), `_bf1943.ini`, `_onslaught.ini`, `_bfbc1.ini`. The BF1943,
      Onslaught and BFBC1 ports call it; BFBC2's set comes from Setup's optional BFBC2 Xbox 360 input (a disc image,
-     an extracted folder or `mp_common`'s bundle; install step `console-aimers`, `opfor-cli install --bfbc2-xbox`),
+     a Games on Demand copy (header file or `.data` folder), an STFS package, an extracted folder or `mp_common`'s
+     bundle; install step `console-aimers`, `opfor-cli install --bfbc2-xbox`),
      which copies only `mp_common`'s `level-00.fbrb` into `work\bfbc2\extracted`. `opfor-cli extract-console-aimers`
      runs every set, and
      `extract-console-aimer --set <set>` one. Each `[aimerN]` section is one PC instance with the console values of
@@ -152,10 +154,8 @@ mappings (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cl
 - DICE's patched aimer has the same speeds in all 7 instances, so the live instances are matched to the ini's
   sections by address order (**static only**).
 - Without the BFBC2 Xbox 360 copy in Setup, `opfor_console_aimer.ini` is not written and BFBC2's pads (and those of a
-  game whose own set is missing) keep the PC aimer. A Games on Demand or other container form is not read: give the
-  disc image or an extracted folder.
-- BFBC1's XM8 keeps its own inline console aimer with a mouse too (see above): repointing it at
-  `defaulthaloaimer` is the user's call.
+  game whose own set is missing) keep the PC aimer. The Games on Demand (SVOD) and STFS readers are proven on
+  synthetic copies only.
 
 ## See also
 - [Input patch sites](../../reference/host-patches/input.md)

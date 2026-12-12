@@ -15,14 +15,18 @@
 //!   on the user's ruling of 2026-12-12 ("Mouse on BFBC1 should use BFBC2's setting if it will be read and registered
 //!   the same"): BFBC1 runs in the same engine, its weapons point at the same `DefaultHaloAimer` instances (2 of the
 //!   7, by GUID), and no BFBC1 bundle carries a copy of its own, so its mouse read BFBC2's retail copy already.
-//! - **The BFBC2 Xbox copy** may be a disc image: [`extract_set`] copies `mp_common`'s `level-00.fbrb` from it into
-//!   `work\bfbc2\extracted` (never shipped) and reads the set from there (Setup's optional BFBC2 Xbox 360 input).
+//! - **The BFBC2 Xbox copy** may be a disc image, a Games on Demand / hard-drive copy (its header file or its `.data`
+//!   folder) or an STFS package ([`crate::xbox_copy`]): [`extract_set`] copies `mp_common`'s `level-00.fbrb` from it
+//!   into `work\bfbc2\extracted` (never shipped) and reads the set from there (Setup's optional BFBC2 Xbox 360 input).
+//! - **BFBC1's XM8** (sp_01) carried an inline console aimer of its own; [`patch_module_aimers`] points it at the
+//!   shared BFBC2 PC instance as every other BFBC1 rifle ([`share_bfbc1_weapon_aimers`]).
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use opfor_vfs::aimer_sets::{AimerSet, BF1943_KNIFE_AIMER, BF1943_KNIFE_SLOT};
+use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::read_fbrb;
 
@@ -226,7 +230,11 @@ pub fn extract_set(
 ) -> Result<Option<String>, String> {
     let staged = match hint {
         Some(h) if is_disc_image(h) => Some(stage_from_disc(set, opfor, h)?),
-        _ => None,
+        Some(h) => match crate::xbox_copy::kind(h) {
+            Some(k) => Some(stage_from_copy(set, opfor, h, &k)?),
+            None => None,
+        },
+        None => None,
     };
     let hint = staged.as_deref().or(hint);
     let Some(xbox) = discover_xbox(set, opfor, hint) else {
@@ -305,6 +313,37 @@ fn stage_from_disc(set: AimerSet, opfor: &Path, iso: &Path) -> Result<PathBuf, S
         "[console-aimer] {}: copied {rel} from {} ({size} B)",
         set.slug(),
         iso.display()
+    );
+    Ok(out)
+}
+
+/// [`stage_from_disc`] for a Games on Demand / hard-drive copy or an STFS package ([`crate::xbox_copy`]): the set's
+/// console bundle copied into the install's `work\<game>\extracted\` (read-only on the copy; never shipped).
+///
+/// # Errors
+/// The set's console copy is not read here, the copy does not read, or it has no such file.
+fn stage_from_copy(
+    set: AimerSet,
+    opfor: &Path,
+    copy: &Path,
+    k: &crate::xbox_copy::CopyKind,
+) -> Result<PathBuf, String> {
+    let rel = disc_bundle(set).ok_or_else(|| {
+        format!(
+            "{}: give the extracted levels folder or the bundle, not a console package",
+            set.slug()
+        )
+    })?;
+    let tail = rel.strip_prefix("dist/xenon/").unwrap_or(rel);
+    let out = rel
+        .split('/')
+        .fold(opfor.join("work").join(set.slug()).join("extracted"), |p, s| p.join(s));
+    let size = crate::xbox_copy::copy_out(copy, k, rel, tail, &out)
+        .map_err(|e| format!("{e} (is it the {} Xbox 360 copy?)", set.slug()))?;
+    println!(
+        "[console-aimer] {}: copied {tail} from {} ({size} B)",
+        set.slug(),
+        copy.display()
     );
     Ok(out)
 }
@@ -704,9 +743,114 @@ pub fn set_pc_aimer_entry(path: &Path, want: Option<&[u8]>) -> Result<bool, Stri
     Ok(true)
 }
 
+/// BFBC1 hand-held weapons whose aiming data points at an inline `HaloAimerData` of their own (the Xbox stick values,
+/// at which a mouse would turn too), each with the BFBC2 PC `DefaultHaloAimer` instance it takes instead, as every
+/// other BFBC1 rifle references it (TRAIN8-PREP, within the user's aim ruling: mouse = BFBC2 PC's aimer; a pad then
+/// takes the BFBC1 set's values for that instance). Only the XM8 (sp_01_greenacres' level bundle): inline `7050F30D`,
+/// YawSpeed 1.4, PitchSpeed 0.5, SuckUserInputMultiplier 0.7. The AI clones (`ai_*`) and the AT mine keep their
+/// inline aimers, as in BFBC2.
+const BFBC1_OWN_AIMER_WEAPONS: &[(&str, &str)] = &[(
+    "objects/weapons/handheld/us_rif_xm8/us_rif_xm8.dbx",
+    "objects/soldiers/common/defaulthaloaimer/467d18bb-3bc0-457e-8190-cd5a025a7f6b",
+)];
+
+/// The `HaloAimer` references of a weapon partition that point at a `HaloAimerData` instance of the partition itself.
+fn inline_halo_aimer_refs(d: &EditDbx) -> Vec<NodeId> {
+    let own_aimers: Vec<Vec<u8>> = d
+        .instances()
+        .into_iter()
+        .filter(|&i| d.attr(i, b"type").unwrap_or_default().ends_with(b".HaloAimerData"))
+        .filter_map(|i| d.attr(i, b"guid").map(<[u8]>::to_ascii_uppercase))
+        .collect();
+    d.instances()
+        .into_iter()
+        .flat_map(|i| d.walk(i))
+        .filter(|&n| d.attr(n, b"name") == Some(b"HaloAimer"))
+        .filter(|&n| {
+            d.attr(n, b"ref")
+                .is_some_and(|r| !r.contains(&b'/') && own_aimers.contains(&r.to_ascii_uppercase()))
+        })
+        .collect()
+}
+
+/// `dbx` (a weapon partition) with every `HaloAimer` that points at an inline aimer of its own pointed at `want`
+/// instead; `None` when none does (already shared, or not this weapon). The inline instance stays, unreferenced.
+///
+/// # Errors
+/// The partition does not read or write.
+fn share_inline_aimer(dbx: &[u8], want: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx: {e}"))?;
+    let refs = inline_halo_aimer_refs(&d);
+    if refs.is_empty() {
+        return Ok(None);
+    }
+    for n in refs {
+        d.set_ref(n, want.as_bytes()).map_err(|e| format!("dbx: {e}"))?;
+    }
+    d.write().map(Some).map_err(|e| format!("dbx: {e}"))
+}
+
+/// Points [`BFBC1_OWN_AIMER_WEAPONS`]' inline aimers in the BFBC1 level bundle `path` at their shared instance; only
+/// the header is read when the bundle lists none of them. Returns the weapons changed.
+///
+/// # Errors
+/// The bundle does not read or write.
+pub fn share_bfbc1_weapon_aimers(path: &Path) -> Result<Vec<String>, String> {
+    use x360_frostbite::fbrb::{Bundle, BundleEntry, entries_path};
+    let header = entries_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let listed = header
+        .entries
+        .iter()
+        .any(|e| BFBC1_OWN_AIMER_WEAPONS.iter().any(|(w, _)| entry_is(&e.name, w)));
+    if !listed {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let mut b = Bundle::parse(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+    drop(raw);
+    let mut changed = Vec::new();
+    for e in &mut b.entries {
+        let Some((_, want)) = BFBC1_OWN_AIMER_WEAPONS.iter().find(|(w, _)| entry_is(&e.name, w)) else {
+            continue;
+        };
+        if let Some(bytes) = share_inline_aimer(&e.data, want).map_err(|x| format!("{}: {x}", e.name))? {
+            *e = BundleEntry::new(e.name.clone(), e.type_name.clone(), bytes).with_flags(e.flags);
+            changed.push(e.name.clone());
+        }
+    }
+    if changed.is_empty() {
+        return Ok(changed);
+    }
+    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let tmp = path.with_extension("fbrb.aimertmp");
+    fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, path).map_err(|e| format!("{} -> {}: {e}", tmp.display(), path.display()))?;
+    Ok(changed)
+}
+
+/// The [`BFBC1_OWN_AIMER_WEAPONS`] in `path` that still point at an inline aimer of their own.
+fn bfbc1_weapons_with_own_aimer(path: &Path) -> Result<Vec<String>, String> {
+    let header = x360_frostbite::fbrb::entries_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !header
+        .entries
+        .iter()
+        .any(|e| BFBC1_OWN_AIMER_WEAPONS.iter().any(|(w, _)| entry_is(&e.name, w)))
+    {
+        return Ok(Vec::new());
+    }
+    let (_, entries) = read_fbrb(path)?;
+    Ok(entries
+        .iter()
+        .filter(|e| BFBC1_OWN_AIMER_WEAPONS.iter().any(|(w, _)| entry_is(&e.name, w)))
+        .filter(|e| EditDbx::parse(&e.data).is_ok_and(|d| !inline_halo_aimer_refs(&d).is_empty()))
+        .map(|e| e.name.clone())
+        .collect())
+}
+
 /// Gives `modules`' level bundles ([`module_level_bundles`]) BFBC2 PC's aimer as the player's BFBC2 has it on its
 /// stock levels: DICE's patched copy ([`dice_patched_aimer`]), or none (mp_common's retail one serves, as on BFBC2's
-/// levels of an install without the patch). Prints one line per bundle changed; returns how many changed.
+/// levels of an install without the patch). BFBC1's bundles also get [`share_bfbc1_weapon_aimers`]. Prints one line
+/// per bundle changed; returns how many changed.
 ///
 /// # Errors
 /// A bundle that does not read or write.
@@ -721,6 +865,19 @@ pub fn patch_module_aimers(opfor: &Path, modules: &[&str], bfbc2: Option<&Path>)
         if set_pc_aimer_entry(&p, src.as_ref().map(|(_, d)| d.as_slice()))? {
             println!("[aimer] {}: DefaultHaloAimer = {what}", p.display());
             changed += 1;
+        }
+    }
+    if modules.contains(&"bfbc1") {
+        for p in module_level_bundles(opfor, &["bfbc1"]) {
+            let weapons = share_bfbc1_weapon_aimers(&p)?;
+            if !weapons.is_empty() {
+                println!(
+                    "[aimer] {}: {} now use(s) BFBC2 PC's shared aimer (their inline console aimer is left unused)",
+                    p.display(),
+                    weapons.join(", ")
+                );
+                changed += 1;
+            }
         }
     }
     Ok(changed)
@@ -746,9 +903,14 @@ pub fn cmd_patch_module_aimers(default_root: &Path, args: &[String]) -> Result<(
                 off.push(p.display().to_string());
             }
         }
+        for p in module_level_bundles(&opfor, &["bfbc1"]) {
+            for w in bfbc1_weapons_with_own_aimer(&p)? {
+                off.push(format!("{} ({w}: its own inline aimer)", p.display()));
+            }
+        }
         if off.is_empty() {
             println!(
-                "[aimer] every BF1943 / Onslaught / BFBC1 module bundle carries BFBC2 PC's aimer ({})",
+                "[aimer] every BF1943 / Onslaught / BFBC1 module bundle carries BFBC2 PC's aimer ({}); no BFBC1 weapon keeps an inline aimer of its own",
                 if src.is_some() {
                     "DICE's patched copy"
                 } else {
@@ -1105,6 +1267,159 @@ mod tests {
         assert!(!is_disc_image(&out));
         // extract_set reads the staged copy (it fails later only for the fake bundle / missing PC side)
         assert!(extract_set(&opfor, None, AimerSet::Bfbc2, Some(&iso)).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// TRAIN8-PREP: the BFBC2 Xbox 360 input may also be a Games on Demand copy (header file or `.data` folder; the
+    /// data starting at the game partition or at its volume descriptor) or an STFS package: `mp_common`'s bundle is
+    /// copied into `work\bfbc2\extracted` as from a disc image.
+    #[test]
+    fn a_games_on_demand_copy_or_stfs_package_stages_mp_common_into_work() {
+        use crate::xbox_copy::tests::{header, stfs, write_svod};
+        let dir = std::env::temp_dir().join(format!("opfor-aimer-god-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // larger than one SVOD group (0xCC blocks), so reads cross hash blocks
+        let payload: Vec<u8> = (0..0xD0_000u32).map(|i| (i % 251) as u8).collect();
+        let disc = fake_disc(&[("dist/xenon/levels/mp_common/level-00.fbrb", &payload)]);
+        let want = |opfor: &Path| opfor.join("work/bfbc2/extracted/dist/xenon/levels/mp_common/level-00.fbrb");
+        // 1. header + .data, data = the game partition (iso2god)
+        let god = dir.join("god1").join("4D5307E6");
+        fs::create_dir_all(god.parent().unwrap()).unwrap();
+        fs::write(&god, header(b"LIVE", 1, 0x7000)).unwrap();
+        write_svod(&dir.join("god1").join("4D5307E6.data"), &disc);
+        assert!(!is_disc_image(&god));
+        let opfor = dir.join("opfor1");
+        assert!(extract_set(&opfor, None, AimerSet::Bfbc2, Some(&god)).is_err()); // fake bundle: fails after staging
+        assert_eq!(fs::read(want(&opfor)).unwrap(), payload);
+        // 2. the .data folder itself, data starting at the volume descriptor (sector 32)
+        let data2 = dir.join("god2.data");
+        write_svod(&data2, &disc[32 * 2048..]);
+        let opfor = dir.join("opfor2");
+        let k = crate::xbox_copy::kind(&data2).unwrap();
+        assert_eq!(
+            stage_from_copy(AimerSet::Bfbc2, &opfor, &data2, &k).unwrap(),
+            want(&opfor)
+        );
+        assert_eq!(fs::read(want(&opfor)).unwrap(), payload);
+        // 3. an STFS package (the test builder lays out under 0xAA blocks: one level-0 hash table; xenolith's reader
+        //    has its own tests for the hash-table chains)
+        let payload = &payload[..0x20_000];
+        let pkg = dir.join("bfbc2-stfs");
+        fs::write(
+            &pkg,
+            stfs(&[
+                ("levels/mp_001/level-00.fbrb", b"other"),
+                ("levels/mp_common/level-00.fbrb", payload),
+            ]),
+        )
+        .unwrap();
+        let opfor = dir.join("opfor3");
+        let k = crate::xbox_copy::kind(&pkg).unwrap();
+        assert_eq!(
+            stage_from_copy(AimerSet::Bfbc2, &opfor, &pkg, &k).unwrap(),
+            want(&opfor)
+        );
+        assert_eq!(fs::read(want(&opfor)).unwrap(), payload);
+        // a package without mp_common, and another game's set
+        let none = dir.join("none-stfs");
+        fs::write(&none, stfs(&[("levels/mp_001/level-00.fbrb", b"x")])).unwrap();
+        let k = crate::xbox_copy::kind(&none).unwrap();
+        let err = stage_from_copy(AimerSet::Bfbc2, &opfor, &none, &k).unwrap_err();
+        assert!(err.contains("is it the bfbc2 Xbox 360 copy"), "{err}");
+        assert!(stage_from_copy(AimerSet::Bf1943, &opfor, &pkg, &k).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A BFBC1 weapon partition whose aiming data points at an inline `HaloAimerData` of its own (the XM8's shape).
+    fn weapon_with_own_aimer(aimer_ref: &str) -> Vec<u8> {
+        use x360_frostbite::dbx::{self, DbxFile, Element};
+        let mut f = DbxFile::default();
+        let yaw = Element::text(&mut f, "field", &[("name", "YawSpeed")], "1.4");
+        let aimer = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "7050F30D-0000-0000-0000-000000000000"),
+                ("type", "GameSharedResources.HaloAimerData"),
+            ],
+            vec![yaw],
+        );
+        let halo = Element::text(&mut f, "field", &[("name", "HaloAimer"), ("ref", aimer_ref)], "");
+        let aiming = Element::container(
+            &mut f,
+            "complex",
+            &[("name", "SoldierAimingSimulationData")],
+            vec![halo],
+        );
+        let weapon = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "11111111-0000-0000-0000-000000000000"),
+                ("type", "GameSharedResources.SoldierWeaponData"),
+            ],
+            vec![aiming],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![weapon, aimer]);
+        f.roots.push(part);
+        dbx::write(&f).unwrap()
+    }
+
+    /// TRAIN8-PREP: the XM8's inline console aimer is replaced by BFBC2 PC's shared instance (once; a shared one or
+    /// another partition is left alone).
+    #[test]
+    fn the_bfbc1_xm8_takes_the_shared_bfbc2_aimer() {
+        let shared = BFBC1_OWN_AIMER_WEAPONS[0].1;
+        let own = weapon_with_own_aimer("7050F30D-0000-0000-0000-000000000000");
+        let out = share_inline_aimer(&own, shared).unwrap().expect("changed");
+        let d = EditDbx::parse(&out).unwrap();
+        assert!(inline_halo_aimer_refs(&d).is_empty());
+        let refs: Vec<&[u8]> = d
+            .instances()
+            .into_iter()
+            .flat_map(|i| d.walk(i))
+            .filter(|&n| d.attr(n, b"name") == Some(b"HaloAimer"))
+            .filter_map(|n| d.attr(n, b"ref"))
+            .collect();
+        assert_eq!(refs, [shared.as_bytes()]);
+        // idempotent, and a weapon already on the shared aimer is not touched
+        assert_eq!(share_inline_aimer(&out, shared).unwrap(), None);
+        assert_eq!(
+            share_inline_aimer(&weapon_with_own_aimer(shared), shared).unwrap(),
+            None
+        );
+        // a reference to another partition's instance with the same GUID is not inline
+        let other = weapon_with_own_aimer("objects/x/7050F30D-0000-0000-0000-000000000000");
+        assert_eq!(share_inline_aimer(&other, shared).unwrap(), None);
+
+        // in a bundle: changed once, then --check's reader finds nothing left
+        use x360_frostbite::fbrb::{Bundle, BundleEntry};
+        let dir = std::env::temp_dir().join(format!("opfor-aimer-xm8-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("level-00.fbrb");
+        let b = Bundle::new(vec![
+            BundleEntry::new(
+                "Objects/Weapons/Handheld/US_RIF_XM8/US_RIF_XM8.dbx",
+                "<non-resource>",
+                own.clone(),
+            ),
+            BundleEntry::new(
+                "Objects/Weapons/Handheld/AI_RIF_XM8/AI_RIF_XM8.dbx",
+                "<non-resource>",
+                own,
+            ),
+        ]);
+        fs::write(&p, b.to_bytes().unwrap()).unwrap();
+        assert_eq!(bfbc1_weapons_with_own_aimer(&p).unwrap().len(), 1);
+        assert_eq!(share_bfbc1_weapon_aimers(&p).unwrap().len(), 1);
+        assert!(bfbc1_weapons_with_own_aimer(&p).unwrap().is_empty());
+        assert!(share_bfbc1_weapon_aimers(&p).unwrap().is_empty());
+        // the AI clone keeps its own aimer
+        let (_, entries) = read_fbrb(&p).unwrap();
+        let ai = entries.iter().find(|e| e.name.contains("AI_RIF")).unwrap();
+        assert_eq!(inline_halo_aimer_refs(&EditDbx::parse(&ai.data).unwrap()).len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }
