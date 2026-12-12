@@ -25,3 +25,6 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
 - **Separate saves per game:** each game keeps its own settings, key bindings, career stats and campaign progress,
   under `Documents\Battlefield OPFOR` unless you choose another folder (`[paths] userdata` in `config\opfor.ini`).
 - **Offline by design:** the game engine talks to nothing beyond your own PC. Online sign-in screens are removed.
+- **Licence notices in the release zip:** `THIRD-PARTY-NOTICES.txt` and the LGPL-2.1 text in `THIRD_PARTY_LICENSES\`
+  cover the XMA2 audio decoder inside `utility\xenolith.exe` and, when the zip includes it, `utility\bfbc2.exe`: its
+  licence, the exact source and commit, and how to rebuild either program with a changed decoder.
