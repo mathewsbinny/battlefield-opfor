@@ -227,10 +227,9 @@ mod tests {
     /// `OPFOR_REFS_BUNDLE=<installed level-00.fbrb>`: after the repair no reference of the bundle has an upper-case
     /// letter and every local reference names an instance of its partition (case ignored). Nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_REFS_BUNDLE=<installed level-00.fbrb>"]
     fn real_bundle() {
-        let Some(p) = std::env::var_os("OPFOR_REFS_BUNDLE") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_REFS_BUNDLE");
         let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
         let (parts, refs) = lower_entries(&mut entries, "test");
         eprintln!("{parts} partition(s), {refs} reference(s) lowered");

@@ -210,25 +210,19 @@ fn vehicles_reach_the_bridge_with_seats_and_go_away() {
     assert!(a.manager().nav_world().is_some());
 }
 
-/// The real-level check: `CW13_CWNAV` (default: the install's MP_005) and the `.cwscene` beside it.
-fn real_level() -> Option<(PathBuf, Vec<u8>)> {
-    let nav = std::env::var_os("CW13_CWNAV").map(PathBuf::from).or_else(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-        Some(crate::causeway_nav::cwnav_path(&root, "bfbc2", "mp_005"))
-    })?;
-    if !nav.is_file() {
-        return None;
-    }
-    let scene = std::fs::read(crate::causeway_nav::scene_beside(&nav)).ok()?;
-    Some((nav, scene))
+/// The real-level check (game tier): `CW13_CWNAV`, else `BFO_ROOT`'s baked MP_005, and the `.cwscene` beside it.
+fn real_level() -> (PathBuf, Vec<u8>) {
+    let rel = crate::causeway_nav::cwnav_path(Path::new(""), "bfbc2", "mp_005");
+    let nav = opfor_vfs::game_tier::path("CW13_CWNAV", &rel.to_string_lossy());
+    let scene_path = crate::causeway_nav::scene_beside(&nav);
+    let scene = std::fs::read(&scene_path).unwrap_or_else(|e| panic!("{}: {e}", scene_path.display()));
+    (nav, scene)
 }
 
 #[test]
+#[ignore = "game: BFO_ROOT with a baked MP_005 .cwnav (or CW13_CWNAV)"]
 fn a_real_levels_cwnav_loads_plans_and_rebuilds_in_the_host_path() {
-    let Some((path, scene_bytes)) = real_level() else {
-        eprintln!("cw13 real level: no .cwnav (set CW13_CWNAV or build modules/bfbc2/ai/levels/mp_005); skipped");
-        return;
-    };
+    let (path, scene_bytes) = real_level();
     let t0 = std::time::Instant::now();
     let h = NavHandle::load(&path, 4).expect("load");
     let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -357,12 +351,10 @@ fn a_real_levels_cwnav_loads_plans_and_rebuilds_in_the_host_path() {
 /// them), through the live path (`FrameBatcher` per player per frame) with the bots moved by their own commands.
 /// Every bot must get a plan and walk towards its objective (the empty vehicles were taken for enemies before).
 #[test]
+#[ignore = "game: BFO_ROOT with a baked MP_005 .cwnav (or CW13_CWNAV)"]
 fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     use crate::opfor_nemesis::{ConquestFlagSnap, FrameBatcher};
-    let Some((path, scene_bytes)) = real_level() else {
-        eprintln!("bot-move1 real level: no .cwnav; skipped");
-        return;
-    };
+    let (path, scene_bytes) = real_level();
     let h = NavHandle::load(&path, 4).expect("load");
     let scene = SceneView::open(&scene_bytes).expect("scene");
     let mut objectives = Vec::new();

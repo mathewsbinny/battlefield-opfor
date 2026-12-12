@@ -203,10 +203,9 @@ mod tests {
     /// files apply, the rows' constants read their texts, the purchase row's branch is gone and the label hides
     /// itself; nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_BF1943_MENU=<unpatched mainmenu-bf1943-x360.fbrb>"]
     fn applies_to_the_installed_menu() {
-        let Some(p) = std::env::var_os("OPFOR_BF1943_MENU") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_BF1943_MENU");
         let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
         let n = patch_entries(&mut entries, "test").unwrap();
         eprintln!("{n} movie(s) patched");

@@ -284,10 +284,9 @@ mod tests {
     /// `OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>` (and optionally `OPFOR_BFBC2_MENU_REF=<OPFOR's built bundle>`):
     /// every patch applies to DICE's movie; with the reference, each patched movie's `.apt` / `.const` equal OPFOR's.
     #[test]
+    #[ignore = "game: OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>"]
     fn applies_to_the_stock_bundle() {
-        let Some(p) = std::env::var_os("OPFOR_BFBC2_MENU") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_BFBC2_MENU");
         let (_, entries) = read_fbrb(Path::new(&p)).unwrap();
         let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
         let reference = std::env::var_os("OPFOR_BFBC2_MENU_REF").map(|r| read_fbrb(Path::new(&r)).unwrap().1);

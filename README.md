@@ -94,11 +94,15 @@ battlefield-opfor/
 
 `rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
 the first cargo command. `.github/workflows/checks.yml` runs the checks below on GitHub: the lock without a patch,
-fmt, clippy, the tests, the `--locked` 64-bit build and the 32-bit host / dll build.
+fmt (`rustfmt.toml`: max_width 120, as the sibling repos), clippy, the tests, the `--locked` 64-bit build and the
+32-bit host / dll build; its `test-i686` job runs the 32-bit tests of opfor-host and opfor-bots (the shipped
+OPFOREngine.exe and opfor_bots.dll are 32-bit: the SEH guards, net_guard's in-place offline proof and the other
+`target_arch = "x86"` tests run only there).
 
 ```powershell
-# Run all unit tests
+# Run all unit tests (64-bit), then the 32-bit host and bot tests
 cargo test
+cargo test --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 
 # Build 64-bit Hub launcher, Setup wizard, and CLI
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
@@ -110,6 +114,26 @@ cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 pwsh crates/opfor-host/tools/host_headroom.ps1
 ```
+
+### Game-data tests (the BFO_ROOT tier)
+
+Tests that need a real install or game files are marked `#[ignore = "game: <what it reads>"]`, so `cargo test` and CI
+list them as **ignored** rather than letting them return early and pass. They run only on request, against an install:
+
+```powershell
+$env:BFO_ROOT = 'C:\path\to\battlefield-opfor'   # a checkout with its install (engine\, modules\)
+pwsh tools/game_tier.ps1                          # = cargo test --locked --workspace -- --ignored, minus the skips
+```
+
+- `BFO_ROOT` is required; tests that read only the install (the baked MP_005 `.cwnav` of the causeway real-level
+  tests, the pending patch sites' `engine\frostbite.bin`) take their data from it.
+- Tests that read one particular file also need their own variable, named in the ignore reason (for example
+  `OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>`, `OPFOR_ICONS_STOCK`, `OPFOR_CONSOLE_MENU_BFBC1`). `game_tier.ps1`
+  skips a test whose variable is unset and prints it as `SKIPPED`; `-List` prints the skips without running.
+- Inside the tier a missing input fails the test with the variable to set (`opfor_vfs::game_tier`); nothing passes
+  without reading its data.
+- A new data-dependent test: `#[ignore = "game: ..."]`, inputs through `opfor_vfs::game_tier::{root, path, var}`,
+  and a line in `tools/game_tier.ps1` if it reads a variable of its own.
 
 ### Building against a local xenolith checkout
 

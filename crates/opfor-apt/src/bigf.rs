@@ -153,10 +153,9 @@ mod tests {
 
     /// `OPFOR_BIGF_CORPUS=<folder>`: every `.res` BIGF under it writes back byte for byte.
     #[test]
+    #[ignore = "game: OPFOR_BIGF_CORPUS=<folder of .res BIGF archives>"]
     fn corpus_writes_back_byte_for_byte() {
-        let Some(dir) = std::env::var_os("OPFOR_BIGF_CORPUS") else {
-            return;
-        };
+        let dir = opfor_vfs::game_tier::var("OPFOR_BIGF_CORPUS");
         let mut stack = vec![std::path::PathBuf::from(dir)];
         let mut n = 0usize;
         while let Some(d) = stack.pop() {
