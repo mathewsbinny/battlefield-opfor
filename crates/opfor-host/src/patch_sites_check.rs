@@ -95,7 +95,7 @@ const COMPUTED: &[usize] = &[
 /// them as OPFOR's). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave
 /// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
-/// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
+/// PATCH-TABLE-SYNC vendored FIX7a's 0x00F90CE0 (lf.ui.movie_part_probe) and dropped the retired 0x00F9CAA0.
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
@@ -112,8 +112,6 @@ const PENDING_SUITE: &[usize] = &[
     0x005A_C4C0,
     0x0078_EDA0,
     0x0078_FB70,
-    0x00F9_CAA0,
-    0x00F9_0CE0,
     0x0077_7B30,
     0x0095_A1B0,
     0x0091_8E50,
