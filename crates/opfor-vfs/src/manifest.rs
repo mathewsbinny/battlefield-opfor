@@ -184,10 +184,7 @@ pub fn merge_package_mft(
             continue;
         }
         let ms = era_modules(&all, era);
-        fs::write(
-            dir.join(era_id_mft_name(era)),
-            merged_text(&stock_text, &ms).0,
-        )?;
+        fs::write(dir.join(era_id_mft_name(era)), merged_text(&stock_text, &ms).0)?;
     }
     Ok(counts)
 }
@@ -219,10 +216,7 @@ fn era_modules<'a>(all: &[&'a ModuleManifest], era: EraId) -> Vec<&'a ModuleMani
 /// base with a `BundleTarget game:<rel>` ([`merge_package_mft`], FIX7b), so the base must be listed there too
 /// (MENU-09: the Onslaught bases were in `package.mft` only). Each entry is `<rel without -00.fbrb>`, a zero GUID
 /// and `1`, as the stock lines are. Existing lines are kept; a missing file is left alone. Returns the lines added.
-pub fn merge_bundle_manifest(
-    bundle_manifest: &Path,
-    modules: &[ModuleManifest],
-) -> io::Result<usize> {
+pub fn merge_bundle_manifest(bundle_manifest: &Path, modules: &[ModuleManifest]) -> io::Result<usize> {
     let Ok(text) = fs::read_to_string(bundle_manifest) else {
         return Ok(0);
     };
@@ -236,9 +230,7 @@ pub fn merge_bundle_manifest(
         out.push_str(eol);
     }
     for key in &added {
-        out.push_str(&format!(
-            "{key}\t00000000-0000-0000-0000-000000000000\t1{eol}"
-        ));
+        out.push_str(&format!("{key}\t00000000-0000-0000-0000-000000000000\t1{eol}"));
     }
     fs::write(bundle_manifest, out)?;
     Ok(added.len())
@@ -331,8 +323,7 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
         }
     }
 
-    let mut module_bundles: std::collections::BTreeMap<String, String> =
-        std::collections::BTreeMap::new();
+    let mut module_bundles: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     // the bundles that have a base layer in their module (`dist/<rel>`)
     let mut dist_layer: BTreeSet<String> = BTreeSet::new();
     for mf in modules {
@@ -458,20 +449,19 @@ mod tests {
             fs::write(&p, b"x").unwrap();
         }
         let stock = dir.join("package.mft");
-        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
-        let mf = ModuleManifest::parse_str(
-            "id = \"bfbc1\"\nname = \"bfbc1\"\nenabled = true\n",
-            module.clone(),
+        fs::write(
+            &stock,
+            "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n",
         )
         .unwrap();
+        let mf =
+            ModuleManifest::parse_str("id = \"bfbc1\"\nname = \"bfbc1\"\nenabled = true\n", module.clone()).unwrap();
         let out = dir.join("cache.mft");
         merge_package_mft(&stock, &[mf], &out).unwrap();
         let txt = fs::read_to_string(&out).unwrap();
         let _ = fs::remove_dir_all(&dir);
         let block = |src: &str| -> Vec<String> {
-            let mut lines = txt
-                .lines()
-                .skip_while(|l| *l != format!("BundleSource game:{src}"));
+            let mut lines = txt.lines().skip_while(|l| *l != format!("BundleSource game:{src}"));
             lines.next();
             lines
                 .take_while(|l| l.starts_with("BundleTarget"))
@@ -523,16 +513,18 @@ mod tests {
             fs::write(&p, b"x").unwrap();
         }
         let stock = dir.join("package.mft");
-        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
+        fs::write(
+            &stock,
+            "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n",
+        )
+        .unwrap();
         let mf = ModuleManifest::parse_str("id = \"onslaught\"\nenabled = true\n", module).unwrap();
         let out = dir.join("cache.mft");
         merge_package_mft(&stock, &[mf], &out).unwrap();
         let txt = fs::read_to_string(&out).unwrap();
         let _ = fs::remove_dir_all(&dir);
         let block = |src: &str| -> Vec<String> {
-            let mut lines = txt
-                .lines()
-                .skip_while(|l| *l != format!("BundleSource game:{src}"));
+            let mut lines = txt.lines().skip_while(|l| *l != format!("BundleSource game:{src}"));
             lines.next();
             lines
                 .take_while(|l| l.starts_with("BundleTarget"))
@@ -563,10 +555,7 @@ mod tests {
                 "BundleTarget game:levels/mp_common/level-00.fbrb"
             ]
         );
-        assert!(
-            !txt.contains("game:dist/"),
-            "the base layer is not a bundle of its own"
-        );
+        assert!(!txt.contains("game:dist/"), "the base layer is not a bundle of its own");
     }
 
     #[test]
@@ -588,10 +577,7 @@ mod tests {
         let bm = dir.join("bundleManifest");
         let stock = "levels/mp_001/level\t00000000-0000-0000-0000-000000000000\t1\nlevels/ons_mp_002/terrain\t00000000-0000-0000-0000-000000000000\t1\n";
         fs::write(&bm, stock).unwrap();
-        assert_eq!(
-            merge_bundle_manifest(&bm, std::slice::from_ref(&mf)).unwrap(),
-            1
-        );
+        assert_eq!(merge_bundle_manifest(&bm, std::slice::from_ref(&mf)).unwrap(), 1);
         let txt = fs::read_to_string(&bm).unwrap();
         // a second run adds nothing
         assert_eq!(merge_bundle_manifest(&bm, &[mf]).unwrap(), 0);
@@ -627,7 +613,11 @@ mod tests {
             mk("onslaught", &["levels/ons_mp_002/level-00.fbrb"]),
         ];
         let stock = dir.join("package.mft");
-        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n").unwrap();
+        fs::write(
+            &stock,
+            "BundleSource game:levels/mp_001/level-00.fbrb\nBundleTarget package:levels/mp_001/level-00.fbrb\n",
+        )
+        .unwrap();
         let out = dir.join("cache").join("package.mft");
         merge_package_mft(&stock, &mods, &out).unwrap();
         let read = |n: &str| fs::read_to_string(dir.join("cache").join(n)).unwrap();
@@ -638,8 +628,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         for t in [&all, &bfbc2, &ww2, &bc1] {
             assert!(
-                t.split("\r\n")
-                    .all(|l| !l.contains('\n') && !l.contains('\r')),
+                t.split("\r\n").all(|l| !l.contains('\n') && !l.contains('\r')),
                 "CRLF only"
             );
             assert!(
@@ -652,10 +641,7 @@ mod tests {
             );
         }
         assert!(!bfbc2.contains("ww2_common") && !bfbc2.contains("mp_harbour"));
-        assert!(
-            ww2.contains("BundleTarget package:levels/ww2_common/level-00.fbrb")
-                && !ww2.contains("mp_harbour")
-        );
+        assert!(ww2.contains("BundleTarget package:levels/ww2_common/level-00.fbrb") && !ww2.contains("mp_harbour"));
         assert!(bc1.contains("mp_harbour_day1") && !bc1.contains("ww2_common"));
         assert!(all.contains("ww2_common") && all.contains("mp_harbour_day1"));
         assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
@@ -698,10 +684,7 @@ mod tests {
         merge_package_mft(&stock, &[vanilla, plus], &out).unwrap();
         let v = read(era_id_mft_name(EraId::Bf1943)).unwrap();
         let p = read(era_id_mft_name(EraId::Bf1943Plus)).unwrap();
-        assert_eq!(
-            v, only_vanilla,
-            "installing BF1943+ leaves Vanilla's manifest alone"
-        );
+        assert_eq!(v, only_vanilla, "installing BF1943+ leaves Vanilla's manifest alone");
         // the same bundle names, each once, stacked on ww2_common as BF1943's levels are
         assert_eq!(p, v);
         assert_eq!(

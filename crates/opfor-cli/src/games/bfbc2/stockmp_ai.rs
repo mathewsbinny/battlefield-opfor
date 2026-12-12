@@ -51,9 +51,7 @@ pub fn compute_hpd_v2_sector_offsets(hpd_bytes: &[u8]) -> Result<(i32, i32), Str
     }
     let tbl_end = HPD_V2_HDR_LEN + sector_count * SECTOR_ENTRY_LEN;
     if tbl_end > hpd_bytes.len() {
-        return Err(format!(
-            "truncated HPD v2 sector table ({sector_count} sectors)"
-        ));
+        return Err(format!("truncated HPD v2 sector table ({sector_count} sectors)"));
     }
     let mut min_x = i32::MAX;
     let mut min_z = i32::MAX;
@@ -103,10 +101,7 @@ fn load_grunt_chain(opfor: &Path) -> Result<Vec<FbrbEntry>, String> {
 }
 
 fn upsert_entry(entries: &mut Vec<FbrbEntry>, item: FbrbEntry) {
-    if let Some(existing) = entries
-        .iter_mut()
-        .find(|e| e.name.eq_ignore_ascii_case(&item.name))
-    {
+    if let Some(existing) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(&item.name)) {
         *existing = item;
     } else {
         entries.push(item);
@@ -280,11 +275,7 @@ fn build_area_order_instance(guid: &str, team: &str, transform_xml: &str) -> Str
 
 /// Inject `new_instances` before `</partition>` and append their `<item ref="..." />` entries
 /// to `LevelData`'s `<array name="Objects">` container.
-pub fn inject_level_ai_entities_xml(
-    xml: &str,
-    level_name: &str,
-    bots_per_team: usize,
-) -> (String, usize, usize) {
+pub fn inject_level_ai_entities_xml(xml: &str, level_name: &str, bots_per_team: usize) -> (String, usize, usize) {
     let (mut out, _) = enable_level_has_ai_xml(xml);
     let (swapped_xml, _) = swap_default_soldier_templates_xml(&out);
     out = swapped_xml;
@@ -411,18 +402,11 @@ pub fn cmd_apply_sector_offsets(args: &[String]) -> Result<(), String> {
 }
 
 /// BF1943 Pacific levels configured by `bf1943-navmeshes` (`WW2-NAV1` / `WW2-GND1`).
-pub const BF1943_LEVELS: &[&str] = &[
-    "wake_island_s",
-    "iwo_jima_s",
-    "guadal_canal",
-    "coral_sea",
-];
+pub const BF1943_LEVELS: &[&str] = &["wake_island_s", "iwo_jima_s", "guadal_canal", "coral_sea"];
 
 /// `mp_common` / `sp_common` `PathfindingSettings` references for `LevelData.PathfindingTypes`.
-pub const PATHFINDING_INFANTRY: &str =
-    "ai/pathfinding/infantry/3096da77-3146-479c-ae35-c822273a54a7";
-pub const PATHFINDING_VEHICLE: &str =
-    "ai/pathfinding/vehicles/de958285-789b-4273-8a8d-a35e95c2612e";
+pub const PATHFINDING_INFANTRY: &str = "ai/pathfinding/infantry/3096da77-3146-479c-ae35-c822273a54a7";
+pub const PATHFINDING_VEHICLE: &str = "ai/pathfinding/vehicles/de958285-789b-4273-8a8d-a35e95c2612e";
 
 /// Computes exact `(XOffset, ZOffset)` for a Frostbite 1.5 Kynogon HPD v2 navmesh using each
 /// sector's encoded `(idx_x, idx_z)` (`sector_id = (idx_x << 8) | idx_z`) and world AABB:
@@ -441,12 +425,9 @@ pub fn compute_hpd_v2_sector_origin(hpd_bytes: &[u8]) -> Result<(i32, i32), Stri
     }
     let tbl_end = HPD_V2_HDR_LEN + sector_count * SECTOR_ENTRY_LEN;
     if tbl_end > hpd_bytes.len() {
-        return Err(format!(
-            "truncated HPD v2 sector table ({sector_count} sectors)"
-        ));
+        return Err(format!("truncated HPD v2 sector table ({sector_count} sectors)"));
     }
-    let mut votes: std::collections::BTreeMap<(i32, i32), usize> =
-        std::collections::BTreeMap::new();
+    let mut votes: std::collections::BTreeMap<(i32, i32), usize> = std::collections::BTreeMap::new();
     for i in 0..sector_count {
         let ep = HPD_V2_HDR_LEN + i * SECTOR_ENTRY_LEN;
         let sector_id = u32::from_le_bytes(hpd_bytes[ep..ep + 4].try_into().unwrap());
@@ -554,57 +535,50 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
             && let Some(exe) = discover_suite_exe(&opfor)
             && let Some(work) = suite_work(&exe, &opfor)
         {
-                let off_dir = work.join("navsample_offline");
-                let samp_dir = work.join("navsample");
-                let _ = fs::create_dir_all(&samp_dir);
-                let sample_bin = samp_dir.join(format!("{lv}_navkit.bin"));
-                let mut samp_ok = sample_bin.is_file();
-                if !samp_ok {
-                    println!(
-                        "[bf1943-nav] Preparing and sampling {lv} offline via {}...",
-                        exe.display()
-                    );
-                    let prep_ok = run_suite(&exe, &SuiteTool::navkit_prepare_args(&opfor, lv));
-                    samp_ok = prep_ok
-                        && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, lv, false));
-                    if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
-                        for entry in rd.flatten() {
-                            let name = entry.file_name();
-                            let s = name.to_string_lossy();
-                            if s.starts_with(lv) && s.ends_with(".bin") {
-                                let _ = fs::copy(entry.path(), samp_dir.join(&name));
-                            }
+            let off_dir = work.join("navsample_offline");
+            let samp_dir = work.join("navsample");
+            let _ = fs::create_dir_all(&samp_dir);
+            let sample_bin = samp_dir.join(format!("{lv}_navkit.bin"));
+            let mut samp_ok = sample_bin.is_file();
+            if !samp_ok {
+                println!(
+                    "[bf1943-nav] Preparing and sampling {lv} offline via {}...",
+                    exe.display()
+                );
+                let prep_ok = run_suite(&exe, &SuiteTool::navkit_prepare_args(&opfor, lv));
+                samp_ok = prep_ok && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, lv, false));
+                if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
+                    for entry in rd.flatten() {
+                        let name = entry.file_name();
+                        let s = name.to_string_lossy();
+                        if s.starts_with(lv) && s.ends_with(".bin") {
+                            let _ = fs::copy(entry.path(), samp_dir.join(&name));
                         }
                     }
                 }
-                if samp_ok && need_inf {
-                    println!("[bf1943-nav] Building infantry navmesh for {lv}...");
-                    let build_ok = run_suite(&exe, &SuiteTool::navkit_build_args(&opfor, lv));
-                    let built = work
-                        .join("navkit")
-                        .join(lv)
-                        .join("pathdata.hpd");
-                    if build_ok && built.is_file() {
-                        if let Some(parent) = inf_hpd.parent() {
-                            let _ = fs::create_dir_all(parent);
-                        }
-                        let _ = fs::copy(&built, &inf_hpd);
+            }
+            if samp_ok && need_inf {
+                println!("[bf1943-nav] Building infantry navmesh for {lv}...");
+                let build_ok = run_suite(&exe, &SuiteTool::navkit_build_args(&opfor, lv));
+                let built = work.join("navkit").join(lv).join("pathdata.hpd");
+                if build_ok && built.is_file() {
+                    if let Some(parent) = inf_hpd.parent() {
+                        let _ = fs::create_dir_all(parent);
                     }
+                    let _ = fs::copy(&built, &inf_hpd);
                 }
-                if samp_ok && need_veh {
-                    println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
-                    let veh_ok = run_suite(&exe, &SuiteTool::navvehicle_build_args(&opfor, lv));
-                    let built_veh = work
-                        .join("navvehicle")
-                        .join(lv)
-                        .join("pathdata.hpd");
-                    if veh_ok && built_veh.is_file() {
-                        if let Some(parent) = veh_hpd.parent() {
-                            let _ = fs::create_dir_all(parent);
-                        }
-                        let _ = fs::copy(&built_veh, &veh_hpd);
+            }
+            if samp_ok && need_veh {
+                println!("[bf1943-nav] Building vehicle navmesh for {lv}...");
+                let veh_ok = run_suite(&exe, &SuiteTool::navvehicle_build_args(&opfor, lv));
+                let built_veh = work.join("navvehicle").join(lv).join("pathdata.hpd");
+                if veh_ok && built_veh.is_file() {
+                    if let Some(parent) = veh_hpd.parent() {
+                        let _ = fs::create_dir_all(parent);
                     }
+                    let _ = fs::copy(&built_veh, &veh_hpd);
                 }
+            }
         }
 
         let mut layers: Vec<(&str, PathBuf)> = Vec::new();
@@ -639,8 +613,7 @@ pub fn cmd_bf1943_navmeshes(default_root: &Path, args: &[String]) -> Result<(), 
 
         // 2. Inject Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx
         for (layer, hpd_path) in &layers {
-            let hpd_bytes = fs::read(hpd_path)
-                .map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
+            let hpd_bytes = fs::read(hpd_path).map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
             let (sx, sz) = compute_hpd_v2_sector_origin(&hpd_bytes)?;
             let dbx_bytes = build_sector_offsets_dbx(lv, layer, sx, sz);
             let entry_name = format!("Levels/{lv}/Precomputed/{layer}/SectorOffsets.dbx");
@@ -698,12 +671,7 @@ fn discover_suite_exe(opfor: &Path) -> Option<PathBuf> {
         candidates.push(PathBuf::from(&suite_dir).join("bin").join("bfbc2.exe"));
     }
     if let Some(parent) = opfor.parent() {
-        candidates.push(
-            parent
-                .join("bfbc2-tool-suite")
-                .join("bin")
-                .join("bc2tools.exe"),
-        );
+        candidates.push(parent.join("bfbc2-tool-suite").join("bin").join("bc2tools.exe"));
         candidates.push(parent.join("bfbc2-tool-suite").join("bin").join("bfbc2.exe"));
     }
     candidates.into_iter().find(|p| p.is_file())
@@ -733,11 +701,7 @@ pub fn discover_mp_levels_for_era(opfor: &Path, era: &str) -> Vec<String> {
                 "mp_",
                 &mut out,
             );
-            collect(
-                &opfor.join("engine").join("Package").join("levels"),
-                "mp_",
-                &mut out,
-            );
+            collect(&opfor.join("engine").join("Package").join("levels"), "mp_", &mut out);
         }
         "vietnam" => {
             collect(
@@ -752,11 +716,7 @@ pub fn discover_mp_levels_for_era(opfor: &Path, era: &str) -> Vec<String> {
             );
         }
         "bfbc1" => {
-            collect(
-                &opfor.join("modules").join("bfbc1").join("levels"),
-                "mp_",
-                &mut out,
-            );
+            collect(&opfor.join("modules").join("bfbc1").join("levels"), "mp_", &mut out);
         }
         _ => {}
     }
@@ -774,13 +734,12 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let force = args.iter().any(|a| a == "--force");
     let era_arg = flag_str(args, "--era").unwrap_or_else(|| "all".to_string());
-    let level_filter: Option<std::collections::BTreeSet<String>> = flag_str(args, "--levels")
-        .map(|s| {
-            s.split(',')
-                .map(|x| x.trim().to_ascii_lowercase())
-                .filter(|x| !x.is_empty())
-                .collect()
-        });
+    let level_filter: Option<std::collections::BTreeSet<String>> = flag_str(args, "--levels").map(|s| {
+        s.split(',')
+            .map(|x| x.trim().to_ascii_lowercase())
+            .filter(|x| !x.is_empty())
+            .collect()
+    });
 
     let eras: Vec<&str> = if era_arg.eq_ignore_ascii_case("all") {
         vec!["bfbc2", "vietnam", "bfbc1"]
@@ -797,9 +756,7 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
     };
 
     let Some(exe) = discover_suite_exe(&opfor) else {
-        println!(
-            "[mp-nav] suite binary (bfbc2.exe / bc2tools.exe) not found; skipping offline MP navmesh build"
-        );
+        println!("[mp-nav] suite binary (bfbc2.exe / bc2tools.exe) not found; skipping offline MP navmesh build");
         // navmeshes built earlier are still wired into a re-ported BFBC1 level
         if eras.contains(&"bfbc1") {
             let era_dir = opfor.join("modules").join("bfbc1");
@@ -872,8 +829,7 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
             if !samp_ok {
                 println!("[mp-nav] ({era}) Preparing & sampling {lv}...");
                 let prep_ok = run_suite(&exe, &SuiteTool::navkit_prepare_args(&opfor, &lv));
-                samp_ok = prep_ok
-                    && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, &lv, false));
+                samp_ok = prep_ok && run_suite(&exe, &SuiteTool::navkit_sample_offline_args(&opfor, &lv, false));
                 if samp_ok && let Ok(rd) = fs::read_dir(&off_dir) {
                     for entry in rd.flatten() {
                         let name = entry.file_name();
@@ -893,16 +849,12 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
             if need_inf {
                 println!("[mp-nav] ({era}) Building infantry navmesh for {lv}...");
                 let ok = run_suite(&exe, &SuiteTool::navkit_build_args(&opfor, &lv));
-                let built = work
-                    .join("navkit")
-                    .join(&lv)
-                    .join("pathdata.hpd");
+                let built = work.join("navkit").join(&lv).join("pathdata.hpd");
                 if ok && built.is_file() {
                     if let Some(parent) = inf_hpd.parent() {
                         let _ = fs::create_dir_all(parent);
                     }
-                    fs::copy(&built, &inf_hpd)
-                        .map_err(|e| format!("copy {}: {e}", inf_hpd.display()))?;
+                    fs::copy(&built, &inf_hpd).map_err(|e| format!("copy {}: {e}", inf_hpd.display()))?;
                     built_inf += 1;
                 } else {
                     eprintln!("[mp-nav] ({era}) WARN: infantry build failed for {lv}");
@@ -913,16 +865,12 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
             if need_veh {
                 println!("[mp-nav] ({era}) Building vehicle navmesh for {lv}...");
                 let ok = run_suite(&exe, &SuiteTool::navvehicle_build_args(&opfor, &lv));
-                let built = work
-                    .join("navvehicle")
-                    .join(&lv)
-                    .join("pathdata.hpd");
+                let built = work.join("navvehicle").join(&lv).join("pathdata.hpd");
                 if ok && built.is_file() {
                     if let Some(parent) = veh_hpd.parent() {
                         let _ = fs::create_dir_all(parent);
                     }
-                    fs::copy(&built, &veh_hpd)
-                        .map_err(|e| format!("copy {}: {e}", veh_hpd.display()))?;
+                    fs::copy(&built, &veh_hpd).map_err(|e| format!("copy {}: {e}", veh_hpd.display()))?;
                     built_veh += 1;
                 } else {
                     eprintln!("[mp-nav] ({era}) WARN: vehicle build failed for {lv}");
@@ -965,12 +913,7 @@ pub fn cmd_mp_navmeshes(default_root: &Path, args: &[String]) -> Result<(), Stri
 /// A BFBC1 MP level's navmeshes wired into its `level-00.fbrb`: `HasAI` + `PathfindingTypes` on `Levels/<lv>.dbx` and
 /// one `Precomputed/<layer>/SectorOffsets.dbx` per built layer. Idempotent (the entries are replaced), so it runs
 /// on every `mp-navmeshes`, also when the navmeshes were built earlier and only the level was ported again.
-fn wire_bfbc1_mp_level(
-    era_dir: &Path,
-    lv: &str,
-    inf_hpd: &Path,
-    veh_hpd: &Path,
-) -> Result<(), String> {
+fn wire_bfbc1_mp_level(era_dir: &Path, lv: &str, inf_hpd: &Path, veh_hpd: &Path) -> Result<(), String> {
     let level_fbrb = era_dir.join("levels").join(lv).join("level-00.fbrb");
     let mut layers: Vec<(&str, &Path)> = Vec::new();
     if inf_hpd.is_file() {
@@ -995,15 +938,11 @@ fn wire_bfbc1_mp_level(
         }
     }
     for (layer, hpd_path) in &layers {
-        let hpd_bytes =
-            fs::read(hpd_path).map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
+        let hpd_bytes = fs::read(hpd_path).map_err(|e| format!("read {}: {e}", hpd_path.display()))?;
         let (sx, sz) = compute_hpd_v2_sector_origin(&hpd_bytes)?;
         let dbx_bytes = build_sector_offsets_dbx(lv, layer, sx, sz);
         let entry_name = format!("Levels/{lv}/Precomputed/{layer}/SectorOffsets.dbx");
-        upsert_entry(
-            &mut entries,
-            FbrbEntry::new(entry_name, "<non-resource>", dbx_bytes),
-        );
+        upsert_entry(&mut entries, FbrbEntry::new(entry_name, "<non-resource>", dbx_bytes));
     }
     write_fbrb(&level_fbrb, ver, &entries, true)
 }
@@ -1077,18 +1016,15 @@ pub fn cmd_mp_bots(default_root: &Path, args: &[String]) -> Result<(), String> {
         }
     }
 
-    println!(
-        "[mp-bots] Done: authored {authored}, skipped {skipped}, failed {failed} Stock-MP bot overlay(s)."
-    );
+    println!("[mp-bots] Done: authored {authored}, skipped {skipped}, failed {failed} Stock-MP bot overlay(s).");
     Ok(())
 }
 
 /// `opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]`
 pub fn cmd_author_stockmp_ai(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
-    let level = flag_str(args, "--level").ok_or(
-        "usage: opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]",
-    )?;
+    let level = flag_str(args, "--level")
+        .ok_or("usage: opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]")?;
     let bots_per_team = flag_str(args, "--bots-per-team")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(8)

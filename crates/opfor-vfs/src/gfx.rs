@@ -193,34 +193,18 @@ mod tests {
 
     #[test]
     fn reads_dx_version_as_the_game_does() {
-        let ini =
-            "[WindowSettings]\r\nWidth=1920\r\n[Graphics]\r\nEffects=high\r\nDxVersion=auto\r\n";
+        let ini = "[WindowSettings]\r\nWidth=1920\r\n[Graphics]\r\nEffects=high\r\nDxVersion=auto\r\n";
         assert_eq!(read_dx_setting(ini), DxSetting::Auto);
-        assert_eq!(
-            read_dx_setting("[graphics]\ndxversion = \"9\"\n"),
-            DxSetting::Dx9
-        );
-        assert_eq!(
-            read_dx_setting("[Graphics]\nDxVersion=10\n"),
-            DxSetting::Dx10
-        );
-        assert_eq!(
-            read_dx_setting("[Graphics]\nDxVersion=11\n"),
-            DxSetting::Dx11
-        );
+        assert_eq!(read_dx_setting("[graphics]\ndxversion = \"9\"\n"), DxSetting::Dx9);
+        assert_eq!(read_dx_setting("[Graphics]\nDxVersion=10\n"), DxSetting::Dx10);
+        assert_eq!(read_dx_setting("[Graphics]\nDxVersion=11\n"), DxSetting::Dx11);
         assert_eq!(
             read_dx_setting("[Graphics]\nDxVersion=dx11\n"),
             DxSetting::Invalid("dx11".into())
         );
-        assert_eq!(
-            read_dx_setting("[Graphics]\nDxVersion=\n"),
-            DxSetting::Missing
-        );
+        assert_eq!(read_dx_setting("[Graphics]\nDxVersion=\n"), DxSetting::Missing);
         // another section's key is not it
-        assert_eq!(
-            read_dx_setting("[Other]\nDxVersion=9\n"),
-            DxSetting::Missing
-        );
+        assert_eq!(read_dx_setting("[Other]\nDxVersion=9\n"), DxSetting::Missing);
         assert_eq!(read_dx_setting(""), DxSetting::Missing);
     }
 
@@ -257,10 +241,7 @@ mod tests {
         // missing / invalid: auto (never 11 or 10)
         assert_eq!(ported_dx_policy(&S::Missing, true), Some("auto"));
         assert_eq!(ported_dx_policy(&S::Missing, false), Some("auto"));
-        assert_eq!(
-            ported_dx_policy(&S::Invalid("dx11".into()), false),
-            Some("auto")
-        );
+        assert_eq!(ported_dx_policy(&S::Invalid("dx11".into()), false), Some("auto"));
         // auto is kept as it is
         assert_eq!(ported_dx_policy(&S::Auto, true), None);
         assert_eq!(ported_dx_policy(&S::Auto, false), None);
@@ -293,16 +274,10 @@ DxVersion=9
     fn gfx01b_auto_prefers_dx11_then_dx10_then_dx9() {
         use DxSetting as S;
         let (g11, g10, g9) = (Some(GpuDx::Dx11), Some(GpuDx::Dx10), Some(GpuDx::Dx9));
-        assert_eq!(
-            renderer_order(&S::Auto),
-            &[GpuDx::Dx11, GpuDx::Dx10, GpuDx::Dx9]
-        );
+        assert_eq!(renderer_order(&S::Auto), &[GpuDx::Dx11, GpuDx::Dx10, GpuDx::Dx9]);
         // SelectedRenderer_None (missing, invalid) is started like auto by 0x5EF3B0
         assert_eq!(renderer_order(&S::Missing), renderer_order(&S::Auto));
-        assert_eq!(
-            renderer_order(&S::Invalid("dx11".into())),
-            renderer_order(&S::Auto)
-        );
+        assert_eq!(renderer_order(&S::Invalid("dx11".into())), renderer_order(&S::Auto));
         assert_eq!(renderer_order(&S::Dx11), renderer_order(&S::Auto));
         assert_eq!(renderer_order(&S::Dx10), &[GpuDx::Dx10, GpuDx::Dx9]);
         assert_eq!(renderer_order(&S::Dx9), &[GpuDx::Dx9]);
@@ -319,23 +294,11 @@ DxVersion=9
 
     #[test]
     fn gfx01_dx9_notice_for_ported_eras_only() {
-        assert!(
-            dx9_notice(ModeId::Bf1943, false)
-                .unwrap()
-                .contains("Battlefield 1943")
-        );
-        assert!(
-            dx9_notice(ModeId::Bfbc1, false)
-                .unwrap()
-                .contains("Bad Company")
-        );
+        assert!(dx9_notice(ModeId::Bf1943, false).unwrap().contains("Battlefield 1943"));
+        assert!(dx9_notice(ModeId::Bfbc1, false).unwrap().contains("Bad Company"));
         assert_eq!(dx9_notice(ModeId::Bfbc2, false), None);
         assert_eq!(dx9_notice(ModeId::Vietnam, false), None);
-        assert!(
-            dx9_notice(ModeId::Bfbc2, true)
-                .unwrap()
-                .contains("Onslaught")
-        );
+        assert!(dx9_notice(ModeId::Bfbc2, true).unwrap().contains("Onslaught"));
         assert!(is_ported_era(ModeId::Bf1943) && is_ported_era(ModeId::Bfbc1));
         assert!(!is_ported_era(ModeId::Bfbc2) && !is_ported_era(ModeId::Vietnam));
         assert!(runs_on_dx9(&DxSetting::Dx9, Some(GpuDx::Dx11)));

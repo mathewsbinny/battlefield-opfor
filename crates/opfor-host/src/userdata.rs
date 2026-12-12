@@ -41,18 +41,14 @@ pub mod rules {
     #[cfg(test)]
     pub const OPFOR_KEY: &str = "Software\\Battlefield OPFOR\\BFBC2";
     pub const OBJECT_SUFFIX: &str = "-OPFOR";
-    pub use opfor_vfs::userdata::{
-        ROOT_NAME, Root, era_folder, expand_env, parse_root, userdata_setting,
-    };
+    pub use opfor_vfs::userdata::{ROOT_NAME, Root, era_folder, expand_env, parse_root, userdata_setting};
 
     /// This host's earlier folder for an era (`<Documents>\Project OPFOR\<era>`), whose data is the era's own:
     /// BFBC1 and BF1943 only. Its BFBC2 era shared project-opfor-bfbc2's folder, which stays that project's.
     #[must_use]
     pub fn legacy_era_dir(documents: &Path, mode: ModeId) -> Option<PathBuf> {
         match mode {
-            ModeId::Bfbc1 | ModeId::Bf1943 => {
-                Some(documents.join("Project OPFOR").join(era_folder(mode)))
-            }
+            ModeId::Bfbc1 | ModeId::Bf1943 => Some(documents.join("Project OPFOR").join(era_folder(mode))),
             _ => None,
         }
     }
@@ -60,8 +56,7 @@ pub mod rules {
     /// The name a game object gets: `BFBC2...` names get the suffix; others (and unnamed) are unchanged.
     #[must_use]
     pub fn object_name(name: &str) -> Option<String> {
-        name.starts_with("BFBC2")
-            .then(|| format!("{name}{OBJECT_SUFFIX}"))
+        name.starts_with("BFBC2").then(|| format!("{name}{OBJECT_SUFFIX}"))
     }
 
     /// The base game's registry key (HKLM only, any case).
@@ -210,23 +205,18 @@ fn log_once(msg: String) {
 /// Read `[paths] userdata` and the default settings; called before the import table is resolved.
 pub fn init(install_root: &Path, opfor_ini: &str, default_settings: String) {
     // `OPFOR_USERDATA` (HOST-02, live test rounds): overrides `[paths] userdata` without editing opfor.ini
-    let env = std::env::var(USERDATA_ENV)
-        .ok()
-        .filter(|v| !v.trim().is_empty());
+    let env = std::env::var(USERDATA_ENV).ok().filter(|v| !v.trim().is_empty());
     let cfg = rules::userdata_setting(
         env.as_deref(),
         crate::ini::get(opfor_ini, "paths", "userdata").as_deref(),
     );
     let _ = INSTALL_ROOT.set(install_root.to_path_buf());
-    let root = rules::parse_root(&cfg, install_root, |s| {
-        rules::expand_env(s, |n| std::env::var(n).ok())
-    });
+    let root = rules::parse_root(&cfg, install_root, |s| rules::expand_env(s, |n| std::env::var(n).ok()));
     REDIRECT.store(root != rules::Root::Shared, Ordering::Release);
     crate::log_line(&format!(
         "userdata: {}",
         match &root {
-            rules::Root::Shared =>
-                "shared with the base game ([paths] userdata = shared) - trace only".to_string(),
+            rules::Root::Shared => "shared with the base game ([paths] userdata = shared) - trace only".to_string(),
             rules::Root::Default => format!("separated: <Documents>\\{}\\<era>", rules::ROOT_NAME),
             rules::Root::Path(p) => format!("separated: {}\\<era>", p.display()),
         }
@@ -288,10 +278,7 @@ pub fn active_documents() -> Option<PathBuf> {
             if fresh {
                 format!(
                     " (first use: copied {n} settings / key-binding files from {})",
-                    src.map_or_else(
-                        || "nowhere (none found)".into(),
-                        |p| p.display().to_string()
-                    )
+                    src.map_or_else(|| "nowhere (none found)".into(), |p| p.display().to_string())
                 )
             } else {
                 String::new()
@@ -307,12 +294,7 @@ pub fn active_documents() -> Option<PathBuf> {
         let onslaught = INSTALL_ROOT
             .get()
             .is_some_and(|r| r.join("modules").join("onslaught").is_dir());
-        crate::gfx_api::apply(
-            &era_dir.join("BFBC2").join("settings.ini"),
-            mode,
-            fresh,
-            onslaught,
-        );
+        crate::gfx_api::apply(&era_dir.join("BFBC2").join("settings.ini"), mode, fresh, onslaught);
     }
     Some(era_dir)
 }
@@ -344,9 +326,7 @@ fn to_ansi(p: &Path) -> Option<Vec<u8>> {
 /// Import overrides (by name; the exe imports these by name).
 pub fn resolve_override(dll: &str, name: &str) -> Option<*const c_void> {
     let p = match (dll.to_ascii_lowercase().as_str(), name) {
-        ("shell32.dll", "SHGetSpecialFolderPathA") => {
-            hook_sh_get_special_folder_path_a as *const ()
-        }
+        ("shell32.dll", "SHGetSpecialFolderPathA") => hook_sh_get_special_folder_path_a as *const (),
         ("shell32.dll", "SHGetFolderPathW") => hook_sh_get_folder_path_w as *const (),
         ("advapi32.dll", "RegOpenKeyExA") => hook_reg_open_key_ex_a as *const (),
         ("advapi32.dll", "RegCreateKeyExA") => hook_reg_create_key_ex_a as *const (),
@@ -409,10 +389,7 @@ unsafe extern "system" fn hook_sh_get_folder_path_w(
         let w = win32::to_wide_nul(&dir.to_string_lossy());
         if w.len() <= 260 {
             unsafe { std::ptr::copy_nonoverlapping(w.as_ptr(), path, w.len()) };
-            log_once(format!(
-                "SHGetFolderPathW(csidl 0x{csidl:X}) -> {}",
-                dir.display()
-            ));
+            log_once(format!("SHGetFolderPathW(csidl 0x{csidl:X}) -> {}", dir.display()));
             return 0;
         }
     }
@@ -485,12 +462,7 @@ fn object_name(name: LPCSTR) -> Option<Vec<u8>> {
         return None;
     }
     let n = unsafe { win32::from_ansi_ptr(name) }?;
-    rules::object_name(&n).map(|s| {
-        s.into_bytes()
-            .into_iter()
-            .chain(std::iter::once(0))
-            .collect()
-    })
+    rules::object_name(&n).map(|s| s.into_bytes().into_iter().chain(std::iter::once(0)).collect())
 }
 
 fn log_object(what: &str, name: LPCSTR, err: DWORD) {
@@ -516,12 +488,7 @@ unsafe extern "system" fn hook_create_mutex_a(sa: LPVOID, own: BOOL, name: LPCST
     h
 }
 
-unsafe extern "system" fn hook_create_event_a(
-    sa: LPVOID,
-    manual: BOOL,
-    init: BOOL,
-    name: LPCSTR,
-) -> HANDLE {
+unsafe extern "system" fn hook_create_event_a(sa: LPVOID, manual: BOOL, init: BOOL, name: LPCSTR) -> HANDLE {
     let renamed = object_name(name);
     let n = renamed.as_ref().map_or(name, |v| v.as_ptr());
     let h = unsafe { CreateEventA(sa, manual, init, n) };
@@ -531,12 +498,7 @@ unsafe extern "system" fn hook_create_event_a(
     h
 }
 
-unsafe extern "system" fn hook_create_semaphore_a(
-    sa: LPVOID,
-    init: i32,
-    max: i32,
-    name: LPCSTR,
-) -> HANDLE {
+unsafe extern "system" fn hook_create_semaphore_a(sa: LPVOID, init: i32, max: i32, name: LPCSTR) -> HANDLE {
     let renamed = object_name(name);
     let n = renamed.as_ref().map_or(name, |v| v.as_ptr());
     let h = unsafe { CreateSemaphoreA(sa, init, max, n) };
@@ -546,11 +508,7 @@ unsafe extern "system" fn hook_create_semaphore_a(
     h
 }
 
-unsafe extern "system" fn hook_open_semaphore_a(
-    access: DWORD,
-    inherit: BOOL,
-    name: LPCSTR,
-) -> HANDLE {
+unsafe extern "system" fn hook_open_semaphore_a(access: DWORD, inherit: BOOL, name: LPCSTR) -> HANDLE {
     let renamed = object_name(name);
     let n = renamed.as_ref().map_or(name, |v| v.as_ptr());
     let h = unsafe { OpenSemaphoreA(access, inherit, n) };
@@ -630,10 +588,7 @@ mod tests {
             object_name("BFBC2-6A8D82A8-1234").as_deref(),
             Some("BFBC2-6A8D82A8-1234-OPFOR")
         );
-        assert_eq!(
-            object_name("BFBC2Server-x").as_deref(),
-            Some("BFBC2Server-x-OPFOR")
-        );
+        assert_eq!(object_name("BFBC2Server-x").as_deref(), Some("BFBC2Server-x-OPFOR"));
         assert_eq!(object_name("Local\\SomethingElse"), None);
         assert!(is_rome_key(true, "software\\dice\\rome\\game"));
         assert!(
@@ -648,10 +603,7 @@ mod tests {
             &super::OPFOR_KEY_C[..super::OPFOR_KEY_C.len() - 1],
             OPFOR_KEY.as_bytes()
         );
-        assert_ne!(
-            OPFOR_KEY, "Software\\Project OPFOR\\BFBC2",
-            "project-opfor-bfbc2's key"
-        );
+        assert_ne!(OPFOR_KEY, "Software\\Project OPFOR\\BFBC2", "project-opfor-bfbc2's key");
     }
 
     #[test]
@@ -660,11 +612,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&t);
         let base = t.join("Docs").join("BFBC2");
         std::fs::create_dir_all(base.join("input").join("pad")).unwrap();
-        std::fs::write(
-            base.join("settings.ini"),
-            "[WindowSettings]\r\nWidth=2560\r\n",
-        )
-        .unwrap();
+        std::fs::write(base.join("settings.ini"), "[WindowSettings]\r\nWidth=2560\r\n").unwrap();
         std::fs::write(base.join("GameSettings.bin"), [1u8, 2, 3]).unwrap();
         std::fs::write(base.join("input").join("pad").join("bind.dbx"), "x").unwrap();
         std::fs::create_dir_all(base.join("Screenshots")).unwrap();
@@ -679,17 +627,8 @@ mod tests {
                 .unwrap()
                 .contains("2560")
         );
-        assert!(
-            era.join("BFBC2")
-                .join("input")
-                .join("pad")
-                .join("bind.dbx")
-                .is_file()
-        );
-        assert!(
-            !era.join("BFBC2").join("Screenshots").exists(),
-            "not screenshots"
-        );
+        assert!(era.join("BFBC2").join("input").join("pad").join("bind.dbx").is_file());
+        assert!(!era.join("BFBC2").join("Screenshots").exists(), "not screenshots");
         // second use: nothing copied, the player's own changes kept
         std::fs::write(era.join("BFBC2").join("settings.ini"), "MINE").unwrap();
         let (fresh, n, _) = prepare_era_dir(&era, &base, None, "DEFAULT");

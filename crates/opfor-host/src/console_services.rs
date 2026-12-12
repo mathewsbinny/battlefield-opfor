@@ -76,11 +76,7 @@ pub struct EraStorage {
 
 impl EraStorage {
     #[must_use]
-    pub fn new(
-        userdata_root: PathBuf,
-        base_bfbc2_dir: PathBuf,
-        documents_dir: Option<PathBuf>,
-    ) -> Self {
+    pub fn new(userdata_root: PathBuf, base_bfbc2_dir: PathBuf, documents_dir: Option<PathBuf>) -> Self {
         Self {
             userdata_root,
             base_bfbc2_dir,
@@ -119,12 +115,8 @@ impl EraStorage {
             .documents_dir
             .as_deref()
             .and_then(|docs| userdata_rules::legacy_era_dir(docs, mode));
-        let (fresh, copied, _) = userdata_rules::prepare_era_dir(
-            &era_dir,
-            &self.base_bfbc2_dir,
-            legacy.as_deref(),
-            default_settings,
-        );
+        let (fresh, copied, _) =
+            userdata_rules::prepare_era_dir(&era_dir, &self.base_bfbc2_dir, legacy.as_deref(), default_settings);
         let _ = fs::create_dir_all(self.saves_dir(mode));
         (fresh, copied)
     }
@@ -235,9 +227,7 @@ pub fn consume_autosave_warning(mode: ModeId) -> bool {
     let Ok(mut g) = SERVICES.lock() else {
         return false;
     };
-    let shown_now = g
-        .era_mut(mode)
-        .is_some_and(EraServiceState::consume_autosave_warning);
+    let shown_now = g.era_mut(mode).is_some_and(EraServiceState::consume_autosave_warning);
     if shown_now {
         if let (Some(storage), Some(st)) = (&g.storage, g.era(mode).cloned()) {
             let _ = storage.save_state(mode, &st);
@@ -279,10 +269,7 @@ pub fn toggle_achievements_overlay(mode: ModeId) -> bool {
     SERVICES
         .lock()
         .ok()
-        .and_then(|mut g| {
-            g.era_mut(mode)
-                .map(EraServiceState::toggle_achievements_overlay)
-        })
+        .and_then(|mut g| g.era_mut(mode).map(EraServiceState::toggle_achievements_overlay))
         .unwrap_or(false)
 }
 
@@ -314,11 +301,7 @@ mod tests {
         let root = tmp.join("userdata");
         let base = tmp.join("base_bfbc2");
         fs::create_dir_all(&base).unwrap();
-        fs::write(
-            base.join("settings.ini"),
-            "[WindowSettings]\r\nWidth=1920\r\n",
-        )
-        .unwrap();
+        fs::write(base.join("settings.ini"), "[WindowSettings]\r\nWidth=1920\r\n").unwrap();
 
         let storage = EraStorage::new(root.clone(), base, None);
         assert_eq!(storage.era_dir(ModeId::Bf1943), root.join("BF1943"));
@@ -326,8 +309,7 @@ mod tests {
         assert_eq!(storage.era_dir(ModeId::Bfbc2), root.join("BFBC2"));
 
         // First-use copy populates BF1943/BFBC2/settings.ini from base
-        let (fresh, copied) =
-            storage.ensure_prepared(ModeId::Bf1943, "[WindowSettings]\r\nWidth=1280\r\n");
+        let (fresh, copied) = storage.ensure_prepared(ModeId::Bf1943, "[WindowSettings]\r\nWidth=1280\r\n");
         assert!(fresh);
         assert_eq!(copied, 1);
         assert!(storage.saves_dir(ModeId::Bf1943).is_dir());
@@ -338,8 +320,7 @@ mod tests {
         );
 
         // Second call is not fresh and does not overwrite
-        let (fresh2, copied2) =
-            storage.ensure_prepared(ModeId::Bf1943, "[WindowSettings]\r\nWidth=800\r\n");
+        let (fresh2, copied2) = storage.ensure_prepared(ModeId::Bf1943, "[WindowSettings]\r\nWidth=800\r\n");
         assert!(!fresh2);
         assert_eq!(copied2, 0);
 
@@ -348,12 +329,7 @@ mod tests {
         assert!(st.consume_autosave_warning());
         st.record_save();
         storage.save_state(ModeId::Bf1943, &st).unwrap();
-        assert!(
-            !storage
-                .state_file(ModeId::Bf1943)
-                .with_extension("tmp")
-                .exists()
-        );
+        assert!(!storage.state_file(ModeId::Bf1943).with_extension("tmp").exists());
 
         let loaded = storage.load_state(ModeId::Bf1943);
         assert!(loaded.autosave_warning_shown);

@@ -96,8 +96,8 @@ pub fn apply(settings_ini: &Path, mode: ModeId, fresh: bool, onslaught: bool) {
     let ported = gfx::is_ported_era(mode);
     if ported && let Some(v) = gfx::ported_dx_policy(&setting, fresh) {
         let tmp = settings_ini.with_extension("ini.tmp");
-        let written = std::fs::write(&tmp, gfx::write_dx_setting(&text, v))
-            .and_then(|()| std::fs::rename(&tmp, settings_ini));
+        let written =
+            std::fs::write(&tmp, gfx::write_dx_setting(&text, v)).and_then(|()| std::fs::rename(&tmp, settings_ini));
         match written {
             Ok(()) => {
                 crate::log_line(&format!(

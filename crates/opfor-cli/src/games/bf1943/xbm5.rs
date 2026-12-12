@@ -31,10 +31,7 @@ pub struct Xbm5Report {
 fn find_xenolith(opfor: &Path) -> Result<PathBuf, String> {
     // only the install's own xenolith (built from the pinned revision), never a developer checkout's build: a fresh
     // install reads nothing outside its folder and the user's sources (round PORT-FRESH1)
-    let candidates = [
-        opfor.join("utility").join("xenolith.exe"),
-        opfor.join("xenolith.exe"),
-    ];
+    let candidates = [opfor.join("utility").join("xenolith.exe"), opfor.join("xenolith.exe")];
     candidates
         .into_iter()
         .find(|p| p.is_file())
@@ -42,11 +39,7 @@ fn find_xenolith(opfor: &Path) -> Result<PathBuf, String> {
 }
 
 /// Stage BF1943's pristine Xbox 360 `mainmenu-00.fbrb` into `out_bundle`.
-pub fn stage_bf1943_mainmenu(
-    pristine_xbox: &Path,
-    opfor: &Path,
-    out_bundle: &Path,
-) -> Result<Xbm5Report, String> {
+pub fn stage_bf1943_mainmenu(pristine_xbox: &Path, opfor: &Path, out_bundle: &Path) -> Result<Xbm5Report, String> {
     if !pristine_xbox.is_file() {
         return Err(format!(
             "pristine BF1943 Xbox mainmenu not found: {}",
@@ -54,10 +47,7 @@ pub fn stage_bf1943_mainmenu(
         ));
     }
     let xenolith = find_xenolith(opfor)?;
-    let tmp_ported = std::env::temp_dir().join(format!(
-        "opfor_xbm5_bf1943_mainmenu_{}.fbrb",
-        std::process::id()
-    ));
+    let tmp_ported = std::env::temp_dir().join(format!("opfor_xbm5_bf1943_mainmenu_{}.fbrb", std::process::id()));
 
     let out = Command::new(&xenolith)
         .args([
@@ -108,10 +98,7 @@ pub fn stage_bf1943_mainmenu(
             "SwfMovie" => {
                 let r = console_menus::run_movie(&e.name, &e.data, &table)?;
                 if !r.findings.is_empty() {
-                    return Err(format!(
-                        "XBM5 gate refused {}: {:?}",
-                        e.name, r.findings
-                    ));
+                    return Err(format!("XBM5 gate refused {}: {:?}", e.name, r.findings));
                 }
                 era_parity::aptcheck_gate(&r.res, &format!("xbm5:{}", e.name))?;
                 e.data = r.res;

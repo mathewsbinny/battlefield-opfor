@@ -128,7 +128,10 @@ fn each_rule_fires() {
             "explanation",
             "developer",
             // split, so the source itself holds no auto-name
-            concat!("FU", "N_00401000 at C:\\Users\\someone\\x, mail a@example.com\npath\tmangled\n"),
+            concat!(
+                "FU",
+                "N_00401000 at C:\\Users\\someone\\x, mail a@example.com\npath\tmangled\n"
+            ),
         ),
     );
     t.write("docs/tasks/TASKS.md", "# Tasks\n\nedited by hand\n");

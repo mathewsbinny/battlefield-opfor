@@ -46,8 +46,7 @@ pub fn parse_root(cfg: &str, install_root: &Path, expand: impl Fn(&str) -> Strin
     }
     let e = expand(v);
     let p = PathBuf::from(&e);
-    let absolute =
-        e.as_bytes().get(1) == Some(&b':') || e.starts_with("\\\\") || e.starts_with('\\');
+    let absolute = e.as_bytes().get(1) == Some(&b':') || e.starts_with("\\\\") || e.starts_with('\\');
     Root::Path(if absolute { p } else { install_root.join(p) })
 }
 
@@ -139,10 +138,7 @@ pub const fn era_folder(mode: ModeId) -> &'static str {
 /// The era's `settings.ini` under the root folder ([`Root::dir`]).
 #[must_use]
 pub fn era_settings_ini(root_dir: &Path, mode: ModeId) -> PathBuf {
-    root_dir
-        .join(era_folder(mode))
-        .join("BFBC2")
-        .join("settings.ini")
+    root_dir.join(era_folder(mode)).join("BFBC2").join("settings.ini")
 }
 
 #[cfg(test)]
@@ -160,10 +156,7 @@ mod tests {
             resolve_root(None, ini, install, get),
             Root::Path(PathBuf::from("E:\\S\\opfor"))
         );
-        assert_eq!(
-            resolve_root(Some("shared"), ini, install, get),
-            Root::Shared
-        );
+        assert_eq!(resolve_root(Some("shared"), ini, install, get), Root::Shared);
         assert_eq!(resolve_root(Some("  "), "", install, get), Root::Default);
         assert_eq!(
             resolve_root(None, "[paths]\nuserdata=user\n", install, get),
@@ -175,10 +168,7 @@ mod tests {
     fn root_dir_and_era_settings() {
         let docs = Path::new("C:\\Users\\p\\Documents");
         assert_eq!(Root::Shared.dir(Some(docs)), None);
-        assert_eq!(
-            Root::Default.dir(Some(docs)),
-            Some(docs.join("Battlefield OPFOR"))
-        );
+        assert_eq!(Root::Default.dir(Some(docs)), Some(docs.join("Battlefield OPFOR")));
         assert_eq!(Root::Default.dir(None), None);
         let p = PathBuf::from("D:\\Saves");
         assert_eq!(Root::Path(p.clone()).dir(None), Some(p.clone()));

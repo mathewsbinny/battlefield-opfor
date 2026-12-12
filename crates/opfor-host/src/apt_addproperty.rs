@@ -19,9 +19,9 @@
 
 #![allow(dead_code)]
 
-use std::collections::HashMap;
 #[cfg(target_arch = "x86")]
 use std::cell::RefCell;
+use std::collections::HashMap;
 #[cfg(target_arch = "x86")]
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -102,14 +102,7 @@ impl AddPropertyRegistry {
 
     /// Register an ActionScript 2 virtual property.
     /// Returns `false` if `name` is empty or `getter` is null (matches Flash AS2 semantics).
-    pub fn register(
-        &mut self,
-        table: usize,
-        owner_obj: usize,
-        name: &str,
-        getter: usize,
-        setter: usize,
-    ) -> bool {
+    pub fn register(&mut self, table: usize, owner_obj: usize, name: &str, getter: usize, setter: usize) -> bool {
         if table == 0 || name.is_empty() || getter == 0 {
             return false;
         }
@@ -133,12 +126,7 @@ impl AddPropertyRegistry {
     /// Lookup walking a prototype chain via `parent_of(table) -> Option<usize>` (capped at 32 hops
     /// to guard against cyclic `__proto__` chains).
     #[must_use]
-    pub fn lookup_chain<F>(
-        &self,
-        start_table: usize,
-        name: &str,
-        mut parent_of: F,
-    ) -> Option<(usize, PropertySlot)>
+    pub fn lookup_chain<F>(&self, start_table: usize, name: &str, mut parent_of: F) -> Option<(usize, PropertySlot)>
     where
         F: FnMut(usize) -> Option<usize>,
     {
@@ -183,21 +171,11 @@ thread_local! {
 }
 
 #[cfg(target_arch = "x86")]
-type GetMemberFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const *const u8) -> *mut c_void;
+type GetMemberFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const *const u8) -> *mut c_void;
 #[cfg(target_arch = "x86")]
-type SetMemberFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const *const u8, *mut c_void);
+type SetMemberFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const *const u8, *mut c_void);
 #[cfg(target_arch = "x86")]
-type CallFunctionFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    i32,
-    u32,
-    u32,
-);
+type CallFunctionFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, i32, u32, u32);
 #[cfg(target_arch = "x86")]
 type AptAllocFn = unsafe extern "stdcall" fn(usize) -> *mut c_void;
 #[cfg(target_arch = "x86")]
@@ -301,8 +279,7 @@ unsafe fn apt_add_ref(val: *mut c_void) {
     if vtable.is_null() {
         return;
     }
-    let add_ref: unsafe extern "fastcall" fn(*mut c_void, *mut c_void) =
-        unsafe { std::mem::transmute(*vtable) };
+    let add_ref: unsafe extern "fastcall" fn(*mut c_void, *mut c_void) = unsafe { std::mem::transmute(*vtable) };
     unsafe { add_ref(val, std::ptr::null_mut()) };
 }
 
@@ -315,8 +292,7 @@ unsafe fn apt_release(val: *mut c_void) {
     if vtable.is_null() {
         return;
     }
-    let release: unsafe extern "fastcall" fn(*mut c_void, *mut c_void) =
-        unsafe { std::mem::transmute(*vtable.add(1)) };
+    let release: unsafe extern "fastcall" fn(*mut c_void, *mut c_void) = unsafe { std::mem::transmute(*vtable.add(1)) };
     unsafe { release(val, std::ptr::null_mut()) };
 }
 
@@ -350,10 +326,7 @@ unsafe fn parent_member_table(table: usize) -> Option<usize> {
 
 /// Native ActionScript method: `Object.prototype.addProperty(name, getter, setter) -> Boolean`.
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn apt_native_add_property(
-    this_obj: *mut c_void,
-    argc: i32,
-) -> *mut c_void {
+unsafe extern "C" fn apt_native_add_property(this_obj: *mut c_void, argc: i32) -> *mut c_void {
     let ret_false = unsafe { *(APT_BOOL_FALSE_PTR_ADDR as *const *mut c_void) };
     let ret_true = unsafe { *(APT_BOOL_TRUE_PTR_ADDR as *const *mut c_void) };
     if this_obj.is_null() || argc < 2 {
@@ -389,10 +362,8 @@ unsafe extern "C" fn apt_native_add_property(
         return ret_false;
     }
 
-    let ok = with_registry(|reg| {
-        reg.register(table, this_obj as usize, &name, arg_getter as usize, setter_ptr)
-    })
-    .unwrap_or(false);
+    let ok = with_registry(|reg| reg.register(table, this_obj as usize, &name, arg_getter as usize, setter_ptr))
+        .unwrap_or(false);
     if ok {
         unsafe {
             apt_add_ref(arg_getter);
@@ -415,13 +386,7 @@ unsafe fn get_or_create_add_property_fn() -> *mut c_void {
     }
     let ctor: AptNativeCtorFn = unsafe { std::mem::transmute(APT_NATIVE_FUNC_CTOR_ADDR) };
     let mem = std::ptr::addr_of_mut!(ADD_PROPERTY_STORAGE) as *mut c_void;
-    let fn_obj = unsafe {
-        ctor(
-            mem,
-            std::ptr::null_mut(),
-            apt_native_add_property as *const () as usize,
-        )
-    };
+    let fn_obj = unsafe { ctor(mem, std::ptr::null_mut(), apt_native_add_property as *const () as usize) };
     if fn_obj.is_null() {
         return std::ptr::null_mut();
     }
@@ -456,10 +421,7 @@ unsafe fn make_apt_float(value: f32) -> *mut c_void {
 
 /// Native ActionScript method (`B51`): `TextField.getTextWidth([str]) -> Number`.
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn apt_native_get_text_width(
-    this_obj: *mut c_void,
-    argc: i32,
-) -> *mut c_void {
+unsafe extern "C" fn apt_native_get_text_width(this_obj: *mut c_void, argc: i32) -> *mut c_void {
     let mut text = String::new();
     if argc >= 1 {
         let count = unsafe { *(APT_STACK_COUNT_ADDR as *const i32) };
@@ -502,10 +464,7 @@ unsafe extern "C" fn apt_native_get_text_width(
 
 /// Native ActionScript method (`B51`): `TextField.setNewTextFormat(textFormat) -> undefined`.
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn apt_native_set_new_text_format(
-    this_obj: *mut c_void,
-    argc: i32,
-) -> *mut c_void {
+unsafe extern "C" fn apt_native_set_new_text_format(this_obj: *mut c_void, argc: i32) -> *mut c_void {
     if !this_obj.is_null() && argc >= 1 {
         let count = unsafe { *(APT_STACK_COUNT_ADDR as *const i32) };
         let base = unsafe { *(APT_STACK_BASE_PTR_ADDR as *const *mut *mut c_void) };
@@ -529,11 +488,7 @@ unsafe extern "C" fn apt_native_set_new_text_format(
 }
 
 #[cfg(target_arch = "x86")]
-unsafe fn get_or_create_pinned_fn(
-    cache: &AtomicUsize,
-    storage: *mut [u32; 9],
-    cb: usize,
-) -> *mut c_void {
+unsafe fn get_or_create_pinned_fn(cache: &AtomicUsize, storage: *mut [u32; 9], cb: usize) -> *mut c_void {
     let cached = cache.load(Ordering::Acquire);
     if cached != 0 {
         return cached as *mut c_void;
@@ -601,11 +556,7 @@ unsafe fn invoke_apt_getter(this_obj: *mut c_void, getter_fn: *mut c_void) -> *m
 }
 
 #[cfg(target_arch = "x86")]
-unsafe fn invoke_apt_setter(
-    this_obj: *mut c_void,
-    setter_fn: *mut c_void,
-    val: *mut c_void,
-) {
+unsafe fn invoke_apt_setter(this_obj: *mut c_void, setter_fn: *mut c_void, val: *mut c_void) {
     let call_fn: CallFunctionFn = unsafe { std::mem::transmute(APT_CALL_FUNCTION_ADDR) };
     let count_ptr = APT_STACK_COUNT_ADDR as *mut i32;
     let base = unsafe { *(APT_STACK_BASE_PTR_ADDR as *const *mut *mut c_void) };
@@ -643,10 +594,7 @@ unsafe extern "fastcall" fn detour_get_member(
 ) -> *mut c_void {
     if let Some(name) = unsafe { read_ea_string(name_ptr) } {
         let table = this as usize;
-        if matches!(
-            name.as_str(),
-            "addProperty" | "getTextWidth" | "setNewTextFormat"
-        ) {
+        if matches!(name.as_str(), "addProperty" | "getTextWidth" | "setNewTextFormat") {
             let orig_val = if let Some(orig) = ORIG_GET_MEMBER.get() {
                 unsafe { orig(this, edx, name_ptr) }
             } else {
@@ -665,14 +613,10 @@ unsafe extern "fastcall" fn detour_get_member(
 
         let slot = with_registry(|reg| reg.lookup(table, &name)).flatten();
         if let Some(slot) = slot {
-            let already_in = IN_ACCESSOR.with(|v| {
-                v.borrow().iter().any(|(t, n)| *t == table && n == &name)
-            });
+            let already_in = IN_ACCESSOR.with(|v| v.borrow().iter().any(|(t, n)| *t == table && n == &name));
             if !already_in {
                 IN_ACCESSOR.with(|v| v.borrow_mut().push((table, name.clone())));
-                let res = unsafe {
-                    invoke_apt_getter(slot.owner_obj as *mut c_void, slot.getter as *mut c_void)
-                };
+                let res = unsafe { invoke_apt_getter(slot.owner_obj as *mut c_void, slot.getter as *mut c_void) };
                 IN_ACCESSOR.with(|v| {
                     v.borrow_mut().pop();
                 });
@@ -698,16 +642,10 @@ unsafe extern "fastcall" fn detour_set_member(
     if !val.is_null() {
         if let Some(name) = unsafe { read_ea_string(name_ptr) } {
             let table = this as usize;
-            let hit = with_registry(|reg| {
-                reg.lookup_chain(table, &name, |t| unsafe { parent_member_table(t) })
-            })
-            .flatten();
+            let hit =
+                with_registry(|reg| reg.lookup_chain(table, &name, |t| unsafe { parent_member_table(t) })).flatten();
             if let Some((owner_table, slot)) = hit {
-                let already_in = IN_ACCESSOR.with(|v| {
-                    v.borrow()
-                        .iter()
-                        .any(|(t, n)| *t == owner_table && n == &name)
-                });
+                let already_in = IN_ACCESSOR.with(|v| v.borrow().iter().any(|(t, n)| *t == owner_table && n == &name));
                 if !already_in {
                     if slot.setter == 0 {
                         // Read-only property: silently ignore writes per ActionScript 2 spec.
@@ -715,11 +653,7 @@ unsafe extern "fastcall" fn detour_set_member(
                     }
                     IN_ACCESSOR.with(|v| v.borrow_mut().push((owner_table, name.clone())));
                     unsafe {
-                        invoke_apt_setter(
-                            slot.owner_obj as *mut c_void,
-                            slot.setter as *mut c_void,
-                            val,
-                        );
+                        invoke_apt_setter(slot.owner_obj as *mut c_void, slot.setter as *mut c_void, val);
                     }
                     IN_ACCESSOR.with(|v| {
                         v.borrow_mut().pop();
@@ -750,8 +684,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_get_member as *const c_void,
         )
     } {
-        let _ = ORIG_GET_MEMBER
-            .set(unsafe { std::mem::transmute::<*const c_void, GetMemberFn>(tramp) });
+        let _ = ORIG_GET_MEMBER.set(unsafe { std::mem::transmute::<*const c_void, GetMemberFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -761,8 +694,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_set_member as *const c_void,
         )
     } {
-        let _ = ORIG_SET_MEMBER
-            .set(unsafe { std::mem::transmute::<*const c_void, SetMemberFn>(tramp) });
+        let _ = ORIG_SET_MEMBER.set(unsafe { std::mem::transmute::<*const c_void, SetMemberFn>(tramp) });
         installed += 1;
     }
     (installed, 2)
@@ -821,9 +753,13 @@ mod tests {
     #[test]
     fn prototype_cycle_terminates_cleanly() {
         let reg = AddPropertyRegistry::new();
-        let hit = reg.lookup_chain(0x1008, "missing", |t| {
-            if t == 0x1008 { Some(0x2008) } else { Some(0x1008) }
-        });
+        let hit = reg.lookup_chain(
+            0x1008,
+            "missing",
+            |t| {
+                if t == 0x1008 { Some(0x2008) } else { Some(0x1008) }
+            },
+        );
         assert!(hit.is_none());
     }
 

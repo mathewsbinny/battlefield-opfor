@@ -18,10 +18,7 @@ const BFBC1_ROUTES_SRC: &str = include_str!("../../opfor-cli/menus/console/bfbc1
 /// to its native `MenuConfigAsset.LevelMovies` asset path (`Movies/UIMAspNN`).
 #[must_use]
 pub fn bfbc1_briefing_movie_for_level(level: &str) -> Option<&'static str> {
-    let norm = level
-        .trim()
-        .replace('\\', "/")
-        .to_ascii_lowercase();
+    let norm = level.trim().replace('\\', "/").to_ascii_lowercase();
     let base = norm.rsplit('/').next().unwrap_or(&norm);
     match base {
         "sp_01_greenacres" => Some("Movies/UIMAsp01"),
@@ -402,10 +399,7 @@ pub fn is_presence_connected(mode: ModeId) -> bool {
 /// True once BF1943 has passed its "Press Start" title screen (`startPressed`).
 #[must_use]
 pub fn is_bf1943_menu_ready() -> bool {
-    PRESENCE
-        .try_lock()
-        .ok()
-        .is_some_and(|p| p.bf1943_menu_ready)
+    PRESENCE.try_lock().ok().is_some_and(|p| p.bf1943_menu_ready)
 }
 
 /// Default quick-match / fallback map for a console era when args don't name a `Levels/...` path.
@@ -419,12 +413,7 @@ pub fn default_era_level(mode: ModeId) -> Option<&'static str> {
 }
 
 /// Resolve a console-era main-menu `FSCommand` through the unified `XBM2` + `LV1` + `XBM3` registry.
-pub fn resolve_command(
-    mode: ModeId,
-    cmd: &str,
-    args: &str,
-    presence: &mut PresenceState,
-) -> CommandDisposition {
+pub fn resolve_command(mode: ModeId, cmd: &str, args: &str, presence: &mut PresenceState) -> CommandDisposition {
     if !matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1) {
         return CommandDisposition::Pass;
     }
@@ -469,9 +458,7 @@ pub fn resolve_command(
         | "joinMultiplayer"
         | "startServerListMatch" => {
             let lvl = crate::console_lists::resolve_start_route(mode, cmd, args)
-                .or_else(|| {
-                    crate::server_browser::rules::panel_host_level(args).map(str::to_string)
-                })
+                .or_else(|| crate::server_browser::rules::panel_host_level(args).map(str::to_string))
                 .or_else(|| default_era_level(mode).map(str::to_string));
             if let Some(target) = lvl {
                 return CommandDisposition::HostLocalMatch(target);
@@ -479,16 +466,12 @@ pub fn resolve_command(
             return CommandDisposition::Drop;
         }
         // XBM4 / LS2 / LS3 / LS5 / LS6: synchronous console list, career & award commands
-        "setArray" | "setArrayCount" | "setArrayIndex" | "setArraySelection" | "refreshArray"
-        | "popupRequest" | "setFLListPageNr" | "setLBListPageNr" | "setDogTagListPage"
-        | "setServerFilter" | "awardGridCursor" | "weaponUnlock" | "mapCompletionName" => {
+        "setArray" | "setArrayCount" | "setArrayIndex" | "setArraySelection" | "refreshArray" | "popupRequest"
+        | "setFLListPageNr" | "setLBListPageNr" | "setDogTagListPage" | "setServerFilter" | "awardGridCursor"
+        | "weaponUnlock" | "mapCompletionName" => {
             let ready = crate::console_lists::handle_list_command(mode, cmd, args);
             return CommandDisposition::Handled {
-                events: if ready {
-                    vec!["activeArrayReady"]
-                } else {
-                    Vec::new()
-                },
+                events: if ready { vec!["activeArrayReady"] } else { Vec::new() },
                 toast: None,
             };
         }
@@ -657,9 +640,7 @@ pub fn lookup_extern(
         // Constant console platform / trial / entitlement externs (XBM2 + XBM-POLISH)
         "isTrial" => Some(ExternValue::Int(0)),
         "fetchedIsTrial" => Some(ExternValue::Int(1)),
-        "trialTimeLeft" | "getTrialTimeLeft" | "cachedTrialTimeLeft" => {
-            Some(ExternValue::Int(9999))
-        }
+        "trialTimeLeft" | "getTrialTimeLeft" | "cachedTrialTimeLeft" => Some(ExternValue::Int(9999)),
         "hasCoralSea" if mode == ModeId::Bf1943 => Some(ExternValue::Int(1)),
         "canChangeStorageDevice" => Some(ExternValue::Int(0)),
         "hasPendingInvite" => Some(ExternValue::Int(0)),
@@ -685,14 +666,10 @@ pub fn lookup_extern(
         | "friendsLeaderboardList" => Some(ExternValue::EmptyArray),
 
         // Popup string externs
-        "popupElorank" | "popupMarketWeapon" | "popupRankup" | "popupRetailWeapon" => {
-            Some(ExternValue::Str("none"))
-        }
+        "popupElorank" | "popupMarketWeapon" | "popupRankup" | "popupRetailWeapon" => Some(ExternValue::Str("none")),
 
         // Scalar list cursors (backed by EraUiState / list service)
-        "arrayCount" | "selectedArrayIndex" | "weaponUnlockNumUnlocksLeft" => {
-            Some(ExternValue::Int(0))
-        }
+        "arrayCount" | "selectedArrayIndex" | "weaponUnlockNumUnlocksLeft" => Some(ExternValue::Int(0)),
         "currentGunrackWeapon" if mode == ModeId::Bfbc1 => Some(ExternValue::Str("")),
 
         _ => None,
@@ -760,10 +737,7 @@ pub unsafe fn handle_mainmenu_command(
 
     match disp {
         CommandDisposition::Pass => Err(()),
-        CommandDisposition::Remap {
-            name,
-            args: new_args,
-        } => {
+        CommandDisposition::Remap { name, args: new_args } => {
             crate::log_line(&format!(
                 "console_menu({mode:?}): remap '{cmd}'('{args}') -> '{name}'({new_args:?})"
             ));
@@ -785,10 +759,7 @@ pub unsafe fn handle_mainmenu_command(
             ));
             Ok(None)
         }
-        CommandDisposition::Handled {
-            events: evts,
-            toast,
-        } => {
+        CommandDisposition::Handled { events: evts, toast } => {
             if cmd == "saveSettings" || cmd == "undoAll" {
                 crate::console_services::on_save_command(mode, cmd);
             }
@@ -800,9 +771,7 @@ pub unsafe fn handle_mainmenu_command(
             if let Some(msg) = toast {
                 crate::log_line(&format!("console_menu({mode:?}): '{cmd}' toast='{msg}'"));
             } else if !evts.is_empty() {
-                crate::log_line(&format!(
-                    "console_menu({mode:?}): '{cmd}'('{args}') -> events={evts:?}"
-                ));
+                crate::log_line(&format!("console_menu({mode:?}): '{cmd}'('{args}') -> events={evts:?}"));
             }
             Ok(None)
         }
@@ -817,11 +786,7 @@ mod tests {
     #[test]
     fn every_bf1943_route_row_is_parsed_and_served() {
         let rows = parse_routes(BF1943_ROUTES_SRC);
-        assert!(
-            rows.len() >= 80,
-            "expected >= 80 BF1943 routes, got {}",
-            rows.len()
-        );
+        assert!(rows.len() >= 80, "expected >= 80 BF1943 routes, got {}", rows.len());
         let mut p = PresenceState::default();
         for row in &rows {
             assert_eq!(
@@ -859,11 +824,7 @@ mod tests {
     #[test]
     fn every_bfbc1_route_row_is_parsed_and_served() {
         let rows = parse_routes(BFBC1_ROUTES_SRC);
-        assert!(
-            rows.len() >= 80,
-            "expected >= 80 BFBC1 routes, got {}",
-            rows.len()
-        );
+        assert!(rows.len() >= 80, "expected >= 80 BFBC1 routes, got {}", rows.len());
         let mut p = PresenceState::default();
         for row in &rows {
             assert_eq!(
@@ -903,25 +864,11 @@ mod tests {
             Some(ExternValue::Int(9999))
         );
         assert_eq!(
-            lookup_extern(
-                ModeId::Bfbc1,
-                "canChangeStorageDevice",
-                false,
-                false,
-                false,
-                false
-            ),
+            lookup_extern(ModeId::Bfbc1, "canChangeStorageDevice", false, false, false, false),
             Some(ExternValue::Int(0))
         );
         assert_eq!(
-            lookup_extern(
-                ModeId::Bf1943,
-                "hasPendingInvite",
-                false,
-                false,
-                false,
-                false
-            ),
+            lookup_extern(ModeId::Bf1943, "hasPendingInvite", false, false, false, false),
             Some(ExternValue::Int(0))
         );
         assert_eq!(
@@ -929,14 +876,7 @@ mod tests {
             Some(ExternValue::Int(0))
         );
         assert_eq!(
-            lookup_extern(
-                ModeId::Bf1943,
-                "isPlaygroupOwner",
-                false,
-                false,
-                false,
-                false
-            ),
+            lookup_extern(ModeId::Bf1943, "isPlaygroupOwner", false, false, false, false),
             Some(ExternValue::Int(1))
         );
         assert_eq!(
@@ -1086,10 +1026,7 @@ mod tests {
 
     #[test]
     fn lv1_does_not_touch_deferred_licence_sites() {
-        for src in [
-            include_str!("console_menu.rs"),
-            include_str!("console_services.rs"),
-        ] {
+        for src in [include_str!("console_menu.rs"), include_str!("console_services.rs")] {
             let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
             // Verify neither deferred licensing site in hooks.rs (MOD_SWITCH_GATE / NAM_REDEEM_EVENT)
             // is referenced in production console-menu code.
@@ -1117,10 +1054,7 @@ mod tests {
             assert_eq!(bfbc1_briefing_movie_for_level(lvl), Some(movie));
             assert_eq!(bfbc1_briefing_res_for_movie(movie), Some(res));
         }
-        assert_eq!(
-            bfbc1_briefing_res_for_movie("Movies/credits"),
-            Some("credits.res")
-        );
+        assert_eq!(bfbc1_briefing_res_for_movie("Movies/credits"), Some("credits.res"));
         assert!(bfbc1_briefing_movie_for_level("Levels/MP_Oasis").is_none());
 
         assert_eq!(

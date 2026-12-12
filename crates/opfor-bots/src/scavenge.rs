@@ -179,15 +179,9 @@ mod tests {
         s.observe(1.0, 3, false, None);
         assert_eq!(s.step(2.0, 1, A, false), None, "not dry: nothing to do");
         assert_eq!(s.step(3.0, 1, A, true), Some([20.0, 0.0, 0.0]));
-        assert_eq!(
-            s.step(4.0, 1, [10.0, 0.0, 0.0], true),
-            Some([20.0, 0.0, 0.0])
-        );
+        assert_eq!(s.step(4.0, 1, [10.0, 0.0, 0.0], true), Some([20.0, 0.0, 0.0]));
         // on the bag: stands there while the game hands the ammunition over
-        assert_eq!(
-            s.step(5.0, 1, [19.5, 0.0, 0.0], true),
-            Some([20.0, 0.0, 0.0])
-        );
+        assert_eq!(s.step(5.0, 1, [19.5, 0.0, 0.0], true), Some([20.0, 0.0, 0.0]));
         // resupplied
         assert_eq!(s.step(5.5, 1, [19.5, 0.0, 0.0], false), None);
         assert!(s.seeking.is_empty());
@@ -201,19 +195,13 @@ mod tests {
         s.observe(0.5, 2, false, None);
         // a bag that gave nothing: after standing on it, the bot does not go back to it
         assert_eq!(s.step(1.0, 1, A, true), Some([10.0, 0.0, 0.0]));
-        assert_eq!(
-            s.step(2.0, 1, [10.0, 0.0, 0.0], true),
-            Some([10.0, 0.0, 0.0])
-        );
+        assert_eq!(s.step(2.0, 1, [10.0, 0.0, 0.0], true), Some([10.0, 0.0, 0.0]));
         assert_eq!(s.step(4.0, 1, [10.0, 0.0, 0.0], true), None, "tried");
         // a new death after the bot moved: seen; expires after 45 s
         s.observe(5.0, 4, true, Some([30.0, 0.0, 0.0]));
         s.observe(6.0, 4, false, None);
         s.observe(6.0, 1, true, Some([10.0, 0.0, 0.0]));
-        assert_eq!(
-            s.step(7.0, 1, [10.0, 0.0, 0.0], true),
-            Some([30.0, 0.0, 0.0])
-        );
+        assert_eq!(s.step(7.0, 1, [10.0, 0.0, 0.0], true), Some([30.0, 0.0, 0.0]));
         s.observe(52.0, 1, true, Some([10.0, 0.0, 0.0]));
         assert_eq!(s.step(52.0, 1, [10.0, 0.0, 0.0], true), None, "expired");
     }
@@ -227,11 +215,7 @@ mod tests {
         s.observe(1.0, 2, false, None);
         s.observe(1.0, 3, false, None);
         assert_eq!(s.step(2.0, 1, A, true), Some([30.0, 0.0, 0.0]));
-        assert_eq!(
-            s.step(23.0, 1, A, true),
-            Some([0.0, 0.0, 35.0]),
-            "gave up the first"
-        );
+        assert_eq!(s.step(23.0, 1, A, true), Some([0.0, 0.0, 35.0]), "gave up the first");
     }
 
     fn ammo(in_mag: u32, reserve: u32, mags: Option<u32>) -> Option<SlotAmmo> {
@@ -249,10 +233,7 @@ mod tests {
             current: 0,
             slots: vec![p, s],
         };
-        assert!(
-            firearms_dry(&w(ammo(0, 0, Some(6)), None)),
-            "rifleman, no sidearm"
-        );
+        assert!(firearms_dry(&w(ammo(0, 0, Some(6)), None)), "rifleman, no sidearm");
         assert!(
             !firearms_dry(&w(ammo(0, 0, Some(6)), ammo(7, 0, Some(4)))),
             "pistol loaded"

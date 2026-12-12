@@ -87,14 +87,10 @@ pub fn cmd_extract_console_aimer(root: &Path, args: &[String]) -> Result<(), Str
     if let Some(parent) = out_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
-    fs::write(&out_path, ini.as_bytes())
-        .map_err(|e| format!("write {}: {e}", out_path.display()))?;
+    fs::write(&out_path, ini.as_bytes()).map_err(|e| format!("write {}: {e}", out_path.display()))?;
 
     let count = parse_halo_aimer_instances(&pc_xml).len();
-    println!(
-        "Wrote {count} console HaloAimerData profiles -> {}",
-        out_path.display()
-    );
+    println!("Wrote {count} console HaloAimerData profiles -> {}", out_path.display());
     Ok(())
 }
 
@@ -108,9 +104,7 @@ fn load_halo_aimer_xml(path: &Path) -> Result<String, String> {
 
     match ext.as_str() {
         "xml" => Ok(String::from_utf8_lossy(&raw).into_owned()),
-        "dbx" => {
-            crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))
-        }
+        "dbx" => crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display())),
         "fbrb" => load_halo_aimer_from_fbrb(path),
         _ => {
             // Auto-detect: XML starts with '<', FbRB starts with "FbRB", otherwise try DBX.
@@ -135,12 +129,7 @@ fn load_halo_aimer_from_fbrb(path: &Path) -> Result<String, String> {
                 .to_ascii_lowercase()
                 .ends_with(HALO_AIMER_DBX_SUFFIX)
         })
-        .ok_or_else(|| {
-            format!(
-                "{HALO_AIMER_DBX_SUFFIX} not found inside {}",
-                path.display()
-            )
-        })?;
+        .ok_or_else(|| format!("{HALO_AIMER_DBX_SUFFIX} not found inside {}", path.display()))?;
     crate::dbxio::to_xml(&entry.data).map_err(|e| format!("dbx parse {}: {e}", entry.name))
 }
 
@@ -207,12 +196,7 @@ fn build_console_aimer_ini(pc_xml: &str, xbox_xml: &str) -> Result<String, Strin
     if pc.is_empty() {
         return Err("no GameSharedResources.HaloAimerData instances found in PC input".to_string());
     }
-    if pc.len() != xb.len()
-        || pc
-            .iter()
-            .zip(&xb)
-            .any(|(p, c)| !p.guid.eq_ignore_ascii_case(&c.guid))
-    {
+    if pc.len() != xb.len() || pc.iter().zip(&xb).any(|(p, c)| !p.guid.eq_ignore_ascii_case(&c.guid)) {
         return Err(format!(
             "PC ({}) and Xbox ({}) HaloAimerData instance GUIDs differ",
             pc.len(),
@@ -221,7 +205,8 @@ fn build_console_aimer_ini(pc_xml: &str, xbox_xml: &str) -> Result<String, Strin
     }
 
     let mut lines = vec![
-        "; OPFOR import: console aimer tuning from your Xbox 360 data (DefaultHaloAimer). Generated - do not edit.".to_string(),
+        "; OPFOR import: console aimer tuning from your Xbox 360 data (DefaultHaloAimer). Generated - do not edit."
+            .to_string(),
         "[aimers]".to_string(),
         format!("count={}", pc.len()),
     ];
