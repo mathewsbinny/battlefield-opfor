@@ -135,10 +135,7 @@ pub fn window_thread() -> u32 {
 
 /// (pump passes that dispatched something, messages dispatched) since start.
 pub fn stats() -> (u64, u64) {
-    (
-        PUMPS.load(Ordering::Relaxed),
-        DISPATCHED.load(Ordering::Relaxed),
-    )
+    (PUMPS.load(Ordering::Relaxed), DISPATCHED.load(Ordering::Relaxed))
 }
 
 /// Whether a yield on thread `current` must first pump: only on the window's own thread, only
@@ -192,13 +189,7 @@ mod sys {
     #[link(name = "user32")]
     unsafe extern "system" {
         pub fn GetQueueStatus(flags: u32) -> u32;
-        pub fn PeekMessageA(
-            msg: *mut Msg,
-            hwnd: *mut c_void,
-            min: u32,
-            max: u32,
-            remove: u32,
-        ) -> i32;
+        pub fn PeekMessageA(msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32, remove: u32) -> i32;
         pub fn TranslateMessage(msg: *const Msg) -> i32;
         pub fn DispatchMessageA(msg: *const Msg) -> isize;
         pub fn PostQuitMessage(code: i32);
@@ -261,9 +252,7 @@ pub fn pump_window_messages() -> u32 {
         private: [0; 4],
     };
     let mut n = 0u32;
-    while n < MAX_PER_YIELD
-        && unsafe { sys::PeekMessageA(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0
-    {
+    while n < MAX_PER_YIELD && unsafe { sys::PeekMessageA(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
         match step_for(msg.message) {
             Step::RepostQuitAndStop => {
                 crate::log_line(&format!(
@@ -315,16 +304,8 @@ static WINDOW_POLICY: std::sync::OnceLock<WindowThreadPolicy> = std::sync::OnceL
 /// `0x0056ECC0` (`thiscall`, two stack arguments; `fastcall` with the unused `edx` has the same
 /// frame and the same `ret 8`).
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_window_create(
-    this: *mut std::ffi::c_void,
-    edx: usize,
-    mode: i32,
-    affinity: u32,
-) {
-    let policy = WINDOW_POLICY
-        .get()
-        .copied()
-        .unwrap_or(WindowThreadPolicy::parse(None));
+unsafe extern "fastcall" fn detour_window_create(this: *mut std::ffi::c_void, edx: usize, mode: i32, affinity: u32) {
+    let policy = WINDOW_POLICY.get().copied().unwrap_or(WindowThreadPolicy::parse(None));
     let used = window_mode_for(mode, policy);
     crate::log_line(&format!(
         "wndthread: window creation mode {mode} (affinity {affinity}) on thread {} -> mode {used}{}",
@@ -468,14 +449,8 @@ mod tests {
     fn the_closing_messages_are_named() {
         assert_eq!(closing_message(0x0010, 0), Some("WM_CLOSE"));
         assert_eq!(closing_message(0x0002, 0), Some("WM_DESTROY"));
-        assert_eq!(
-            closing_message(0x0112, 0xF060),
-            Some("WM_SYSCOMMAND SC_CLOSE")
-        );
-        assert_eq!(
-            closing_message(0x0112, 0xF063),
-            Some("WM_SYSCOMMAND SC_CLOSE")
-        );
+        assert_eq!(closing_message(0x0112, 0xF060), Some("WM_SYSCOMMAND SC_CLOSE"));
+        assert_eq!(closing_message(0x0112, 0xF063), Some("WM_SYSCOMMAND SC_CLOSE"));
         assert_eq!(closing_message(0x0112, 0xF020), None); // SC_MINIMIZE
         assert_eq!(closing_message(0x0111, 0x0002), Some("WM_COMMAND IDCANCEL"));
         assert_eq!(closing_message(0x0111, 0x0001), None);
@@ -492,10 +467,7 @@ mod tests {
     #[test]
     fn a_job_worker_window_becomes_the_dedicated_pump_thread() {
         let d = WindowThreadPolicy::Dedicated;
-        assert_eq!(
-            window_mode_for(WINDOW_MODE_JOB_WORKER, d),
-            WINDOW_MODE_DEDICATED_THREAD
-        );
+        assert_eq!(window_mode_for(WINDOW_MODE_JOB_WORKER, d), WINDOW_MODE_DEDICATED_THREAD);
         // the other modes already have a thread that pumps
         assert_eq!(window_mode_for(WINDOW_MODE_DEDICATED_THREAD, d), 1);
         assert_eq!(window_mode_for(WINDOW_MODE_CALLER_THREAD, d), 2);
@@ -511,22 +483,13 @@ mod tests {
     fn the_policy_defaults_to_the_engines_thread() {
         // fix5 D4: `engine` until the dedicated thread's white window is fixed
         assert_eq!(WindowThreadPolicy::parse(None), WindowThreadPolicy::Engine);
-        assert_eq!(
-            WindowThreadPolicy::parse(Some("")),
-            WindowThreadPolicy::Engine
-        );
+        assert_eq!(WindowThreadPolicy::parse(Some("")), WindowThreadPolicy::Engine);
         assert_eq!(
             WindowThreadPolicy::parse(Some(" Dedicated ")),
             WindowThreadPolicy::Dedicated
         );
-        assert_eq!(
-            WindowThreadPolicy::parse(Some("engine")),
-            WindowThreadPolicy::Engine
-        );
-        assert_eq!(
-            WindowThreadPolicy::parse(Some("bogus")),
-            WindowThreadPolicy::Engine
-        );
+        assert_eq!(WindowThreadPolicy::parse(Some("engine")), WindowThreadPolicy::Engine);
+        assert_eq!(WindowThreadPolicy::parse(Some("bogus")), WindowThreadPolicy::Engine);
     }
 
     #[test]

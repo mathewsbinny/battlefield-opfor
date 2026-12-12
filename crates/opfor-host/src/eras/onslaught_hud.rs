@@ -84,15 +84,8 @@ pub fn parse_onslaught_maps_ini(ini_text: &str) -> Vec<OnslaughtMapEntry> {
     let mut cur_ons: Option<String> = None;
     let flush = |out: &mut Vec<OnslaughtMapEntry>, name: &mut String, ons: &mut Option<String>| {
         if let Some(level) = ons.take() {
-            let display_name = if name.is_empty() {
-                level.clone()
-            } else {
-                name.clone()
-            };
-            out.push(OnslaughtMapEntry {
-                level,
-                display_name,
-            });
+            let display_name = if name.is_empty() { level.clone() } else { name.clone() };
+            out.push(OnslaughtMapEntry { level, display_name });
         }
         name.clear();
     };
@@ -227,9 +220,7 @@ pub unsafe fn handle_extern(name: &str) -> Option<u32> {
     let st = g.as_ref()?;
     let val = match name {
         "opforOnslaughtCount" => ExternValue::Int(st.maps.len() as i32),
-        "opforOnslaughtMaps" => {
-            ExternValue::OwnedStr(format_page_maps(&st.maps, &st.best_times))
-        }
+        "opforOnslaughtMaps" => ExternValue::OwnedStr(format_page_maps(&st.maps, &st.best_times)),
         "opforOnslaughtBestTime" => {
             let best = st
                 .best_times
@@ -426,10 +417,7 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
                     send_time = Some(format_time(0.0));
                 }
                 ClockState::Running => {
-                    if st
-                        .last_send
-                        .is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1))
-                    {
+                    if st.last_send.is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1)) {
                         st.last_send = Some(Instant::now());
                         if let Some(start) = st.started_at {
                             send_time = Some(format_time(start.elapsed().as_secs_f64()));
@@ -481,17 +469,11 @@ Onslaught=Levels/ONS_MP_005
     fn ons_m1_parses_start_and_difficulty_arguments() {
         assert_eq!(
             parse_start_args("Levels/ONS_MP_008,hard"),
-            Some((
-                "Levels/ONS_MP_008".to_string(),
-                Some(OnslaughtDifficulty::Hard)
-            ))
+            Some(("Levels/ONS_MP_008".to_string(), Some(OnslaughtDifficulty::Hard)))
         );
         assert_eq!(
             parse_start_args("ONS_MP_004,3"),
-            Some((
-                "Levels/ONS_MP_004".to_string(),
-                Some(OnslaughtDifficulty::Hardcore)
-            ))
+            Some(("Levels/ONS_MP_004".to_string(), Some(OnslaughtDifficulty::Hardcore)))
         );
         assert_eq!(parse_start_args("invalid"), None);
     }

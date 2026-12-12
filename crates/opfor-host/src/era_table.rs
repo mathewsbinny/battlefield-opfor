@@ -56,8 +56,8 @@ pub mod sites {
     // ERA-N-3: setter labels (`0x75FDA4+29`, replaces GM1's 0x75FDB2 + 0x75FDB7)
     pub const SETTER_LABELS: usize = 0x0075_FDA4;
     pub const SETTER_LABELS_BYTES: [u8; 29] = [
-        0x75, 0x0C, 0x68, 0xC9, 0xDE, 0x41, 0x01, 0x68, 0xC4, 0xDE, 0x41, 0x01, 0xEB, 0x0F, 0x83,
-        0xFD, 0x01, 0x75, 0x1B, 0x68, 0x74, 0xB2, 0x42, 0x01, 0x68, 0x6C, 0xB2, 0x42, 0x01,
+        0x75, 0x0C, 0x68, 0xC9, 0xDE, 0x41, 0x01, 0x68, 0xC4, 0xDE, 0x41, 0x01, 0xEB, 0x0F, 0x83, 0xFD, 0x01, 0x75,
+        0x1B, 0x68, 0x74, 0xB2, 0x42, 0x01, 0x68, 0x6C, 0xB2, 0x42, 0x01,
     ];
 
     // ERA-SITE-2: menu config (`0x75AEA7`, `0x75AEB0`, `0x75AEB2`)
@@ -80,15 +80,15 @@ pub mod sites {
     pub const TIPS_HUD: usize = 0x0075_1BC2;
     pub const TIPS_LOADING: usize = 0x0077_76EA;
     pub const TIPS_BYTES: [u8; 19] = [
-        0x83, 0xBE, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0xB8, 0xCC, 0xAD, 0x42, 0x01, 0x74, 0x05, 0xB8,
-        0xB4, 0xAD, 0x42, 0x01,
+        0x83, 0xBE, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0xB8, 0xCC, 0xAD, 0x42, 0x01, 0x74, 0x05, 0xB8, 0xB4, 0xAD, 0x42,
+        0x01,
     ];
 
     // ERA-SITE-2: minimap icons (`0x775D16+22`)
     pub const ICONS: usize = 0x0077_5D16;
     pub const ICONS_BYTES: [u8; 22] = [
-        0x83, 0xBD, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0x75, 0x28, 0xA1, 0x7C, 0xA2, 0x50, 0x01, 0x8B,
-        0x0D, 0x78, 0xA2, 0x50, 0x01, 0x50, 0x51,
+        0x83, 0xBD, 0x8C, 0x8C, 0x0C, 0x00, 0x01, 0x75, 0x28, 0xA1, 0x7C, 0xA2, 0x50, 0x01, 0x8B, 0x0D, 0x78, 0xA2,
+        0x50, 0x01, 0x50, 0x51,
     ];
 
     // ERA-SITE-4: offline multiplayerMaps tag filter (`0x942247`, `0x942291`, `0x9422E0`)
@@ -112,8 +112,7 @@ pub mod sites {
     pub const UNLOCKS_BRANCH: usize = 0x0093_D198;
     pub const UNLOCKS_BRANCH_BYTES: [u8; 2] = [0x75, 0x0C];
     pub const UNLOCKS_SLOT: usize = 0x0093_D19A;
-    pub const UNLOCKS_SLOT_BYTES: [u8; 10] =
-        [0xE8, 0xC1, 0x36, 0xFE, 0xFF, 0x05, 0x90, 0x00, 0x00, 0x00];
+    pub const UNLOCKS_SLOT_BYTES: [u8; 10] = [0xE8, 0xC1, 0x36, 0xFE, 0xFF, 0x05, 0x90, 0x00, 0x00, 0x00];
 
     pub const GRID_UNLOCK_TEST: usize = 0x0094_69D5;
     pub const GRID_UNLOCK_BRANCH: usize = 0x0094_69DC;
@@ -346,15 +345,11 @@ fn cstr_for_tips(name: &str, use_dice_ptrs: bool) -> *const u8 {
 
 fn cstr_for_icons(atlas: &str, data: &str) -> (*const u8, *const u8) {
     match (atlas, data) {
-        ("menu/minimap/icons_nam0", "menu/minimap/icons_nam_data") => {
-            (S_ICONS_NAM.as_ptr(), S_ICONS_NAM_DATA.as_ptr())
-        }
+        ("menu/minimap/icons_nam0", "menu/minimap/icons_nam_data") => (S_ICONS_NAM.as_ptr(), S_ICONS_NAM_DATA.as_ptr()),
         ("menu/minimap/icons_pacific0", "menu/minimap/icons_pacific_data") => {
             (S_ICONS_PACIFIC.as_ptr(), S_ICONS_PACIFIC_DATA.as_ptr())
         }
-        ("menu/minimap/icons_bc10", "menu/minimap/icons_bc1_data") => {
-            (S_ICONS_BC1.as_ptr(), S_ICONS_BC1_DATA.as_ptr())
-        }
+        ("menu/minimap/icons_bc10", "menu/minimap/icons_bc1_data") => (S_ICONS_BC1.as_ptr(), S_ICONS_BC1_DATA.as_ptr()),
         _ => (S_ICONS_STOCK.as_ptr(), S_ICONS_STOCK_DATA.as_ptr()),
     }
 }
@@ -366,12 +361,7 @@ fn cstr_for_icons(atlas: &str, data: &str) -> (*const u8, *const u8) {
 /// `0x142ADCC`, `0x142B6B4`, `0x142B6C0`) so BFBC2 and Vietnam are byte-identical to DICE.
 pub fn init_table(table: &ModeTable, vietnam_offline: bool, use_dice_image_ptrs: bool) {
     VIETNAM_OFFLINE_ENABLED.store(vietnam_offline, Ordering::Release);
-    let ids = [
-        ModeId::Bfbc2,
-        ModeId::Vietnam,
-        ModeId::Bf1943,
-        ModeId::Bfbc1,
-    ];
+    let ids = [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1];
     let mut rows = [EraRow::empty(); 4];
     for (idx, id) in ids.into_iter().enumerate() {
         let spec = table.spec(id);
@@ -410,19 +400,14 @@ pub fn init_table(table: &ModeTable, vietnam_offline: bool, use_dice_image_ptrs:
                     unsafe { S_LABEL_NAM.as_ptr().add(8) }
                 },
             ),
-            ModeId::Bf1943 => (
-                S_TAG_PACIFIC.as_ptr(),
-                S_LABEL_1943.as_ptr(),
-                unsafe { S_LABEL_1943.as_ptr().add(8) },
-            ),
-            ModeId::Bfbc1 => (
-                S_TAG_BC1.as_ptr(),
-                S_LABEL_BC1.as_ptr(),
-                unsafe { S_LABEL_BC1.as_ptr().add(10) },
-            ),
+            ModeId::Bf1943 => (S_TAG_PACIFIC.as_ptr(), S_LABEL_1943.as_ptr(), unsafe {
+                S_LABEL_1943.as_ptr().add(8)
+            }),
+            ModeId::Bfbc1 => (S_TAG_BC1.as_ptr(), S_LABEL_BC1.as_ptr(), unsafe {
+                S_LABEL_BC1.as_ptr().add(10)
+            }),
         };
-        let (minimap_icons, minimap_icons_data) =
-            cstr_for_icons(spec.minimap_icons, spec.minimap_icons_data);
+        let (minimap_icons, minimap_icons_data) = cstr_for_icons(spec.minimap_icons, spec.minimap_icons_data);
         let (kit_config, kit_slots, career_namespace) = match id {
             ModeId::Bfbc2 => (S_KITCFG_STOCK.as_ptr(), 4, "bc2"),
             ModeId::Vietnam => (S_KITCFG_NAM.as_ptr(), 4, "vietnam"),
@@ -536,9 +521,7 @@ unsafe extern "C" fn rust_maps_tag_ptr() -> *const u8 {
 
 #[cfg(target_arch = "x86")]
 unsafe extern "C" fn rust_tracker_visible(page: u32) -> u32 {
-    u32::from(tracker_page_is_visible(page, unsafe {
-        current_engine_era()
-    }))
+    u32::from(tracker_page_is_visible(page, unsafe { current_engine_era() }))
 }
 
 #[cfg(target_arch = "x86")]
@@ -1027,9 +1010,7 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
         let mut patch = [0x90u8; 19];
         patch[0..6].copy_from_slice(&[0x8B, 0x86, 0x8C, 0x8C, 0x0C, 0x00]); // mov eax, [esi+0xC8C8C]
         patch[6] = 0xE8;
-        patch[7..11].copy_from_slice(
-            &rel32(site + 6, thunk_tips as *const () as usize).to_le_bytes(),
-        );
+        patch[7..11].copy_from_slice(&rel32(site + 6, thunk_tips as *const () as usize).to_le_bytes());
         if unsafe { patch_verified(site, &sites::TIPS_BYTES, &patch) } {
             n += 1;
         }
@@ -1040,9 +1021,7 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
         let mut patch = [0x90u8; 22];
         patch[0..6].copy_from_slice(&[0x8B, 0x85, 0x8C, 0x8C, 0x0C, 0x00]); // mov eax, [ebp+0xC8C8C]
         patch[6] = 0xE8;
-        patch[7..11].copy_from_slice(
-            &rel32(sites::ICONS + 6, thunk_icons as *const () as usize).to_le_bytes(),
-        );
+        patch[7..11].copy_from_slice(&rel32(sites::ICONS + 6, thunk_icons as *const () as usize).to_le_bytes());
         patch[11] = 0x50; // push eax (data)
         patch[12] = 0x51; // push ecx (atlas)
         if unsafe { patch_verified(sites::ICONS, &sites::ICONS_BYTES, &patch) } {
@@ -1071,13 +1050,7 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
 
     // 8. ERA-N-2: menu tracker loader bound (0x9573D1+3), writer hook (0x957631+6), & 4 page caves
     let bound = (era_count() + 2) as u8;
-    if unsafe {
-        patch_verified(
-            sites::TRACKER_BOUND,
-            &sites::TRACKER_BOUND_BYTES,
-            &[0x83, 0xF8, bound],
-        )
-    } {
+    if unsafe { patch_verified(sites::TRACKER_BOUND, &sites::TRACKER_BOUND_BYTES, &[0x83, 0xF8, bound]) } {
         n += 1;
     }
     if unsafe {
@@ -1334,14 +1307,8 @@ mod tests {
         assert_eq!(ep2_redirect_asset(0, "Menu/KitConfig"), None);
         assert_eq!(ep2_redirect_asset(1, "Menu/KitConfig"), None);
         // Pacific (era 2) and BFBC1 (era 3) redirect KitConfig to their per-era asset.
-        assert_eq!(
-            ep2_redirect_asset(2, "Menu/KitConfig"),
-            Some("Menu/Pacific_KitConfig")
-        );
-        assert_eq!(
-            ep2_redirect_asset(3, "Menu/KitConfig"),
-            Some("Menu/BC1_KitConfig")
-        );
+        assert_eq!(ep2_redirect_asset(2, "Menu/KitConfig"), Some("Menu/Pacific_KitConfig"));
+        assert_eq!(ep2_redirect_asset(3, "Menu/KitConfig"), Some("Menu/BC1_KitConfig"));
 
         // EP3: bucket-to-slot supports 5th kit slot for BFBC1, 3 for Pacific, 4 for BC2/Vietnam.
         assert_eq!(ep3_bucket_to_slot(0, 3), Some(3));

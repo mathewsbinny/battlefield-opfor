@@ -148,10 +148,7 @@ impl McomWatch {
         self.reads += 1;
         let before: Vec<Mcom> = self.mcoms.clone();
         let mut seen: Vec<(bool, bool)> = vec![(false, false); self.mcoms.len()];
-        for r in reads
-            .iter()
-            .filter(|r| r.kind == IE_ARM_SDK || r.kind == IE_DEFUSE_SDK)
-        {
+        for r in reads.iter().filter(|r| r.kind == IE_ARM_SDK || r.kind == IE_DEFUSE_SDK) {
             let i = match self
                 .mcoms
                 .iter()
@@ -284,20 +281,11 @@ mod tests {
         let head = owner + ENTITY_RING_OFFSET;
         let nodes = [0x20_0000usize, 0x20_0100, 0x20_0200, 0x20_0300];
         let ents = [0x30_0000usize, 0x30_0100, 0x30_0200, 0x30_0300];
-        let vtables = [
-            0x0141_C508u32,
-            INTERACTION_VTABLE,
-            0x0142_4850,
-            INTERACTION_VTABLE,
-        ];
+        let vtables = [0x0141_C508u32, INTERACTION_VTABLE, 0x0142_4850, INTERACTION_VTABLE];
         let mut m = std::collections::BTreeMap::new();
         m.insert(head, nodes[0] as u32);
         for i in 0..nodes.len() {
-            let next = if i + 1 < nodes.len() {
-                nodes[i + 1]
-            } else {
-                head
-            };
+            let next = if i + 1 < nodes.len() { nodes[i + 1] } else { head };
             m.insert(nodes[i], next as u32);
             m.insert(nodes[i] + RING_NODE_ENTITY, ents[i] as u32);
             m.insert(ents[i], vtables[i]);
@@ -307,10 +295,7 @@ mod tests {
         // An empty ring (the head points at itself) and an unreadable owner give nothing.
         let empty = Words([(head, head as u32)].into_iter().collect());
         assert_eq!(ring_interactions(&empty, owner), (0, vec![]));
-        assert_eq!(
-            ring_interactions(&Words(Default::default()), owner),
-            (0, vec![])
-        );
+        assert_eq!(ring_interactions(&Words(Default::default()), owner), (0, vec![]));
         // A ring that never closes stops at the cap.
         let mut lp = std::collections::BTreeMap::new();
         lp.insert(head, nodes[0] as u32);
@@ -345,12 +330,7 @@ mod tests {
         assert_eq!(s[0].defender_team, 2);
         assert!(s.iter().all(|m| m.in_play && !m.armed && !m.destroyed));
         assert!(
-            !w.observe(&[
-                arm(A, true),
-                defuse(A_DEF, false),
-                arm(B, true),
-                defuse(B, false)
-            ]),
+            !w.observe(&[arm(A, true), defuse(A_DEF, false), arm(B, true), defuse(B, false)]),
             "no change"
         );
     }
@@ -374,44 +354,19 @@ mod tests {
     fn destroyed_after_two_reads_with_both_off_and_never_before_play() {
         let mut w = McomWatch::new();
         // Stage 2's M-COM (C) is not in play yet: both off, and it is not destroyed.
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
         let s = w.snaps();
         assert!(!s[1].destroyed && !s[1].in_play);
         // A blows up: both off, destroyed on the second read.
-        w.observe(&[
-            arm(A, false),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, false), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
         assert!(!w.snaps()[0].destroyed, "one read is not enough");
-        w.observe(&[
-            arm(A, false),
-            defuse(A_DEF, false),
-            arm(C, true),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, false), defuse(A_DEF, false), arm(C, true), defuse(C, false)]);
         let s = w.snaps();
         assert!(s[0].destroyed && !s[0].in_play && !s[0].armed);
         assert!(s[1].in_play, "the next stage's M-COM is in play");
         // A destroyed M-COM stays destroyed (its interactions may be re-enabled by nothing, but never count again).
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, true),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, true), defuse(C, false)]);
         assert!(w.snaps()[0].destroyed);
     }
 
@@ -419,33 +374,14 @@ mod tests {
     fn mcoms_come_in_the_order_they_came_into_play() {
         let mut w = McomWatch::new();
         // C is discovered first but comes into play after B.
-        w.observe(&[
-            arm(C, false),
-            defuse(C, false),
-            arm(B, false),
-            defuse(B, false),
-        ]);
+        w.observe(&[arm(C, false), defuse(C, false), arm(B, false), defuse(B, false)]);
         let first = w.snaps();
         assert_eq!(first[0].pos_fb, C);
-        w.observe(&[
-            arm(C, false),
-            defuse(C, false),
-            arm(B, true),
-            defuse(B, false),
-        ]);
-        w.observe(&[
-            arm(C, true),
-            defuse(C, false),
-            arm(B, true),
-            defuse(B, false),
-        ]);
+        w.observe(&[arm(C, false), defuse(C, false), arm(B, true), defuse(B, false)]);
+        w.observe(&[arm(C, true), defuse(C, false), arm(B, true), defuse(B, false)]);
         let s = w.snaps();
         assert_eq!(s[0].pos_fb, B, "B came into play first");
         assert_eq!(s[1].pos_fb, C);
-        assert_eq!(
-            s[0].zone_id,
-            MCOM_ZONE_BASE + 1,
-            "zone ids stay with their M-COM"
-        );
+        assert_eq!(s[0].zone_id, MCOM_ZONE_BASE + 1, "zone ids stay with their M-COM");
     }
 }

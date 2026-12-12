@@ -146,9 +146,9 @@ impl AimAudit {
         // Engagements: a new engageable target starts one; a target unseen for too long ends it.
         match v.threat {
             Some((target, true)) => {
-                let fresh = tr.eng.is_none_or(|e| {
-                    e.target != target || now - e.last_engageable > ENGAGEMENT_GAP_S
-                });
+                let fresh = tr
+                    .eng
+                    .is_none_or(|e| e.target != target || now - e.last_engageable > ENGAGEMENT_GAP_S);
                 if fresh {
                     tr.eng = Some(Engagement {
                         target,
@@ -171,10 +171,7 @@ impl AimAudit {
                 }
             }
             _ => {
-                if tr
-                    .eng
-                    .is_some_and(|e| now - e.last_engageable > ENGAGEMENT_GAP_S)
-                {
+                if tr.eng.is_some_and(|e| now - e.last_engageable > ENGAGEMENT_GAP_S) {
                     tr.eng = None;
                 }
             }
@@ -399,18 +396,10 @@ mod tests {
     fn snaps_strafes_stances_and_move_snaps_are_counted() {
         let mut a = AimAudit::default();
         a.tick(DT);
-        a.observe(
-            &step(1, Vec3::new(1.0, 0.0, 0.0), false, Some((7, true))),
-            DT,
-            6.5,
-        );
+        a.observe(&step(1, Vec3::new(1.0, 0.0, 0.0), false, Some((7, true))), DT, 6.5);
         // 90 degrees in one step: far past 6.5 rad/s
         a.tick(DT);
-        a.observe(
-            &step(1, Vec3::new(0.0, 1.0, 0.0), false, Some((7, true))),
-            DT,
-            6.5,
-        );
+        a.observe(&step(1, Vec3::new(0.0, 1.0, 0.0), false, Some((7, true))), DT, 6.5);
         assert_eq!(a.snaps, 1);
         let mut s = step(1, Vec3::new(0.0, 1.0, 0.0), false, Some((7, true)));
         s.moving = true;

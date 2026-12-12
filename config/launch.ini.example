@@ -1,8 +1,8 @@
 ; The template for config/launch.ini, the handoff OPFOR.exe writes before each launch and OPFOREngine.exe /
 ; dinput8.dll read at startup. The working file is created from this one when it is missing, and is gitignored
 ; because the launcher writes the player's name and clan tag into it.
-;   mode=          bfbc2 | vietnam | bf1943 | bfbc1 (the era to preselect)
+;   mode=          bfbc2 | vietnam | bf1943 | bf1943plus | bfbc1 (the era to preselect)
 ;   level=         a level to autostart, e.g. Levels/sp_07_pow (empty: the era's main menu)
-;   profile_name=, clan_tag=, width=, height=, fullscreen=   written by OPFOR.exe
+;   profile_name=, clan_tag=, width=, height=, fullscreen=   written by OPFOR.exe (opfor_vfs::LaunchIni)
 mode=bfbc2
 level=

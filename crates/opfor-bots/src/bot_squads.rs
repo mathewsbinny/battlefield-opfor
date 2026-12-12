@@ -93,9 +93,7 @@ pub trait SquadCalls {
 
 /// A raw `+0xA8` value as a team: 1..=4, else none (never made up from the player id).
 pub fn team_from_raw(raw: u32) -> Option<u16> {
-    u16::try_from(raw)
-        .ok()
-        .filter(|t| (1..=MAX_TEAMS).contains(t))
+    u16::try_from(raw).ok().filter(|t| (1..=MAX_TEAMS).contains(t))
 }
 
 /// Whether `team` is a playing team (1..=4).
@@ -121,26 +119,15 @@ pub struct ModeRoster {
 /// The roster of a mode (`crate::mode_state::ModeKind`) in an era (`bc2`, `vietnam`, `bc1`, `pacific`): Squad
 /// Deathmatch 4 squads of 4 (`kill_teams` counters: the teams that exist), Squad Rush 4 v 4, the rest 16 a side in
 /// BFBC2 and Vietnam (32 players), 12 in BFBC1 and BF1943 (24: GAME-SDM-1, GAME-RUSH-3, the eras' server sizes).
-pub fn mode_roster(
-    kind: Option<crate::mode_state::ModeKind>,
-    era: &str,
-    kill_teams: usize,
-) -> ModeRoster {
+pub fn mode_roster(kind: Option<crate::mode_state::ModeKind>, era: &str, kill_teams: usize) -> ModeRoster {
     use crate::mode_state::ModeKind;
-    let big = if matches!(era, "bc1" | "pacific") {
-        12
-    } else {
-        16
-    };
+    let big = if matches!(era, "bc1" | "pacific") { 12 } else { 16 };
     match kind {
         Some(ModeKind::SquadDeathmatch) => ModeRoster {
             teams: u16::try_from(kill_teams.clamp(2, usize::from(MAX_TEAMS))).unwrap_or(4),
             per_team: 4,
         },
-        Some(ModeKind::SquadRush) => ModeRoster {
-            teams: 2,
-            per_team: 4,
-        },
+        Some(ModeKind::SquadRush) => ModeRoster { teams: 2, per_team: 4 },
         _ => ModeRoster {
             teams: 2,
             per_team: big,
@@ -155,12 +142,7 @@ pub fn mode_roster(
 /// a side, live-train-2's Squad Rush dealt 8 bots for 4 v 4 with `human_team` 0). Each still takes a place: the
 /// team with the most room left (the last such team on a tie, as round-robin fills the first ones first) keeps one
 /// free for them, which is where the game's auto-balance puts a joining player.
-pub fn deal_teams(
-    count: u32,
-    roster: ModeRoster,
-    human_teams: &[u16],
-    unplaced_humans: u32,
-) -> Vec<u16> {
+pub fn deal_teams(count: u32, roster: ModeRoster, human_teams: &[u16], unplaced_humans: u32) -> Vec<u16> {
     let teams = roster.teams.clamp(1, MAX_TEAMS);
     let mut room: Vec<u32> = (1..=teams)
         .map(|t| {
@@ -204,9 +186,7 @@ pub fn read_squad_fields(mem: &dyn GameMemory, player: usize) -> Option<PlayerSq
     let team = team_from_raw(mem.read_u32(player + PLAYER_TEAM_OFFSET)?);
     let raw_squad = mem.read_u32(player + PLAYER_SQUAD_OFFSET)?;
     let squad = (raw_squad < NO_SQUAD).then_some(raw_squad as u8);
-    let flags = mem
-        .read_u32(player + PLAYER_SQUAD_FLAGS_OFFSET)
-        .unwrap_or(0);
+    let flags = mem.read_u32(player + PLAYER_SQUAD_FLAGS_OFFSET).unwrap_or(0);
     Some(PlayerSquadFields {
         team,
         squad,
@@ -235,11 +215,7 @@ pub fn read_member_order(mem: &dyn GameMemory, player: usize) -> Option<MemberOr
 
 /// The squad's order: the member order with the largest sequence number and a target.
 pub fn squad_order(members: &[MemberOrder]) -> Option<MemberOrder> {
-    members
-        .iter()
-        .copied()
-        .filter(|o| o.target != 0)
-        .max_by_key(|o| o.seq)
+    members.iter().copied().filter(|o| o.target != 0).max_by_key(|o| o.seq)
 }
 
 /// The most kits a team of any era offers: BFBC1's 5 (ERA-BOTS-RE); BFBC2 and Vietnam have 4, BF1943 Vanilla 3.
@@ -330,18 +306,13 @@ impl CommandProfile {
     pub fn for_era(mode: Option<opfor_vfs::ModeId>, display: CommandDisplay) -> Self {
         use opfor_vfs::ModeId;
         match (mode, display) {
-            (None | Some(ModeId::Bfbc2 | ModeId::Vietnam), _) | (_, CommandDisplay::Bfbc2Style) => {
-                Self::ALL
-            }
+            (None | Some(ModeId::Bfbc2 | ModeId::Vietnam), _) | (_, CommandDisplay::Bfbc2Style) => Self::ALL,
             (Some(ModeId::Bfbc1 | ModeId::Bf1943), CommandDisplay::Faithful) => Self::NONE,
         }
     }
 
     /// The profile of `mode` under the player's saved choices.
-    pub fn for_settings(
-        mode: Option<opfor_vfs::ModeId>,
-        settings: &opfor_vfs::CommandSettings,
-    ) -> Self {
+    pub fn for_settings(mode: Option<opfor_vfs::ModeId>, settings: &opfor_vfs::CommandSettings) -> Self {
         let display = mode.map_or(CommandDisplay::Bfbc2Style, |m| settings.display_for(m));
         Self::for_era(mode, display)
     }
@@ -366,16 +337,13 @@ impl SpotState {
 /// Reads a controllable's spot state.
 pub fn read_spot_state(mem: &dyn GameMemory, controllable: usize) -> Option<SpotState> {
     let kind = mem.read_u32(controllable + CONTROLLABLE_SPOT_KIND_OFFSET)?;
-    let cell = mem
-        .read_u32(controllable + CONTROLLABLE_SPOTTER_OFFSET)
-        .unwrap_or(0);
+    let cell = mem.read_u32(controllable + CONTROLLABLE_SPOTTER_OFFSET).unwrap_or(0);
     let spotter_ref = if cell == 0 {
         0
     } else {
         mem.read_u32(cell as usize).unwrap_or(0)
     };
-    let seconds_left =
-        f32::from_bits(mem.read_u32(controllable + CONTROLLABLE_SPOT_SECONDS_OFFSET)?);
+    let seconds_left = f32::from_bits(mem.read_u32(controllable + CONTROLLABLE_SPOT_SECONDS_OFFSET)?);
     Some(SpotState {
         kind,
         spotter_ref,
@@ -517,10 +485,7 @@ impl SquadPoller {
 
     /// The order target object of `zone` (the lowest registered entity of that zone).
     pub fn zone_target(&self, zone: u32) -> Option<u32> {
-        self.targets
-            .iter()
-            .find(|(_, (z, _))| *z == zone)
-            .map(|(&e, _)| e)
+        self.targets.iter().find(|(_, (z, _))| *z == zone).map(|(&e, _)| e)
     }
 
     /// The polled player a weak-reference word points into ([`PLAYER_REF_OFFSETS`]).
@@ -540,16 +505,8 @@ impl SquadPoller {
     /// The spots the game shows now, as (the team that sees it, the spotted player's id): every polled player's
     /// controllables (`controllables_of`, live: player vtable +0x2C / +0x30) are read for a shown spot; the team is
     /// the spotter's, else (an unresolved spotter) the other team when only two teams play.
-    pub fn spots_shown(
-        &self,
-        mem: &dyn GameMemory,
-        controllables_of: impl Fn(usize) -> [usize; 2],
-    ) -> Vec<(u16, u32)> {
-        let teams: std::collections::BTreeSet<u16> = self
-            .players
-            .values()
-            .filter_map(|p| p.fields.team)
-            .collect();
+    pub fn spots_shown(&self, mem: &dyn GameMemory, controllables_of: impl Fn(usize) -> [usize; 2]) -> Vec<(u16, u32)> {
+        let teams: std::collections::BTreeSet<u16> = self.players.values().filter_map(|p| p.fields.team).collect();
         let mut out = Vec::new();
         for (&pid, p) in &self.players {
             let Some(my_team) = p.fields.team else {
@@ -627,11 +584,7 @@ impl SquadPoller {
             let (Some(o), Some(leader)) = (squad_order(&orders), leader) else {
                 continue;
             };
-            if self
-                .seen_seq
-                .get(&(team, squad))
-                .is_some_and(|&s| s >= o.seq)
-            {
+            if self.seen_seq.get(&(team, squad)).is_some_and(|&s| s >= o.seq) {
                 continue;
             }
             let Some((zone, pos_fb)) = self.resolve_target(mem, o.target) else {
@@ -644,11 +597,7 @@ impl SquadPoller {
                 leader,
                 zone,
                 pos_fb,
-                kind: if o.attack {
-                    OrderKind::Attack
-                } else {
-                    OrderKind::Defend
-                },
+                kind: if o.attack { OrderKind::Attack } else { OrderKind::Defend },
                 seq: o.seq,
             });
         }
@@ -675,16 +624,14 @@ impl SquadPoller {
                     }),
                     _ => out.push(Executed::UnknownPlayer { pid: member.0 }),
                 },
-                SquadAction::MakeLeader { member, squad, .. } => {
-                    match self.players.get(&member.0) {
-                        Some(p) => out.push(Executed::MadeLeader {
-                            pid: member.0,
-                            squad,
-                            ok: calls.make_leader(p.player),
-                        }),
-                        None => out.push(Executed::UnknownPlayer { pid: member.0 }),
-                    }
-                }
+                SquadAction::MakeLeader { member, squad, .. } => match self.players.get(&member.0) {
+                    Some(p) => out.push(Executed::MadeLeader {
+                        pid: member.0,
+                        squad,
+                        ok: calls.make_leader(p.player),
+                    }),
+                    None => out.push(Executed::UnknownPlayer { pid: member.0 }),
+                },
                 SquadAction::PlaceOrder {
                     leader,
                     squad,
@@ -699,14 +646,10 @@ impl SquadPoller {
                         match self.players.get(&leader.0) {
                             None => (false, "unknown_player"),
                             Some(p) if p.human => (false, "human"),
-                            Some(p) if !(p.fields.leader && p.fields.squad == Some(squad)) => {
-                                (false, "not_leader")
-                            }
+                            Some(p) if !(p.fields.leader && p.fields.squad == Some(squad)) => (false, "not_leader"),
                             Some(p) => match self.zone_target(zone) {
                                 None => (false, "no_target"),
-                                Some(t) if calls.place_order(p.player, t as usize) => {
-                                    (true, "placed")
-                                }
+                                Some(t) if calls.place_order(p.player, t as usize) => (true, "placed"),
                                 Some(_) => (false, "call_failed"),
                             },
                         }
@@ -745,9 +688,7 @@ impl SquadPoller {
                     let ok = profile.spots
                         && match (self.players.get(&pid), self.players.get(&target_pid)) {
                             (Some(me), Some(them))
-                                if !me.human
-                                    && me.fields.team.is_some()
-                                    && me.fields.team != them.fields.team =>
+                                if !me.human && me.fields.team.is_some() && me.fields.team != them.fields.team =>
                             {
                                 calls.spot(me.player, them.player)
                             }
@@ -760,9 +701,7 @@ impl SquadPoller {
                         ok,
                     });
                 }
-                CommsEvent::Request {
-                    requester, kind, ..
-                } => out.push(Executed::Request {
+                CommsEvent::Request { requester, kind, .. } => out.push(Executed::Request {
                     pid: requester.0,
                     other: requester.0,
                     kind,
@@ -791,14 +730,10 @@ impl SquadPoller {
 pub fn bot_cmd_json(e: &Executed, now_s: f32) -> String {
     match *e {
         Executed::Joined { pid, squad, ok } => {
-            format!(
-                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"join","pid":{pid},"squad":{squad},"ok":{ok}}}"#
-            )
+            format!(r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"join","pid":{pid},"squad":{squad},"ok":{ok}}}"#)
         }
         Executed::MadeLeader { pid, squad, ok } => {
-            format!(
-                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"leader","pid":{pid},"squad":{squad},"ok":{ok}}}"#
-            )
+            format!(r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"leader","pid":{pid},"squad":{squad},"ok":{ok}}}"#)
         }
         Executed::Order {
             pid,
@@ -811,12 +746,7 @@ pub fn bot_cmd_json(e: &Executed, now_s: f32) -> String {
         } => format!(
             r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"order","pid":{pid},"squad":{squad},"zone":{zone},"attack":{attack},"shown":{shown},"placed":{placed},"why":"{why}"}}"#
         ),
-        Executed::Spot {
-            pid,
-            target,
-            shown,
-            ok,
-        } => format!(
+        Executed::Spot { pid, target, shown, ok } => format!(
             r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"spot","pid":{pid},"target":{target},"shown":{shown},"ok":{ok}}}"#
         ),
         Executed::Request {
@@ -866,14 +796,7 @@ mod tests {
         }
 
         /// A server player record at `base`.
-        fn player(
-            &mut self,
-            base: usize,
-            team: u32,
-            squad: u32,
-            flags: u32,
-            order: (u32, u32, u8),
-        ) {
+        fn player(&mut self, base: usize, team: u32, squad: u32, flags: u32, order: (u32, u32, u8)) {
             self.put_u32(base + PLAYER_TEAM_OFFSET, team);
             self.put_u32(base + PLAYER_SQUAD_OFFSET, squad);
             self.put_u32(base + PLAYER_SQUAD_FLAGS_OFFSET, flags);
@@ -977,13 +900,7 @@ mod tests {
     fn bots_are_dealt_by_the_modes_roster() {
         use crate::mode_state::ModeKind;
         let sdm = mode_roster(Some(ModeKind::SquadDeathmatch), "bc2", 4);
-        assert_eq!(
-            sdm,
-            ModeRoster {
-                teams: 4,
-                per_team: 4
-            }
-        );
+        assert_eq!(sdm, ModeRoster { teams: 4, per_team: 4 });
         // 16 asked, a human on team 2: 15 bots, team 2 gets 3.
         let d = deal_teams(16, sdm, &[2], 0);
         assert_eq!(d.len(), 15);
@@ -994,12 +911,7 @@ mod tests {
                 .all(|t| d.iter().filter(|&&x| x == t).count() == 4)
         );
         // Squad Rush: 4 v 4 with the human.
-        let sqr = deal_teams(
-            16,
-            mode_roster(Some(ModeKind::SquadRush), "vietnam", 0),
-            &[1],
-            0,
-        );
+        let sqr = deal_teams(16, mode_roster(Some(ModeKind::SquadRush), "vietnam", 0), &[1], 0);
         assert_eq!(sqr, vec![1, 2, 1, 2, 1, 2, 2]);
         // The human on no team yet still takes a place (live-train-2 m4: 8 bots for 4 v 4): 7 bots, 4 v 3, and the
         // game puts the human on the short team.
@@ -1019,13 +931,7 @@ mod tests {
             deal_teams(31, mode_roster(Some(ModeKind::Rush), "bc1", 0), &[1], 0).len(),
             23
         );
-        assert_eq!(
-            mode_roster(None, "bc2", 0),
-            ModeRoster {
-                teams: 2,
-                per_team: 16
-            }
-        );
+        assert_eq!(mode_roster(None, "bc2", 0), ModeRoster { teams: 2, per_team: 16 });
     }
 
     #[test]
@@ -1175,11 +1081,7 @@ mod tests {
         assert!(rec.orders.is_empty(), "Faithful BFBC1: no game order");
         assert_eq!(done[4], Executed::UnknownPlayer { pid: 99 });
         // Shown, but pid 10 does not lead squad 0 in the game (B3: the host checks; the server would not).
-        let shown = p.execute(
-            &actions[3..4],
-            &mut Recorder::default(),
-            CommandProfile::ALL,
-        );
+        let shown = p.execute(&actions[3..4], &mut Recorder::default(), CommandProfile::ALL);
         assert!(matches!(
             shown[0],
             Executed::Order {
@@ -1200,11 +1102,7 @@ mod tests {
         use opfor_vfs::ModeId;
         for m in [None, Some(ModeId::Bfbc2), Some(ModeId::Vietnam)] {
             for d in CommandDisplay::ALL {
-                assert_eq!(
-                    CommandProfile::for_era(m, d),
-                    CommandProfile::ALL,
-                    "{m:?} {d:?}"
-                );
+                assert_eq!(CommandProfile::for_era(m, d), CommandProfile::ALL, "{m:?} {d:?}");
             }
         }
         assert_eq!(
@@ -1253,12 +1151,7 @@ mod tests {
         };
         let mut rec = Recorder::default();
         let done = p.execute(
-            &[
-                order(10, 0, 2),
-                order(10, 0, 7),
-                order(11, 1, 2),
-                order(10, 1, 2),
-            ],
+            &[order(10, 0, 2), order(10, 0, 7), order(11, 1, 2), order(10, 1, 2)],
             &mut rec,
             CommandProfile::ALL,
         );
@@ -1337,35 +1230,19 @@ mod tests {
         // P2's soldier is actively spotted by P3 (the reference word points at P3 + 0xC18), 4.5 s left; P1's
         // soldier has an expired spot; P3 has no controllable.
         let soldier = |p: usize| p + 0x10_0000;
-        m.put_u32(
-            soldier(P2) + CONTROLLABLE_SPOT_KIND_OFFSET,
-            SPOT_KIND_ACTIVE,
-        );
+        m.put_u32(soldier(P2) + CONTROLLABLE_SPOT_KIND_OFFSET, SPOT_KIND_ACTIVE);
         m.put_u32(soldier(P2) + CONTROLLABLE_SPOTTER_OFFSET, 0x4000_0000);
         m.put_u32(0x4000_0000, (P3 + 0xC18) as u32);
-        m.put_u32(
-            soldier(P2) + CONTROLLABLE_SPOT_SECONDS_OFFSET,
-            4.5f32.to_bits(),
-        );
-        m.put_u32(
-            soldier(P1) + CONTROLLABLE_SPOT_KIND_OFFSET,
-            SPOT_KIND_ACTIVE,
-        );
+        m.put_u32(soldier(P2) + CONTROLLABLE_SPOT_SECONDS_OFFSET, 4.5f32.to_bits());
+        m.put_u32(soldier(P1) + CONTROLLABLE_SPOT_KIND_OFFSET, SPOT_KIND_ACTIVE);
         m.put_u32(soldier(P1) + CONTROLLABLE_SPOTTER_OFFSET, 0);
-        m.put_u32(
-            soldier(P1) + CONTROLLABLE_SPOT_SECONDS_OFFSET,
-            0f32.to_bits(),
-        );
+        m.put_u32(soldier(P1) + CONTROLLABLE_SPOT_SECONDS_OFFSET, 0f32.to_bits());
         let mut p = SquadPoller::new();
         for (ptr, pid) in [(P1, 1), (P2, 2), (P3, 3)] {
             p.observe(&m, ptr, pid, false);
         }
         let ctrl = |player: usize| {
-            if player == P3 {
-                [0, 0]
-            } else {
-                [soldier(player), 0]
-            }
+            if player == P3 { [0, 0] } else { [soldier(player), 0] }
         };
         assert_eq!(p.spots_shown(&m, ctrl), vec![(3, 2)]);
         // Two teams only, and an unresolved spotter: the other team sees it.
@@ -1420,14 +1297,8 @@ mod tests {
     #[test]
     fn spawn_skips_are_logged_once_per_change() {
         assert!(should_log_skip(None, SpawnSkip::NoHolder));
-        assert!(!should_log_skip(
-            Some(SpawnSkip::NoHolder),
-            SpawnSkip::NoHolder
-        ));
-        assert!(should_log_skip(
-            Some(SpawnSkip::NoHolder),
-            SpawnSkip::SpawnRefused
-        ));
+        assert!(!should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::NoHolder));
+        assert!(should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::SpawnRefused));
     }
 
     /// The kit counts come from the mode table: each era's whole kit set is reachable, nothing past it.

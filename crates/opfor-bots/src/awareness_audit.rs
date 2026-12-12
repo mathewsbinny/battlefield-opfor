@@ -51,8 +51,7 @@ impl Sighting {
             self.conc,
             self.stance,
             self.target_seated,
-            self.fill_s
-                .map_or_else(|| "null".to_string(), |f| format!("{f:.2}"))
+            self.fill_s.map_or_else(|| "null".to_string(), |f| format!("{f:.2}"))
         )
     }
 }
@@ -77,6 +76,9 @@ pub struct AwarenessAudit {
     meter_since: BTreeMap<(u32, u32), f32>,
     /// Pairs whose contact was visible at the last step.
     visible: BTreeSet<(u32, u32)>,
+    /// Pairs seen since their meter last rose from zero: a sighting of one of these is a re-acquisition of a contact
+    /// still detected (the meter drains over `lose_s` after sight is lost), not a fill (FIX-T6-BOTS).
+    seen_in_episode: BTreeSet<(u32, u32)>,
     lines: u32,
 }
 
@@ -115,12 +117,10 @@ impl AwarenessAudit {
 
     /// Every bot's fire counters summed.
     pub fn totals(&self) -> FireGate {
-        self.fire
-            .values()
-            .fold(FireGate::default(), |a, g| FireGate {
-                fire_ticks: a.fire_ticks.saturating_add(g.fire_ticks),
-                blind_fire: a.blind_fire.saturating_add(g.blind_fire),
-            })
+        self.fire.values().fold(FireGate::default(), |a, g| FireGate {
+            fire_ticks: a.fire_ticks.saturating_add(g.fire_ticks),
+            blind_fire: a.blind_fire.saturating_add(g.blind_fire),
+        })
     }
 
     /// One bot's sightings this step, against `targets` (its enemies); `dist` gives the distance to a target.
@@ -135,19 +135,10 @@ impl AwarenessAudit {
         for t in targets {
             let key = (observer, t.id.index());
             let meter = belief.detection(t.id).map_or(0.0, |d| d.meter);
-            if meter > 0.0 {
-                self.meter_since.entry(key).or_insert(self.clock_s);
-            }
-            let visible = belief.contacts().any(|c| {
-                c.entity_id == t.id && c.currently_visible && c.source == ContactSource::Visual
-            });
-            let was = self.visible.contains(&key);
-            if visible && !was {
-                let since = self.meter_since.get(&key).copied();
-                // A fill that began this step, or a re-acquisition of a pair still detected, has no fill time.
-                let fill_s = since
-                    .filter(|s| *s < self.clock_s)
-                    .map(|s| self.clock_s - s);
+            let visible = belief
+                .contacts()
+                .any(|c| c.entity_id == t.id && c.currently_visible && c.source == ContactSource::Visual);
+            if let Some(fill_s) = self.step_pair(key, meter, visible) {
                 out.push(Sighting {
                     observer,
                     target: t.id.index(),
@@ -158,15 +149,44 @@ impl AwarenessAudit {
                     target_human: t.human,
                     fill_s,
                 });
-                self.visible.insert(key);
-            } else if !visible && was {
-                self.visible.remove(&key);
-            }
-            if meter <= 0.0 && !visible {
-                self.meter_since.remove(&key);
             }
         }
         out
+    }
+
+    /// One (observer, target) pair this step: its detection meter and whether its contact is visible. `Some(fill_s)`
+    /// when the contact turned visible this step; `fill_s` is the time since the meter first rose for a fresh fill,
+    /// `None` for a fill that began this step and for a re-acquisition of a contact still detected. Before
+    /// (FIX-T6-BOTS) a re-acquisition logged the age of the contact episode as its fill time: 93% of the near
+    /// sightings on LIVE-TRAIN-6 MP_012GR, which made open targets look spotted later than concealed ones (open
+    /// targets stay in longer fights).
+    pub fn step_pair(&mut self, key: (u32, u32), meter: f32, visible: bool) -> Option<Option<f32>> {
+        if meter > 0.0 {
+            self.meter_since.entry(key).or_insert(self.clock_s);
+        }
+        let was = self.visible.contains(&key);
+        let mut sighting = None;
+        if visible && !was {
+            let fresh = !self.seen_in_episode.contains(&key);
+            let fill_s = self
+                .meter_since
+                .get(&key)
+                .copied()
+                .filter(|s| fresh && *s < self.clock_s)
+                .map(|s| self.clock_s - s);
+            sighting = Some(fill_s);
+            self.visible.insert(key);
+        } else if !visible && was {
+            self.visible.remove(&key);
+        }
+        if visible {
+            self.seen_in_episode.insert(key);
+        }
+        if meter <= 0.0 && !visible {
+            self.meter_since.remove(&key);
+            self.seen_in_episode.remove(&key);
+        }
+        sighting
     }
 
     /// Whether another `bot_aware` line may be written (counts it).
@@ -235,11 +255,42 @@ mod tests {
             "crouch"
         );
         assert_eq!(
-            stance_name(EntityStateFlags(
-                EntityStateFlags::ALIVE.0 | EntityStateFlags::PRONE.0
-            )),
+            stance_name(EntityStateFlags(EntityStateFlags::ALIVE.0 | EntityStateFlags::PRONE.0)),
             "prone"
         );
+    }
+
+    /// FIX-T6-BOTS: a contact re-acquired while its meter is still up has no fill time; after the meter drained to
+    /// zero the next sighting is a fresh fill again.
+    #[test]
+    fn a_reacquisition_has_no_fill_time_and_a_new_fill_has_its_own() {
+        let mut a = AwarenessAudit::default();
+        let k = (3, 7);
+        let step = |a: &mut AwarenessAudit, meter: f32, visible: bool| {
+            a.tick(0.1);
+            a.step_pair(k, meter, visible)
+        };
+        assert_eq!(step(&mut a, 0.3, false), None);
+        assert_eq!(step(&mut a, 0.7, false), None);
+        let first = step(&mut a, 1.0, true).expect("seen");
+        assert!(first.is_some_and(|f| (f - 0.2).abs() < 1e-4), "{first:?}");
+        // Sight lost for 3 s with the meter still up, then back: a re-acquisition.
+        for _ in 0..30 {
+            assert_eq!(step(&mut a, 0.5, false), None);
+        }
+        assert_eq!(
+            step(&mut a, 1.0, true),
+            Some(None),
+            "a re-acquisition logged a fill time"
+        );
+        // Lost until the meter drains, then a new fill of 0.3 s.
+        assert_eq!(step(&mut a, 0.2, false), None);
+        assert_eq!(step(&mut a, 0.0, false), None);
+        assert_eq!(step(&mut a, 0.4, false), None);
+        assert_eq!(step(&mut a, 0.8, false), None);
+        assert_eq!(step(&mut a, 0.9, false), None);
+        let again = step(&mut a, 1.0, true).expect("seen");
+        assert!(again.is_some_and(|f| (f - 0.3).abs() < 1e-4), "{again:?}");
     }
 
     #[test]

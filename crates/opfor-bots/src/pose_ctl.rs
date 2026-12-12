@@ -130,12 +130,8 @@ mod tests {
                     reached = Some(i);
                 }
             }
-            let at = reached
-                .unwrap_or_else(|| panic!("toggle {toggle} lag {lag}: phase {k} never reached"));
-            assert!(
-                at <= 25,
-                "toggle {toggle} lag {lag}: phase {k} took {at} frames"
-            );
+            let at = reached.unwrap_or_else(|| panic!("toggle {toggle} lag {lag}: phase {k} never reached"));
+            assert!(at <= 25, "toggle {toggle} lag {lag}: phase {k} took {at} frames");
             assert_eq!((pose == 1), want, "toggle {toggle}: phase {k} did not hold");
         }
     }

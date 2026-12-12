@@ -47,20 +47,12 @@ pub(crate) struct Frame {
 
 /// Read `[dev] capture_dir` / `OPFOR_CAPTURE_DIR` and start the request watcher.
 pub fn init(opfor_root: &Path, ini: &str) {
-    let env = std::env::var("OPFOR_CAPTURE_DIR")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-    let Some(v) =
-        env.or_else(|| crate::ini::get(ini, "dev", "capture_dir").filter(|v| !v.trim().is_empty()))
-    else {
+    let env = std::env::var("OPFOR_CAPTURE_DIR").ok().filter(|v| !v.trim().is_empty());
+    let Some(v) = env.or_else(|| crate::ini::get(ini, "dev", "capture_dir").filter(|v| !v.trim().is_empty())) else {
         return;
     };
     let p = PathBuf::from(v.trim().trim_matches('"'));
-    let dir = if p.is_absolute() {
-        p
-    } else {
-        opfor_root.join(p)
-    };
+    let dir = if p.is_absolute() { p } else { opfor_root.join(p) };
     if std::fs::create_dir_all(&dir).is_err() {
         crate::log_line(&format!("capture: cannot create {}", dir.display()));
         return;
@@ -87,11 +79,7 @@ fn next_seq(dir: &Path) -> u32 {
             rd.filter_map(|e| e.ok())
                 .filter_map(|e| {
                     let n = e.file_name().to_string_lossy().into_owned();
-                    n.strip_suffix(".png")?
-                        .split('_')
-                        .next()?
-                        .parse::<u32>()
-                        .ok()
+                    n.strip_suffix(".png")?.split('_').next()?.parse::<u32>().ok()
                 })
                 .max()
                 .map_or(0, |m| m + 1)
@@ -113,14 +101,7 @@ fn watch(dir: PathBuf) {
             if let Some((label, _)) = stale
                 && PENDING.swap(false, Ordering::AcqRel)
             {
-                record(
-                    &dir,
-                    None,
-                    &label,
-                    "failed",
-                    None,
-                    Some("no Present within 10 s"),
-                );
+                record(&dir, None, &label, "failed", None, Some("no Present within 10 s"));
             }
             continue;
         }
@@ -207,14 +188,7 @@ fn write_frame(dir: &Path, label: &str, f: Frame) {
     }
 }
 
-fn record(
-    dir: &Path,
-    file: Option<&str>,
-    label: &str,
-    status: &str,
-    f: Option<&Frame>,
-    err: Option<&str>,
-) {
+fn record(dir: &Path, file: Option<&str>, label: &str, status: &str, f: Option<&Frame>, err: Option<&str>) {
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let line = format!(
         "{{\"label\":\"{}\",\"status\":\"{status}\",\"file\":{},\"api\":\"{}\",\"w\":{},\"h\":{},\"err\":{}}}",
@@ -293,11 +267,7 @@ fn crc32(chunks: &[&[u8]]) -> u32 {
         for (n, e) in t.iter_mut().enumerate() {
             let mut c = n as u32;
             for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    0xEDB8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
+                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
             }
             *e = c;
         }
@@ -425,8 +395,7 @@ unsafe fn vfn(obj: *mut c_void, slot: usize) -> usize {
 
 unsafe fn release(obj: *mut c_void) {
     if !obj.is_null() {
-        let f: unsafe extern "system" fn(*mut c_void) -> u32 =
-            unsafe { std::mem::transmute(vfn(obj, 2)) };
+        let f: unsafe extern "system" fn(*mut c_void) -> u32 = unsafe { std::mem::transmute(vfn(obj, 2)) };
         unsafe { f(obj) };
     }
 }
@@ -472,8 +441,7 @@ pub unsafe fn on_dxgi_present(swapchain: *mut c_void) {
 }
 
 unsafe fn copy_dx11(swapchain: *mut c_void) -> Result<Frame, String> {
-    type GetBufFn =
-        unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
+    type GetBufFn = unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
     let get_buf: GetBufFn = unsafe { std::mem::transmute(vfn(swapchain, 9)) };
     let mut bb = std::ptr::null_mut();
     let hr = unsafe { get_buf(swapchain, 0, &IID_ID3D11_TEXTURE2D, &mut bb) };
@@ -488,18 +456,11 @@ unsafe fn copy_dx11(swapchain: *mut c_void) -> Result<Frame, String> {
 unsafe fn copy_dx11_tex(bb: *mut c_void) -> Result<Frame, String> {
     type GetDescFn = unsafe extern "system" fn(*mut c_void, *mut Tex2dDesc);
     type GetDeviceFn = unsafe extern "system" fn(*mut c_void, *mut *mut c_void);
-    type CreateTexFn = unsafe extern "system" fn(
-        *mut c_void,
-        *const Tex2dDesc,
-        *const c_void,
-        *mut *mut c_void,
-    ) -> i32;
+    type CreateTexFn = unsafe extern "system" fn(*mut c_void, *const Tex2dDesc, *const c_void, *mut *mut c_void) -> i32;
     type CtxFn = unsafe extern "system" fn(*mut c_void, *mut *mut c_void);
     type CopyFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void);
-    type ResolveFn =
-        unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *mut c_void, u32, u32);
-    type MapFn =
-        unsafe extern "system" fn(*mut c_void, *mut c_void, u32, u32, u32, *mut Mapped) -> i32;
+    type ResolveFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *mut c_void, u32, u32);
+    type MapFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u32, u32, u32, *mut Mapped) -> i32;
     type UnmapFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u32);
 
     let mut desc: Tex2dDesc = unsafe { std::mem::zeroed() };
@@ -533,18 +494,12 @@ unsafe fn copy_dx11_tex(bb: *mut c_void) -> Result<Frame, String> {
                 misc_flags: 0,
                 ..desc
             };
-            if unsafe { create(dev, &rd, std::ptr::null(), &mut resolved) } < 0
-                || resolved.is_null()
-            {
+            if unsafe { create(dev, &rd, std::ptr::null(), &mut resolved) } < 0 || resolved.is_null() {
                 out = Err("dx11 resolve texture".into());
                 break 'run;
             }
             let fmt = if desc.format == 27 { 28 } else { desc.format };
-            unsafe {
-                (std::mem::transmute::<usize, ResolveFn>(vfn(ctx, 57)))(
-                    ctx, resolved, 0, bb, 0, fmt,
-                )
-            };
+            unsafe { (std::mem::transmute::<usize, ResolveFn>(vfn(ctx, 57)))(ctx, resolved, 0, bb, 0, fmt) };
             src = resolved;
         }
         let sd = Tex2dDesc {
@@ -568,9 +523,7 @@ unsafe fn copy_dx11_tex(bb: *mut c_void) -> Result<Frame, String> {
             row_pitch: 0,
             depth_pitch: 0,
         };
-        let hr = unsafe {
-            (std::mem::transmute::<usize, MapFn>(vfn(ctx, 14)))(ctx, staging, 0, 1, 0, &mut m)
-        };
+        let hr = unsafe { (std::mem::transmute::<usize, MapFn>(vfn(ctx, 14)))(ctx, staging, 0, 1, 0, &mut m) };
         if hr < 0 || m.data.is_null() {
             out = Err(format!("dx11 Map hr=0x{hr:08X}"));
             break 'run;
@@ -595,19 +548,12 @@ unsafe fn copy_dx11_tex(bb: *mut c_void) -> Result<Frame, String> {
 }
 
 unsafe fn copy_dx10(swapchain: *mut c_void) -> Result<Frame, String> {
-    type GetBufFn =
-        unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
+    type GetBufFn = unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
     type GetDescFn = unsafe extern "system" fn(*mut c_void, *mut Tex2dDesc);
     type GetDeviceFn = unsafe extern "system" fn(*mut c_void, *mut *mut c_void);
-    type CreateTexFn = unsafe extern "system" fn(
-        *mut c_void,
-        *const Tex2dDesc,
-        *const c_void,
-        *mut *mut c_void,
-    ) -> i32;
+    type CreateTexFn = unsafe extern "system" fn(*mut c_void, *const Tex2dDesc, *const c_void, *mut *mut c_void) -> i32;
     type CopyFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void);
-    type ResolveFn =
-        unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *mut c_void, u32, u32);
+    type ResolveFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *mut c_void, u32, u32);
     type MapFn = unsafe extern "system" fn(*mut c_void, u32, u32, u32, *mut Mapped) -> i32;
     type UnmapFn = unsafe extern "system" fn(*mut c_void, u32);
 
@@ -646,18 +592,12 @@ unsafe fn copy_dx10(swapchain: *mut c_void) -> Result<Frame, String> {
                 misc_flags: 0,
                 ..desc
             };
-            if unsafe { create(dev, &rd, std::ptr::null(), &mut resolved) } < 0
-                || resolved.is_null()
-            {
+            if unsafe { create(dev, &rd, std::ptr::null(), &mut resolved) } < 0 || resolved.is_null() {
                 out = Err("dx10 resolve texture".into());
                 break 'run;
             }
             let fmt = if desc.format == 27 { 28 } else { desc.format };
-            unsafe {
-                (std::mem::transmute::<usize, ResolveFn>(vfn(dev, 38)))(
-                    dev, resolved, 0, bb, 0, fmt,
-                )
-            };
+            unsafe { (std::mem::transmute::<usize, ResolveFn>(vfn(dev, 38)))(dev, resolved, 0, bb, 0, fmt) };
             src = resolved;
         }
         let sd = Tex2dDesc {
@@ -682,9 +622,7 @@ unsafe fn copy_dx10(swapchain: *mut c_void) -> Result<Frame, String> {
             depth_pitch: 0,
         };
         // ID3D10Texture2D::Map = vtable[10], Unmap = [11]
-        let hr = unsafe {
-            (std::mem::transmute::<usize, MapFn>(vfn(staging, 10)))(staging, 0, 1, 0, &mut m)
-        };
+        let hr = unsafe { (std::mem::transmute::<usize, MapFn>(vfn(staging, 10)))(staging, 0, 1, 0, &mut m) };
         if hr < 0 || m.data.is_null() {
             out = Err(format!("dx10 Map hr=0x{hr:08X}"));
             break 'run;
@@ -711,30 +649,12 @@ unsafe fn copy_dx10(swapchain: *mut c_void) -> Result<Frame, String> {
 // --- Dx9 -----------------------------------------------------------------------------------------------------------
 
 type D3dCreate9Fn = unsafe extern "system" fn(u32) -> *mut c_void;
-type CreateDevice9Fn = unsafe extern "system" fn(
-    *mut c_void,
-    u32,
-    u32,
-    *mut c_void,
-    u32,
-    *mut c_void,
-    *mut *mut c_void,
-) -> i32;
-type DevPresent9Fn = unsafe extern "system" fn(
-    *mut c_void,
-    *const c_void,
-    *const c_void,
-    *mut c_void,
-    *const c_void,
-) -> i32;
-type ScPresent9Fn = unsafe extern "system" fn(
-    *mut c_void,
-    *const c_void,
-    *const c_void,
-    *mut c_void,
-    *const c_void,
-    u32,
-) -> i32;
+type CreateDevice9Fn =
+    unsafe extern "system" fn(*mut c_void, u32, u32, *mut c_void, u32, *mut c_void, *mut *mut c_void) -> i32;
+type DevPresent9Fn =
+    unsafe extern "system" fn(*mut c_void, *const c_void, *const c_void, *mut c_void, *const c_void) -> i32;
+type ScPresent9Fn =
+    unsafe extern "system" fn(*mut c_void, *const c_void, *const c_void, *mut c_void, *const c_void, u32) -> i32;
 
 static ORIG_D3D_CREATE9: OnceLock<D3dCreate9Fn> = OnceLock::new();
 static ORIG_CREATE_DEVICE9: OnceLock<CreateDevice9Fn> = OnceLock::new();
@@ -748,8 +668,7 @@ pub fn direct3d_create9_override(real: *const c_void) -> *const c_void {
     if real.is_null() || DIR.get().is_none() {
         return real;
     }
-    let _ =
-        ORIG_D3D_CREATE9.set(unsafe { std::mem::transmute::<*const c_void, D3dCreate9Fn>(real) });
+    let _ = ORIG_D3D_CREATE9.set(unsafe { std::mem::transmute::<*const c_void, D3dCreate9Fn>(real) });
     hook_direct3d_create9 as *const c_void
 }
 
@@ -772,8 +691,7 @@ unsafe extern "system" fn hook_direct3d_create9(sdk: u32) -> *mut c_void {
     if !d3d.is_null() && ORIG_CREATE_DEVICE9.get().is_none() {
         let o = unsafe { patch_slot(d3d, 16, hook_create_device9 as *const () as usize) };
         if o != 0 {
-            let _ = ORIG_CREATE_DEVICE9
-                .set(unsafe { std::mem::transmute::<usize, CreateDevice9Fn>(o) });
+            let _ = ORIG_CREATE_DEVICE9.set(unsafe { std::mem::transmute::<usize, CreateDevice9Fn>(o) });
         }
     }
     d3d
@@ -797,8 +715,7 @@ unsafe extern "system" fn hook_create_device9(
         if !dev.is_null() && ORIG_DEV_PRESENT9.get().is_none() {
             let o = unsafe { patch_slot(dev, 17, hook_dev_present9 as *const () as usize) };
             if o != 0 {
-                let _ = ORIG_DEV_PRESENT9
-                    .set(unsafe { std::mem::transmute::<usize, DevPresent9Fn>(o) });
+                let _ = ORIG_DEV_PRESENT9.set(unsafe { std::mem::transmute::<usize, DevPresent9Fn>(o) });
             }
             // IDirect3DDevice9::GetSwapChain = vtable[14]; the swap chain's Present = vtable[3]
             type GetScFn = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
@@ -807,8 +724,7 @@ unsafe extern "system" fn hook_create_device9(
             if unsafe { get_sc(dev, 0, &mut sc) } >= 0 && !sc.is_null() {
                 let o = unsafe { patch_slot(sc, 3, hook_sc_present9 as *const () as usize) };
                 if o != 0 {
-                    let _ = ORIG_SC_PRESENT9
-                        .set(unsafe { std::mem::transmute::<usize, ScPresent9Fn>(o) });
+                    let _ = ORIG_SC_PRESENT9.set(unsafe { std::mem::transmute::<usize, ScPresent9Fn>(o) });
                 }
                 unsafe { release(sc) };
             }
@@ -879,42 +795,17 @@ struct LockedRect9 {
 unsafe fn copy_dx9(dev: *mut c_void) -> Result<Frame, String> {
     type GetBbFn = unsafe extern "system" fn(*mut c_void, u32, u32, u32, *mut *mut c_void) -> i32;
     type GetDescFn = unsafe extern "system" fn(*mut c_void, *mut SurfaceDesc9) -> i32;
-    type CreateOffFn = unsafe extern "system" fn(
-        *mut c_void,
-        u32,
-        u32,
-        u32,
-        u32,
-        *mut *mut c_void,
-        *mut c_void,
-    ) -> i32;
-    type CreateRtFn = unsafe extern "system" fn(
-        *mut c_void,
-        u32,
-        u32,
-        u32,
-        u32,
-        u32,
-        i32,
-        *mut *mut c_void,
-        *mut c_void,
-    ) -> i32;
-    type StretchFn = unsafe extern "system" fn(
-        *mut c_void,
-        *mut c_void,
-        *const c_void,
-        *mut c_void,
-        *const c_void,
-        u32,
-    ) -> i32;
+    type CreateOffFn = unsafe extern "system" fn(*mut c_void, u32, u32, u32, u32, *mut *mut c_void, *mut c_void) -> i32;
+    type CreateRtFn =
+        unsafe extern "system" fn(*mut c_void, u32, u32, u32, u32, u32, i32, *mut *mut c_void, *mut c_void) -> i32;
+    type StretchFn =
+        unsafe extern "system" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void, *const c_void, u32) -> i32;
     type GetRtDataFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void) -> i32;
-    type LockFn =
-        unsafe extern "system" fn(*mut c_void, *mut LockedRect9, *const c_void, u32) -> i32;
+    type LockFn = unsafe extern "system" fn(*mut c_void, *mut LockedRect9, *const c_void, u32) -> i32;
     type UnlockFn = unsafe extern "system" fn(*mut c_void) -> i32;
 
     let mut bb = std::ptr::null_mut();
-    let hr =
-        unsafe { (std::mem::transmute::<usize, GetBbFn>(vfn(dev, 18)))(dev, 0, 0, 0, &mut bb) };
+    let hr = unsafe { (std::mem::transmute::<usize, GetBbFn>(vfn(dev, 18)))(dev, 0, 0, 0, &mut bb) };
     if hr < 0 || bb.is_null() {
         return Err(format!("dx9 GetBackBuffer hr=0x{hr:08X}"));
     }
@@ -935,19 +826,7 @@ unsafe fn copy_dx9(dev: *mut c_void) -> Result<Frame, String> {
         let mut src = bb;
         if d.multisample != 0 {
             let create_rt: CreateRtFn = unsafe { std::mem::transmute(vfn(dev, 28)) };
-            if unsafe {
-                create_rt(
-                    dev,
-                    d.width,
-                    d.height,
-                    d.format,
-                    0,
-                    0,
-                    0,
-                    &mut rt,
-                    std::ptr::null_mut(),
-                )
-            } < 0
+            if unsafe { create_rt(dev, d.width, d.height, d.format, 0, 0, 0, &mut rt, std::ptr::null_mut()) } < 0
                 || rt.is_null()
             {
                 out = Err("dx9 resolve target".into());
@@ -962,17 +841,7 @@ unsafe fn copy_dx9(dev: *mut c_void) -> Result<Frame, String> {
         }
         let create_off: CreateOffFn = unsafe { std::mem::transmute(vfn(dev, 36)) };
         // D3DPOOL_SYSTEMMEM = 2
-        if unsafe {
-            create_off(
-                dev,
-                d.width,
-                d.height,
-                d.format,
-                2,
-                &mut sys,
-                std::ptr::null_mut(),
-            )
-        } < 0
+        if unsafe { create_off(dev, d.width, d.height, d.format, 2, &mut sys, std::ptr::null_mut()) } < 0
             || sys.is_null()
         {
             out = Err("dx9 system-memory surface".into());
@@ -989,14 +858,7 @@ unsafe fn copy_dx9(dev: *mut c_void) -> Result<Frame, String> {
             bits: std::ptr::null(),
         };
         // D3DLOCK_READONLY = 0x10
-        let hr = unsafe {
-            (std::mem::transmute::<usize, LockFn>(vfn(sys, 13)))(
-                sys,
-                &mut lr,
-                std::ptr::null(),
-                0x10,
-            )
-        };
+        let hr = unsafe { (std::mem::transmute::<usize, LockFn>(vfn(sys, 13)))(sys, &mut lr, std::ptr::null(), 0x10) };
         if hr < 0 || lr.bits.is_null() {
             out = Err(format!("dx9 LockRect hr=0x{hr:08X}"));
             break 'run;
@@ -1026,11 +888,7 @@ mod tests {
     /// Inflate a zlib stream of stored blocks, checking the block lengths and the Adler-32.
     fn inflate_stored(z: &[u8]) -> Vec<u8> {
         assert_eq!(&z[..2], &[0x78, 0x01]);
-        assert_eq!(
-            (u16::from(z[0]) << 8 | u16::from(z[1])) % 31,
-            0,
-            "zlib header check"
-        );
+        assert_eq!((u16::from(z[0]) << 8 | u16::from(z[1])) % 31, 0, "zlib header check");
         let (mut pos, mut out) = (2, Vec::new());
         loop {
             let last = z[pos] & 1;
@@ -1121,14 +979,8 @@ mod tests {
         assert_eq!(to_rgb(&f(Layout::Bgra8, vec![1, 2, 3, 255])), [3, 2, 1]);
         assert_eq!(to_rgb(&f(Layout::Rgba8, vec![1, 2, 3, 255])), [1, 2, 3]);
         let v: u32 = 0x3FF | (0x200 << 10) | (3 << 30); // R max, G half, B 0 (bits 20..29)
-        assert_eq!(
-            to_rgb(&f(Layout::Rgb10a2, v.to_le_bytes().to_vec())),
-            [255, 128, 0]
-        );
-        assert_eq!(
-            to_rgb(&f(Layout::Bgr10a2, v.to_le_bytes().to_vec())),
-            [0, 128, 255]
-        );
+        assert_eq!(to_rgb(&f(Layout::Rgb10a2, v.to_le_bytes().to_vec())), [255, 128, 0]);
+        assert_eq!(to_rgb(&f(Layout::Bgr10a2, v.to_le_bytes().to_vec())), [0, 128, 255]);
     }
 
     #[test]

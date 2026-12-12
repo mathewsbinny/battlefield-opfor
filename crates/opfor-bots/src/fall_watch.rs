@@ -62,9 +62,7 @@ mod tests {
             v += 9.81 * dt;
             y -= v * dt;
         }
-        let Some(t) = asked_at else {
-            panic!("never asked")
-        };
+        let Some(t) = asked_at else { panic!("never asked") };
         // 9 m/s after about 0.92 s of free fall, held 0.3 s
         assert!((1.1..1.4).contains(&t), "asked at {t}");
         // chute open: sinking slowly, then standing

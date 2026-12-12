@@ -28,13 +28,7 @@ fn align4(v: usize) -> usize {
 }
 
 /// The operand offset of every `DefineFunction2` in the stream at `start` (and in every function body in it).
-fn walk(
-    apt: &[u8],
-    start: usize,
-    limit: Option<usize>,
-    out: &mut Vec<usize>,
-    depth: usize,
-) -> Result<(), String> {
+fn walk(apt: &[u8], start: usize, limit: Option<usize>, out: &mut Vec<usize>, depth: usize) -> Result<(), String> {
     if depth > 64 {
         return Err(format!("functions nested deeper than 64 at {start:#x}"));
     }
@@ -111,10 +105,7 @@ pub fn fields(apt: &[u8], sites: &[usize]) -> Vec<(u16, u16)> {
 #[must_use]
 pub fn exchanged(fields: &[(u16, u16)]) -> (usize, usize) {
     let compared: Vec<&(u16, u16)> = fields.iter().filter(|(r, f)| r != f).collect();
-    (
-        compared.iter().filter(|(r, f)| r > f).count(),
-        compared.len(),
-    )
+    (compared.iter().filter(|(r, f)| r > f).count(), compared.len())
 }
 
 /// What [`repair_res`] found in one movie.
@@ -171,8 +162,7 @@ mod tests {
     /// A root movie (type 9, one frame with one action item) whose action stream defines two functions.
     fn movie(fields: [(u16, u16); 2]) -> (Vec<u8>, usize) {
         let mut a = vec![0u8; 0x100];
-        let w =
-            |a: &mut Vec<u8>, at: usize, v: u32| a[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let w = |a: &mut Vec<u8>, at: usize, v: u32| a[at..at + 4].copy_from_slice(&v.to_le_bytes());
         // the root movie at 0x10: type 9, signature, 1 frame at 0x40
         w(&mut a, 0x10, 9);
         w(&mut a, 0x14, movie::APT_SIGNATURE);

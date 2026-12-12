@@ -50,12 +50,7 @@ struct ExceptionRecord {
 #[cfg(target_arch = "x86")]
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn RtlUnwind(
-        target_frame: *mut c_void,
-        target_ip: *mut c_void,
-        rec: *mut c_void,
-        ret: *mut c_void,
-    );
+    fn RtlUnwind(target_frame: *mut c_void, target_ip: *mut c_void, rec: *mut c_void, ret: *mut c_void);
 }
 
 /// The registration record, as `seh_enter` pushes it (`frame` is its address):
@@ -171,10 +166,7 @@ unsafe extern "C" fn trampoline<F: FnMut() -> usize>(ctx: *mut c_void) -> usize 
 /// `filter` is `None`: `__except (EXCEPTION_EXECUTE_HANDLER)`) ended it. `f` must not hold anything that needs
 /// dropping across a game call that may fault (an unwound Rust frame is not dropped).
 #[cfg(target_arch = "x86")]
-pub fn call<F: FnMut() -> usize>(
-    mut f: F,
-    filter: Option<(Filter, *mut c_void)>,
-) -> Result<usize, ()> {
+pub fn call<F: FnMut() -> usize>(mut f: F, filter: Option<(Filter, *mut c_void)>) -> Result<usize, ()> {
     enter();
     let (flt, fctx) = filter.map_or((None, std::ptr::null_mut()), |(a, b)| (Some(a), b));
     let r = unsafe {
@@ -187,11 +179,7 @@ pub fn call<F: FnMut() -> usize>(
         )
     };
     leave();
-    if (r >> 32) != 0 {
-        Err(())
-    } else {
-        Ok(r as u32 as usize)
-    }
+    if (r >> 32) != 0 { Err(()) } else { Ok(r as u32 as usize) }
 }
 
 /// Read a u32 from game memory, `None` on a fault.
@@ -201,12 +189,9 @@ pub fn read_u32(addr: usize) -> Option<u32> {
     if addr < 0x1_0000 {
         return None;
     }
-    call(
-        || unsafe { std::ptr::read_volatile(addr as *const u32) } as usize,
-        None,
-    )
-    .ok()
-    .map(|v| v as u32)
+    call(|| unsafe { std::ptr::read_volatile(addr as *const u32) } as usize, None)
+        .ok()
+        .map(|v| v as u32)
 }
 
 /// Copy a printable C string (at most `max` bytes) from game memory; `None` on a fault.
@@ -243,19 +228,13 @@ mod tests {
     #[test]
     fn a_fault_is_handled_and_the_call_returns() {
         assert_eq!(call(|| 41 + 1, None), Ok(42));
-        let r = call(
-            || unsafe { std::ptr::read_volatile(0x10 as *const u32) } as usize,
-            None,
-        );
+        let r = call(|| unsafe { std::ptr::read_volatile(0x10 as *const u32) } as usize, None);
         assert_eq!(r, Err(()));
         assert!(!guarded());
         // nested guards: the inner one handles its own fault, the outer call goes on
         let outer = call(
             || {
-                let inner = call(
-                    || unsafe { std::ptr::read_volatile(8 as *const u32) } as usize,
-                    None,
-                );
+                let inner = call(|| unsafe { std::ptr::read_volatile(8 as *const u32) } as usize, None);
                 assert!(guarded());
                 usize::from(inner.is_err()) + 10
             },
@@ -266,10 +245,7 @@ mod tests {
         let x = 0x1234_5678u32;
         assert_eq!(read_u32((&raw const x) as usize), Some(0x1234_5678));
         let s = b"conquest\0";
-        assert_eq!(
-            read_cstr(s.as_ptr() as usize, 32).as_deref(),
-            Some("conquest")
-        );
+        assert_eq!(read_cstr(s.as_ptr() as usize, 32).as_deref(), Some("conquest"));
     }
 
     #[inline(never)]

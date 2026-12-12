@@ -28,13 +28,15 @@ mod bot_seats;
 mod bot_squads;
 mod causeway_events;
 mod causeway_nav;
-mod combat_log;
-mod craft;
-mod fall_watch;
 #[cfg(test)]
 mod causeway_tests;
+mod combat_log;
+mod combat_log;
 #[cfg(test)]
 mod contract_tests;
+mod craft;
+mod fall_watch;
+mod fall_watch;
 mod host;
 mod hpd_nav;
 mod hpd_world;

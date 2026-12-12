@@ -105,11 +105,7 @@ pub fn palette_from_atlas(tex: &[u8]) -> Option<Palette> {
     let twentieth = (cs.len() / 20).max(1);
     cs.sort_by(|a, b| saturation(*b).total_cmp(&saturation(*a)));
     let accent = mean(cs.get(..twentieth)?)?;
-    Some(Palette {
-        dark,
-        light,
-        accent,
-    })
+    Some(Palette { dark, light, accent })
 }
 
 /// One colour on the palette: luminance from dark to light, then towards the accent by its saturation.
@@ -203,9 +199,7 @@ mod tests {
     }
 
     fn bgra(cs: &[[u8; 4]]) -> Vec<u8> {
-        cs.iter()
-            .flat_map(|[r, g, b, a]| [*b, *g, *r, *a])
-            .collect()
+        cs.iter().flat_map(|[r, g, b, a]| [*b, *g, *r, *a]).collect()
     }
 
     fn palette() -> Palette {
@@ -232,14 +226,8 @@ mod tests {
         let p = palette();
         let white = recolour_rgb([255.0, 255.0, 255.0], &p);
         let black = recolour_rgb([0.0, 0.0, 0.0], &p);
-        assert!(
-            white.iter().zip(p.light).all(|(a, b)| (a - b).abs() < 0.5),
-            "{white:?}"
-        );
-        assert!(
-            black.iter().zip(p.dark).all(|(a, b)| (a - b).abs() < 0.5),
-            "{black:?}"
-        );
+        assert!(white.iter().zip(p.light).all(|(a, b)| (a - b).abs() < 0.5), "{white:?}");
+        assert!(black.iter().zip(p.dark).all(|(a, b)| (a - b).abs() < 0.5), "{black:?}");
         // BFBC2's orange: fully saturated, so the accent at its brightness (red over green)
         let orange = recolour_rgb([255.0, 160.0, 0.0], &p);
         assert!(orange[0] > orange[1] && orange[1] < 80.0, "{orange:?}");
@@ -248,12 +236,7 @@ mod tests {
     #[test]
     fn textures_keep_header_alpha_and_layout() {
         let p = palette();
-        let t = tex(
-            FMT_BGRA8,
-            2,
-            1,
-            &bgra(&[[255, 255, 255, 7], [0, 0, 0, 200]]),
-        );
+        let t = tex(FMT_BGRA8, 2, 1, &bgra(&[[255, 255, 255, 7], [0, 0, 0, 200]]));
         let r = recolour_texture(&t, &p).unwrap();
         assert_eq!(r.len(), t.len());
         assert_eq!(r[..HEADER], t[..HEADER]);
@@ -270,14 +253,8 @@ mod tests {
         assert_eq!(r.len(), d.len());
         assert_eq!(r[HEADER..HEADER + 8], blk[..8]);
         assert_eq!(r[HEADER + 12..], blk[12..]);
-        assert_eq!(
-            u16::from_le_bytes([r[HEADER + 8], r[HEADER + 9]]),
-            to_565(p.light)
-        );
-        assert_eq!(
-            u16::from_le_bytes([r[HEADER + 10], r[HEADER + 11]]),
-            to_565(p.dark)
-        );
+        assert_eq!(u16::from_le_bytes([r[HEADER + 8], r[HEADER + 9]]), to_565(p.light));
+        assert_eq!(u16::from_le_bytes([r[HEADER + 10], r[HEADER + 11]]), to_565(p.dark));
         // deterministic
         assert_eq!(recolour_texture(&d, &p), Some(r));
         assert!(recolour_texture(&tex(0, 4, 4, &[0; 8]), &p).is_none());

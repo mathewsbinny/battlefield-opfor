@@ -177,10 +177,7 @@ pub struct SeatInfo {
 impl SeatInfo {
     /// Never a bot's (U3): DICE's `Forbidden`, a remote seat, or closed to non-AI players.
     pub fn forbidden_for_bots(&self) -> bool {
-        self.ai_forbidden
-            || self.kind == SeatKind::Remote
-            || self.deny_human
-            || self.human_forbidden
+        self.ai_forbidden || self.kind == SeatKind::Remote || self.deny_human || self.human_forbidden
     }
 
     /// A seat a human could hold.
@@ -190,9 +187,7 @@ impl SeatInfo {
 }
 
 fn read_f32(mem: &dyn GameMemory, addr: usize) -> Option<f32> {
-    mem.read_u32(addr)
-        .map(f32::from_bits)
-        .filter(|v| v.is_finite())
+    mem.read_u32(addr).map(f32::from_bits).filter(|v| v.is_finite())
 }
 
 fn ptr_ok(p: usize) -> bool {
@@ -238,11 +233,7 @@ pub fn read_seats(mem: &dyn GameMemory, probe: &dyn SeatProbe, vehicle: usize) -
     let n = ((e - b) / 4).min(MAX_SEATS);
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
-        let Some(seat) = mem
-            .read_u32(b + 4 * i)
-            .map(|v| v as usize)
-            .filter(|&p| ptr_ok(p))
-        else {
+        let Some(seat) = mem.read_u32(b + 4 * i).map(|v| v as usize).filter(|&p| ptr_ok(p)) else {
             continue;
         };
         let kind = match probe.type_of(seat) {
@@ -262,9 +253,7 @@ pub fn read_seats(mem: &dyn GameMemory, probe: &dyn SeatProbe, vehicle: usize) -
             occupant: mem.read_u32(seat + SEAT_OCCUPANT).map_or(0, |v| v as usize),
             deny_ai: mem.read_u8(seat + SEAT_DENY_AI).is_some_and(|v| v != 0),
             deny_human: mem.read_u8(seat + SEAT_DENY_HUMAN).is_some_and(|v| v != 0),
-            entry_radius: data
-                .and_then(|d| read_f32(mem, d + ENTRY_DATA_RADIUS))
-                .unwrap_or(2.0),
+            entry_radius: data.and_then(|d| read_f32(mem, d + ENTRY_DATA_RADIUS)).unwrap_or(2.0),
             order: data
                 .and_then(|d| mem.read_u32(d + ENTRY_DATA_ORDER))
                 .map_or(-1, |v| v as i32),
@@ -300,12 +289,7 @@ pub fn seat_cap(mem: &dyn GameMemory, vehicle: usize, seats: &[SeatInfo]) -> Opt
 /// Why vt+0x104 (0x6A75D0 -> 0x697CF0) refuses a non-AI player `seat` of `vehicle`, from the tests that read memory
 /// (round BOT-16), in the game's order; the two tests that call the vehicle (its team, its health) are what is left
 /// when none of these holds.
-pub fn refusal_reason(
-    mem: &dyn GameMemory,
-    vehicle: usize,
-    seats: &[SeatInfo],
-    seat: u8,
-) -> &'static str {
+pub fn refusal_reason(mem: &dyn GameMemory, vehicle: usize, seats: &[SeatInfo], seat: u8) -> &'static str {
     let Some(s) = seats.get(usize::from(seat)) else {
         return "no such seat";
     };
@@ -320,10 +304,7 @@ pub fn refusal_reason(
         Some(2) => return "lock mode 2",
         _ => {}
     }
-    if mem
-        .read_u8(vehicle + VEHICLE_FLAGS)
-        .is_some_and(|f| f & 0x08 == 0)
-    {
+    if mem.read_u8(vehicle + VEHICLE_FLAGS).is_some_and(|f| f & 0x08 == 0) {
         return "vehicle not enterable (flags bit 3)";
     }
     if s.deny_human {
@@ -374,11 +355,7 @@ pub struct F1Plan {
 }
 
 /// The F1 decision from the controlled entity's type and vt+0x10C.
-pub fn f1_plan(
-    controlled_type: Option<u32>,
-    single_stepped: Option<bool>,
-    entry_index: i32,
-) -> F1Plan {
+pub fn f1_plan(controlled_type: Option<u32>, single_stepped: Option<bool>, entry_index: i32) -> F1Plan {
     let soldier = controlled_type == Some(TYPE_SERVER_SOLDIER);
     F1Plan {
         input_update: soldier && single_stepped == Some(true),
@@ -612,11 +589,7 @@ impl SeatDriver {
                 }
                 if self.direct_due(v) {
                     self.last_direct = v.now_s;
-                    let reason = if native {
-                        "native fallback"
-                    } else {
-                        "seat choice"
-                    };
+                    let reason = if native { "native fallback" } else { "seat choice" };
                     let e = SeatEvent {
                         kind: "enter",
                         path: "direct",
@@ -658,10 +631,9 @@ pub fn takeover_on_foot(
     human_pos: [f32; 3],
     is_bot: &dyn Fn(usize) -> bool,
 ) -> Option<Takeover> {
-    let near = seats.iter().any(|s| {
-        s.entry_point
-            .is_some_and(|ep| in_reach(human_pos, ep, s.entry_radius))
-    });
+    let near = seats
+        .iter()
+        .any(|s| s.entry_point.is_some_and(|ep| in_reach(human_pos, ep, s.entry_radius)));
     if !near {
         return None;
     }
@@ -700,12 +672,7 @@ pub fn takeover_select(
 
 /// Carries out a takeover: the bot moves or gets out (DICE's exit rules: force 0), then the human enters (on foot)
 /// or switches (seated). Returns the outcome for the log.
-pub fn run_takeover(
-    calls: &mut dyn SeatCalls,
-    t: &Takeover,
-    human: usize,
-    human_seated: bool,
-) -> &'static str {
+pub fn run_takeover(calls: &mut dyn SeatCalls, t: &Takeover, human: usize, human_seated: bool) -> &'static str {
     let freed = match t.bot_to {
         Some(to) => calls.switch_seat(t.bot, to),
         None => calls.exit(t.bot, false),
@@ -769,22 +736,14 @@ pub struct HumanIntent {
 impl HumanIntent {
     /// One update: the human's position on foot (`None` seated, dead or unknown) and the vehicles open to the
     /// human's team with a free seat a human may take (address, position). Returns the vehicle held for the human.
-    pub fn step(
-        &mut self,
-        now_s: f32,
-        human_pos: Option<[f32; 3]>,
-        vehicles: &[(usize, [f32; 3])],
-    ) -> Option<usize> {
+    pub fn step(&mut self, now_s: f32, human_pos: Option<[f32; 3]>, vehicles: &[(usize, [f32; 3])]) -> Option<usize> {
         let Some(h) = human_pos else {
             self.dist.clear();
             self.held = None;
             self.last_sample = None;
             return None;
         };
-        if self
-            .last_sample
-            .is_none_or(|t| now_s - t >= INTENT_SAMPLE_S)
-        {
+        if self.last_sample.is_none_or(|t| now_s - t >= INTENT_SAMPLE_S) {
             self.last_sample = Some(now_s);
             let mut best: Option<(usize, f32)> = None;
             let mut next = std::collections::BTreeMap::new();
@@ -793,10 +752,7 @@ impl HumanIntent {
                 if d > INTENT_RADIUS_M {
                     continue;
                 }
-                let closing = self
-                    .dist
-                    .get(&v)
-                    .is_some_and(|&prev| prev - d >= INTENT_CLOSING_M);
+                let closing = self.dist.get(&v).is_some_and(|&prev| prev - d >= INTENT_CLOSING_M);
                 if (d <= INTENT_NEAR_M || closing) && best.is_none_or(|(_, bd)| d < bd) {
                     best = Some((v, d));
                 }
@@ -953,9 +909,7 @@ pub mod live {
             let Some(inp) = rd(player + PLAYER_ENTRY_INPUT).filter(|&p| ptr_ok(p)) else {
                 return false;
             };
-            if rd(inp + 0x1A0).is_none_or(|p| !ptr_ok(p))
-                || rd(inp + 0x1A4).is_none_or(|p| !ptr_ok(p))
-            {
+            if rd(inp + 0x1A0).is_none_or(|p| !ptr_ok(p)) || rd(inp + 0x1A4).is_none_or(|p| !ptr_ok(p)) {
                 return false;
             }
             let f: Thiscall1I = unsafe { std::mem::transmute(fn_addr) };
@@ -1181,22 +1135,13 @@ mod tests {
         // MP_005's case: a cap of 2 with the driver and one passenger in.
         m.d.insert(data + VEHICLE_DATA_MAX_PLAYERS, 2);
         assert_eq!(seat_cap(&m, VEH, &s), Some((2, 2)));
-        assert_eq!(
-            refusal_reason(&m, VEH, &s, 2),
-            "MaxPlayersInVehicle reached"
-        );
+        assert_eq!(refusal_reason(&m, VEH, &s, 2), "MaxPlayersInVehicle reached");
         // Lock mode 1 admits EntryClass 0 only (the seats' class does not read here: -1).
         m.d.insert(VEH + VEHICLE_LOCK_MODE, 1);
-        assert_eq!(
-            refusal_reason(&m, VEH, &s, 2),
-            "lock mode 1 (EntryClass not 0)"
-        );
+        assert_eq!(refusal_reason(&m, VEH, &s, 2), "lock mode 1 (EntryClass not 0)");
         m.d.insert(VEH + VEHICLE_LOCK_MODE, 0);
         m.b.insert(VEH + VEHICLE_FLAGS, 0);
-        assert_eq!(
-            refusal_reason(&m, VEH, &s, 2),
-            "vehicle not enterable (flags bit 3)"
-        );
+        assert_eq!(refusal_reason(&m, VEH, &s, 2), "vehicle not enterable (flags bit 3)");
         // ForbiddenForHuman closes a seat to our non-AI bots.
         let ai = 0x2400_0000;
         m.b.insert(ai + OBJECT_DATA_FORBIDDEN_FOR_HUMAN, 1);
@@ -1287,10 +1232,7 @@ mod tests {
         assert_eq!(occupants(&m, VEH), vec![0x5000_0000, 0, 0x5100_0000, 0]);
         let table: Vec<usize> = read_seats(&m, &p, VEH).iter().map(|s| s.occupant).collect();
         assert_eq!(occupants(&m, VEH), table);
-        assert!(
-            occupants(&m, 0x3000_0000).is_empty(),
-            "no seat vector: no occupants"
-        );
+        assert!(occupants(&m, 0x3000_0000).is_empty(), "no seat vector: no occupants");
     }
 
     #[test]
@@ -1301,12 +1243,7 @@ mod tests {
         assert!(!in_reach([0.0, -4.0, 0.0], [0.0, 1.0, 0.0], 2.5));
     }
 
-    fn view<'a>(
-        now: f32,
-        cur: Option<(usize, u8)>,
-        pos: [f32; 3],
-        seats: &'a [SeatInfo],
-    ) -> SeatView<'a> {
+    fn view<'a>(now: f32, cur: Option<(usize, u8)>, pos: [f32; 3], seats: &'a [SeatInfo]) -> SeatView<'a> {
         SeatView {
             now_s: now,
             me: 0x5000_0000,
@@ -1322,15 +1259,9 @@ mod tests {
         let (m, p) = jeep([0, 0, 0, 0]);
         let s = read_seats(&m, &p, VEH);
         let mut d = SeatDriver::default();
-        let goal = SeatGoal::Mount {
-            vehicle: VEH,
-            seat: 0,
-        };
+        let goal = SeatGoal::Mount { vehicle: VEH, seat: 0 };
         // Out of reach: nothing.
-        assert_eq!(
-            d.step(goal, &view(0.0, None, [-10.0, 0.0, 0.0], &s)).0,
-            SeatAct::None
-        );
+        assert_eq!(d.step(goal, &view(0.0, None, [-10.0, 0.0, 0.0], &s)).0, SeatAct::None);
         // In reach of the first free seat: hold ChangeVehicle for the native wait.
         assert_eq!(
             d.step(goal, &view(1.0, None, [0.5, 0.0, 0.0], &s)).0,
@@ -1341,19 +1272,10 @@ mod tests {
             SeatAct::HoldChangeVehicle
         );
         let (a, e) = d.step(goal, &view(3.1, None, [0.5, 0.0, 0.0], &s));
-        assert_eq!(
-            a,
-            SeatAct::Enter {
-                vehicle: VEH,
-                seat: 0
-            }
-        );
+        assert_eq!(a, SeatAct::Enter { vehicle: VEH, seat: 0 });
         assert_eq!(e.map(|e| e.reason), Some("native fallback"));
         // Once a second at most.
-        assert_eq!(
-            d.step(goal, &view(3.5, None, [0.5, 0.0, 0.0], &s)).0,
-            SeatAct::None
-        );
+        assert_eq!(d.step(goal, &view(3.5, None, [0.5, 0.0, 0.0], &s)).0, SeatAct::None);
         let (a, e) = d.step(goal, &view(3.6, Some((VEH, 0)), [0.5, 0.0, 0.0], &s));
         assert_eq!((a, e.map(|e| e.kind)), (SeatAct::None, Some("seated")));
     }
@@ -1366,10 +1288,7 @@ mod tests {
         // Seat 1 is the first free seat: native.
         assert_eq!(
             d.step(
-                SeatGoal::Mount {
-                    vehicle: VEH,
-                    seat: 1
-                },
+                SeatGoal::Mount { vehicle: VEH, seat: 1 },
                 &view(0.0, None, [2.0, 0.0, 0.0], &s)
             )
             .0,
@@ -1378,20 +1297,14 @@ mod tests {
         // Seat 2 is forbidden (AIData), seat 3 remote, seat 0 taken.
         let mut d = SeatDriver::default();
         let (a, e) = d.step(
-            SeatGoal::Mount {
-                vehicle: VEH,
-                seat: 2,
-            },
+            SeatGoal::Mount { vehicle: VEH, seat: 2 },
             &view(0.0, None, [4.0, 0.0, 0.0], &s),
         );
         assert_eq!((a, e.map(|e| e.reason)), (SeatAct::None, Some("forbidden")));
         let mut d = SeatDriver::default();
         assert_eq!(
             d.step(
-                SeatGoal::Mount {
-                    vehicle: VEH,
-                    seat: 3
-                },
+                SeatGoal::Mount { vehicle: VEH, seat: 3 },
                 &view(0.0, None, [6.0, 0.0, 0.0], &s)
             )
             .0,
@@ -1400,10 +1313,7 @@ mod tests {
         let mut d = SeatDriver::default();
         assert_eq!(
             d.step(
-                SeatGoal::Mount {
-                    vehicle: VEH,
-                    seat: 0
-                },
+                SeatGoal::Mount { vehicle: VEH, seat: 0 },
                 &view(0.0, None, [0.0, 0.0, 0.0], &s)
             )
             .0,
@@ -1414,21 +1324,12 @@ mod tests {
         let s = read_seats(&m, &p, VEH);
         let mut d = SeatDriver::default();
         let (a, e) = d.step(
-            SeatGoal::Mount {
-                vehicle: VEH,
-                seat: 1,
-            },
+            SeatGoal::Mount { vehicle: VEH, seat: 1 },
             &view(0.0, None, [2.0, 0.0, 0.0], &s),
         );
         assert_eq!(
             (a, e.map(|e| e.reason)),
-            (
-                SeatAct::Enter {
-                    vehicle: VEH,
-                    seat: 1
-                },
-                Some("seat choice")
-            )
+            (SeatAct::Enter { vehicle: VEH, seat: 1 }, Some("seat choice"))
         );
     }
 
@@ -1438,34 +1339,25 @@ mod tests {
         let s = read_seats(&m, &p, VEH);
         let mut d = SeatDriver::default();
         let (a, _) = d.step(
-            SeatGoal::Mount {
-                vehicle: VEH,
-                seat: 1,
-            },
+            SeatGoal::Mount { vehicle: VEH, seat: 1 },
             &view(0.0, Some((VEH, 0)), [0.0; 3], &s),
         );
         assert_eq!(a, SeatAct::Switch { seat: 1 });
         let mut d = SeatDriver::default();
         assert_eq!(
-            d.step(SeatGoal::Dismount, &view(0.0, Some((VEH, 0)), [0.0; 3], &s))
-                .0,
+            d.step(SeatGoal::Dismount, &view(0.0, Some((VEH, 0)), [0.0; 3], &s)).0,
             SeatAct::PressChangeVehicle
         );
         assert_eq!(
-            d.step(SeatGoal::Dismount, &view(0.2, Some((VEH, 0)), [0.0; 3], &s))
-                .0,
+            d.step(SeatGoal::Dismount, &view(0.2, Some((VEH, 0)), [0.0; 3], &s)).0,
             SeatAct::None
         );
         assert_eq!(
-            d.step(SeatGoal::Dismount, &view(0.6, Some((VEH, 0)), [0.0; 3], &s))
-                .0,
+            d.step(SeatGoal::Dismount, &view(0.6, Some((VEH, 0)), [0.0; 3], &s)).0,
             SeatAct::PressChangeVehicle
         );
         let (a, e) = d.step(SeatGoal::Dismount, &view(2.1, Some((VEH, 0)), [0.0; 3], &s));
-        assert_eq!(
-            (a, e.map(|e| e.kind)),
-            (SeatAct::Exit { force: false }, Some("exit"))
-        );
+        assert_eq!((a, e.map(|e| e.kind)), (SeatAct::Exit { force: false }, Some("exit")));
         let (_, e) = d.step(SeatGoal::Dismount, &view(2.5, None, [0.0; 3], &s));
         assert_eq!(e.map(|e| e.kind), Some("left"));
     }
@@ -1525,19 +1417,13 @@ mod tests {
         assert_eq!(run_takeover(&mut c, &t, human, true), "taken");
         assert_eq!(
             c.log,
-            vec![
-                format!("exit {bot:#x} false"),
-                format!("switch {human:#x} 0")
-            ]
+            vec![format!("exit {bot:#x} false"), format!("switch {human:#x} 0")]
         );
         let mut c = Rec {
             refuse_exit: true,
             ..Rec::default()
         };
-        assert_eq!(
-            run_takeover(&mut c, &t, human, true),
-            "bot may not get out here"
-        );
+        assert_eq!(run_takeover(&mut c, &t, human, true), "bot may not get out here");
         assert_eq!(c.log.len(), 1);
         // A free seat or a human's: nothing to take.
         assert_eq!(takeover_select(VEH, &s, 1, &|p| p == bot), None);
