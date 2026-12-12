@@ -44,6 +44,22 @@ pub mod rules {
         (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
     }
 
+    /// BF43-ERA-02: an era's `(career_stats_path, campaign_stats_path)`: its engine mode's, except BF1943+, which has
+    /// its own career under `user/bf1943plus/` (the Pacific awards decisions: a separate career).
+    #[must_use]
+    pub fn stats_paths_for_era_id(
+        opfor_root: &std::path::Path,
+        era: opfor_vfs::EraId,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        match era.career_dir() {
+            Some(dir) if era.base().is_some() => {
+                let dir = opfor_root.join("user").join(dir);
+                (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
+            }
+            _ => stats_paths_for_era(opfor_root, era.mode()),
+        }
+    }
+
     /// `EP4`: Resolve `(career_stats_path, campaign_stats_path)` from an `era_table` index via
     /// `era_table::ep4_career_namespace`, keeping BC2/Vietnam untouched under `user/`.
     #[must_use]
@@ -301,10 +317,7 @@ pub fn flush_stats(why: &str) {
                 stats.len(),
                 path.display()
             )),
-            Err(e) => crate::log_line(&format!(
-                "persist: saving {} on {why} failed ({e})",
-                path.display()
-            )),
+            Err(e) => crate::log_line(&format!("persist: saving {} on {why} failed ({e})", path.display())),
         }
     }
 }
@@ -360,11 +373,9 @@ static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
 static ALL_PROGRESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_arch = "x86")]
-type UnlocksComputeFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void);
+type UnlocksComputeFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void);
 #[cfg(target_arch = "x86")]
-type ApplyLicensesFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
+type ApplyLicensesFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void);
 #[cfg(target_arch = "x86")]
 type StatsCommitFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, i32);
 
@@ -407,16 +418,17 @@ fn parse_stats_txt(txt: &str) -> BTreeMap<String, f32> {
 
 fn is_local_name(name: &str) -> bool {
     let profile = crate::profile::current_name();
-    name.eq_ignore_ascii_case("Human player")
-        || (!profile.is_empty() && name.eq_ignore_ascii_case(&profile))
+    name.eq_ignore_ascii_case("Human player") || (!profile.is_empty() && name.eq_ignore_ascii_case(&profile))
 }
 
-pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usize {
+pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize {
+    let initial_mode = initial_era.mode();
     crate::bots::set_active_era_mode(initial_mode);
     let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
     let all_prog = rules::read_all_progression(&opfor_ini);
     ALL_PROGRESSION.store(all_prog, Ordering::Release);
-    let (stats_path, campaign_path) = rules::stats_paths_for_era(opfor_root, initial_mode);
+    // each era's own career: BF1943+'s apart from Vanilla's (BF43-ERA-02)
+    let (stats_path, campaign_path) = rules::stats_paths_for_era_id(opfor_root, initial_era);
     let stats = parse_stats_txt(&crate::ini::read(&stats_path));
     let campaign = parse_stats_txt(&crate::ini::read(&campaign_path));
     crate::log_line(&format!(
@@ -445,8 +457,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usi
                 detour_unlocks_compute as *const c_void,
             )
         } {
-            let _ = ORIG_COMPUTE
-                .set(unsafe { std::mem::transmute::<*const c_void, UnlocksComputeFn>(tramp) });
+            let _ = ORIG_COMPUTE.set(unsafe { std::mem::transmute::<*const c_void, UnlocksComputeFn>(tramp) });
             installed += 1;
         }
         if let Some(tramp) = unsafe {
@@ -456,8 +467,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usi
                 detour_apply_licenses as *const c_void,
             )
         } {
-            let _ = ORIG_APPLY_LICENSES
-                .set(unsafe { std::mem::transmute::<*const c_void, ApplyLicensesFn>(tramp) });
+            let _ = ORIG_APPLY_LICENSES.set(unsafe { std::mem::transmute::<*const c_void, ApplyLicensesFn>(tramp) });
             installed += 1;
         }
     }
@@ -479,8 +489,7 @@ unsafe fn hook_stats_commit() {
     if ORIG_COMMIT.get().is_some() {
         return;
     }
-    let Some(listener) = crate::levelfix::seh::read_u32(STATS_LISTENER_GLOBAL).filter(|&p| p != 0)
-    else {
+    let Some(listener) = crate::levelfix::seh::read_u32(STATS_LISTENER_GLOBAL).filter(|&p| p != 0) else {
         return;
     };
     let listener = listener as usize as *mut c_void;
@@ -499,9 +508,7 @@ unsafe fn hook_stats_commit() {
     {
         let detour_bytes = (detour_stats_commit as *const () as usize).to_le_bytes();
         if unsafe { crate::hooks::write_code(slot_addr, &detour_bytes) } {
-            crate::log_line(&format!(
-                "persist: hooked stats commit vtable slot @ 0x{slot_addr:08X}"
-            ));
+            crate::log_line(&format!("persist: hooked stats commit vtable slot @ 0x{slot_addr:08X}"));
         }
     }
 }
@@ -570,15 +577,11 @@ unsafe extern "fastcall" fn detour_stats_commit(
 ) {
     if !stats.is_null() {
         let owner = unsafe { *((stats as usize + STATS_OWNER_ID_OFF) as *const u32) };
-        let name = unsafe {
-            crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8)
-        }
-        .unwrap_or_default();
+        let name = unsafe { crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8) }
+            .unwrap_or_default();
         if owner == LOCAL_PLAYER_ID.load(Ordering::Relaxed) || is_local_name(&name) {
             let session = current_session();
-            let c = session
-                .map(|s| rules::commit(s, handover))
-                .unwrap_or_default();
+            let c = session.map(|s| rules::commit(s, handover)).unwrap_or_default();
             crate::log_line(&format!(
                 "persist: stats hand-over {handover} ({}) in a {} session: {}",
                 match handover {
@@ -637,10 +640,8 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
-    type FindStatsFn =
-        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
-    type StatsSetFn =
-        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, f32) -> *mut f32;
+    type FindStatsFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
+    type StatsSetFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8, f32) -> *mut f32;
     let find_stats: FindStatsFn = unsafe { std::mem::transmute(FIND_PLAYER_STATS) };
     let stats_set: StatsSetFn = unsafe { std::mem::transmute(STATS_SET) };
 
@@ -653,8 +654,7 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
 
     let id = unsafe { *(id_ptr as *const u32) };
     let name =
-        unsafe { crate::win32::from_ansi_ptr((player as usize + PLAYER_ID_OFF + 8) as *const u8) }
-            .unwrap_or_default();
+        unsafe { crate::win32::from_ansi_ptr((player as usize + PLAYER_ID_OFF + 8) as *const u8) }.unwrap_or_default();
     let local = is_local_name(&name);
     if local {
         LOCAL_PLAYER_ID.store(id, Ordering::Relaxed);
@@ -708,12 +708,7 @@ fn has_token(list: &str, token: Option<&str>) -> bool {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe fn grant_licensed(
-    table: *mut c_void,
-    state: *mut u8,
-    token: Option<&str>,
-    unlock_all: bool,
-) {
+unsafe fn grant_licensed(table: *mut c_void, state: *mut u8, token: Option<&str>, unlock_all: bool) {
     if table.is_null() || state.is_null() {
         return;
     }
@@ -872,10 +867,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
         );
         unsafe { send_redeem_result(ui, true, &msg) };
     } else {
-        crate::log_line(&format!(
-            "persist: rejected redeem code ({} chars)",
-            code.len()
-        ));
+        crate::log_line(&format!("persist: rejected redeem code ({} chars)", code.len()));
         unsafe { send_redeem_result(ui, false, "DIALOG_REDEEM_FAILED") };
     }
     true
@@ -911,12 +903,8 @@ mod tests {
         for kind in [Session::Multiplayer, Session::Campaign] {
             assert_eq!(parse_stats_txt(&stats_text(&m, kind)), m);
         }
-        assert!(
-            stats_text(&BTreeMap::new(), Session::Multiplayer).starts_with("; OPFOR local stats")
-        );
-        assert!(
-            stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats")
-        );
+        assert!(stats_text(&BTreeMap::new(), Session::Multiplayer).starts_with("; OPFOR local stats"));
+        assert!(stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats"));
     }
 
     /// PERS-SAVE-2's two hand-overs in each session (the user's rulings of 2026-11-28).
@@ -966,28 +954,16 @@ mod tests {
             Some(Session::Campaign),
             "newSP / startSingleplayer"
         );
-        assert_eq!(
-            session(None, Some(4)),
-            Some(Session::Campaign),
-            "continueSP"
-        );
+        assert_eq!(session(None, Some(4)), Some(Session::Campaign), "continueSP");
         assert_eq!(
             session(None, Some(1)),
             Some(Session::Multiplayer),
             "hostMultiplayerLocal"
         );
-        assert_eq!(
-            session(None, Some(0)),
-            Some(Session::Multiplayer),
-            "hostMultiplayer"
-        );
+        assert_eq!(session(None, Some(0)), Some(Session::Multiplayer), "hostMultiplayer");
         assert_eq!(session(None, Some(9)), Some(Session::Multiplayer));
         for keeps in [2, 5, 6, 7, 8] {
-            assert_eq!(
-                session_of_start(keeps),
-                None,
-                "type {keeps} leaves the byte as it is"
-            );
+            assert_eq!(session_of_start(keeps), None, "type {keeps} leaves the byte as it is");
         }
         assert_eq!(session(None, None), None);
     }
@@ -1024,10 +1000,7 @@ mod tests {
         assert!(!unchanged_on_disk(&path, &mp), "no file yet");
         let old = "; an older header\r\nscore=900\r\n\r\ntime=6.67\r\n";
         fs::write(&path, old).unwrap();
-        assert!(
-            unchanged_on_disk(&path, &mp),
-            "the same values under another header"
-        );
+        assert!(unchanged_on_disk(&path, &mp), "the same values under another header");
         let mut more = mp.clone();
         more.insert("time".to_string(), 40.0);
         assert!(!unchanged_on_disk(&path, &more), "a changed value");
@@ -1036,6 +1009,25 @@ mod tests {
         write_stats(&path, &mp, Session::Multiplayer).unwrap();
         assert!(unchanged_on_disk(&path, &mp), "our own text round-trips");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// BF43-ERA-02: BF1943+ keeps its own career, apart from Vanilla's; every other era keeps its path.
+    #[test]
+    fn bf1943_plus_has_its_own_career() {
+        let root = Path::new("C:\\opfor");
+        assert_eq!(
+            rules::stats_paths_for_era_id(root, opfor_vfs::EraId::Bf1943Plus),
+            (
+                root.join("user").join("bf1943plus").join("stats.txt"),
+                root.join("user").join("bf1943plus").join("stats_campaign.txt")
+            )
+        );
+        for m in opfor_vfs::ModeId::HUB_ORDER {
+            assert_eq!(
+                rules::stats_paths_for_era_id(root, opfor_vfs::EraId::of_mode(m)),
+                rules::stats_paths_for_era(root, m)
+            );
+        }
     }
 
     #[test]

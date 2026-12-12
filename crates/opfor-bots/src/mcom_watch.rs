@@ -100,10 +100,7 @@ impl McomWatch {
         self.reads += 1;
         let before: Vec<Mcom> = self.mcoms.clone();
         let mut seen: Vec<(bool, bool)> = vec![(false, false); self.mcoms.len()];
-        for r in reads
-            .iter()
-            .filter(|r| r.kind == IE_ARM_SDK || r.kind == IE_DEFUSE_SDK)
-        {
+        for r in reads.iter().filter(|r| r.kind == IE_ARM_SDK || r.kind == IE_DEFUSE_SDK) {
             let i = match self
                 .mcoms
                 .iter()
@@ -244,12 +241,7 @@ mod tests {
         assert_eq!(s[0].defender_team, 2);
         assert!(s.iter().all(|m| m.in_play && !m.armed && !m.destroyed));
         assert!(
-            !w.observe(&[
-                arm(A, true),
-                defuse(A_DEF, false),
-                arm(B, true),
-                defuse(B, false)
-            ]),
+            !w.observe(&[arm(A, true), defuse(A_DEF, false), arm(B, true), defuse(B, false)]),
             "no change"
         );
     }
@@ -273,44 +265,19 @@ mod tests {
     fn destroyed_after_two_reads_with_both_off_and_never_before_play() {
         let mut w = McomWatch::new();
         // Stage 2's M-COM (C) is not in play yet: both off, and it is not destroyed.
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
         let s = w.snaps();
         assert!(!s[1].destroyed && !s[1].in_play);
         // A blows up: both off, destroyed on the second read.
-        w.observe(&[
-            arm(A, false),
-            defuse(A_DEF, false),
-            arm(C, false),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, false), defuse(A_DEF, false), arm(C, false), defuse(C, false)]);
         assert!(!w.snaps()[0].destroyed, "one read is not enough");
-        w.observe(&[
-            arm(A, false),
-            defuse(A_DEF, false),
-            arm(C, true),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, false), defuse(A_DEF, false), arm(C, true), defuse(C, false)]);
         let s = w.snaps();
         assert!(s[0].destroyed && !s[0].in_play && !s[0].armed);
         assert!(s[1].in_play, "the next stage's M-COM is in play");
         // A destroyed M-COM stays destroyed (its interactions may be re-enabled by nothing, but never count again).
-        w.observe(&[
-            arm(A, true),
-            defuse(A_DEF, false),
-            arm(C, true),
-            defuse(C, false),
-        ]);
+        w.observe(&[arm(A, true), defuse(A_DEF, false), arm(C, true), defuse(C, false)]);
         assert!(w.snaps()[0].destroyed);
     }
 
@@ -318,33 +285,14 @@ mod tests {
     fn mcoms_come_in_the_order_they_came_into_play() {
         let mut w = McomWatch::new();
         // C is discovered first but comes into play after B.
-        w.observe(&[
-            arm(C, false),
-            defuse(C, false),
-            arm(B, false),
-            defuse(B, false),
-        ]);
+        w.observe(&[arm(C, false), defuse(C, false), arm(B, false), defuse(B, false)]);
         let first = w.snaps();
         assert_eq!(first[0].pos_fb, C);
-        w.observe(&[
-            arm(C, false),
-            defuse(C, false),
-            arm(B, true),
-            defuse(B, false),
-        ]);
-        w.observe(&[
-            arm(C, true),
-            defuse(C, false),
-            arm(B, true),
-            defuse(B, false),
-        ]);
+        w.observe(&[arm(C, false), defuse(C, false), arm(B, true), defuse(B, false)]);
+        w.observe(&[arm(C, true), defuse(C, false), arm(B, true), defuse(B, false)]);
         let s = w.snaps();
         assert_eq!(s[0].pos_fb, B, "B came into play first");
         assert_eq!(s[1].pos_fb, C);
-        assert_eq!(
-            s[0].zone_id,
-            MCOM_ZONE_BASE + 1,
-            "zone ids stay with their M-COM"
-        );
+        assert_eq!(s[0].zone_id, MCOM_ZONE_BASE + 1, "zone ids stay with their M-COM");
     }
 }

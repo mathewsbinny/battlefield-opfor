@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use opfor_vfs::kitsets::{BF1943_KIT_SETS, KitSet};
+use opfor_vfs::kitsets::KitSet;
 use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
@@ -139,11 +139,7 @@ fn dbx_index(entries: &[FbrbEntry]) -> HashMap<String, usize> {
     entries
         .iter()
         .enumerate()
-        .filter_map(|(i, e)| {
-            key(&e.name)
-                .strip_suffix(".dbx")
-                .map(|p| (p.to_string(), i))
-        })
+        .filter_map(|(i, e)| key(&e.name).strip_suffix(".dbx").map(|p| (p.to_string(), i)))
         .collect()
 }
 
@@ -181,8 +177,7 @@ pub fn add_weapon_presentation(
     shared_config: &[u8],
     weapons: &[WeaponIdent],
 ) -> Result<(Option<Vec<u8>>, Vec<String>), String> {
-    let mut d =
-        EditDbx::parse(shared_config).map_err(|e| format!("shared_config: dbx parse: {e}"))?;
+    let mut d = EditDbx::parse(shared_config).map_err(|e| format!("shared_config: dbx parse: {e}"))?;
     let base = weapon_list(&d, BASE_LIST).ok_or("shared_config: no WeaponData list")?;
     let mut present: Vec<String> = items(&d, Some(base))
         .into_iter()
@@ -200,10 +195,7 @@ pub fn add_weapon_presentation(
                 .find(|&it| text_of(&d, it, b"UnlockID").as_deref() == Some(w.unlock_id.as_str()))
         });
         let Some(donor) = donor else {
-            no_donor.push(format!(
-                "{} ({}: unlock id {})",
-                w.name, w.partition, w.unlock_id
-            ));
+            no_donor.push(format!("{} ({}: unlock id {})", w.name, w.partition, w.unlock_id));
             continue;
         };
         let copy = d.clone_node(donor);
@@ -221,9 +213,7 @@ pub fn add_weapon_presentation(
     d.children_mut(base)
         .map_err(|e| format!("shared_config: WeaponData: {e}"))?
         .extend(added);
-    let out = d
-        .write()
-        .map_err(|e| format!("shared_config: write: {e}"))?;
+    let out = d.write().map_err(|e| format!("shared_config: write: {e}"))?;
     Ok((Some(out), no_donor))
 }
 
@@ -248,8 +238,8 @@ fn kit_weapons(
                 continue;
             }
             if let Some(&i) = index.get(&k)
-                && let Some(id) = weapon_identity(&entries[i].data)
-                    .map_err(|e| format!("{}:{p}: {e}", bundle.display()))?
+                && let Some(id) =
+                    weapon_identity(&entries[i].data).map_err(|e| format!("{}:{p}: {e}", bundle.display()))?
             {
                 found.insert(k, id);
             }
@@ -263,9 +253,7 @@ fn kit_weapons(
             continue;
         };
         let Some(unlock_id) = persistent_id(startup, &startup_index, r) else {
-            problems.push(format!(
-                "{p}: its PersistentWeapon {r} is not in the startup bundle"
-            ));
+            problems.push(format!("{p}: its PersistentWeapon {r} is not in the startup bundle"));
             continue;
         };
         if out.iter().any(|w| &w.name == name) {
@@ -280,9 +268,10 @@ fn kit_weapons(
     Ok((out, problems))
 }
 
-/// Give (or with `check`, verify) every weapon of both BF1943 kit sets a weapon presentation entry in the BF1943
+/// Give (or with `check`, verify) every weapon of BF1943 Vanilla's kit set a weapon presentation entry in the BF1943
 /// module's `Menu/shared_config` (`modules/bf1943/async/startup-00.fbrb`), reading the weapons from
-/// `level_bundles`. Nothing to do without that startup bundle.
+/// `level_bundles`. Nothing to do without that startup bundle. Since BF43-ERA-01 Vanilla's startup gets Vanilla's
+/// weapons only; BF1943+'s overlay copy gets the Pacific War's ([`apply_weapon_presentation_to`], BF43-ERA-02).
 ///
 /// # Errors
 /// A bundle or partition that cannot be read or written.
@@ -291,31 +280,36 @@ pub fn apply_weapon_presentation(
     level_bundles: &[PathBuf],
     check: bool,
 ) -> Result<PresentationReport, String> {
-    let mut rep = PresentationReport::default();
     let startup = opfor
         .join("modules")
         .join("bf1943")
         .join("async")
         .join("startup-00.fbrb");
+    apply_weapon_presentation_to(&startup, &[opfor_vfs::kitsets::bf1943_vanilla()], level_bundles, check)
+}
+
+/// [`apply_weapon_presentation`] for the weapons of `sets`, into the startup bundle `startup`.
+///
+/// # Errors
+/// A bundle or partition that cannot be read or written.
+pub fn apply_weapon_presentation_to(
+    startup: &Path,
+    sets: &[KitSet],
+    level_bundles: &[PathBuf],
+    check: bool,
+) -> Result<PresentationReport, String> {
+    let mut rep = PresentationReport::default();
     if !startup.is_file() || level_bundles.is_empty() {
         return Ok(rep);
     }
-    let sets: Vec<KitSet> = BF1943_KIT_SETS
-        .iter()
-        .filter_map(|id| opfor_vfs::kitsets::by_id(id))
-        .collect();
-    let partitions = kit_weapon_partitions(&sets);
-    let (ver, mut entries) = read_fbrb(&startup)?;
+    let partitions = kit_weapon_partitions(sets);
+    let (ver, mut entries) = read_fbrb(startup)?;
     let (weapons, problems) = kit_weapons(&partitions, level_bundles, &entries)?;
     let label = startup.display().to_string();
     rep.warnings
         .extend(problems.into_iter().map(|p| format!("{label}: {p}")));
-    let Some(sc) = entries
-        .iter()
-        .position(|e| key(&e.name) == "menu/shared_config.dbx")
-    else {
-        rep.mismatches
-            .push(format!("{label}: no Menu/shared_config.dbx"));
+    let Some(sc) = entries.iter().position(|e| key(&e.name) == "menu/shared_config.dbx") else {
+        rep.mismatches.push(format!("{label}: no Menu/shared_config.dbx"));
         return Ok(rep);
     };
     let names = presented_names(&entries[sc].data)?;
@@ -336,7 +330,7 @@ pub fn apply_weapon_presentation(
             ));
         } else {
             entries[sc].data = bytes;
-            write_fbrb(&startup, ver, &entries, true)?;
+            write_fbrb(startup, ver, &entries, true)?;
         }
     }
     Ok(rep)
@@ -353,12 +347,7 @@ mod tests {
             Element::text(f, "field", &[("name", "UnlockID")], unlock),
             // the picture is a reference, as DICE's entries hold it
             Element::text(f, "field", &[("ref", texture), ("name", "Texture")], ""),
-            Element::text(
-                f,
-                "field",
-                &[("name", "NameSID")],
-                &format!("NAME_{unlock}"),
-            ),
+            Element::text(f, "field", &[("name", "NameSID")], &format!("NAME_{unlock}")),
         ];
         Element::container(f, "complex", &[], kids)
     }
@@ -402,10 +391,7 @@ mod tests {
             .into_iter()
             .find(|&it| text_of(&d, it, b"WeaponName").as_deref() == Some(name))
             .map(|it| {
-                let tex = d
-                    .child(it, b"Texture")
-                    .and_then(|t| d.attr(t, b"ref"))
-                    .unwrap();
+                let tex = d.child(it, b"Texture").and_then(|t| d.attr(t, b"ref")).unwrap();
                 (
                     text_of(&d, it, b"UnlockID").unwrap(),
                     String::from_utf8_lossy(tex).into_owned(),
@@ -464,8 +450,7 @@ mod tests {
     #[test]
     fn a_weapon_without_a_donor_is_reported_not_invented() {
         let sc = shared_config();
-        let (out, no_donor) =
-            add_weapon_presentation(&sc, &[ident("Objects/X/Y", "WW2 Nothing", "zz")]).unwrap();
+        let (out, no_donor) = add_weapon_presentation(&sc, &[ident("Objects/X/Y", "WW2 Nothing", "zz")]).unwrap();
         assert!(out.is_none());
         assert_eq!(no_donor.len(), 1);
         assert!(no_donor[0].contains("WW2 Nothing"));
@@ -473,7 +458,7 @@ mod tests {
 
     #[test]
     fn both_kit_sets_weapons_are_collected_once() {
-        let sets: Vec<KitSet> = BF1943_KIT_SETS
+        let sets: Vec<KitSet> = opfor_vfs::kitsets::BF1943_KIT_SETS
             .iter()
             .filter_map(|id| opfor_vfs::kitsets::by_id(id))
             .collect();
@@ -500,10 +485,7 @@ mod tests {
                 &mut f,
                 "field",
                 &[
-                    (
-                        "ref",
-                        "persistence/weapons/c3d43a19-e664-40ae-aca8-a1a80211ccb6",
-                    ),
+                    ("ref", "persistence/weapons/c3d43a19-e664-40ae-aca8-a1a80211ccb6"),
                     ("name", "Persistence"),
                 ],
                 "",

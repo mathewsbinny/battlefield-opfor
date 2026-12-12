@@ -168,16 +168,10 @@ mod tests {
         note_site(0x0040_1340);
         note_hit(0x0800); // below every entry
         let s = snapshot();
-        assert_eq!(
-            s,
-            vec![(0x0040_1340, 1), (0x004C_3678, 2), (0x00F2_A320, 1)]
-        );
+        assert_eq!(s, vec![(0x0040_1340, 1), (0x004C_3678, 2), (0x00F2_A320, 1)]);
         assert_eq!(UNMATCHED.load(Ordering::Relaxed), 1);
         let lines = report_lines("test");
-        assert!(
-            lines[0].contains("3 guard(s) hit, 3 registered"),
-            "{lines:?}"
-        );
+        assert!(lines[0].contains("3 guard(s) hit, 3 registered"), "{lines:?}");
         assert_eq!(lines.len(), 4);
     }
 }

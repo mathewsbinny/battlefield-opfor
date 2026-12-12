@@ -409,22 +409,10 @@ pub const GIDC_REMOVAL: usize = 2;
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn GetRawInputDeviceList(
-        pRawInputDeviceList: *mut RawInputDeviceList,
-        puiNumDevices: *mut u32,
-        cbSize: u32,
-    ) -> u32;
-    fn GetRawInputDeviceInfoW(
-        hDevice: *mut c_void,
-        uiCommand: u32,
-        pData: *mut c_void,
-        pcbSize: *mut u32,
-    ) -> u32;
-    fn RegisterRawInputDevices(
-        pRawInputDevices: *const RawInputDevice,
-        uiNumDevices: u32,
-        cbSize: u32,
-    ) -> i32;
+    fn GetRawInputDeviceList(pRawInputDeviceList: *mut RawInputDeviceList, puiNumDevices: *mut u32, cbSize: u32)
+    -> u32;
+    fn GetRawInputDeviceInfoW(hDevice: *mut c_void, uiCommand: u32, pData: *mut c_void, pcbSize: *mut u32) -> u32;
+    fn RegisterRawInputDevices(pRawInputDevices: *const RawInputDevice, uiNumDevices: u32, cbSize: u32) -> i32;
     fn GetRawInputData(
         hRawInput: *mut c_void,
         uiCommand: u32,
@@ -490,11 +478,7 @@ pub fn register_raw_input(hwnd: *mut c_void) {
     };
     crate::log_line(&format!(
         "controller: RawInput HID gamepad/joystick listener {} (hot-plug notices on)",
-        if ok != 0 {
-            "registered"
-        } else {
-            "NOT registered"
-        }
+        if ok != 0 { "registered" } else { "NOT registered" }
     ));
 }
 
@@ -510,16 +494,7 @@ pub fn handle_wm_input(lparam: isize) {
         return;
     }
     let mut buf = vec![0u8; size as usize];
-    if unsafe {
-        GetRawInputData(
-            hraw,
-            RID_INPUT,
-            buf.as_mut_ptr().cast::<c_void>(),
-            &mut size,
-            hdr_sz,
-        )
-    } == u32::MAX
-    {
+    if unsafe { GetRawInputData(hraw, RID_INPUT, buf.as_mut_ptr().cast::<c_void>(), &mut size, hdr_sz) } == u32::MAX {
         return;
     }
     let hdr = unsafe { std::ptr::read_unaligned(buf.as_ptr().cast::<RawInputHeader>()) };
@@ -535,8 +510,7 @@ pub fn handle_wm_input(lparam: isize) {
         ));
     }
     let hid_hdr_off = hdr_sz as usize;
-    let hid_hdr =
-        unsafe { std::ptr::read_unaligned(buf.as_ptr().add(hid_hdr_off).cast::<RawHidHeader>()) };
+    let hid_hdr = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(hid_hdr_off).cast::<RawHidHeader>()) };
     let data_off = hid_hdr_off + std::mem::size_of::<RawHidHeader>();
     let rep_len = hid_hdr.dw_size_hid as usize;
     if rep_len == 0 || data_off + rep_len > buf.len() {
@@ -588,11 +562,7 @@ pub fn handle_device_change(wparam: usize, lparam: isize) {
     let sony = refresh_sony_hid_presence();
     crate::log_line(&format!(
         "controller: device {} (handle {dev:#X}); sony_vid_054c_hid={sony}",
-        if wparam == GIDC_ARRIVAL {
-            "arrived"
-        } else {
-            "removed"
-        }
+        if wparam == GIDC_ARRIVAL { "arrived" } else { "removed" }
     ));
 }
 
@@ -615,9 +585,7 @@ pub fn refresh_sony_hid_presence() -> bool {
         .filter(|d| d.dw_type == RIM_TYPEHID)
         .find_map(|d| sony_product(d.h_device));
     if let Some(pid) = found {
-        crate::log_line(&format!(
-            "controller: PlayStation pad present (PID {pid:04X})"
-        ));
+        crate::log_line(&format!("controller: PlayStation pad present (PID {pid:04X})"));
     }
     SONY_HID_DETECTED.store(found.is_some(), Ordering::Release);
     found.is_some()
@@ -644,22 +612,13 @@ mod tests {
 
     #[test]
     fn parses_prompt_pref_values() {
-        assert_eq!(
-            parse_prompt_pref("controller_prompts=ps3\n"),
-            PromptPref::PlayStation
-        );
+        assert_eq!(parse_prompt_pref("controller_prompts=ps3\n"), PromptPref::PlayStation);
         assert_eq!(
             parse_prompt_pref("controller_prompts=DualSense\n"),
             PromptPref::PlayStation
         );
-        assert_eq!(
-            parse_prompt_pref("controller_prompts=xbox360\n"),
-            PromptPref::Xbox
-        );
-        assert_eq!(
-            parse_prompt_pref("controller_prompts=auto\n"),
-            PromptPref::Auto
-        );
+        assert_eq!(parse_prompt_pref("controller_prompts=xbox360\n"), PromptPref::Xbox);
+        assert_eq!(parse_prompt_pref("controller_prompts=auto\n"), PromptPref::Auto);
         assert_eq!(parse_prompt_pref("other=1\n"), PromptPref::Auto);
     }
 
@@ -677,10 +636,7 @@ mod tests {
             resolve_gamepad_device(PromptPref::PlayStation, false),
             InputDevice::GamepadPlayStation
         );
-        assert_eq!(
-            resolve_gamepad_device(PromptPref::Xbox, true),
-            InputDevice::GamepadXbox
-        );
+        assert_eq!(resolve_gamepad_device(PromptPref::Xbox, true), InputDevice::GamepadXbox);
     }
 
     #[test]
@@ -749,10 +705,7 @@ mod tests {
         r[18] = 12;
         r[19] = 250;
         let gp = parse_sony_hid_report(PID_DS3, &r).unwrap();
-        assert_eq!(
-            gp.buttons,
-            xb::START | xb::DPAD_UP | xb::A | xb::LEFT_SHOULDER
-        );
+        assert_eq!(gp.buttons, xb::START | xb::DPAD_UP | xb::A | xb::LEFT_SHOULDER);
         assert_eq!((gp.left_trigger, gp.right_trigger), (12, 250));
         assert!(gp.thumb_lx < -30_000);
     }

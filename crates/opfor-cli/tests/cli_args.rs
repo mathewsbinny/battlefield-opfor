@@ -46,15 +46,8 @@ fn unknown_options_fail_and_change_nothing() {
             "--opfor",
             &opfor,
         ],
-        // `install` takes `--bf1943-kitset`, not era-tags' `--kitset`
-        vec![
-            "install",
-            "--kitset",
-            "bf1943-pacific",
-            "--opfor",
-            &opfor,
-            "--dry-run",
-        ],
+        // the kit-set switch is gone (BF43-ERA-01): no command takes `--kitset`
+        vec!["install", "--kitset", "bf1943-pacific", "--opfor", &opfor, "--dry-run"],
         // a help flag after a command used to run the command
         vec!["install", "--help", "--opfor", &opfor],
         vec!["bf1943", "navmeshes", "--froce", "--opfor", &opfor],

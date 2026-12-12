@@ -119,25 +119,13 @@ pub fn staging_of(rel: &Path) -> Staging {
         .map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase())
         .collect();
     match parts.as_slice() {
-        [name]
-            if RUNTIME_ROOT_FILES
-                .iter()
-                .any(|f| f.eq_ignore_ascii_case(name)) =>
-        {
-            Staging::Engine
-        }
-        [top, win, _, ..] if (top == "dist" || top == "output") && win == "win32" => {
-            Staging::Engine
-        }
+        [name] if RUNTIME_ROOT_FILES.iter().any(|f| f.eq_ignore_ascii_case(name)) => Staging::Engine,
+        [top, win, _, ..] if (top == "dist" || top == "output") && win == "win32" => Staging::Engine,
         [pkg, name] if pkg == "package" && name.ends_with(".fbrb") => Staging::Engine,
-        [pkg, levels, lv, _, ..]
-            if pkg == "package" && levels == "levels" && lv.starts_with("nam_") =>
-        {
+        [pkg, levels, lv, _, ..] if pkg == "package" && levels == "levels" && lv.starts_with("nam_") => {
             Staging::Vietnam(rel.components().skip(2).collect())
         }
-        [pkg, dir, _, ..] if pkg == "package" && PACKAGE_DIRS.contains(&dir.as_str()) => {
-            Staging::Engine
-        }
+        [pkg, dir, _, ..] if pkg == "package" && PACKAGE_DIRS.contains(&dir.as_str()) => Staging::Engine,
         _ => Staging::Skip,
     }
 }
@@ -209,15 +197,12 @@ pub fn stage_runtime(src: &Path, opfor: &Path) -> Result<StageCounts, String> {
 }
 
 pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), String> {
-    let bfbc2_dir = flag_val(args, "--bfbc2")
-        .ok_or("usage: opfor-cli setup-bfbc2 --bfbc2 <bfbc2_dir> --opfor <opfor_dir>")?;
+    let bfbc2_dir =
+        flag_val(args, "--bfbc2").ok_or("usage: opfor-cli setup-bfbc2 --bfbc2 <bfbc2_dir> --opfor <opfor_dir>")?;
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
 
     if !bfbc2_dir.join("BFBC2Game.exe").is_file() {
-        return Err(format!(
-            "BFBC2Game.exe not found in {}",
-            bfbc2_dir.display()
-        ));
+        return Err(format!("BFBC2Game.exe not found in {}", bfbc2_dir.display()));
     }
 
     let engine_dir = opfor_dir.join("engine");
@@ -245,13 +230,10 @@ pub fn cmd_setup_bfbc2(default_root: &Path, args: &[String]) -> Result<(), Strin
             counts.skipped_roots.join(", ")
         );
     }
-    let sources =
-        crate::engine_stage::BinarySources::discover(&opfor_dir, flag_val(args, "--host"));
+    let sources = crate::engine_stage::BinarySources::discover(&opfor_dir, flag_val(args, "--host"));
     let report = crate::engine_stage::stage_engine_binaries(&bfbc2_dir, &engine_dir, &sources)?;
     crate::engine_stage::print_report(&report, &engine_dir, &sources);
-    println!(
-        "[BFBC2] Done: {copied} files staged, {skipped} already up-to-date. Original BFBC2 untouched."
-    );
+    println!("[BFBC2] Done: {copied} files staged, {skipped} already up-to-date. Original BFBC2 untouched.");
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
     let pkg_menu = bfbc2_dir
@@ -331,20 +313,12 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
         let dst_loader = ldir.join("loader-00.fbrb");
         if dst_loader.is_file() {
             let (ver, mut ents) = read_fbrb(&dst_loader)?;
-            let mut seen: HashSet<String> =
-                ents.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+            let mut seen: HashSet<String> = ents.iter().map(|e| e.name.to_ascii_lowercase()).collect();
             let mut changed = false;
             for src_dir in [
-                bfbc2_dir
-                    .join("Dist")
-                    .join("win32")
-                    .join("levels")
-                    .join(base_mp),
+                bfbc2_dir.join("Dist").join("win32").join("levels").join(base_mp),
                 bfbc2_dir.join("Package").join("levels").join(base_mp),
-                bfbc2_dir
-                    .join("Package")
-                    .join("levels")
-                    .join(format!("{base_mp}cq")),
+                bfbc2_dir.join("Package").join("levels").join(format!("{base_mp}cq")),
             ] {
                 let src_loader = src_dir.join("loader-00.fbrb");
                 if !src_loader.is_file() {
@@ -353,9 +327,7 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
                 if let Ok((_, src_ents)) = read_fbrb(&src_loader) {
                     for e in src_ents {
                         let nl = e.name.to_ascii_lowercase();
-                        if nl.contains(music_stem)
-                            && (nl.ends_with(".res") || nl.ends_with(".dbx"))
-                            && seen.insert(nl)
+                        if nl.contains(music_stem) && (nl.ends_with(".res") || nl.ends_with(".dbx")) && seen.insert(nl)
                         {
                             ents.push(e);
                             changed = true;
@@ -371,15 +343,10 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
         let dst_ingame = ldir.join("ingame-00.fbrb");
         if dst_ingame.is_file() {
             let (ver, mut ents) = read_fbrb(&dst_ingame)?;
-            let mut seen: HashSet<String> =
-                ents.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+            let mut seen: HashSet<String> = ents.iter().map(|e| e.name.to_ascii_lowercase()).collect();
             let mut changed = false;
             for src_dir in [
-                bfbc2_dir
-                    .join("Dist")
-                    .join("win32")
-                    .join("levels")
-                    .join(base_mp),
+                bfbc2_dir.join("Dist").join("win32").join("levels").join(base_mp),
                 bfbc2_dir.join("Package").join("levels").join(base_mp),
             ] {
                 let src_ingame = src_dir.join("ingame-00.fbrb");
@@ -389,10 +356,7 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
                 if let Ok((_, src_ents)) = read_fbrb(&src_ingame) {
                     for e in src_ents {
                         let nl = e.name.to_ascii_lowercase();
-                        if e.type_name == "ITexture"
-                            && nl.ends_with("/ui/minimaptexture.res")
-                            && seen.insert(nl)
-                        {
+                        if e.type_name == "ITexture" && nl.ends_with("/ui/minimaptexture.res") && seen.insert(nl) {
                             ents.push(e);
                             changed = true;
                         }
@@ -406,9 +370,7 @@ fn enrich_onslaught_loader_ingame(bfbc2_dir: &Path, opfor_dir: &Path) -> Result<
         }
     }
     if updated > 0 {
-        println!(
-            "[Onslaught] Enriched {updated} loader/ingame bundle(s) with native PC music & minimaps."
-        );
+        println!("[Onslaught] Enriched {updated} loader/ingame bundle(s) with native PC music & minimaps.");
     }
     Ok(())
 }
@@ -573,17 +535,10 @@ pub fn cmd_build_havok_template(args: &[String]) -> Result<(), String> {
 
 fn extract_stfs(pkg_path: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String> {
     let fp = File::open(pkg_path).map_err(|e| format!("open STFS {}: {e}", pkg_path.display()))?;
-    let mut pkg = x360_containers::stfs::Package::open(fp).map_err(|e| {
-        format!(
-            "Not a valid Xbox 360 STFS package ({e}): {}",
-            pkg_path.display()
-        )
-    })?;
+    let mut pkg = x360_containers::stfs::Package::open(fp)
+        .map_err(|e| format!("Not a valid Xbox 360 STFS package ({e}): {}", pkg_path.display()))?;
     if !matches!(pkg.header.magic.as_slice(), b"LIVE" | b"PIRS" | b"CON ") {
-        return Err(format!(
-            "Not an Xbox 360 STFS package: {}",
-            pkg_path.display()
-        ));
+        return Err(format!("Not an Xbox 360 STFS package: {}", pkg_path.display()));
     }
 
     let entries = pkg.entries.clone();
@@ -622,10 +577,10 @@ fn extract_stfs(pkg_path: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String>
 }
 
 pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), String> {
-    let xbla = flag_val(args, "--xbla")
-        .ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
-    let bfbc2_dir = flag_val(args, "--bfbc2")
-        .ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
+    let xbla =
+        flag_val(args, "--xbla").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
+    let bfbc2_dir =
+        flag_val(args, "--bfbc2").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
@@ -634,10 +589,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         return Err(format!("Missing {}", xenolith.display()));
     }
     if !bfbc2_exe.is_file() {
-        return Err(format!(
-            "BFBC2Game.exe not found in {}",
-            bfbc2_dir.display()
-        ));
+        return Err(format!("BFBC2Game.exe not found in {}", bfbc2_dir.display()));
     }
 
     let work_dir = opfor_dir.join("work").join("bf1943");
@@ -654,22 +606,15 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     let mut fbrbs: Vec<PathBuf> = files
         .iter()
         .filter(|p| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
-                && !p.file_name().is_some_and(|n| {
-                    n.to_string_lossy()
-                        .to_ascii_lowercase()
-                        .contains("streaming_sounds")
-                })
+            p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
+                && !p
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().contains("streaming_sounds"))
         })
         .cloned()
         .collect();
     fbrbs.sort();
-    println!(
-        "  Extracted {} files ({} FbRB bundles).",
-        files.len(),
-        fbrbs.len()
-    );
+    println!("  Extracted {} files ({} FbRB bundles).", files.len(), fbrbs.len());
 
     println!("[Stage 2/3] Synthesizing PC Havok 5.5.0 master template from BFBC2 (read-only)...");
     let havok_tpl = work_dir.join("havok_550_master_template.res");
@@ -709,10 +654,21 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     // stock BFBC2 folder, from the XBLA bundles just ported, or from the made store (the entries only the retired WW2
     // rebuild made, filled by their producers as they are ported to Rust). A fresh install stops here, naming the
     // producers still missing, instead of failing later on a level without PC shader databases.
-    let recipes =
-        flag_val(args, "--recipes").unwrap_or_else(|| crate::recipe_cli::default_recipes(&opfor_dir));
+    let recipes = flag_val(args, "--recipes").unwrap_or_else(|| crate::recipe_cli::default_recipes(&opfor_dir));
     if recipes.is_dir() {
         let made = flag_val(args, "--made").unwrap_or_else(|| crate::recipe_cli::default_made(&opfor_dir));
+        // BF43-FRESH: the made entries whose producers are ported, made from the player's own files first
+        println!("[Stage 2/3] Making the ported WW2 rebuild entries from the player's files (bf1943-made)...");
+        let ported_dist = mod_dir.join("ported").join("dist").join("xenon");
+        crate::recipe_cli::fill_made(
+            &xenolith,
+            &bfbc2_dir,
+            &raw_dir.join("dist").join("xenon"),
+            &ported_dist,
+            &ported_dist.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb"),
+            &recipes,
+            &made,
+        )?;
         println!("[Stage 2/3] Assembling the WW2-built BF1943 bundles from their recipes...");
         let rep = crate::recipe_cli::assemble_module(&opfor_dir, &bfbc2_dir, &recipes, &made, false, &[])?;
         println!(
@@ -749,18 +705,11 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             .join("menu")
             .join("shared")
             .join("fonts_us-00.fbrb"),
-        &raw_dir
-            .join("dist")
-            .join("xenon")
-            .join("build_overlay-00.fbrb"),
+        &raw_dir.join("dist").join("xenon").join("build_overlay-00.fbrb"),
         &fonts_out,
     ) {
         Ok(r) => {
-            println!(
-                "  [BF1943] Built {} ({} fonts)",
-                fonts_out.display(),
-                r.fonts.len()
-            );
+            println!("  [BF1943] Built {} ({} fonts)", fonts_out.display(), r.fonts.len());
             // Fix BorderSize=3 on BF1943 console *_meta.dbx partitions and build per-era
             // modules/bf1943/async/startup-00.fbrb with merged Fonts/us_fonts.dbx + descriptors.
             let stock_dist_fonts = bfbc2_dir
@@ -770,12 +719,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 .join("shared")
                 .join("fonts_us-00.fbrb");
             if stock_dist_fonts.is_file()
-                && let Err(e) = crate::bfbc1_fonts::fix_font_borders_file(
-                    &fonts_out,
-                    &stock_dist_fonts,
-                    3,
-                    false,
-                )
+                && let Err(e) = crate::bfbc1_fonts::fix_font_borders_file(&fonts_out, &stock_dist_fonts, 3, false)
             {
                 println!("  [BF1943] warning: era-fix-font-borders failed: {e}");
             }
@@ -811,11 +755,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 .join("win32")
                 .join("async")
                 .join("startup-00.fbrb");
-            let era_startup_src = raw_dir
-                .join("dist")
-                .join("xenon")
-                .join("async")
-                .join("startup-00.fbrb");
+            let era_startup_src = raw_dir.join("dist").join("xenon").join("async").join("startup-00.fbrb");
             let era_startup_out = mod_dir.join("async").join("startup-00.fbrb");
             if base_startup.is_file()
                 && stock_startup.is_file()
@@ -831,9 +771,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 println!("  [BF1943] warning: era-startup-fonts failed: {e}");
             }
         }
-        Err(e) => println!(
-            "  [BF1943] warning: BF1943 fonts not built ({e}); BF1943 uses the stock fonts"
-        ),
+        Err(e) => println!("  [BF1943] warning: BF1943 fonts not built ({e}); BF1943 uses the stock fonts"),
     }
 
     // Stage ported BF1943 HUD bundles into modules/bf1943/menu/hud/
@@ -896,8 +834,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             if let Some(p) = native_dst.parent() {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
-            fs::copy(&ported_native_menu, &native_dst)
-                .map_err(|e| format!("stage {}: {e}", native_dst.display()))?;
+            fs::copy(&ported_native_menu, &native_dst).map_err(|e| format!("stage {}: {e}", native_dst.display()))?;
             let fallback = mod_dir.join("menu").join("main").join("mainmenu-00.fbrb");
             let from = fallback.is_file().then_some(fallback.as_path());
             crate::era_parity::prepare_bf1943_native_menu(&native_dst, &native_dst, from)?;
@@ -906,10 +843,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
 
     // LOC1: merge BF1943 English localization strings from build_overlay-00.fbrb into cache/overlay-00.fbrb.
-    let bf1943_overlay = raw_dir
-        .join("dist")
-        .join("xenon")
-        .join("build_overlay-00.fbrb");
+    let bf1943_overlay = raw_dir.join("dist").join("xenon").join("build_overlay-00.fbrb");
     let cache_overlay = opfor_dir.join("cache").join("overlay-00.fbrb");
     if bf1943_overlay.is_file() && cache_overlay.is_file() {
         match crate::loc1::merge_bf1943_loc(
@@ -939,10 +873,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     println!("  {msg}");
     let logo_src = mod_dir.join("art").join("x360").join("bf1943_logo.png");
     if logo_src.is_file() {
-        let hub_logo = opfor_dir
-            .join("modules")
-            .join("hub")
-            .join("logo_bf1943.png");
+        let hub_logo = opfor_dir.join("modules").join("hub").join("logo_bf1943.png");
         if let Some(p) = hub_logo.parent() {
             fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
@@ -965,8 +896,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             if let Some(p) = dst.parent() {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
-            fs::copy(src, dst)
-                .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+            fs::copy(src, dst).map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
         }
         Ok(())
     };
@@ -992,22 +922,13 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             src_lv.join("reduced-level-00.fbrb")
         };
         copy_if_missing(&src_level, &dst_lv.join("level-00.fbrb"))?;
-        copy_if_missing(
-            &src_lv.join("terrain-00.fbrb"),
-            &dst_lv.join("terrain-00.fbrb"),
-        )?;
+        copy_if_missing(&src_lv.join("terrain-00.fbrb"), &dst_lv.join("terrain-00.fbrb"))?;
         copy_if_missing(
             &src_lv.join("vo").join("en-00.fbrb"),
             &dst_lv.join("vo").join("en-00.fbrb"),
         )?;
-        copy_if_missing(
-            &stock_mp_common.join("ingame-00.fbrb"),
-            &dst_lv.join("ingame-00.fbrb"),
-        )?;
-        copy_if_missing(
-            &stock_mp_common.join("loader-00.fbrb"),
-            &dst_lv.join("loader-00.fbrb"),
-        )?;
+        copy_if_missing(&stock_mp_common.join("ingame-00.fbrb"), &dst_lv.join("ingame-00.fbrb"))?;
+        copy_if_missing(&stock_mp_common.join("loader-00.fbrb"), &dst_lv.join("loader-00.fbrb"))?;
     }
 
     let weapons = ww2_weapon_shaders(&opfor_dir, args)?;
@@ -1044,9 +965,8 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 ) {
                     Ok(ug_msg) => {
                         if tmp_ug.is_file() {
-                            fs::rename(&tmp_ug, &pc_lv).map_err(|e| {
-                                format!("rename {} -> {}: {e}", tmp_ug.display(), pc_lv.display())
-                            })?;
+                            fs::rename(&tmp_ug, &pc_lv)
+                                .map_err(|e| format!("rename {} -> {}: {e}", tmp_ug.display(), pc_lv.display()))?;
                         }
                         println!("  [SCR4b] {lv}: {ug_msg}");
                     }
@@ -1059,10 +979,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         }
     }
     // CV12b: port BF1943's native soldier sound chains & EA-XMA waves into ww2_common/level-00.fbrb
-    let pc_ww2_common = mod_dir
-        .join("levels")
-        .join("ww2_common")
-        .join("level-00.fbrb");
+    let pc_ww2_common = mod_dir.join("levels").join("ww2_common").join("level-00.fbrb");
     if xb_levels_common.is_file() && pc_ww2_common.is_file() {
         let tmp_ww2 = pc_ww2_common.with_extension("fbrb.cv12tmp");
         let snd_msg = run_xenolith(
@@ -1074,30 +991,19 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
                 tmp_ww2.display().to_string(),
             ],
         )?;
-        fs::rename(&tmp_ww2, &pc_ww2_common).map_err(|e| {
-            format!(
-                "rename {} -> {}: {e}",
-                tmp_ww2.display(),
-                pc_ww2_common.display()
-            )
-        })?;
+        fs::rename(&tmp_ww2, &pc_ww2_common)
+            .map_err(|e| format!("rename {} -> {}: {e}", tmp_ww2.display(), pc_ww2_common.display()))?;
         println!("  {snd_msg}");
     }
     // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
     let mut bundles = Vec::new();
     walk_files(&mod_dir, &mut bundles)?;
-    bundles.retain(|p| {
-        p.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
-    });
+    bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
     crate::fn2_fix::fix_bundles(&bundles, false)?;
     // BF43-FIX-06: the MP loading screen's game-mode tag for BF1943's Air Superiority (`airsuperiority` ->
     // MP_GAMEMODE_AIRSUPERIORITY_NAME, laid out as Conquest), on the headers fixed above; idempotent
     for b in [
-        mod_dir
-            .join("levels")
-            .join("ww2_common")
-            .join("loader-00.fbrb"),
+        mod_dir.join("levels").join("ww2_common").join("loader-00.fbrb"),
         mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"),
     ] {
         if b.is_file() {
@@ -1117,15 +1023,12 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
     // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup (and, BF43-FIX-06,
     // the levels' own titles)
-    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false, None)?;
+    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false)?;
     println!(
         "  era-tags (PACIFIC): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
     );
-    println!(
-        "[Stage 3/3] BF1943 installed cleanly into {}",
-        mod_dir.display()
-    );
+    println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
 }
 
@@ -1142,8 +1045,7 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     let source = flag_val(args, "--source")
         .or_else(|| flag_val(args, "--onslaught-dir"))
         .ok_or("usage: opfor-cli port-onslaught --source <dir|stfs> --bfbc2 <dir> [--opfor <dir>]")?;
-    let bfbc2_dir = flag_val(args, "--bfbc2")
-        .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
+    let bfbc2_dir = flag_val(args, "--bfbc2").unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
     if !xenolith.is_file() {
@@ -1203,8 +1105,7 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
             let dst = dst_dir.join(sub);
             let src = stock_dir.join(sub);
             if !dst.is_file() && src.is_file() {
-                fs::copy(&src, &dst)
-                    .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+                fs::copy(&src, &dst).map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
             }
         }
         let dst_level = dst_dir.join("level-00.fbrb");
@@ -1248,11 +1149,7 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     if let Some(ai_src_root) = xb_levels_dir.parent().map(|p| p.join("ai").join("levels"))
         && ai_src_root.is_dir()
     {
-        let ai_dst_root = opfor_dir
-            .join("modules")
-            .join("onslaught")
-            .join("ai")
-            .join("levels");
+        let ai_dst_root = opfor_dir.join("modules").join("onslaught").join("ai").join("levels");
         let mut staged_hpds = 0usize;
         for ons_lv in ["ons_mp_002", "ons_mp_004", "ons_mp_005", "ons_mp_008"] {
             for layer in ["infantry", "vehicle"] {
@@ -1262,8 +1159,7 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
                     if let Some(p) = dst.parent() {
                         fs::create_dir_all(p).map_err(|e| e.to_string())?;
                     }
-                    fs::copy(&src, &dst)
-                        .map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
+                    fs::copy(&src, &dst).map_err(|e| format!("stage {} -> {}: {e}", src.display(), dst.display()))?;
                     staged_hpds += 1;
                 }
             }
@@ -1367,10 +1263,7 @@ pub fn ensure_installed_levels_registered(opfor_dir: &Path) -> Result<usize, Str
         let Ok((_, entries)) = read_fbrb(&st) else {
             continue;
         };
-        let have: std::collections::HashSet<String> = entries
-            .iter()
-            .map(|e| e.name.to_ascii_lowercase())
-            .collect();
+        let have: std::collections::HashSet<String> = entries.iter().map(|e| e.name.to_ascii_lowercase()).collect();
         for &(reg_name, donor) in &want {
             let key = format!("levels/{}_description.dbx", reg_name.to_ascii_lowercase());
             if !have.contains(&key) {
@@ -1489,9 +1382,7 @@ fn ensure_coral_sea_air_superiority(startup_path: &Path) -> Result<bool, String>
             }
         }
         if changed_ref {
-            coral.data = d
-                .write()
-                .map_err(|e| format!("write CORAL_SEA_description: {e}"))?;
+            coral.data = d.write().map_err(|e| format!("write CORAL_SEA_description: {e}"))?;
             dirty = true;
         }
     }
@@ -1588,9 +1479,10 @@ fn translate_bf1943_levels(
             a.push("--weapons".into());
         }
         let out = run_xenolith(xenolith, &a)?;
-        for l in out.lines().filter(|l| {
-            l.contains(" programs | ") || l.starts_with("DICE twins:") || l.starts_with("textures:")
-        }) {
+        for l in out
+            .lines()
+            .filter(|l| l.contains(" programs | ") || l.starts_with("DICE twins:") || l.starts_with("textures:"))
+        {
             println!("  [BF1943 shaders] {lv} {l}");
         }
         let kept = out.lines().filter(|l| l.contains("kept on donor")).count();
@@ -1603,8 +1495,7 @@ fn translate_bf1943_levels(
 /// `port-bf1943` extracted (`work/bf1943/extracted`, or `--xenon <dir>` holding `dist/xenon/levels`).
 pub fn cmd_bf1943_level_shaders(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
-    let raw_dir = flag_val(args, "--xenon")
-        .unwrap_or_else(|| opfor_dir.join("work").join("bf1943").join("extracted"));
+    let raw_dir = flag_val(args, "--xenon").unwrap_or_else(|| opfor_dir.join("work").join("bf1943").join("extracted"));
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
     let only: Vec<String> = flag_str(args, "--levels")
         .map(|s| {
@@ -1653,9 +1544,7 @@ fn ww2_weapon_shaders(opfor_dir: &Path, args: &[String]) -> Result<bool, String>
     match v.as_deref() {
         None | Some("donor") => Ok(false),
         Some("translated") => Ok(true),
-        Some(other) => Err(format!(
-            "ww2_weapon_shaders = {other}: expected donor or translated"
-        )),
+        Some(other) => Err(format!("ww2_weapon_shaders = {other}: expected donor or translated")),
     }
 }
 
@@ -1757,10 +1646,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         return Err(format!("Missing {}", xenolith.display()));
     }
     if !bfbc2_exe.is_file() {
-        return Err(format!(
-            "BFBC2Game.exe not found in {}",
-            bfbc2_dir.display()
-        ));
+        return Err(format!("BFBC2Game.exe not found in {}", bfbc2_dir.display()));
     }
 
     let work_dir = opfor_dir.join("work").join("bfbc1");
@@ -1769,10 +1655,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     fs::create_dir_all(&raw_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&mod_dir).map_err(|e| e.to_string())?;
 
-    println!(
-        "[Stage 1/3] Indexing BFBC1 ISO (read-only): {}",
-        iso_path.display()
-    );
+    println!("[Stage 1/3] Indexing BFBC1 ISO (read-only): {}", iso_path.display());
     let iso_idx = index_iso(&iso_path)?;
     println!("  Indexed {} files on Xbox 360 disc.", iso_idx.files.len());
 
@@ -1863,11 +1746,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
             println!("  terrain-00: {out_ter}");
         }
 
-        for sub in [
-            "vo/en-00.fbrb",
-            "ui/singleplayer-00.fbrb",
-            "ui/multiplayer-00.fbrb",
-        ] {
+        for sub in ["vo/en-00.fbrb", "ui/singleplayer-00.fbrb", "ui/multiplayer-00.fbrb"] {
             let raw_sub = raw_dir
                 .join("dist")
                 .join("xenon")
@@ -1978,9 +1857,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                 if e.name.eq_ignore_ascii_case(&target_desc_key)
                     && let Some(ref dbytes) = desc_dbx
                 {
-                    out_entries.push(
-                        FbrbEntry::new(e.name, e.type_name, dbytes.clone()).with_flags(e.flags),
-                    );
+                    out_entries.push(FbrbEntry::new(e.name, e.type_name, dbytes.clone()).with_flags(e.flags));
                     continue;
                 }
                 out_entries.push(e);
@@ -2018,42 +1895,23 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     raw_lvl.display().to_string(),
                     lv_bundle.display().to_string(),
                     bfbc2_dir.display().to_string(),
-                    opfor_dir
-                        .join("work")
-                        .join("shader_donors")
-                        .display()
-                        .to_string(),
+                    opfor_dir.join("work").join("shader_donors").display().to_string(),
                     lv_bundle.display().to_string(),
                 ],
             )?;
             for l in out_sh.lines().filter(|l| l.contains(" programs | ")) {
                 println!("  shaders {l}");
             }
-            let kept = out_sh
-                .lines()
-                .filter(|l| l.contains("kept on donor"))
-                .count();
+            let kept = out_sh.lines().filter(|l| l.contains("kept on donor")).count();
             println!("  shaders: {kept} entries kept on donor");
         }
 
         // Author native PC loader-00.fbrb (BFBC1 ported loading music + PC Bink fallback)
         // and ingame-00.fbrb (BFBC1 ported minimap ITexture + .dbx) instead of stock placeholders.
-        if let Err(e) =
-            author_bfbc1_loader_ingame(lv, &lv_mod_dir, &bfbc2_dir, &startup_fbrb, &xenolith)
-        {
-            println!(
-                "  warning: native loader/ingame authoring failed ({e}), falling back to donor copy"
-            );
-            let donor_sub = if lv.starts_with("sp_") {
-                "sp_02"
-            } else {
-                "mp_001"
-            };
-            let standalone_donor = bfbc2_dir
-                .join("Dist")
-                .join("win32")
-                .join("levels")
-                .join(donor_sub);
+        if let Err(e) = author_bfbc1_loader_ingame(lv, &lv_mod_dir, &bfbc2_dir, &startup_fbrb, &xenolith) {
+            println!("  warning: native loader/ingame authoring failed ({e}), falling back to donor copy");
+            let donor_sub = if lv.starts_with("sp_") { "sp_02" } else { "mp_001" };
+            let standalone_donor = bfbc2_dir.join("Dist").join("win32").join("levels").join(donor_sub);
             for sub in ["loader-00.fbrb", "ingame-00.fbrb"] {
                 let dst_sub = lv_mod_dir.join(sub);
                 let src_sub = standalone_donor.join(sub);
@@ -2091,8 +1949,7 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                 }
             }
             if added {
-                fs::write(&bm_path, format!("{}\n", bm_lines.join("\n")))
-                    .map_err(|e| e.to_string())?;
+                fs::write(&bm_path, format!("{}\n", bm_lines.join("\n"))).map_err(|e| e.to_string())?;
             }
         }
     }
@@ -2109,16 +1966,13 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
     let mut bundles = Vec::new();
     walk_files(&mod_dir, &mut bundles)?;
-    bundles.retain(|p| {
-        p.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
-    });
+    bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
     crate::fn2_fix::fix_bundles(&bundles, false)?;
     // the Xbox partitions' upper-case references in DICE's PC form, lower case (FIX7b: the PC loader resolved none
     // of them, so every LevelData.Objects entry read null and the AI level load faulted at 0x547FFB)
     crate::refs_case::fix_bundles(&bundles, false)?;
     // ERA-TAGS: stamp MatchmakingModID = BC1 onto all BFBC1 level descriptions + startup
-    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bfbc1"), false, None)?;
+    let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bfbc1"), false)?;
     println!(
         "  era-tags (BC1): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
@@ -2152,10 +2006,7 @@ fn bfbc1_wave_bundles(lvls_dir: &Path) -> Vec<PathBuf> {
             };
             for f in sd.flatten() {
                 let p = f.path();
-                if p.is_file()
-                    && p.extension()
-                        .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
-                {
+                if p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fbrb")) {
                     out.push(p);
                 }
             }
@@ -2168,12 +2019,7 @@ fn bfbc1_wave_bundles(lvls_dir: &Path) -> Vec<PathBuf> {
 /// Stage 2b: the PC `streaming_sounds-00.fbrb` from the Xbox one, keeping every stream a level's `Wave` points at
 /// (level, VO and UI bundles) and transcoding EA-XMA to PC EA-XAS through `xenolith port-streaming-sounds` (the
 /// LGPL `x360-xma` decoder behind xenolith's `xma` feature).
-fn port_bfbc1_streaming(
-    xenolith: &Path,
-    raw_dir: &Path,
-    streaming_path: &Path,
-    out: &Path,
-) -> Result<(), String> {
+fn port_bfbc1_streaming(xenolith: &Path, raw_dir: &Path, streaming_path: &Path, out: &Path) -> Result<(), String> {
     let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
     let wave_bundles = bfbc1_wave_bundles(&lvls_dir);
     let wanted = collect_referenced_sns_keys(&wave_bundles);
@@ -2184,12 +2030,7 @@ fn port_bfbc1_streaming(
         .collect();
     let vo = filtered
         .iter()
-        .filter(|e| {
-            e.name
-                .replace('\\', "/")
-                .to_ascii_lowercase()
-                .starts_with("sound/vo/")
-        })
+        .filter(|e| e.name.replace('\\', "/").to_ascii_lowercase().starts_with("sound/vo/"))
         .count();
     println!(
         "\n[Stage 2/3] Filtering streaming_sounds: {} keys referenced by {} level / VO / UI bundles, {} entries kept ({} sound/vo)...",
@@ -2198,8 +2039,7 @@ fn port_bfbc1_streaming(
         filtered.len(),
         vo
     );
-    let sub_sns =
-        std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
+    let sub_sns = std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
     if let Err(e) = write_fbrb(&sub_sns, ver_s, &filtered, false) {
         let _ = fs::remove_file(&sub_sns);
         return Err(e);
@@ -2227,28 +2067,17 @@ fn port_bfbc1_streaming(
 /// already extracted Xbox bundles (`work\bfbc1\extracted`), into `modules\bfbc1\streaming_sounds-00.fbrb` or `--out`.
 pub fn cmd_port_bfbc1_streaming(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
-    let xenolith = flag_val(args, "--xenolith")
-        .unwrap_or_else(|| opfor_dir.join("utility").join("xenolith.exe"));
+    let xenolith = flag_val(args, "--xenolith").unwrap_or_else(|| opfor_dir.join("utility").join("xenolith.exe"));
     if !xenolith.is_file() {
         return Err(format!("Missing {}", xenolith.display()));
     }
     let raw_dir = opfor_dir.join("work").join("bfbc1").join("extracted");
-    let streaming_path = raw_dir
-        .join("dist")
-        .join("xenon")
-        .join("streaming_sounds-00.fbrb");
+    let streaming_path = raw_dir.join("dist").join("xenon").join("streaming_sounds-00.fbrb");
     if !streaming_path.is_file() {
-        return Err(format!(
-            "Missing {} (run port-bfbc1 first)",
-            streaming_path.display()
-        ));
+        return Err(format!("Missing {} (run port-bfbc1 first)", streaming_path.display()));
     }
-    let out = flag_val(args, "--out").unwrap_or_else(|| {
-        opfor_dir
-            .join("modules")
-            .join("bfbc1")
-            .join("streaming_sounds-00.fbrb")
-    });
+    let out = flag_val(args, "--out")
+        .unwrap_or_else(|| opfor_dir.join("modules").join("bfbc1").join("streaming_sounds-00.fbrb"));
     port_bfbc1_streaming(&xenolith, &raw_dir, &streaming_path, &out)
 }
 
@@ -2304,45 +2133,31 @@ fn author_bfbc1_loader_ingame(
             .iter()
             .find(|e| e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("load"))
             .or_else(|| {
-                ui_ents.iter().find(|e| {
-                    e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("music")
-                })
+                ui_ents
+                    .iter()
+                    .find(|e| e.type_name == "Wave" && e.name.to_ascii_lowercase().contains("music"))
             });
         if let Some(w) = wave_opt {
             let stem = w.name[..w.name.len().saturating_sub(4)].to_ascii_lowercase();
             let dbx_want = format!("{stem}.dbx");
-            loader_entries.push(FbrbEntry::new(
-                w.name.clone(),
-                w.type_name.clone(),
-                w.data.clone(),
-            ));
-            if let Some(wd) = ui_ents
-                .iter()
-                .find(|e| e.name.eq_ignore_ascii_case(&dbx_want))
-            {
+            loader_entries.push(FbrbEntry::new(w.name.clone(), w.type_name.clone(), w.data.clone()));
+            if let Some(wd) = ui_ents.iter().find(|e| e.name.eq_ignore_ascii_case(&dbx_want)) {
                 if let Some(g) = extract_primary_guid_via_xenolith(xenolith, &wd.data) {
                     music_ref = Some(format!("{stem}/{g}"));
                 }
-                loader_entries.push(FbrbEntry::new(
-                    wd.name.clone(),
-                    wd.type_name.clone(),
-                    wd.data.clone(),
-                ));
+                loader_entries.push(FbrbEntry::new(wd.name.clone(), wd.type_name.clone(), wd.data.clone()));
             }
         }
         if !is_sp {
             let ui_prefix = format!("levels/{lv}/ui/");
             for e in &ui_ents {
                 let nl = e.name.to_ascii_lowercase();
-                if nl.starts_with(&ui_prefix) && (e.type_name == "ITexture" || nl.ends_with(".dbx"))
-                {
+                if nl.starts_with(&ui_prefix) && (e.type_name == "ITexture" || nl.ends_with(".dbx")) {
                     loader_entries.push(e.clone());
                 }
             }
             let desc_want = format!("levels/{lv}_description.dbx");
-            if let Some(d_ent) = ui_ents
-                .iter()
-                .find(|e| e.name.eq_ignore_ascii_case(&desc_want))
+            if let Some(d_ent) = ui_ents.iter().find(|e| e.name.eq_ignore_ascii_case(&desc_want))
                 && let Ok(xml) = crate::dbxio::to_xml(&d_ent.data)
                 && let Some(s) = xml.find("<array name=\"LoadingScreens\">")
                 && let Some(e_rel) = xml[s..].find("</array>")
@@ -2380,21 +2195,14 @@ fn author_bfbc1_loader_ingame(
         }) {
             let stem = mm.name[..mm.name.len().saturating_sub(4)].to_ascii_lowercase();
             let dbx_want = format!("{stem}.dbx");
-            ingame_entries.push(FbrbEntry::new(
-                mm.name.clone(),
-                mm.type_name.clone(),
-                mm.data.clone(),
-            ));
+            ingame_entries.push(FbrbEntry::new(mm.name.clone(), mm.type_name.clone(), mm.data.clone()));
             let mm_dbx = lv_ents
                 .iter()
                 .find(|e| e.name.eq_ignore_ascii_case(&dbx_want))
                 .or_else(|| {
                     lv_ents.iter().find(|e| {
                         let nl = e.name.to_ascii_lowercase();
-                        nl.ends_with(".dbx")
-                            && nl.contains("minimap")
-                            && !nl.contains("tile")
-                            && !nl.contains("mesh")
+                        nl.ends_with(".dbx") && nl.contains("minimap") && !nl.contains("tile") && !nl.contains("mesh")
                     })
                 });
             if let Some(md) = mm_dbx {
@@ -2402,11 +2210,7 @@ fn author_bfbc1_loader_ingame(
                 if let Some(g) = extract_primary_guid_via_xenolith(xenolith, &md.data) {
                     minimap_ref = Some(format!("{mstem}/{g}"));
                 }
-                ingame_entries.push(FbrbEntry::new(
-                    md.name.clone(),
-                    md.type_name.clone(),
-                    md.data.clone(),
-                ));
+                ingame_entries.push(FbrbEntry::new(md.name.clone(), md.type_name.clone(), md.data.clone()));
             }
         }
     }
@@ -2415,9 +2219,7 @@ fn author_bfbc1_loader_ingame(
     }
 
     // 3. Patch Music, MinimapTexture & MP LoadingScreens refs in startup-00.fbrb's levels/<lv>_description.dbx
-    if startup_fbrb.is_file()
-        && (music_ref.is_some() || minimap_ref.is_some() || mp_screens_block.is_some())
-    {
+    if startup_fbrb.is_file() && (music_ref.is_some() || minimap_ref.is_some() || mp_screens_block.is_some()) {
         let desc_key = format!("levels/{lv}_description.dbx");
         let (ver, mut st_ents) = read_fbrb(startup_fbrb)?;
         let mut patched = false;
@@ -2544,11 +2346,7 @@ mod staging_tests {
             fs::write(&p, f.as_bytes()).unwrap();
         }
         let c = stage_runtime(&src, &opfor).unwrap();
-        assert_eq!(
-            (c.copied, c.up_to_date, c.vietnam, c.skipped),
-            (7, 0, 1, 4),
-            "{c:?}"
-        );
+        assert_eq!((c.copied, c.up_to_date, c.vietnam, c.skipped), (7, 0, 1, 4), "{c:?}");
         let mut staged = Vec::new();
         let mut stack = vec![opfor.clone()];
         while let Some(d) = stack.pop() {
@@ -2605,12 +2403,7 @@ mod bfbc1_streaming_tests {
         }
         let got: Vec<String> = bfbc1_wave_bundles(&root)
             .iter()
-            .map(|p| {
-                p.strip_prefix(&root)
-                    .unwrap()
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            })
+            .map(|p| p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"))
             .collect();
         assert_eq!(
             got,

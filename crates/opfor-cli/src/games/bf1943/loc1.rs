@@ -93,9 +93,7 @@ pub fn scan_movie_id_keys(res_bytes: &[u8]) -> BTreeSet<String> {
         if &res_bytes[i..i + 3] == b"ID_" {
             let start = i;
             i += 3;
-            while i < res_bytes.len()
-                && (res_bytes[i].is_ascii_alphanumeric() || res_bytes[i] == b'_')
-            {
+            while i < res_bytes.len() && (res_bytes[i].is_ascii_alphanumeric() || res_bytes[i] == b'_') {
                 i += 1;
             }
             if i - start >= 5
@@ -135,12 +133,7 @@ pub fn merge_bf1943_loc(
                 .to_ascii_lowercase()
                 .ends_with("localization/bin/language_english_normal.bin")
         })
-        .ok_or_else(|| {
-            format!(
-                "language_english_normal.bin not found in {}",
-                bf1943_overlay.display()
-            )
-        })?;
+        .ok_or_else(|| format!("language_english_normal.bin not found in {}", bf1943_overlay.display()))?;
 
     let (_, bf43_strings) = parse_loc_bin_any_endian(&loc_entry.data)?;
     let (ver_ov, mut ov_entries) = read_fbrb(cache_overlay)?;
@@ -160,8 +153,7 @@ pub fn merge_bf1943_loc(
                 cur.entry(*h).or_insert_with(|| s.clone());
             }
             for &(k, v) in CONSOLE_FALLBACK_STRINGS {
-                cur.entry(loc_key_hash(k))
-                    .or_insert_with(|| v.as_bytes().to_vec());
+                cur.entry(loc_key_hash(k)).or_insert_with(|| v.as_bytes().to_vec());
             }
             report.added_strings = cur.len() - before;
             report.total_strings = cur.len();
@@ -191,10 +183,7 @@ pub fn merge_bf1943_loc(
             }
         }
         report.movie_keys_scanned = all_keys.len();
-        report.movie_keys_resolved = all_keys
-            .iter()
-            .filter(|k| table.contains_key(&loc_key_hash(k)))
-            .count();
+        report.movie_keys_resolved = all_keys.iter().filter(|k| table.contains_key(&loc_key_hash(k))).count();
     }
 
     Ok(report)

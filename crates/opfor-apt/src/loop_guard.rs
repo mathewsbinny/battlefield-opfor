@@ -122,23 +122,11 @@ mod tests {
                 Ins::Op(0x48),
             ];
             if guarded {
-                s.extend([
-                    Ins::Op(0x74),
-                    Ins::Op(0x66),
-                    Ins::Branch(avm::OP_BRANCH_IF_FALSE, 2),
-                ]);
+                s.extend([Ins::Op(0x74), Ins::Op(0x66), Ins::Branch(avm::OP_BRANCH_IF_FALSE, 2)]);
             } else {
-                s.extend([
-                    Ins::Op(0x12),
-                    Ins::Op(0x12),
-                    Ins::Branch(avm::OP_BRANCH_IF_TRUE, 2),
-                ]);
+                s.extend([Ins::Op(0x12), Ins::Op(0x12), Ins::Branch(avm::OP_BRANCH_IF_TRUE, 2)]);
             }
-            s.extend([
-                Ins::Branch(avm::OP_BRANCH_ALWAYS, 1),
-                Ins::Label(2),
-                Ins::Op(OP_END),
-            ]);
+            s.extend([Ins::Branch(avm::OP_BRANCH_ALWAYS, 1), Ins::Label(2), Ins::Op(OP_END)]);
             s
         };
         let a = avm::assemble(&body(false), 0, &[]).unwrap();

@@ -109,7 +109,7 @@ const PACIFIC_KITS: &[KitSpec] = &[
     },
 ];
 
-/// The kits of BF1943's installed kit set.
+/// The kits of the shown era's kit set (BF1943 Vanilla's or BF1943+'s, BF43-ERA-02).
 fn installed_kits(kit_set: &str) -> &'static [KitSpec] {
     if kit_set == opfor_vfs::kitsets::BF1943_PACIFIC {
         PACIFIC_KITS
@@ -160,10 +160,14 @@ pub fn render_bf1943_menu(
 
                 ui.add_space(14.0);
                 ui.label(
-                    RichText::new("BATTLEFIELD 1943")
-                        .font(FontId::proportional(24.0))
-                        .strong()
-                        .color(PARCHMENT),
+                    RichText::new(if state.bf1943_era == opfor_vfs::EraId::Bf1943Plus {
+                        "BATTLEFIELD 1943+"
+                    } else {
+                        "BATTLEFIELD 1943"
+                    })
+                    .font(FontId::proportional(24.0))
+                    .strong()
+                    .color(PARCHMENT),
                 );
                 ui.add_space(6.0);
                 egui::Frame::new()
@@ -196,14 +200,11 @@ pub fn render_bf1943_menu(
                         action = Bf1943Action::OpenSettings;
                     }
                     ui.add_space(6.0);
-                    for (label, target) in [("VIETNAM", ModeId::Vietnam), ("BFBC2", ModeId::Bfbc2)]
-                    {
+                    for (label, target) in [("VIETNAM", ModeId::Vietnam), ("BFBC2", ModeId::Bfbc2)] {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new(label)
-                                        .font(FontId::proportional(11.5))
-                                        .color(INK_MUTED),
+                                    RichText::new(label).font(FontId::proportional(11.5)).color(INK_MUTED),
                                 )
                                 .fill(NAVY_BG)
                                 .stroke(Stroke::new(1.0, LINE_OLIVE)),
@@ -299,11 +300,7 @@ pub fn render_bf1943_menu(
 
     // 4. Main Content Area with Subtle Pacific Backdrop
     egui::CentralPanel::default()
-        .frame(
-            egui::Frame::new()
-                .fill(NAVY_BG)
-                .inner_margin(Margin::same(22)),
-        )
+        .frame(egui::Frame::new().fill(NAVY_BG).inner_margin(Margin::same(22)))
         .show(ui, |ui| {
             let full_rect = ui.max_rect();
             if let Some(tex) = backdrop {
@@ -593,26 +590,23 @@ fn render_browser_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) -> Option<St
                                     .font(FontId::proportional(12.0))
                                     .color(INK_MUTED),
                             );
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new("JOIN SERVER ▶")
-                                                    .font(FontId::proportional(12.5))
-                                                    .strong()
-                                                    .color(Color32::WHITE),
-                                            )
-                                            .fill(CORAL_RED)
-                                            .min_size(Vec2::new(130.0, 30.0)),
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new("JOIN SERVER ▶")
+                                                .font(FontId::proportional(12.5))
+                                                .strong()
+                                                .color(Color32::WHITE),
                                         )
-                                        .clicked()
-                                    {
-                                        join_level = Some(map.level_path.to_string());
-                                    }
-                                },
-                            );
+                                        .fill(CORAL_RED)
+                                        .min_size(Vec2::new(130.0, 30.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    join_level = Some(map.level_path.to_string());
+                                }
+                            });
                         });
                     });
                 ui.add_space(6.0);
@@ -682,11 +676,7 @@ fn render_kits_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) {
                                 .strong()
                                 .color(title_col),
                         );
-                        ui.label(
-                            RichText::new(kit.role)
-                                .font(FontId::proportional(12.5))
-                                .color(body_col),
-                        );
+                        ui.label(RichText::new(kit.role).font(FontId::proportional(12.5)).color(body_col));
                         ui.add_space(4.0);
                         ui.label(
                             RichText::new(format!(
@@ -695,18 +685,17 @@ fn render_kits_tab(ui: &mut egui::Ui, state: &mut GlobalUiState) {
                             ))
                             .font(FontId::proportional(12.0))
                             .strong()
-                            .color(if selected {
-                                CORAL_RED
-                            } else {
-                                BRASS
-                            }),
+                            .color(if selected { CORAL_RED } else { BRASS }),
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(
-                                egui::Button::new(if selected { "SELECTED" } else { "INSPECT" })
-                                    .fill(if selected { CORAL_RED } else { NAVY_BG }),
+                                egui::Button::new(if selected { "SELECTED" } else { "INSPECT" }).fill(if selected {
+                                    CORAL_RED
+                                } else {
+                                    NAVY_BG
+                                }),
                             )
                             .clicked()
                         {
@@ -747,10 +736,7 @@ fn render_soldier_tab(
                 ui.add_space(12.0);
                 if ui
                     .add(
-                        egui::Button::new(
-                            RichText::new("SAVE PROFILE").strong().color(Color32::WHITE),
-                        )
-                        .fill(CORAL_RED),
+                        egui::Button::new(RichText::new("SAVE PROFILE").strong().color(Color32::WHITE)).fill(CORAL_RED),
                     )
                     .clicked()
                 {

@@ -62,9 +62,7 @@ pub trait SquadCalls {
 
 /// A raw `+0xA8` value as a team: 1..=4, else none (never made up from the player id).
 pub fn team_from_raw(raw: u32) -> Option<u16> {
-    u16::try_from(raw)
-        .ok()
-        .filter(|t| (1..=MAX_TEAMS).contains(t))
+    u16::try_from(raw).ok().filter(|t| (1..=MAX_TEAMS).contains(t))
 }
 
 /// Whether `team` is a playing team (1..=4).
@@ -93,9 +91,7 @@ pub fn read_squad_fields(mem: &dyn GameMemory, player: usize) -> Option<PlayerSq
     let team = team_from_raw(mem.read_u32(player + PLAYER_TEAM_OFFSET)?);
     let raw_squad = mem.read_u32(player + PLAYER_SQUAD_OFFSET)?;
     let squad = (raw_squad < NO_SQUAD).then_some(raw_squad as u8);
-    let flags = mem
-        .read_u32(player + PLAYER_SQUAD_FLAGS_OFFSET)
-        .unwrap_or(0);
+    let flags = mem.read_u32(player + PLAYER_SQUAD_FLAGS_OFFSET).unwrap_or(0);
     Some(PlayerSquadFields {
         team,
         squad,
@@ -124,11 +120,7 @@ pub fn read_member_order(mem: &dyn GameMemory, player: usize) -> Option<MemberOr
 
 /// The squad's order: the member order with the largest sequence number and a target.
 pub fn squad_order(members: &[MemberOrder]) -> Option<MemberOrder> {
-    members
-        .iter()
-        .copied()
-        .filter(|o| o.target != 0)
-        .max_by_key(|o| o.seq)
+    members.iter().copied().filter(|o| o.target != 0).max_by_key(|o| o.seq)
 }
 
 /// The most kits a team of any era offers: BFBC1's 5 (ERA-BOTS-RE); BFBC2 and Vietnam have 4, BF1943 Vanilla 3.
@@ -361,11 +353,7 @@ impl SquadPoller {
             let (Some(o), Some(leader)) = (squad_order(&orders), leader) else {
                 continue;
             };
-            if self
-                .seen_seq
-                .get(&(team, squad))
-                .is_some_and(|&s| s >= o.seq)
-            {
+            if self.seen_seq.get(&(team, squad)).is_some_and(|&s| s >= o.seq) {
                 continue;
             }
             let Some((zone, pos_fb)) = self.resolve_target(mem, o.target) else {
@@ -378,11 +366,7 @@ impl SquadPoller {
                 leader,
                 zone,
                 pos_fb,
-                kind: if o.attack {
-                    OrderKind::Attack
-                } else {
-                    OrderKind::Defend
-                },
+                kind: if o.attack { OrderKind::Attack } else { OrderKind::Defend },
                 seq: o.seq,
             });
         }
@@ -408,16 +392,14 @@ impl SquadPoller {
                     }),
                     _ => out.push(Executed::UnknownPlayer { pid: member.0 }),
                 },
-                SquadAction::MakeLeader { member, squad, .. } => {
-                    match self.players.get(&member.0) {
-                        Some(p) => out.push(Executed::MadeLeader {
-                            pid: member.0,
-                            squad,
-                            ok: calls.make_leader(p.player),
-                        }),
-                        None => out.push(Executed::UnknownPlayer { pid: member.0 }),
-                    }
-                }
+                SquadAction::MakeLeader { member, squad, .. } => match self.players.get(&member.0) {
+                    Some(p) => out.push(Executed::MadeLeader {
+                        pid: member.0,
+                        squad,
+                        ok: calls.make_leader(p.player),
+                    }),
+                    None => out.push(Executed::UnknownPlayer { pid: member.0 }),
+                },
                 SquadAction::PlaceOrder {
                     leader,
                     squad,
@@ -441,14 +423,10 @@ impl SquadPoller {
 pub fn bot_cmd_json(e: &Executed, now_s: f32) -> String {
     match *e {
         Executed::Joined { pid, squad, ok } => {
-            format!(
-                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"join","pid":{pid},"squad":{squad},"ok":{ok}}}"#
-            )
+            format!(r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"join","pid":{pid},"squad":{squad},"ok":{ok}}}"#)
         }
         Executed::MadeLeader { pid, squad, ok } => {
-            format!(
-                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"leader","pid":{pid},"squad":{squad},"ok":{ok}}}"#
-            )
+            format!(r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"leader","pid":{pid},"squad":{squad},"ok":{ok}}}"#)
         }
         Executed::Order {
             pid,
@@ -487,14 +465,7 @@ mod tests {
         }
 
         /// A server player record at `base`.
-        fn player(
-            &mut self,
-            base: usize,
-            team: u32,
-            squad: u32,
-            flags: u32,
-            order: (u32, u32, u8),
-        ) {
+        fn player(&mut self, base: usize, team: u32, squad: u32, flags: u32, order: (u32, u32, u8)) {
             self.put_u32(base + PLAYER_TEAM_OFFSET, team);
             self.put_u32(base + PLAYER_SQUAD_OFFSET, squad);
             self.put_u32(base + PLAYER_SQUAD_FLAGS_OFFSET, flags);
@@ -724,11 +695,7 @@ mod tests {
             }
         );
         assert_eq!(done[4], Executed::UnknownPlayer { pid: 99 });
-        let shown = p.execute(
-            &actions[3..4],
-            &mut Recorder::default(),
-            CommandDisplay::Bfbc2Style,
-        );
+        let shown = p.execute(&actions[3..4], &mut Recorder::default(), CommandDisplay::Bfbc2Style);
         assert!(matches!(shown[0], Executed::Order { shown: true, .. }));
         assert_eq!(
             bot_cmd_json(&done[0], 12.0),
@@ -787,14 +754,8 @@ mod tests {
     #[test]
     fn spawn_skips_are_logged_once_per_change() {
         assert!(should_log_skip(None, SpawnSkip::NoHolder));
-        assert!(!should_log_skip(
-            Some(SpawnSkip::NoHolder),
-            SpawnSkip::NoHolder
-        ));
-        assert!(should_log_skip(
-            Some(SpawnSkip::NoHolder),
-            SpawnSkip::SpawnRefused
-        ));
+        assert!(!should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::NoHolder));
+        assert!(should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::SpawnRefused));
     }
 
     /// The kit counts come from the mode table: each era's whole kit set is reachable, nothing past it.

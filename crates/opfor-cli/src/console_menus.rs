@@ -87,16 +87,13 @@ pub struct MovieResult {
 pub fn run_movie(name: &str, res: &[u8], t: &Table) -> Result<MovieResult, String> {
     let swapped = is_big_endian_movie(res)?;
     let le = if swapped {
-        x360_frostbite::apt::convert_bigf_be_to_le(res)
-            .map_err(|e| format!("{name}: byte-order swap: {e}"))?
+        x360_frostbite::apt::convert_bigf_be_to_le(res).map_err(|e| format!("{name}: byte-order swap: {e}"))?
     } else {
         res.to_vec()
     };
     // the swap exchanges each DefineFunction2's register count and flags (u16s swapped as one u32): put them back,
     // in a movie converted earlier too (opfor_apt::fn2; VR2's V1 / V2 / V6)
-    let le = match opfor_apt::fn2::repair_res(&le)
-        .map_err(|e| format!("{name}: DefineFunction2 headers: {e}"))?
-    {
+    let le = match opfor_apt::fn2::repair_res(&le).map_err(|e| format!("{name}: DefineFunction2 headers: {e}"))? {
         (Some(fixed), r) => {
             println!(
                 "[console-menus] {name}: {} DefineFunction2 header(s) swapped back",
@@ -165,9 +162,7 @@ pub fn run_movie(name: &str, res: &[u8], t: &Table) -> Result<MovieResult, Strin
 /// `Menu/main_nav.res` -> `main_nav`.
 fn movie_name(entry: &str) -> String {
     let base = entry.rsplit(['/', '\\']).next().unwrap_or(entry);
-    base.strip_suffix(".res")
-        .unwrap_or(base)
-        .to_ascii_lowercase()
+    base.strip_suffix(".res").unwrap_or(base).to_ascii_lowercase()
 }
 
 fn report_json(game: &str, src: &Path, results: &[MovieResult], t: &Table) -> String {
@@ -311,8 +306,7 @@ pub fn cmd_console_menus(args: &[String]) -> Result<(), String> {
         results.push(r);
     }
     if let Some(rp) = flag_val(args, "--report") {
-        fs::write(&rp, report_json(&game, &src, &results, &t))
-            .map_err(|e| format!("write {}: {e}", rp.display()))?;
+        fs::write(&rp, report_json(&game, &src, &results, &t)).map_err(|e| format!("write {}: {e}", rp.display()))?;
     }
     let findings: usize = results.iter().map(|r| r.findings.len()).sum();
     if findings > 0 {
@@ -349,14 +343,7 @@ mod tests {
                     );
                 }
                 // ownership checks and the kept features are never edited
-                if [
-                    "claimVeteran",
-                    "redeemCode",
-                    "showAchivementBlade",
-                    "startQuickMatch",
-                ]
-                .contains(&name.as_str())
-                {
+                if ["claimVeteran", "redeemCode", "showAchivementBlade", "startQuickMatch"].contains(&name.as_str()) {
                     assert!(matches!(r, Route::Keep(_)), "{g}: {name}");
                 }
             }
@@ -366,12 +353,14 @@ mod tests {
 
     /// `OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;<bundle.fbrb>...]`: every movie passes the gate after the pass.
     #[test]
+    #[ignore = "game: OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;...] for at least one game"]
     fn the_pristine_bundles_pass_the_gate() {
+        let mut games = 0;
         for (g, _) in ROUTES {
-            let Ok(list) = std::env::var(format!("OPFOR_CONSOLE_MENU_{}", g.to_ascii_uppercase()))
-            else {
+            let Ok(list) = std::env::var(format!("OPFOR_CONSOLE_MENU_{}", g.to_ascii_uppercase())) else {
                 continue;
             };
+            games += 1;
             let t = table(g).unwrap();
             for p in list.split(';').filter(|s| !s.is_empty()) {
                 let (_, entries) = read_fbrb(Path::new(p)).unwrap();
@@ -381,5 +370,9 @@ mod tests {
                 }
             }
         }
+        assert!(
+            games > 0,
+            "game tier: set OPFOR_CONSOLE_MENU_<GAME> for at least one console game"
+        );
     }
 }

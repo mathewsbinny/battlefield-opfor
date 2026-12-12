@@ -105,8 +105,7 @@ pub fn parse(text: &str, name: &str) -> Result<Vec<Line>, String> {
         if left.len() < 3 {
             return Err(at("missing member, offset or expected bytes"));
         }
-        let offset =
-            usize::from_str_radix(left[1], 16).map_err(|_| at("the offset must be hex"))?;
+        let offset = usize::from_str_radix(left[1], 16).map_err(|_| at("the offset must be hex"))?;
         let expected = left[2..]
             .iter()
             .map(|t| hex_byte(t))
@@ -138,8 +137,7 @@ pub fn parse(text: &str, name: &str) -> Result<Vec<Line>, String> {
 /// Apply `lines` to the archive's `members` in place (all or nothing: on an error the members are unchanged).
 pub fn apply(members: &mut [BigfEntry], lines: &[Line], name: &str) -> Result<Applied, String> {
     let mut work: Vec<BigfEntry> = members.to_vec();
-    let index =
-        |work: &[BigfEntry], m: &str| work.iter().position(|e| e.name.eq_ignore_ascii_case(m));
+    let index = |work: &[BigfEntry], m: &str| work.iter().position(|e| e.name.eq_ignore_ascii_case(m));
     let mut labels: Vec<(String, usize)> = Vec::new();
     let mut done = Applied::default();
     for l in lines {
@@ -151,8 +149,7 @@ pub fn apply(members: &mut [BigfEntry], lines: &[Line], name: &str) -> Result<Ap
                 text,
             } => {
                 let at = |msg: String| format!("{name} line {number}: {msg}");
-                let i = index(&work, member)
-                    .ok_or_else(|| at(format!("no member {member} in the movie")))?;
+                let i = index(&work, member).ok_or_else(|| at(format!("no member {member} in the movie")))?;
                 if labels.iter().any(|(k, _)| k == label) {
                     return Err(at(format!("label {label} defined twice")));
                 }
@@ -173,26 +170,17 @@ pub fn apply(members: &mut [BigfEntry], lines: &[Line], name: &str) -> Result<Ap
                 new,
             } => {
                 let at = |msg: String| format!("{name} line {number}: {msg}");
-                let i = index(&work, member)
-                    .ok_or_else(|| at(format!("no member {member} in the movie")))?;
+                let i = index(&work, member).ok_or_else(|| at(format!("no member {member} in the movie")))?;
                 let mut bytes = Vec::with_capacity(new.len() + 3);
                 for b in new {
                     match b {
                         NewByte::Byte(v) => bytes.push(*v),
                         NewByte::Label(k) => {
-                            let off = labels
-                                .iter()
-                                .find(|(n, _)| n == k)
-                                .map(|&(_, o)| o)
-                                .ok_or_else(|| {
-                                    at(format!(
-                                        "undefined label @{k} (an append line must define it first)"
-                                    ))
-                                })?;
+                            let off = labels.iter().find(|(n, _)| n == k).map(|&(_, o)| o).ok_or_else(|| {
+                                at(format!("undefined label @{k} (an append line must define it first)"))
+                            })?;
                             bytes.extend_from_slice(
-                                &u32::try_from(off)
-                                    .map_err(|_| at("label offset".into()))?
-                                    .to_le_bytes(),
+                                &u32::try_from(off).map_err(|_| at("label offset".into()))?.to_le_bytes(),
                             );
                         }
                     }
@@ -257,25 +245,15 @@ mod tests {
     /// The suite's own case (bc2-menu aptpatch `patches_and_appends`): the same bytes.
     #[test]
     fn patches_and_appends() {
-        let res = archive(&[
-            ("m.apt", &[1, 2, 3, 4, 5, 6, 7, 8, 9]),
-            ("m.const", &[0xAA; 6]),
-        ]);
+        let res = archive(&[("m.apt", &[1, 2, 3, 4, 5, 6, 7, 8, 9]), ("m.const", &[0xAA; 6])]);
         let text = "# a comment\nappend m.apt lbl \"hi#there\" # note\nm.apt 4 05 06 07 08 -> @lbl # point at it\nm.const 1 AA -> BB\n";
         let (out, done) = patch_res(&res, text, "t.patch").unwrap();
-        assert_eq!(
-            done,
-            Applied {
-                lines: 2,
-                appended: 1
-            }
-        );
+        assert_eq!(done, Applied { lines: 2, appended: 1 });
         let m = crate::bigf::parse(&out).unwrap();
         assert_eq!(
             m[0].data,
             [
-                1, 2, 3, 4, 12, 0, 0, 0, 9, 0, 0, 0, b'h', b'i', b'#', b't', b'h', b'e', b'r',
-                b'e', 0
+                1, 2, 3, 4, 12, 0, 0, 0, 9, 0, 0, 0, b'h', b'i', b'#', b't', b'h', b'e', b'r', b'e', 0
             ]
         );
         assert_eq!(m[1].data, [0xAA, 0xBB, 0xAA, 0xAA, 0xAA, 0xAA]);
@@ -313,12 +291,7 @@ mod tests {
     #[test]
     fn lines_apply_in_order() {
         let res = archive(&[("Main.apt", &[0x73, 0x87])]);
-        let (out, done) = patch_res(
-            &res,
-            "main.apt 0 73 -> 74\nmain.apt 0 74 87 -> 59 17\n",
-            "t",
-        )
-        .unwrap();
+        let (out, done) = patch_res(&res, "main.apt 0 73 -> 74\nmain.apt 0 74 87 -> 59 17\n", "t").unwrap();
         assert_eq!(done.lines, 2);
         assert_eq!(crate::bigf::parse(&out).unwrap()[0].data, [0x59, 0x17]);
     }

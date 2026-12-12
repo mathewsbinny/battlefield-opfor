@@ -28,10 +28,7 @@ pub(crate) fn repair_entries(entries: &mut [FbrbEntry], label: &str) -> (usize, 
                 functions += r.functions;
             }
             Ok((None, _)) => {}
-            Err(err) => println!(
-                "[apt-fn2-fix] {label}:{}: not read ({err}) - left as it is",
-                e.name
-            ),
+            Err(err) => println!("[apt-fn2-fix] {label}:{}: not read ({err}) - left as it is", e.name),
         }
     }
     (movies, functions, read)
@@ -43,10 +40,7 @@ fn bundles_under(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         if p.is_dir() {
             bundles_under(&p, out);
-        } else if p
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
-        {
+        } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fbrb")) {
             out.push(p);
         }
     }
@@ -59,10 +53,7 @@ pub fn fix_bundles(bundles: &[PathBuf], check: bool) -> Result<usize, String> {
         let (ver, mut entries) = match read_fbrb(b) {
             Ok(x) => x,
             Err(e) => {
-                println!(
-                    "[apt-fn2-fix] {}: not a bundle ({e}) - skipped",
-                    b.display()
-                );
+                println!("[apt-fn2-fix] {}: not a bundle ({e}) - skipped", b.display());
                 continue;
             }
         };
@@ -122,22 +113,17 @@ mod tests {
     /// every movie is either repaired with all of its functions exchanged, or left (a PC donor movie: at most a few
     /// functions read that way); the repair is idempotent; a PC bundle's movies are all left. Nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_FN2_BUNDLE=<converted bundle>[;...]"]
     fn real_bundles() {
-        let Some(v) = std::env::var_os("OPFOR_FN2_BUNDLE") else {
-            return;
-        };
+        let v = opfor_vfs::game_tier::var("OPFOR_FN2_BUNDLE");
         let (mut repaired, mut left) = (0, 0);
-        for p in v.to_string_lossy().split(';').filter(|p| !p.is_empty()) {
+        for p in v.split(';').filter(|p| !p.is_empty()) {
             let (_, entries) = read_fbrb(Path::new(p)).unwrap();
             for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();
                 eprintln!("{p}:{}: {r:?}", e.name);
                 if let Some(out) = out {
-                    assert_eq!(
-                        r.exchanged, r.functions,
-                        "{}: every function exchanged",
-                        e.name
-                    );
+                    assert_eq!(r.exchanged, r.functions, "{}: every function exchanged", e.name);
                     assert!(
                         opfor_apt::fn2::repair_res(&out).unwrap().0.is_none(),
                         "{}: idempotent",

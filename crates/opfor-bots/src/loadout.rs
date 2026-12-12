@@ -121,9 +121,7 @@ const MAX_KIT_SLOTS: usize = 16;
 const MAX_UNLOCKS: usize = 256;
 
 fn ptr(mem: &dyn GameMemory, addr: usize) -> Option<usize> {
-    mem.read_u32(addr)
-        .map(|v| v as usize)
-        .filter(|&p| p >= 0x1_0000)
+    mem.read_u32(addr).map(|v| v as usize).filter(|&p| p >= 0x1_0000)
 }
 
 /// A pointer array's elements (`begin` / `end` read at the two addresses), at most `max`.
@@ -260,18 +258,12 @@ mod tests {
         m.u32(kit + KIT_WEAPONS_COUNT, 4);
         m.u32(kit + KIT_WEAPONS_CAPACITY, 4);
         m.u32(kit + KIT_WEAPONS_DATA, weapons as u32);
-        for (i, bp) in [0x40_0000u32, 0x41_0000, 0, 0x43_0000]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, bp) in [0x40_0000u32, 0x41_0000, 0, 0x43_0000].into_iter().enumerate() {
             m.u32(weapons + 4 * i, bp);
         }
         m.u32(0x40_0000 + BLUEPRINT_OBJECT, 0x50_0000);
         m.u32(0x40_0000 + ASSET_NAME, 0x60_0000);
-        m.str(
-            0x60_0000,
-            "Objects/Weapons/Handheld/RU_rgl_AEK971/RU_rgl_AEK971",
-        );
+        m.str(0x60_0000, "Objects/Weapons/Handheld/RU_rgl_AEK971/RU_rgl_AEK971");
         m.u32(kit + KIT_UNLOCKS_BEGIN, unlocks as u32);
         m.u32(kit + KIT_UNLOCKS_END, (unlocks + 2 * UNLOCK_STRIDE) as u32);
         m.u32(unlocks + UNLOCK_SLOT, 1);
@@ -312,10 +304,7 @@ mod tests {
     #[test]
     fn the_variant_pass_is_skipped_for_bots_only() {
         let bots = BotPlayers::new();
-        assert!(
-            variant_pass_runs(&bots, 0x1234_0000),
-            "a human: DICE's pass"
-        );
+        assert!(variant_pass_runs(&bots, 0x1234_0000), "a human: DICE's pass");
         assert!(bots.insert(0x1234_0000));
         assert!(bots.insert(0x1234_0000), "twice is fine");
         assert!(!variant_pass_runs(&bots, 0x1234_0000), "a bot: skipped");
