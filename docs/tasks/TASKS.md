@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1093 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
+1094 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 1, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -16,10 +16,11 @@
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
 | UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
 
-## Ready to merge (0)
+## Ready to merge (1)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
+| DOCS-STD-SUITE | suite, bfo | docs | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard: Round DOCS-STD2 (_rounds/docs-std2/results.json): the suite's docs per DOCS-STD0's mapping table: Diataxis folders with the docs/user and docs/dev split, YAML front matter, ADRs 0001-0008 (bfo's map-editor rulings ... | DOCS-STD-BFO |  |
 
 ## Queued next (130)
 
@@ -150,11 +151,11 @@
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
 | CLIPPY-HOST1 | bfo | tooling | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating: From CI-32BIT1 (_rounds/ci-32bit1/results.json): opfor-host alone has 139 clippy errors on Rust 1.100.0 (53 collapsible_if, 48 manual C-string literals, 12 upper_case_acronyms on Win32 type names, 5 deref_addrof and ... |  |  |
 | DOCS-STD-BFO | bfo | docs | battlefield-opfor's docs rewritten to the DOCS-STD0 standard (the product first): The first rewrite round after the user approves DOCS-STD0's plan: bfo's docs folded, rewritten, renamed and moved per the mapping table, with the style guide and template; links valid (docs_check). Queued. | DOCS-STD0 |  |
-| DOCS-STD-SUITE | suite | docs | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: the suite's docs (READMEs, docs/, tools' docs; the spec keeps its own rule format) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
 | TEST-DATA1 | suite, bfo, xenolith | tooling | Game-data tests resolve their data from BFO_ROOT with a minimum count instead of skipping silently; bfo's game tier in bc2tools test game: The CI test audit's TEST-DATA1 item with the user's ruling of 2026-12-11 (a bfo game-data tier through BFO_ROOT): the env-gated tests that pass unrun when their data is missing become #[ignore = "game: ..."] and read ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
+| DOCS-STD2B | suite | docs | The suite's editor-architecture.md and spec/COVERAGE.md rewritten as built: Left by DOCS-STD2: docs/dev/explanation/editor-architecture.md (170 KB) has front matter but still carries its plan-era history and pointers to deleted bfo pages (bfo:docs/plans/map-editor.md, moved-in-KB2 notes) ... | DOCS-STD-SUITE |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
