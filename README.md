@@ -46,5 +46,7 @@ and never changes your BFBC2 install.
 - [Contributing](CONTRIBUTING.md): the checks a change must pass.
 
 ## Licence
-Battlefield OPFOR is MIT-licensed ([LICENSE](LICENSE)). The XMA2 audio decoder is LGPL-2.1-or-later and runs only
-inside the separate `utility\xenolith.exe` program. Third-party credits are in [CREDITS.md](CREDITS.md).
+Battlefield OPFOR is MIT-licensed ([LICENSE](LICENSE)). The XMA2 audio decoder (xenolith's `x360-xma`) is
+LGPL-2.1-or-later and runs only inside separate programs: `utility\xenolith.exe`, and the tool suite's
+`utility\bfbc2.exe` when a release includes it. The release zip's `THIRD-PARTY-NOTICES.txt` names the decoder's exact
+source and commit for each. Third-party credits are in [CREDITS.md](CREDITS.md).
