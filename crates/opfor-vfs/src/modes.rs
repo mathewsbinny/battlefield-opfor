@@ -20,12 +20,7 @@ pub enum ModeId {
 
 impl ModeId {
     /// All four playable eras in chronological blade order for the 4-Blade Hub.
-    pub const HUB_ORDER: [ModeId; 4] = [
-        ModeId::Bf1943,
-        ModeId::Vietnam,
-        ModeId::Bfbc1,
-        ModeId::Bfbc2,
-    ];
+    pub const HUB_ORDER: [ModeId; 4] = [ModeId::Bf1943, ModeId::Vietnam, ModeId::Bfbc1, ModeId::Bfbc2];
 
     /// Parse from a CLI/manifest string id.
     #[must_use]
@@ -78,6 +73,133 @@ impl ModeId {
     #[must_use]
     pub const fn engine_mode(self) -> i32 {
         self as i32
+    }
+}
+
+/// A playable era as the player picks it (BF43-ERA-02): what Setup installs, the launcher lists and the career is
+/// kept under. Every era runs on one native engine mode ([`EraId::mode`]); BF1943+ (`bf1943plus`) is its own era on
+/// BF1943's engine mode, an overlay module on BF1943 Vanilla's ([`EraId::base`]): its module holds only the bundles
+/// it changes, and every other bundle is read from Vanilla's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EraId {
+    Bfbc2,
+    Vietnam,
+    /// BF1943 Vanilla: BF1943's own three kits and weapon values (BF43-ERA-01).
+    Bf1943,
+    /// BF1943+: the Pacific War's four kits a side, the rebuild's BFBC2-convention weapon values, BFBC2's deploy
+    /// screen; an overlay on [`EraId::Bf1943`] (BF43-ERA-02).
+    Bf1943Plus,
+    Bfbc1,
+}
+
+impl EraId {
+    /// Every era, in the launcher's blade order (BF1943+ next to BF1943).
+    pub const ALL: [EraId; 5] = [
+        EraId::Bf1943,
+        EraId::Bf1943Plus,
+        EraId::Vietnam,
+        EraId::Bfbc1,
+        EraId::Bfbc2,
+    ];
+
+    /// The era a native engine mode runs by default (BF1943's is Vanilla).
+    #[must_use]
+    pub const fn of_mode(mode: ModeId) -> Self {
+        match mode {
+            ModeId::Bfbc2 => Self::Bfbc2,
+            ModeId::Vietnam => Self::Vietnam,
+            ModeId::Bf1943 => Self::Bf1943,
+            ModeId::Bfbc1 => Self::Bfbc1,
+        }
+    }
+
+    /// The native engine mode the era runs on.
+    #[must_use]
+    pub const fn mode(self) -> ModeId {
+        match self {
+            Self::Bfbc2 => ModeId::Bfbc2,
+            Self::Vietnam => ModeId::Vietnam,
+            Self::Bf1943 | Self::Bf1943Plus => ModeId::Bf1943,
+            Self::Bfbc1 => ModeId::Bfbc1,
+        }
+    }
+
+    /// The era's id: its module folder (`modules/<slug>`), `launch.ini`'s `mode=` and the manifest's `id`.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Bfbc2 => "bfbc2",
+            Self::Vietnam => "vietnam",
+            Self::Bf1943 => "bf1943",
+            Self::Bf1943Plus => "bf1943plus",
+            Self::Bfbc1 => "bfbc1",
+        }
+    }
+
+    /// The name the launcher and the server browser show.
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Bfbc2 => "Battlefield: Bad Company 2",
+            Self::Vietnam => "BFBC2: Vietnam",
+            Self::Bf1943 => "Battlefield 1943",
+            Self::Bf1943Plus => "Battlefield 1943+",
+            Self::Bfbc1 => "Battlefield: Bad Company",
+        }
+    }
+
+    /// The era an overlay era sits on (its module holds only what it changes), or `None`.
+    #[must_use]
+    pub const fn base(self) -> Option<Self> {
+        match self {
+            Self::Bf1943Plus => Some(Self::Bf1943),
+            _ => None,
+        }
+    }
+
+    /// The era's module layers, the top first: an overlay era's own, then its base's.
+    #[must_use]
+    pub fn layers(self) -> Vec<Self> {
+        let mut out = vec![self];
+        let mut e = self;
+        while let Some(b) = e.base() {
+            out.push(b);
+            e = b;
+        }
+        out
+    }
+
+    /// The era's kit set (`opfor_vfs::kitsets`): BF1943 Vanilla's or the Pacific War's; `None` for the eras whose
+    /// kits are their content's own.
+    #[must_use]
+    pub const fn kit_set(self) -> Option<&'static str> {
+        match self {
+            Self::Bf1943 => Some(crate::kitsets::BF1943_VANILLA),
+            Self::Bf1943Plus => Some(crate::kitsets::BF1943_PACIFIC),
+            _ => None,
+        }
+    }
+
+    /// The era's career folder under `user/` (stats, awards); `None` for BFBC2 and Vietnam, which keep `user/`
+    /// itself. BF1943+ has its own career, apart from Vanilla's (the Pacific awards decisions, 2026-11-15).
+    #[must_use]
+    pub const fn career_dir(self) -> Option<&'static str> {
+        match self {
+            Self::Bfbc2 | Self::Vietnam => None,
+            Self::Bf1943 => Some("bf1943"),
+            Self::Bf1943Plus => Some("bf1943plus"),
+            Self::Bfbc1 => Some("bfbc1"),
+        }
+    }
+
+    /// Parse an era id: BF1943+'s (`bf1943plus`, `bf1943+`, `1943plus`) or any [`ModeId::from_id`] name (its default
+    /// era).
+    #[must_use]
+    pub fn from_id(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "bf1943plus" | "bf1943+" | "1943plus" | "1943+" => Some(Self::Bf1943Plus),
+            other => ModeId::from_id(other).map(Self::of_mode),
+        }
     }
 }
 
@@ -159,9 +281,9 @@ impl ModeTable {
                 game_tips: "Menu/GameTips/pacific_GameTips",
                 minimap_icons: "menu/minimap/icons_pacific0",
                 minimap_icons_data: "menu/minimap/icons_pacific_data",
-                // BF1943 Vanilla's kit set (the default): BF1943's own three kits a side (Infantry, Rifleman, Scout;
-                // the user's baseline of 2026-12-04), read from its data (BF43-FIX-03); an install with the Pacific
-                // War's set has four ([`ModeTable::apply_installed_kit_set`], BF43-SETUP-03)
+                // BF1943 Vanilla's kit set: BF1943's own three kits a side (Infantry, Rifleman, Scout; the user's
+                // baseline of 2026-12-04), read from its data (BF43-FIX-03). BF1943+ runs on this engine mode with
+                // the Pacific War's four ([`ModeTable::apply_era`], BF43-ERA-02)
                 kit_count: crate::kitsets::bf1943_vanilla().kit_count(),
                 accent_hex: "#3ba6a8",
             },
@@ -206,11 +328,12 @@ impl ModeTable {
         self.specs[id as usize].kit_count = n;
     }
 
-    /// BF1943's kit count set from the kit set installed under `root` (`modules/bf1943/manifest.toml`).
-    pub fn apply_installed_kit_set(&mut self, root: &std::path::Path) {
-        let n = crate::kitsets::by_id(crate::kitsets::installed_bf1943(root))
-            .map_or(3, |s| s.kit_count());
-        self.set_kit_count(ModeId::Bf1943, n);
+    /// The engine mode's kit count set from the era that runs on it (BF43-ERA-02): BF1943 Vanilla's three or
+    /// BF1943+'s four; the other eras keep theirs.
+    pub fn apply_era(&mut self, era: EraId) {
+        if let Some(set) = era.kit_set().and_then(crate::kitsets::by_id) {
+            self.set_kit_count(era.mode(), set.kit_count());
+        }
     }
 
     /// Resolve a requested mode; if not installed, safely falls back to BFBC2.
@@ -256,10 +379,7 @@ mod tests {
         assert_eq!(t.spec(ModeId::Bf1943).menu_config, "pacific_menuConfig");
         assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "bc1_menuConfig");
         for id in ModeId::HUB_ORDER {
-            assert!(
-                t.spec(id).menu_config.len() < 31,
-                "fits the host's 32-byte name buffer"
-            );
+            assert!(t.spec(id).menu_config.len() < 31, "fits the host's 32-byte name buffer");
         }
     }
 
@@ -283,10 +403,7 @@ mod tests {
         );
         assert_eq!(
             (ww2.minimap_icons, ww2.minimap_icons_data),
-            (
-                "menu/minimap/icons_pacific0",
-                "menu/minimap/icons_pacific_data"
-            )
+            ("menu/minimap/icons_pacific0", "menu/minimap/icons_pacific_data")
         );
         let nam = t.spec(ModeId::Vietnam);
         assert_ne!(ww2.hud_config, nam.hud_config);
@@ -295,11 +412,7 @@ mod tests {
         assert_ne!(bc1.hud_config, nam.hud_config);
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
-            assert!(
-                s.hud_config.len() < 63
-                    && s.minimap_icons.len() < 63
-                    && s.minimap_icons_data.len() < 63
-            );
+            assert!(s.hud_config.len() < 63 && s.minimap_icons.len() < 63 && s.minimap_icons_data.len() < 63);
         }
     }
 
@@ -328,13 +441,44 @@ mod tests {
     #[test]
     fn kit_counts_per_era() {
         let t = ModeTable::new(0x0F);
-        let ids = [
-            ModeId::Bfbc2,
-            ModeId::Vietnam,
-            ModeId::Bf1943,
-            ModeId::Bfbc1,
-        ];
+        let ids = [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1];
         let counts: Vec<u8> = ids.into_iter().map(|id| t.spec(id).kit_count).collect();
         assert_eq!(counts, [4, 4, 3, 5]);
+        // BF1943+ runs on BF1943's engine mode with the Pacific War's four kits (BF43-ERA-02)
+        let mut plus = ModeTable::new(0x0F);
+        plus.apply_era(EraId::Bf1943Plus);
+        assert_eq!(plus.spec(ModeId::Bf1943).kit_count, 4);
+        plus.apply_era(EraId::Bf1943);
+        assert_eq!(plus.spec(ModeId::Bf1943).kit_count, 3);
+        plus.apply_era(EraId::Vietnam);
+        assert_eq!(plus.spec(ModeId::Vietnam).kit_count, 4);
+    }
+
+    /// BF43-ERA-02: BF1943+ is its own era on BF1943's engine mode, layered on Vanilla, with its own career.
+    #[test]
+    fn bf1943_plus_is_an_overlay_era_on_bf1943() {
+        assert_eq!(EraId::from_id("bf1943plus"), Some(EraId::Bf1943Plus));
+        assert_eq!(EraId::from_id("BF1943+"), Some(EraId::Bf1943Plus));
+        assert_eq!(EraId::from_id("bf1943"), Some(EraId::Bf1943));
+        assert_eq!(EraId::from_id("pacific"), Some(EraId::Bf1943));
+        assert_eq!(EraId::from_id("nam"), Some(EraId::Vietnam));
+        assert_eq!(EraId::from_id("bf1943-plus"), None);
+        // the engine mode id keeps knowing four modes only
+        assert_eq!(ModeId::from_id("bf1943plus"), None);
+        assert_eq!(EraId::Bf1943Plus.mode(), ModeId::Bf1943);
+        assert_eq!(EraId::Bf1943Plus.base(), Some(EraId::Bf1943));
+        assert_eq!(EraId::Bf1943Plus.layers(), [EraId::Bf1943Plus, EraId::Bf1943]);
+        assert_eq!(EraId::Bf1943.layers(), [EraId::Bf1943]);
+        assert_eq!(EraId::Bf1943.kit_set(), Some("bf1943-vanilla"));
+        assert_eq!(EraId::Bf1943Plus.kit_set(), Some("bf1943-pacific"));
+        assert_ne!(EraId::Bf1943.career_dir(), EraId::Bf1943Plus.career_dir());
+        for e in EraId::ALL {
+            assert_eq!(EraId::from_id(e.slug()), Some(e));
+            assert_eq!(EraId::of_mode(e.mode()).mode(), e.mode());
+        }
+        for m in ModeId::HUB_ORDER {
+            assert_eq!(EraId::of_mode(m).mode(), m);
+            assert_eq!(EraId::of_mode(m).base(), None);
+        }
     }
 }

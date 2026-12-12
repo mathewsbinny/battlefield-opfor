@@ -48,8 +48,7 @@ fn lock_to_check() -> Option<String> {
 
 /// The `rev = "..."` values of opfor-cli's xenolith git dependencies.
 fn pinned_revs() -> Vec<String> {
-    let manifest =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    let manifest = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
     manifest
         .lines()
         .filter(|l| l.trim_start().starts_with("x360-") && l.contains("xenolith.git"))
@@ -96,9 +95,7 @@ fn xenolith_crates_resolve_from_the_pinned_git_rev() {
                  (README, \"Building against a local xenolith checkout\")"
             ),
             Some(s) => assert!(
-                s.starts_with("git+https://github.com/")
-                    && s.contains("/xenolith.git")
-                    && s.contains(&want),
+                s.starts_with("git+https://github.com/") && s.contains("/xenolith.git") && s.contains(&want),
                 "Cargo.lock: {name} resolves from {s}, not xenolith.git at the pinned rev {}",
                 revs[0]
             ),

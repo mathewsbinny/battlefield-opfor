@@ -6,6 +6,7 @@ pub mod fonts1943;
 pub mod icons1943;
 pub mod kits1943;
 pub mod loc1;
+pub mod plus1943;
 pub mod recipe;
 pub mod recipe_cli;
 pub mod recolour1943;

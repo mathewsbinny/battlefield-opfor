@@ -54,9 +54,7 @@ pub unsafe fn install() -> usize {
             if unsafe { crate::hooks::write_code(PLATFORM_PUSH + 1, &ptr) } {
                 PATCHED.store(true, Ordering::Release);
                 LAST_DEVICE.store(0xFF, Ordering::Release);
-                crate::log_line(
-                    "prompts: dynamic extern.platform ('Win32' <-> 'Xenon' <-> 'Ps3') installed",
-                );
+                crate::log_line("prompts: dynamic extern.platform ('Win32' <-> 'Xenon' <-> 'Ps3') installed");
                 return 1;
             }
         }
@@ -97,10 +95,7 @@ mod tests {
     #[test]
     fn playstation_writes_exact_case_ps3() {
         for era in [ModeId::Bfbc2, ModeId::Bf1943, ModeId::Bfbc1] {
-            assert_eq!(
-                text(platform_str(InputDevice::GamepadPlayStation, era)),
-                "Ps3"
-            );
+            assert_eq!(text(platform_str(InputDevice::GamepadPlayStation, era)), "Ps3");
         }
     }
 
@@ -113,17 +108,8 @@ mod tests {
 
     #[test]
     fn keyboard_is_win32_in_bfbc2_and_xenon_in_console_eras() {
-        assert_eq!(
-            text(platform_str(InputDevice::KeyboardMouse, ModeId::Bfbc2)),
-            "Win32"
-        );
-        assert_eq!(
-            text(platform_str(InputDevice::KeyboardMouse, ModeId::Bf1943)),
-            "Xenon"
-        );
-        assert_eq!(
-            text(platform_str(InputDevice::KeyboardMouse, ModeId::Bfbc1)),
-            "Xenon"
-        );
+        assert_eq!(text(platform_str(InputDevice::KeyboardMouse, ModeId::Bfbc2)), "Win32");
+        assert_eq!(text(platform_str(InputDevice::KeyboardMouse, ModeId::Bf1943)), "Xenon");
+        assert_eq!(text(platform_str(InputDevice::KeyboardMouse, ModeId::Bfbc1)), "Xenon");
     }
 }

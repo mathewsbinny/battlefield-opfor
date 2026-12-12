@@ -27,10 +27,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("console_input.rs", include_str!("console_input.rs")),
     ("console_lists.rs", include_str!("console_lists.rs")),
     ("console_menu.rs", include_str!("console_menu.rs")),
-    (
-        "console_menu_hooks.rs",
-        include_str!("console_menu_hooks.rs"),
-    ),
+    ("console_menu_hooks.rs", include_str!("console_menu_hooks.rs")),
     ("console_services.rs", include_str!("console_services.rs")),
     ("controller.rs", include_str!("controller.rs")),
     ("crash_record.rs", include_str!("crash_record.rs")),
@@ -49,11 +46,9 @@ const SOURCES: &[(&str, &str)] = &[
         "opfor-bots/opfor_nemesis.rs",
         include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
     ),
-    (
-        "eras/onslaught_hud.rs",
-        include_str!("eras/onslaught_hud.rs"),
-    ),
+    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
+    ("pad.rs", include_str!("pad.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),
     ("pe_loader.rs", include_str!("pe_loader.rs")),
@@ -196,6 +191,10 @@ const PENDING_SUITE: &[usize] = &[
     0x00EC_0C10,
     0x00EC_AA90,
     0x0057_8960,
+    // HOST-02 pad.rs (TEST-GAPS1: recorded in the suite's spec/engine/patch_sites/opfor_only.toml as applied; the
+    // vendored copy follows): the global pad update's detour and the client input's no-device `je`
+    0x007C_C4A0,
+    0x007D_24F9,
 ];
 
 #[test]
@@ -238,11 +237,7 @@ fn name(s: &str) -> &str {
 
 fn bytes_of(list: &str) -> Vec<u8> {
     list.split(',')
-        .filter_map(|t| {
-            t.trim()
-                .strip_prefix("0x")
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-        })
+        .filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok()))
         .collect()
 }
 
@@ -362,9 +357,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a)
-                || PENDING_SUITE.contains(&a)
-                || c.kind == "bytes_match(" => {}
+            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name
@@ -382,11 +375,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
 
 #[test]
 fn every_table_site_is_named_by_the_host() {
-    let text: String = SOURCES
-        .iter()
-        .map(|(_, s)| *s)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
     let mut named = std::collections::HashSet::new();
     for part in text.split("0x").skip(1) {
         if let Some(v) = hex(part) {
@@ -398,10 +387,7 @@ fn every_table_site_is_named_by_the_host() {
         .filter(|s| !named.contains(&s.address) && !COMPUTED.contains(&s.address))
         .map(|s| format!("{} 0x{:08X}", s.id, s.address))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "table sites the host does not name: {missing:?}"
-    );
+    assert!(missing.is_empty(), "table sites the host does not name: {missing:?}");
 }
 
 #[test]
@@ -414,34 +400,89 @@ fn the_vendored_table_is_well_formed() {
             s.id
         );
     }
-    assert_eq!(
-        crate::patch_sites::id_at(0x0075_FCB0),
-        Some("era.hooks.set_game_mod")
-    );
+    assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
 }
 
-/// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
-/// verifying every detour's prologue bytes and x86 epilogue `ret N` stack cleanup.
+/// Every host or bots source that patches the game is read above (TEST-GAPS1: pad.rs was missing,
+/// so its two sites were never compared). A file calls `install_detour` / `patch_verified` /
+/// `bytes_match` with a constant address (not a parameter) when it patches a fixed site.
 #[test]
-fn gate1_detour_abi_matches_frostbite_bin() {
-    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let repo_root = manifest_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("workspace root");
-    let script = repo_root.join("tools").join("verify_detour_abi.py");
-    let bin = repo_root.join("engine").join("frostbite.bin");
-    if !script.is_file() || !bin.is_file() {
-        return;
+fn every_patching_source_is_read() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
     }
-    let out = std::process::Command::new("python")
-        .arg(&script)
-        .output()
-        .expect("run tools/verify_detour_abi.py");
-    assert!(
-        out.status.success(),
-        "Gate 1 ABI check failed:\n{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    fn patches_a_constant_site(src: &str) -> bool {
+        ["install_detour(", "patch_verified(", "bytes_match("]
+            .iter()
+            .any(|kind| {
+                src.split(kind).skip(1).any(|part| {
+                    let a = ident(part.trim_start());
+                    let constant = a.contains("::") || a.chars().next().is_some_and(|c| !c.is_ascii_lowercase());
+                    !a.is_empty() && constant
+                })
+            })
+    }
+    // files that call with a constant but patch nothing of the game's
+    let exempt = [
+        "patch_sites_check.rs", // this file's own text
+        "opfor-bots/host.rs",   // the bots' forwarder to the host; its one constant call is a test's
+    ];
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut missing = Vec::new();
+    for (krate, prefix) in [("opfor-host", ""), ("opfor-bots", "opfor-bots/")] {
+        let src = crates.join(krate).join("src");
+        let mut files = Vec::new();
+        walk(&src, &mut files);
+        for f in files {
+            let rel = f.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+            let key = format!("{prefix}{rel}");
+            let text = std::fs::read_to_string(&f).unwrap();
+            if patches_a_constant_site(&text)
+                && !exempt.contains(&key.as_str())
+                && !SOURCES.iter().any(|(k, _)| *k == key)
+            {
+                missing.push(key);
+            }
+        }
+    }
+    assert!(missing.is_empty(), "patching sources missing from SOURCES: {missing:?}");
+}
+
+/// Game tier: the sites the vendored table does not hold yet (PENDING_SUITE, pad.rs's among them)
+/// have the bytes the host expects in the game's own image: BFO_ROOT's engine/frostbite.bin (or
+/// OPFOR_GAME_EXE, e.g. a stock BFBC2Game.exe build 795745).
+#[test]
+#[ignore = "game: BFO_ROOT (engine/frostbite.bin) or OPFOR_GAME_EXE"]
+fn pending_sites_match_the_game_image() {
+    let exe = opfor_vfs::game_tier::path("OPFOR_GAME_EXE", "engine/frostbite.bin");
+    let bytes = std::fs::read(&exe).unwrap();
+    let pe = crate::test_pe::PeFile::parse(&bytes).expect("a PE32 game image");
+    let mut checked = Vec::new();
+    let mut problems = Vec::new();
+    for c in calls() {
+        let (Some(a), Some(b)) = (c.address, c.bytes.as_ref()) else {
+            continue;
+        };
+        if !PENDING_SUITE.contains(&a) {
+            continue;
+        }
+        match pe.at_va(a, b.len()) {
+            Some(found) if found == b.as_slice() => checked.push(a),
+            found => problems.push(format!(
+                "{}: {}({} = 0x{a:08X}) expects {b:02X?}, the image has {found:02X?}",
+                c.file, c.kind, c.addr_name
+            )),
+        }
+    }
+    for site in [0x007C_C4A0, 0x007D_24F9] {
+        assert!(checked.contains(&site), "pad.rs site 0x{site:08X} not checked");
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

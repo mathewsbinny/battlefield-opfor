@@ -89,12 +89,7 @@ pub struct DecodeOptions {
 }
 
 /// Decodes one channel-0x23 message (payload offsets per doc 07 7.1's table).
-pub fn decode_message(
-    mem: &dyn MemRead,
-    ty: u32,
-    msg: usize,
-    opts: DecodeOptions,
-) -> Vec<PartReport> {
+pub fn decode_message(mem: &dyn MemRead, ty: u32, msg: usize, opts: DecodeOptions) -> Vec<PartReport> {
     let mut out = Vec::new();
     match ty {
         MSG_PART_STATE => {
@@ -127,8 +122,7 @@ pub fn decode_message(
         }
         MSG_PART_LIST => {
             // +0x28 object id, +0x2C part index, +0x50 destroyed (byte).
-            if let (Some(object), Some(part), Some(d)) =
-                (mem.u32(msg + 0x28), mem.u32(msg + 0x2C), mem.u8(msg + 0x50))
+            if let (Some(object), Some(part), Some(d)) = (mem.u32(msg + 0x28), mem.u32(msg + 0x2C), mem.u8(msg + 0x50))
             {
                 out.push(PartReport::Part {
                     object,
@@ -141,8 +135,7 @@ pub fn decode_message(
         }
         MSG_GROUP_PART => {
             // +0x28 member's object id (INF-2: the member's SpawnDatas Enumeration), +0x2C part, +0x60 destroyed.
-            if let (Some(object), Some(part), Some(d)) =
-                (mem.u32(msg + 0x28), mem.u32(msg + 0x2C), mem.u8(msg + 0x60))
+            if let (Some(object), Some(part), Some(d)) = (mem.u32(msg + 0x28), mem.u32(msg + 0x2C), mem.u8(msg + 0x60))
             {
                 out.push(PartReport::Part {
                     object: if object < REF_GROUP_MEMBER {
@@ -183,11 +176,7 @@ pub struct FeedCounters {
 }
 
 /// Turns part reports into causeway nav events with the level's part table.
-pub fn reports_to_events(
-    reports: &[PartReport],
-    parts: &PartTable,
-    c: &mut FeedCounters,
-) -> Vec<NavEvent> {
+pub fn reports_to_events(reports: &[PartReport], parts: &PartTable, c: &mut FeedCounters) -> Vec<NavEvent> {
     let mut out = Vec::new();
     for r in reports {
         match *r {
@@ -205,11 +194,7 @@ pub fn reports_to_events(
                 match parts.cw_state(object, part, game_index, destroyed) {
                     Some(state) => {
                         c.part_events += 1;
-                        out.push(NavEvent::PartState {
-                            object,
-                            part,
-                            state,
-                        });
+                        out.push(NavEvent::PartState { object, part, state });
                     }
                     None if parts.state_count(object, part).is_none() => c.unknown_objects += 1,
                     None => c.ambiguous += 1,
@@ -485,13 +470,7 @@ pub mod live {
     }
 
     /// `onMessage(channel, type, message, extra)`: decode at once (the message may not outlive the call) and queue.
-    unsafe extern "thiscall" fn on_message(
-        _this: *const Listener,
-        channel: u32,
-        ty: u32,
-        msg: usize,
-        _extra: usize,
-    ) {
+    unsafe extern "thiscall" fn on_message(_this: *const Listener, channel: u32, ty: u32, msg: usize, _extra: usize) {
         if channel != CHANNEL_DESTRUCTION {
             return;
         }
@@ -553,13 +532,17 @@ pub mod live {
         let first = DIAG_MM.swap(mm, Ordering::Relaxed) != mm;
         let Some(vt) = GameMem.ptr(mm) else {
             if first {
-                crate::host::log_line(&format!("causeway: listener: manager {mm:#010X} has no readable vtable"));
+                crate::host::log_line(&format!(
+                    "causeway: listener: manager {mm:#010X} has no readable vtable"
+                ));
             }
             return None;
         };
         let Some(reg) = GameMem.u32(vt + super::MM_REGISTER_SLOT).map(|r| r as usize) else {
             if first {
-                crate::host::log_line(&format!("causeway: listener: manager {mm:#010X} vtable {vt:#010X} slot unreadable"));
+                crate::host::log_line(&format!(
+                    "causeway: listener: manager {mm:#010X} vtable {vt:#010X} slot unreadable"
+                ));
             }
             return None;
         };
@@ -585,7 +568,9 @@ pub mod live {
         if ok == 0 {
             // never call it again on this manager: a fault inside its lock leaves the lock held
             REGISTERED_WITH.store(mm, Ordering::Relaxed);
-            crate::host::log_line(&format!("causeway: listener: register call on {mm:#010X} faulted; not retried"));
+            crate::host::log_line(&format!(
+                "causeway: listener: register call on {mm:#010X} faulted; not retried"
+            ));
             return None;
         }
         (ok != 0).then(|| {
@@ -596,18 +581,12 @@ pub mod live {
 
     /// The reports queued since the last call.
     pub fn drain() -> Vec<PartReport> {
-        QUEUE
-            .lock()
-            .map(|mut q| std::mem::take(&mut *q))
-            .unwrap_or_default()
+        QUEUE.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
     }
 
     /// The raw `(type, message)` pairs seen since the last call (`causeway_event_log`).
     pub fn drain_raw() -> Vec<(u32, u32)> {
-        RAW_LOG
-            .lock()
-            .map(|mut q| std::mem::take(&mut *q))
-            .unwrap_or_default()
+        RAW_LOG.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
     }
 
     /// Messages seen on channel 0x23.
@@ -733,15 +712,7 @@ mod tests {
             vec![PartReport::Object { object: 200 }]
         );
         // Unreadable or other types: nothing.
-        assert!(
-            decode_message(
-                &Mem::default(),
-                MSG_PART_STATE,
-                MSG,
-                DecodeOptions::default()
-            )
-            .is_empty()
-        );
+        assert!(decode_message(&Mem::default(), MSG_PART_STATE, MSG, DecodeOptions::default()).is_empty());
         assert!(decode_message(&o, 0x12, MSG, DecodeOptions::default()).is_empty());
     }
 
@@ -800,9 +771,6 @@ mod tests {
         });
         let n = t.end_tick().new[0];
         t.mark_registered(n);
-        assert_eq!(
-            t.end_tick().events,
-            vec![NavEvent::VehicleGone { vehicle: n }]
-        );
+        assert_eq!(t.end_tick().events, vec![NavEvent::VehicleGone { vehicle: n }]);
     }
 }

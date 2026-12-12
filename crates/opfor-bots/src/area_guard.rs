@@ -31,11 +31,7 @@ pub enum GuardAction {
 
 /// An objective's key: its position on a 1 m grid.
 fn key(p: [f32; 3]) -> [i32; 3] {
-    [
-        p[0].round() as i32,
-        p[1].round() as i32,
-        p[2].round() as i32,
-    ]
+    [p[0].round() as i32, p[1].round() as i32, p[2].round() as i32]
 }
 
 /// The guard's state for one match.
@@ -83,11 +79,7 @@ impl AreaGuard {
             return GuardAction::ReturnTo(home.unwrap_or(*back));
         }
         // Newly outside: back to the oldest kept inside position (a few metres inside the edge).
-        let back = self
-            .inside
-            .get(&pid)
-            .and_then(|t| t.front())
-            .map_or(pos, |f| f.1);
+        let back = self.inside.get(&pid).and_then(|t| t.front()).map_or(pos, |f| f.1);
         self.outside.insert(pid, back);
         self.turned_back += 1;
         if let Some(obj) = objective {
@@ -107,10 +99,7 @@ impl AreaGuard {
     /// The objective a bot of `team` should head for instead of `objective` (itself unless it is out of bounds).
     #[must_use]
     pub fn front_for(&self, team: u16, objective: [f32; 3]) -> [f32; 3] {
-        self.fronts
-            .get(&(team, key(objective)))
-            .copied()
-            .unwrap_or(objective)
+        self.fronts.get(&(team, key(objective))).copied().unwrap_or(objective)
     }
 
     /// Whether `objective` is out of bounds for `team`.
@@ -148,11 +137,7 @@ pub fn walk_toward(pos: [f32; 3], goal: [f32; 3]) -> Option<(f32, f32, f32)> {
 /// Players listed outside one combat area, each with its seconds left: the list entries' reference cells
 /// (`entry +0`) and time left (`entry +4`, f32), read with `read`; a cell holds the player `+0xC18` (0 when the
 /// player is gone).
-pub fn listed_players(
-    begin: usize,
-    end: usize,
-    read: impl Fn(usize) -> Option<u32>,
-) -> Vec<(usize, f32)> {
+pub fn listed_players(begin: usize, end: usize, read: impl Fn(usize) -> Option<u32>) -> Vec<(usize, f32)> {
     const ENTRY: usize = 12;
     const PLAYER_IN_CELL: usize = 0xC18;
     let mut out = Vec::new();
@@ -183,19 +168,13 @@ mod tests {
         for i in 0..10 {
             let t = i as f32 * 0.5;
             let pos = [24.0, 55.0, 400.0 - 5.0 * i as f32];
-            assert_eq!(
-                g.observe(t, 1, 1, pos, false, Some(enemy_base)),
-                GuardAction::None
-            );
+            assert_eq!(g.observe(t, 1, 1, pos, false, Some(enemy_base)), GuardAction::None);
         }
         // at t 5.0 the game lists it outside; it goes back to the oldest inside point of the last 3 s (t 1.5)
         let out = g.observe(5.0, 1, 1, [24.0, 55.0, 350.0], true, Some(enemy_base));
         assert_eq!(out, GuardAction::ReturnTo([24.0, 55.0, 385.0]));
         // the same point while it stays outside
-        assert_eq!(
-            g.observe(5.5, 1, 1, [24.0, 55.0, 352.0], true, Some(enemy_base)),
-            out
-        );
+        assert_eq!(g.observe(5.5, 1, 1, [24.0, 55.0, 352.0], true, Some(enemy_base)), out);
         assert_eq!(g.turned_back, 1);
         // its team's bots now head for the front, the other team's do not
         assert!(g.is_blocked(1, enemy_base));
@@ -227,10 +206,7 @@ mod tests {
         // goal along -X: forward (-sin yaw, cos yaw) = (-1, 0) -> yaw pi/2
         let (_, _, yaw) = walk_toward([0.0; 3], [-10.0, 0.0, 0.0]).expect("walk");
         assert!((yaw - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
-        assert!(
-            walk_toward([0.0; 3], [0.1, 5.0, 0.1]).is_none(),
-            "already there"
-        );
+        assert!(walk_toward([0.0; 3], [0.1, 5.0, 0.1]).is_none(), "already there");
     }
 
     #[test]
@@ -246,14 +222,8 @@ mod tests {
                 _ => None,
             }
         };
-        assert_eq!(
-            listed_players(0x1000, 0x1018, mem),
-            vec![(0x2000_0000, 2.5)]
-        );
-        assert!(
-            listed_players(0x1000, 0x1001, mem).is_empty(),
-            "not whole entries"
-        );
+        assert_eq!(listed_players(0x1000, 0x1018, mem), vec![(0x2000_0000, 2.5)]);
+        assert!(listed_players(0x1000, 0x1001, mem).is_empty(), "not whole entries");
         assert!(listed_players(0, 0, mem).is_empty());
     }
 }

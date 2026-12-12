@@ -67,10 +67,7 @@ pub(crate) fn lower_entries(entries: &mut [FbrbEntry], label: &str) -> (usize, u
                 refs += n;
             }
             Ok(None) => {}
-            Err(err) => println!(
-                "[refs-case] {label}:{}: not read ({err}) - left as it is",
-                e.name
-            ),
+            Err(err) => println!("[refs-case] {label}:{}: not read ({err}) - left as it is", e.name),
         }
     }
     (parts, refs)
@@ -82,10 +79,7 @@ fn bundles_under(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         if p.is_dir() {
             bundles_under(&p, out);
-        } else if p
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
-        {
+        } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fbrb")) {
             out.push(p);
         }
     }
@@ -97,12 +91,7 @@ pub fn fix_bundles(bundles: &[PathBuf], check: bool) -> Result<usize, String> {
     for b in bundles {
         // only the header first: a bundle without partitions (the 2 GB streaming bundle) is never read whole
         match x360_frostbite::fbrb::entries_path(b) {
-            Ok(h)
-                if !h
-                    .entries
-                    .iter()
-                    .any(|e| e.name.to_ascii_lowercase().ends_with(".dbx")) =>
-            {
+            Ok(h) if !h.entries.iter().any(|e| e.name.to_ascii_lowercase().ends_with(".dbx")) => {
                 continue;
             }
             Ok(_) => {}
@@ -213,9 +202,7 @@ mod tests {
         assert_eq!(n, 2, "the local and the external reference; null is left");
         let xml = to_xml(&out);
         assert!(xml.contains(r#"ref="250da03c-32f6-40db-9bd4-e11d6f050470""#));
-        assert!(xml.contains(
-            r#"ref="levels/sp_01_greenacres/materials_xenon/d1cbe90b-d5b9-4161-b517-8d0259034605""#
-        ));
+        assert!(xml.contains(r#"ref="levels/sp_01_greenacres/materials_xenon/d1cbe90b-d5b9-4161-b517-8d0259034605""#));
         assert!(xml.contains(r#"ref="null""#));
         // instance GUIDs, the primary instance, ids and texts keep their case (DICE's instance GUIDs are upper case)
         assert!(xml.contains(r#"<instance guid="250DA03C-32F6-40DB-9BD4-E11D6F050470""#));
@@ -240,17 +227,13 @@ mod tests {
     /// `OPFOR_REFS_BUNDLE=<installed level-00.fbrb>`: after the repair no reference of the bundle has an upper-case
     /// letter and every local reference names an instance of its partition (case ignored). Nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_REFS_BUNDLE=<installed level-00.fbrb>"]
     fn real_bundle() {
-        let Some(p) = std::env::var_os("OPFOR_REFS_BUNDLE") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_REFS_BUNDLE");
         let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
         let (parts, refs) = lower_entries(&mut entries, "test");
         eprintln!("{parts} partition(s), {refs} reference(s) lowered");
-        for e in entries
-            .iter()
-            .filter(|e| e.name.to_ascii_lowercase().ends_with(".dbx"))
-        {
+        for e in entries.iter().filter(|e| e.name.to_ascii_lowercase().ends_with(".dbx")) {
             let Ok(d) = EditDbx::parse(&e.data) else {
                 continue;
             };
@@ -265,19 +248,9 @@ mod tests {
             for &root in d.roots() {
                 for n in d.walk(root) {
                     if let Some(r) = d.attr(n, b"ref") {
-                        assert!(
-                            !needs_lowering(r),
-                            "{}: {}",
-                            e.name,
-                            String::from_utf8_lossy(r)
-                        );
+                        assert!(!needs_lowering(r), "{}: {}", e.name, String::from_utf8_lossy(r));
                         if r.len() == 36 && !r.contains(&b'/') {
-                            assert!(
-                                guids.contains(r),
-                                "{}: dangling {}",
-                                e.name,
-                                String::from_utf8_lossy(r)
-                            );
+                            assert!(guids.contains(r), "{}: dangling {}", e.name, String::from_utf8_lossy(r));
                         }
                     }
                 }

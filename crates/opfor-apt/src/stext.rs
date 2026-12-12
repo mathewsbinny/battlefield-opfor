@@ -77,10 +77,8 @@ pub fn check_apt(apt: &[u8], movie: usize) -> Result<Report, String> {
             why,
         };
         if records.saturating_add(n.saturating_mul(RECORD_BYTES)) > apt.len() {
-            rep.bad.push(bad(
-                records,
-                format!("{n} records at {records:#x} run past the .apt"),
-            ));
+            rep.bad
+                .push(bad(records, format!("{n} records at {records:#x} run past the .apt")));
             continue;
         }
         for k in 0..n {
@@ -89,18 +87,14 @@ pub fn check_apt(apt: &[u8], movie: usize) -> Result<Report, String> {
             let glyphs = r(at + 0x30)? as usize;
             let array = r(at + 0x34)? as usize;
             let Some((fp, FONT)) = character(font) else {
-                rep.bad.push(bad(
-                    at,
-                    format!("font {font:#x} is not a font of the movie"),
-                ));
+                rep.bad
+                    .push(bad(at, format!("font {font:#x} is not a font of the movie")));
                 continue;
             };
             let in_font = r(fp + 12)? as usize;
             if array.saturating_add(glyphs.saturating_mul(4)) > apt.len() {
-                rep.bad.push(bad(
-                    at,
-                    format!("{glyphs} glyphs at {array:#x} run past the .apt"),
-                ));
+                rep.bad
+                    .push(bad(at, format!("{glyphs} glyphs at {array:#x} run past the .apt")));
                 continue;
             }
             let past = (0..glyphs)
@@ -180,11 +174,7 @@ pub fn sample_apt(old_converter: bool) -> Vec<u8> {
         0x140,
     ];
     for (k, w) in words.into_iter().enumerate() {
-        let w = if old_converter && k >= 7 {
-            w.swap_bytes()
-        } else {
-            w
-        };
+        let w = if old_converter && k >= 7 { w.swap_bytes() } else { w };
         put(&mut a, 0x100 + 4 * k, w);
     }
     for (g, (index, advance)) in [(44i16, 100i16), (39, 111)].into_iter().enumerate() {
@@ -234,11 +224,7 @@ mod tests {
         assert_eq!((rep.texts, rep.records, rep.bad.len()), (1, 1, 1));
         assert_eq!(rep.bad[0].character, 2);
         assert_eq!(rep.bad[0].at, 0x100);
-        assert!(
-            rep.bad[0].why.contains("run past the .apt"),
-            "{}",
-            rep.bad[0].why
-        );
+        assert!(rep.bad[0].why.contains("run past the .apt"), "{}", rep.bad[0].why);
     }
 
     #[test]
@@ -247,9 +233,7 @@ mod tests {
         a[0x140..0x142].copy_from_slice(&51u16.to_le_bytes());
         let rep = check_apt(&a, 0x10).unwrap();
         assert!(
-            rep.bad[0]
-                .why
-                .contains("glyph index 51 past font 0x1's 51 glyphs"),
+            rep.bad[0].why.contains("glyph index 51 past font 0x1's 51 glyphs"),
             "{:?}",
             rep.bad
         );

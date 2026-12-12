@@ -153,10 +153,7 @@ struct GearWatch {
 static STATIONS: Mutex<Option<HashMap<usize, Station>>> = Mutex::new(None);
 static BOAT_REQ: Mutex<Option<BoatRequest>> = Mutex::new(None);
 static BOAT_PENDING_HINT: AtomicBool = AtomicBool::new(false);
-static DRIVER_WATCH: Mutex<DriverWatch> = Mutex::new(DriverWatch {
-    boat: 0,
-    opened: false,
-});
+static DRIVER_WATCH: Mutex<DriverWatch> = Mutex::new(DriverWatch { boat: 0, opened: false });
 static GEAR_WATCH: Mutex<GearWatch> = Mutex::new(GearWatch {
     plane: 0,
     up: false,
@@ -303,9 +300,7 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
 
     // 1. Tank horn on H key (Sherman / Chi-Ha)
     if sid == "Sherman" || sid == "Chi-Ha" {
-        let down = unsafe {
-            (GetAsyncKeyState(b'H' as i32) as u16 & 0x8000) != 0 && !GetForegroundWindow().is_null()
-        };
+        let down = unsafe { (GetAsyncKeyState(b'H' as i32) as u16 & 0x8000) != 0 && !GetForegroundWindow().is_null() };
         set_entry_input(state, HORN_EIA, i32::from(down));
     }
 
@@ -313,10 +308,8 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     if sid == "Corsair" || sid == "Zero" {
         if let Some(m) = unsafe { entity_transform(ent) } {
             let now = Instant::now();
-            let key_down = unsafe {
-                (GetAsyncKeyState(b'G' as i32) as u16 & 0x8000) != 0
-                    && !GetForegroundWindow().is_null()
-            };
+            let key_down =
+                unsafe { (GetAsyncKeyState(b'G' as i32) as u16 & 0x8000) != 0 && !GetForegroundWindow().is_null() };
             let pitch_deg = m[9].clamp(-1.0, 1.0).asin() * 57.295_78;
             let roll_deg = m[1].atan2(m[5]) * 57.295_78;
             let pos = [m[12], m[13], m[14]];
@@ -455,11 +448,7 @@ fn clear_plane_state() {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_spawner_update(
-    self_ptr: *mut c_void,
-    edx: *mut c_void,
-    dt: *const f32,
-) {
+unsafe extern "fastcall" fn detour_spawner_update(self_ptr: *mut c_void, edx: *mut c_void, dt: *const f32) {
     type UpdateFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const f32);
     type RaiseFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, i32, i32);
     let orig: UpdateFn = unsafe { std::mem::transmute(SPAWNER_UPDATE_FN) };
@@ -504,11 +493,7 @@ unsafe extern "fastcall" fn detour_spawner_update(
                 .is_some();
                 crate::log_line(&format!(
                     "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
-                    if ok {
-                        ""
-                    } else {
-                        " - the raise faulted (guarded)"
-                    }
+                    if ok { "" } else { " - the raise faulted (guarded)" }
                 ));
             }
         }
@@ -526,16 +511,8 @@ unsafe fn station_dps(trigger: usize) -> f32 {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_repair_handler(
-    trigger: *mut c_void,
-    edx: *mut c_void,
-    event: *mut c_void,
-) {
-    if is_pacific_active()
-        && !trigger.is_null()
-        && !event.is_null()
-        && unsafe { station_dps(trigger as usize) } < 0.0
-    {
+unsafe extern "fastcall" fn detour_repair_handler(trigger: *mut c_void, edx: *mut c_void, event: *mut c_void) {
+    if is_pacific_active() && !trigger.is_null() && !event.is_null() && unsafe { station_dps(trigger as usize) } < 0.0 {
         let hash = rd(event as usize + 0x0C).unwrap_or(0) as u32;
         if hash != 0 {
             if let Ok(mut g) = STATIONS.lock() {
@@ -561,11 +538,7 @@ unsafe extern "cdecl" fn station_area_test(
     if !unsafe { orig(pos, area) } {
         return 0;
     }
-    if !is_pacific_active()
-        || trigger < 0x10000
-        || entity < 0x10000
-        || unsafe { station_dps(trigger) } >= 0.0
-    {
+    if !is_pacific_active() || trigger < 0x10000 || entity < 0x10000 || unsafe { station_dps(trigger) } >= 0.0 {
         return 1;
     }
     let Some(team) = rd(entity + 0x40).map(|v| v as i32) else {
@@ -637,9 +610,7 @@ unsafe extern "fastcall" fn detour_ai_update(self_ptr: *mut c_void, edx: *mut c_
     }) else {
         static FAULT_LOGGED: AtomicBool = AtomicBool::new(false);
         if !FAULT_LOGGED.swap(true, Ordering::AcqRel) {
-            crate::log_line(
-                "bf1943: the landing-gear ground probe's sphere cast faulted (guarded; logged once)",
-            );
+            crate::log_line("bf1943: the landing-gear ground probe's sphere cast faulted (guarded; logged once)");
         }
         return;
     };
@@ -666,14 +637,11 @@ pub unsafe fn install() -> usize {
     if unsafe { hooks::bytes_match(RESTRICT_CALL, &RESTRICT_CALL_BYTES) } {
         let mut call = [0u8; 5];
         call[0] = 0xE8;
-        let rel =
-            (detour_restrict_input as *const () as isize - (RESTRICT_CALL as isize + 5)) as i32;
+        let rel = (detour_restrict_input as *const () as isize - (RESTRICT_CALL as isize + 5)) as i32;
         call[1..5].copy_from_slice(&rel.to_le_bytes());
         if unsafe { hooks::write_code(RESTRICT_CALL, &call) } {
             installed += 1;
-            crate::log_line(
-                "bf1943: input-frame hook installed (Tank Horn [H] + LCVP throttle release)",
-            );
+            crate::log_line("bf1943: input-frame hook installed (Tank Horn [H] + LCVP throttle release)");
         }
     }
 
@@ -696,8 +664,7 @@ pub unsafe fn install() -> usize {
                 detour_repair_handler as *const c_void,
             )
         } {
-            let _ = ORIG_REPAIR_HANDLER
-                .set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
+            let _ = ORIG_REPAIR_HANDLER.set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
             // Allocate tiny cdecl thunk: push [esp+0x20]; push esi; push [esp+0x10]; push [esp+0x10]; call station_area_test; add esp, 0x10; ret
             let thunk = unsafe {
                 win32::VirtualAlloc(
@@ -720,11 +687,7 @@ pub unsafe fn install() -> usize {
                 code.push(0xC3); // ret
                 unsafe {
                     std::ptr::copy_nonoverlapping(code.as_ptr(), thunk, code.len());
-                    win32::FlushInstructionCache(
-                        win32::GetCurrentProcess(),
-                        thunk.cast(),
-                        code.len(),
-                    );
+                    win32::FlushInstructionCache(win32::GetCurrentProcess(), thunk.cast(), code.len());
                 }
                 let mut call = [0u8; 5];
                 call[0] = 0xE8;
@@ -739,15 +702,10 @@ pub unsafe fn install() -> usize {
     }
 
     // 4. Landing gear server-side 60m ground-height probe (`0x0059E190` AI update)
-    if let Some(tramp) = unsafe {
-        hooks::install_detour(
-            AI_UPDATE,
-            &AI_UPDATE_PROLOGUE,
-            detour_ai_update as *const c_void,
-        )
-    } {
-        let _ =
-            ORIG_AI_UPDATE.set(unsafe { std::mem::transmute::<*const c_void, AiUpdateFn>(tramp) });
+    if let Some(tramp) =
+        unsafe { hooks::install_detour(AI_UPDATE, &AI_UPDATE_PROLOGUE, detour_ai_update as *const c_void) }
+    {
+        let _ = ORIG_AI_UPDATE.set(unsafe { std::mem::transmute::<*const c_void, AiUpdateFn>(tramp) });
         installed += 1;
         crate::log_line("bf1943: landing gear 60m ground-height probe installed");
     }

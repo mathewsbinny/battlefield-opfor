@@ -156,8 +156,7 @@ unsafe fn find_weapon_data(ui: *mut c_void, id: &str) -> *const u8 {
         end: unsafe { buf.as_mut_ptr().add(n) },
         capacity: unsafe { buf.as_mut_ptr().add(n + 1) },
     };
-    type FindFn =
-        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const Bc2String) -> *const u8;
+    type FindFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const Bc2String) -> *const u8;
     let f: FindFn = unsafe { std::mem::transmute(FIND_WEAPON_DATA_FN) };
     unsafe { f(ui, std::ptr::null_mut(), &s) }
 }
@@ -252,17 +251,14 @@ unsafe fn build_unlock_grid(ui: *mut c_void, stats: &BTreeMap<String, f32>) -> u
             for i in 0..cnt.min(256) {
                 let e = unsafe { data.add(i * 0x3C) };
                 let name =
-                    unsafe { crate::win32::from_ansi_ptr(*(e.add(0x28) as *const *const u8)) }
-                        .unwrap_or_default();
+                    unsafe { crate::win32::from_ansi_ptr(*(e.add(0x28) as *const *const u8)) }.unwrap_or_default();
                 let x = unsafe { *(e.add(0x34) as *const i32) };
                 let y = unsafe { *(e.add(0x38) as *const i32) };
                 let item = unsafe { *(e.add(0x24) as *const *const u8) };
                 let has_item = !item.is_null();
                 let (id, item38, is_spec) = if has_item {
-                    let id = unsafe {
-                        crate::win32::from_ansi_ptr(*(item.add(0x40) as *const *const u8))
-                    }
-                    .unwrap_or_else(|| name.clone());
+                    let id = unsafe { crate::win32::from_ansi_ptr(*(item.add(0x40) as *const *const u8)) }
+                        .unwrap_or_else(|| name.clone());
                     let i38 = unsafe { *(item.add(0x38) as *const i32) };
                     let spec = if unsafe { virtual_ok(item, 2) } {
                         type TypeFn = unsafe extern "fastcall" fn(*const u8, *mut c_void) -> usize;
@@ -294,12 +290,8 @@ unsafe fn build_unlock_grid(ui: *mut c_void, stats: &BTreeMap<String, f32>) -> u
                 let row = unsafe {
                     [
                         make_text(&id),
-                        d_name
-                            .as_deref()
-                            .map_or_else(|| make_undefined(), |s| make_text(s)),
-                        d_desc
-                            .as_deref()
-                            .map_or_else(|| make_undefined(), |s| make_text(s)),
+                        d_name.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
+                        d_desc.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
                         make_bool(true),
                         make_int(if !has_item {
                             2
@@ -313,9 +305,7 @@ unsafe fn build_unlock_grid(ui: *mut c_void, stats: &BTreeMap<String, f32>) -> u
                         make_int(y),
                         make_int(x),
                         make_int(if has_item { item38 } else { 0 }),
-                        d_icon
-                            .as_deref()
-                            .map_or_else(|| make_undefined(), |s| make_text(s)),
+                        d_icon.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
                         make_bool(true),
                         make_bool(false),
                         make_int(-1),
@@ -338,27 +328,20 @@ unsafe fn build_vehicle_grid(menu: *mut c_void, stats: &BTreeMap<String, f32>) -
     if !menu.is_null() {
         let menu_data = unsafe { *((menu as usize + MENU_DATA_OFF) as *const *const u8) };
         if !menu_data.is_null() {
-            if let Some((cnt, data)) =
-                unsafe { read_array(menu_data.add(VEHICLE_LIST_OFF + VEHICLE_ARRAY_OFF)) }
-            {
+            if let Some((cnt, data)) = unsafe { read_array(menu_data.add(VEHICLE_LIST_OFF + VEHICLE_ARRAY_OFF)) } {
                 for i in 0..cnt.min(128) {
                     let v = unsafe { data.add(i * 0x48) };
-                    let id = unsafe { crate::win32::from_ansi_ptr(*(v as *const *const u8)) }
-                        .unwrap_or_default();
+                    let id = unsafe { crate::win32::from_ansi_ptr(*(v as *const *const u8)) }.unwrap_or_default();
                     let stat =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x24) as *const *const u8)) }
-                            .unwrap_or_default();
+                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x24) as *const *const u8)) }.unwrap_or_default();
                     let group = unsafe { *(v.add(0x10) as *const i32) };
                     let column = unsafe { *(v.add(0x14) as *const i32) };
                     let s3c =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x3C) as *const *const u8)) }
-                            .unwrap_or_default();
+                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x3C) as *const *const u8)) }.unwrap_or_default();
                     let s18 =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x18) as *const *const u8)) }
-                            .unwrap_or_default();
+                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x18) as *const *const u8)) }.unwrap_or_default();
                     let s30 =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x30) as *const *const u8)) }
-                            .unwrap_or_default();
+                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x30) as *const *const u8)) }.unwrap_or_default();
                     let p = unsafe { *(v.add(0x0C) as *const *const u8) };
                     let sc = if !p.is_null() {
                         unsafe { crate::win32::from_ansi_ptr(*(p.add(0x0C) as *const *const u8)) }
@@ -371,8 +354,7 @@ unsafe fn build_vehicle_grid(menu: *mut c_void, stats: &BTreeMap<String, f32>) -
                             make_int(column),
                             make_int(group),
                             make_text(&s3c),
-                            sc.as_deref()
-                                .map_or_else(|| make_undefined(), |s| make_text(s)),
+                            sc.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
                             make_int(star_level(stats, &id)),
                             make_text(&id),
                             make_text(&s18),
@@ -410,9 +392,7 @@ pub unsafe fn handle_extern(menu: *mut c_void, name: &str) -> Option<u32> {
         "weaponProficiency" => Some(unsafe { build_proficiency() }),
         "playerStats" => {
             if let Ok(mut t) = UNLOCK_TIMER.lock() {
-                let quiet = t
-                    .last_grid
-                    .is_none_or(|lg| lg.elapsed() >= Duration::from_millis(2500));
+                let quiet = t.last_grid.is_none_or(|lg| lg.elapsed() >= Duration::from_millis(2500));
                 if quiet && t.pending_at.is_none() {
                     t.pending_at = Some(Instant::now() + Duration::from_millis(250));
                 }

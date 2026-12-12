@@ -132,21 +132,14 @@ pub fn rotors(mem: &dyn GameMemory, b: &Block) -> Vec<Rotor> {
         let is_child = ptr(mem, c)
             .and_then(|vt| mem.read_u32(vt + 0x08))
             .is_some_and(|f| f as usize == CHILD_COMPONENT_GET_TYPE_FN);
-        if !is_child
-            || ptr(mem, c + CHILD_BODY).is_none()
-            || mem.read_u32(c + CHILD_BODY_IS_ROTATION).unwrap_or(0) == 0
+        if !is_child || ptr(mem, c + CHILD_BODY).is_none() || mem.read_u32(c + CHILD_BODY_IS_ROTATION).unwrap_or(0) == 0
         {
             continue;
         }
-        let Some(body) =
-            ptr(mem, c + COMPONENT_DATA).and_then(|d| ptr(mem, d + CHILD_DATA_MOVING_BODY))
-        else {
+        let Some(body) = ptr(mem, c + COMPONENT_DATA).and_then(|d| ptr(mem, d + CHILD_DATA_MOVING_BODY)) else {
             continue;
         };
-        let (Some(eia), Some(axis)) = (
-            mem.read_u32(body + ROTATION_INPUT),
-            mem.read_u32(body + ROTATION_AXIS),
-        ) else {
+        let (Some(eia), Some(axis)) = (mem.read_u32(body + ROTATION_INPUT), mem.read_u32(body + ROTATION_AXIS)) else {
             continue;
         };
         if eia > MAX_ROTOR_EIA || axis > 2 {
@@ -209,7 +202,10 @@ fn own_subtree(parents: &[Option<u8>], rotors: &[Rotor], seat_index: u8, want: &
     for _ in 0..MAX_COMPONENTS {
         let a = parents.get(usize::from(i)).copied().flatten()?;
         parents.get(usize::from(a)).copied().flatten()?; // the root is every seat's: not a seat's own
-        if rotors.iter().any(|r| want(r) && (r.index == a || is_ancestor(parents, a, r.index))) {
+        if rotors
+            .iter()
+            .any(|r| want(r) && (r.index == a || is_ancestor(parents, a, r.index)))
+        {
             return Some(a);
         }
         i = a;
@@ -256,10 +252,7 @@ pub fn rig_for_seat(parents: &[Option<u8>], rotors: &[Rotor], seat_comps: &[u8],
         None => own_subtree(parents, rotors, seat_index, &|r| r.elevates())
             .and_then(|a| shallowest(&|r| r.elevates() && in_subtree(parents, a, r.index))),
     };
-    Rig {
-        traverse,
-        elevation,
-    }
+    Rig { traverse, elevation }
 }
 
 /// A transform's forward row (`+0x20`) and translation (`+0x30`).
@@ -405,13 +398,7 @@ pub struct AimStep {
 
 /// One tick: the measured direction (the elevation rotor's forward when there is one, it carries the traverse
 /// too) against the aim.
-pub fn aim_step(
-    rig: &Rig,
-    aim: &mut TurretAim,
-    measured_fw: [f32; 3],
-    aim_yaw: f32,
-    aim_pitch: f32,
-) -> AimStep {
+pub fn aim_step(rig: &Rig, aim: &mut TurretAim, measured_fw: [f32; 3], aim_yaw: f32, aim_pitch: f32) -> AimStep {
     let (gun_yaw, gun_pitch) = yaw_pitch(measured_fw);
     let yaw_err = wrap_pi(aim_yaw - gun_yaw);
     let pitch_err = aim_pitch - gun_pitch;
@@ -539,9 +526,23 @@ mod tests {
     #[test]
     fn the_mp005_tank_gives_each_seat_its_own_gun() {
         let mut parents = vec![None; 103];
-        for (c, p) in [(21, 0), (23, 0), (25, 23), (26, 25), (27, 25), (28, 27), (29, 27), (34, 25), (43, 23),
-            (46, 23), (47, 46), (90, 0), (91, 90), (93, 0), (94, 93)]
-        {
+        for (c, p) in [
+            (21, 0),
+            (23, 0),
+            (25, 23),
+            (26, 25),
+            (27, 25),
+            (28, 27),
+            (29, 27),
+            (34, 25),
+            (43, 23),
+            (46, 23),
+            (47, 46),
+            (90, 0),
+            (91, 90),
+            (93, 0),
+            (94, 93),
+        ] {
             parents[c] = Some(p as u8);
         }
         let rotor = |index: u8, eia: u32| Rotor {
@@ -551,7 +552,15 @@ mod tests {
             axis: i32::from(eia == 6),
             transform: 0,
         };
-        let r = [rotor(23, 6), rotor(27, 6), rotor(28, 5), rotor(29, 5), rotor(34, 6), rotor(43, 5), rotor(46, 5)];
+        let r = [
+            rotor(23, 6),
+            rotor(27, 6),
+            rotor(28, 5),
+            rotor(29, 5),
+            rotor(34, 6),
+            rotor(43, 5),
+            rotor(46, 5),
+        ];
         let seats = [21u8, 26, 91, 94];
         let idx = |rig: Rig| (rig.traverse.map(|r| r.index), rig.elevation.map(|r| r.index));
         assert_eq!(idx(rig_for_seat(&parents, &r, &seats, 0)), (Some(23), Some(43)));
@@ -636,11 +645,7 @@ mod tests {
         let dt = 1.0 / 30.0;
         let mut fired_off_target = false;
         for _ in 0..600 {
-            let fw = [
-                -yaw.sin() * pitch.cos(),
-                pitch.sin(),
-                yaw.cos() * pitch.cos(),
-            ];
+            let fw = [-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos()];
             let s = aim_step(&rig, &mut aim, fw, aim_yaw, aim_pitch);
             let (_, u_yaw) = s.axes[0].expect("traverse");
             let (_, u_pitch) = s.axes[1].expect("elevation");
@@ -651,14 +656,8 @@ mod tests {
                 fired_off_target = true;
             }
         }
-        assert!(
-            wrap_pi(aim_yaw - yaw).abs() < 0.03,
-            "traverse settled: {yaw}"
-        );
-        assert!(
-            (aim_pitch - pitch).abs() < 0.03,
-            "elevation settled: {pitch}"
-        );
+        assert!(wrap_pi(aim_yaw - yaw).abs() < 0.03, "traverse settled: {yaw}");
+        assert!((aim_pitch - pitch).abs() < 0.03, "elevation settled: {pitch}");
         assert_eq!(aim.yaw.sign, -1.0);
         assert_eq!(aim.pitch.sign, 1.0);
         assert!(!fired_off_target);

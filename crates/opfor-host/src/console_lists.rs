@@ -589,9 +589,7 @@ impl ListServiceState {
                 false
             }
             "awardGridCursor" => {
-                let mut parts = args
-                    .split(',')
-                    .filter_map(|s| s.trim().parse::<usize>().ok());
+                let mut parts = args.split(',').filter_map(|s| s.trim().parse::<usize>().ok());
                 let col = parts.next().unwrap_or(0).min(BF1943_GRID_COLS - 1);
                 let row = parts.next().unwrap_or(0).min(BF1943_GRID_ROWS - 1);
                 self.award_cursor = (col, row);
@@ -611,12 +609,7 @@ impl ListServiceState {
 
     /// Build all rows of `list_name` in DICE's console APT array shape.
     #[must_use]
-    pub fn rows_for(
-        &self,
-        list_name: &str,
-        player_name: &str,
-        player_tag: &str,
-    ) -> Vec<ExternValue> {
+    pub fn rows_for(&self, list_name: &str, player_name: &str, player_tag: &str) -> Vec<ExternValue> {
         match list_name {
             "mapList" | "multiplayerMaps" => self
                 .maps
@@ -742,12 +735,7 @@ impl ListServiceState {
 
     /// Answer a list-service `extern.*` read.
     #[must_use]
-    pub fn lookup_extern(
-        &self,
-        key: &str,
-        player_name: &str,
-        player_tag: &str,
-    ) -> Option<ExternValue> {
+    pub fn lookup_extern(&self, key: &str, player_name: &str, player_tag: &str) -> Option<ExternValue> {
         match key {
             // MENU-07: BFBC1's `savedGames` is the engine's own (menu getter 0x76EC30, id 70: the rows native
             // `querySavedGames` 0x76AE90 reads from the profile's saved-game header). The SP page (main_nav) offers
@@ -756,9 +744,7 @@ impl ListServiceState {
             // menu took no input until a restart (VR4).
             "savedGames" if self.mode == ModeId::Bfbc1 => None,
             "arrayCount" => {
-                let len = self
-                    .rows_for(&self.active_array, player_name, player_tag)
-                    .len();
+                let len = self.rows_for(&self.active_array, player_name, player_tag).len();
                 Some(ExternValue::Int(len as i32))
             }
             "selectedArrayIndex" => Some(ExternValue::Int(self.selected_index)),
@@ -772,28 +758,20 @@ impl ListServiceState {
             | "awardProgressList"
             | "awardGrid"
             | "awardGridQuery"
-            | "rankData" => Some(ExternValue::Array(self.rows_for(
-                key,
-                player_name,
-                player_tag,
-            ))),
+            | "rankData" => Some(ExternValue::Array(self.rows_for(key, player_name, player_tag))),
             "mapCompletion" => Some(ExternValue::Int(if self.map_completion_name.is_empty() {
                 0
             } else {
                 100
             })),
             "weaponUnlockNumUnlocksLeft" => Some(ExternValue::Int(self.weapon_unlocks_left)),
-            "localUserInfo" | "lbLocalUserInfo" | "friendsLeaderboardEntry" => {
-                Some(ExternValue::Array(vec![
-                    ExternValue::Int(1),
-                    ExternValue::OwnedStr(player_name.to_string()),
-                    ExternValue::OwnedStr(player_tag.to_string()),
-                    ExternValue::Int(0),
-                ]))
-            }
-            "activeAward" | "activeAwardName" => {
-                Some(ExternValue::OwnedStr(self.active_award_id.clone()))
-            }
+            "localUserInfo" | "lbLocalUserInfo" | "friendsLeaderboardEntry" => Some(ExternValue::Array(vec![
+                ExternValue::Int(1),
+                ExternValue::OwnedStr(player_name.to_string()),
+                ExternValue::OwnedStr(player_tag.to_string()),
+                ExternValue::Int(0),
+            ])),
+            "activeAward" | "activeAwardName" => Some(ExternValue::OwnedStr(self.active_award_id.clone())),
             _ => None,
         }
     }
@@ -939,9 +917,7 @@ pub struct Bf1943CareerSummary {
 /// `PAC-AWARDS`: Evaluate BF1943 career progression (50 ranks, 12 Xbox achievements as trophies,
 /// and weapon service stars) from the isolated `user/bf1943/stats.txt` career map.
 #[must_use]
-pub fn evaluate_bf1943_career(
-    stats: &std::collections::BTreeMap<String, f32>,
-) -> Bf1943CareerSummary {
+pub fn evaluate_bf1943_career(stats: &std::collections::BTreeMap<String, f32>) -> Bf1943CareerSummary {
     let get = |k: &str| stats.get(k).copied().unwrap_or(0.0).max(0.0) as i32;
     let score = get("score");
     // 50 ranks: rank 1 starts at 0 XP, each rank steps by 1000 * rank_index (matches bf1943_rank_rows)
@@ -951,11 +927,7 @@ pub fn evaluate_bf1943_career(
         let req = (r - 1) * 1000;
         if score >= req {
             rank = r;
-            next_rank_score = if r < BF1943_RANK_COUNT as i32 {
-                r * 1000
-            } else {
-                req
-            };
+            next_rank_score = if r < BF1943_RANK_COUNT as i32 { r * 1000 } else { req };
         }
     }
 
@@ -1095,40 +1067,19 @@ mod tests {
             section: String::new(),
         };
         let rows = map_rows_from_matches(&[
-            m(
-                "BFBC1: Oasis",
-                "Gold Rush",
-                "Levels/MP_Beachhead_Day1",
-                "RUSH",
-            ),
-            m(
-                "BFBC1: Valley Run",
-                "Gold Rush",
-                "Levels/MP_Ignition_Day1",
-                "RUSH",
-            ),
+            m("BFBC1: Oasis", "Gold Rush", "Levels/MP_Beachhead_Day1", "RUSH"),
+            m("BFBC1: Valley Run", "Gold Rush", "Levels/MP_Ignition_Day1", "RUSH"),
             m(
                 "BFBC1: Welcome to Bad Company",
                 "Campaign",
                 "Levels/SP_01_GreenAcres",
                 "SP",
             ),
-            m(
-                "Coral Sea",
-                "Air Superiority",
-                "Levels/CORAL_SEA",
-                "CONQUEST",
-            ),
+            m("Coral Sea", "Air Superiority", "Levels/CORAL_SEA", "CONQUEST"),
         ]);
         let got: Vec<(&str, &str, &str)> = rows
             .iter()
-            .map(|r| {
-                (
-                    r.level_path.as_str(),
-                    r.display_name.as_str(),
-                    r.mode_key.as_str(),
-                )
-            })
+            .map(|r| (r.level_path.as_str(), r.display_name.as_str(), r.mode_key.as_str()))
             .collect();
         assert_eq!(
             got,
@@ -1274,11 +1225,7 @@ max_players=24
     fn ls7_bfbc1_dogtags_page_19_and_knife_kill_log() {
         let mut st = ListServiceState::new(ModeId::Bfbc1);
         for i in 0..25 {
-            st.record_knife_kill(
-                &format!("Enemy_{i:02}"),
-                (i % 25) + 1,
-                1_700_000_000 + i as u64,
-            );
+            st.record_knife_kill(&format!("Enemy_{i:02}"), (i % 25) + 1, 1_700_000_000 + i as u64);
         }
         // Second knife kill on same enemy increments count rather than adding a duplicate row
         st.record_knife_kill("Enemy_00", 12, 1_700_000_999);
@@ -1313,33 +1260,23 @@ max_players=24
         let career = evaluate_bf1943_career(&stats);
         assert_eq!(career.rank, 50);
         assert_eq!(career.trophies.len(), 12);
-        assert!(
-            career
-                .trophies
-                .iter()
-                .any(|t| t.id == "ach_tour_1" && t.earned)
-        );
+        assert!(career.trophies.iter().any(|t| t.id == "ach_tour_1" && t.earned));
         assert!(
             career
                 .trophies
                 .iter()
                 .any(|t| t.id == "ach_tour_2" && !t.earned && t.progress == 35)
         );
+        assert!(career.trophies.iter().any(|t| t.id == "ach_melee" && t.earned));
         assert!(
             career
-                .trophies
-                .iter()
-                .any(|t| t.id == "ach_melee" && t.earned)
+                .weapon_stars
+                .contains(&("m1_garand".to_string(), WeaponStarTier::Gold, 110))
         );
-        assert!(career.weapon_stars.contains(&(
-            "m1_garand".to_string(),
-            WeaponStarTier::Gold,
-            110
-        )));
-        assert!(career.weapon_stars.contains(&(
-            "thompson".to_string(),
-            WeaponStarTier::Bronze,
-            30
-        )));
+        assert!(
+            career
+                .weapon_stars
+                .contains(&("thompson".to_string(), WeaponStarTier::Bronze, 30))
+        );
     }
 }

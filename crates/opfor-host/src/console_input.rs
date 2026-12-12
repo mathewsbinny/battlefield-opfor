@@ -127,10 +127,7 @@ pub const fn vk_to_apt_pad(vk: usize) -> Option<u32> {
 /// True if `code` is a directional D-pad code that should allow keyboard auto-repeat.
 #[must_use]
 pub const fn is_dpad_code(code: u32) -> bool {
-    matches!(
-        code,
-        APT_PAD_UP | APT_PAD_DOWN | APT_PAD_LEFT | APT_PAD_RIGHT
-    )
+    matches!(code, APT_PAD_UP | APT_PAD_DOWN | APT_PAD_LEFT | APT_PAD_RIGHT)
 }
 
 /// Translated action(s) to emit to `0x00F82020` for one Win32 window message.
@@ -145,13 +142,7 @@ pub enum PadAction {
 /// Pure translation of a Win32 input message for a console-era front-end menu (`XBM7`).
 /// Returns `None` for non-console eras, non-menu scenes, or unmapped messages.
 #[must_use]
-pub fn translate_wnd_msg(
-    mode: ModeId,
-    in_menu: bool,
-    msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> Option<PadAction> {
+pub fn translate_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> Option<PadAction> {
     if !in_menu || !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
         return None;
     }
@@ -223,9 +214,7 @@ pub unsafe fn send_pad_event(evt: AptPadEvent) -> bool {
 pub const fn bf1943_ui_sfx_for_pad(code: u32) -> Option<&'static str> {
     match code {
         APT_PAD_UP | APT_PAD_DOWN => Some("ui_scroll.wav"),
-        APT_PAD_LEFT | APT_PAD_RIGHT | APT_PAD_LB | APT_PAD_RB | APT_PAD_LT | APT_PAD_RT => {
-            Some("ui_tick.wav")
-        }
+        APT_PAD_LEFT | APT_PAD_RIGHT | APT_PAD_LB | APT_PAD_RB | APT_PAD_LT | APT_PAD_RT => Some("ui_tick.wav"),
         APT_PAD_A | APT_PAD_START => Some("ui_forward.wav"),
         APT_PAD_B | APT_PAD_BACK => Some("ui_backwards.wav"),
         _ => None,
@@ -244,10 +233,7 @@ pub fn send_edge(mode: ModeId, evt: AptPadEvent) -> bool {
         }
         // BF1943's pristine Xbox "Press Start" screen listens for START (0x12D) in addition
         // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
-        if mode == ModeId::Bf1943
-            && evt.code == APT_PAD_A
-            && !crate::console_menu::is_bf1943_menu_ready()
-        {
+        if mode == ModeId::Bf1943 && evt.code == APT_PAD_A && !crate::console_menu::is_bf1943_menu_ready() {
             let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
         }
         send_pad_event(evt)
@@ -362,10 +348,7 @@ mod tests {
         let e = pad_edges(0, 0x1000 | 0x0002);
         assert_eq!(
             e,
-            vec![
-                AptPadEvent::new(APT_PAD_DOWN, true),
-                AptPadEvent::new(APT_PAD_A, true)
-            ]
+            vec![AptPadEvent::new(APT_PAD_DOWN, true), AptPadEvent::new(APT_PAD_A, true)]
         );
         let e = pad_edges(0x1000 | 0x0002, 0x0002);
         assert_eq!(e, vec![AptPadEvent::new(APT_PAD_A, false)]);
@@ -380,10 +363,7 @@ mod tests {
         // 0x8FE2D0: LT 0x132, RT 0x133, LB 0x134, RB 0x135, RS 0x137
         assert_eq!(
             pad_edges(0, 0x0100 | 0x0200),
-            vec![
-                AptPadEvent::new(APT_PAD_LB, true),
-                AptPadEvent::new(APT_PAD_RB, true)
-            ]
+            vec![AptPadEvent::new(APT_PAD_LB, true), AptPadEvent::new(APT_PAD_RB, true)]
         );
         assert_eq!(
             (APT_PAD_LT, APT_PAD_RT, APT_PAD_LB, APT_PAD_RB, APT_PAD_RS),
@@ -394,10 +374,7 @@ mod tests {
         assert_eq!(pad_edges(0, w), vec![AptPadEvent::new(APT_PAD_LT, true)]);
         assert_eq!(
             pad_edges(w, menu_button_word(0, 0, 0, 0, 200)),
-            vec![
-                AptPadEvent::new(APT_PAD_LT, false),
-                AptPadEvent::new(APT_PAD_RT, true)
-            ]
+            vec![AptPadEvent::new(APT_PAD_LT, false), AptPadEvent::new(APT_PAD_RT, true)]
         );
         assert_eq!(
             menu_button_word(0, 0, 0, TRIGGER_THRESHOLD, TRIGGER_THRESHOLD),
@@ -409,10 +386,7 @@ mod tests {
             0x1000 | 0x0001 | 0x0004,
             "the trigger bits come only from the triggers; stick up-left is D-pad up + left"
         );
-        assert_eq!(
-            pad_edges(0, 0x0080),
-            vec![AptPadEvent::new(APT_PAD_RS, true)]
-        );
+        assert_eq!(pad_edges(0, 0x0080), vec![AptPadEvent::new(APT_PAD_RS, true)]);
         assert_eq!(
             pad_edges(0, 0x0010 | 0x0020),
             vec![
@@ -473,9 +447,7 @@ mod tests {
         ] {
             assert!(map.iter().any(|&(_, c)| c == code), "code {code:#X}");
         }
-        for vk in [
-            0x30usize, 0x31, 0x47, 0x48, 0x58, 0x71, 0x7B, /* F12: RenderDoc */
-        ] {
+        for vk in [0x30usize, 0x31, 0x47, 0x48, 0x58, 0x71, 0x7B /* F12: RenderDoc */] {
             assert_eq!(vk_to_apt_pad(vk), None, "vk {vk:#X} stays the game's");
         }
         // middle click = RS; the left button is the pointer's (MENU-06)
@@ -484,10 +456,7 @@ mod tests {
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_RS, true)))
         );
         // shoulder keys do not auto-repeat
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bfbc1, true, WM_KEYDOWN, 0x51, 1 << 30),
-            None
-        );
+        assert_eq!(translate_wnd_msg(ModeId::Bfbc1, true, WM_KEYDOWN, 0x51, 1 << 30), None);
     }
 
     #[test]
@@ -545,10 +514,7 @@ mod tests {
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, true)))
         );
         // MENU-06: the left button is the pointer's, not a pad A
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bf1943, true, WM_LBUTTONDOWN, 0, 0),
-            None
-        );
+        assert_eq!(translate_wnd_msg(ModeId::Bf1943, true, WM_LBUTTONDOWN, 0, 0), None);
         assert_eq!(
             translate_wnd_msg(ModeId::Bfbc1, true, WM_RBUTTONDOWN, 0, 0),
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_B, true)))
@@ -575,18 +541,9 @@ mod tests {
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_DOWN, true)))
         );
         // Never fires in-round or in PC BFBC2/Vietnam
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bfbc1, false, WM_KEYDOWN, VK_RETURN, 0),
-            None
-        );
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bfbc2, true, WM_KEYDOWN, VK_RETURN, 0),
-            None
-        );
-        assert_eq!(
-            translate_wnd_msg(ModeId::Vietnam, true, WM_LBUTTONDOWN, 0, 0),
-            None
-        );
+        assert_eq!(translate_wnd_msg(ModeId::Bfbc1, false, WM_KEYDOWN, VK_RETURN, 0), None);
+        assert_eq!(translate_wnd_msg(ModeId::Bfbc2, true, WM_KEYDOWN, VK_RETURN, 0), None);
+        assert_eq!(translate_wnd_msg(ModeId::Vietnam, true, WM_LBUTTONDOWN, 0, 0), None);
     }
 
     #[test]

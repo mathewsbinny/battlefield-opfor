@@ -12,9 +12,7 @@ use std::sync::OnceLock;
 
 use opfor_vfs::{VfsResolution, VfsRouter};
 
-use crate::win32::{
-    self, BOOL, DWORD, HANDLE, HINSTANCE, HMENU, HWND, LPARAM, LPCSTR, LPCWSTR, LPVOID, WPARAM,
-};
+use crate::win32::{self, BOOL, DWORD, HANDLE, HINSTANCE, HMENU, HWND, LPARAM, LPCSTR, LPCWSTR, LPVOID, WPARAM};
 
 static ROUTER: OnceLock<VfsRouter> = OnceLock::new();
 static ICON_PATH: OnceLock<String> = OnceLock::new();
@@ -68,11 +66,7 @@ pub fn init(opfor_root: &Path, router: VfsRouter) {
 
 /// An import by ordinal, overridden when it is one of the exports `resolve_override` hooks by name (matched by
 /// address: BFBC2Game.exe imports XInputGetState as XINPUT1_3 #2).
-pub fn resolve_ordinal_override(
-    dll_name: &str,
-    hmod: win32::HMODULE,
-    real_proc: *const c_void,
-) -> *const c_void {
+pub fn resolve_ordinal_override(dll_name: &str, hmod: win32::HMODULE, real_proc: *const c_void) -> *const c_void {
     const BY_NAME: [(&str, &str); 3] = [
         ("xinput1_3.dll", "XInputGetState"),
         ("xinput1_4.dll", "XInputGetState"),
@@ -96,11 +90,7 @@ pub fn resolve_ordinal_override(
 /// Resolve an imported Win32 function for the mapped Frostbite image, substituting
 /// OPFOR's native VFS, offline network guard, userdata isolation, Bink intro skip,
 /// and window branding hooks directly.
-pub fn resolve_override(
-    dll_name: &str,
-    func_name: &str,
-    real_proc: *const c_void,
-) -> *const c_void {
+pub fn resolve_override(dll_name: &str, func_name: &str, real_proc: *const c_void) -> *const c_void {
     if let Some(p) = crate::userdata::resolve_override(dll_name, func_name) {
         return p;
     }
@@ -139,9 +129,7 @@ pub fn resolve_override(
         && func_name == "XInputGetState"
     {
         unsafe {
-            let _ = ORIG_XINPUT_GET_STATE.set(
-                std::mem::transmute::<*const c_void, XInputGetStateFn>(real_proc),
-            );
+            let _ = ORIG_XINPUT_GET_STATE.set(std::mem::transmute::<*const c_void, XInputGetStateFn>(real_proc));
         }
         return hook_xinput_get_state as *const c_void;
     } else if dll_name.eq_ignore_ascii_case("user32.dll") {
@@ -181,10 +169,7 @@ unsafe extern "system" fn hook_create_file_a(
         match router.resolve(&raw) {
             VfsResolution::Redirect(target) => {
                 let low = raw.to_ascii_lowercase();
-                if low.ends_with(".fbrb")
-                    || low.contains("mp_beachhead")
-                    || low.contains("wake_island")
-                {
+                if low.ends_with(".fbrb") || low.contains("mp_beachhead") || low.contains("wake_island") {
                     crate::log_line(&format!("vfs[A]: {raw} -> {}", target.display()));
                 }
                 if let Ok(cs) = CString::new(target.to_string_lossy().as_bytes()) {
@@ -231,10 +216,7 @@ unsafe extern "system" fn hook_create_file_w(
         match router.resolve(&raw) {
             VfsResolution::Redirect(target) => {
                 let low = raw.to_ascii_lowercase();
-                if low.ends_with(".fbrb")
-                    || low.contains("mp_beachhead")
-                    || low.contains("wake_island")
-                {
+                if low.ends_with(".fbrb") || low.contains("mp_beachhead") || low.contains("wake_island") {
                     crate::log_line(&format!("vfs[W]: {raw} -> {}", target.display()));
                 }
                 let wide = win32::to_wide_nul(&target.to_string_lossy());
@@ -272,10 +254,7 @@ unsafe extern "system" fn hook_get_attr_a(lpFileName: LPCSTR) -> DWORD {
         match router.resolve(&raw) {
             VfsResolution::Redirect(target) => {
                 let low = raw.to_ascii_lowercase();
-                if low.ends_with(".fbrb")
-                    || low.contains("mp_beachhead")
-                    || low.contains("wake_island")
-                {
+                if low.ends_with(".fbrb") || low.contains("mp_beachhead") || low.contains("wake_island") {
                     crate::log_line(&format!("vfs[A]: {raw} -> {}", target.display()));
                 }
                 if let Ok(cs) = CString::new(target.to_string_lossy().as_bytes()) {
@@ -294,10 +273,7 @@ unsafe extern "system" fn hook_get_attr_w(lpFileName: LPCWSTR) -> DWORD {
         match router.resolve(&raw) {
             VfsResolution::Redirect(target) => {
                 let low = raw.to_ascii_lowercase();
-                if low.ends_with(".fbrb")
-                    || low.contains("mp_beachhead")
-                    || low.contains("wake_island")
-                {
+                if low.ends_with(".fbrb") || low.contains("mp_beachhead") || low.contains("wake_island") {
                     crate::log_line(&format!("vfs[W]: {raw} -> {}", target.display()));
                 }
                 let wide = win32::to_wide_nul(&target.to_string_lossy());
@@ -319,16 +295,11 @@ unsafe extern "system" fn hook_get_attr_ex_w(
         match router.resolve(&raw) {
             VfsResolution::Redirect(target) => {
                 let low = raw.to_ascii_lowercase();
-                if low.ends_with(".fbrb")
-                    || low.contains("mp_beachhead")
-                    || low.contains("wake_island")
-                {
+                if low.ends_with(".fbrb") || low.contains("mp_beachhead") || low.contains("wake_island") {
                     crate::log_line(&format!("vfs[W]: {raw} -> {}", target.display()));
                 }
                 let wide = win32::to_wide_nul(&target.to_string_lossy());
-                return unsafe {
-                    win32::GetFileAttributesExW(wide.as_ptr(), fInfoLevelId, lpFileInformation)
-                };
+                return unsafe { win32::GetFileAttributesExW(wide.as_ptr(), fInfoLevelId, lpFileInformation) };
             }
             VfsResolution::Hide => return 0,
             VfsResolution::PassThrough => {}
@@ -407,9 +378,7 @@ unsafe extern "system" fn hook_create_window_a(
     inst: HINSTANCE,
     param: LPVOID,
 ) -> HWND {
-    let hwnd = unsafe {
-        win32::CreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param)
-    };
+    let hwnd = unsafe { win32::CreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
     if parent.is_null() && (style & WS_CHILD) == 0 {
         unsafe { brand_window(hwnd, style) };
     }
@@ -430,9 +399,7 @@ unsafe extern "system" fn hook_create_window_w(
     inst: HINSTANCE,
     param: LPVOID,
 ) -> HWND {
-    let hwnd = unsafe {
-        win32::CreateWindowExW(ex, cls, name, style, x, y, w, h, parent, menu, inst, param)
-    };
+    let hwnd = unsafe { win32::CreateWindowExW(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
     if parent.is_null() && (style & WS_CHILD) == 0 {
         unsafe { brand_window(hwnd, style) };
     }
@@ -481,12 +448,8 @@ unsafe extern "system" fn hook_bink_open(name: LPCSTR, flags: u32) -> *mut c_voi
         .lock()
         .ok()
         .and_then(|g| {
-            g.as_ref().map(|s| {
-                matches!(
-                    s.active,
-                    opfor_vfs::ModeId::Bf1943 | opfor_vfs::ModeId::Bfbc1
-                )
-            })
+            g.as_ref()
+                .map(|s| matches!(s.active, opfor_vfs::ModeId::Bf1943 | opfor_vfs::ModeId::Bfbc1))
         })
         .unwrap_or(false);
     // with BINKFROMMEMORY / BINKFILEHANDLE set, `name` is a memory pointer or a HANDLE, NOT a path
@@ -506,10 +469,7 @@ unsafe extern "system" fn hook_bink_open(name: LPCSTR, flags: u32) -> *mut c_voi
 
 // --- The host's pad behind `XInputGetState` slot 0 (virtual / PlayStation pads) ---
 
-unsafe extern "system" fn hook_xinput_get_state(
-    user_index: u32,
-    state: *mut crate::controller::XInputState,
-) -> u32 {
+unsafe extern "system" fn hook_xinput_get_state(user_index: u32, state: *mut crate::controller::XInputState) -> u32 {
     if let Some(&orig) = ORIG_XINPUT_GET_STATE.get() {
         let rc = unsafe { orig(user_index, state) };
         if rc == 0 {
@@ -554,10 +514,7 @@ mod tests {
     #[test]
     fn bink_path_reads_a_path_and_survives_a_bad_pointer() {
         let p = b"Movies\\EA_Logo.bik\0";
-        assert_eq!(
-            bink_path(p.as_ptr().cast(), 0).as_deref(),
-            Some("Movies\\EA_Logo.bik")
-        );
+        assert_eq!(bink_path(p.as_ptr().cast(), 0).as_deref(), Some("Movies\\EA_Logo.bik"));
         assert!(is_stock_intro("Movies\\EA_Logo.bik"));
         assert!(!is_stock_intro("Movies\\loading_wake.bik"));
         // a handle-sized value without the flag is read under the guard: no crash, no name

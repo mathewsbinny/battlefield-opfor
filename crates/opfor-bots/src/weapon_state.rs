@@ -103,9 +103,7 @@ fn read_i32(mem: &dyn GameMemory, addr: usize) -> Option<i32> {
 }
 
 fn read_f32(mem: &dyn GameMemory, addr: usize) -> Option<f32> {
-    mem.read_u32(addr)
-        .map(f32::from_bits)
-        .filter(|v| v.is_finite())
+    mem.read_u32(addr).map(f32::from_bits).filter(|v| v.is_finite())
 }
 
 fn scaled(scale: f32, n: i32) -> u32 {
@@ -128,20 +126,14 @@ fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
     } else if cap_data == -1 {
         None
     } else {
-        Some(scaled(
-            read_f32(mem, firing + FIRING_CAPACITY_SCALE)?,
-            cap_data,
-        ))
+        Some(scaled(read_f32(mem, firing + FIRING_CAPACITY_SCALE)?, cap_data))
     };
     let unlimited = mem.read_u8(firing + FIRING_FLAGS)? & FIRING_FLAG_UNLIMITED != 0;
     let mags_data = read_i32(mem, data + DATA_MAGAZINES)?;
     let magazines = if unlimited || mags_data == -1 {
         None
     } else {
-        Some(scaled(
-            read_f32(mem, firing + FIRING_MAGAZINE_SCALE)?,
-            mags_data,
-        ))
+        Some(scaled(read_f32(mem, firing + FIRING_MAGAZINE_SCALE)?, mags_data))
     };
     Some(SlotAmmo {
         in_mag: in_mag.max(0) as u32,
@@ -204,10 +196,7 @@ pub struct SidearmSwitch {
 impl SidearmSwitch {
     /// The slot to select at time `t`, if any.
     pub fn step(&mut self, t: f32, w: &SoldierWeapons, engaging: bool) -> Option<u32> {
-        if self
-            .last_press
-            .is_some_and(|l| t - l < SWITCH_EVERY_S && t >= l)
-        {
+        if self.last_press.is_some_and(|l| t - l < SWITCH_EVERY_S && t >= l) {
             return None;
         }
         let (Some(primary), Some(sidearm)) = (w.slot(PRIMARY), w.slot(SIDEARM)) else {
@@ -244,26 +233,15 @@ mod tests {
         }
         /// A firing state at `f` with its data at `d`.
         #[allow(clippy::too_many_arguments)]
-        fn firing(
-            &mut self,
-            f: usize,
-            d: usize,
-            in_mag: i32,
-            reserve: i32,
-            cap: i32,
-            mags: i32,
-            unlimited: bool,
-        ) {
+        fn firing(&mut self, f: usize, d: usize, in_mag: i32, reserve: i32, cap: i32, mags: i32, unlimited: bool) {
             self.u32(f + FIRING_IN_MAG, in_mag as u32);
             self.u32(f + FIRING_RESERVE, reserve as u32);
             self.u32(f + FIRING_DATA, d as u32);
             self.u32(f + FIRING_CAPACITY_OVERRIDE, u32::MAX);
             self.f32(f + FIRING_CAPACITY_SCALE, 1.0);
             self.f32(f + FIRING_MAGAZINE_SCALE, 1.0);
-            self.0.insert(
-                f + FIRING_FLAGS,
-                if unlimited { FIRING_FLAG_UNLIMITED } else { 0 },
-            );
+            self.0
+                .insert(f + FIRING_FLAGS, if unlimited { FIRING_FLAG_UNLIMITED } else { 0 });
             self.u32(d + DATA_CAPACITY, cap as u32);
             self.u32(d + DATA_MAGAZINES, mags as u32);
         }
@@ -292,10 +270,7 @@ mod tests {
         m.u32(comp + WEAPONS_CURRENT_SLOT, current);
         m.u32(s + SOLDIER_SLOTS_BEGIN, list as u32);
         m.u32(s + SOLDIER_SLOTS_END, (list + 12) as u32);
-        for (i, slot) in [0x40_0000usize, 0x41_0000, 0x42_0000]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, slot) in [0x40_0000usize, 0x41_0000, 0x42_0000].into_iter().enumerate() {
             m.u32(list + 4 * i, slot as u32);
             if i < 2 {
                 m.u32(slot + SLOT_FIRING, (slot + 0x1000) as u32);
@@ -319,10 +294,7 @@ mod tests {
         );
         assert_eq!(w.slot(2), None, "a gadget without a firing state");
         let reading = w.reading_in_hand().expect("reading");
-        assert_eq!(
-            (reading.in_mag, reading.capacity, reading.reserve),
-            (7, 30, 53)
-        );
+        assert_eq!((reading.in_mag, reading.capacity, reading.reserve), (7, 30, 53));
         assert!((reading.ammo_ratio() - 0.5).abs() < 1e-6);
     }
 
@@ -354,11 +326,7 @@ mod tests {
         // resupplied: back to the primary once nobody is to be shot
         let (m, s) = soldier((0, 60), 1, false);
         let w = read_soldier_weapons(&m, s).expect("weapons");
-        assert_eq!(
-            sw.step(30.0, &w, true),
-            None,
-            "not in the middle of a fight"
-        );
+        assert_eq!(sw.step(30.0, &w, true), None, "not in the middle of a fight");
         assert_eq!(sw.step(31.0, &w, false), Some(PRIMARY));
         // a loaded primary in hand: nothing to do
         let (m, s) = soldier((30, 60), 0, false);

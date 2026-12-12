@@ -100,10 +100,7 @@ pub fn build_overlay(
         }
     }
 
-    let mut stems: Vec<String> = parts
-        .keys()
-        .filter_map(|k| font_stem(k).map(str::to_string))
-        .collect();
+    let mut stems: Vec<String> = parts.keys().filter_map(|k| font_stem(k).map(str::to_string)).collect();
     stems.sort();
     stems.dedup();
     if stems.is_empty() {
@@ -137,13 +134,8 @@ pub fn build_overlay(
         ] {
             take(&part, &mut added)?;
         }
-        for part in [
-            format!("{FONT_DIR}{f}.dbx"),
-            format!("{FONT_DIR}{f}_meta.dbx"),
-        ] {
-            needs_pattern |= added
-                .get(&part)
-                .is_some_and(|e| contains_ci(&e.data, "font_pattern"));
+        for part in [format!("{FONT_DIR}{f}.dbx"), format!("{FONT_DIR}{f}_meta.dbx")] {
+            needs_pattern |= added.get(&part).is_some_and(|e| contains_ci(&e.data, "font_pattern"));
         }
     }
     if needs_pattern {
@@ -155,20 +147,13 @@ pub fn build_overlay(
 
     // stock Package entries first, untouched; BF1943's after them, never replacing one
     let mut out: Vec<FbrbEntry> = stock_package.to_vec();
-    let stock_names: HashMap<String, usize> = out
-        .iter()
-        .enumerate()
-        .map(|(i, e)| (lower(&e.name), i))
-        .collect();
+    let stock_names: HashMap<String, usize> = out.iter().enumerate().map(|(i, e)| (lower(&e.name), i)).collect();
     for (key, e) in added {
         if let Some(&i) = stock_names.get(&key) {
             if out[i].data == e.data {
                 continue;
             }
-            return Err(format!(
-                "{}: a BF1943 font part would replace the stock entry",
-                e.name
-            ));
+            return Err(format!("{}: a BF1943 font part would replace the stock entry", e.name));
         }
         out.push(e);
     }
@@ -274,16 +259,8 @@ mod tests {
         let fonts = vec![
             e("fonts/us/normal_medium.dbx", "<non-resource>", b"nm"),
             e("fonts/us_fonts.dbx", "<non-resource>", b"collection"),
-            e(
-                "fonts/us/normal_medium_meta.dbx",
-                "<non-resource>",
-                b"nm-meta",
-            ),
-            e(
-                "fonts/us/normal_medium_texture.dbx",
-                "<non-resource>",
-                b"nm-tex",
-            ),
+            e("fonts/us/normal_medium_meta.dbx", "<non-resource>", b"nm-meta"),
+            e("fonts/us/normal_medium_texture.dbx", "<non-resource>", b"nm-tex"),
             e("localization/us_loc.dbx", "<non-resource>", b"loc"),
             e("fonts/us/headline_large.dbx", "<non-resource>", b"hl"),
         ];
@@ -308,26 +285,10 @@ mod tests {
                 "XenonTexture",
                 b"x-hl",
             ),
-            e(
-                "Output/xenon/Fonts/font_pattern.dbx",
-                "<non-resource>",
-                b"pat",
-            ),
-            e(
-                "Output/xenon/Fonts/font_pattern.res",
-                "XenonTexture",
-                b"x-pat",
-            ),
-            e(
-                "Output/xenon/Fonts/jp/normal_medium_texture.res",
-                "XenonTexture",
-                b"jp",
-            ),
-            e(
-                "Output/xenon/Fonts/us_fonts.dbx",
-                "<non-resource>",
-                b"collection",
-            ),
+            e("Output/xenon/Fonts/font_pattern.dbx", "<non-resource>", b"pat"),
+            e("Output/xenon/Fonts/font_pattern.res", "XenonTexture", b"x-pat"),
+            e("Output/xenon/Fonts/jp/normal_medium_texture.res", "XenonTexture", b"jp"),
+            e("Output/xenon/Fonts/us_fonts.dbx", "<non-resource>", b"collection"),
         ];
         (stock, fonts, overlay)
     }
@@ -347,14 +308,13 @@ mod tests {
             "fonts/font_pattern.res",
             "fonts/us/headline_large_meta.dbx",
         ] {
-            assert!(
-                names.iter().any(|n| n == want),
-                "{want} missing from {names:?}"
-            );
+            assert!(names.iter().any(|n| n == want), "{want} missing from {names:?}");
         }
-        assert!(!names.iter().any(|n| n.ends_with("us_fonts.dbx")
-            || n.starts_with("localization/")
-            || n.contains("/jp/")));
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.ends_with("us_fonts.dbx") || n.starts_with("localization/") || n.contains("/jp/"))
+        );
         let tex = out
             .iter()
             .find(|x| lower(&x.name) == "fonts/us/normal_medium_texture.res")
@@ -368,9 +328,7 @@ mod tests {
     fn refuses_a_font_without_its_texture() {
         let (stock, fonts, mut overlay) = inputs();
         overlay.retain(|x| !x.name.ends_with("normal_medium_texture.res"));
-        let err = build_overlay(&stock, &fonts, &overlay, &fake_convert)
-            .err()
-            .unwrap();
+        let err = build_overlay(&stock, &fonts, &overlay, &fake_convert).err().unwrap();
         assert!(err.contains("normal_medium_texture.res"), "{err}");
     }
 

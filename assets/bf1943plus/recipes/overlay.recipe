@@ -1,0 +1,27 @@
+# bf1943plus-recipe 1
+#
+# BF1943+ (era `bf1943plus`, BF43-ERA-02) is an overlay on BF1943 Vanilla (era `bf1943`). This recipe lists only
+# what BF1943+ changes: each `derive` line is one bundle of BF1943+'s module (`modules/bf1943plus/<rel>`), built
+# from Vanilla's installed bundle of the same name by the steps it names. Every other bundle BF1943+ plays is
+# Vanilla's own, read through the router and recorded by hash in `modules/bf1943plus/base.sha256` (the ledger
+# share list), so it is stored once.
+#
+# Steps:
+# - `kits`: the era's kit set (`kitset` below) written into the level's teams and soldiers (kits1943);
+# - `values=<base>:<rel>`: the kit weapons' values put back from that bundle (the WW2 rebuild's own,
+#   BFBC2-convention values: Garand 8 x 6, Thompson 30 x 4, Springfield / k98 5 x 5; weaponvalues1943);
+# - `deploy`: the kit set's deploy screen (BFBC2's 4-card one, from BFBC2's stock mp_common ingame; deploy1943);
+# - `weapons`: a weapon presentation entry for every kit weapon (weapons1943).
+#
+# No bytes of EA's are here: names and steps only. The bundles come from the player's own install.
+
+base bf1943
+kitset bf1943-pacific
+
+derive levels/coral_sea/level-00.fbrb kits values=bf1943:levels/coral_sea/level-00.fbrb.ww2base
+derive levels/guadal_canal/level-00.fbrb kits values=bf1943:levels/guadal_canal/level-00.fbrb.ww2base
+derive levels/iwo_jima_s/level-00.fbrb kits values=bf1943:levels/iwo_jima_s/level-00.fbrb.ww2base
+derive levels/wake_island_s/level-00.fbrb kits values=bf1943:levels/wake_island_s/level-00.fbrb.ww2base
+derive levels/mp_common/ingame-00.fbrb deploy
+derive levels/ww2_common/ingame-00.fbrb deploy
+derive async/startup-00.fbrb weapons
