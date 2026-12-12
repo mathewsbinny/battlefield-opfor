@@ -16,6 +16,22 @@
 //! - `socket` / `WSASocketA` / `WSASocketW` / `accept` / `send` / `recv` / `recvfrom` / `closesocket` /
 //!   `WSAIoctl`'s extension-function lookups: logged, never blocked.
 //!
+//! Round NET-02 closed the 26 gaps TEST-GAPS1's coverage table listed (`net_guard_coverage.rs`; none is imported by
+//! BFBC2Game.exe, all reachable from another module in the process):
+//! - `WSAConnectByNameA` / `W` and `WSAAsyncGetHostByName`: local names only; `WSAConnectByList`: every address
+//!   loopback; `WSAJoinLeaf` and the `ConnectEx` extension (wrapped like `WSASendMsg`'s): loopback only;
+//! - `GetAddrInfoExA` / `W`: local names only; `getnameinfo` / `GetNameInfoW`: a host name only for a loopback address
+//!   (otherwise the numeric host, or a failure under `NI_NAMEREQD`); `WSAAsyncGetHostByAddr`: as `gethostbyaddr`;
+//! - DNSAPI (`DnsQuery_A` / `W` / `UTF8`, `DnsQueryEx`): local names only;
+//! - WinINet (`InternetOpenUrlA` / `W`, `InternetConnectA` / `W`, `HttpSendRequest(Ex)A` / `W`) and
+//!   `WinHttpGetProxyForUrl` (WPAD / PAC downloads): always fail;
+//! - `IcmpSendEcho2Ex`: loopback only; `Icmp6SendEcho2`: `::1` only.
+//!
+//! DNSAPI and WinINet are never loaded by the guard (the exe does not import them): a load watch
+//! (`LdrRegisterDllNotification`, from the TLS callback) hooks them as soon as any module loads them, before the loader
+//! returns, and forgets the hooks when they unload. `WSAIoctl` refuses an extension lookup (`WSASendMsg`, `ConnectEx`)
+//! whose function differs from the one already wrapped (a second provider), so no unwrapped pointer gets out.
+//!
 //! **Hooked in place, from process start (NET-01).** The guarded exports of the 32-bit system DLLs all begin with the
 //! hot-patch prologue (`mov edi,edi; push ebp; mov ebp,esp`). The guard replaces those five bytes with a jump to its
 //! wrapper, so every caller goes through it: BFBC2Game.exe's imports (by ordinal or name), `GetProcAddress` lookups,
@@ -181,6 +197,81 @@ pub mod rules {
         (dest & 0xFF) == 127
     }
 
+    /// `Icmp6SendEcho2`'s destination (a `sockaddr_in6`): `::1` only; a missing one is refused.
+    #[must_use]
+    pub fn icmp6_dest_allowed(sa: Option<&[u8]>) -> bool {
+        sa.is_some_and(|b| family(b) == AF_INET6 && sockaddr_is_loopback(Some(b)))
+    }
+
+    /// A name a DNSAPI query may ask for: a local name, with or without the root's trailing dot.
+    #[must_use]
+    pub fn dns_query_allowed(name: &str) -> bool {
+        is_local_name(name.strip_suffix('.').unwrap_or(name))
+    }
+
+    /// `WSAConnectByList`: every address of the list is loopback (a missing one is not).
+    #[must_use]
+    pub fn all_loopback<'a>(mut addrs: impl Iterator<Item = Option<&'a [u8]>>) -> bool {
+        addrs.all(|a| a.is_some() && sockaddr_is_loopback(a))
+    }
+
+    pub const NI_NUMERICHOST: i32 = 0x02;
+    pub const NI_NAMEREQD: i32 = 0x04;
+
+    /// `getnameinfo` / `GetNameInfoW`: the flags to call with, `None` to refuse. A host name is looked up only for a
+    /// loopback address (or when no host is asked for, or a numeric one); otherwise the numeric host is returned (what
+    /// a failed lookup gives without `NI_NAMEREQD`), and under `NI_NAMEREQD` the call fails.
+    #[must_use]
+    pub const fn nameinfo_flags(addr_is_loopback: bool, wants_host: bool, flags: i32) -> Option<i32> {
+        if !wants_host || addr_is_loopback || flags & NI_NUMERICHOST != 0 {
+            Some(flags)
+        } else if flags & NI_NAMEREQD != 0 {
+            None
+        } else {
+            Some(flags | NI_NUMERICHOST)
+        }
+    }
+
+    fn u16_at(b: &[u8], at: usize) -> Option<u16> {
+        Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?))
+    }
+
+    fn u32_at(b: &[u8], at: usize) -> Option<usize> {
+        Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
+    }
+
+    /// The RVA of the export `name` in a mapped image (`image` from its base, `SizeOfImage` long); `None` when it is
+    /// missing or a forwarder. The load watch reads exports this way: no loader call under the loader lock.
+    #[must_use]
+    pub fn export_rva(image: &[u8], name: &str) -> Option<usize> {
+        let nt = u32_at(image, 0x3C)?;
+        if image.get(nt..nt + 4)? != b"PE\0\0" {
+            return None;
+        }
+        let opt = nt + 24;
+        let dirs = opt + if u16_at(image, opt)? == 0x20B { 112 } else { 96 };
+        let (dir, dir_size) = (u32_at(image, dirs)?, u32_at(image, dirs + 4)?);
+        if dir == 0 {
+            return None;
+        }
+        let names = u32_at(image, dir + 24)?;
+        let (funcs, name_rvas, ords) = (
+            u32_at(image, dir + 28)?,
+            u32_at(image, dir + 32)?,
+            u32_at(image, dir + 36)?,
+        );
+        for i in 0..names {
+            let at = u32_at(image, name_rvas + 4 * i)?;
+            let here = image.get(at..at + name.len() + 1)?;
+            if &here[..name.len()] == name.as_bytes() && here[name.len()] == 0 {
+                let ord = usize::from(u16_at(image, ords + 2 * i)?);
+                let rva = u32_at(image, funcs + 4 * ord)?;
+                return (rva != 0 && !(dir..dir + dir_size).contains(&rva)).then_some(rva);
+            }
+        }
+        None
+    }
+
     pub const NCBRESET: u8 = 0x32;
     pub const NCBASTAT: u8 = 0x33;
     pub const NCBENUM: u8 = 0x37;
@@ -340,6 +431,10 @@ const WSAHOST_NOT_FOUND: i32 = 11001;
 const EAI_NONAME: i32 = WSAHOST_NOT_FOUND;
 const ERROR_WINHTTP_CANNOT_CONNECT: DWORD = 12029;
 const ERROR_NETWORK_UNREACHABLE: DWORD = 1231;
+const WSAEOPNOTSUPP: i32 = 10045;
+const ERROR_WINHTTP_AUTODETECTION_FAILED: DWORD = 12180;
+const ERROR_INTERNET_CANNOT_CONNECT: DWORD = 12029;
+const DNS_ERROR_RCODE_NAME_ERROR: i32 = 9003;
 const NRC_SYSTEM: u8 = 0x40;
 const SOCK_STREAM: i32 = 1;
 const SOCK_DGRAM: i32 = 2;
@@ -358,6 +453,8 @@ unsafe extern "system" {
     fn GetModuleHandleExW(flags: DWORD, name: LPCWSTR, module: *mut HMODULE) -> BOOL;
     #[cfg(target_arch = "x86")]
     fn TlsAlloc() -> DWORD;
+    #[cfg(all(test, target_arch = "x86"))]
+    fn GetLastError() -> DWORD;
 }
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -412,6 +509,33 @@ reals!(
     R_ICMPSENDECHO2,
     R_NETBIOS,
     R_GETPROCADDRESS,
+    // NET-02
+    R_WSACONNECTBYNAMEA,
+    R_WSACONNECTBYNAMEW,
+    R_WSACONNECTBYLIST,
+    R_WSAJOINLEAF,
+    R_GETADDRINFOEXA,
+    R_GETADDRINFOEXW,
+    R_GETNAMEINFOW,
+    R_GETNAMEINFO,
+    R_WSAASYNCGETHOSTBYNAME,
+    R_WSAASYNCGETHOSTBYADDR,
+    R_EXT_CONNECTEX,
+    R_WINHTTPGETPROXYFORURL,
+    R_ICMPSENDECHO2EX,
+    R_ICMP6SENDECHO2,
+    R_DNSQUERY_A,
+    R_DNSQUERY_W,
+    R_DNSQUERY_UTF8,
+    R_DNSQUERYEX,
+    R_INTERNETOPENURLA,
+    R_INTERNETOPENURLW,
+    R_INTERNETCONNECTA,
+    R_INTERNETCONNECTW,
+    R_HTTPSENDREQUESTA,
+    R_HTTPSENDREQUESTW,
+    R_HTTPSENDREQUESTEXA,
+    R_HTTPSENDREQUESTEXW,
 );
 
 macro_rules! call_real {
@@ -449,9 +573,114 @@ macro_rules! g {
     };
 }
 
+/// The WinSock extension functions (`WSAIoctl`'s `SIO_GET_EXTENSION_FUNCTION_POINTER`) the guard wraps: the list
+/// [`my_wsaioctl`]'s match follows, checked against the coverage table by the tests.
+#[cfg_attr(not(test), allow(dead_code))]
+const GUARDED_EXTENSIONS: [&str; 2] = ["WSASendMsg", "ConnectEx"];
+
+/// Modules the guard never loads itself (the exe does not import them): the load watch hooks them when something
+/// else loads them.
+const HOOKED_ON_LOAD: [&str; 2] = ["dnsapi.dll", "wininet.dll"];
+
 /// The guarded functions.
-fn guarded() -> [Guarded; 26] {
+fn guarded() -> [Guarded; 51] {
     [
+        // NET-02: the functions TEST-GAPS1 found unguarded
+        g!(
+            "ws2_32.dll",
+            "WSAConnectByNameA",
+            my_wsaconnectbynamea,
+            R_WSACONNECTBYNAMEA
+        ),
+        g!(
+            "ws2_32.dll",
+            "WSAConnectByNameW",
+            my_wsaconnectbynamew,
+            R_WSACONNECTBYNAMEW
+        ),
+        g!(
+            "ws2_32.dll",
+            "WSAConnectByList",
+            my_wsaconnectbylist,
+            R_WSACONNECTBYLIST
+        ),
+        g!("ws2_32.dll", "WSAJoinLeaf", my_wsajoinleaf, R_WSAJOINLEAF),
+        g!("ws2_32.dll", "GetAddrInfoExA", my_getaddrinfoexa, R_GETADDRINFOEXA),
+        g!("ws2_32.dll", "GetAddrInfoExW", my_getaddrinfoexw, R_GETADDRINFOEXW),
+        g!("ws2_32.dll", "GetNameInfoW", my_getnameinfow, R_GETNAMEINFOW),
+        g!("ws2_32.dll", "getnameinfo", my_getnameinfo, R_GETNAMEINFO),
+        g!(
+            "ws2_32.dll",
+            "WSAAsyncGetHostByName",
+            my_wsaasyncgethostbyname,
+            R_WSAASYNCGETHOSTBYNAME
+        ),
+        g!(
+            "ws2_32.dll",
+            "WSAAsyncGetHostByAddr",
+            my_wsaasyncgethostbyaddr,
+            R_WSAASYNCGETHOSTBYADDR
+        ),
+        g!(
+            "winhttp.dll",
+            "WinHttpGetProxyForUrl",
+            my_winhttpgetproxyforurl,
+            R_WINHTTPGETPROXYFORURL
+        ),
+        g!("iphlpapi.dll", "IcmpSendEcho2Ex", my_icmpsendecho2ex, R_ICMPSENDECHO2EX),
+        g!("iphlpapi.dll", "Icmp6SendEcho2", my_icmp6sendecho2, R_ICMP6SENDECHO2),
+        g!("dnsapi.dll", "DnsQuery_A", my_dnsquery_a, R_DNSQUERY_A),
+        g!("dnsapi.dll", "DnsQuery_W", my_dnsquery_w, R_DNSQUERY_W),
+        g!("dnsapi.dll", "DnsQuery_UTF8", my_dnsquery_utf8, R_DNSQUERY_UTF8),
+        g!("dnsapi.dll", "DnsQueryEx", my_dnsqueryex, R_DNSQUERYEX),
+        g!(
+            "wininet.dll",
+            "InternetOpenUrlA",
+            my_internetopenurla,
+            R_INTERNETOPENURLA
+        ),
+        g!(
+            "wininet.dll",
+            "InternetOpenUrlW",
+            my_internetopenurlw,
+            R_INTERNETOPENURLW
+        ),
+        g!(
+            "wininet.dll",
+            "InternetConnectA",
+            my_internetconnecta,
+            R_INTERNETCONNECTA
+        ),
+        g!(
+            "wininet.dll",
+            "InternetConnectW",
+            my_internetconnectw,
+            R_INTERNETCONNECTW
+        ),
+        g!(
+            "wininet.dll",
+            "HttpSendRequestA",
+            my_httpsendrequesta,
+            R_HTTPSENDREQUESTA
+        ),
+        g!(
+            "wininet.dll",
+            "HttpSendRequestW",
+            my_httpsendrequestw,
+            R_HTTPSENDREQUESTW
+        ),
+        g!(
+            "wininet.dll",
+            "HttpSendRequestExA",
+            my_httpsendrequestexa,
+            R_HTTPSENDREQUESTEXA
+        ),
+        g!(
+            "wininet.dll",
+            "HttpSendRequestExW",
+            my_httpsendrequestexw,
+            R_HTTPSENDREQUESTEXW
+        ),
         g!("ws2_32.dll", "socket", my_socket, R_SOCKET),
         g!("ws2_32.dll", "WSASocketA", my_wsasocketa, R_WSASOCKETA),
         g!("ws2_32.dll", "WSASocketW", my_wsasocketw, R_WSASOCKETW),
@@ -513,9 +742,17 @@ fn note(line: String) {
 struct Hook {
     target: usize,
     slot: &'static AtomicUsize,
+    /// Its stub in the stub page (reused once its module unloads).
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    stub: usize,
 }
 
 static HOOKS: Mutex<Vec<Hook>> = Mutex::new(Vec::new());
+/// Stubs of hooks whose module unloaded (NET-02's load watch), free for the next hook.
+#[cfg(target_arch = "x86")]
+static FREE_STUBS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+/// `init` ran with `offline_network_guard = false`: the load watch hooks nothing.
+static OFF: AtomicBool = AtomicBool::new(false);
 static STUB_PAGE: AtomicUsize = AtomicUsize::new(0);
 static STUB_NEXT: AtomicUsize = AtomicUsize::new(0);
 /// The caller's return address: `fs:[CALLER_TLS]` (the thread's TLS slot the stubs write), 0 = none.
@@ -578,26 +815,220 @@ unsafe fn hook_in_place(target: usize, wrapper: usize, slot: &'static AtomicUsiz
             CALLER_TLS.store(0xE10 + 4 * idx, Ordering::Release);
         }
     }
+    let reused = FREE_STUBS.lock().ok().and_then(|mut f| f.pop());
     let n = STUB_NEXT.load(Ordering::Acquire);
-    if n >= MAX_HOOKS {
+    if reused.is_none() && n >= MAX_HOOKS {
         return Err("stub page full");
     }
-    let at = page + n * STUB_SIZE;
+    let at = reused.unwrap_or(page + n * STUB_SIZE);
     let tls = CALLER_TLS.load(Ordering::Acquire);
     let mut entry = rules::hook_stub(at as u32, wrapper as u32, (tls != 0).then_some(tls));
     entry.resize(16, 0xCC);
     entry.extend_from_slice(&rules::trampoline((at + 16) as u32, target as u32));
+    let free_again = |at| {
+        if reused.is_some()
+            && let Ok(mut f) = FREE_STUBS.lock()
+        {
+            f.push(at);
+        }
+    };
     if !unsafe { write_protected(at, &entry, Some(win32::PAGE_EXECUTE_READ)) } {
+        free_again(at);
         return Err("stub page not writable");
     }
-    STUB_NEXT.store(n + 1, Ordering::Release);
+    if reused.is_none() {
+        STUB_NEXT.store(n + 1, Ordering::Release);
+    }
     slot.store(at + 16, Ordering::Release);
     if !unsafe { write_protected(target, &rules::jmp(target as u32, at as u32), None) } {
         slot.store(target, Ordering::Release);
         return Err("export not writable");
     }
-    hooks.push(Hook { target, slot });
+    hooks.push(Hook { target, slot, stub: at });
     Ok(())
+}
+
+/// A module the guard hooked unloaded (NET-02's load watch): its hooks are gone with its code. Their slots are
+/// cleared (a wrapper still reached fails its call) and their stubs freed for the module's next load.
+#[cfg(target_arch = "x86")]
+fn forget_module(base: usize, size: usize) -> usize {
+    let Ok(mut hooks) = HOOKS.lock() else {
+        return 0;
+    };
+    let before = hooks.len();
+    hooks.retain(|h| {
+        if (base..base + size).contains(&h.target) {
+            h.slot.store(0, Ordering::Release);
+            if let Ok(mut f) = FREE_STUBS.lock() {
+                f.push(h.stub);
+            }
+            false
+        } else {
+            true
+        }
+    });
+    before - hooks.len()
+}
+
+#[cfg(target_arch = "x86")]
+#[repr(C)]
+struct UnicodeString {
+    len: u16,
+    max: u16,
+    buf: *const u16,
+}
+
+/// `LDR_DLL_NOTIFICATION_DATA` (the same for a load and an unload).
+#[cfg(target_arch = "x86")]
+#[repr(C)]
+struct DllEvent {
+    flags: u32,
+    full_name: *const UnicodeString,
+    base_name: *const UnicodeString,
+    base: usize,
+    size: u32,
+}
+
+#[cfg(target_arch = "x86")]
+type FnDllEvent = unsafe extern "system" fn(u32, *const DllEvent, *mut c_void);
+#[cfg(target_arch = "x86")]
+type FnRegisterDllEvents = unsafe extern "system" fn(u32, FnDllEvent, *mut c_void, *mut *mut c_void) -> i32;
+
+#[cfg(target_arch = "x86")]
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+/// The load watch (NET-02): a module with guarded functions that loads after the guard started (DNSAPI, WinINet, or a
+/// guarded module loaded again) is hooked in place from the loader's notification, before `LoadLibrary` returns and
+/// before the module's DllMain runs. The exports are read from the mapped image, with no loader call.
+#[cfg(target_arch = "x86")]
+unsafe extern "system" fn on_dll_event(reason: u32, data: *const DllEvent, _ctx: *mut c_void) {
+    const LOADED: u32 = 1;
+    const UNLOADED: u32 = 2;
+    if data.is_null() || OFF.load(Ordering::Acquire) {
+        return;
+    }
+    let d = unsafe { &*data };
+    let Some(name) = (unsafe { d.base_name.as_ref() })
+        .filter(|u| !u.buf.is_null())
+        .map(|u| String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(u.buf, usize::from(u.len / 2)) }))
+    else {
+        return;
+    };
+    let ours: Vec<Guarded> = guarded()
+        .into_iter()
+        .filter(|g| g.how == How::InPlace && g.dll.eq_ignore_ascii_case(&name))
+        .collect();
+    if ours.is_empty() || d.base == 0 {
+        return;
+    }
+    match reason {
+        LOADED => {
+            let image = unsafe { std::slice::from_raw_parts(d.base as *const u8, d.size as usize) };
+            let (mut n, mut failed) = (0, Vec::new());
+            for g in &ours {
+                // FIX-T5-UNINST: a guarded name this image forwards elsewhere (or lacks) was skipped without a word;
+                // its code in the other module would run unguarded, so it is said loudly
+                let Some(rva) = rules::export_rva(image, g.name) else {
+                    failed.push(format!("{} (forwarded or not exported)", g.name));
+                    continue;
+                };
+                match unsafe { hook_in_place(d.base + rva, g.wrapper, g.slot) } {
+                    Ok(()) => n += 1,
+                    Err(e) => failed.push(format!("{} ({e})", g.name)),
+                }
+            }
+            note(format!(
+                "network guard: {name} loaded - {n} of {} functions hooked in place",
+                ours.len()
+            ));
+            for f in failed {
+                note(format!("network guard: {name}!{f} not hooked in place: UNGUARDED"));
+            }
+            note(coverage_line());
+        }
+        UNLOADED => {
+            let n = forget_module(d.base, d.size as usize);
+            if n > 0 {
+                note(format!("network guard: {name} unloaded - {n} hooks forgotten"));
+                note(coverage_line());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The guard's coverage now: the functions hooked in place, the functions to hook in place, and the modules none of
+/// whose functions is hooked (not loaded: the load watch hooks them when they load) with their counts. Reads only the
+/// hook list: safe under the loader lock.
+fn coverage() -> (usize, usize, Vec<(&'static str, usize)>) {
+    let hooks = HOOKS
+        .lock()
+        .map(|h| h.iter().map(|k| k.slot as *const AtomicUsize).collect::<Vec<_>>());
+    let hooks = hooks.unwrap_or_default();
+    let (mut hooked, mut total) = (0, 0);
+    let mut per_dll: Vec<(&'static str, usize, usize)> = Vec::new();
+    for g in guarded().into_iter().filter(|g| g.how == How::InPlace) {
+        total += 1;
+        let on = hooks.iter().any(|s| std::ptr::eq(*s, g.slot));
+        hooked += usize::from(on);
+        match per_dll.iter_mut().find(|p| p.0 == g.dll) {
+            Some(p) => {
+                p.1 += usize::from(on);
+                p.2 += 1;
+            }
+            None => per_dll.push((g.dll, usize::from(on), 1)),
+        }
+    }
+    let waiting = per_dll.into_iter().filter(|p| p.1 == 0).map(|p| (p.0, p.2)).collect();
+    (hooked, total, waiting)
+}
+
+/// The coverage line (at `init` and after each load or unload of a guarded module): the live acceptance counts it
+/// (FIX-T5-UNINST: the init line alone cannot show the modules hooked on load).
+fn coverage_line() -> String {
+    let (hooked, total, waiting) = coverage();
+    let rest = if waiting.is_empty() {
+        "none".to_string()
+    } else {
+        waiting
+            .iter()
+            .map(|(d, n)| format!("{d} {n}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "network guard: coverage - {hooked} of {total} functions hooked in place; not loaded (hooked when loaded): {rest}"
+    )
+}
+
+/// Start the load watch (once; from the TLS callback, else from `init`).
+#[cfg(target_arch = "x86")]
+fn watch_loads() -> bool {
+    if WATCHING.swap(true, Ordering::AcqRel) {
+        return true;
+    }
+    let ntdll = unsafe { GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
+    let f = if ntdll.is_null() {
+        std::ptr::null()
+    } else {
+        unsafe { win32::GetProcAddress(ntdll, c"LdrRegisterDllNotification".as_ptr().cast()) }
+    };
+    if f.is_null() {
+        WATCHING.store(false, Ordering::Release);
+        return false;
+    }
+    let register: FnRegisterDllEvents = unsafe { std::mem::transmute(f) };
+    let mut cookie: *mut c_void = std::ptr::null_mut();
+    let ok = unsafe { register(0, on_dll_event, std::ptr::null_mut(), &mut cookie) } >= 0;
+    if !ok {
+        WATCHING.store(false, Ordering::Release);
+    }
+    ok
+}
+
+#[cfg(not(target_arch = "x86"))]
+fn watch_loads() -> bool {
+    false
 }
 
 /// 64-bit builds (the workspace's tests): no hooks in place, the import table only.
@@ -632,7 +1063,7 @@ fn install(load: bool, mut routes: Option<&mut Vec<(usize, usize)>>) -> (usize, 
         let cdll = std::ffi::CString::new(g.dll).unwrap_or_default();
         let cname = std::ffi::CString::new(g.name).unwrap_or_default();
         let mut h = unsafe { GetModuleHandleA(cdll.as_ptr().cast()) };
-        if h.is_null() && load {
+        if h.is_null() && load && !HOOKED_ON_LOAD.contains(&g.dll) {
             h = unsafe { win32::LoadLibraryA(cdll.as_ptr().cast()) };
         }
         if h.is_null() {
@@ -669,6 +1100,9 @@ unsafe extern "system" fn at_process_start(_module: *mut c_void, reason: u32, _r
     if reason == DLL_PROCESS_ATTACH && AT_START.load(Ordering::Acquire) == 0 {
         let (n, failed) = install(false, None);
         AT_START.store(n as u32, Ordering::Release);
+        if !watch_loads() {
+            note("network guard: no load watch at process start (LdrRegisterDllNotification)".into());
+        }
         for f in failed {
             note(format!("network guard: {f} not hooked in place at process start"));
         }
@@ -686,20 +1120,24 @@ static NET_GUARD_TLS_CALLBACK: unsafe extern "system" fn(*mut c_void, u32, *mut 
 pub fn init(enabled: bool) {
     let mut routes = Vec::new();
     let mut lines = Vec::new();
+    OFF.store(!enabled, Ordering::Release);
     if enabled {
+        let watching = watch_loads();
         let (_, failed) = install(true, Some(&mut routes));
         let total = HOOKS.lock().map(|h| h.len()).unwrap_or(0);
         let at_start = AT_START.load(Ordering::Acquire) as usize;
         lines.push(format!(
-            "network guard: loopback only - {total} functions hooked in place ({at_start} at process start, {} at init), {} by import routing",
+            "network guard: loopback only - {total} functions hooked in place ({at_start} at process start, {} at init or on load), {} by import routing; load watch {}",
             total.saturating_sub(at_start),
-            routes.len()
+            routes.len(),
+            if watching { "on (dnsapi / wininet hooked when loaded)" } else { "OFF: dnsapi / wininet unguarded if loaded later" }
         ));
         lines.extend(
             failed
                 .into_iter()
                 .map(|f| format!("network guard: {f} not hooked in place: import routing")),
         );
+        lines.push(coverage_line());
     } else {
         let n = unhook_all();
         lines.push(format!(
@@ -1375,18 +1813,35 @@ unsafe extern "system" fn my_wsaioctl(
         && !inbuf.is_null()
         && inlen >= 16
         && !outbuf.is_null()
-        && outlen >= 4
+        && outlen as usize >= std::mem::size_of::<usize>()
     {
         let guid = unsafe { std::slice::from_raw_parts(inbuf.cast::<u8>(), 16) };
         let name = rules::extension_name(guid);
-        if name == "WSASendMsg" {
-            // a send that names its destination: wrapped like the export (the first provider's function)
+        // a send or connect that names its destination: wrapped like the exports (the first provider's function);
+        // another provider's function (an LSP) is refused rather than handed out unwrapped (NET-02)
+        let wrap = match name {
+            "WSASendMsg" => Some((&R_EXT_SENDMSG, my_ext_wsasendmsg as *const () as usize)),
+            "ConnectEx" => Some((&R_EXT_CONNECTEX, my_ext_connectex as *const () as usize)),
+            _ => None,
+        };
+        if let Some((slot, wrapper)) = wrap {
             let f = unsafe { *(outbuf as *const usize) };
-            let wrapped = R_EXT_SENDMSG
-                .compare_exchange(0, f, Ordering::AcqRel, Ordering::Acquire)
-                .map_or_else(|cur| cur == f, |_| true);
-            if wrapped {
-                unsafe { *(outbuf as *mut usize) = my_ext_wsasendmsg as *const () as usize };
+            let wrapped = f == 0
+                || slot
+                    .compare_exchange(0, f, Ordering::AcqRel, Ordering::Acquire)
+                    .map_or_else(|cur| cur == f, |_| true);
+            if !wrapped {
+                unsafe { *(outbuf as *mut usize) = 0 };
+                log_blocked(
+                    &format!("WSAIoctl {name} lookup"),
+                    "(another provider's function)",
+                    caller,
+                );
+                unsafe { WSASetLastError(WSAEOPNOTSUPP) };
+                return SOCKET_ERROR;
+            }
+            if f != 0 {
+                unsafe { *(outbuf as *mut usize) = wrapper };
             }
         }
         if EXT_LOOKUPS.fetch_add(1, Ordering::Relaxed) < 20 {
@@ -1596,6 +2051,936 @@ unsafe extern "system" fn my_netbios(ncb: *mut u8) -> u8 {
         return NRC_SYSTEM;
     }
     call_real!(R_NETBIOS, FnNetbios, NRC_SYSTEM, (ncb))
+}
+
+// --- NET-02: the rest of WinSock, DNSAPI, WinINet, WPAD, ICMP ----------------------------------------------------
+
+type FnConnectByName = unsafe extern "system" fn(
+    usize,
+    *const c_void,
+    *const c_void,
+    *mut DWORD,
+    LPVOID,
+    *mut DWORD,
+    LPVOID,
+    *const c_void,
+    LPVOID,
+) -> BOOL;
+type FnConnectByList = unsafe extern "system" fn(
+    usize,
+    *const SocketAddressList,
+    *mut DWORD,
+    LPVOID,
+    *mut DWORD,
+    LPVOID,
+    *const c_void,
+    LPVOID,
+) -> BOOL;
+type FnJoinLeaf = unsafe extern "system" fn(usize, *const c_void, i32, LPVOID, LPVOID, LPVOID, LPVOID, DWORD) -> usize;
+type FnConnectEx = unsafe extern "system" fn(usize, *const c_void, i32, LPVOID, DWORD, *mut DWORD, LPVOID) -> BOOL;
+type FnGetAddrInfoEx = unsafe extern "system" fn(
+    *const c_void,
+    *const c_void,
+    DWORD,
+    LPVOID,
+    LPVOID,
+    *mut LPVOID,
+    LPVOID,
+    LPVOID,
+    LPVOID,
+    *mut HANDLE,
+) -> i32;
+type FnGetNameInfo = unsafe extern "system" fn(*const c_void, i32, LPVOID, DWORD, LPVOID, DWORD, i32) -> i32;
+type FnAsyncByName = unsafe extern "system" fn(HANDLE, u32, LPCSTR, LPVOID, i32) -> HANDLE;
+type FnAsyncByAddr = unsafe extern "system" fn(HANDLE, u32, LPCSTR, i32, i32, LPVOID, i32) -> HANDLE;
+type FnIcmp2Ex = unsafe extern "system" fn(
+    HANDLE,
+    HANDLE,
+    LPVOID,
+    LPVOID,
+    u32,
+    u32,
+    LPVOID,
+    u32,
+    LPVOID,
+    LPVOID,
+    DWORD,
+    DWORD,
+) -> DWORD;
+type FnIcmp6 = unsafe extern "system" fn(
+    HANDLE,
+    HANDLE,
+    LPVOID,
+    LPVOID,
+    *const c_void,
+    *const c_void,
+    LPVOID,
+    u32,
+    LPVOID,
+    LPVOID,
+    DWORD,
+    DWORD,
+) -> DWORD;
+type FnDnsQuery = unsafe extern "system" fn(*const c_void, u32, DWORD, LPVOID, *mut LPVOID, *mut LPVOID) -> i32;
+type FnDnsQueryEx = unsafe extern "system" fn(*const DnsQueryRequest, *mut DnsQueryResult, LPVOID) -> i32;
+
+/// `SOCKET_ADDRESS`.
+#[repr(C)]
+struct SocketAddress {
+    sockaddr: *const c_void,
+    len: i32,
+}
+
+/// `SOCKET_ADDRESS_LIST`'s head: the count, then the addresses.
+#[repr(C)]
+struct SocketAddressList {
+    count: i32,
+    first: SocketAddress,
+}
+
+/// `DNS_QUERY_REQUEST`'s head (versions 1 and 3): the version and the name.
+#[repr(C)]
+struct DnsQueryRequest {
+    version: u32,
+    name: LPCWSTR,
+}
+
+/// `DNS_QUERY_RESULT`'s head: the version and the query's status.
+#[repr(C)]
+struct DnsQueryResult {
+    version: u32,
+    status: i32,
+}
+
+/// A destination the guard refuses (not loopback): logged, WSA error WSAENETUNREACH.
+fn refused_destination(what: &str, sa: Option<&[u8]>, caller: usize) -> bool {
+    if sa.is_some() && rules::sockaddr_is_loopback(sa) {
+        return false;
+    }
+    log_blocked(what, &format_addr(sa), caller);
+    unsafe { WSASetLastError(WSAENETUNREACH) };
+    true
+}
+
+/// A host name the guard refuses (not a local name): logged, WSA error `err`. No name: left to the real function.
+fn refused_name(what: &str, host: Option<&str>, caller: usize, err: i32) -> bool {
+    match host {
+        Some(h) if !rules::is_local_name(h) => {
+            log_blocked(what, h, caller);
+            unsafe { WSASetLastError(err) };
+            true
+        }
+        _ => false,
+    }
+}
+
+unsafe fn connect_by_name(what: &str, host: Option<String>, caller: usize, call: impl Fn() -> BOOL + Copy) -> BOOL {
+    once(
+        || {
+            if refused_name(&format!("{what} to"), host.as_deref(), caller, WSAHOST_NOT_FOUND) {
+                return 0;
+            }
+            let r = call();
+            note(format!(
+                "net {what}('{}') -> {r} by {}",
+                host.as_deref().unwrap_or("(null)"),
+                caller_name(caller)
+            ));
+            r
+        },
+        call,
+    )
+}
+
+unsafe extern "system" fn my_wsaconnectbynamea(
+    s: usize,
+    node: LPCSTR,
+    service: LPCSTR,
+    local_len: *mut DWORD,
+    local: LPVOID,
+    remote_len: *mut DWORD,
+    remote: LPVOID,
+    timeout: *const c_void,
+    reserved: LPVOID,
+) -> BOOL {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSACONNECTBYNAMEA,
+            FnConnectByName,
+            0,
+            (
+                s,
+                node.cast(),
+                service.cast(),
+                local_len,
+                local,
+                remote_len,
+                remote,
+                timeout,
+                reserved
+            )
+        )
+    };
+    unsafe { connect_by_name("WSAConnectByNameA", win32::from_ansi_ptr(node), caller, call) }
+}
+
+unsafe extern "system" fn my_wsaconnectbynamew(
+    s: usize,
+    node: LPCWSTR,
+    service: LPCWSTR,
+    local_len: *mut DWORD,
+    local: LPVOID,
+    remote_len: *mut DWORD,
+    remote: LPVOID,
+    timeout: *const c_void,
+    reserved: LPVOID,
+) -> BOOL {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSACONNECTBYNAMEW,
+            FnConnectByName,
+            0,
+            (
+                s,
+                node.cast(),
+                service.cast(),
+                local_len,
+                local,
+                remote_len,
+                remote,
+                timeout,
+                reserved
+            )
+        )
+    };
+    unsafe { connect_by_name("WSAConnectByNameW", win32::from_wide_ptr(node), caller, call) }
+}
+
+unsafe extern "system" fn my_wsaconnectbylist(
+    s: usize,
+    list: *const SocketAddressList,
+    local_len: *mut DWORD,
+    local: LPVOID,
+    remote_len: *mut DWORD,
+    remote: LPVOID,
+    timeout: *const c_void,
+    reserved: LPVOID,
+) -> BOOL {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSACONNECTBYLIST,
+            FnConnectByList,
+            0,
+            (s, list, local_len, local, remote_len, remote, timeout, reserved)
+        )
+    };
+    once(
+        || {
+            let addrs: Vec<Option<&[u8]>> = if list.is_null() {
+                Vec::new()
+            } else {
+                let n = unsafe { (*list).count }.clamp(0, 1024) as usize;
+                let first = unsafe { std::ptr::addr_of!((*list).first) };
+                (0..n)
+                    .map(|i| {
+                        let a = unsafe { &*first.add(i) };
+                        unsafe { sockaddr(a.sockaddr, a.len) }
+                    })
+                    .collect()
+            };
+            if !rules::all_loopback(addrs.iter().copied()) {
+                let bad = addrs
+                    .iter()
+                    .find(|a| !(a.is_some() && rules::sockaddr_is_loopback(**a)))
+                    .copied()
+                    .flatten();
+                log_blocked("WSAConnectByList to", &format_addr(bad), caller);
+                unsafe { WSASetLastError(WSAENETUNREACH) };
+                return 0;
+            }
+            let r = call();
+            note(format!(
+                "net WSAConnectByList(sock {s}, {} loopback addresses) -> {r} by {}",
+                addrs.len(),
+                caller_name(caller)
+            ));
+            r
+        },
+        call,
+    )
+}
+
+unsafe extern "system" fn my_wsajoinleaf(
+    s: usize,
+    addr: *const c_void,
+    len: i32,
+    caller_data: LPVOID,
+    callee_data: LPVOID,
+    sqos: LPVOID,
+    gqos: LPVOID,
+    flags: DWORD,
+) -> usize {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSAJOINLEAF,
+            FnJoinLeaf,
+            INVALID_SOCKET,
+            (s, addr, len, caller_data, callee_data, sqos, gqos, flags)
+        )
+    };
+    once(
+        || {
+            let sa = unsafe { sockaddr(addr, len) };
+            if refused_destination("WSAJoinLeaf to", sa, caller) {
+                return INVALID_SOCKET;
+            }
+            if let Some(b) = sa {
+                unsafe { ensure_bound(s, rules::family(b), "WSAJoinLeaf", caller) };
+            }
+            let r = call();
+            note(format!(
+                "net WSAJoinLeaf(sock {s}, {}) -> {r} by {}",
+                format_addr(sa),
+                caller_name(caller)
+            ));
+            r
+        },
+        call,
+    )
+}
+
+/// ConnectEx as `WSAIoctl`'s extension lookup gives it: loopback destinations only (the socket is bound already,
+/// through the guarded `bind`).
+unsafe extern "system" fn my_ext_connectex(
+    s: usize,
+    addr: *const c_void,
+    len: i32,
+    send: LPVOID,
+    send_len: DWORD,
+    sent: *mut DWORD,
+    ov: LPVOID,
+) -> BOOL {
+    let call = || {
+        call_real!(
+            R_EXT_CONNECTEX,
+            FnConnectEx,
+            0,
+            (s, addr, len, send, send_len, sent, ov)
+        )
+    };
+    once(
+        || {
+            let sa = unsafe { sockaddr(addr, len) };
+            if refused_destination("ConnectEx to", sa, 0) {
+                return 0;
+            }
+            let r = call();
+            let err = if r == 0 { unsafe { WSAGetLastError() } } else { 0 };
+            note(format!(
+                "net ConnectEx(sock {s}, {}) -> {r} (WSA {err})",
+                format_addr(sa)
+            ));
+            if r == 0 {
+                unsafe { WSASetLastError(err) };
+            }
+            r
+        },
+        call,
+    )
+}
+
+unsafe fn getaddrinfoex(what: &str, host: Option<String>, caller: usize, call: impl Fn() -> i32 + Copy) -> i32 {
+    once(
+        || {
+            if refused_name(&format!("DNS {what}"), host.as_deref(), caller, WSAHOST_NOT_FOUND) {
+                return WSAHOST_NOT_FOUND;
+            }
+            note(format!("net {what}('{}') - local", host.unwrap_or_default()));
+            call()
+        },
+        call,
+    )
+}
+
+unsafe extern "system" fn my_getaddrinfoexa(
+    name: LPCSTR,
+    service: LPCSTR,
+    namespace: DWORD,
+    nspid: LPVOID,
+    hints: LPVOID,
+    result: *mut LPVOID,
+    timeout: LPVOID,
+    ov: LPVOID,
+    done: LPVOID,
+    handle: *mut HANDLE,
+) -> i32 {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_GETADDRINFOEXA,
+            FnGetAddrInfoEx,
+            WSAHOST_NOT_FOUND,
+            (
+                name.cast(),
+                service.cast(),
+                namespace,
+                nspid,
+                hints,
+                result,
+                timeout,
+                ov,
+                done,
+                handle
+            )
+        )
+    };
+    unsafe { getaddrinfoex("GetAddrInfoExA", win32::from_ansi_ptr(name), caller, call) }
+}
+
+unsafe extern "system" fn my_getaddrinfoexw(
+    name: LPCWSTR,
+    service: LPCWSTR,
+    namespace: DWORD,
+    nspid: LPVOID,
+    hints: LPVOID,
+    result: *mut LPVOID,
+    timeout: LPVOID,
+    ov: LPVOID,
+    done: LPVOID,
+    handle: *mut HANDLE,
+) -> i32 {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_GETADDRINFOEXW,
+            FnGetAddrInfoEx,
+            WSAHOST_NOT_FOUND,
+            (
+                name.cast(),
+                service.cast(),
+                namespace,
+                nspid,
+                hints,
+                result,
+                timeout,
+                ov,
+                done,
+                handle
+            )
+        )
+    };
+    unsafe { getaddrinfoex("GetAddrInfoExW", win32::from_wide_ptr(name), caller, call) }
+}
+
+/// `getnameinfo` / `GetNameInfoW`: a host name only for a loopback address ([`rules::nameinfo_flags`]).
+unsafe fn nameinfo(
+    what: &str,
+    slot: &AtomicUsize,
+    sa: *const c_void,
+    salen: i32,
+    host: LPVOID,
+    hostlen: DWORD,
+    serv: LPVOID,
+    servlen: DWORD,
+    flags: i32,
+    caller: usize,
+) -> i32 {
+    let call = |f: i32| {
+        call_real!(
+            *slot,
+            FnGetNameInfo,
+            WSAHOST_NOT_FOUND,
+            (sa, salen, host, hostlen, serv, servlen, f)
+        )
+    };
+    once(
+        || {
+            let addr = unsafe { sockaddr(sa, salen) };
+            let loopback = addr.is_some() && rules::sockaddr_is_loopback(addr);
+            match rules::nameinfo_flags(loopback, !host.is_null() && hostlen > 0, flags) {
+                None => {
+                    log_blocked(&format!("DNS {what}"), &format_addr(addr), caller);
+                    unsafe { WSASetLastError(WSAHOST_NOT_FOUND) };
+                    WSAHOST_NOT_FOUND
+                }
+                Some(f) if f != flags => {
+                    log_blocked(
+                        &format!("DNS {what}"),
+                        &format!("{} (numeric host instead)", format_addr(addr)),
+                        caller,
+                    );
+                    call(f)
+                }
+                Some(f) => call(f),
+            }
+        },
+        || call(flags),
+    )
+}
+
+unsafe extern "system" fn my_getnameinfo(
+    sa: *const c_void,
+    salen: i32,
+    host: LPVOID,
+    hostlen: DWORD,
+    serv: LPVOID,
+    servlen: DWORD,
+    flags: i32,
+) -> i32 {
+    let caller = take_caller();
+    unsafe {
+        nameinfo(
+            "getnameinfo",
+            &R_GETNAMEINFO,
+            sa,
+            salen,
+            host,
+            hostlen,
+            serv,
+            servlen,
+            flags,
+            caller,
+        )
+    }
+}
+
+unsafe extern "system" fn my_getnameinfow(
+    sa: *const c_void,
+    salen: i32,
+    host: LPVOID,
+    hostlen: DWORD,
+    serv: LPVOID,
+    servlen: DWORD,
+    flags: i32,
+) -> i32 {
+    let caller = take_caller();
+    unsafe {
+        nameinfo(
+            "GetNameInfoW",
+            &R_GETNAMEINFOW,
+            sa,
+            salen,
+            host,
+            hostlen,
+            serv,
+            servlen,
+            flags,
+            caller,
+        )
+    }
+}
+
+unsafe extern "system" fn my_wsaasyncgethostbyname(
+    wnd: HANDLE,
+    msg: u32,
+    name: LPCSTR,
+    buf: LPVOID,
+    buflen: i32,
+) -> HANDLE {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSAASYNCGETHOSTBYNAME,
+            FnAsyncByName,
+            std::ptr::null_mut(),
+            (wnd, msg, name, buf, buflen)
+        )
+    };
+    once(
+        || {
+            let host = unsafe { win32::from_ansi_ptr(name) };
+            if refused_name("DNS WSAAsyncGetHostByName", host.as_deref(), caller, WSAHOST_NOT_FOUND) {
+                return std::ptr::null_mut();
+            }
+            call()
+        },
+        call,
+    )
+}
+
+unsafe extern "system" fn my_wsaasyncgethostbyaddr(
+    wnd: HANDLE,
+    msg: u32,
+    addr: LPCSTR,
+    len: i32,
+    kind: i32,
+    buf: LPVOID,
+    buflen: i32,
+) -> HANDLE {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_WSAASYNCGETHOSTBYADDR,
+            FnAsyncByAddr,
+            std::ptr::null_mut(),
+            (wnd, msg, addr, len, kind, buf, buflen)
+        )
+    };
+    once(
+        || {
+            let first = if addr.is_null() || len < 1 {
+                None
+            } else {
+                Some(unsafe { *addr })
+            };
+            if !rules::reverse_lookup_allowed(first, len, kind) {
+                log_blocked("DNS WSAAsyncGetHostByAddr", "(reverse lookup)", caller);
+                unsafe { WSASetLastError(WSAHOST_NOT_FOUND) };
+                return std::ptr::null_mut();
+            }
+            call()
+        },
+        call,
+    )
+}
+
+/// WPAD / PAC: fetching a proxy script reaches the network; always fails (no proxy: the caller goes direct, and
+/// WinHTTP's own connects are refused anyway).
+unsafe extern "system" fn my_winhttpgetproxyforurl(
+    _session: HANDLE,
+    url: LPCWSTR,
+    _options: LPVOID,
+    _info: LPVOID,
+) -> BOOL {
+    let caller = take_caller();
+    let url = unsafe { win32::from_wide_ptr(url) }.unwrap_or_else(|| "(null)".into());
+    log_blocked("WinHttpGetProxyForUrl", &url, caller);
+    unsafe { SetLastError(ERROR_WINHTTP_AUTODETECTION_FAILED) };
+    0
+}
+
+unsafe extern "system" fn my_icmpsendecho2ex(
+    icmp: HANDLE,
+    event: HANDLE,
+    apc: LPVOID,
+    apc_ctx: LPVOID,
+    source: u32,
+    dest: u32,
+    data: LPVOID,
+    size: u32,
+    options: LPVOID,
+    reply: LPVOID,
+    reply_size: DWORD,
+    timeout: DWORD,
+) -> DWORD {
+    let caller = take_caller();
+    if DEPTH.with(Cell::get) == 0 && !rules::icmp_dest_allowed(dest) {
+        let b = dest.to_le_bytes();
+        log_blocked(
+            "ICMP ping (2Ex) to",
+            &format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]),
+            caller,
+        );
+        unsafe { SetLastError(ERROR_NETWORK_UNREACHABLE) };
+        return 0;
+    }
+    call_real!(
+        R_ICMPSENDECHO2EX,
+        FnIcmp2Ex,
+        0,
+        (
+            icmp, event, apc, apc_ctx, source, dest, data, size, options, reply, reply_size, timeout
+        )
+    )
+}
+
+unsafe extern "system" fn my_icmp6sendecho2(
+    icmp: HANDLE,
+    event: HANDLE,
+    apc: LPVOID,
+    apc_ctx: LPVOID,
+    source: *const c_void,
+    dest: *const c_void,
+    data: LPVOID,
+    size: u32,
+    options: LPVOID,
+    reply: LPVOID,
+    reply_size: DWORD,
+    timeout: DWORD,
+) -> DWORD {
+    let caller = take_caller();
+    let sa = unsafe { sockaddr(dest, 28) };
+    if DEPTH.with(Cell::get) == 0 && !rules::icmp6_dest_allowed(sa) {
+        log_blocked("ICMPv6 ping to", &format_addr(sa), caller);
+        unsafe { SetLastError(ERROR_NETWORK_UNREACHABLE) };
+        return 0;
+    }
+    call_real!(
+        R_ICMP6SENDECHO2,
+        FnIcmp6,
+        0,
+        (
+            icmp, event, apc, apc_ctx, source, dest, data, size, options, reply, reply_size, timeout
+        )
+    )
+}
+
+/// DNSAPI's queries: local names only (DNS_ERROR_RCODE_NAME_ERROR, as for a name that does not exist).
+unsafe fn dns_query(
+    what: &str,
+    slot: &AtomicUsize,
+    name: *const c_void,
+    host: Option<String>,
+    kind: u32,
+    options: DWORD,
+    extra: LPVOID,
+    results: *mut LPVOID,
+    reserved: *mut LPVOID,
+    caller: usize,
+) -> i32 {
+    let call = || {
+        call_real!(
+            *slot,
+            FnDnsQuery,
+            DNS_ERROR_RCODE_NAME_ERROR,
+            (name, kind, options, extra, results, reserved)
+        )
+    };
+    once(
+        || {
+            if !host.as_deref().is_some_and(rules::dns_query_allowed) {
+                log_blocked(&format!("DNS {what}"), host.as_deref().unwrap_or("(null)"), caller);
+                if !results.is_null() {
+                    unsafe { *results = std::ptr::null_mut() };
+                }
+                return DNS_ERROR_RCODE_NAME_ERROR;
+            }
+            note(format!("net {what}('{}') - local", host.unwrap_or_default()));
+            call()
+        },
+        call,
+    )
+}
+
+unsafe extern "system" fn my_dnsquery_a(
+    name: LPCSTR,
+    kind: u32,
+    options: DWORD,
+    extra: LPVOID,
+    results: *mut LPVOID,
+    reserved: *mut LPVOID,
+) -> i32 {
+    let caller = take_caller();
+    let host = unsafe { win32::from_ansi_ptr(name) };
+    unsafe {
+        dns_query(
+            "DnsQuery_A",
+            &R_DNSQUERY_A,
+            name.cast(),
+            host,
+            kind,
+            options,
+            extra,
+            results,
+            reserved,
+            caller,
+        )
+    }
+}
+
+unsafe extern "system" fn my_dnsquery_w(
+    name: LPCWSTR,
+    kind: u32,
+    options: DWORD,
+    extra: LPVOID,
+    results: *mut LPVOID,
+    reserved: *mut LPVOID,
+) -> i32 {
+    let caller = take_caller();
+    let host = unsafe { win32::from_wide_ptr(name) };
+    unsafe {
+        dns_query(
+            "DnsQuery_W",
+            &R_DNSQUERY_W,
+            name.cast(),
+            host,
+            kind,
+            options,
+            extra,
+            results,
+            reserved,
+            caller,
+        )
+    }
+}
+
+unsafe extern "system" fn my_dnsquery_utf8(
+    name: LPCSTR,
+    kind: u32,
+    options: DWORD,
+    extra: LPVOID,
+    results: *mut LPVOID,
+    reserved: *mut LPVOID,
+) -> i32 {
+    let caller = take_caller();
+    let host = (!name.is_null()).then(|| {
+        unsafe { std::ffi::CStr::from_ptr(name.cast()) }
+            .to_string_lossy()
+            .into_owned()
+    });
+    unsafe {
+        dns_query(
+            "DnsQuery_UTF8",
+            &R_DNSQUERY_UTF8,
+            name.cast(),
+            host,
+            kind,
+            options,
+            extra,
+            results,
+            reserved,
+            caller,
+        )
+    }
+}
+
+unsafe extern "system" fn my_dnsqueryex(
+    request: *const DnsQueryRequest,
+    result: *mut DnsQueryResult,
+    cancel: LPVOID,
+) -> i32 {
+    let caller = take_caller();
+    let call = || {
+        call_real!(
+            R_DNSQUERYEX,
+            FnDnsQueryEx,
+            DNS_ERROR_RCODE_NAME_ERROR,
+            (request, result, cancel)
+        )
+    };
+    once(
+        || {
+            let host = if request.is_null() {
+                None
+            } else {
+                unsafe { win32::from_wide_ptr((*request).name) }
+            };
+            if !host.as_deref().is_some_and(rules::dns_query_allowed) {
+                log_blocked("DNS DnsQueryEx", host.as_deref().unwrap_or("(null)"), caller);
+                if !result.is_null() {
+                    unsafe { (*result).status = DNS_ERROR_RCODE_NAME_ERROR };
+                }
+                return DNS_ERROR_RCODE_NAME_ERROR;
+            }
+            note(format!("net DnsQueryEx('{}') - local", host.unwrap_or_default()));
+            call()
+        },
+        call,
+    )
+}
+
+/// WinINet: always fails, as WinHTTP does (ERROR_INTERNET_CANNOT_CONNECT).
+fn wininet_refused(what: &str, detail: Option<String>, caller: usize) {
+    log_blocked(what, detail.as_deref().unwrap_or(""), caller);
+    unsafe { SetLastError(ERROR_INTERNET_CANNOT_CONNECT) };
+}
+
+unsafe extern "system" fn my_internetopenurla(
+    _inet: HANDLE,
+    url: LPCSTR,
+    _headers: LPCSTR,
+    _headers_len: DWORD,
+    _flags: DWORD,
+    _context: usize,
+) -> HANDLE {
+    let caller = take_caller();
+    wininet_refused("InternetOpenUrlA", unsafe { win32::from_ansi_ptr(url) }, caller);
+    std::ptr::null_mut()
+}
+
+unsafe extern "system" fn my_internetopenurlw(
+    _inet: HANDLE,
+    url: LPCWSTR,
+    _headers: LPCWSTR,
+    _headers_len: DWORD,
+    _flags: DWORD,
+    _context: usize,
+) -> HANDLE {
+    let caller = take_caller();
+    wininet_refused("InternetOpenUrlW", unsafe { win32::from_wide_ptr(url) }, caller);
+    std::ptr::null_mut()
+}
+
+unsafe extern "system" fn my_internetconnecta(
+    _inet: HANDLE,
+    server: LPCSTR,
+    _port: u32,
+    _user: LPCSTR,
+    _password: LPCSTR,
+    _service: DWORD,
+    _flags: DWORD,
+    _context: usize,
+) -> HANDLE {
+    let caller = take_caller();
+    wininet_refused("InternetConnectA", unsafe { win32::from_ansi_ptr(server) }, caller);
+    std::ptr::null_mut()
+}
+
+unsafe extern "system" fn my_internetconnectw(
+    _inet: HANDLE,
+    server: LPCWSTR,
+    _port: u32,
+    _user: LPCWSTR,
+    _password: LPCWSTR,
+    _service: DWORD,
+    _flags: DWORD,
+    _context: usize,
+) -> HANDLE {
+    let caller = take_caller();
+    wininet_refused("InternetConnectW", unsafe { win32::from_wide_ptr(server) }, caller);
+    std::ptr::null_mut()
+}
+
+unsafe extern "system" fn my_httpsendrequesta(
+    _req: HANDLE,
+    _headers: LPCSTR,
+    _headers_len: DWORD,
+    _optional: LPVOID,
+    _optional_len: DWORD,
+) -> BOOL {
+    let caller = take_caller();
+    wininet_refused("HttpSendRequestA", None, caller);
+    0
+}
+
+unsafe extern "system" fn my_httpsendrequestw(
+    _req: HANDLE,
+    _headers: LPCWSTR,
+    _headers_len: DWORD,
+    _optional: LPVOID,
+    _optional_len: DWORD,
+) -> BOOL {
+    let caller = take_caller();
+    wininet_refused("HttpSendRequestW", None, caller);
+    0
+}
+
+unsafe extern "system" fn my_httpsendrequestexa(
+    _req: HANDLE,
+    _in: LPVOID,
+    _out: LPVOID,
+    _flags: DWORD,
+    _context: usize,
+) -> BOOL {
+    let caller = take_caller();
+    wininet_refused("HttpSendRequestExA", None, caller);
+    0
+}
+
+unsafe extern "system" fn my_httpsendrequestexw(
+    _req: HANDLE,
+    _in: LPVOID,
+    _out: LPVOID,
+    _flags: DWORD,
+    _context: usize,
+) -> BOOL {
+    let caller = take_caller();
+    wininet_refused("HttpSendRequestExW", None, caller);
+    0
 }
 
 // --- The exe's own lookups -------------------------------------------------------------------------------------
@@ -1830,6 +3215,300 @@ mod tests {
         assert!(netbios_local_query(NCBASTAT, b'*'));
         assert!(!netbios_local_query(NCBASTAT, b'H'), "a remote adapter's status");
         assert!(!netbios_local_query(0x10, 0), "NCBCALL");
+    }
+
+    /// NET-02's rules: ICMPv6 to `::1` only, DNSAPI names as the WinSock lookups (a trailing dot allowed), a connect
+    /// list all loopback, reverse lookups by `getnameinfo` numeric unless the address is loopback.
+    #[test]
+    fn net02_rules() {
+        let mut lb6 = vec![23, 0, 0, 0, 0, 0, 0, 0];
+        lb6.extend_from_slice(&v6_one());
+        lb6.extend_from_slice(&[0; 4]);
+        assert!(icmp6_dest_allowed(Some(&lb6)));
+        assert!(!icmp6_dest_allowed(None), "no destination");
+        assert!(!icmp6_dest_allowed(Some(&v6([0x20; 16], 0))));
+        assert!(
+            !icmp6_dest_allowed(Some(&v4([127, 0, 0, 1]))),
+            "an IPv4 sockaddr is not an ICMPv6 one"
+        );
+
+        assert!(dns_query_allowed("localhost") && dns_query_allowed("localhost."));
+        assert!(dns_query_allowed("127.0.0.1") && dns_query_allowed("::1"));
+        assert!(!dns_query_allowed("theater.ea.com") && !dns_query_allowed("wpad") && !dns_query_allowed(""));
+        assert!(!dns_query_allowed("localhost.."));
+
+        let a = v4([127, 0, 0, 1]);
+        let b = v4([127, 0, 0, 2]);
+        let far = v4([8, 8, 4, 4]);
+        assert!(all_loopback([Some(&a[..]), Some(&b[..])].into_iter()));
+        assert!(!all_loopback([Some(&a[..]), Some(&far[..])].into_iter()));
+        assert!(!all_loopback([Some(&a[..]), None].into_iter()), "a missing address");
+        assert!(all_loopback(std::iter::empty()), "an empty list: left to WinSock");
+
+        // (loopback, wants a host, flags)
+        assert_eq!(nameinfo_flags(true, true, 0), Some(0));
+        assert_eq!(nameinfo_flags(false, false, 0), Some(0), "service only");
+        assert_eq!(nameinfo_flags(false, true, NI_NUMERICHOST), Some(NI_NUMERICHOST));
+        assert_eq!(
+            nameinfo_flags(false, true, 0x08),
+            Some(0x08 | NI_NUMERICHOST),
+            "numeric instead"
+        );
+        assert_eq!(
+            nameinfo_flags(false, true, NI_NAMEREQD),
+            None,
+            "a name required: refused"
+        );
+    }
+
+    /// The load watch's export reader agrees with the loader on a mapped system DLL, by name, and finds no forwarder
+    /// or missing name.
+    #[test]
+    fn export_rva_matches_get_proc_address() {
+        use crate::win32;
+        let ws2 = unsafe { win32::LoadLibraryA(c"ws2_32.dll".as_ptr().cast()) };
+        assert!(!ws2.is_null());
+        let base = ws2 as usize;
+        let head = unsafe { std::slice::from_raw_parts(base as *const u8, 0x400) };
+        let nt = u32::from_le_bytes(head[0x3C..0x40].try_into().unwrap()) as usize;
+        let size = u32::from_le_bytes(head[nt + 80..nt + 84].try_into().unwrap()) as usize;
+        let image = unsafe { std::slice::from_raw_parts(base as *const u8, size) };
+        for name in [
+            "connect",
+            "WSAConnectByNameW",
+            "GetAddrInfoExW",
+            "getnameinfo",
+            "WSAJoinLeaf",
+        ] {
+            let c = std::ffi::CString::new(name).unwrap();
+            let by_loader = unsafe { win32::GetProcAddress(ws2, c.as_ptr().cast()) } as usize;
+            assert_eq!(export_rva(image, name).map(|r| base + r), Some(by_loader), "{name}");
+        }
+        assert_eq!(export_rva(image, "connectx"), None);
+        assert_eq!(export_rva(image, "connec"), None);
+        assert_eq!(export_rva(&image[..0x40], "connect"), None, "truncated");
+    }
+
+    /// Bits of what [`observer`] saw: 1 WinINet loaded, 2 all of its guarded exports hooked then; 4 / 8 DNSAPI.
+    #[cfg(target_arch = "x86")]
+    static OBSERVED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    /// A load notification after the guard's: records whether a guarded module's exports were hooked when the loader
+    /// announced it (before its DllMain).
+    #[cfg(target_arch = "x86")]
+    unsafe extern "system" fn observer(reason: u32, data: *const super::DllEvent, _ctx: *mut std::ffi::c_void) {
+        if reason != 1 || data.is_null() {
+            return;
+        }
+        let d = unsafe { &*data };
+        let Some(name) = (unsafe { d.base_name.as_ref() })
+            .filter(|u| !u.buf.is_null())
+            .map(|u| String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(u.buf, usize::from(u.len / 2)) }))
+        else {
+            return;
+        };
+        let bit = if name.eq_ignore_ascii_case("wininet.dll") {
+            0
+        } else if name.eq_ignore_ascii_case("dnsapi.dll") {
+            2
+        } else {
+            return;
+        };
+        let image = unsafe { std::slice::from_raw_parts(d.base as *const u8, d.size as usize) };
+        let all = super::guarded()
+            .into_iter()
+            .filter(|g| g.how == super::How::InPlace && g.dll.eq_ignore_ascii_case(&name))
+            .all(|g| {
+                super::rules::export_rva(image, g.name).is_some_and(|rva| {
+                    super::hooked_in_place(d.base + rva) && image.get(rva) == Some(&0xE9) // jmp to the stub
+                })
+            });
+        OBSERVED.fetch_or(
+            (1 | if all { 2 } else { 0 }) << bit,
+            std::sync::atomic::Ordering::AcqRel,
+        );
+    }
+
+    #[cfg(target_arch = "x86")]
+    fn observe_loads() -> usize {
+        let ntdll = unsafe { super::GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
+        let f = unsafe { crate::win32::GetProcAddress(ntdll, c"LdrRegisterDllNotification".as_ptr().cast()) };
+        assert!(!f.is_null());
+        let register: super::FnRegisterDllEvents = unsafe { std::mem::transmute(f) };
+        let mut cookie: *mut std::ffi::c_void = std::ptr::null_mut();
+        assert!(unsafe { register(0, observer, std::ptr::null_mut(), &mut cookie) } >= 0);
+        cookie as usize
+    }
+
+    #[cfg(target_arch = "x86")]
+    fn stop_observing(cookie: usize) {
+        type Unregister = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
+        let ntdll = unsafe { super::GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
+        let f = unsafe { crate::win32::GetProcAddress(ntdll, c"LdrUnregisterDllNotification".as_ptr().cast()) };
+        assert!(!f.is_null());
+        let unregister: Unregister = unsafe { std::mem::transmute(f) };
+        assert!(unsafe { unregister(cookie as *mut std::ffi::c_void) } >= 0);
+    }
+
+    /// The coverage line the live acceptance counts: hooked in place of the 50, and the modules not loaded yet.
+    #[test]
+    fn the_coverage_line_counts_the_in_place_functions() {
+        init_once();
+        let (hooked, total, waiting) = super::coverage();
+        assert_eq!(total, 50);
+        let line = super::coverage_line();
+        assert!(
+            line.starts_with(&format!(
+                "network guard: coverage - {hooked} of 50 functions hooked in place; not loaded"
+            )),
+            "{line}"
+        );
+        for (dll, n) in &waiting {
+            assert!(line.contains(&format!("{dll} {n}")), "{line}");
+            // 32-bit: only the modules the guard never loads can wait (64-bit hooks nothing in place)
+            #[cfg(target_arch = "x86")]
+            assert!(super::HOOKED_ON_LOAD.contains(dll), "{dll} is loaded at init: {line}");
+        }
+        #[cfg(target_arch = "x86")]
+        assert!(hooked >= 38, "WS2_32, WinHTTP, IPHLPAPI and NETAPI32 at least: {line}");
+        #[cfg(not(target_arch = "x86"))]
+        assert_eq!(hooked, 0, "{line}");
+    }
+
+    /// NET-02, live on 32-bit: WinINet, which the guard never loads, is hooked by the load watch the moment it is
+    /// loaded, and refuses; DNSAPI answers a non-local name with "no such name" and sends no query; a connect by name
+    /// or a GetAddrInfoExW to a public name fails before any lookup.
+    #[cfg(target_arch = "x86")]
+    #[test]
+    fn modules_loaded_later_are_hooked() {
+        use crate::win32;
+        use std::ffi::c_void;
+        init_once();
+        // FIX-T5-UNINST: a second load notification, registered after the guard's, sees WinINet and DNSAPI as the
+        // loader hands them over, before their DllMain (the loader calls every notification first): their guarded
+        // exports are hooked by then, so no code of theirs, and no caller, ever runs before the guard
+        let fresh = |n: &std::ffi::CStr| unsafe { super::GetModuleHandleA(n.as_ptr().cast()) }.is_null();
+        let (inet_fresh, dns_fresh) = (fresh(c"wininet.dll"), fresh(c"dnsapi.dll"));
+        let cookie = observe_loads();
+        let inet = unsafe { win32::LoadLibraryA(c"wininet.dll".as_ptr().cast()) };
+        let dns_early = unsafe { win32::LoadLibraryA(c"dnsapi.dll".as_ptr().cast()) };
+        stop_observing(cookie);
+        assert!(!inet.is_null() && !dns_early.is_null());
+        for (fresh, bit, dll) in [(inet_fresh, 0, "wininet.dll"), (dns_fresh, 2, "dnsapi.dll")] {
+            let seen = OBSERVED.load(std::sync::atomic::Ordering::Acquire) >> bit;
+            if fresh {
+                assert_eq!(
+                    seen & 3,
+                    3,
+                    "{dll}: seen at its load notification with every guarded export hooked"
+                );
+            } else {
+                eprintln!("{dll} was loaded before this test: its load order is not observable here");
+            }
+        }
+        let (hooked, total, waiting) = super::coverage();
+        assert_eq!(total, 50, "the in-place functions");
+        assert!(waiting.is_empty(), "every guarded module is loaded now: {waiting:?}");
+        assert_eq!(hooked, 50, "{}", super::coverage_line());
+        let f = |m, n: &std::ffi::CStr| unsafe { win32::GetProcAddress(m, n.as_ptr().cast()) };
+        let open_url = f(inet, c"InternetOpenUrlA");
+        assert!(
+            super::hooked_in_place(open_url as usize),
+            "InternetOpenUrlA hooked on load"
+        );
+        type OpenUrl = unsafe extern "system" fn(*mut c_void, *const u8, *const u8, u32, u32, usize) -> *mut c_void;
+        let open_url: OpenUrl = unsafe { std::mem::transmute(open_url) };
+        let h = unsafe {
+            open_url(
+                std::ptr::null_mut(),
+                c"http://theater.ea.com/".as_ptr().cast(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+            )
+        };
+        assert!(h.is_null());
+        assert_eq!(unsafe { super::GetLastError() }, super::ERROR_INTERNET_CANNOT_CONNECT);
+
+        let dns = unsafe { win32::LoadLibraryA(c"dnsapi.dll".as_ptr().cast()) };
+        let query = f(dns, c"DnsQuery_A");
+        assert!(super::hooked_in_place(query as usize), "DnsQuery_A hooked");
+        type Query =
+            unsafe extern "system" fn(*const u8, u32, u32, *mut c_void, *mut *mut c_void, *mut *mut c_void) -> i32;
+        let query: Query = unsafe { std::mem::transmute(query) };
+        let mut out: *mut c_void = std::ptr::dangling_mut();
+        let r = unsafe {
+            query(
+                c"wpad".as_ptr().cast(),
+                1,
+                0,
+                std::ptr::null_mut(),
+                &mut out,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(r, super::DNS_ERROR_RCODE_NAME_ERROR);
+        assert!(out.is_null());
+
+        let ws2 = unsafe { win32::LoadLibraryA(c"ws2_32.dll".as_ptr().cast()) };
+        type ByName = unsafe extern "system" fn(
+            usize,
+            *const u8,
+            *const u8,
+            *mut u32,
+            *mut c_void,
+            *mut u32,
+            *mut c_void,
+            *const c_void,
+            *mut c_void,
+        ) -> i32;
+        let by_name: ByName = unsafe { std::mem::transmute(f(ws2, c"WSAConnectByNameA")) };
+        let r = unsafe {
+            by_name(
+                super::INVALID_SOCKET,
+                c"theater.ea.com".as_ptr().cast(),
+                c"18395".as_ptr().cast(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(r, 0);
+        assert_eq!(unsafe { super::WSAGetLastError() }, super::WSAHOST_NOT_FOUND);
+        type AddrEx = unsafe extern "system" fn(
+            *const u16,
+            *const u16,
+            u32,
+            *mut c_void,
+            *mut c_void,
+            *mut *mut c_void,
+            *mut c_void,
+            *mut c_void,
+            *mut c_void,
+            *mut *mut c_void,
+        ) -> i32;
+        let addr_ex: AddrEx = unsafe { std::mem::transmute(f(ws2, c"GetAddrInfoExW")) };
+        let name: Vec<u16> = "fesl.ea.com\0".encode_utf16().collect();
+        let mut res: *mut c_void = std::ptr::null_mut();
+        let r = unsafe {
+            addr_ex(
+                name.as_ptr(),
+                std::ptr::null(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut res,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(r, super::WSAHOST_NOT_FOUND);
     }
 
     #[test]

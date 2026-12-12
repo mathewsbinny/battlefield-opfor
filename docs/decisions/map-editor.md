@@ -28,7 +28,7 @@ the plans not built yet [../plans/map-editor.md](../plans/map-editor.md). The on
 
 ## 2026-11-16: the open questions settled (the suite record's section 6)
 
-1. **Stock maps are never overwritten.** An edited map whose base is one of OPFOR's stock maps (BFBC2, Vietnam or
+1. **Stock maps are never overwritten.** An edited map whose base is one of the stock maps (BFBC2, Vietnam or
    WW2/Pacific War) is always installed under a new name, with its own registration and description. The editor
    refuses to install over a stock level. A **custom** map (one the editor made and installed) may be overwritten
    by a later build of its own project. The install records which levels are custom, so the overwrite check knows
@@ -39,19 +39,19 @@ the plans not built yet [../plans/map-editor.md](../plans/map-editor.md). The on
    It stays small (kilobytes) and rebuilds on another machine from that person's own game copy. Anything the editor
    needs from the game is derived again at build time, in a cache outside the project. The built or exported map is
    the only output that holds game content.
-3. **The level installer lives in the suite,** shared by every tool: the editor, stockmp-ai, and OPFOR's WW2 install,
+3. **The level installer lives in the suite,** shared by every tool: the editor, stockmp-ai, and the WW2 install,
    which would call it rather than keep its own copy.
 4. **Every game mode, including Air Superiority and custom modes.** The editor authors maps for Conquest, Rush, Squad
    Rush, Squad Deathmatch, Onslaught and Pacific War's Air Superiority, and for **custom game modes**. A mode is data
    to the editor: a mode definition says which gameplay entities it needs and their rules (flags, stages, M-COMs,
    capture areas in the air, ticket rules, spawn rules), its GameModeData (ModeID, HUD layers, matchmaking id and
-   bundles, as OPFOR's AirSuperiority is built), and the validation that applies. Built-in modes and custom modes
+   bundles, as the retired OPFOR repository built AirSuperiority), and the validation that applies. Built-in modes and custom modes
    use the same definition format, so a modder can add a mode without changing the editor. One project can carry
    several mode layouts, as DICE's mode-specific levels do (MP_005GR, MP_005SR).
 
    Two lessons from Air Superiority (2026-11-14 to 16) carry over:
    - a custom mode that shares a matchmaking key with another mode must not break the menus (the blank browser
-     rows, fixed in OPFOR's DLL);
+     rows, fixed in the retired OPFOR DLL);
    - its description's GameMode must resolve at load, or the level crashes (0x74EAB3).
 
 ## 2026-11-18: decisions on G1's first version (from 3.10)
@@ -87,7 +87,7 @@ editable, until E4's gameplay tools.
 
 E3b's open defect: a WW2 export (Aurora, donor `guadal_canal`) failed one reference check. The grafted layer's
 `guadal_canal_GameInfo` trigger set names `sound/vo/vo_common` lines that only the WW2 level's own copy of that bank
-has. The user's ruling: the announcer follows the profile's own conventions (WW2 BF1943's voices as OPFOR's WW2
+has. The user's ruling: the announcer follows the profile's own conventions (WW2 BF1943's voices as the retired OPFOR repository's WW2
 levels have them, Vietnam the DLC's, BFBC2 its own, BFBC1 the BFBC1 maps' own). Copying back the hidden modern
 partitions the base's own objects need stays as it is.
 

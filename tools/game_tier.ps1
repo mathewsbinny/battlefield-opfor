@@ -1,4 +1,4 @@
-# The game-data test tier (README, "Game-data tests (the BFO_ROOT tier)"; round CI-32BIT1).
+# The game-data test tier (docs/dev/how-to/run-the-game-data-tests.md).
 #
 # Runs the workspace's #[ignore = "game: ..."] tests against a real install: BFO_ROOT must name a battlefield-opfor
 # checkout with its install (engine\, modules\). Tests whose own input variable is unset are skipped by name and

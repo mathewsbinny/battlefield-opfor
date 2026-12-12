@@ -18,12 +18,6 @@ forbidden-dirs = ["research", "plans", "goals", "issues", "archive", "rounds", "
 # Pages a later round brings under the standard. Until then the standard's rules skip them and their link
 # problems are warnings. Remove an entry when its round lands; an entry that names no file is an error.
 [pending]
-"README.md" = "DOCS-STD1b"
-"docs/engine/" = "DOCS-STD1b"
-"docs/eras/" = "DOCS-STD1b"
-"docs/architecture/" = "DOCS-STD1b"
-"docs/decisions/README.md" = "DOCS-STD1b"
-"docs/research/bfbc/" = "DOCS-STD1b"
 "docs/decisions/map-editor.md" = "DOCS-STD2"
 "docs/research/suite/" = "DOCS-STD2"
 "docs/tasks/spec-task-notes.md" = "DOCS-STD2"

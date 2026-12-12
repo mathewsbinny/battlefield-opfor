@@ -9,12 +9,13 @@
 //! (`menu/main/mainmenu-00.fbrb` is era-isolated, `opfor_vfs::router`). The bundle path is already a stock bundle
 //! source, so `package.mft` needs no entry.
 //!
-//! What the patches do (the KB's `docs/engine/menus-apt.md`): the EA sign-in gates (`mainRoot.goOnlineAnd`) removed per
-//! call site (main_nav's page router and side tabs, the server browser, Redeem Code); Play Now / Server Browser renamed
-//! OFFLINE MATCHES / AD-HOC MATCHES; Leaderboards out of the Multiplayer dropdown; the Friends tab and box off screen;
-//! the account dialog is the PLAYER PROFILE (caption, labels, clan tag in clear text, the online check boxes off
-//! screen); unknown game-mode keys shown as written (ONSLAUGHT); the console pad's button map; the Weapons & Gadgets /
-//! stats movies' engine path instead of their mock data. No licence, ownership or promo logic is touched.
+//! What the patches do (`docs/dev/explanation/engine/menus-and-apt.md`): the EA sign-in gates
+//! (`mainRoot.goOnlineAnd`) removed per call site (main_nav's page router and side tabs, the server browser,
+//! Redeem Code); Play Now / Server Browser renamed OFFLINE MATCHES / AD-HOC MATCHES; Leaderboards out of the
+//! Multiplayer dropdown; the Friends tab and box off screen; the account dialog is the PLAYER PROFILE (caption,
+//! labels, clan tag in clear text, the online check boxes off screen); unknown game-mode keys shown as written
+//! (ONSLAUGHT); the console pad's button map; the Weapons & Gadgets / stats movies' engine path instead of their mock
+//! data. No licence, ownership or promo logic is touched.
 
 use std::fs;
 use std::path::{Path, PathBuf};
