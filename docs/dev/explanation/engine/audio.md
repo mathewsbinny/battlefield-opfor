@@ -105,7 +105,7 @@ it knows by name. The rules behind this page are the suite's spec chapters `<sui
 | 0x006EA340 | guards the voice-over set-up walk against null objects | `crates/opfor-host/src/levelfix/vo.rs` |
 | 0x637770 | a development probe on the voice-over raise | `crates/opfor-host/src/voprobe.rs` |
 
-The site records are in [host patching](../../../engine/host-patching/README.md).
+The site records are in [host patching](../../reference/host-patches/README.md).
 
 ## Design choices
 - **The C path of FFmpeg is the reference decoder.** It is reproducible on every CPU. The Xbox's hardware decoder

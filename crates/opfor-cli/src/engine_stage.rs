@@ -16,7 +16,7 @@
 //! **The legacy proxy is retired (round HK1a, 2026-11-28).** Earlier setups also copied the old
 //! `opfor-dll` crate's build to `engine/dinput8.dll`; the host loaded it when it resolved the exe's
 //! DINPUT8 import, and its import patches routed the host's own file and window calls a second
-//! time (docs/engine/host-patching/opfor-dll.md). Setup now removes that file when, and only when,
+//! time (docs/dev/explanation/architecture.md). Setup now removes that file when, and only when,
 //! it is ours: one of the known builds' SHA-256, or a PE image carrying the crate's own build
 //! identity (its source path `crates\opfor-dll\src` and its log prefix `[OPFOR] `, with the
 //! `DirectInput8Create` export). Any other `dinput8.dll` (a user's input wrapper) is left alone.

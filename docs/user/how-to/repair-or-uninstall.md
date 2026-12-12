@@ -30,10 +30,15 @@ A repair runs every install step again, also the ones whose results are already 
 1. Run `<install>\Setup.exe`.
 2. In the list next to **Uninstall**, choose what to remove: **All Eras**, or one game (**Vietnam**, **BFBC1**,
    **BF1943**, **Onslaught**).
-3. Click **Uninstall**.
+3. With **All Eras**, choose whether to tick **Keep settings & saves** (ticked by default).
+4. Click **Uninstall**.
 
-The uninstall removes the files the install wrote for that choice, as recorded in the install's ledger
+Uninstalling one game removes the files the install wrote for it, as recorded in the install's ledger
 (`<install>\ledger`). Removing BF1943 also removes anything built on top of it.
+
+Uninstalling **All Eras** puts the install folder back exactly as it was before Setup first ran there. With
+**Keep settings & saves** ticked, your settings in `<install>\config` and your saves in `<install>\user` stay. Your
+BFBC2 folder is never changed.
 
 ## From the command line
 Open PowerShell in `<install>`, then:
@@ -45,7 +50,8 @@ Open PowerShell in `<install>`, then:
 
 `<bfbc2>` is your BFBC2 PC folder. Add the same `--bfbc1-iso`, `--bf1943-xbla` or `--onslaught-dir` options you
 installed with, so the repair can find those games' sources. `--era` takes `vietnam`, `bfbc1`, `bf1943`, `onslaught`,
-`core` or `all` (the default). Add `--dry-run` to see what would happen without changing anything.
+`core` or `all` (the default). With `--era all`, add `--keep-settings` to keep your settings and saves. Add
+`--dry-run` to see what would happen without changing anything.
 
 ## Check that it worked
 Run `.\utility\opfor-cli.exe install --status`. It lists what the install still holds.
