@@ -35,7 +35,12 @@ battlefield-opfor's own code is MIT-licensed (`LICENSE`, and `license = "MIT"` i
 It uses these crates of xenolith (its sibling engine and format library), all MIT: x360-containers, x360-frostbite
 (built with `default-features = false`), x360-granny, x360-havok, x360-xenos-shader and x360-xenos-texture.
 xenolith's **x360-xma** (the FFmpeg-derived XMA2 decoder) is LGPL-2.1-or-later and is **excluded**: x360-frostbite's
-default features, which pull it in, are switched off, and no battlefield-opfor crate depends on it.
+default features, which pull it in, are switched off, and no battlefield-opfor crate depends on it. Two separate
+programs in the release zip do link it: `utility/xenolith.exe` (built from the pinned xenolith commit) and, when
+included, the tool suite's `utility/bfbc2.exe` (MIT). The zip holds the LGPL-2.1 text
+(`THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt`) and `THIRD-PARTY-NOTICES.txt`, which names for each program the
+decoder's source URL and exact commit and how to relink it; both programs' complete sources are public at those
+commits.
 
 The models and the font above keep their own licences (CC-BY-4.0, Apache-2.0). This repository holds their
 unmodified source files under `assets/ww2/`, with those licences in `assets/ww2/licences/`. The WW2 content built
