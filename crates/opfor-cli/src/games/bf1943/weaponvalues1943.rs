@@ -178,6 +178,43 @@ const ENUM_FIELDS: [&str; 5] = [
     "FiringType",
 ];
 
+/// BFBC2 PC's `DefaultHaloAimer` partition and its 7 instances (DICE's GUIDs, the same in every console game's copy).
+const PC_AIMER_PARTITION: &str = "objects/soldiers/common/defaulthaloaimer";
+const PC_AIMER_GUIDS: [&str; 7] = [
+    "467d18bb-3bc0-457e-8190-cd5a025a7f6b",
+    "bf54914a-f08d-4ee2-bdeb-a06b4c569498",
+    "1e8d8669-5e17-4345-80a0-c1ffba71d227",
+    "46021992-935c-4f9a-813f-1ad645c781ec",
+    "94577843-4cd7-443d-90ef-9ad70130d778",
+    "e7b4f721-f199-4c5e-b625-c5f2e12ac6b8",
+    "ce2e9e89-e5bc-4279-bc7e-a7d10b1de8f1",
+];
+
+/// The installed (PC) `HaloAimer` reference of a BF1943 weapon's own one (PAD-AIM-ERA): a pad plays the weapon with the
+/// aimer BF1943 gives it, and the mouse with BFBC2 PC's instance of the same GUID.
+/// - `objects/soldiers/common/beach/defaulthaloaimer/<g>` (BF1943's infantry aimer; its 6 instances carry DICE's
+///   GUIDs) and the minor `objects/soldiers/common/defaulthaloaimer/<g>`: BFBC2 PC's instance `<g>`;
+/// - `objects/soldiers/common/defaultknifehaloaimer/<g>` (the bayonets and the Japanese wrench): the PC instance
+///   [`BF1943_KNIFE_SLOT`](opfor_vfs::aimer_sets::BF1943_KNIFE_SLOT), which the pad's BF1943 set fills with the knife
+///   aimer.
+///
+/// `None` for any other reference (left as installed).
+#[must_use]
+pub fn pc_halo_aimer_ref(bf1943_ref: &str) -> Option<String> {
+    let r = bf1943_ref.replace('\\', "/").to_ascii_lowercase();
+    let (part, guid) = r.rsplit_once('/')?;
+    match part {
+        "objects/soldiers/common/beach/defaulthaloaimer" | PC_AIMER_PARTITION => PC_AIMER_GUIDS
+            .contains(&guid)
+            .then(|| format!("{PC_AIMER_PARTITION}/{guid}")),
+        "objects/soldiers/common/defaultknifehaloaimer" => Some(format!(
+            "{PC_AIMER_PARTITION}/{}",
+            opfor_vfs::aimer_sets::BF1943_KNIFE_SLOT.to_ascii_lowercase()
+        )),
+        _ => None,
+    }
+}
+
 /// Why a field keeps the installed value although BF1943's differs: the PC platform's input.
 #[must_use]
 pub fn platform(path: &str) -> bool {
@@ -575,6 +612,10 @@ impl Walk<'_, '_> {
                 return;
             };
             if let Some(sr) = sref {
+                if name == "HaloAimer" && ctx.copy {
+                    self.halo_aimer(ctx, &path, &sr, dpart, dc);
+                    continue;
+                }
                 // follow a reference both sides make to instances of value types
                 let dr = doc.attr(dc, b"ref").map(<[u8]>::to_vec);
                 if let (Some(st), Some(dt)) = (ref_target(&sr, ctx.src_part), dr.and_then(|r| ref_target(&r, dpart)))
@@ -647,6 +688,33 @@ impl Walk<'_, '_> {
             };
             ctx.changed |= ok;
         }
+    }
+
+    /// The aiming instance's `HaloAimer`: the PC instance [`pc_halo_aimer_ref`] gives BF1943's own reference
+    /// (written like a value: noted, conflicts kept first-come).
+    fn halo_aimer(&mut self, ctx: &mut FieldCtx<'_>, path: &str, sref: &[u8], dpart: &str, dc: NodeId) {
+        let sv = String::from_utf8_lossy(sref).into_owned();
+        let Some(doc) = self.dst.doc(dpart) else {
+            return;
+        };
+        let dv = String::from_utf8_lossy(doc.attr(dc, b"ref").unwrap_or_default()).into_owned();
+        let Some(want) = pc_halo_aimer_ref(&sv) else {
+            self.note(ctx, path, &sv, &dv, FieldClass::Unmatched);
+            return;
+        };
+        let class = if dv.eq_ignore_ascii_case(&want) {
+            FieldClass::Equal
+        } else {
+            FieldClass::Copied
+        };
+        let class = self.note_write(ctx, path, want.as_bytes(), &sv, &dv, class);
+        if class != FieldClass::Copied || ctx.compare_only {
+            return;
+        }
+        let Some(doc) = self.dst.doc(dpart) else {
+            return;
+        };
+        ctx.changed |= doc.set_ref(dc, want.as_bytes()).is_ok();
     }
 
     /// Whether both targets are instances of compatible value types.
@@ -1112,6 +1180,97 @@ mod tests {
         assert_eq!(back.updated, 1);
         assert!(entries.iter().zip(&base).all(|(a, b)| a.data == b.data));
         assert_eq!(restore_base_values(&mut entries, &base, false).updated, 0);
+    }
+
+    /// A weapon partition whose `SoldierWeaponData` names its own aiming instance, which names `aimer`.
+    fn aiming_weapon(firing: &str, aimer: &str) -> Vec<u8> {
+        let mut f = DbxFile::default();
+        let r = Element::text(
+            &mut f,
+            "field",
+            &[
+                ("name", "WeaponFiring"),
+                ("ref", &format!("{}/AA01", firing.to_ascii_lowercase())),
+            ],
+            "",
+        );
+        let a = Element::text(&mut f, "field", &[("name", "AimingController"), ("ref", "BB02")], "");
+        let w = inst(&mut f, "BB01", "SoldierWeaponData", vec![r, a]);
+        let h = Element::text(&mut f, "field", &[("name", "HaloAimer"), ("ref", aimer)], "");
+        let range = num(&mut f, "AimingRange", 1.6f32.to_be_bytes());
+        let aiming = inst(&mut f, "BB02", "SoldierAimingSimulationData", vec![h, range]);
+        part(f, vec![w, aiming])
+    }
+
+    fn halo_aimer_of(entries: &[FbrbEntry]) -> String {
+        let e = entries.iter().find(|e| e.name.starts_with(WEAPON)).expect("weapon");
+        let d = EditDbx::parse(&e.data).expect("parse");
+        let a = d.of_type(b".SoldierAimingSimulationData")[0];
+        let h = d.child(a, b"HaloAimer").expect("HaloAimer");
+        String::from_utf8_lossy(d.attr(h, b"ref").expect("ref")).into_owned()
+    }
+
+    #[test]
+    fn bf1943s_own_halo_aimer_maps_onto_bfbc2_pcs_instances() {
+        let pc = |g: &str| format!("objects/soldiers/common/defaulthaloaimer/{g}");
+        assert_eq!(
+            pc_halo_aimer_ref("objects/soldiers/common/beach/defaulthaloaimer/E7B4F721-F199-4C5E-B625-C5F2E12AC6B8"),
+            Some(pc("e7b4f721-f199-4c5e-b625-c5f2e12ac6b8"))
+        );
+        assert_eq!(
+            pc_halo_aimer_ref("objects/soldiers/common/defaulthaloaimer/bf54914a-f08d-4ee2-bdeb-a06b4c569498"),
+            Some(pc("bf54914a-f08d-4ee2-bdeb-a06b4c569498"))
+        );
+        // the knife aimer (either instance) -> the knife slot
+        for g in [
+            "2743e3b2-702f-43ef-abf0-8e542dd64ceb",
+            "843d4fc5-f2db-4620-8287-6690761968b3",
+        ] {
+            assert_eq!(
+                pc_halo_aimer_ref(&format!("objects/soldiers/common/defaultknifehaloaimer/{g}")),
+                Some(pc("ce2e9e89-e5bc-4279-bc7e-a7d10b1de8f1"))
+            );
+        }
+        assert_eq!(
+            pc_halo_aimer_ref("objects/soldiers/common/beach/defaulthaloaimer/00000000"),
+            None
+        );
+        assert_eq!(pc_halo_aimer_ref("objects/weapons/x/y"), None);
+        assert_eq!(pc_halo_aimer_ref("null"), None);
+    }
+
+    /// The Garand bayonet: BF1943 aims it with the knife aimer, the rebuild with the rifle's; Vanilla points it at the
+    /// knife slot, BF1943+ gets the rebuild's reference back.
+    #[test]
+    fn vanilla_bayonet_takes_the_knife_aimer_slot() {
+        let rifle = "objects/soldiers/common/defaulthaloaimer/467d18bb-3bc0-457e-8190-cd5a025a7f6b";
+        let knife = "objects/soldiers/common/defaultknifehaloaimer/2743e3b2-702f-43ef-abf0-8e542dd64ceb";
+        let base = vec![
+            entry(WEAPON, aiming_weapon(FIRING, rifle)),
+            entry(FIRING, firing(false, 6, false, 260.0, 0.0)),
+        ];
+        let src = Source::from_entries(
+            vec![
+                entry(SRC_WEAPON, aiming_weapon(SRC_FIRING, knife)),
+                entry(SRC_FIRING, firing(true, -1, true, 200.0, 1.5)),
+            ],
+            Path::new("levels-common-00.fbrb"),
+        );
+        let mut entries = base.clone();
+        let rep = apply_vanilla_values(&mut entries, &src, false).expect("apply");
+        assert_eq!(rep.updated, 2, "{rep:?}");
+        assert_eq!(
+            halo_aimer_of(&entries),
+            "objects/soldiers/common/defaulthaloaimer/ce2e9e89-e5bc-4279-bc7e-a7d10b1de8f1"
+        );
+        let note = rep.notes.iter().find(|n| n.path == "HaloAimer").expect("noted");
+        assert_eq!(note.class, FieldClass::Copied);
+        // idempotent
+        let again = apply_vanilla_values(&mut entries, &src, false).expect("again");
+        assert_eq!(again.updated, 0);
+        // BF1943+ restores the rebuild's reference
+        assert_eq!(restore_base_values(&mut entries, &base, false).updated, 2);
+        assert_eq!(halo_aimer_of(&entries), rifle);
     }
 
     #[test]

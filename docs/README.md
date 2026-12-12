@@ -97,6 +97,7 @@ Decision records, one ruling each. A superseded record stays, marked `superseded
 | [0016](decisions/0016-bot-protocol-0-4.md) | new bot action flags bump the bot protocol to 0.4 |
 | [0017](decisions/0017-render-sync-fix-in-every-era.md) | the render dispatch deadlock fix is installed in every era |
 | [0018](decisions/0018-the-opfor-repository-is-retired.md) | the OPFOR repository is retired |
+| [0019](decisions/0019-mouse-aims-as-bfbc2-pads-as-each-console-original.md) | the mouse aims as BFBC2 PC in every game; a pad aims as each game's console original |
 
 [The decision records' index](decisions/README.md) says how to add one.
 

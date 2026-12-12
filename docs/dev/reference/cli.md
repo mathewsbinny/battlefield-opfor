@@ -4,7 +4,7 @@ type: reference
 audience: developer
 status: current
 owner: setup
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-12
 ---
 # opfor-cli command reference
 
@@ -111,7 +111,9 @@ Commands with a `--check` switch report what they would change and write nothing
 | `rename-xenon-atlases` | `<in.fbrb> <out.fbrb>` | Renames Xbox texture atlases to their PC names. |
 | `startup-strip-tombstones` | `<in.fbrb> <out.fbrb>` | Drops tombstone entries from a startup bundle. |
 | `kitset-capture` | `--bundle <level-00.fbrb>`, `--id <id>`, `--team <partition>` (repeatable) | Prints the kit set a level bundle holds, in the kit-set file form. |
-| `extract-console-aimer` | `--pc <file>`, `--xbox <file>`, `--out <file>` | Writes `config/opfor_console_aimer.ini` (console aim assist) from the player's PC and Xbox 360 aimer data. |
+| `extract-console-aimer` | `--pc <file>`, `--xbox <file>`, `--set bfbc2\|bf1943\|onslaught\|bfbc1`, `--knife <file>`, `--out <file>` | Writes one console game's pad aimer ini (default `config/opfor_console_aimer.ini`, BFBC2's) from the player's PC and Xbox 360 aimer data. |
+| `extract-console-aimers` | `--opfor <dir>`, `--bfbc2 <dir>`, `--bfbc2-xbox`, `--bf1943-xbox`, `--onslaught-xbox`, `--bfbc1-xbox <path>` | Writes every console game's pad aimer ini it finds data for (the paths, or the install's `work` extracts). |
+| `patch-module-aimers` | `--opfor <dir>`, `--bfbc2 <dir>`; switch `--check` | Gives BF1943's `ww2_common` and the Onslaught levels BFBC2 PC's aimer as DICE's last patch has it, so the mouse aims as in BFBC2. |
 
 ## Bots and navigation data
 

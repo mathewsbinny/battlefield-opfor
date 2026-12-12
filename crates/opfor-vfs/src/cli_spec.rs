@@ -188,8 +188,26 @@ pub const COMMANDS: &[CommandSpec] = &[
         &[],
         NONE,
     ),
-    cmd("extract-console-aimer", &["--pc", "--xbox", "--out"], &[], NONE),
-    cmd("drop-module-aimers", &["--opfor"], &["--check"], NONE),
+    cmd(
+        "extract-console-aimer",
+        &["--pc", "--xbox", "--set", "--knife", "--out"],
+        &[],
+        NONE,
+    ),
+    cmd(
+        "extract-console-aimers",
+        &[
+            "--opfor",
+            "--bfbc2",
+            "--bfbc2-xbox",
+            "--bf1943-xbox",
+            "--onslaught-xbox",
+            "--bfbc1-xbox",
+        ],
+        &[],
+        NONE,
+    ),
+    cmd("patch-module-aimers", &["--opfor", "--bfbc2"], &["--check"], NONE),
     cmd("ww2-assets", &["--assets", "--out"], &[], NONE),
     cmd(
         "bf1943-recipe",

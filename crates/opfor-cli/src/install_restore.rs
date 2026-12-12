@@ -47,13 +47,17 @@ pub const SWEEP_ROOTS: [&str; 5] = ["engine", "cache", "modules", "work", "user"
 /// - `display.ini`: the Hub's resolution / fullscreen choice (`save_display`);
 /// - `maps.ini`: the offline match catalogue the server browser reads;
 /// - `launch.ini`: the Hub's handoff to the engine (player name, clan tag, era, level);
-/// - `opfor_console_aimer.ini`: the console aim-assist values `extract-console-aimer` writes from the player's discs.
-pub const SETTINGS_FILES: [&str; 5] = [
+/// - `opfor_console_aimer*.ini`: each console game's aim-assist values `extract-console-aimer(s)` writes from the
+///   player's discs (`opfor_vfs::aimer_sets::AIMER_SET_INIS`: BFBC2, BF1943, Onslaught, BFBC1).
+pub const SETTINGS_FILES: [&str; 8] = [
     "config/opfor.ini",
     "config/display.ini",
     "config/maps.ini",
     "config/launch.ini",
     "config/opfor_console_aimer.ini",
+    "config/opfor_console_aimer_bf1943.ini",
+    "config/opfor_console_aimer_onslaught.ini",
+    "config/opfor_console_aimer_bfbc1.ini",
 ];
 
 /// Whether `rel` (install-relative, `/`-separated) is one of the player's settings or saves: the [`SETTINGS_FILES`],

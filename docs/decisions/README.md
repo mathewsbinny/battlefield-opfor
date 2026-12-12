@@ -33,6 +33,7 @@ Read the records before you change something they cover.
 | [0016](0016-bot-protocol-0-4.md) | new bot action flags bump the bot protocol to 0.4 |
 | [0017](0017-render-sync-fix-in-every-era.md) | the render dispatch deadlock fix is installed in every era |
 | [0018](0018-the-opfor-repository-is-retired.md) | the OPFOR repository is retired |
+| [0019](0019-mouse-aims-as-bfbc2-pads-as-each-console-original.md) | the mouse aims as BFBC2 PC in every game; a pad aims as each game's console original |
 
 The map editor's rulings are in [map-editor.md](map-editor.md) until they move to the tool suite.
 

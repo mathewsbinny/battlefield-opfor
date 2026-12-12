@@ -1,8 +1,11 @@
 //! Console `HaloAimerData` aim-assist & stick-response tuning while a controller is active.
 //!
 //! Ported from `project-opfor-bfbc2/src/dll/padaimer.cpp`:
-//! - Loads user-imported console aimer parameters from `config/opfor_console_aimer.ini`
-//!   (or `engine/opfor_console_aimer.ini`). Nothing copyrighted is shipped.
+//! - Loads user-imported console aimer parameters, one set per console game (PAD-AIM-ERA, the user's ruling of
+//!   2026-12-12: pads play each game with its own console original, the mouse every game with BFBC2 PC's):
+//!   `config/opfor_console_aimer.ini` (BFBC2), `..._bf1943.ini`, `..._onslaught.ini`, `..._bfbc1.ini`
+//!   ([`opfor_vfs::AimerSet`]; or under `engine/`). Nothing copyrighted is shipped. The session's set follows the
+//!   era and the level ([`on_level_started`]); a game whose set was not extracted uses BFBC2's.
 //! - Background scanner locates live PC `HaloAimerData` instances in committed `PAGE_READWRITE`
 //!   private heap pages (matching PC `YawSpeed` 50.0 / 105.0, vtable in `0x00401000..0x01C50000`,
 //!   and PC acceleration fields).
@@ -17,6 +20,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+use opfor_vfs::AimerSet;
 
 const MAX_AIMERS: usize = 8;
 const MAX_FOUND: usize = 32;
@@ -42,6 +47,8 @@ const OFF_PITCH: usize = 0xB8;
 const OFF_USE_PITCH_ACCEL: usize = 0xBC;
 const OFF_USE_YAW_ACCEL: usize = 0xBD;
 const OFF_POLY: usize = 0x84;
+/// `SuckUserInputMultiplier` (in [`FLOAT_FIELDS`] too): read back in the switch line, it tells the sets apart.
+const OFF_SUCK_USER_INPUT: usize = 0xA8;
 
 /// FIX-T6-MISC: DICE's last PC patch overrides `Objects/Soldiers/Common/DefaultHaloAimer` in every stock BFBC2 level's
 /// patch bundle (`engine/Package/levels/<level>/level-00.fbrb`, 42 of them, partition SHA-1 59602e7a, the same bytes
@@ -141,6 +148,12 @@ struct FoundInstance {
 }
 
 struct PadAimerState {
+    /// Every set loaded, by game.
+    sets: Vec<(AimerSet, Vec<AimerSpec>)>,
+    /// The set `aimers` is (None until one is chosen).
+    active: Option<AimerSet>,
+    /// The last level a start named (for the Onslaught set).
+    level: String,
     aimers: Vec<AimerSpec>,
     found: Vec<FoundInstance>,
     console_on: bool,
@@ -149,6 +162,65 @@ struct PadAimerState {
 }
 
 static STATE: Mutex<Option<PadAimerState>> = Mutex::new(None);
+
+/// The loaded set a session of `want`'s game plays: its own, else BFBC2's (the set the pad aimer had before
+/// PAD-AIM-ERA), else none.
+fn choose_set(sets: &[(AimerSet, Vec<AimerSpec>)], want: AimerSet) -> Option<AimerSet> {
+    [want, AimerSet::Bfbc2]
+        .into_iter()
+        .find(|w| sets.iter().any(|(s, a)| s == w && !a.is_empty()))
+}
+
+/// Points the state at the set `era` / `level` play; restores the PC values first if a console set was written.
+/// Returns whether it changed.
+fn select_set(st: &mut PadAimerState, era: opfor_vfs::EraId) -> bool {
+    let want = AimerSet::for_session(era, &st.level);
+    let pick = choose_set(&st.sets, want);
+    if pick == st.active {
+        return false;
+    }
+    #[cfg(target_arch = "x86")]
+    {
+        if st.console_on && !st.found.is_empty() {
+            let (oy, op) = (st.yaw_scale, st.pitch_scale);
+            unsafe { write_tuning(st, false, oy, op) };
+        }
+    }
+    st.console_on = false;
+    st.found.clear();
+    st.active = pick;
+    st.aimers = pick
+        .and_then(|p| st.sets.iter().find(|(s, _)| *s == p))
+        .map(|(_, a)| a.clone())
+        .unwrap_or_default();
+    RESCAN.store(true, Ordering::Release);
+    true
+}
+
+/// The log line naming the set a session plays.
+fn set_line(st: &PadAimerState, era: opfor_vfs::EraId) -> String {
+    format!(
+        "padaimer: console set {} for {era:?} '{}' ({} profile(s))",
+        st.active.map_or("none (pads keep the PC aimer)", AimerSet::slug),
+        st.level,
+        st.aimers.len()
+    )
+}
+
+/// A start named `level` (the start queue): the console set follows it (Onslaught's levels play Onslaught's).
+pub fn on_level_started(level: &str) {
+    let era = crate::hooks::active_era();
+    let Ok(mut g) = STATE.lock() else {
+        return;
+    };
+    let Some(st) = g.as_mut() else {
+        return;
+    };
+    st.level = level.to_string();
+    if select_set(st, era) {
+        crate::log_line(&set_line(st, era));
+    }
+}
 static RESCAN: AtomicBool = AtomicBool::new(true);
 
 fn same(a: f32, b: f32) -> bool {
@@ -461,25 +533,52 @@ unsafe fn write_tuning(st: &mut PadAimerState, console: bool, old_yaw: f32, old_
     }
 }
 
-/// Initialize the console aimer tuning scanner from `config/opfor_console_aimer.ini` (or `engine/`).
+/// Every console set's ini found under `config/` (or `engine/`), with its path.
+fn load_sets(opfor_root: &Path) -> Vec<(AimerSet, Vec<AimerSpec>, std::path::PathBuf)> {
+    let mut out = Vec::new();
+    for set in AimerSet::ALL {
+        let cand1 = opfor_root.join("config").join(set.ini_name());
+        let cand2 = opfor_root.join("engine").join(set.ini_name());
+        let path = if cand1.is_file() { cand1 } else { cand2 };
+        let aimers = load_console_aimer_ini(&path);
+        if !aimers.is_empty() {
+            out.push((set, aimers, path));
+        }
+    }
+    out
+}
+
+/// Initialize the console aimer tuning scanner from the console sets' inis under `config/` (or `engine/`).
 pub fn install(opfor_root: &Path) -> bool {
-    let cand1 = opfor_root.join("config").join("opfor_console_aimer.ini");
-    let cand2 = opfor_root.join("engine").join("opfor_console_aimer.ini");
-    let ini_path = if cand1.is_file() { cand1 } else { cand2 };
-    let aimers = load_console_aimer_ini(&ini_path);
-    if aimers.is_empty() {
+    let loaded = load_sets(opfor_root);
+    if loaded.is_empty() {
         crate::log_line("padaimer: no opfor_console_aimer.ini found (pads use default PC aimer)");
         return false;
     }
-    let count = aimers.len();
+    for (set, aimers, path) in &loaded {
+        crate::log_line(&format!(
+            "padaimer: loaded {} console aimer profile(s) from {} (set {})",
+            aimers.len(),
+            path.display(),
+            set.slug()
+        ));
+    }
+    let era = crate::hooks::active_era();
     if let Ok(mut g) = STATE.lock() {
-        *g = Some(PadAimerState {
-            aimers,
+        let mut st = PadAimerState {
+            sets: loaded.into_iter().map(|(s, a, _)| (s, a)).collect(),
+            active: None,
+            level: String::new(),
+            aimers: Vec::new(),
             found: Vec::new(),
             console_on: false,
             yaw_scale: 1.0,
             pitch_scale: 1.0,
-        });
+        };
+        if select_set(&mut st, era) {
+            crate::log_line(&set_line(&st, era));
+        }
+        *g = Some(st);
     }
     #[cfg(target_arch = "x86")]
     {
@@ -489,6 +588,13 @@ pub fn install(opfor_root: &Path) -> bool {
                 let mut last_logged: isize = -1;
                 loop {
                     std::thread::sleep(Duration::from_secs(3));
+                    let era = crate::hooks::active_era();
+                    if let Ok(mut g) = STATE.lock()
+                        && let Some(st) = g.as_mut()
+                        && select_set(st, era)
+                    {
+                        crate::log_line(&set_line(st, era));
+                    }
                     let need_scan = RESCAN.swap(false, Ordering::AcqRel) || {
                         STATE
                             .lock()
@@ -524,6 +630,11 @@ pub fn install(opfor_root: &Path) -> bool {
                     let n = newly_found.len();
                     let has_poly = newly_found.first().is_some_and(|f| f.poly_ptr != 0);
                     let patched = newly_found.iter().filter(|f| same(f.stock_yaw, DICE_PATCHED_PC_SPEED)).count();
+                    let set_name = STATE
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().and_then(|s| s.active))
+                        .map_or("none", AimerSet::slug);
                     if let Ok(mut g) = STATE.lock()
                         && let Some(st) = g.as_mut()
                     {
@@ -541,7 +652,7 @@ pub fn install(opfor_root: &Path) -> bool {
                         last_logged = n as isize;
                         if n > 0 {
                             crate::log_line(&format!(
-                                "padaimer: found {n} HaloAimerData instance(s), polynomial storage {} (stock PC speeds: {} retail, {patched} DICE-patched 5000)",
+                                "padaimer: found {n} HaloAimerData instance(s), polynomial storage {} (stock PC speeds: {} retail, {patched} DICE-patched 5000; set {set_name})",
                                 if has_poly { "found" } else { "not found" },
                                 n - patched
                             ));
@@ -550,10 +661,6 @@ pub fn install(opfor_root: &Path) -> bool {
                 }
             });
     }
-    crate::log_line(&format!(
-        "padaimer: loaded {count} console aimer profile(s) from {}",
-        ini_path.display()
-    ));
     true
 }
 
@@ -578,10 +685,25 @@ pub fn set_pad_active(pad: bool, yaw_scale: f32, pitch_scale: f32) {
         if pad != st.console_on || rescale {
             unsafe { write_tuning(st, pad, old_yaw, old_pitch) };
             if pad != st.console_on && !st.found.is_empty() {
+                // what the first instance holds now, read back: the pad's set or the PC's speeds (PAD-AIM-ERA proof)
+                let f = st.found[0];
+                let (yaw, pitch, suck) = if writable_range(f.ptr, 0xC0) {
+                    unsafe {
+                        (
+                            *((f.ptr + OFF_YAW) as *const f32),
+                            *((f.ptr + OFF_PITCH) as *const f32),
+                            *((f.ptr + OFF_SUCK_USER_INPUT) as *const f32),
+                        )
+                    }
+                } else {
+                    (f32::NAN, f32::NAN, f32::NAN)
+                };
                 crate::log_line(&format!(
-                    "padaimer: switched to {} ({} instances)",
+                    "padaimer: switched to {} ({} instances, set {}; aimer{} live YawSpeed {yaw} PitchSpeed {pitch} SuckUserInputMultiplier {suck})",
                     if pad { "console (pad)" } else { "PC (KBM)" },
-                    st.found.len()
+                    st.found.len(),
+                    st.active.map_or("none", AimerSet::slug),
+                    f.aimer_idx
                 ));
             }
             st.console_on = pad;
@@ -613,6 +735,74 @@ mod tests {
             ..Default::default()
         })
         .collect()
+    }
+
+    fn spec(yaw: f32) -> AimerSpec {
+        AimerSpec {
+            pc_yaw: 50.0,
+            pc_pitch: 50.0,
+            yaw,
+            ..Default::default()
+        }
+    }
+
+    fn state(sets: Vec<(AimerSet, Vec<AimerSpec>)>) -> PadAimerState {
+        PadAimerState {
+            sets,
+            active: None,
+            level: String::new(),
+            aimers: Vec::new(),
+            found: Vec::new(),
+            console_on: false,
+            yaw_scale: 1.0,
+            pitch_scale: 1.0,
+        }
+    }
+
+    /// PAD-AIM-ERA: each game's pad plays its own console set; a set not extracted falls back to BFBC2's.
+    #[test]
+    fn each_era_selects_its_own_console_set() {
+        use opfor_vfs::EraId;
+        let all = vec![
+            (AimerSet::Bfbc2, vec![spec(3.5); 7]),
+            (AimerSet::Bf1943, vec![spec(3.4); 7]),
+            (AimerSet::Onslaught, vec![spec(3.3); 7]),
+            (AimerSet::Bfbc1, vec![spec(4.5); 7]),
+        ];
+        let mut st = state(all.clone());
+        let cases = [
+            (EraId::Bfbc2, "Levels/MP_005", AimerSet::Bfbc2, 3.5),
+            (EraId::Bfbc2, "Levels/ONS_MP_002", AimerSet::Onslaught, 3.3),
+            (EraId::Vietnam, "Levels/NAM_MP_002", AimerSet::Bfbc2, 3.5),
+            (EraId::Bf1943, "Levels/WAKE_ISLAND_S", AimerSet::Bf1943, 3.4),
+            (EraId::Bf1943Plus, "Levels/WAKE_ISLAND_S", AimerSet::Bf1943, 3.4),
+            (EraId::Bfbc1, "Levels/MP_Harbour_Day1", AimerSet::Bfbc1, 4.5),
+        ];
+        for (era, level, set, yaw) in cases {
+            st.level = level.to_string();
+            select_set(&mut st, era);
+            assert_eq!(st.active, Some(set), "{era:?} {level}");
+            assert!(st.aimers.iter().all(|a| same(a.yaw, yaw)), "{era:?} {level}");
+        }
+        // the same session again: no change
+        assert!(!select_set(&mut st, EraId::Bfbc1));
+
+        // only BFBC2's set extracted: every game's pad uses it
+        let mut st = state(vec![all[0].clone()]);
+        st.level = "Levels/ONS_MP_008".into();
+        assert!(select_set(&mut st, EraId::Bfbc2));
+        assert_eq!(st.active, Some(AimerSet::Bfbc2));
+        assert_eq!(choose_set(&st.sets, AimerSet::Bf1943), Some(AimerSet::Bfbc2));
+        // only BF1943's: the other games get no console set (pads keep the PC aimer)
+        let only = vec![all[1].clone()];
+        assert_eq!(choose_set(&only, AimerSet::Bf1943), Some(AimerSet::Bf1943));
+        assert_eq!(choose_set(&only, AimerSet::Bfbc1), None);
+        let mut st = state(only);
+        st.active = Some(AimerSet::Bf1943);
+        st.aimers = vec![spec(3.4); 7];
+        assert!(select_set(&mut st, EraId::Bfbc1));
+        assert_eq!(st.active, None);
+        assert!(st.aimers.is_empty());
     }
 
     #[test]

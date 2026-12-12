@@ -1028,6 +1028,13 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         "  era-tags (PACIFIC): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
     );
+    // PAD-AIM-ERA: a pad plays BF1943 with BF1943's own Xbox aimer (from the player's levels-common)
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Bf1943,
+        Some(xb_levels_dir.as_path()),
+    );
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
 }
@@ -1138,9 +1145,15 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     )?;
     println!("{msg}");
 
-    // FIX-01: an Onslaught level leaves the DefaultHaloAimer to BFBC2 PC's mp_common (levels staged from the old
-    // build carry Vietnam's 5000 copy)
-    crate::console_aimer::drop_module_aimers(&opfor_dir, &["onslaught"])?;
+    // PAD-AIM-ERA: the mouse plays an Onslaught level with BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+    // patched copy); a pad with Onslaught's own Xbox aimer (title update u3's mp2_common)
+    crate::console_aimer::patch_module_aimers(&opfor_dir, &["onslaught"], Some(bfbc2_dir.as_path()))?;
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Onslaught,
+        Some(xb_levels_dir.as_path()),
+    );
 
     // Enrich newly staged Onslaught loader-00.fbrb / ingame-00.fbrb bundles on fresh installs
     // (stage-engine runs before onslaught-port creates modules/onslaught/levels/ons_mp_*).
@@ -1980,6 +1993,13 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     println!(
         "  era-tags (BC1): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
+    );
+    // PAD-AIM-ERA: a pad plays BFBC1 with BFBC1's own Xbox aimer (from the player's level bundles)
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Bfbc1,
+        Some(raw_dir.as_path()),
     );
     println!(
         "\n[Stage 3/3] BFBC1 ({mode}) installed cleanly into {}",
