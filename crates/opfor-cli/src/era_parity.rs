@@ -498,6 +498,37 @@ fn map_bc1_input_ref(ref_lower: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// The BFBC2 PC concept partition for a seat whose `InputConceptDefinition` still names one of BFBC1's console
+/// input partitions (HOST-13). xenolith renames BFBC1's `InputActionMaps` to `InputConceptDefinition` but keeps the
+/// console reference (`objects/vehicles/common/input/carvehicleinput/...`, `.../defaultsoldierinput/...`): those
+/// partitions carry console button names and no `ConceptIdentifier`, and the game applies a user input map only to
+/// the partition object it was saved for (the user-map lookup 0x59F5E0, called from the seat input set-up 0x5AEA90 /
+/// 0x7E5CE0, matches the partition pointer), so such a seat gets neither the player's keyboard rows nor the era's
+/// pad rows: a pad enters a BFBC1 Humvee but cannot drive it. DICE's BFBC2 seats all name a BFBC2 PC partition
+/// (MP_005 Humvee / M1A2: drivers, gunners and passengers `BFBC2VehicleInputConcepts`, a firing passenger
+/// `BFBC2SoldierInputConcepts`; soldiers `BFBC2SoldierInputConcepts`; helicopters `BFBC2AirInputConcepts`).
+/// `None` for a reference that is not a BFBC1 console partition (already a BFBC2 one, or anything else).
+fn bc1_console_concept(ref_val: &str) -> Option<&'static str> {
+    let l = ref_val.to_ascii_lowercase();
+    let console = l.starts_with("objects/") && (l.contains("/input/") || l.contains("/defaultsoldierinput/"));
+    if !console {
+        return None;
+    }
+    // the partition's own name: the path segment before the instance guid
+    let mut parts = l.rsplit('/');
+    let last = parts.next().unwrap_or("");
+    let name = if last.len() == 36 && last.chars().filter(|c| *c == '-').count() == 4 {
+        parts.next().unwrap_or("")
+    } else {
+        last
+    };
+    Some(match name {
+        "defaultsoldierinput" | "soldiervehicleinput" => SOLDIER_CONCEPT,
+        n if n.contains("heli") || n.contains("jet") || n.contains("plane") => AIR_CONCEPT,
+        _ => VEHICLE_CONCEPT,
+    })
+}
+
 fn upgrade_input_xml(xml: &str) -> (String, usize, usize) {
     let mut out = String::with_capacity(xml.len() + 256);
     let mut up = 0usize;
@@ -521,6 +552,18 @@ fn upgrade_input_xml(xml: &str) -> (String, usize, usize) {
                     }
                 }
             }
+        }
+        if line.contains("name=\"InputConceptDefinition\"")
+            && let Some(s) = line.find("ref=\"")
+            && let Some(e) = line[s + 5..].find('"')
+            && let Some(cref) = bc1_console_concept(&line[s + 5..s + 5 + e])
+        {
+            out.push_str(&line[..s + 5]);
+            out.push_str(cref);
+            out.push_str(&line[s + 5 + e..]);
+            out.push('\n');
+            up += 1;
+            continue;
         }
         if line.contains("EiaCycleSecondaryInventory") {
             out.push_str(&line.replace("EiaCycleSecondaryInventory", "EiaToggleWeapon"));
@@ -991,6 +1034,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
                 continue;
             }
             let has_input = e.data.windows(15).any(|w| w == b"InputActionMaps")
+                || e.data.windows(22).any(|w| w == b"InputConceptDefinition")
                 || e.data.windows(26).any(|w| w == b"EiaCycleSecondaryInventory");
             let is_soldier =
                 nl.starts_with("objects/soldiers/") && e.data.windows(17).any(|w| w == b"SoldierEntityData");
@@ -2077,6 +2121,79 @@ pub(crate) mod tests {
         assert!(out.contains(AIR_MAPPING));
         assert!(out.contains("EiaToggleWeapon"));
         assert!(!out.contains("InputActionMaps"));
+    }
+
+    /// HOST-13: the seats of BFBC1's converted vehicles (Harbour's Humvee: driver `carvehicleinput`, gunner
+    /// `gunnervehicleinput`) and its Specialist soldier (`defaultsoldierinput`) are repointed at BFBC2's PC concept
+    /// partitions, as DICE's MP_005 Humvee and soldiers; BFBC2 references and the mappings are left as they are, and a
+    /// second pass changes nothing.
+    #[test]
+    fn repoints_bfbc1_console_concepts_to_bfbc2_pc_partitions() {
+        let rows = [
+            (
+                "objects/vehicles/common/input/carvehicleinput/b17e0f3b-bd37-4248-ae7c-b45a7de55e88",
+                "InputConceptDefinition",
+            ),
+            (VEHICLE_MAPPING, "InputMapping"),
+            (
+                "objects/vehicles/common/input/gunnervehicleinput/5d708172-1690-4db6-b828-c977ab866b11",
+                "InputConceptDefinition",
+            ),
+            (
+                "objects/vehicles/common/input/tankvehicleinput/f45ac45f-915c-4582-9b29-f51a9e165b81",
+                "InputConceptDefinition",
+            ),
+            (
+                "objects/vehicles/common/input/helivehicleinput/0b9c4e1a-1111-2222-3333-444455556666",
+                "InputConceptDefinition",
+            ),
+            (
+                "objects/vehicles/common/input/soldiervehicleinput/41c7e49a-a882-4705-a35e-66a818c43749",
+                "InputConceptDefinition",
+            ),
+            (
+                "objects/soldiers/common/defaultsoldierinput/f58bd403-daa2-4e62-9518-1899aaf67eb6",
+                "InputConceptDefinition",
+            ),
+            (VEHICLE_CONCEPT, "InputConceptDefinition"),
+        ];
+        let xml: String = rows
+            .iter()
+            .map(|(r, n)| format!("\t\t<field ref=\"{r}\" name=\"{n}\" />\n"))
+            .collect();
+        let xml = xml.as_str();
+        let (out, up, _) = upgrade_input_xml(xml);
+        assert_eq!(up, 6);
+        let concepts: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("InputConceptDefinition"))
+            .map(|l| l.split('"').nth(1).unwrap())
+            .collect();
+        assert_eq!(
+            concepts,
+            [
+                VEHICLE_CONCEPT,
+                VEHICLE_CONCEPT,
+                VEHICLE_CONCEPT,
+                AIR_CONCEPT,
+                SOLDIER_CONCEPT,
+                SOLDIER_CONCEPT,
+                VEHICLE_CONCEPT
+            ]
+        );
+        assert!(out.contains(VEHICLE_MAPPING), "the mapping is kept");
+        assert!(out.lines().all(|l| l.starts_with("\t\t<field ref=\"")), "{out}");
+        let (again, up2, _) = upgrade_input_xml(&out);
+        assert_eq!(up2, 0);
+        assert_eq!(again, out);
+        assert_eq!(
+            bc1_console_concept("input/bfbc2soldierinputconcepts/5780a065-4637-4fe3-9466-f8e589382cb9"),
+            None
+        );
+        assert_eq!(
+            bc1_console_concept("objects/weapons/common/input/laserguidedbombinput/0a"),
+            Some(VEHICLE_CONCEPT)
+        );
     }
 
     #[test]

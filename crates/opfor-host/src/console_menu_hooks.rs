@@ -430,8 +430,28 @@ unsafe extern "fastcall" fn detour_text_build(this: *mut c_void, edx: *mut c_voi
 #[cfg(target_arch = "x86")]
 pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
     ACTIVE_ERA.store(encode_mode(initial_mode), Ordering::Relaxed);
-    if !matches!(initial_mode, ModeId::Bfbc1 | ModeId::Bf1943) {
+    let set = hooks_for(initial_mode, crate::era_ui::dev_deploy_enabled());
+    if !set.getters && !set.drain {
         return (0, 0);
+    }
+    if !set.getters {
+        // FIX-SMALL (REL-SMOKE s02 / s03): BFBC2 / Vietnam with `[dev] deploy_kit`: only the per-frame drain, so
+        // the deploy fallback also runs on a deploy screen that sends no command after it opens (Rush attackers)
+        let mut installed = 0usize;
+        if let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                EVENT_DRAIN_ADDR,
+                &EVENT_DRAIN_PROLOGUE,
+                detour_event_drain as *const c_void,
+            )
+        } {
+            let _ = ORIG_EVENT_DRAIN.set(unsafe { std::mem::transmute::<*const c_void, EventDrainFn>(tramp) });
+            installed += 1;
+        }
+        crate::log_line(&format!(
+            "hk3: {initial_mode:?}: the UI event drain hooked for [dev] deploy_kit ({installed}/1)"
+        ));
+        return (installed, 1);
     }
     let mut installed = 0usize;
     if let Some(tramp) = unsafe {
@@ -538,9 +558,64 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
     }
 }
 
+/// Which of the console-menu hooks an era gets: the text getters (and with them the per-frame UI event drain)
+/// in BFBC1 and BF1943; in BFBC2 and Vietnam only the drain, and only with `[dev] deploy_kit` set.
+///
+/// FIX-SMALL (REL-SMOKE s02 / s03): `[dev] deploy_kit` deploys from [`crate::era_ui`]'s check, which runs on each
+/// HUD command and every frame from the event drain (0x918E50). BFBC2's PC deploy screen sends its commands once
+/// when it opens (selectKit, selectSquadSpawn, selectSpawnPoint, enterMenu, enableGameInput) and then only when
+/// squads or spawn points change; without the drain, BFBC2 had no per-frame check, so a screen that never changes
+/// (Rush and Squad Rush attackers: one fixed deployment, no flags) never deployed, while Conquest and Squad
+/// Deathmatch did on a later spawn-point update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HookSet {
+    pub getters: bool,
+    pub drain: bool,
+}
+
+#[must_use]
+pub fn hooks_for(mode: ModeId, dev_deploy: bool) -> HookSet {
+    let console = matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943);
+    HookSet {
+        getters: console,
+        drain: console || dev_deploy,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deploy_fallback_gets_the_frame_drain_in_every_era() {
+        for dev in [false, true] {
+            for m in [ModeId::Bfbc1, ModeId::Bf1943] {
+                assert_eq!(
+                    hooks_for(m, dev),
+                    HookSet {
+                        getters: true,
+                        drain: true
+                    }
+                );
+            }
+        }
+        for m in [ModeId::Bfbc2, ModeId::Vietnam] {
+            assert_eq!(
+                hooks_for(m, false),
+                HookSet {
+                    getters: false,
+                    drain: false
+                },
+                "normal play: no new hook"
+            );
+            assert_eq!(
+                hooks_for(m, true),
+                HookSet {
+                    getters: false,
+                    drain: true
+                }
+            );
+        }
+    }
 
     #[test]
     fn extracts_font_from_bf1943_style_string() {
