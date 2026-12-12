@@ -926,7 +926,10 @@ unsafe extern "system" fn on_dll_event(reason: u32, data: *const DllEvent, _ctx:
             let image = unsafe { std::slice::from_raw_parts(d.base as *const u8, d.size as usize) };
             let (mut n, mut failed) = (0, Vec::new());
             for g in &ours {
+                // FIX-T5-UNINST: a guarded name this image forwards elsewhere (or lacks) was skipped without a word;
+                // its code in the other module would run unguarded, so it is said loudly
                 let Some(rva) = rules::export_rva(image, g.name) else {
+                    failed.push(format!("{} (forwarded or not exported)", g.name));
                     continue;
                 };
                 match unsafe { hook_in_place(d.base + rva, g.wrapper, g.slot) } {
@@ -941,15 +944,61 @@ unsafe extern "system" fn on_dll_event(reason: u32, data: *const DllEvent, _ctx:
             for f in failed {
                 note(format!("network guard: {name}!{f} not hooked in place: UNGUARDED"));
             }
+            note(coverage_line());
         }
         UNLOADED => {
             let n = forget_module(d.base, d.size as usize);
             if n > 0 {
                 note(format!("network guard: {name} unloaded - {n} hooks forgotten"));
+                note(coverage_line());
             }
         }
         _ => {}
     }
+}
+
+/// The guard's coverage now: the functions hooked in place, the functions to hook in place, and the modules none of
+/// whose functions is hooked (not loaded: the load watch hooks them when they load) with their counts. Reads only the
+/// hook list: safe under the loader lock.
+fn coverage() -> (usize, usize, Vec<(&'static str, usize)>) {
+    let hooks = HOOKS
+        .lock()
+        .map(|h| h.iter().map(|k| k.slot as *const AtomicUsize).collect::<Vec<_>>());
+    let hooks = hooks.unwrap_or_default();
+    let (mut hooked, mut total) = (0, 0);
+    let mut per_dll: Vec<(&'static str, usize, usize)> = Vec::new();
+    for g in guarded().into_iter().filter(|g| g.how == How::InPlace) {
+        total += 1;
+        let on = hooks.iter().any(|s| std::ptr::eq(*s, g.slot));
+        hooked += usize::from(on);
+        match per_dll.iter_mut().find(|p| p.0 == g.dll) {
+            Some(p) => {
+                p.1 += usize::from(on);
+                p.2 += 1;
+            }
+            None => per_dll.push((g.dll, usize::from(on), 1)),
+        }
+    }
+    let waiting = per_dll.into_iter().filter(|p| p.1 == 0).map(|p| (p.0, p.2)).collect();
+    (hooked, total, waiting)
+}
+
+/// The coverage line (at `init` and after each load or unload of a guarded module): the live acceptance counts it
+/// (FIX-T5-UNINST: the init line alone cannot show the modules hooked on load).
+fn coverage_line() -> String {
+    let (hooked, total, waiting) = coverage();
+    let rest = if waiting.is_empty() {
+        "none".to_string()
+    } else {
+        waiting
+            .iter()
+            .map(|(d, n)| format!("{d} {n}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "network guard: coverage - {hooked} of {total} functions hooked in place; not loaded (hooked when loaded): {rest}"
+    )
 }
 
 /// Start the load watch (once; from the TLS callback, else from `init`).
@@ -1088,6 +1137,7 @@ pub fn init(enabled: bool) {
                 .into_iter()
                 .map(|f| format!("network guard: {f} not hooked in place: import routing")),
         );
+        lines.push(coverage_line());
     } else {
         let n = unhook_all();
         lines.push(format!(
@@ -3239,6 +3289,92 @@ mod tests {
         assert_eq!(export_rva(&image[..0x40], "connect"), None, "truncated");
     }
 
+    /// Bits of what [`observer`] saw: 1 WinINet loaded, 2 all of its guarded exports hooked then; 4 / 8 DNSAPI.
+    #[cfg(target_arch = "x86")]
+    static OBSERVED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    /// A load notification after the guard's: records whether a guarded module's exports were hooked when the loader
+    /// announced it (before its DllMain).
+    #[cfg(target_arch = "x86")]
+    unsafe extern "system" fn observer(reason: u32, data: *const super::DllEvent, _ctx: *mut std::ffi::c_void) {
+        if reason != 1 || data.is_null() {
+            return;
+        }
+        let d = unsafe { &*data };
+        let Some(name) = (unsafe { d.base_name.as_ref() })
+            .filter(|u| !u.buf.is_null())
+            .map(|u| String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(u.buf, usize::from(u.len / 2)) }))
+        else {
+            return;
+        };
+        let bit = if name.eq_ignore_ascii_case("wininet.dll") {
+            0
+        } else if name.eq_ignore_ascii_case("dnsapi.dll") {
+            2
+        } else {
+            return;
+        };
+        let image = unsafe { std::slice::from_raw_parts(d.base as *const u8, d.size as usize) };
+        let all = super::guarded()
+            .into_iter()
+            .filter(|g| g.how == super::How::InPlace && g.dll.eq_ignore_ascii_case(&name))
+            .all(|g| {
+                super::rules::export_rva(image, g.name).is_some_and(|rva| {
+                    super::hooked_in_place(d.base + rva) && image.get(rva) == Some(&0xE9) // jmp to the stub
+                })
+            });
+        OBSERVED.fetch_or(
+            (1 | if all { 2 } else { 0 }) << bit,
+            std::sync::atomic::Ordering::AcqRel,
+        );
+    }
+
+    #[cfg(target_arch = "x86")]
+    fn observe_loads() -> usize {
+        let ntdll = unsafe { super::GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
+        let f = unsafe { crate::win32::GetProcAddress(ntdll, c"LdrRegisterDllNotification".as_ptr().cast()) };
+        assert!(!f.is_null());
+        let register: super::FnRegisterDllEvents = unsafe { std::mem::transmute(f) };
+        let mut cookie: *mut std::ffi::c_void = std::ptr::null_mut();
+        assert!(unsafe { register(0, observer, std::ptr::null_mut(), &mut cookie) } >= 0);
+        cookie as usize
+    }
+
+    #[cfg(target_arch = "x86")]
+    fn stop_observing(cookie: usize) {
+        type Unregister = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
+        let ntdll = unsafe { super::GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
+        let f = unsafe { crate::win32::GetProcAddress(ntdll, c"LdrUnregisterDllNotification".as_ptr().cast()) };
+        assert!(!f.is_null());
+        let unregister: Unregister = unsafe { std::mem::transmute(f) };
+        assert!(unsafe { unregister(cookie as *mut std::ffi::c_void) } >= 0);
+    }
+
+    /// The coverage line the live acceptance counts: hooked in place of the 50, and the modules not loaded yet.
+    #[test]
+    fn the_coverage_line_counts_the_in_place_functions() {
+        init_once();
+        let (hooked, total, waiting) = super::coverage();
+        assert_eq!(total, 50);
+        let line = super::coverage_line();
+        assert!(
+            line.starts_with(&format!(
+                "network guard: coverage - {hooked} of 50 functions hooked in place; not loaded"
+            )),
+            "{line}"
+        );
+        for (dll, n) in &waiting {
+            assert!(line.contains(&format!("{dll} {n}")), "{line}");
+            // 32-bit: only the modules the guard never loads can wait (64-bit hooks nothing in place)
+            #[cfg(target_arch = "x86")]
+            assert!(super::HOOKED_ON_LOAD.contains(dll), "{dll} is loaded at init: {line}");
+        }
+        #[cfg(target_arch = "x86")]
+        assert!(hooked >= 38, "WS2_32, WinHTTP, IPHLPAPI and NETAPI32 at least: {line}");
+        #[cfg(not(target_arch = "x86"))]
+        assert_eq!(hooked, 0, "{line}");
+    }
+
     /// NET-02, live on 32-bit: WinINet, which the guard never loads, is hooked by the load watch the moment it is
     /// loaded, and refuses; DNSAPI answers a non-local name with "no such name" and sends no query; a connect by name
     /// or a GetAddrInfoExW to a public name fails before any lookup.
@@ -3248,8 +3384,32 @@ mod tests {
         use crate::win32;
         use std::ffi::c_void;
         init_once();
+        // FIX-T5-UNINST: a second load notification, registered after the guard's, sees WinINet and DNSAPI as the
+        // loader hands them over, before their DllMain (the loader calls every notification first): their guarded
+        // exports are hooked by then, so no code of theirs, and no caller, ever runs before the guard
+        let fresh = |n: &std::ffi::CStr| unsafe { super::GetModuleHandleA(n.as_ptr().cast()) }.is_null();
+        let (inet_fresh, dns_fresh) = (fresh(c"wininet.dll"), fresh(c"dnsapi.dll"));
+        let cookie = observe_loads();
         let inet = unsafe { win32::LoadLibraryA(c"wininet.dll".as_ptr().cast()) };
-        assert!(!inet.is_null());
+        let dns_early = unsafe { win32::LoadLibraryA(c"dnsapi.dll".as_ptr().cast()) };
+        stop_observing(cookie);
+        assert!(!inet.is_null() && !dns_early.is_null());
+        for (fresh, bit, dll) in [(inet_fresh, 0, "wininet.dll"), (dns_fresh, 2, "dnsapi.dll")] {
+            let seen = OBSERVED.load(std::sync::atomic::Ordering::Acquire) >> bit;
+            if fresh {
+                assert_eq!(
+                    seen & 3,
+                    3,
+                    "{dll}: seen at its load notification with every guarded export hooked"
+                );
+            } else {
+                eprintln!("{dll} was loaded before this test: its load order is not observable here");
+            }
+        }
+        let (hooked, total, waiting) = super::coverage();
+        assert_eq!(total, 50, "the in-place functions");
+        assert!(waiting.is_empty(), "every guarded module is loaded now: {waiting:?}");
+        assert_eq!(hooked, 50, "{}", super::coverage_line());
         let f = |m, n: &std::ffi::CStr| unsafe { win32::GetProcAddress(m, n.as_ptr().cast()) };
         let open_url = f(inet, c"InternetOpenUrlA");
         assert!(

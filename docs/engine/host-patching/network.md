@@ -62,6 +62,22 @@ the exports from the mapped image (no loader call under the loader lock); an unl
 stubs. The host log reads `network guard: wininet.dll loaded - 8 of 8 functions hooked in place`. The coverage table
 now has no gap kind at all: every entry is guarded or allowed with a reason.
 
+**Counting the guard (FIX-T5-UNINST, after live train 5).** 50 functions are hooked in place, plus `GetProcAddress`
+by import routing. The init line counts only what is hooked when `init` runs. In train 5 that was 38: WS2_32's 30
+from the TLS callback, plus the 8 of WinHTTP, IPHLPAPI and NETAPI32, which `init` loads itself. DNSAPI's 4 came when
+the game loaded it. WinINet's 8 never came, because nothing in the session loads WinINet. So after the level loaded,
+42 of 50 were hooked and the remaining 8 waited for their module. The `loaded - N of M` lines printed before the init
+line are already inside its total; adding them again gave train 5's figure of 50. The host now prints a coverage line
+at `init` and after each load or unload of a guarded module:
+`network guard: coverage - 42 of 50 functions hooked in place; not loaded (hooked when loaded): wininet.dll 8`. The
+live acceptance reads the last of these lines.
+
+The hooks are in place before a late module's first network call. The loader sends every load notification before it
+runs the new module's DllMain. A test (`modules_loaded_later_are_hooked`) registers a second notification after the
+guard's, loads WinINet and DNSAPI, and finds each of their guarded exports already jumping to its stub at that point.
+The load watch used to skip a guarded name that the image forwards to another module, or does not export, without
+logging anything. It now logs `not hooked in place: UNGUARDED` for that name, as it already did for a failed hook.
+
 ## The sites
 
 | Site | Address | Kind | Era | Verdict | Defects |
