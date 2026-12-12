@@ -14,11 +14,58 @@
 //!   sides' spawn bases (behind the enemy's lines, outside the attackers' area), so without the M-COMs (BOT-08) the
 //!   attackers push to the front of their area, where the stage's M-COMs are, and stop dying there.
 //! - A new Rush stage moves the areas: the guard forgets its fronts.
+//! - Only a bot that has landed makes a front or leaves inside positions (FIX-T7-BOTS). MP_012GR's attackers spawn
+//!   about 105 m up; one drifting outside on its parachute (LIVE-TRAIN-7: at (64, 101, 445), 24 s) set the attackers'
+//!   front in mid-air over their own drop zone, so every attacker's objective became its own landing spot and the 31
+//!   bots stood there for the whole match: 0 contacts, 0 deaths. Trains 5 and 6 fought only because the idle human
+//!   ended up among the defenders (train 6: in a tank) and they came for it. An airborne bot outside is still steered back.
 
 use std::collections::{BTreeMap, VecDeque};
 
 /// Inside positions kept per bot, seconds.
 pub const INSIDE_TRACE_S: f32 = 3.0;
+/// Sink rate (m/s) under which a bot counts as standing on something; a parachute sinks much faster.
+pub const LANDED_SINK_MS: f32 = 1.0;
+/// Seconds a bot must sink slower than [`LANDED_SINK_MS`] before it counts as landed (once a life).
+pub const LANDED_FOR_S: f32 = 1.0;
+/// Height samples for the landing check are taken at least this far apart, seconds.
+const SINK_SAMPLE_S: f32 = 0.25;
+
+/// One bot's landing state this life: airborne (a Rush drop, a fall) until its height has held for
+/// [`LANDED_FOR_S`], then landed until it dies.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+struct Landing {
+    last: Option<(f32, f32)>,
+    steady_since: Option<f32>,
+    landed: bool,
+}
+
+impl Landing {
+    /// One sample: time `t` (s) and height `y` (m, Frostbite Y-up). Returns whether the bot has landed.
+    fn step(&mut self, t: f32, y: f32) -> bool {
+        if self.landed {
+            return true;
+        }
+        match self.last {
+            None => {
+                self.last = Some((t, y));
+                self.steady_since = Some(t);
+            }
+            Some((t0, y0)) if t - t0 >= SINK_SAMPLE_S => {
+                let sink = (y0 - y) / (t - t0);
+                self.last = Some((t, y));
+                if sink.is_finite() && sink < LANDED_SINK_MS {
+                    self.steady_since.get_or_insert(t0);
+                } else {
+                    self.steady_since = None;
+                }
+            }
+            Some(_) => {}
+        }
+        self.landed = self.steady_since.is_some_and(|s| t - s >= LANDED_FOR_S);
+        self.landed
+    }
+}
 
 /// What the guard asks of one bot this observation.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -39,6 +86,7 @@ fn key(p: [f32; 3]) -> [i32; 3] {
 pub struct AreaGuard {
     inside: BTreeMap<u32, VecDeque<(f32, [f32; 3])>>,
     outside: BTreeMap<u32, [f32; 3]>,
+    landing: BTreeMap<u32, Landing>,
     fronts: BTreeMap<(u16, [i32; 3]), [f32; 3]>,
     /// Each team's own base (Rush: its spawn base's capture point), where a bot outside walks towards.
     homes: BTreeMap<u16, [f32; 3]>,
@@ -63,8 +111,12 @@ impl AreaGuard {
         outside: bool,
         objective: Option<[f32; 3]>,
     ) -> GuardAction {
+        let landed = self.landing.entry(pid).or_default().step(t, pos[1]);
         if !outside {
             self.outside.remove(&pid);
+            if !landed {
+                return GuardAction::None;
+            }
             let trace = self.inside.entry(pid).or_default();
             if trace.back().is_none_or(|b| t - b.0 >= 0.5) {
                 trace.push_back((t, pos));
@@ -75,15 +127,21 @@ impl AreaGuard {
             return GuardAction::None;
         }
         let home = self.homes.get(&team).copied();
+        let inside_back = self.inside.get(&pid).and_then(|t| t.front()).map(|f| f.1);
+        if !landed {
+            // Airborne (a Rush drop): steered back, but no front and no turn-back counted.
+            return GuardAction::ReturnTo(home.or(inside_back).unwrap_or(pos));
+        }
         if let Some(back) = self.outside.get(&pid) {
             return GuardAction::ReturnTo(home.unwrap_or(*back));
         }
         // Newly outside: back to the oldest kept inside position (a few metres inside the edge).
-        let back = self.inside.get(&pid).and_then(|t| t.front()).map_or(pos, |f| f.1);
+        let back = inside_back.unwrap_or(pos);
         self.outside.insert(pid, back);
         self.turned_back += 1;
-        if let Some(obj) = objective {
-            self.fronts.entry((team, key(obj))).or_insert(back);
+        // The front is a landed inside position only: none known (it landed outside), none made.
+        if let (Some(obj), Some(front)) = (objective, inside_back) {
+            self.fronts.entry((team, key(obj))).or_insert(front);
         }
         GuardAction::ReturnTo(home.unwrap_or(back))
     }
@@ -112,6 +170,7 @@ impl AreaGuard {
     pub fn forget(&mut self, pid: u32) {
         self.inside.remove(&pid);
         self.outside.remove(&pid);
+        self.landing.remove(&pid);
     }
 
     /// The areas moved (a new Rush stage): the fronts go.
@@ -195,6 +254,89 @@ mod tests {
             GuardAction::ReturnTo(own_base)
         );
         assert_eq!(g.front_for(1, enemy_base), [24.0, 55.0, 370.0]);
+    }
+
+    /// FIX-T7-BOTS: MP_012GR Rush, LIVE-TRAIN-7. An attacker spawned about 105 m up drifts outside its area on the
+    /// way down (the game lists it at (64, 101, 445), 24 s). Before the fix that made the attackers' front a point in
+    /// the air above their drop zone: every attacker's objective (the enemy base) became its own landing spot, and
+    /// all 31 bots stood there for 600 s. Now an airborne bot makes no front; the front comes from the first landed
+    /// attacker who walks out of the area's forward edge.
+    #[test]
+    fn a_bot_on_its_parachute_makes_no_front_and_the_first_landed_one_does() {
+        let mut g = AreaGuard::new();
+        let enemy_base = [-64.7, 33.3, 156.5];
+        let own_base = [24.8, 55.1, 402.2];
+        g.set_home(1, Some(own_base));
+        let dt = 1.0 / 30.0;
+        // The drop: free fall from 143 m, the chute opens at 12 m/s and sinks at 5 m/s to the ground at 41 m;
+        // outside the area from 3 s to 9 s of the descent (drifting east).
+        let (mut y, mut v, mut t) = (143.0f32, 0.0f32, 15.0f32);
+        let mut chute = false;
+        let mut airborne_returns = 0;
+        while y > 41.0 {
+            chute |= v >= 12.0;
+            v = if chute { 5.0 } else { v + 9.81 * dt };
+            y = (y - v * dt).max(41.0);
+            t += dt;
+            let outside = (18.0..24.0).contains(&t);
+            let pos = [if outside { 64.0 } else { 40.0 }, y, 445.0];
+            if let GuardAction::ReturnTo(goal) = g.observe(t, 3, 1, pos, outside, Some(enemy_base)) {
+                assert_eq!(goal, own_base, "an airborne bot outside is steered home");
+                airborne_returns += 1;
+            }
+        }
+        assert!(airborne_returns > 100, "outside for most of 6 s: {airborne_returns}");
+        assert!(
+            !g.is_blocked(1, enemy_base),
+            "an airborne bot made the front {:?} (LIVE-TRAIN-7: every attacker stood at its landing spot)",
+            g.front_for(1, enemy_base)
+        );
+        assert_eq!(g.turned_back, 0, "an airborne bot is not counted as turned back");
+        // Landed: standing, then walking south (towards the enemy base) on the ground; the area's edge at z 300.
+        let mut z = 445.0f32;
+        let mut front_at = None;
+        for _ in 0..(60 * 30) {
+            t += dt;
+            z -= 5.0 * dt;
+            let outside = z < 300.0;
+            let _ = g.observe(t, 3, 1, [40.0, 41.0, z], outside, Some(enemy_base));
+            if outside {
+                front_at = Some(g.front_for(1, enemy_base));
+                break;
+            }
+        }
+        let front = front_at.expect("walked out of the area");
+        assert!(g.is_blocked(1, enemy_base));
+        assert_eq!(g.turned_back, 1);
+        assert!(
+            (front[1] - 41.0).abs() < 1e-3 && (300.0..=317.0).contains(&front[2]),
+            "the front is on the ground just inside the forward edge: {front:?}"
+        );
+        // A new life starts airborne again.
+        g.forget(3);
+        assert_eq!(
+            g.observe(t + 1.0, 3, 1, [40.0, 140.0, 445.0], true, Some([1.0, 2.0, 3.0])),
+            GuardAction::ReturnTo(own_base)
+        );
+        assert!(!g.is_blocked(1, [1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn a_bot_that_landed_outside_makes_no_front_until_it_was_inside() {
+        let mut g = AreaGuard::new();
+        let obj = [0.0, 0.0, -500.0];
+        // landed outside (no inside position known): walks back to where it stands, no front
+        for i in 0..60 {
+            let t = i as f32 / 30.0;
+            let _ = g.observe(t, 5, 2, [10.0, 20.0, 0.0], true, Some(obj));
+        }
+        assert!(!g.is_blocked(2, obj));
+        // inside for 2 s, then out again: the front is its inside point
+        for i in 60..120 {
+            let _ = g.observe(i as f32 / 30.0, 5, 2, [10.0, 20.0, -10.0], false, Some(obj));
+        }
+        let _ = g.observe(4.1, 5, 2, [10.0, 20.0, -40.0], true, Some(obj));
+        assert_eq!(g.front_for(2, obj), [10.0, 20.0, -10.0]);
     }
 
     #[test]
