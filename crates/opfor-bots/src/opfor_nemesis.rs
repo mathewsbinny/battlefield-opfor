@@ -4541,7 +4541,9 @@ mod ais_hooks {
     /// dies, when their seat changes (vehicle address and seat index), and every 5 s, with team and position, so a
     /// live test can measure where a team spawns and what an LCVP exit does.
     fn human_trace(ps: &PlayerSnapRaw) {
-        static LAST: Mutex<Option<(bool, Option<(usize, u8)>, f32)>> = Mutex::new(None);
+        /// The last trace: alive, the seat (vehicle, index), the time of the last periodic line.
+        type Last = (bool, Option<(usize, u8)>, f32);
+        static LAST: Mutex<Option<Last>> = Mutex::new(None);
         if !HUMAN_TRACE.load(Ordering::Relaxed) {
             return;
         }
