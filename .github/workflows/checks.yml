@@ -9,9 +9,9 @@
 # #[ignore = "game: ..."] and show as ignored here; they run in the BFO_ROOT tier (README, tools/game_tier.ps1).
 #
 # Gating today:
-#   - clippy -D warnings gates the crates that are clippy-clean: opfor-vfs, opfor-apt, opfor-cli, opfor-launcher,
-#     opfor-setup, opfor-bots-abi. opfor-host and opfor-bots (the bot code moved out of the host, HOST-11) still
-#     carry warnings; their clippy runs and reports without failing.
+#   - clippy -D warnings gates every crate: opfor-vfs, opfor-apt, opfor-cli, opfor-launcher, opfor-setup and
+#     opfor-bots-abi on 64-bit; opfor-host and opfor-bots (the bot code moved out of the host, HOST-11) on 32-bit,
+#     as they ship (round CLIPPY-HOST1 fixed their findings; an allow carries a written reason).
 #   - the host image must leave at least 256 KB below 0x00400000 (crates/opfor-host/tools/host_headroom.ps1).
 #   - cargo fmt --check gates (rustfmt.toml: max_width 120, as the sibling repos; the workspace was formatted in
 #     round CI-32BIT1).
@@ -127,9 +127,10 @@ jobs:
           cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: cargo clippy (opfor-host and opfor-bots, 32-bit; reported, not yet gating - about 140 findings, CI-32BIT1)
-        continue-on-error: true
-        run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+      - name: cargo clippy -D warnings (opfor-host and opfor-bots, 32-bit)
+        run: |
+          cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: cargo test (the workspace)
         run: cargo test --locked --workspace
