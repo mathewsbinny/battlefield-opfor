@@ -717,20 +717,35 @@ fn grass_setting_comes_from_dev_then_settings_ini() {
     assert!(!cfg.concealment);
 }
 
+/// The wall's bake as an install's old bake looks: its `CONC` chunk dropped and the file written as 1.5 (from before
+/// every bake carried `CONC`), as causeway's own `a_cwnav_without_conc_is_a_stale_bake` makes it.
+fn wall_without_conc() -> Vec<u8> {
+    use causeway_format::container::{Container, ContainerWriter};
+    use causeway_format::{conc::CONC, nav};
+    let c = Container::parse(wall(), nav::MAGIC, nav::MAJOR).expect("container");
+    let mut w = ContainerWriter::new(nav::MAGIC, nav::MAJOR, 5, c.header.source_hash);
+    for ch in c.chunks.iter().filter(|ch| ch.id != CONC) {
+        w.add(ch.id, ch.major, ch.minor, ch.data.to_vec());
+    }
+    w.finish()
+}
+
 #[test]
 fn the_host_loader_refuses_a_stale_bake_without_conc() {
-    // round CONC-ALL: the wall bakes without grass; this runtime's causeway (before .cwnav 1.6) writes no CONC for it,
-    // which is what an install's old bake looks like; the meadow has one
-    assert!(
-        crate::causeway_nav::stale_bake(wall()).is_some_and(|w| w.starts_with("stale bake (.cwnav 1.")),
-        "{:?}",
-        crate::causeway_nav::stale_bake(wall())
-    );
+    // round CONC-ALL: since .cwnav 1.6 every bake carries CONC (the wall's is empty, with its reason); an install's
+    // old bake is a 1.5 file without it: the wall's bake with its CONC chunk dropped, as causeway's own test makes it
+    assert_eq!(crate::causeway_nav::stale_bake(wall()), None);
     assert_eq!(crate::causeway_nav::stale_bake(meadow()), None);
+    let old = wall_without_conc();
+    assert!(
+        crate::causeway_nav::stale_bake(&old).is_some_and(|w| w.starts_with("stale bake (.cwnav 1.5")),
+        "{:?}",
+        crate::causeway_nav::stale_bake(&old)
+    );
     let dir = std::env::temp_dir().join(format!("opfor-conc-all-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stale = dir.join("wall.cwnav");
-    std::fs::write(&stale, wall()).expect("write");
+    std::fs::write(&stale, &old).expect("write");
     let err = NavHandle::load(&stale, 2).err().expect("refused");
     assert!(err.contains("stale bake"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -745,7 +760,12 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     // causeway (x, y) is the host's Nemesis (x, -y): the tall grass at causeway (-10.5, 3.5).
     let c = grid.cover_at(-10.5, -3.5).expect("tall grass");
     assert_eq!(c.height, 0.75);
-    assert!(crate::causeway_nav::concealment_grid(wall()).expect("open").is_none());
+    // The wall has no ground cover: its CONC (always written since .cwnav 1.6) holds no cells.
+    assert!(
+        crate::causeway_nav::concealment_grid(wall())
+            .expect("open")
+            .is_none_or(|g| g.cell_count() == 0)
+    );
 
     // install_concealment: the level's .cwnav (here a named file), the grass setting from [dev].
     let dir = std::env::temp_dir().join(format!("opfor-bot17-{}", std::process::id()));
@@ -762,10 +782,16 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     assert!(line.contains("draws to 16 m"), "{line}");
     assert_eq!(a.manager().concealment().map(|g| g.cell_count()), Some(3704));
     assert_eq!(a.manager().grass_view().view_distance_scale, 0.5);
-    // A level without CONC: no grid, the bots see through grass (logged).
+    // A level with no ground cover: its CONC (always written since .cwnav 1.6) holds no cells.
     let plain = dir.join("wall.cwnav");
     std::fs::write(&plain, wall()).expect("write");
     let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &plain);
+    assert!(line.contains(" 0 ground-cover cells"), "{line}");
+    assert!(a.manager().concealment().is_none_or(|g| g.cell_count() == 0));
+    // An old bake without CONC: no grid, the bots see through grass (logged).
+    let old = dir.join("wall_1_5.cwnav");
+    std::fs::write(&old, wall_without_conc()).expect("write");
+    let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &old);
     assert!(line.contains("no CONC layer"), "{line}");
     assert!(a.manager().concealment().is_none());
     let _ = std::fs::remove_dir_all(&dir);
