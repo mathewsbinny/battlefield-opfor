@@ -228,6 +228,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
         "input-maps" => input_maps::cmd_input_maps(root, &args[1..]),
         "install" => install::cmd_install(root, &args[1..]),
+        "uninstall" => install::cmd_uninstall(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     }
 }
@@ -290,7 +291,8 @@ fn print_usage() {
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
-           opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
+           opfor-cli install --status [--opfor <dir>] [--json]\n\
+           opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>] [--dry-run]   (also install --uninstall; all: the folder as before the install)\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
            opfor-cli apt-info <SwfMovie.res>"

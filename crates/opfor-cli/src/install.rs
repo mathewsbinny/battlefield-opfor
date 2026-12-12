@@ -984,6 +984,23 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
     Ok(())
 }
 
+/// Runs one step as the installer does: the pre-install record first (the first run only), then the step, then what a
+/// captured core step wrote is recorded in the ledger under its own owner (round UNINSTALL-RESTORE).
+fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
+    if step_id != "preflight" && restore::PreInstall::ensure(&opts.opfor)? {
+        println!(
+            "  [ledger] recorded the folder before the install: {}",
+            restore::PreInstall::path(&opts.opfor).display()
+        );
+    }
+    let capture = restore::StepCapture::begin(&opts.opfor, step_id);
+    execute_step(step_id, opts)?;
+    if let Some(c) = capture {
+        println!("  [ledger] {}", c.finish(&opts.opfor)?);
+    }
+    Ok(())
+}
+
 fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
     let opfor_s = opts.opfor.display().to_string();
     let bfbc2_s = opts.bfbc2.display().to_string();
@@ -1266,21 +1283,38 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
 }
 
 /// Uninstall one or all eras through `xenolith-ledger`, clearing their step-cache entries and
-/// refreshing `cache/package.mft`.
+/// refreshing `cache/package.mft`. `all` returns the install folder to its state before the install
+/// ([`restore::restore_all`]); `keep_settings` (only with `all`) keeps the player's settings and saves.
 pub fn uninstall_eras(
     opfor: &Path,
     era_filter: &str,
+    keep_settings: bool,
     dry_run: bool,
 ) -> Result<Vec<String>, String> {
+    let all = era_filter.eq_ignore_ascii_case("all");
+    if keep_settings && !all {
+        return Err(
+            "--keep-settings goes with --era all (an era's uninstall never touches settings)"
+                .into(),
+        );
+    }
+    if all {
+        let rep = restore::restore_all(opfor, keep_settings, dry_run)?;
+        let verb = if dry_run { "would be" } else { "were" };
+        let mut out = vec![format!(
+            "all: {} file(s) {verb} put back as they were before the install, {} {verb} removed, {} folder(s) removed{}",
+            rep.restored,
+            rep.removed,
+            rep.dirs_removed,
+            if dry_run { "" } else { "; ledger/ removed" }
+        )];
+        if keep_settings {
+            out.push(format!("kept {} settings / saves file(s)", rep.kept.len()));
+            out.extend(rep.kept.iter().map(|k| format!("  kept {k}")));
+        }
+        return Ok(out);
+    }
     let scopes: Vec<EraScope> = match era_filter.to_ascii_lowercase().as_str() {
-        "all" => vec![
-            EraScope::Onslaught,
-            EraScope::Bf1943Plus,
-            EraScope::Bf1943,
-            EraScope::Bfbc1,
-            EraScope::Vietnam,
-            EraScope::Core,
-        ],
         "onslaught" => vec![EraScope::Onslaught],
         "vietnam" => vec![EraScope::Vietnam],
         "bfbc1" => vec![EraScope::Bfbc1],
@@ -1307,6 +1341,10 @@ pub fn uninstall_eras(
                 o.push((scope, crate::plus1943::LEDGER_OWNER));
             }
             o.push((scope, scope.ledger_owner()));
+            // the core steps' own owners, last step first (UNINSTALL-RESTORE)
+            if scope == EraScope::Core {
+                o.extend(restore::CAPTURE_OWNERS.iter().rev().map(|w| (scope, *w)));
+            }
             o
         })
         .collect();
@@ -1395,6 +1433,10 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
                 files.len()
             );
         }
+        for owner in restore::CAPTURE_OWNERS {
+            let files = led.owner_files(owner).map_err(|e| e.to_string())?;
+            println!("  ledger {owner:26} {} file(s)", files.len());
+        }
         println!(
             "  BF1943+ (bf1943plus): {}",
             if crate::plus1943::installed(opfor) {
@@ -1417,10 +1459,10 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
 /// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated] [--bf1943plus | --no-bf1943plus]`
 /// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only <era,...>] [--repair] [--dry-run] [--json]`
 /// `opfor-cli install --status [--opfor <dir>] [--json]`
-/// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|core|all] [--opfor <dir>] [--dry-run]`
+/// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|core|all] [--keep-settings] [--opfor <dir>]`
+/// `  [--dry-run]` (see [`cmd_uninstall`])
 pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
-    let dry_run = args.iter().any(|a| a == "--dry-run");
     let json = args.iter().any(|a| a == "--json");
 
     if args.iter().any(|a| a == "--verify") {
@@ -1451,14 +1493,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     }
 
     if args.iter().any(|a| a == "--uninstall") {
-        let era = flag_val(args, "--era")
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "all".to_string());
-        let actions = uninstall_eras(&opfor, &era, dry_run)?;
-        for a in actions {
-            println!("[install:uninstall] {a}");
-        }
-        return Ok(());
+        return cmd_uninstall(root, args);
     }
 
     let opts = parse_install_opts(&opfor, args)?;
@@ -1466,6 +1501,25 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     let mut cache = StepCache::load(&opfor);
     let plan = plan_install(&opts, &cache)?;
     run_plan(&opts, &mut cache, &plan)
+}
+
+/// `opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>]
+/// [--dry-run]` (also `opfor-cli install --uninstall ...`): `--era all` (the default) returns the install folder to its
+/// state before the install; `--keep-settings` keeps the player's settings and saves (`restore::is_setting`).
+///
+/// # Errors
+/// An unknown era, `--keep-settings` without `--era all`, a ledger refusal or a write that failed.
+pub fn cmd_uninstall(root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let keep_settings = args.iter().any(|a| a == "--keep-settings");
+    let era = flag_val(args, "--era")
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "all".to_string());
+    for a in uninstall_eras(&opfor, &era, keep_settings, dry_run)? {
+        println!("[install:uninstall] {a}");
+    }
+    Ok(())
 }
 
 /// The install options of `opfor-cli install` (the arguments Setup builds; `opfor` is `--opfor` or the working
@@ -1567,7 +1621,7 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
             "[{num}/{total}] {:18} RUN - {}",
             step.spec.id, step.spec.label
         );
-        execute_step(step.spec.id, opts)?;
+        run_step(step.spec.id, opts)?;
         if step.spec.id != "preflight" {
             cache
                 .entries
@@ -1588,6 +1642,10 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
 }
 
 /// Setup end to end on a synthetic stock tree, and the BFO_ROOT game-tier variant (round TEST-GAPS1).
+/// The pre-install record, the core steps' capture and the full uninstall (round UNINSTALL-RESTORE).
+#[path = "install_restore.rs"]
+pub(crate) mod restore;
+
 #[cfg(test)]
 #[path = "install_e2e.rs"]
 mod e2e;
@@ -2076,7 +2134,11 @@ mod tests {
         );
 
         // Uninstall Vietnam only via ledger
-        let msgs = uninstall_eras(&opts.opfor, "vietnam", false).unwrap();
+        let msgs = uninstall_eras(&opts.opfor, "vietnam", false, false).unwrap();
+        assert!(
+            uninstall_eras(&opts.opfor, "vietnam", true, false).is_err(),
+            "--keep-settings is for --era all"
+        );
         assert!(msgs[0].contains("1 file(s) reverted"), "{msgs:?}");
         assert!(!opts.opfor.join("modules/vietnam/manifest.toml").exists());
         assert!(opts.opfor.join("modules/bfbc1/manifest.toml").is_file());
