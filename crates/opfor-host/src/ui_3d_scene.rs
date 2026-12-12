@@ -36,8 +36,7 @@ pub const CREATE_VIEW_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x0C, 0x53, 0x55, 0x56];
 
 /// UI 3D scene auxiliary ctor (`thiscall`: `push esi; mov esi, ecx; push edi; mov [esi], 0x014AF568`).
 pub const SCENE_AUX_ADDR: usize = 0x00FA_7EB0;
-pub const SCENE_AUX_PROLOGUE: [u8; 10] =
-    [0x56, 0x8B, 0xF1, 0x57, 0xC7, 0x06, 0x68, 0xF5, 0x4A, 0x01];
+pub const SCENE_AUX_PROLOGUE: [u8; 10] = [0x56, 0x8B, 0xF1, 0x57, 0xC7, 0x06, 0x68, 0xF5, 0x4A, 0x01];
 
 /// 12-field BFBC1 Gunrack weapon row parsed from `modules/bfbc1/gunrack_weapons.tsv` (`XBM9-EXT` -> `GRK3`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -185,8 +184,7 @@ impl GunrackCamera {
         } else if self.yaw < -pi {
             self.yaw += 2.0 * pi;
         }
-        self.pitch =
-            (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
+        self.pitch = (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
         // Smoothly interpolate zoom toward target_zoom
         let step = (dt * 6.0).clamp(0.0, 1.0);
         self.zoom_t += (self.target_zoom - self.zoom_t) * step;
@@ -210,8 +208,7 @@ impl GunrackCamera {
 
     #[must_use]
     pub fn fov_deg(&self) -> f32 {
-        Self::FOV_NORMAL_DEG
-            + (Self::FOV_ZOOMED_DEG - Self::FOV_NORMAL_DEG) * self.zoom_t.clamp(0.0, 1.0)
+        Self::FOV_NORMAL_DEG + (Self::FOV_ZOOMED_DEG - Self::FOV_NORMAL_DEG) * self.zoom_t.clamp(0.0, 1.0)
     }
 
     /// Compute the right-handed 4x4 camera world transform matrix (rows = right, up, forward, translation)
@@ -264,10 +261,7 @@ pub struct Ui3dSceneState {
 impl Ui3dSceneState {
     /// Load weapon rows from `modules/bfbc1/gunrack_weapons.tsv` if present.
     pub fn load_weapons_from_root(&mut self, opfor_root: &Path) {
-        let p = opfor_root
-            .join("modules")
-            .join("bfbc1")
-            .join("gunrack_weapons.tsv");
+        let p = opfor_root.join("modules").join("bfbc1").join("gunrack_weapons.tsv");
         if let Ok(tsv) = std::fs::read_to_string(&p) {
             let parsed = parse_gunrack_tsv(&tsv);
             if !parsed.is_empty() {
@@ -285,8 +279,7 @@ impl Ui3dSceneState {
         self.weapons
             .iter()
             .find(|w| {
-                w.name.eq_ignore_ascii_case(&self.current_weapon)
-                    || w.scene.eq_ignore_ascii_case(&self.current_weapon)
+                w.name.eq_ignore_ascii_case(&self.current_weapon) || w.scene.eq_ignore_ascii_case(&self.current_weapon)
             })
             .or_else(|| self.weapons.first())
     }
@@ -330,8 +323,7 @@ impl Ui3dSceneState {
                 true
             }
             "zoomGunrackCamera" => {
-                self.camera_zoomed =
-                    matches!(a, "1" | "true" | "in") || (a.is_empty() && !self.camera_zoomed);
+                self.camera_zoomed = matches!(a, "1" | "true" | "in") || (a.is_empty() && !self.camera_zoomed);
                 self.camera.set_zoomed(self.camera_zoomed);
                 true
             }
@@ -407,11 +399,9 @@ pub fn current_weapon_extern() -> ExternValue {
 #[cfg(target_arch = "x86")]
 type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type BindSceneFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> u32;
+type BindSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type CreateViewFn =
-    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> *mut c_void;
+type CreateViewFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> *mut c_void;
 #[cfg(target_arch = "x86")]
 type SceneAuxFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
 
@@ -446,11 +436,7 @@ static WORLD_SETTINGS_PUT_BACK: std::sync::atomic::AtomicU32 = std::sync::atomic
 /// Whether a `WorldRenderSettings` holds the UI scene preset the scene loader's settings step (`0x00FA8390`) writes
 /// for the first UI 3D scene: `MemoryBufferSize` 0x20000, `GenericEntityMaxStaticEntityCount` 0,
 /// `GenericEntityMaxDynamicEntityCount` 200.
-fn is_ui_scene_preset(
-    memory: Option<u32>,
-    max_static: Option<u32>,
-    max_dynamic: Option<u32>,
-) -> bool {
+fn is_ui_scene_preset(memory: Option<u32>, max_static: Option<u32>, max_dynamic: Option<u32>) -> bool {
     memory == Some(0x2_0000) && max_static == Some(0) && max_dynamic == Some(200)
 }
 
@@ -480,10 +466,7 @@ unsafe extern "fastcall" fn detour_view_setup(this: *mut c_void, edx: *mut c_voi
         let in_match = crate::ui_state::current_scene() == crate::ui_state::GameScene::InMatch;
         if let Ok(mut good) = WORLD_SETTINGS_GOOD.lock() {
             if !preset {
-                let body: Option<Vec<u32>> = WRS_BODY
-                    .step_by(4)
-                    .map(|o| read_u32(settings + o))
-                    .collect();
+                let body: Option<Vec<u32>> = WRS_BODY.step_by(4).map(|o| read_u32(settings + o)).collect();
                 if let Some(body) = body {
                     *good = Some((settings, body));
                 }
@@ -514,12 +497,7 @@ unsafe extern "fastcall" fn detour_view_setup(this: *mut c_void, edx: *mut c_voi
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_load_scene(
-    this: *mut c_void,
-    edx: *mut c_void,
-    a1: u32,
-    a2: u32,
-) -> u32 {
+unsafe extern "fastcall" fn detour_load_scene(this: *mut c_void, edx: *mut c_void, a1: u32, a2: u32) -> u32 {
     if let Some(orig) = ORIG_LOAD_SCENE.get() {
         unsafe { orig(this, edx, a1, a2) }
     } else {
@@ -588,8 +566,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
             detour_load_scene as *const c_void,
         )
     } {
-        let _ = ORIG_LOAD_SCENE
-            .set(unsafe { std::mem::transmute::<*const c_void, LoadSceneFn>(tramp) });
+        let _ = ORIG_LOAD_SCENE.set(unsafe { std::mem::transmute::<*const c_void, LoadSceneFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -599,8 +576,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
             detour_bind_scene as *const c_void,
         )
     } {
-        let _ = ORIG_BIND_SCENE
-            .set(unsafe { std::mem::transmute::<*const c_void, BindSceneFn>(tramp) });
+        let _ = ORIG_BIND_SCENE.set(unsafe { std::mem::transmute::<*const c_void, BindSceneFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -610,19 +586,13 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
             detour_create_view as *const c_void,
         )
     } {
-        let _ = ORIG_CREATE_VIEW
-            .set(unsafe { std::mem::transmute::<*const c_void, CreateViewFn>(tramp) });
+        let _ = ORIG_CREATE_VIEW.set(unsafe { std::mem::transmute::<*const c_void, CreateViewFn>(tramp) });
         installed += 1;
     }
-    if let Some(tramp) = unsafe {
-        crate::hooks::install_detour(
-            SCENE_AUX_ADDR,
-            &SCENE_AUX_PROLOGUE,
-            detour_scene_aux as *const c_void,
-        )
-    } {
-        let _ =
-            ORIG_SCENE_AUX.set(unsafe { std::mem::transmute::<*const c_void, SceneAuxFn>(tramp) });
+    if let Some(tramp) =
+        unsafe { crate::hooks::install_detour(SCENE_AUX_ADDR, &SCENE_AUX_PROLOGUE, detour_scene_aux as *const c_void) }
+    {
+        let _ = ORIG_SCENE_AUX.set(unsafe { std::mem::transmute::<*const c_void, SceneAuxFn>(tramp) });
         installed += 1;
     }
     if let Some(tramp) = unsafe {
@@ -632,8 +602,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
             detour_view_setup as *const c_void,
         )
     } {
-        let _ = ORIG_VIEW_SETUP
-            .set(unsafe { std::mem::transmute::<*const c_void, ViewSetupFn>(tramp) });
+        let _ = ORIG_VIEW_SETUP.set(unsafe { std::mem::transmute::<*const c_void, ViewSetupFn>(tramp) });
         installed += 1;
     }
     crate::log_line(&format!("hk4: UI 3D scene hooks installed ({installed}/5)"));
@@ -642,11 +611,7 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
 
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install(_opfor_root: &Path, initial_mode: ModeId) -> (usize, usize) {
-    if initial_mode == ModeId::Bfbc1 {
-        (0, 5)
-    } else {
-        (0, 0)
-    }
+    if initial_mode == ModeId::Bfbc1 { (0, 5) } else { (0, 0) }
 }
 
 #[cfg(test)]
@@ -657,16 +622,8 @@ mod tests {
     fn ui_scene_preset_is_the_scene_loaders_three_values() {
         assert!(is_ui_scene_preset(Some(0x2_0000), Some(0), Some(200)));
         // the PC constructor's defaults and BFBC1's level settings are not the preset
-        assert!(!is_ui_scene_preset(
-            Some(0x30_0000),
-            Some(15000),
-            Some(15000)
-        ));
-        assert!(!is_ui_scene_preset(
-            Some(0x30_0000),
-            Some(10000),
-            Some(2000)
-        ));
+        assert!(!is_ui_scene_preset(Some(0x30_0000), Some(15000), Some(15000)));
+        assert!(!is_ui_scene_preset(Some(0x30_0000), Some(10000), Some(2000)));
         assert!(!is_ui_scene_preset(Some(0x2_0000), Some(0), Some(15000)));
         assert!(!is_ui_scene_preset(None, Some(0), Some(200)));
     }

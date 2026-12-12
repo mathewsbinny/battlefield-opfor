@@ -125,10 +125,7 @@ mod tests {
             ABI_VERSION + 1,
             table_size::<HostServices>()
         ));
-        assert!(!header_matches::<BotsApi>(
-            ABI_VERSION,
-            table_size::<BotsApi>() + 4
-        ));
+        assert!(!header_matches::<BotsApi>(ABI_VERSION, table_size::<BotsApi>() + 4));
     }
 
     #[test]

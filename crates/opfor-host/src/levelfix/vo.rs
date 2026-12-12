@@ -188,13 +188,7 @@ unsafe extern "cdecl" fn detour_vo_walk(object: *mut c_void, a: *mut c_void, b: 
         let ty = unsafe { get_type(object, std::ptr::null_mut()) };
         if !ty.is_null() {
             let is_kind: IsKindOfFn = unsafe { std::mem::transmute(IS_KIND_OF) };
-            if unsafe {
-                is_kind(
-                    ty,
-                    std::ptr::null_mut(),
-                    REF_OBJECT_DATA_TYPE as *mut c_void,
-                )
-            } {
+            if unsafe { is_kind(ty, std::ptr::null_mut(), REF_OBJECT_DATA_TYPE as *mut c_void) } {
                 let bp = unsafe { *((object as usize + 0x78) as *const usize) };
                 if bp == 0 || unsafe { *((bp + 0x50) as *const usize) } == 0 {
                     super::hits::note_hit(detour_vo_walk as *const () as usize);
@@ -557,15 +551,10 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     #[cfg(target_arch = "x86")]
     {
         // every era (OPFOR installs it unconditionally): the BFBC2-era Onslaught console ports need it
-        if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                VO_WALK,
-                &VO_WALK_PROLOGUE,
-                detour_vo_walk as *const c_void,
-            )
-        } {
-            let _ =
-                ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
+        if let Some(tramp) =
+            unsafe { crate::hooks::install_detour(VO_WALK, &VO_WALK_PROLOGUE, detour_vo_walk as *const c_void) }
+        {
+            let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
             installed += 1;
         }
         if !is_console_port {
@@ -674,14 +663,9 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             installed += 1;
         }
         if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                SP_F495B0_GUARD,
-                &SP_F495B0_PROLOGUE,
-                detour_sp_f495b0 as *const c_void,
-            )
+            crate::hooks::install_detour(SP_F495B0_GUARD, &SP_F495B0_PROLOGUE, detour_sp_f495b0 as *const c_void)
         } {
-            let _ = ORIG_VO_F495B0
-                .set(unsafe { std::mem::transmute::<*const c_void, VoF495B0Fn>(tramp) });
+            let _ = ORIG_VO_F495B0.set(unsafe { std::mem::transmute::<*const c_void, VoF495B0Fn>(tramp) });
             installed += 1;
         }
         if unsafe {

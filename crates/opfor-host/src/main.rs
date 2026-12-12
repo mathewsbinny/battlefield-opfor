@@ -36,6 +36,7 @@ mod era_names;
 mod era_table;
 mod era_ui;
 mod eras;
+mod gfx_api;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
 mod imports;
@@ -54,8 +55,6 @@ mod patch_sites;
 #[cfg(test)]
 mod patch_sites_check;
 mod pe_loader;
-#[cfg(test)]
-mod test_pe;
 mod persistence;
 mod probes;
 mod profile;
@@ -66,6 +65,8 @@ mod server_browser;
 #[cfg(target_arch = "x86")]
 mod start_queue;
 mod stats_screens;
+#[cfg(test)]
+mod test_pe;
 mod ui_3d_scene;
 mod ui_state;
 mod userdata;
@@ -94,8 +95,7 @@ static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 // guarantees the Windows kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
 #[cfg(target_arch = "x86")]
 #[used]
-static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; ARENA_SIZE]> =
-    std::mem::MaybeUninit::uninit();
+static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; ARENA_SIZE]> = std::mem::MaybeUninit::uninit();
 #[cfg(target_arch = "x86")]
 // 0x01C20000 (HOST-11, was 0x01B00000): from any start past the host's first page (0x00101000) it covers the game's
 // whole image (to 0x01D13000), however small the host gets now that the bot code is in opfor_bots.dll
@@ -117,9 +117,7 @@ pub(crate) fn log_line_sync(msg: &str) {
 
 /// `user/logs` (the crash record's folder), once the logger is set up.
 pub(crate) fn log_dir() -> Option<PathBuf> {
-    LOG_PATH
-        .get()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
+    LOG_PATH.get().and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
 /// The first-chance faults the vectored handler counted (outside guarded calls).
@@ -149,12 +147,7 @@ static CRASH_EXIT: AtomicU32 = AtomicU32::new(0);
 /// `crash_record::engine_frame_filter`: the engine's filter chose its handler for `exception_code`, which ends the
 /// game; the process must end with a crash code, not the handler's 0.
 pub(crate) fn note_crash_exit(exception_code: u32) {
-    let _ = CRASH_EXIT.compare_exchange(
-        0,
-        exception_code.max(1),
-        Ordering::AcqRel,
-        Ordering::Acquire,
-    );
+    let _ = CRASH_EXIT.compare_exchange(0, exception_code.max(1), Ordering::AcqRel, Ordering::Acquire);
 }
 
 /// The exit code a process ends with: the engine's, unless it says 0 after a handled crash - then the crash's
@@ -201,29 +194,22 @@ fn init_async_logger(path: PathBuf) {
     let crash_path = path.with_file_name("opfor_crash.log");
     let (tx, rx) = mpsc::channel::<String>();
     if LOG_TX.set(Mutex::new(tx)).is_ok() {
-        let _ = std::thread::Builder::new()
-            .name("opfor-logger".into())
-            .spawn(move || {
-                while let Ok(line) = rx.recv() {
-                    let (crash, text) = match line.strip_prefix(CRASH_MARK) {
-                        Some(t) => (true, t),
-                        None => (false, line.as_str()),
-                    };
-                    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
-                        let _ = writeln!(f, "[OPFOR-HOST] {text}");
-                    }
-                    if crash
-                        && let Ok(mut f) = OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(&crash_path)
-                    {
-                        let _ = writeln!(f, "[OPFOR-HOST] {text}");
-                        let _ = f.flush();
-                    }
-                    LOG_WRITTEN.fetch_add(1, Ordering::AcqRel);
+        let _ = std::thread::Builder::new().name("opfor-logger".into()).spawn(move || {
+            while let Ok(line) = rx.recv() {
+                let (crash, text) = match line.strip_prefix(CRASH_MARK) {
+                    Some(t) => (true, t),
+                    None => (false, line.as_str()),
+                };
+                if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
+                    let _ = writeln!(f, "[OPFOR-HOST] {text}");
                 }
-            });
+                if crash && let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&crash_path) {
+                    let _ = writeln!(f, "[OPFOR-HOST] {text}");
+                    let _ = f.flush();
+                }
+                LOG_WRITTEN.fetch_add(1, Ordering::AcqRel);
+            }
+        });
     }
 }
 
@@ -298,11 +284,7 @@ unsafe extern "system" {
 #[cfg(target_arch = "x86")]
 static FIRST_CHANCE: AtomicU32 = AtomicU32::new(0);
 #[cfg(target_arch = "x86")]
-static LAST_FIRST_CHANCE: [AtomicUsize; 3] = [
-    AtomicUsize::new(0),
-    AtomicUsize::new(0),
-    AtomicUsize::new(0),
-];
+static LAST_FIRST_CHANCE: [AtomicUsize; 3] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
 #[cfg(target_arch = "x86")]
 static ENGINE_FILTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -350,17 +332,14 @@ unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
         let ecx = unsafe { *(ctx.add(0xAC) as *const usize) };
         let eax = unsafe { *(ctx.add(0xB0) as *const usize) };
         let ebp = unsafe { *(ctx.add(0xB4) as *const usize) };
-        reg_str = format!(
-            " eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}"
-        );
+        reg_str =
+            format!(" eax=0x{eax:08X} ecx=0x{ecx:08X} ebx=0x{ebx:08X} esi=0x{esi:08X} edi=0x{edi:08X} ebp=0x{ebp:08X}");
         // the ClassInfo name when the crash is DBX createInstance (0x0049EA77), read under the fault guard
         if rec.addr as usize == 0x0049_EA77 {
             let name = levelfix::seh::read_u32(edi + 4)
                 .and_then(|info| levelfix::seh::read_u32(info as usize))
                 .and_then(|p| levelfix::seh::read_cstr(p as usize, 96));
-            if let Some(name) =
-                name.filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_graphic()))
-            {
+            if let Some(name) = name.filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_graphic())) {
                 reg_str.push_str(&format!(" class='{name}'"));
             }
         }
@@ -390,9 +369,7 @@ unsafe fn crash_line(ep: *mut ExceptionPointers) -> String {
 unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
     if !ep.is_null() && unsafe { !(*ep).record.is_null() } {
         // the record first, written on this thread (fix5 D6): crashreport.xml + opfor_crash.log
-        let wrote = unsafe {
-            crash_record::report(ep.cast(), "the top-level filter", first_chance_count())
-        };
+        let wrote = unsafe { crash_record::report(ep.cast(), "the top-level filter", first_chance_count()) };
         levelfix::hits::report("crash", false);
         let line = unsafe { crash_line(ep) };
         // the detail line (the DBX class name at 0x0049EA77) goes to opfor_crash.log too when no record was written
@@ -402,10 +379,7 @@ unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
             format!("{CRASH_MARK}{line}")
         });
         let t0 = std::time::Instant::now();
-        while seq != 0
-            && LOG_WRITTEN.load(Ordering::Acquire) < seq
-            && t0.elapsed().as_millis() < 1500
-        {
+        while seq != 0 && LOG_WRITTEN.load(Ordering::Acquire) < seq && t0.elapsed().as_millis() < 1500 {
             std::thread::yield_now();
         }
     }
@@ -419,9 +393,7 @@ unsafe extern "system" fn crash_filter(ep: *mut ExceptionPointers) -> i32 {
 /// The exe's SetUnhandledExceptionFilter (import override): keep the host's filter installed, remember the engine's,
 /// return the one it replaced, as the real call does.
 #[cfg(target_arch = "x86")]
-pub(crate) unsafe extern "system" fn hook_set_unhandled_filter(
-    filter: Option<TopFilter>,
-) -> Option<TopFilter> {
+pub(crate) unsafe extern "system" fn hook_set_unhandled_filter(filter: Option<TopFilter>) -> Option<TopFilter> {
     let new = filter.map_or(0, |f| f as usize);
     let old = ENGINE_FILTER.swap(new, Ordering::AcqRel);
     log_line(&format!(
@@ -438,11 +410,7 @@ fn detect_roots() -> (PathBuf, PathBuf) {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
     let exe_dir = exe.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
     // If running from engine/OPFOREngine.exe -> opfor_root is parent; otherwise check ./engine
-    if exe_dir.join("Dist").is_dir()
-        || exe_dir
-            .file_name()
-            .is_some_and(|n| n.eq_ignore_ascii_case("engine"))
-    {
+    if exe_dir.join("Dist").is_dir() || exe_dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("engine")) {
         let root = exe_dir.parent().unwrap_or(&exe_dir).to_path_buf();
         (root, exe_dir)
     } else {
@@ -542,8 +510,7 @@ fn main() {
                 let plus_installed = modules
                     .iter()
                     .any(|m| m.enabled && m.era_id() == Some(opfor_vfs::EraId::Bf1943Plus));
-                let era =
-                    hooks::era_of(resolved, era == opfor_vfs::EraId::Bf1943Plus && plus_installed);
+                let era = hooks::era_of(resolved, era == opfor_vfs::EraId::Bf1943Plus && plus_installed);
                 hooks::set_launch_era(era);
                 log_line(&format!(
                     "launch.ini mode={} (era {}, menu_code={})",
@@ -590,8 +557,8 @@ fn main() {
 
         // Hide stock BFBC2 intro movies for BF1943 (no BFBC2 logos/ESRB; `legalDone` emits
         // `exitIntroState` immediately) and when the custom DX11 MenuCanvas overlay is enabled.
-        let skip_intro = initial_mode == ModeId::Bf1943
-            || (initial_mode == ModeId::Bfbc1 && ui_state::custom_menu_enabled());
+        let skip_intro =
+            initial_mode == ModeId::Bf1943 || (initial_mode == ModeId::Bfbc1 && ui_state::custom_menu_enabled());
 
         // Initialize era-aware VFS (isolates per-game HUD/menu/minimap/font overlays to active era),
         // import overrides, offline server browser, and Onslaught HUD.
@@ -602,12 +569,7 @@ fn main() {
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
         // LIVE-CAP-01: [dev] capture_dir, back-buffer captures on request
         capture::init(&root, &opfor_ini);
-        net_guard::init(ini::get_bool(
-            &opfor_ini,
-            "patches",
-            "offline_network_guard",
-            true,
-        ));
+        net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
         server_browser::init(&root);
         console_services::init(&root);
         onslaught_hud::init(&root);
@@ -671,12 +633,7 @@ fn main() {
 
         // Apply all verified Tier 1 build-795745 patches & detours BEFORE Frostbite runs
         hooks::set_bf1943_engine_mode(ini::get(&opfor_ini, "bf1943", "engine_mode").as_deref());
-        era_ui::set_hud_command_probe(ini::get_bool(
-            &opfor_ini,
-            "debug",
-            "hud_command_probe",
-            false,
-        ));
+        era_ui::set_hud_command_probe(ini::get_bool(&opfor_ini, "debug", "hud_command_probe", false));
         // MENU-06: `[dev] menu_tree_probe = true` logs the console menus' display tree (user/logs/menu06_tree.log)
         menu_mouse::set_probe(ini::get_bool(&opfor_ini, "dev", "menu_tree_probe", false));
         era_ui::set_dev_deploy(
@@ -706,12 +663,8 @@ fn main() {
             .lock()
             .ok()
             .and_then(|g| {
-                g.as_ref().map(|s| {
-                    (
-                        s.table.clone(),
-                        s.table.is_installed(opfor_vfs::ModeId::Vietnam),
-                    )
-                })
+                g.as_ref()
+                    .map(|s| (s.table.clone(), s.table.is_installed(opfor_vfs::ModeId::Vietnam)))
             })
             .unwrap_or_else(|| (opfor_vfs::ModeTable::default(), false));
         let era_table_hooks = unsafe { era_table::install_all(&mode_table_snap, vietnam_offline) };
@@ -721,8 +674,7 @@ fn main() {
         let (era_ui_hooks, era_ui_expected) = unsafe { era_ui::install(initial_mode) };
         let (rsync_hooks, rsync_expected) = unsafe { render_sync::install() };
         let (hk3_hooks, hk3_expected) = unsafe { console_menu_hooks::install(initial_mode) };
-        let _xbm6_name_thunks =
-            unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
+        let _xbm6_name_thunks = unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
         let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(&root, initial_mode) };
         let (apt_ap_hooks, apt_ap_expected) = unsafe { apt_addproperty::install(initial_mode) };
         let vo_hooks = unsafe { voprobe::install(&root) };
@@ -730,9 +682,8 @@ fn main() {
         let probe_hooks = unsafe { probes::install(&root) };
         let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
-        let wnd_policy = wndthread::WindowThreadPolicy::parse(
-            ini::get(&opfor_ini, "patches", "window_thread").as_deref(),
-        );
+        let wnd_policy =
+            wndthread::WindowThreadPolicy::parse(ini::get(&opfor_ini, "patches", "window_thread").as_deref());
         let wnd_hooks = unsafe { wndthread::install(wnd_policy) };
         // the main loop's own __except reports through the host too (fix5 D6)
         let crash_frame = unsafe { crash_record::install() };
@@ -745,14 +696,10 @@ fn main() {
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)
-        log_line(&format!(
-            "entering Frostbite at 0x{:08X}",
-            mapped.entry_point
-        ));
+        log_line(&format!("entering Frostbite at 0x{:08X}", mapped.entry_point));
         // registered last, after every hook: it only counts first-chance faults (HK1b)
         unsafe { AddVectoredExceptionHandler(0, veh_capture) };
-        let entry: unsafe extern "system" fn() -> i32 =
-            unsafe { std::mem::transmute(mapped.entry_point) };
+        let entry: unsafe extern "system" fn() -> i32 = unsafe { std::mem::transmute(mapped.entry_point) };
         let exit_code = process_exit_code(unsafe { entry() });
         bots::dump_unit_counters("exit");
         exit_report("the engine's entry point returned", exit_code);

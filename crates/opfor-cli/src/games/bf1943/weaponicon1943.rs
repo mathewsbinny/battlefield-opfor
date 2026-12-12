@@ -34,9 +34,7 @@ use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
 #[must_use]
 pub fn is_weaponicon_entry(name: &str) -> bool {
     let n = name.replace('\\', "/").to_ascii_lowercase();
-    n == "menu/weaponicon.res"
-        || n == "menu/weaponicon.dbx"
-        || n.starts_with("menu/weaponicon_textures_win32/")
+    n == "menu/weaponicon.res" || n == "menu/weaponicon.dbx" || n.starts_with("menu/weaponicon_textures_win32/")
 }
 
 const MOVIE: &str = "menu/weaponicon.res";
@@ -72,14 +70,8 @@ impl WeaponiconSet {
 fn place_set(bundle: &mut Vec<FbrbEntry>, set: &[FbrbEntry]) -> Vec<String> {
     let mut placed = Vec::new();
     for want in set {
-        match bundle
-            .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(&want.name))
-        {
-            Some(e)
-                if e.data == want.data
-                    && e.type_name == want.type_name
-                    && e.flags == want.flags => {}
+        match bundle.iter_mut().find(|e| e.name.eq_ignore_ascii_case(&want.name)) {
+            Some(e) if e.data == want.data && e.type_name == want.type_name && e.flags == want.flags => {}
             Some(e) => {
                 e.data.clone_from(&want.data);
                 e.type_name.clone_from(&want.type_name);
@@ -114,12 +106,7 @@ pub fn one_weaponicon_set(
         .into_iter()
         .flatten()
         .find(|b| movie_of(b).is_some())
-        .map(|b| {
-            b.iter()
-                .filter(|e| is_weaponicon_entry(&e.name))
-                .cloned()
-                .collect()
-        })
+        .map(|b| b.iter().filter(|e| is_weaponicon_entry(&e.name)).cloned().collect())
         .unwrap_or_default();
     if source.is_empty() {
         out.no_source = true;
@@ -168,10 +155,7 @@ pub fn menu_takes_the_set(menu: &mut Vec<FbrbEntry>, mp_common: &[FbrbEntry]) ->
 }
 
 /// The BF1943 module's main menu bundles (the native one and the fallback), relative to the module.
-pub const MENUS: [&str; 2] = [
-    opfor_vfs::router::BF1943_NATIVE_MENU_REL,
-    "menu/main/mainmenu-00.fbrb",
-];
+pub const MENUS: [&str; 2] = [opfor_vfs::router::BF1943_NATIVE_MENU_REL, "menu/main/mainmenu-00.fbrb"];
 
 /// [`one_weaponicon_set`] on an install's BF1943 ingame bundles (`modules/bf1943/levels/{mp_common,ww2_common}/
 /// ingame-00.fbrb`, the WW2 base `ww2_common/ingame-00.fbrb.ww2base` when present), then [`menu_takes_the_set`] on
@@ -179,10 +163,7 @@ pub const MENUS: [&str; 2] = [
 ///
 /// # Errors
 /// A bundle that does not read or write.
-pub fn apply_one_weaponicon_set(
-    opfor: &Path,
-    check: bool,
-) -> Result<Option<WeaponiconSet>, String> {
+pub fn apply_one_weaponicon_set(opfor: &Path, check: bool) -> Result<Option<WeaponiconSet>, String> {
     let levels = opfor.join("modules").join("bf1943").join("levels");
     let mp_path = levels.join("mp_common").join("ingame-00.fbrb");
     let ww2_path = levels.join("ww2_common").join("ingame-00.fbrb");
@@ -200,10 +181,7 @@ pub fn apply_one_weaponicon_set(
     let mut r = one_weaponicon_set(&mut mp, &mut ww2, base.as_deref());
     let mut menus = Vec::new();
     for rel in MENUS {
-        let path = opfor
-            .join("modules")
-            .join("bf1943")
-            .join(rel.replace('/', "\\"));
+        let path = opfor.join("modules").join("bf1943").join(rel.replace('/', "\\"));
         if !path.is_file() {
             continue;
         }
@@ -241,10 +219,7 @@ mod tests {
             e("Menu/hud_root.res", b"hud"),
             e("Menu/weaponicon.dbx", b"bfbc2 asset 165"),
             e("Menu/weaponicon.res", b"bfbc2 movie"),
-            e(
-                "Menu/weaponicon_textures_Win32/atlas_meta.dbx",
-                b"bfbc2 places",
-            ),
+            e("Menu/weaponicon_textures_Win32/atlas_meta.dbx", b"bfbc2 places"),
             e("Menu/weaponicon_textures_Win32/atlas0.dbx", b"page asset"),
             e("Menu/weaponicon_textures_Win32/atlas0.res", b"bfbc2 page"),
             e("Menu/igm_mp.res", b"deploy"),
@@ -257,10 +232,7 @@ mod tests {
             e("Menu/weaponicon.dbx", b"bf1943 asset 211"),
             e("Menu/nam_hudConfig.dbx", b"cfg"),
             e("Menu/weaponicon.res", b"bf1943 movie WW2 Garand"),
-            e(
-                "Menu/weaponicon_textures_Win32/atlas_meta.dbx",
-                b"bf1943 places",
-            ),
+            e("Menu/weaponicon_textures_Win32/atlas_meta.dbx", b"bf1943 places"),
             e("Menu/weaponicon_textures_Win32/atlas0.res", b"bf1943 page"),
         ]
     }
@@ -277,14 +249,8 @@ mod tests {
         let r = one_weaponicon_set(&mut m, &mut w, None);
         assert!(r.changed() && !r.no_source);
         // BF1943's movie, asset, places and page, in mp_common's own places; DICE's page partition kept
-        assert_eq!(
-            data(&m, "Menu/weaponicon.res"),
-            Some(&b"bf1943 movie WW2 Garand"[..])
-        );
-        assert_eq!(
-            data(&m, "Menu/weaponicon.dbx"),
-            Some(&b"bf1943 asset 211"[..])
-        );
+        assert_eq!(data(&m, "Menu/weaponicon.res"), Some(&b"bf1943 movie WW2 Garand"[..]));
+        assert_eq!(data(&m, "Menu/weaponicon.dbx"), Some(&b"bf1943 asset 211"[..]));
         assert_eq!(
             data(&m, "menu/weaponicon_textures_win32/atlas_meta.dbx"),
             Some(&b"bf1943 places"[..])
@@ -318,10 +284,7 @@ mod tests {
         let _ = one_weaponicon_set(&mut mp(), &mut w, None);
         let r = one_weaponicon_set(&mut m, &mut w, Some(&base));
         assert!(r.changed() && r.dropped.is_empty());
-        assert_eq!(
-            data(&m, "Menu/weaponicon.res"),
-            Some(&b"bf1943 movie WW2 Garand"[..])
-        );
+        assert_eq!(data(&m, "Menu/weaponicon.res"), Some(&b"bf1943 movie WW2 Garand"[..]));
         // without any source mp_common is left alone, and the era common bundle keeps what it has
         let (mut m, mut w) = (mp(), vec![e("Menu/nam_hudConfig.dbx", b"cfg")]);
         let r = one_weaponicon_set(&mut m, &mut w, None);
@@ -331,10 +294,7 @@ mod tests {
 
     #[test]
     fn a_missing_entry_goes_after_the_movies_own() {
-        let mut m: Vec<FbrbEntry> = mp()
-            .into_iter()
-            .filter(|e| !e.name.ends_with("atlas0.res"))
-            .collect();
+        let mut m: Vec<FbrbEntry> = mp().into_iter().filter(|e| !e.name.ends_with("atlas0.res")).collect();
         let mut w = ww2();
         let _ = one_weaponicon_set(&mut m, &mut w, None);
         let n: Vec<&str> = m.iter().map(|e| e.name.as_str()).collect();
@@ -344,10 +304,7 @@ mod tests {
 
     /// A BF1943 main menu: the menu's own entries, no weapon icon set (the native one).
     fn menu() -> Vec<FbrbEntry> {
-        vec![
-            e("Menu/main_root.res", b"root"),
-            e("Menu/main_nav.res", b"nav"),
-        ]
+        vec![e("Menu/main_root.res", b"root"), e("Menu/main_nav.res", b"nav")]
     }
 
     #[test]
@@ -392,9 +349,7 @@ mod tests {
     #[test]
     fn only_the_movies_own_entries_count() {
         assert!(is_weaponicon_entry("Menu\\WeaponIcon.res"));
-        assert!(is_weaponicon_entry(
-            "menu/weaponicon_textures_Win32/atlas0.dbx"
-        ));
+        assert!(is_weaponicon_entry("menu/weaponicon_textures_Win32/atlas0.dbx"));
         assert!(!is_weaponicon_entry("Menu/weaponicons.res"));
         assert!(!is_weaponicon_entry("Menu/hud_weaponicon.res"));
     }

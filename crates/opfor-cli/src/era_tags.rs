@@ -55,12 +55,7 @@ pub const BFBC1_LEVELS: [&str; 15] = [
 ];
 
 /// The 4 ported BF1943 levels that carry `MatchmakingModID = PACIFIC`.
-pub const BF1943_LEVELS: [&str; 4] = [
-    "coral_sea",
-    "guadal_canal",
-    "iwo_jima_s",
-    "wake_island_s",
-];
+pub const BF1943_LEVELS: [&str; 4] = ["coral_sea", "guadal_canal", "iwo_jima_s", "wake_island_s"];
 
 /// Return the canonical `MatchmakingModID` era tag (`"BC1"` or `"PACIFIC"`) for a bundle entry
 /// path (`levels/<lv>.dbx` or `levels/<lv>_description.dbx`), or `None` for stock BFBC2 / Vietnam
@@ -120,13 +115,7 @@ pub fn set_matchmaking_mod_id(dbx: &[u8], expected_tag: &str) -> Result<Option<V
                 changed = true;
             }
         } else {
-            let field = d.new_node(
-                b"field",
-                TEXT,
-                &[(b"name", b"MatchmakingModID")],
-                want,
-                Vec::new(),
-            );
+            let field = d.new_node(b"field", TEXT, &[(b"name", b"MatchmakingModID")], want, Vec::new());
             d.children_mut(desc)
                 .map_err(|e| format!("append MatchmakingModID: {e}"))?
                 .push(field);
@@ -136,9 +125,7 @@ pub fn set_matchmaking_mod_id(dbx: &[u8], expected_tag: &str) -> Result<Option<V
     if !changed {
         return Ok(None);
     }
-    d.write()
-        .map(Some)
-        .map_err(|e| format!("dbx write: {e}"))
+    d.write().map(Some).map_err(|e| format!("dbx write: {e}"))
 }
 
 /// Clear the donor's `LoadingMovie` reference (`ref="null"`) in every `LevelDescriptionAsset.Description` of
@@ -209,9 +196,7 @@ pub const BF1943_TITLES: [(&str, &str, &str); 4] = [
 #[must_use]
 pub fn bf1943_title(entry_name: &str) -> Option<(&'static str, &'static str)> {
     let lower = entry_name.replace('\\', "/").to_ascii_lowercase();
-    let level = lower
-        .strip_prefix("levels/")?
-        .strip_suffix("_description.dbx")?;
+    let level = lower.strip_prefix("levels/")?.strip_suffix("_description.dbx")?;
     BF1943_TITLES
         .iter()
         .find(|(lv, ..)| *lv == level)
@@ -236,9 +221,8 @@ pub fn set_title(dbx: &[u8], name: &str, description: &str) -> Result<Option<Vec
                 && d.kind(f) == TEXT
                 && d.text(f) != Some(value.as_bytes())
             {
-                d.set_text(f, value.as_bytes()).map_err(|e| {
-                    format!("set Description.{}: {e}", String::from_utf8_lossy(field))
-                })?;
+                d.set_text(f, value.as_bytes())
+                    .map_err(|e| format!("set Description.{}: {e}", String::from_utf8_lossy(field)))?;
                 changed = true;
             }
         }
@@ -250,11 +234,7 @@ pub fn set_title(dbx: &[u8], name: &str, description: &str) -> Result<Option<Vec
 }
 
 /// [`fix_level_entry`], and a BF1943 description's own title ([`bf1943_title`], BF43-FIX-06).
-pub fn fix_named_level_entry(
-    entry_name: &str,
-    dbx: &[u8],
-    tag: &str,
-) -> Result<Option<Vec<u8>>, String> {
+pub fn fix_named_level_entry(entry_name: &str, dbx: &[u8], tag: &str) -> Result<Option<Vec<u8>>, String> {
     let fixed = fix_level_entry(dbx, tag)?;
     let Some((name, desc)) = bf1943_title(entry_name).filter(|_| tag == "PACIFIC") else {
         return Ok(fixed);
@@ -355,20 +335,14 @@ pub fn stamp_bundle(
             WeaponValues::Base(base) => {
                 if base.is_file() {
                     let (_, b) = read_fbrb(base)?;
-                    (
-                        "the .ww2base values",
-                        restore_base_values(&mut entries, &b, check),
-                    )
+                    ("the .ww2base values", restore_base_values(&mut entries, &b, check))
                 } else {
                     eprintln!(
                         "  warning: {}: no {}, the kit weapons keep their values",
                         bundle_path.display(),
                         base.display()
                     );
-                    (
-                        "the .ww2base values",
-                        crate::weaponvalues1943::ValueReport::default(),
-                    )
+                    ("the .ww2base values", crate::weaponvalues1943::ValueReport::default())
                 }
             }
         };
@@ -429,11 +403,7 @@ fn collect_level_bundles(levels_dir: &Path, out: &mut Vec<PathBuf>) {
 /// that had the Pacific War's set switched in is put back to Vanilla. BF1943+ is its own era: `bf1943plus` builds or
 /// checks its overlay module ([`crate::plus1943`], BF43-ERA-02; `None` leaves it alone: the install's
 /// `bf1943plus-overlay` step derives it once Vanilla's levels are final).
-pub fn stamp_root(
-    opfor: &Path,
-    filter_era: Option<&str>,
-    check: bool,
-) -> Result<RunReport, String> {
+pub fn stamp_root(opfor: &Path, filter_era: Option<&str>, check: bool) -> Result<RunReport, String> {
     let filter_tag = match filter_era {
         None => None,
         Some("bfbc1") => Some("BC1"),
@@ -466,10 +436,7 @@ pub fn stamp_root(
     }
     if matches!(filter_era, None | Some("bf1943")) {
         // BF1943 Vanilla's kits, three a side (BF43-FIX-03)
-        collect_level_bundles(
-            &opfor.join("modules").join("bf1943").join("levels"),
-            &mut kit_targets,
-        );
+        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut kit_targets);
         targets.extend(kit_targets.iter().cloned());
         let ww2_startup = opfor
             .join("modules")
@@ -505,11 +472,7 @@ pub fn stamp_root(
     let weapons = source.as_ref().map(WeaponValues::Vanilla);
     for path in &targets {
         let kits = kit_targets.contains(path).then_some(&set);
-        let w = if kits.is_some() {
-            weapons.as_ref()
-        } else {
-            None
-        };
+        let w = if kits.is_some() { weapons.as_ref() } else { None };
         let rep = stamp_bundle(path, filter_tag, check, kits, w)?;
         total.bundles_scanned += 1;
         total.entries_checked += rep.checked;
@@ -542,10 +505,9 @@ pub fn stamp_root(
             if want != text {
                 total.entries_updated += 1;
                 if check {
-                    total.mismatches.push(format!(
-                        "{}: does not name kit set {kit_set_id}",
-                        manifest.display()
-                    ));
+                    total
+                        .mismatches
+                        .push(format!("{}: does not name kit set {kit_set_id}", manifest.display()));
                 } else {
                     xenolith_ledger::atomic::write(&manifest, &[want.as_bytes()])
                         .map_err(|e| format!("write {}: {e}", manifest.display()))?;
@@ -562,8 +524,7 @@ pub fn stamp_root(
 /// `opfor-cli era-tags [--check] [--era bfbc1|bf1943|bf1943plus] [--opfor <dir>]`
 pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
-    let opfor = flag_val(args, "--opfor")
-        .map_or_else(|| default_root.to_path_buf(), PathBuf::from);
+    let opfor = flag_val(args, "--opfor").map_or_else(|| default_root.to_path_buf(), PathBuf::from);
     let era = flag_val(args, "--era").map(|p| p.to_string_lossy().to_ascii_lowercase());
 
     let rep = stamp_root(&opfor, era.as_deref(), check)?;
@@ -600,12 +561,7 @@ mod tests {
         let mut children = Vec::new();
         children.push(Element::text(&mut f, "field", &[("name", "Name")], "Levels/Test"));
         if let Some(tag) = mod_id {
-            children.push(Element::text(
-                &mut f,
-                "field",
-                &[("name", "MatchmakingModID")],
-                tag,
-            ));
+            children.push(Element::text(&mut f, "field", &[("name", "MatchmakingModID")], tag));
         }
         let desc = Element::container(&mut f, "complex", &[("name", complex_name)], children);
         let inst = Element::container(
@@ -659,11 +615,7 @@ mod tests {
     #[test]
     fn stamps_existing_field_and_inserts_missing_field_idempotently() {
         // 1. Existing BC2 tag in LevelDescriptionAsset -> BC1
-        let raw_asset = make_desc_dbx(
-            "GameSharedResources.LevelDescriptionAsset",
-            "Description",
-            Some("BC2"),
-        );
+        let raw_asset = make_desc_dbx("GameSharedResources.LevelDescriptionAsset", "Description", Some("BC2"));
         let stamped = set_matchmaking_mod_id(&raw_asset, "BC1")
             .unwrap()
             .expect("should update BC2 -> BC1");
@@ -680,9 +632,7 @@ mod tests {
             .unwrap()
             .expect("should insert PACIFIC");
         let parsed_lv = EditDbx::parse(&stamped_lv).unwrap();
-        let desc_lv = parsed_lv
-            .child(parsed_lv.instances()[0], b"LevelDescription")
-            .unwrap();
+        let desc_lv = parsed_lv.child(parsed_lv.instances()[0], b"LevelDescription").unwrap();
         let field_lv = parsed_lv.child(desc_lv, b"MatchmakingModID").unwrap();
         assert_eq!(parsed_lv.text(field_lv), Some(&b"PACIFIC"[..]));
         assert_eq!(set_matchmaking_mod_id(&stamped_lv, "PACIFIC").unwrap(), None);
@@ -694,22 +644,14 @@ mod tests {
         let mut f = DbxFile::default();
         let children = vec![
             Element::text(&mut f, "field", &[("name", "Name")], "Levels/WAKE_ISLAND_S"),
-            Element::text(
-                &mut f,
-                "field",
-                &[("name", "LoadingMovie"), ("ref", movie_ref)],
-                "",
-            ),
+            Element::text(&mut f, "field", &[("name", "LoadingMovie"), ("ref", movie_ref)], ""),
             Element::text(&mut f, "field", &[("name", "MatchmakingModID")], "BC2"),
         ];
         let desc = Element::container(&mut f, "complex", &[("name", "Description")], children);
         let inst = Element::container(
             &mut f,
             "instance",
-            &[
-                ("guid", "00000000-0000-0000-0000-000000000002"),
-                ("type", inst_type),
-            ],
+            &[("guid", "00000000-0000-0000-0000-000000000002"), ("type", inst_type)],
             vec![desc],
         );
         let part = Element::container(&mut f, "partition", &[], vec![inst]);
@@ -743,9 +685,7 @@ mod tests {
 
         // an already-tagged description whose only fault is the movie is still fixed
         let tagged = set_matchmaking_mod_id(&raw, "PACIFIC").unwrap().unwrap();
-        let movie_only = fix_level_entry(&tagged, "PACIFIC")
-            .unwrap()
-            .expect("movie cleared");
+        let movie_only = fix_level_entry(&tagged, "PACIFIC").unwrap().expect("movie cleared");
         assert_eq!(loading_movie_ref(&movie_only), b"null");
     }
 
@@ -782,14 +722,8 @@ mod tests {
             .expect("titled");
         let d = EditDbx::parse(&fixed).unwrap();
         let desc = d.child(d.instances()[0], b"Description").unwrap();
-        assert_eq!(
-            d.text(d.child(desc, b"Name").unwrap()),
-            Some(&b"CORALSEA2"[..])
-        );
-        assert_eq!(
-            d.text(d.child(desc, b"Description").unwrap()),
-            Some(&b""[..])
-        );
+        assert_eq!(d.text(d.child(desc, b"Name").unwrap()), Some(&b"CORALSEA2"[..]));
+        assert_eq!(d.text(d.child(desc, b"Description").unwrap()), Some(&b""[..]));
         assert_eq!(
             fix_named_level_entry("levels/coral_sea_description.dbx", &fixed, "PACIFIC").unwrap(),
             None

@@ -7,8 +7,8 @@ use std::path::Path;
 
 use crate::imports;
 use crate::win32::{
-    self, DWORD, MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS,
-    PAGE_READONLY, PAGE_READWRITE,
+    self, DWORD, MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, PAGE_READONLY,
+    PAGE_READWRITE,
 };
 
 const LOAD_LIBRARY_SEARCH_SYSTEM32: DWORD = 0x0000_0800;
@@ -111,27 +111,18 @@ pub fn merged_section_table(
 
 /// Write [`merged_section_table`] into the host's own (in-memory) headers. Returns the entries written.
 #[cfg(target_arch = "x86")]
-unsafe fn present_game_sections(
-    game: &[SectionHeader],
-    game_base: usize,
-    game_size: usize,
-) -> Result<usize, String> {
+unsafe fn present_game_sections(game: &[SectionHeader], game_base: usize, game_size: usize) -> Result<usize, String> {
     let host = unsafe { win32::GetModuleHandleW(std::ptr::null()) } as usize;
     let rd = |a: usize| unsafe { std::ptr::read_unaligned(a as *const u32) };
     let rd16 = |a: usize| unsafe { std::ptr::read_unaligned(a as *const u16) };
     let pe = host + rd(host + 0x3C) as usize;
     let n = rd16(pe + 6) as usize;
     let table = pe + 24 + rd16(pe + 20) as usize;
-    let first_rva = (0..n)
-        .map(|i| rd(table + 40 * i + 12))
-        .min()
-        .unwrap_or(0x1000) as usize;
+    let first_rva = (0..n).map(|i| rd(table + 40 * i + 12)).min().unwrap_or(0x1000) as usize;
     let hosts: Vec<SectionHeader> = (0..n)
         .map(|i| unsafe { std::ptr::read_unaligned((table + 40 * i) as *const SectionHeader) })
         .collect();
-    let rva = game_base
-        .checked_sub(host)
-        .ok_or("the game is below the host image")?;
+    let rva = game_base.checked_sub(host).ok_or("the game is below the host image")?;
     let rva = u32::try_from(rva).map_err(|e| e.to_string())?;
     let size = u32::try_from(game_size).map_err(|e| e.to_string())?;
     let merged = merged_section_table(&hosts, game, rva, size);
@@ -140,15 +131,10 @@ unsafe fn present_game_sections(
         return Err("the game is in no host section".into());
     }
     if end > host + first_rva {
-        return Err(format!(
-            "{} entries do not fit before the first section",
-            merged.len()
-        ));
+        return Err(format!("{} entries do not fit before the first section", merged.len()));
     }
     let mut old: DWORD = 0;
-    if unsafe { win32::VirtualProtect(host as *mut c_void, first_rva, PAGE_READWRITE, &mut old) }
-        == 0
-    {
+    if unsafe { win32::VirtualProtect(host as *mut c_void, first_rva, PAGE_READWRITE, &mut old) } == 0 {
         return Err("the header page is not writable".into());
     }
     unsafe {
@@ -199,8 +185,7 @@ fn section_protect(chars: u32) -> DWORD {
 
 /// Map a 32-bit x86 PE executable from `payload_path` at its native `ImageBase` (`0x00400000`).
 pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, String> {
-    let raw = fs::read(payload_path)
-        .map_err(|e| format!("failed to read payload {}: {e}", payload_path.display()))?;
+    let raw = fs::read(payload_path).map_err(|e| format!("failed to read payload {}: {e}", payload_path.display()))?;
     if raw.len() < 0x1000 || raw[0] != b'M' || raw[1] != b'Z' {
         return Err("payload is not a valid MZ executable".into());
     }
@@ -220,9 +205,7 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
 
     let magic = read_u16(&raw, opt)?;
     if magic != 0x010B {
-        return Err(format!(
-            "expected PE32 optional header (0x010B), got 0x{magic:04X}"
-        ));
+        return Err(format!("expected PE32 optional header (0x010B), got 0x{magic:04X}"));
     }
 
     let entry_rva = read_u32(&raw, opt + 16)? as usize;
@@ -235,9 +218,7 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
     //    pre-reserved BSS arena (host PE headers & code sit safely below 0x00400000).
     let base = image_base as *mut u8;
     let mut old_prot: DWORD = 0;
-    if unsafe { win32::VirtualProtect(base.cast(), size_of_image, PAGE_READWRITE, &mut old_prot) }
-        == 0
-    {
+    if unsafe { win32::VirtualProtect(base.cast(), size_of_image, PAGE_READWRITE, &mut old_prot) } == 0 {
         let alloc = unsafe {
             win32::VirtualAlloc(
                 image_base as *mut c_void,
@@ -270,10 +251,7 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
     let sec_table = opt + opt_size;
     for i in 0..num_sections {
         let s = sec_table + i * 40;
-        if let Some(h) = raw
-            .get(s..s + 40)
-            .and_then(|b| SectionHeader::try_from(b).ok())
-        {
+        if let Some(h) = raw.get(s..s + 40).and_then(|b| SectionHeader::try_from(b).ok()) {
             game_sections.push(h);
         }
         let vsize = read_u32(&raw, s + 8)? as usize;
@@ -317,8 +295,7 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
             while (*desc).name_rva != 0 {
                 let dll_name_ptr = base.add((*desc).name_rva as usize);
                 let dll_name = win32::from_ansi_ptr(dll_name_ptr).unwrap_or_default();
-                let c_dll = CString::new(dll_name.as_str())
-                    .map_err(|_| format!("invalid DLL name '{dll_name}'"))?;
+                let c_dll = CString::new(dll_name.as_str()).map_err(|_| format!("invalid DLL name '{dll_name}'"))?;
                 let hmod = if loads_from_system32(&dll_name) {
                     // LOAD_LIBRARY_SEARCH_SYSTEM32: never a `dinput8.dll` beside the host (the retired
                     // opfor-dll proxy of earlier setups, or a third-party wrapper), always the system's
@@ -393,11 +370,9 @@ pub unsafe fn map_frostbite_payload(payload_path: &Path) -> Result<MappedImage, 
 
     // 6. The host's section table names the game's sections, so the game's SEH frames validate (VR2's V7)
     #[cfg(target_arch = "x86")]
-    let sections_presented =
-        unsafe { present_game_sections(&game_sections, image_base, size_of_image) };
+    let sections_presented = unsafe { present_game_sections(&game_sections, image_base, size_of_image) };
     #[cfg(not(target_arch = "x86"))]
-    let sections_presented =
-        Err::<usize, String>(format!("not x86 ({} game sections)", game_sections.len()));
+    let sections_presented = Err::<usize, String>(format!("not x86 ({} game sections)", game_sections.len()));
 
     Ok(MappedImage {
         image_base,
@@ -429,11 +404,7 @@ mod tests {
     fn view(t: &[SectionHeader]) -> Vec<(String, u32, u32, u32)> {
         t.iter()
             .map(|h| {
-                let n: String = h[..8]
-                    .iter()
-                    .take_while(|&&b| b != 0)
-                    .map(|&b| char::from(b))
-                    .collect();
+                let n: String = h[..8].iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).collect();
                 (n, sh_u32(h, 12), sh_u32(h, 8), sh_u32(h, 36))
             })
             .collect()
@@ -445,23 +416,9 @@ mod tests {
     fn the_game_s_sections_replace_the_arena_in_the_host_table() {
         let host = [
             sec(".text", 0x1000, 0xA_B159, 0xA_B200, 0x400, 0x6000_0020),
-            sec(
-                ".rdata",
-                0xA_D000,
-                0x1_B1FE,
-                0x1_B200,
-                0xA_B600,
-                0x4000_0040,
-            ),
+            sec(".rdata", 0xA_D000, 0x1_B1FE, 0x1_B200, 0xA_B600, 0x4000_0040),
             sec(".data", 0xC_9000, 0x1A0_99C8, 0xE00, 0xC_6800, 0xC000_0040),
-            sec(
-                ".rsrc",
-                0x1AD_3000,
-                0x2_DB80,
-                0x2_DC00,
-                0xC_7600,
-                0x4000_0040,
-            ),
+            sec(".rsrc", 0x1AD_3000, 0x2_DB80, 0x2_DC00, 0xC_7600, 0x4000_0040),
         ];
         let game = [
             sec(".text", 0x1000, 0xF8_4B7B, 0xF8_5000, 0x1000, 0x6000_0020),

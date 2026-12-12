@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use opfor_bots_abi::{
-    BotsApi, DLL_NAME, GAME_IMAGE_END, HostServices, INIT_EXPORT, InitFn, SehBody, SehFilter,
-    header_matches, table_size,
+    BotsApi, DLL_NAME, GAME_IMAGE_END, HostServices, INIT_EXPORT, InitFn, SehBody, SehFilter, header_matches,
+    table_size,
 };
 use opfor_vfs::ModeId;
 
@@ -47,9 +47,7 @@ const LOAD_WITH_ALTERED_SEARCH_PATH: u32 = 0x8;
 #[must_use]
 pub fn dll_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
-    exe.parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(DLL_NAME)
+    exe.parent().unwrap_or_else(|| Path::new(".")).join(DLL_NAME)
 }
 
 /// Load the DLL and connect it: a log line either way. Call once, before anything calls into the bots.
@@ -78,13 +76,7 @@ fn open(path: &Path) -> Result<(BotsApi, String), String> {
         ));
     }
     let wide = to_wide(path);
-    let module = unsafe {
-        LoadLibraryExW(
-            wide.as_ptr(),
-            std::ptr::null_mut(),
-            LOAD_WITH_ALTERED_SEARCH_PATH,
-        )
-    };
+    let module = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
     if module.is_null() {
         return Err(format!(
             "{} could not be loaded (error {})",
@@ -241,10 +233,7 @@ unsafe extern "C" fn svc_active_kit_count() -> u32 {
     crate::hooks::STATE
         .try_lock()
         .ok()
-        .and_then(|g| {
-            g.as_ref()
-                .map(|st| u32::from(st.table.spec(st.active).kit_count))
-        })
+        .and_then(|g| g.as_ref().map(|st| u32::from(st.table.spec(st.active).kit_count)))
         .unwrap_or(0)
 }
 
@@ -290,9 +279,7 @@ mod tests {
 
     #[test]
     fn a_missing_dll_is_an_error_not_a_crash() {
-        let p = std::env::temp_dir()
-            .join("opfor-host-no-such-dir")
-            .join(DLL_NAME);
+        let p = std::env::temp_dir().join("opfor-host-no-such-dir").join(DLL_NAME);
         let e = connect(&p).unwrap_err();
         assert!(e.contains("is missing"), "{e}");
         // the API stays off: every call is a no-op
@@ -328,10 +315,7 @@ mod tests {
             return;
         };
         let (api, line) = open(&path).unwrap();
-        assert!(
-            header_matches::<BotsApi>(api.abi_version, api.size),
-            "{line}"
-        );
+        assert!(header_matches::<BotsApi>(api.abi_version, api.size), "{line}");
         assert!(line.starts_with("bots: opfor_bots.dll at 0x"), "{line}");
         #[cfg(target_arch = "x86")]
         assert!(
@@ -342,10 +326,7 @@ mod tests {
 
     #[test]
     fn the_services_table_matches_this_build() {
-        assert!(header_matches::<HostServices>(
-            SERVICES.abi_version,
-            SERVICES.size
-        ));
+        assert!(header_matches::<HostServices>(SERVICES.abi_version, SERVICES.size));
         // a null out-pointer is never written
         assert!(!unsafe { svc_last_start_type(std::ptr::null_mut()) });
     }

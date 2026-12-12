@@ -11,11 +11,7 @@ fn find_rc_exe() -> Option<PathBuf> {
     }
     let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
     if let Ok(rd) = fs::read_dir(kits) {
-        let mut vers: Vec<PathBuf> = rd
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
+        let mut vers: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
         vers.sort();
         vers.reverse();
         for v in vers {
@@ -30,11 +26,7 @@ fn find_rc_exe() -> Option<PathBuf> {
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let ico = manifest_dir
-        .join("..")
-        .join("..")
-        .join("config")
-        .join("opfor.ico");
+    let ico = manifest_dir.join("..").join("..").join("config").join("opfor.ico");
     println!("cargo:rerun-if-changed={}", ico.display());
     if !ico.is_file() {
         return;

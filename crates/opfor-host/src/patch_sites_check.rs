@@ -27,10 +27,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("console_input.rs", include_str!("console_input.rs")),
     ("console_lists.rs", include_str!("console_lists.rs")),
     ("console_menu.rs", include_str!("console_menu.rs")),
-    (
-        "console_menu_hooks.rs",
-        include_str!("console_menu_hooks.rs"),
-    ),
+    ("console_menu_hooks.rs", include_str!("console_menu_hooks.rs")),
     ("console_services.rs", include_str!("console_services.rs")),
     ("controller.rs", include_str!("controller.rs")),
     ("crash_record.rs", include_str!("crash_record.rs")),
@@ -49,10 +46,7 @@ const SOURCES: &[(&str, &str)] = &[
         "opfor-bots/opfor_nemesis.rs",
         include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
     ),
-    (
-        "eras/onslaught_hud.rs",
-        include_str!("eras/onslaught_hud.rs"),
-    ),
+    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("pad.rs", include_str!("pad.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
@@ -243,11 +237,7 @@ fn name(s: &str) -> &str {
 
 fn bytes_of(list: &str) -> Vec<u8> {
     list.split(',')
-        .filter_map(|t| {
-            t.trim()
-                .strip_prefix("0x")
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-        })
+        .filter_map(|t| t.trim().strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok()))
         .collect()
 }
 
@@ -367,9 +357,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
                     ));
                 }
             }
-            None if described.contains(&a)
-                || PENDING_SUITE.contains(&a)
-                || c.kind == "bytes_match(" => {}
+            None if described.contains(&a) || PENDING_SUITE.contains(&a) || c.kind == "bytes_match(" => {}
             None => problems.push(format!(
                 "{}: {}({} = 0x{a:08X}) is no applied site of the table",
                 c.file, c.kind, c.addr_name
@@ -387,11 +375,7 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
 
 #[test]
 fn every_table_site_is_named_by_the_host() {
-    let text: String = SOURCES
-        .iter()
-        .map(|(_, s)| *s)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
     let mut named = std::collections::HashSet::new();
     for part in text.split("0x").skip(1) {
         if let Some(v) = hex(part) {
@@ -403,10 +387,7 @@ fn every_table_site_is_named_by_the_host() {
         .filter(|s| !named.contains(&s.address) && !COMPUTED.contains(&s.address))
         .map(|s| format!("{} 0x{:08X}", s.id, s.address))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "table sites the host does not name: {missing:?}"
-    );
+    assert!(missing.is_empty(), "table sites the host does not name: {missing:?}");
 }
 
 #[test]
@@ -419,10 +400,7 @@ fn the_vendored_table_is_well_formed() {
             s.id
         );
     }
-    assert_eq!(
-        crate::patch_sites::id_at(0x0075_FCB0),
-        Some("era.hooks.set_game_mod")
-    );
+    assert_eq!(crate::patch_sites::id_at(0x0075_FCB0), Some("era.hooks.set_game_mod"));
 }
 
 /// Every host or bots source that patches the game is read above (TEST-GAPS1: pad.rs was missing,
@@ -446,8 +424,7 @@ fn every_patching_source_is_read() {
             .any(|kind| {
                 src.split(kind).skip(1).any(|part| {
                     let a = ident(part.trim_start());
-                    let constant = a.contains("::")
-                        || a.chars().next().is_some_and(|c| !c.is_ascii_lowercase());
+                    let constant = a.contains("::") || a.chars().next().is_some_and(|c| !c.is_ascii_lowercase());
                     !a.is_empty() && constant
                 })
             })
@@ -455,7 +432,7 @@ fn every_patching_source_is_read() {
     // files that call with a constant but patch nothing of the game's
     let exempt = [
         "patch_sites_check.rs", // this file's own text
-        "opfor-bots/host.rs", // the bots' forwarder to the host; its one constant call is a test's
+        "opfor-bots/host.rs",   // the bots' forwarder to the host; its one constant call is a test's
     ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut missing = Vec::new();
@@ -464,11 +441,7 @@ fn every_patching_source_is_read() {
         let mut files = Vec::new();
         walk(&src, &mut files);
         for f in files {
-            let rel = f
-                .strip_prefix(&src)
-                .unwrap()
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = f.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
             let key = format!("{prefix}{rel}");
             let text = std::fs::read_to_string(&f).unwrap();
             if patches_a_constant_site(&text)
@@ -479,10 +452,7 @@ fn every_patching_source_is_read() {
             }
         }
     }
-    assert!(
-        missing.is_empty(),
-        "patching sources missing from SOURCES: {missing:?}"
-    );
+    assert!(missing.is_empty(), "patching sources missing from SOURCES: {missing:?}");
 }
 
 /// Game tier: the sites the vendored table does not hold yet (PENDING_SUITE, pad.rs's among them)
@@ -512,10 +482,7 @@ fn pending_sites_match_the_game_image() {
         }
     }
     for site in [0x007C_C4A0, 0x007D_24F9] {
-        assert!(
-            checked.contains(&site),
-            "pad.rs site 0x{site:08X} not checked"
-        );
+        assert!(checked.contains(&site), "pad.rs site 0x{site:08X} not checked");
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

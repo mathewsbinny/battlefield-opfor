@@ -40,10 +40,7 @@ pub enum State {
 fn marker(lines: &[patch::Line]) -> Option<(&str, usize, Vec<u8>)> {
     lines.iter().find_map(|l| match l {
         patch::Line::Bytes {
-            member,
-            offset,
-            new,
-            ..
+            member, offset, new, ..
         } => new
             .iter()
             .map(|b| match b {
@@ -85,15 +82,11 @@ fn movie_index(entries: &[FbrbEntry], movie: &str) -> Option<usize> {
 pub fn patch_entries(entries: &mut [FbrbEntry], label: &str) -> Result<usize, String> {
     let mut changed = 0;
     for &(movie, file, text) in PATCHES {
-        let i =
-            movie_index(entries, movie).ok_or_else(|| format!("{label}: no Menu/{movie} movie"))?;
+        let i = movie_index(entries, movie).ok_or_else(|| format!("{label}: no Menu/{movie} movie"))?;
         let name = format!("menus/bf1943/{file}.patch");
         match patch_movie(&entries[i].data, text, &name)? {
             (Some(res), State::Applied(d)) => {
-                crate::era_parity::aptcheck_gate(
-                    &res,
-                    &format!("{label}:{} ({name})", entries[i].name),
-                )?;
+                crate::era_parity::aptcheck_gate(&res, &format!("{label}:{} ({name})", entries[i].name))?;
                 println!(
                     "[bf1943-menu-fix] {label}:{} ({name}): {} byte line(s), {} string(s) appended",
                     entries[i].name, d.lines, d.appended
@@ -176,10 +169,7 @@ mod tests {
             assert!(!lines.is_empty(), "{file}");
             for l in &lines {
                 let (patch::Line::Bytes { member, .. } | patch::Line::Append { member, .. }) = l;
-                assert!(
-                    member.starts_with(&format!("{movie}.")),
-                    "{file}: line for {member}"
-                );
+                assert!(member.starts_with(&format!("{movie}.")), "{file}: line for {member}");
             }
             assert!(
                 marker(&lines).is_some(),
@@ -198,13 +188,7 @@ mod tests {
         let res = archive(&[("m.apt", &[1, 2, 3, 4]), ("m.const", &[9, 9, 9, 9])]);
         let text = "append m.const L \"X\"\nm.apt 1 02 03 -> 07 08\nm.const 0 09 09 09 09 -> @L\n";
         let (out, s) = patch_movie(&res, text, "t").unwrap();
-        assert_eq!(
-            s,
-            State::Applied(patch::Applied {
-                lines: 2,
-                appended: 1
-            })
-        );
+        assert_eq!(s, State::Applied(patch::Applied { lines: 2, appended: 1 }));
         let out = out.unwrap();
         assert_eq!(bigf::parse(&out).unwrap()[0].data, [1, 7, 8, 4]);
         let (again, s) = patch_movie(&out, text, "t").unwrap();
@@ -219,10 +203,9 @@ mod tests {
     /// files apply, the rows' constants read their texts, the purchase row's branch is gone and the label hides
     /// itself; nothing is written.
     #[test]
+    #[ignore = "game: OPFOR_BF1943_MENU=<unpatched mainmenu-bf1943-x360.fbrb>"]
     fn applies_to_the_installed_menu() {
-        let Some(p) = std::env::var_os("OPFOR_BF1943_MENU") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_BF1943_MENU");
         let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
         let n = patch_entries(&mut entries, "test").unwrap();
         eprintln!("{n} movie(s) patched");
@@ -237,15 +220,7 @@ mod tests {
         assert_eq!(text_at(0xB274), "CREATE PRIVATE MATCH");
         assert_eq!(text_at(0xB28C), "ACHIEVEMENTS");
         assert_eq!(text_at(0xB2A4), "EXIT GAME");
-        assert_eq!(
-            text_at(0xB29C),
-            "MENU_TITLE_BUY_FULL",
-            "the removed row's key is left"
-        );
-        assert_eq!(
-            patch_entries(&mut entries, "test").unwrap(),
-            0,
-            "idempotent"
-        );
+        assert_eq!(text_at(0xB29C), "MENU_TITLE_BUY_FULL", "the removed row's key is left");
+        assert_eq!(patch_entries(&mut entries, "test").unwrap(), 0, "idempotent");
     }
 }

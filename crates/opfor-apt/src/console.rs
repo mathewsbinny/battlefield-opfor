@@ -94,10 +94,8 @@ impl Table {
                     t.proxies.insert(arg_at(&w, 1).ok_or_else(bad)?);
                 }
                 "defer" => {
-                    t.deferred.insert((
-                        arg_at(&w, 1).ok_or_else(bad)?,
-                        arg_at(&w, 2).ok_or_else(bad)?,
-                    ));
+                    t.deferred
+                        .insert((arg_at(&w, 1).ok_or_else(bad)?, arg_at(&w, 2).ok_or_else(bad)?));
                 }
                 "dynamic" => {
                     let c = w.get(2).and_then(|s| s.parse().ok()).ok_or_else(bad)?;
@@ -237,9 +235,7 @@ impl Scanner<'_> {
 
     fn konst(&self, g: usize, src: Src) -> V {
         match self.table.entries.get(g) {
-            Some(&(1, v)) => {
-                cstr(self.cst, v as usize).map_or(V::Other, |s| V::Str(s.to_string(), Some(src)))
-            }
+            Some(&(1, v)) => cstr(self.cst, v as usize).map_or(V::Other, |s| V::Str(s.to_string(), Some(src))),
             _ => V::Other,
         }
     }
@@ -255,12 +251,7 @@ impl Scanner<'_> {
     /// One stream (`limit` None: top level, ends at End; else a body `[start, limit)`), with the pool list it
     /// inherits.
     #[allow(clippy::too_many_lines)]
-    fn stream(
-        &mut self,
-        start: usize,
-        limit: Option<usize>,
-        mut pool: Option<(usize, usize)>,
-    ) -> Result<(), String> {
+    fn stream(&mut self, start: usize, limit: Option<usize>, mut pool: Option<(usize, usize)>) -> Result<(), String> {
         // pass 1: branch targets (the stack is unknown there)
         let mut targets = BTreeSet::new();
         let mut p = start;
@@ -336,10 +327,7 @@ impl Scanner<'_> {
                     }
                 }
                 0xB5 => st.push(V::Num(f64::from(self.apt[q] as i8))),
-                0xB6 => st.push(V::Num(f64::from(i16::from_le_bytes([
-                    self.apt[q],
-                    self.apt[q + 1],
-                ])))),
+                0xB6 => st.push(V::Num(f64::from(i16::from_le_bytes([self.apt[q], self.apt[q + 1]])))),
                 0xB7 => st.push(V::Num(f64::from(i32::from_le_bytes([
                     self.apt[q],
                     self.apt[q + 1],
@@ -348,8 +336,7 @@ impl Scanner<'_> {
                 ])))),
                 0x59 => st.push(V::Num(0.0)),
                 0x5A => st.push(V::Num(1.0)),
-                0xB4 | 0xB9 | 0x56 | 0x57 | 0x73 | 0x74 | 0x75 | 0x76 | 0x70 | 0x71 | 0xA4
-                | 0xAE => st.push(V::Other),
+                0xB4 | 0xB9 | 0x56 | 0x57 | 0x73 | 0x74 | 0x75 | 0x76 | 0x70 | 0x71 | 0xA4 | 0xAE => st.push(V::Other),
                 0x96 => {
                     let o = align4(q);
                     let (n, list) = (self.r(o)?, self.r(o + 4)?);
@@ -443,9 +430,7 @@ impl Scanner<'_> {
                     let argc = argc_at.and_then(|i| st.get(i)).cloned();
                     let is_proxy = fname.as_ref().is_some_and(|f| self.proxies.contains(f));
                     if is_proxy {
-                        let first = argc_at
-                            .and_then(|i| i.checked_sub(1))
-                            .and_then(|i| st.get(i));
+                        let first = argc_at.and_then(|i| i.checked_sub(1)).and_then(|i| st.get(i));
                         match (first, &argc) {
                             (Some(V::Str(name, src)), Some(V::Num(c))) if *c >= 1.0 => {
                                 self.scan.sites.push(Site {
@@ -457,10 +442,7 @@ impl Scanner<'_> {
                             }
                             _ => self.scan.dynamic.push((
                                 p,
-                                format!(
-                                    "{} call with a non-constant command",
-                                    fname.unwrap_or_default()
-                                ),
+                                format!("{} call with a non-constant command", fname.unwrap_or_default()),
                             )),
                         }
                     }
@@ -666,13 +648,7 @@ pub fn rewrite(members_: &mut [BigfEntry], table: &Table) -> Result<Rewritten, S
     let (ai, ci) = members(members_)?;
     let mut apt = members_[ai].data.clone();
     let mut cst = members_[ci].data.clone();
-    let sc = scan(
-        &Movie {
-            apt: &apt,
-            cst: &cst,
-        },
-        &table.proxies,
-    )?;
+    let sc = scan(&Movie { apt: &apt, cst: &cst }, &table.proxies)?;
     let consts = ConstTable::parse(&cst)?;
     let mut out = Rewritten::default();
     // 1. constants that are a literal "FSCommand:<old>": the constant's value repointed (the string is a URL only)
@@ -723,11 +699,7 @@ pub fn rewrite(members_: &mut [BigfEntry], table: &Table) -> Result<Rewritten, S
                 format!("data {entry:#x}")
             }
             Some(Src::Pool {
-                at,
-                wide,
-                list,
-                slot,
-                ..
+                at, wide, list, slot, ..
             }) => {
                 // the pool already holds the new name in a slot the push can address: retarget the index only
                 let n = sc
@@ -808,8 +780,7 @@ pub fn rewrite(members_: &mut [BigfEntry], table: &Table) -> Result<Rewritten, S
             }
             let slot = n + gs.iter().position(|&x| x == g).unwrap_or(0);
             if wide {
-                let v = u16::try_from(slot)
-                    .map_err(|_| format!("{}: pool slot {slot} past u16", table.game))?;
+                let v = u16::try_from(slot).map_err(|_| format!("{}: pool slot {slot} past u16", table.game))?;
                 apt[at + 1..at + 3].copy_from_slice(&v.to_le_bytes());
             } else {
                 apt[at + 1] = u8::try_from(slot).map_err(|_| {
@@ -832,12 +803,7 @@ pub type Finding = String;
 /// The gate on a rewritten movie: aptcheck clean (every stream), every command routed, no dropped or renamed-away
 /// command left, every dynamic send accepted by the table, and every original constant unchanged (index and value,
 /// except the repointed command URLs). `pristine` is the movie before the pass.
-pub fn gate(
-    movie_name: &str,
-    after: &Movie<'_>,
-    pristine: &Movie<'_>,
-    table: &Table,
-) -> Vec<Finding> {
+pub fn gate(movie_name: &str, after: &Movie<'_>, pristine: &Movie<'_>, table: &Table) -> Vec<Finding> {
     let mut f = Vec::new();
     let sc = match scan(after, &table.proxies) {
         Ok(s) => s,
@@ -851,9 +817,7 @@ pub fn gate(
             None => f.push(format!("{movie_name}: unrouted console call `{n}`")),
             Some(Route::Rename(_) | Route::Drop(_)) => {
                 if sc.sites.iter().any(|s| s.name == n)
-                    && !table
-                        .deferred
-                        .contains(&(movie_name.to_string(), n.to_string()))
+                    && !table.deferred.contains(&(movie_name.to_string(), n.to_string()))
                 {
                     f.push(format!(
                         "{movie_name}: `{n}` is still sent after the pass (route {})",
@@ -876,10 +840,7 @@ pub fn gate(
                 .join("; ")
         ));
     }
-    if let (Ok(a), Ok(p)) = (
-        ConstTable::parse(after.cst),
-        ConstTable::parse(pristine.cst),
-    ) {
+    if let (Ok(a), Ok(p)) = (ConstTable::parse(after.cst), ConstTable::parse(pristine.cst)) {
         if a.movie_offset != p.movie_offset || a.entries.len() < p.entries.len() {
             f.push(format!("{movie_name}: .const header changed"));
         }
@@ -894,9 +855,7 @@ pub fn gate(
                             == as_.map(str::to_string)
                     }));
             if changed {
-                f.push(format!(
-                    "{movie_name}: constant {g} changed ({ps:?} -> {as_:?})"
-                ));
+                f.push(format!("{movie_name}: constant {g} changed ({ps:?} -> {as_:?})"));
             }
         }
     }
@@ -922,8 +881,7 @@ pub fn gate(
             .collect();
         for (k, v) in &b.values {
             let a = sc.values.get(k);
-            let ok = a == Some(v)
-                || (a.cloned() == renamed(v) && (edited.contains(k) || v.starts_with(PREFIX)));
+            let ok = a == Some(v) || (a.cloned() == renamed(v) && (edited.contains(k) || v.starts_with(PREFIX)));
             if !ok {
                 f.push(format!(
                     "{movie_name}: the value at .apt {k:#x} changed ({v:?} -> {a:?})"
@@ -937,9 +895,7 @@ pub fn gate(
             f.push(format!("{movie_name}: .apt shrank"));
         }
         let common = pristine.apt.len().min(after.apt.len());
-        if let Some(k) =
-            (0..common).find(|&k| after.apt[k] != pristine.apt[k] && !b.editable.contains(&k))
-        {
+        if let Some(k) = (0..common).find(|&k| after.apt[k] != pristine.apt[k] && !b.editable.contains(&k)) {
             f.push(format!(
                 "{movie_name}: .apt byte {k:#x} changed outside an operand the pass may edit"
             ));
@@ -1026,10 +982,7 @@ pub fn find_unique_pattern(haystack: &[u8], pattern: &[u8]) -> Result<usize, Str
 }
 
 /// Apply `LV2` operand patches in place on `apt`, preserving all offsets and verifying unique matches.
-pub fn apply_operand_patches(
-    apt: &mut [u8],
-    patches: &[OperandPatch],
-) -> Result<Vec<OperandEdit>, String> {
+pub fn apply_operand_patches(apt: &mut [u8], patches: &[OperandPatch]) -> Result<Vec<OperandEdit>, String> {
     // First locate every site uniquely on the pristine bytes before mutating anything.
     let mut resolved = Vec::with_capacity(patches.len());
     for p in patches {
@@ -1110,11 +1063,7 @@ pub fn filter_menu_entries(entries: &[&str], filter: &MenuArrayFilter) -> Vec<St
     entries
         .iter()
         .filter(|&&e| {
-            LV3_KEPT_COMMANDS.contains(&e)
-                || !filter
-                    .hidden_entries
-                    .iter()
-                    .any(|h| h.eq_ignore_ascii_case(e))
+            LV3_KEPT_COMMANDS.contains(&e) || !filter.hidden_entries.iter().any(|h| h.eq_ignore_ascii_case(e))
         })
         .map(|&s| s.to_string())
         .collect()
@@ -1153,8 +1102,7 @@ mod tests {
         // .apt: movie header at 0x10 (16 words), frames at 0x50 (1 frame), items at 0x58, action item at 0x5C,
         // code at 0x64
         let mut apt = vec![0u8; 0x64];
-        let w =
-            |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let w = |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
         w(&mut apt, 0x10, 9);
         w(&mut apt, 0x14, movie::APT_SIGNATURE);
         w(&mut apt, 0x18, 1);
@@ -1250,11 +1198,7 @@ mod tests {
             Ins::Pool(0xB2, 3),
             Ins::Op(avm::OP_END),
         ];
-        let mut m = movie(
-            &s,
-            &["", "startMusic", "_root", "fscommandProxy"],
-            &[0, 1, 2, 3],
-        );
+        let mut m = movie(&s, &["", "startMusic", "_root", "fscommandProxy"], &[0, 1, 2, 3]);
         let t = table();
         let sc = scan(&mv(&m), &t.proxies).unwrap();
         assert_eq!(sc.sites.len(), 1);
@@ -1284,22 +1228,14 @@ mod tests {
             Ins::Op(0x17),
             Ins::Op(avm::OP_END),
         ];
-        let mut m = movie(
-            &s,
-            &["", "startMusic", "_root", "fscommandProxy"],
-            &[0, 1, 2, 3],
-        );
+        let mut m = movie(&s, &["", "startMusic", "_root", "fscommandProxy"], &[0, 1, 2, 3]);
         let pristine = m.clone();
         let t = table();
         rewrite(&mut m, &t).unwrap();
         let after = scan(&mv(&m), &t.proxies).unwrap();
         assert_eq!(after.sites[0].name, "startBackgroundMovie");
         // the plain push still reads "startMusic"
-        let plain = after
-            .values
-            .iter()
-            .filter(|(_, v)| v.as_str() == "startMusic")
-            .count();
+        let plain = after.values.iter().filter(|(_, v)| v.as_str() == "startMusic").count();
         assert_eq!(plain, 1, "{:?}", after.values);
         assert_eq!(gate("m", &mv(&m), &mv(&pristine), &t), Vec::<String>::new());
     }
@@ -1336,16 +1272,11 @@ mod tests {
             Ins::Op(0x9A),
             Ins::Op(avm::OP_END),
         ];
-        let m = movie(
-            &s,
-            &["FSCommand:joinParty", "", "FSCommand:", "x"],
-            &[0, 1, 2, 3],
-        );
+        let m = movie(&s, &["FSCommand:joinParty", "", "FSCommand:", "x"], &[0, 1, 2, 3]);
         let t = table();
         let f = gate("m", &mv(&m), &mv(&m), &t);
         assert!(
-            f.iter()
-                .any(|x| x.contains("unrouted console call `joinParty`")),
+            f.iter().any(|x| x.contains("unrouted console call `joinParty`")),
             "{f:?}"
         );
         assert!(f.iter().any(|x| x.contains("1 dynamic send")), "{f:?}");
@@ -1353,7 +1284,10 @@ mod tests {
 
     #[test]
     fn route_files_parse() {
-        let t = Table::parse("game g\nproxy p\ndynamic main_root 1 # the proxy\na pass\nb host XBM2 # x\nc keep ownership\n").unwrap();
+        let t = Table::parse(
+            "game g\nproxy p\ndynamic main_root 1 # the proxy\na pass\nb host XBM2 # x\nc keep ownership\n",
+        )
+        .unwrap();
         assert_eq!(t.routes["b"].0, Route::Host("XBM2".into()));
         assert_eq!(t.routes["b"].1, "x");
         assert_eq!(t.dynamic["main_root"], 1);
@@ -1423,10 +1357,7 @@ mod tests {
             ],
             &f43[0],
         );
-        assert_eq!(
-            kept43,
-            vec!["startQuickMatch", "showAchivementBlade", "settings"]
-        );
+        assert_eq!(kept43, vec!["startQuickMatch", "showAchivementBlade", "settings"]);
 
         let fbc1 = default_lv3_filters("bfbc1");
         assert_eq!(fbc1.len(), 1);

@@ -11,24 +11,17 @@ use nemesis_nav::{NavEvent, NavPlanRequest, NavStart, NavWorld, NoOverlay};
 use nemesis_proto::{AgentId, EntityId, FactionId, LocomotionDomain, Tick, Vec3};
 
 use crate::causeway_events::{
-    DecodeOptions, FeedCounters, MSG_GROUP_PART, MSG_OBJECT_DESTROYED, MSG_PART_STATE, MemRead,
-    decode_message, reports_to_events,
+    DecodeOptions, FeedCounters, MSG_GROUP_PART, MSG_OBJECT_DESTROYED, MSG_PART_STATE, MemRead, decode_message,
+    reports_to_events,
 };
 use crate::causeway_nav::{Bc2Vehicle, NavHandle, mirror};
 use crate::opfor_nemesis::{
-    BotControlOutput, ControlPath, FrostbiteWorldSnapshot, OpforNemesisAdapter, ServerEntitySnap,
-    SoldierCues, VehicleSnap,
+    BotControlOutput, ControlPath, FrostbiteWorldSnapshot, OpforNemesisAdapter, ServerEntitySnap, SoldierCues,
+    VehicleSnap,
 };
 
-fn baked(
-    cell: &'static OnceLock<Vec<u8>>,
-    scene: fn() -> causeway_format::scene::Scene,
-) -> &'static [u8] {
-    cell.get_or_init(|| {
-        bake(&scene().to_bytes(), BakeOptions::default())
-            .expect("bake")
-            .0
-    })
+fn baked(cell: &'static OnceLock<Vec<u8>>, scene: fn() -> causeway_format::scene::Scene) -> &'static [u8] {
+    cell.get_or_init(|| bake(&scene().to_bytes(), BakeOptions::default()).expect("bake").0)
 }
 
 fn wall() -> &'static [u8] {
@@ -104,12 +97,7 @@ fn part_state_message(object: u32, part: u32, health: f32) -> MsgMem {
 #[test]
 fn adapter_runs_bots_on_causeway_with_a_recorded_event_stream() {
     let h = NavHandle::from_bytes(Path::new("wall.cwnav"), wall(), None, 2).expect("bridge");
-    let mut a = OpforNemesisAdapter::new(
-        7,
-        [-50.0, -10.0, -50.0],
-        [80.0, 40.0, 80.0],
-        ControlPath::DirectInput,
-    );
+    let mut a = OpforNemesisAdapter::new(7, [-50.0, -10.0, -50.0], [80.0, 40.0, 80.0], ControlPath::DirectInput);
     a.install_causeway(h.clone());
     for i in 0..3 {
         a.set_agent_skill(i, SkillTier::Veteran);
@@ -137,11 +125,7 @@ fn adapter_runs_bots_on_causeway_with_a_recorded_event_stream() {
             dt_seconds: 1.0 / 30.0,
             ..FrostbiteWorldSnapshot::default()
         };
-        let bots = [
-            (0u32, [13.0, 5.0, 0.0]),
-            (1, [15.0, 5.0, 0.0]),
-            (2, [17.0, 5.0, 0.0]),
-        ];
+        let bots = [(0u32, [13.0, 5.0, 0.0]), (1, [15.0, 5.0, 0.0]), (2, [17.0, 5.0, 0.0])];
         for (pid, p) in bots {
             let s = soldier(pid, 1, p, true);
             if tick == 0 {
@@ -154,8 +138,7 @@ fn adapter_runs_bots_on_causeway_with_a_recorded_event_stream() {
             version_before = h.counters().version;
             for (ty, m) in &stream {
                 let r = decode_message(m, *ty, MSG, DecodeOptions::default());
-                snap.nav_events
-                    .extend(reports_to_events(&r, &h.level.parts, &mut feed));
+                snap.nav_events.extend(reports_to_events(&r, &h.level.parts, &mut feed));
             }
         }
         outputs += a
@@ -166,10 +149,7 @@ fn adapter_runs_bots_on_causeway_with_a_recorded_event_stream() {
     }
     assert_eq!((feed.part_events, feed.unknown_objects), (2, 2), "{feed:?}");
     let c = h.counters();
-    assert!(
-        c.events >= 2 && c.tiles_rebuilt > 0 && c.pending == 0,
-        "{c:?}"
-    );
+    assert!(c.events >= 2 && c.tiles_rebuilt > 0 && c.pending == 0, "{c:?}");
     assert!(c.version > version_before, "{c:?}");
     assert!(c.plans > 0, "the bots planned on causeway: {c:?}");
     assert!(outputs > 0);
@@ -185,12 +165,7 @@ fn adapter_runs_bots_on_causeway_with_a_recorded_event_stream() {
 fn vehicles_reach_the_bridge_with_seats_and_go_away() {
     // The coast corpus has a jeep's road; a jeep snapshot registers it, a seat event occupies it, then it is gone.
     let h = NavHandle::from_bytes(Path::new("coast.cwnav"), coast(), None, 2).expect("bridge");
-    let mut a = OpforNemesisAdapter::new(
-        9,
-        [-50.0, -50.0, -50.0],
-        [400.0, 60.0, 400.0],
-        ControlPath::DirectInput,
-    );
+    let mut a = OpforNemesisAdapter::new(9, [-50.0, -50.0, -50.0], [400.0, 60.0, 400.0], ControlPath::DirectInput);
     a.install_causeway(h.clone());
     let jeep = EntityId::new(crate::causeway_events::VEHICLE_ID_BASE, 0);
     let pos_cw = [30.0, 150.0, 2.0];
@@ -223,8 +198,7 @@ fn vehicles_reach_the_bridge_with_seats_and_go_away() {
             });
         }
         if tick == 3 {
-            snap.nav_events
-                .push(NavEvent::VehicleGone { vehicle: jeep });
+            snap.nav_events.push(NavEvent::VehicleGone { vehicle: jeep });
         }
         let _ = a.ingest_world_snapshot(&snap);
         if tick == 1 {
@@ -236,29 +210,19 @@ fn vehicles_reach_the_bridge_with_seats_and_go_away() {
     assert!(a.manager().nav_world().is_some());
 }
 
-/// The real-level check: `CW13_CWNAV` (default: the install's MP_005) and the `.cwscene` beside it.
-fn real_level() -> Option<(PathBuf, Vec<u8>)> {
-    let nav = std::env::var_os("CW13_CWNAV")
-        .map(PathBuf::from)
-        .or_else(|| {
-            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-            Some(crate::causeway_nav::cwnav_path(&root, "bfbc2", "mp_005"))
-        })?;
-    if !nav.is_file() {
-        return None;
-    }
-    let scene = std::fs::read(crate::causeway_nav::scene_beside(&nav)).ok()?;
-    Some((nav, scene))
+/// The real-level check (game tier): `CW13_CWNAV`, else `BFO_ROOT`'s baked MP_005, and the `.cwscene` beside it.
+fn real_level() -> (PathBuf, Vec<u8>) {
+    let rel = crate::causeway_nav::cwnav_path(Path::new(""), "bfbc2", "mp_005");
+    let nav = opfor_vfs::game_tier::path("CW13_CWNAV", &rel.to_string_lossy());
+    let scene_path = crate::causeway_nav::scene_beside(&nav);
+    let scene = std::fs::read(&scene_path).unwrap_or_else(|e| panic!("{}: {e}", scene_path.display()));
+    (nav, scene)
 }
 
 #[test]
+#[ignore = "game: BFO_ROOT with a baked MP_005 .cwnav (or CW13_CWNAV)"]
 fn a_real_levels_cwnav_loads_plans_and_rebuilds_in_the_host_path() {
-    let Some((path, scene_bytes)) = real_level() else {
-        eprintln!(
-            "cw13 real level: no .cwnav (set CW13_CWNAV or build modules/bfbc2/ai/levels/mp_005); skipped"
-        );
-        return;
-    };
+    let (path, scene_bytes) = real_level();
     let t0 = std::time::Instant::now();
     let h = NavHandle::load(&path, 4).expect("load");
     let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -387,12 +351,10 @@ fn a_real_levels_cwnav_loads_plans_and_rebuilds_in_the_host_path() {
 /// them), through the live path (`FrameBatcher` per player per frame) with the bots moved by their own commands.
 /// Every bot must get a plan and walk towards its objective (the empty vehicles were taken for enemies before).
 #[test]
+#[ignore = "game: BFO_ROOT with a baked MP_005 .cwnav (or CW13_CWNAV)"]
 fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     use crate::opfor_nemesis::{ConquestFlagSnap, FrameBatcher};
-    let Some((path, scene_bytes)) = real_level() else {
-        eprintln!("bot-move1 real level: no .cwnav; skipped");
-        return;
-    };
+    let (path, scene_bytes) = real_level();
     let h = NavHandle::load(&path, 4).expect("load");
     let scene = SceneView::open(&scene_bytes).expect("scene");
     let mut objectives = Vec::new();
@@ -440,22 +402,16 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     a.install_causeway(h.clone());
     let mut b = FrameBatcher::new();
     b.set_objectives(flags.clone(), Vec::new());
-    let mut pos: std::collections::BTreeMap<u32, [f32; 3]> =
-        spawns.iter().map(|&(p, _, s)| (p, s)).collect();
+    let mut pos: std::collections::BTreeMap<u32, [f32; 3]> = spawns.iter().map(|&(p, _, s)| (p, s)).collect();
     let mut moving_frames: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
     // The last command per bot (forward, strafe, fire, interact), printed for the ones that stop.
-    let mut last: std::collections::BTreeMap<u32, (f32, f32, bool, bool, bool)> =
-        std::collections::BTreeMap::new();
+    let mut last: std::collections::BTreeMap<u32, (f32, f32, bool, bool, bool)> = std::collections::BTreeMap::new();
     let dt = 1.0 / 30.0;
     // Empty vehicles parked at both bases, as the live scan reports them (team 0: the scan reads no team).
     let parked: [(usize, &str, [f32; 3]); 4] = [
         (0x1000_0000, "Vehicles/Humvee/Humvee", [220.0, 68.0, 470.0]),
         (0x1000_1000, "Vehicles/M1A2/M1A2", [235.0, 68.6, 455.0]),
-        (
-            0x1000_2000,
-            "Vehicles/Vodnik/Vodnik",
-            [-435.0, 67.8, -125.0],
-        ),
+        (0x1000_2000, "Vehicles/Vodnik/Vodnik", [-435.0, 67.8, -125.0]),
         (0x1000_3000, "Vehicles/T90/T90", [-440.0, 66.9, -100.0]),
     ];
     for _frame in 0..900u32 {
@@ -468,14 +424,13 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
             m[12] = p[0];
             m[13] = p[1];
             m[14] = p[2];
-            b.tracker_mut()
-                .see(crate::causeway_events::VehicleSighting {
-                    ptr,
-                    name_sid: sid.to_string(),
-                    team: 0,
-                    matrix: m,
-                    alive: true,
-                });
+            b.tracker_mut().see(crate::causeway_events::VehicleSighting {
+                ptr,
+                name_sid: sid.to_string(),
+                team: 0,
+                matrix: m,
+                alive: true,
+            });
         }
         b.end_vehicle_tick(dt);
         // The human observer (pid 0, not deployed) ticks first, as on the server.
@@ -603,10 +558,7 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
         last.get(&m.0).is_some_and(|l| l.4) && parked.iter().any(|v| flat(p, v.2) < 8.0)
     };
     let walkers = moved.iter().filter(|m| m.1 > 10.0 || boarding(m)).count();
-    let closer = moved
-        .iter()
-        .filter(|m| m.4 + 10.0 < m.3 || boarding(m))
-        .count();
+    let closer = moved.iter().filter(|m| m.4 + 10.0 < m.3 || boarding(m)).count();
     let firing = last.values().filter(|l| l.2).count();
     assert!(walkers >= 10, "only {walkers} of 12 bots walked: {moved:?}");
     assert!(
@@ -642,7 +594,10 @@ fn grass_setting_comes_from_dev_then_settings_ini() {
     assert_eq!(grass_setting(&cfg, Some(ini)).0, GrassSetting::Low);
     assert_eq!(grass_setting(&cfg, None).0, GrassSetting::MediumHigh);
     assert!(cfg.apply_key("bot_grass", "enhanced"));
-    assert_eq!(grass_setting(&cfg, Some(ini)), (GrassSetting::Enhanced, "[dev] bot_grass"));
+    assert_eq!(
+        grass_setting(&cfg, Some(ini)),
+        (GrassSetting::Enhanced, "[dev] bot_grass")
+    );
     assert!(cfg.apply_key("bot_grass", "1.5"));
     assert_eq!(cfg.grass, Some(GrassSetting::Scale(1.5)));
     // DICE's draw distances for the common ViewDistance 55: 16 m Low, 48 m Medium / High, 96 m Enhanced (x2).
@@ -662,11 +617,7 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     // causeway (x, y) is the host's Nemesis (x, -y): the tall grass at causeway (-10.5, 3.5).
     let c = grid.cover_at(-10.5, -3.5).expect("tall grass");
     assert_eq!(c.height, 0.75);
-    assert!(
-        crate::causeway_nav::concealment_grid(wall())
-            .expect("open")
-            .is_none()
-    );
+    assert!(crate::causeway_nav::concealment_grid(wall()).expect("open").is_none());
 
     // install_concealment: the level's .cwnav (here a named file), the grass setting from [dev].
     let dir = std::env::temp_dir().join(format!("opfor-bot17-{}", std::process::id()));
@@ -674,12 +625,7 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     let file = dir.join("meadow.cwnav");
     std::fs::write(&file, meadow()).expect("write");
     let h = NavHandle::from_bytes(Path::new("wall.cwnav"), wall(), None, 2).expect("bridge");
-    let mut a = OpforNemesisAdapter::new(
-        7,
-        [-50.0, -10.0, -50.0],
-        [80.0, 40.0, 80.0],
-        ControlPath::DirectInput,
-    );
+    let mut a = OpforNemesisAdapter::new(7, [-50.0, -10.0, -50.0], [80.0, 40.0, 80.0], ControlPath::DirectInput);
     a.install_causeway(h);
     let mut cfg = crate::causeway_nav::CausewayConfig::default();
     assert!(cfg.apply_key("bot_grass", "low"));

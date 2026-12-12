@@ -207,10 +207,7 @@ impl KitSet {
                         .and_then(|t| t.kits.last_mut())
                         .ok_or_else(|| format!("line {at}: slot before any kit"))?;
                     if kit.weapons.iter().any(|w| w.slot == slot) {
-                        return Err(format!(
-                            "line {at}: slot {slot} given twice for kit {}",
-                            kit.name
-                        ));
+                        return Err(format!("line {at}: slot {slot} given twice for kit {}", kit.name));
                     }
                     kit.weapons.push(KitWeapon {
                         slot,
@@ -234,9 +231,7 @@ impl KitSet {
                             "selectable" => u.selectable = true,
                             "bundled" => u.bundled = true,
                             other => {
-                                return Err(format!(
-                                    "line {at}: unlock flag `{other}` is not selectable or bundled"
-                                ));
+                                return Err(format!("line {at}: unlock flag `{other}` is not selectable or bundled"));
                             }
                         }
                     }
@@ -292,9 +287,7 @@ impl KitSet {
     /// The team whose `TeamData` partition is `partition` (case-insensitive).
     #[must_use]
     pub fn team(&self, partition: &str) -> Option<&KitTeam> {
-        self.teams
-            .iter()
-            .find(|t| t.team.eq_ignore_ascii_case(partition))
+        self.teams.iter().find(|t| t.team.eq_ignore_ascii_case(partition))
     }
 }
 
@@ -318,17 +311,12 @@ impl Kit {
         }
         for w in &self.weapons {
             let is_default = |g: &Vec<KitUnlock>| {
-                g[0].selectable
-                    && g[0].slot == w.slot
-                    && g[0].partition.eq_ignore_ascii_case(&w.partition)
+                g[0].selectable && g[0].slot == w.slot && g[0].partition.eq_ignore_ascii_case(&w.partition)
             };
             let Some(from) = groups.iter().position(is_default) else {
                 continue;
             };
-            let Some(to) = groups
-                .iter()
-                .position(|g| g[0].selectable && g[0].slot == w.slot)
-            else {
+            let Some(to) = groups.iter().position(|g| g[0].selectable && g[0].slot == w.slot) else {
                 continue;
             };
             if to < from {
@@ -357,22 +345,11 @@ mod tests {
             let sources: Vec<&str> = team
                 .kits
                 .iter()
-                .map(|k| {
-                    k.source
-                        .as_deref()
-                        .unwrap_or("")
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or("")
-                })
+                .map(|k| k.source.as_deref().unwrap_or("").rsplit('/').next().unwrap_or(""))
                 .collect();
             assert_eq!(sources, ["Support", "Assault", "Specialist"]);
             for kit in &team.kits {
-                assert!(
-                    kit.weapons.iter().any(|w| w.slot == 0),
-                    "{} has a primary",
-                    kit.name
-                );
+                assert!(kit.weapons.iter().any(|w| w.slot == 0), "{} has a primary", kit.name);
                 assert!(kit.unlocks.is_empty(), "BF1943's own kits have no unlocks");
             }
         }
@@ -390,12 +367,7 @@ mod tests {
             let names: Vec<&str> = team.kits.iter().map(|k| k.name.as_str()).collect();
             assert_eq!(
                 names,
-                [
-                    "KIT_ASSAULT_NAM",
-                    "KIT_ENGINEER_NAM",
-                    "KIT_MEDIC_NAM",
-                    "KIT_RECON_NAM"
-                ],
+                ["KIT_ASSAULT_NAM", "KIT_ENGINEER_NAM", "KIT_MEDIC_NAM", "KIT_RECON_NAM"],
                 "{}",
                 team.team
             );
@@ -410,9 +382,7 @@ mod tests {
             let pac = set.team(&team.team).expect("same teams");
             for kit in &team.kits {
                 assert!(
-                    pac.kits
-                        .iter()
-                        .any(|k| k.soldier.eq_ignore_ascii_case(&kit.soldier)),
+                    pac.kits.iter().any(|k| k.soldier.eq_ignore_ascii_case(&kit.soldier)),
                     "{} is a Pacific soldier partition too",
                     kit.soldier
                 );
@@ -433,14 +403,8 @@ mod tests {
             BF1943_VANILLA
         );
         // a manifest of the Pacific War's installs, before kit sets were named
-        assert_eq!(
-            manifest_kit_set("id = \"bf1943\"\r\nkit_count = 4\r\n"),
-            BF1943_PACIFIC
-        );
-        assert_eq!(
-            manifest_kit_set("id = \"bf1943\"\r\nkit_count = 3\r\n"),
-            BF1943_VANILLA
-        );
+        assert_eq!(manifest_kit_set("id = \"bf1943\"\r\nkit_count = 4\r\n"), BF1943_PACIFIC);
+        assert_eq!(manifest_kit_set("id = \"bf1943\"\r\nkit_count = 3\r\n"), BF1943_VANILLA);
         assert_eq!(manifest_kit_set(""), BF1943_VANILLA);
 
         let old = "id = \"bf1943\"\r\nkit_count = 4\r\n";
@@ -470,10 +434,8 @@ mod tests {
     fn a_kit_set_file_is_checked() {
         let ok = "kitset x\nteam T\nkit A S/A Src/A\nslot 0 W/A # primary\n";
         assert_eq!(KitSet::parse(ok).unwrap().kit_count(), 1);
-        let no_source = KitSet::parse(
-            "kitset x\nteam T\nkit A S/A\nunlock 2 W/B bundled\nunlock 0 W/A selectable\n",
-        )
-        .unwrap();
+        let no_source =
+            KitSet::parse("kitset x\nteam T\nkit A S/A\nunlock 2 W/B bundled\nunlock 0 W/A selectable\n").unwrap();
         let k = &no_source.teams[0].kits[0];
         assert_eq!(k.source, None);
         assert_eq!(
@@ -494,14 +456,8 @@ mod tests {
             ]
         );
         assert_eq!(KitSet::parse(&no_source.to_text()).unwrap(), no_source);
-        assert!(
-            KitSet::parse("team T\nkit A S/A Src/A\n").is_err(),
-            "no kitset line"
-        );
-        assert!(
-            KitSet::parse("kitset x\nkit A S/A Src/A\n").is_err(),
-            "kit before team"
-        );
+        assert!(KitSet::parse("team T\nkit A S/A Src/A\n").is_err(), "no kitset line");
+        assert!(KitSet::parse("kitset x\nkit A S/A Src/A\n").is_err(), "kit before team");
         assert!(
             KitSet::parse("kitset x\nteam T\nslot 0 W\n").is_err(),
             "slot before kit"
@@ -522,10 +478,7 @@ mod tests {
             KitSet::parse("kitset x\nteam T\nkit A S Src\nslot 1 W\nslot 1 V\n").is_err(),
             "slot twice"
         );
-        assert!(
-            KitSet::parse("kitset x\nteam T\n").is_err(),
-            "team without kits"
-        );
+        assert!(KitSet::parse("kitset x\nteam T\n").is_err(), "team without kits");
         assert!(KitSet::parse("kitset x\nbogus\n").is_err());
     }
 

@@ -26,25 +26,21 @@ pub(crate) fn import_new(xml: &str, type_files: &[&[u8]]) -> Result<Vec<u8>, Str
         .map(|d| dbxedit::read(d))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("xml-to-dbx: a type file: {e}"))?;
-    let (file, _) = dbxedit::import(|| Ok(xml.to_owned()), "<xml>", None, &types)
-        .map_err(|e| format!("xml-to-dbx: {e}"))?;
+    let (file, _) =
+        dbxedit::import(|| Ok(xml.to_owned()), "<xml>", None, &types).map_err(|e| format!("xml-to-dbx: {e}"))?;
     dbxedit::serialize(&file).map_err(|e| format!("xml-to-dbx: {e}"))
 }
 
 /// [`import_new`] typed by a reference partition and more type files: `xml` merged from `reference` and others.
-pub(crate) fn import_merged(
-    xml: &str,
-    reference: &[u8],
-    type_files: &[&[u8]],
-) -> Result<Vec<u8>, String> {
+pub(crate) fn import_merged(xml: &str, reference: &[u8], type_files: &[&[u8]]) -> Result<Vec<u8>, String> {
     let r = dbxedit::read(reference).map_err(|e| format!("xml-to-dbx: the reference: {e}"))?;
     let types = type_files
         .iter()
         .map(|d| dbxedit::read(d))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("xml-to-dbx: a type file: {e}"))?;
-    let (file, _) = dbxedit::import(|| Ok(xml.to_owned()), "<xml>", Some(&r), &types)
-        .map_err(|e| format!("xml-to-dbx: {e}"))?;
+    let (file, _) =
+        dbxedit::import(|| Ok(xml.to_owned()), "<xml>", Some(&r), &types).map_err(|e| format!("xml-to-dbx: {e}"))?;
     dbxedit::serialize(&file).map_err(|e| format!("xml-to-dbx: {e}"))
 }
 
@@ -57,21 +53,10 @@ mod tests {
         let mut f = DbxFile::default();
         let kids = vec![
             Element::text(&mut f, "field", &[("name", "Label")], "42"),
-            Element::numbers(
-                &mut f,
-                "field",
-                &[("name", "Scale")],
-                4,
-                &1.0f32.to_be_bytes(),
-            ),
+            Element::numbers(&mut f, "field", &[("name", "Scale")], 4, &1.0f32.to_be_bytes()),
             Element::scalar(&mut f, "field", 6, &[("name", "Enabled")], [1, 0]),
         ];
-        let inst = Element::container(
-            &mut f,
-            "instance",
-            &[("guid", "AB"), ("type", "X.Thing")],
-            kids,
-        );
+        let inst = Element::container(&mut f, "instance", &[("guid", "AB"), ("type", "X.Thing")], kids);
         let part = Element::container(&mut f, "partition", &[("guid", "CD")], vec![inst]);
         f.roots.push(part);
         dbx::write(&f).unwrap_or_default()
@@ -90,20 +75,12 @@ mod tests {
         let kinds: Vec<(u8, Vec<u8>)> = f
             .as_ref()
             .and_then(|f| f.instances().next())
-            .map(|i| {
-                i.children()
-                    .iter()
-                    .map(|c| (c.kind, c.raw().to_vec()))
-                    .collect()
-            })
+            .map(|i| i.children().iter().map(|c| (c.kind, c.raw().to_vec())).collect())
             .unwrap_or_default();
         assert_eq!(kinds.first().map(|k| k.0), Some(dbx::TEXT));
         assert_eq!(
             kinds.get(1),
-            Some(&(
-                dbx::NUMBERS,
-                [&[1u8, 4][..], &1.0f32.to_be_bytes()].concat()
-            ))
+            Some(&(dbx::NUMBERS, [&[1u8, 4][..], &1.0f32.to_be_bytes()].concat()))
         );
         assert_eq!(kinds.get(2), Some(&(6, vec![1, 1])));
     }

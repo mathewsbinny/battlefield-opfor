@@ -50,24 +50,12 @@ pub fn all_patches() -> Vec<(&'static str, &'static str, &'static str)> {
 
 /// The twelve patch files: `Menu/<name>.res` each.
 pub const PATCHES: &[(&str, &str)] = &[
-    (
-        "add_friend",
-        include_str!("../../../menus/bfbc2/add_friend.patch"),
-    ),
-    (
-        "leaderboards",
-        include_str!("../../../menus/bfbc2/leaderboards.patch"),
-    ),
+    ("add_friend", include_str!("../../../menus/bfbc2/add_friend.patch")),
+    ("leaderboards", include_str!("../../../menus/bfbc2/leaderboards.patch")),
     ("main_nav", include_str!("../../../menus/bfbc2/main_nav.patch")),
-    (
-        "main_popups",
-        include_str!("../../../menus/bfbc2/main_popups.patch"),
-    ),
+    ("main_popups", include_str!("../../../menus/bfbc2/main_popups.patch")),
     ("main_root", include_str!("../../../menus/bfbc2/main_root.patch")),
-    (
-        "mp_dog_tags",
-        include_str!("../../../menus/bfbc2/mp_dog_tags.patch"),
-    ),
+    ("mp_dog_tags", include_str!("../../../menus/bfbc2/mp_dog_tags.patch")),
     ("mp_stats", include_str!("../../../menus/bfbc2/mp_stats.patch")),
     (
         "mp_vehicle_stats",
@@ -142,9 +130,7 @@ pub fn check_page_gates(stock_apt: &[u8], patched_apt: &[u8]) -> Result<String, 
         return Err("main_nav: a multiplayer page's gate is not PushFalse after the patch".into());
     }
     if !left.is_empty() {
-        return Err(format!(
-            "main_nav: pages still gated after the patch at {left:X?}"
-        ));
+        return Err(format!("main_nav: pages still gated after the patch at {left:X?}"));
     }
     Ok(format!(
         "main_nav page router: stock gates only the 5 multiplayer pages ({}); patched gates none (sp_newgame / sp_my_campaign were never gated)",
@@ -176,10 +162,8 @@ pub fn cmd_bfbc2_menus(default_root: &Path, args: &[String]) -> Result<(), Strin
         ));
     }
     let rel_win = MENU_BUNDLE_REL.replace('/', "\\");
-    let src = flag_val(args, "--in")
-        .unwrap_or_else(|| opfor.join("engine").join("Package").join(&rel_win));
-    let dst: PathBuf =
-        flag_val(args, "--out").unwrap_or_else(|| opfor.join("modules").join(&era).join(&rel_win));
+    let src = flag_val(args, "--in").unwrap_or_else(|| opfor.join("engine").join("Package").join(&rel_win));
+    let dst: PathBuf = flag_val(args, "--out").unwrap_or_else(|| opfor.join("modules").join(&era).join(&rel_win));
     let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     if canon(&src) == canon(&dst) {
         return Err("bfbc2-menus writes a new bundle: --out must differ from --in".into());
@@ -198,20 +182,13 @@ pub fn cmd_bfbc2_menus(default_root: &Path, args: &[String]) -> Result<(), Strin
     let mut appended = 0usize;
     let all = all_patches();
     for &(menu, file, text) in &all {
-        let i = entry_index(&names, menu)
-            .ok_or_else(|| format!("{}: no Menu/{menu}.res", src.display()))?;
+        let i = entry_index(&names, menu).ok_or_else(|| format!("{}: no Menu/{menu}.res", src.display()))?;
         let label = format!("{file}.patch");
         let stock = entries[i].data.clone();
         let (res, done) = patch::patch_res(&stock, text, &label)?;
-        crate::era_parity::aptcheck_gate(
-            &res,
-            &format!("{}:{} ({label})", src.display(), entries[i].name),
-        )?;
+        crate::era_parity::aptcheck_gate(&res, &format!("{}:{} ({label})", src.display(), entries[i].name))?;
         if file == "main_nav" {
-            println!(
-                "[bfbc2-menus] {}",
-                check_page_gates(&apt_of(&stock)?, &apt_of(&res)?)?
-            );
+            println!("[bfbc2-menus] {}", check_page_gates(&apt_of(&stock)?, &apt_of(&res)?)?);
         }
         println!(
             "[bfbc2-menus] {} ({label}): {} byte line(s), {} string(s) appended ({} -> {} bytes)",
@@ -236,12 +213,8 @@ pub fn cmd_bfbc2_menus(default_root: &Path, args: &[String]) -> Result<(), Strin
         && !mf.is_file()
         && !module_manifest(&era).is_empty()
     {
-        fs::write(&mf, module_manifest(&era))
-            .map_err(|e| format!("write {}: {e}", mf.display()))?;
-        println!(
-            "[bfbc2-menus] wrote {} (the BFBC2 era's module)",
-            mf.display()
-        );
+        fs::write(&mf, module_manifest(&era)).map_err(|e| format!("write {}: {e}", mf.display()))?;
+        println!("[bfbc2-menus] wrote {} (the BFBC2 era's module)", mf.display());
     }
     println!(
         "[bfbc2-menus] {} -> {} ({} patch files: {lines} byte lines, {appended} strings)",
@@ -267,9 +240,7 @@ mod tests {
             assert!(!lines.is_empty(), "{menu}");
             for l in &lines {
                 let m = match l {
-                    patch::Line::Bytes { member, .. } | patch::Line::Append { member, .. } => {
-                        member
-                    }
+                    patch::Line::Bytes { member, .. } | patch::Line::Append { member, .. } => member,
                 };
                 assert!(m.starts_with(&format!("{menu}.")), "{menu}: line for {m}");
             }
@@ -301,10 +272,7 @@ mod tests {
             patched[a..a + 5].copy_from_slice(&GATE_OFF);
         }
         assert!(check_page_gates(&stock, &patched).is_ok());
-        assert!(
-            check_page_gates(&stock, &stock).is_err(),
-            "pages left gated"
-        );
+        assert!(check_page_gates(&stock, &stock).is_err(), "pages left gated");
         let mut extra = stock.clone();
         extra[0x100..0x105].copy_from_slice(&GATE_ON);
         assert!(
@@ -316,14 +284,12 @@ mod tests {
     /// `OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>` (and optionally `OPFOR_BFBC2_MENU_REF=<OPFOR's built bundle>`):
     /// every patch applies to DICE's movie; with the reference, each patched movie's `.apt` / `.const` equal OPFOR's.
     #[test]
+    #[ignore = "game: OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>"]
     fn applies_to_the_stock_bundle() {
-        let Some(p) = std::env::var_os("OPFOR_BFBC2_MENU") else {
-            return;
-        };
+        let p = opfor_vfs::game_tier::var("OPFOR_BFBC2_MENU");
         let (_, entries) = read_fbrb(Path::new(&p)).unwrap();
         let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
-        let reference =
-            std::env::var_os("OPFOR_BFBC2_MENU_REF").map(|r| read_fbrb(Path::new(&r)).unwrap().1);
+        let reference = std::env::var_os("OPFOR_BFBC2_MENU_REF").map(|r| read_fbrb(Path::new(&r)).unwrap().1);
         let mut differ = Vec::new();
         for (menu, text) in PATCHES {
             let i = entry_index(&names, menu).unwrap();
@@ -364,11 +330,7 @@ mod tests {
         }
         // OPFOR's installed main_nav also carries its Pacific War menu step (menu_install.py --step), not a patch file
         let allowed = std::env::var("OPFOR_BFBC2_MENU_REF_EXTRA").unwrap_or_default();
-        differ.retain(|n| {
-            !allowed
-                .split(',')
-                .any(|a| !a.is_empty() && a.eq_ignore_ascii_case(n))
-        });
+        differ.retain(|n| !allowed.split(',').any(|a| !a.is_empty() && a.eq_ignore_ascii_case(n)));
         assert!(differ.is_empty(), "differ from OPFOR's: {differ:?}");
     }
 }

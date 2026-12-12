@@ -13,7 +13,7 @@ battlefield-opfor/
 ├── config/                   # opfor.ini, display.ini, maps.ini, opfor.ico, launch.ini.example (launch.ini: created from it, gitignored)
 ├── user/                     # profile.ini, launch.ini, stats.txt, logs/
 ├── cache/                    # Auto-merged package.mft, bundleManifest, startup-00.fbrb, overlay-00.fbrb (+6,320 BFBC1 EN strings)
-├── ledger/                   # state.toml, step-cache.json (per-step SHA-256 cache), opfor/ (`xenolith-ledger` `opfor-ledger/1` ownership & recovery store)
+├── ledger/                   # state.toml, step-cache.json (per-step SHA-256 cache), opfor/ (`xenolith-ledger` `opfor-ledger/1` ownership & recovery store), pre-install.tsv + pre-install/ (the folder before the first install, for the uninstall)
 ├── engine/                   # Rehosted 32-bit engine runtime:
 │   ├── OPFOREngine.exe       # Mirror of 32-bit pure-Rust host (`opfor-host`)
 │   ├── frostbite.bin         # Stock Frostbite 1.5 engine payload (clean, unmodified)
@@ -69,17 +69,40 @@ battlefield-opfor/
   Times measured on the 15 GB development PC (2026-12-04): BFBC1 about 4.6 min per level (all 15: about 70 min),
   its era steps about 13 min, streaming sounds 2-3 min (needs about 5 GB of free RAM: xenolith builds the 3.2 GB
   bundle in memory); BF1943 re-import about 17 min (level shaders about 3 min per level).
+- **Uninstall (round UNINSTALL-RESTORE):** `utility\opfor-cli.exe uninstall --era all` (the same as
+  `install --uninstall --era all`, and Setup's Uninstall with *All Eras*) returns the folder to exactly what it was before
+  Setup first ran in it: every file an install step wrote is in the install ledger (the core steps `stage-engine`,
+  `bootstrap-cache`, `input-maps`, `build-hub`, `bfbc2-menus` and `sync-cache` record theirs under their own owners,
+  `opfor:core:<step>`), so each goes back to the bytes it had before the install, or is removed when it is new; what
+  the first install found under `engine\`, `cache\`, `modules\`, `work\` and `user\` and the `config\` settings
+  files is recorded in `ledger\pre-install.tsv` (with copies of their bytes), so everything the engine and the eras
+  wrote there since goes too (logs, flags, work files) and the recorded files come back; `ledger\` itself is removed
+  last. `--keep-settings` (Setup's *Keep settings & saves* box, ticked by default) keeps the player's settings and
+  saves exactly as they are: `config\opfor.ini`, `config\display.ini`, `config\maps.ini`, `config\launch.ini`,
+  `config\opfor_console_aimer.ini`, and everything under `user\` except `user\logs\` (`profile.ini`, `stats.txt`,
+  `stats_campaign.txt` and each era's folder of them, `eras\`, `base_bfbc2\`, `onslaught_times.ini`). The stock BFBC2
+  folder is never written, and the game's own settings and key bindings under
+  `Documents\Battlefield OPFOR\<era>` (the default `[paths] userdata`) are outside the folder and stay. `--dry-run`
+  counts what it would do and writes nothing. `--era <era>` takes out one era through the ledger as before (the era
+  ports' own files are not ledger-owned yet: only `--era all` removes them). An install made before this round gets
+  its pre-install record at its next install or repair: its `engine\`, `cache\`, `modules\` and `user\` are then taken
+  as the installer's and the game's, its `work\` is left as it is, and `config\` comes back to what it was at that run;
+  with no record at all, `config\` and `work\` are left as they are.
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands
 
 `rust-toolchain.toml` pins the toolchain (Rust 1.100.0 with the `i686-pc-windows-msvc` target); rustup installs it on
 the first cargo command. `.github/workflows/checks.yml` runs the checks below on GitHub: the lock without a patch,
-fmt, clippy, the tests, the `--locked` 64-bit build and the 32-bit host / dll build.
+fmt (`rustfmt.toml`: max_width 120, as the sibling repos), clippy, the tests, the `--locked` 64-bit build and the
+32-bit host / dll build; its `test-i686` job runs the 32-bit tests of opfor-host and opfor-bots (the shipped
+OPFOREngine.exe and opfor_bots.dll are 32-bit: the SEH guards, net_guard's in-place offline proof and the other
+`target_arch = "x86"` tests run only there).
 
 ```powershell
-# Run all unit tests
+# Run all unit tests (64-bit), then the 32-bit host and bot tests
 cargo test
+cargo test --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 
 # Build 64-bit Hub launcher, Setup wizard, and CLI
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
@@ -91,6 +114,26 @@ cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 pwsh crates/opfor-host/tools/host_headroom.ps1
 ```
+
+### Game-data tests (the BFO_ROOT tier)
+
+Tests that need a real install or game files are marked `#[ignore = "game: <what it reads>"]`, so `cargo test` and CI
+list them as **ignored** rather than letting them return early and pass. They run only on request, against an install:
+
+```powershell
+$env:BFO_ROOT = 'C:\path\to\battlefield-opfor'   # a checkout with its install (engine\, modules\)
+pwsh tools/game_tier.ps1                          # = cargo test --locked --workspace -- --ignored, minus the skips
+```
+
+- `BFO_ROOT` is required; tests that read only the install (the baked MP_005 `.cwnav` of the causeway real-level
+  tests, the pending patch sites' `engine\frostbite.bin`) take their data from it.
+- Tests that read one particular file also need their own variable, named in the ignore reason (for example
+  `OPFOR_BFBC2_MENU=<stock mainmenu-00.fbrb>`, `OPFOR_ICONS_STOCK`, `OPFOR_CONSOLE_MENU_BFBC1`). `game_tier.ps1`
+  skips a test whose variable is unset and prints it as `SKIPPED`; `-List` prints the skips without running.
+- Inside the tier a missing input fails the test with the variable to set (`opfor_vfs::game_tier`); nothing passes
+  without reading its data.
+- A new data-dependent test: `#[ignore = "game: ..."]`, inputs through `opfor_vfs::game_tier::{root, path, var}`,
+  and a line in `tools/game_tier.ps1` if it reads a variable of its own.
 
 ### Building against a local xenolith checkout
 

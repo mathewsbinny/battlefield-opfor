@@ -56,14 +56,7 @@ impl ShotStats {
 
     /// A bot's magazine now (`slot`, `in_mag`) and the enemy it aims at with the distance: the rounds gone since the
     /// last reading of the same slot are shots at that enemy. A reload (more rounds) or another slot only re-bases.
-    pub fn observe_magazine(
-        &mut self,
-        t: f32,
-        shooter: u32,
-        slot: u32,
-        in_mag: u32,
-        target: Option<(u32, f32)>,
-    ) {
+    pub fn observe_magazine(&mut self, t: f32, shooter: u32, slot: u32, in_mag: u32, target: Option<(u32, f32)>) {
         let prev = self.mags.insert(shooter, (slot, in_mag));
         let Some((pslot, pmag)) = prev else { return };
         if pslot != slot || in_mag >= pmag {
@@ -135,10 +128,7 @@ impl ShotStats {
                 )
             })
             .collect();
-        format!(
-            r#"{{"ev":"bot_aim","t":{t:.1},"bands":[{}]}}"#,
-            bands.join(",")
-        )
+        format!(r#"{{"ev":"bot_aim","t":{t:.1},"bands":[{}]}}"#, bands.join(","))
     }
 }
 
@@ -171,10 +161,7 @@ mod tests {
         s.observe_magazine(3.0, 1, 0, 30, Some((7, 30.0)));
         s.observe_magazine(3.1, 1, 1, 12, Some((7, 30.0)));
         assert_eq!(s.shots[2], 2);
-        assert!(
-            s.line(4.0)
-                .contains(r#""m":"25-50","shots":2,"hits":1,"rate":0.500"#)
-        );
+        assert!(s.line(4.0).contains(r#""m":"25-50","shots":2,"hits":1,"rate":0.500"#));
     }
 
     #[test]

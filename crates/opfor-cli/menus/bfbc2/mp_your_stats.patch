@@ -1,6 +1,6 @@
 # mp_your_stats.res - OPFOR menu patch (applied by build_menus.bat to the pristine bundle)
 
-# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+# Controller menus (battlefield-opfor's docs/dev/explanation/engine/menus-and-apt.md): the console pad navigation map
 mp_your_stats.apt 1BFD4 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
 
 # Weapons & Gadgets / My Stats offline (stats_screens.cpp, DEVELOPMENT_NOTES (private research notes) section 4): this movie's copy of

@@ -105,10 +105,7 @@ mod tests {
         // a Support bot beside a squadmate asks for its ammo box every tick
         let mut presses = Vec::new();
         for i in 0..90 {
-            presses.push((
-                i as f32 / 30.0,
-                w.step(i as f32 / 30.0, ask(Some(2), false)),
-            ));
+            presses.push((i as f32 / 30.0, w.step(i as f32 / 30.0, ask(Some(2), false))));
         }
         let taken: Vec<f32> = presses
             .iter()
@@ -117,10 +114,7 @@ mod tests {
             .collect();
         assert_eq!(taken, vec![0.0], "taken out once, not held");
         let used = presses.iter().filter(|(_, p)| p.use_gadget).count();
-        assert!(
-            (5..=7).contains(&used),
-            "used for about {USE_HOLD_S} s: {used} ticks"
-        );
+        assert!((5..=7).contains(&used), "used for about {USE_HOLD_S} s: {used} ticks");
         let away: Vec<f32> = presses
             .iter()
             .filter(|(_, p)| p.switch_primary)
@@ -132,8 +126,7 @@ mod tests {
         // still asking: nothing until the cooldown has passed
         assert_eq!(w.step(10.0, ask(Some(2), false)), HandsPresses::default());
         assert_eq!(
-            w.step(away[0] + COOLDOWN_S + 0.1, ask(Some(2), false))
-                .gadget_slot,
+            w.step(away[0] + COOLDOWN_S + 0.1, ask(Some(2), false)).gadget_slot,
             Some(2)
         );
     }

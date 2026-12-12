@@ -176,10 +176,7 @@ pub fn stage_engine_binaries(
 ) -> Result<EngineStageReport, String> {
     let stock = bfbc2_dir.join("BFBC2Game.exe");
     if !stock.is_file() {
-        return Err(format!(
-            "BFBC2Game.exe not found in {}",
-            bfbc2_dir.display()
-        ));
+        return Err(format!("BFBC2Game.exe not found in {}", bfbc2_dir.display()));
     }
     let err = |what: &str, e: io::Error| format!("{what}: {e}");
 
@@ -195,29 +192,22 @@ pub fn stage_engine_binaries(
     }
 
     // the payload: always the stock executable's bytes (a stock exe is never "newer")
-    let payload = deploy(&stock, &engine_dir.join("frostbite.bin"), false, false)
-        .map_err(|e| err("frostbite.bin", e))?;
+    let payload =
+        deploy(&stock, &engine_dir.join("frostbite.bin"), false, false).map_err(|e| err("frostbite.bin", e))?;
 
     // the host: the built OPFOREngine.exe, never the stock executable
     let host_dst = engine_dir.join("OPFOREngine.exe");
-    let stock_host = host_dst.is_file()
-        && same_bytes(&stock, &host_dst).map_err(|e| err("OPFOREngine.exe", e))?;
+    let stock_host = host_dst.is_file() && same_bytes(&stock, &host_dst).map_err(|e| err("OPFOREngine.exe", e))?;
     let host = match host_src {
-        Some(src) => {
-            deploy(src, &host_dst, true, stock_host).map_err(|e| err("OPFOREngine.exe", e))?
-        }
+        Some(src) => deploy(src, &host_dst, true, stock_host).map_err(|e| err("OPFOREngine.exe", e))?,
         None => Staged::NoSource,
     };
 
     // the bot DLL with its host: replaced whenever the host was, else kept when newer (a live-rebuilt pair)
     let bots = match (host_src, sources.bots.as_ref().filter(|p| p.is_file())) {
-        (Some(_), Some(src)) => deploy(
-            src,
-            &engine_dir.join(BOTS_DLL),
-            true,
-            host == Staged::Copied,
-        )
-        .map_err(|e| err(BOTS_DLL, e))?,
+        (Some(_), Some(src)) => {
+            deploy(src, &engine_dir.join(BOTS_DLL), true, host == Staged::Copied).map_err(|e| err(BOTS_DLL, e))?
+        }
         _ => Staged::NoSource,
     };
 
@@ -235,17 +225,11 @@ pub fn stage_engine_binaries(
 /// Print a report line per binary; a missing host is a warning, not an error.
 pub fn print_report(r: &EngineStageReport, engine_dir: &Path, sources: &BinarySources) {
     let show = |name: &str, s: &Staged, src: Option<&PathBuf>| {
-        let from = src.map_or_else(
-            || "no source found".to_string(),
-            |p| p.display().to_string(),
-        );
+        let from = src.map_or_else(|| "no source found".to_string(), |p| p.display().to_string());
         match s {
             Staged::Copied => println!("[engine] {name}: deployed from {from}"),
             Staged::UpToDate => println!("[engine] {name}: up to date"),
-            Staged::KeptNewer => println!(
-                "[engine] {name}: kept the newer copy in {}",
-                engine_dir.display()
-            ),
+            Staged::KeptNewer => println!("[engine] {name}: kept the newer copy in {}", engine_dir.display()),
             Staged::NoSource => {
                 println!("[engine] warning: {name} not deployed ({from}; pass --host)")
             }
@@ -257,9 +241,7 @@ pub fn print_report(r: &EngineStageReport, engine_dir: &Path, sources: &BinarySo
     match r.stale_proxy {
         StaleProxy::Absent => {}
         StaleProxy::Removed => {
-            println!(
-                "[engine] dinput8.dll: removed the retired opfor-dll proxy (the host maps the game itself)"
-            )
+            println!("[engine] dinput8.dll: removed the retired opfor-dll proxy (the host maps the game itself)")
         }
         StaleProxy::Foreign => println!(
             "[engine] dinput8.dll: not OPFOR's, left in place (the host loads the system's DINPUT8 regardless)"
@@ -288,8 +270,7 @@ mod tests {
         }
     }
     fn tmp(tag: &str) -> Tmp {
-        let p =
-            std::env::temp_dir().join(format!("opfor-engine-stage-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("opfor-engine-stage-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
         Tmp(p)
@@ -382,24 +363,12 @@ mod tests {
             (r.payload, r.host, r.stale_proxy),
             (Staged::Copied, Staged::Copied, StaleProxy::Absent)
         );
-        assert_eq!(
-            fs::read(engine.join("frostbite.bin")).unwrap(),
-            b"STOCK-PAYLOAD"
-        );
-        assert_eq!(
-            fs::read(engine.join("OPFOREngine.exe")).unwrap(),
-            b"BUILT-HOST-v2"
-        );
-        assert!(
-            !engine.join("dinput8.dll").exists(),
-            "the proxy is never deployed"
-        );
+        assert_eq!(fs::read(engine.join("frostbite.bin")).unwrap(), b"STOCK-PAYLOAD");
+        assert_eq!(fs::read(engine.join("OPFOREngine.exe")).unwrap(), b"BUILT-HOST-v2");
+        assert!(!engine.join("dinput8.dll").exists(), "the proxy is never deployed");
         assert!(!engine.join("BFBC2Game.exe").exists());
         let again = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
-        assert_eq!(
-            (again.payload, again.host),
-            (Staged::UpToDate, Staged::UpToDate)
-        );
+        assert_eq!((again.payload, again.host), (Staged::UpToDate, Staged::UpToDate));
     }
 
     #[test]
@@ -425,11 +394,11 @@ mod tests {
         assert!(!is_retired_proxy(b"MZ not ours"));
         assert!(is_retired_proxy(&proxy_like()));
         // every digest is a well-formed lower-case SHA-256 (the deployed builds also carry the identity)
-        assert!(RETIRED_PROXY_SHA256.iter().all(|d| {
-            d.len() == 64
-                && d.bytes()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-        }));
+        assert!(
+            RETIRED_PROXY_SHA256
+                .iter()
+                .all(|d| { d.len() == 64 && d.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) })
+        );
     }
 
     #[test]
@@ -461,10 +430,7 @@ mod tests {
         let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
         assert_eq!(r.host, Staged::Copied);
         assert!(r.replaced_stock_host);
-        assert_eq!(
-            fs::read(engine.join("OPFOREngine.exe")).unwrap(),
-            b"BUILT-HOST-v2"
-        );
+        assert_eq!(fs::read(engine.join("OPFOREngine.exe")).unwrap(), b"BUILT-HOST-v2");
     }
 
     #[test]
@@ -486,13 +452,6 @@ mod tests {
     #[test]
     fn missing_stock_exe_is_an_error() {
         let t = tmp("missing");
-        assert!(
-            stage_engine_binaries(
-                &t.0.join("nope"),
-                &t.0.join("engine"),
-                &BinarySources::default()
-            )
-            .is_err()
-        );
+        assert!(stage_engine_binaries(&t.0.join("nope"), &t.0.join("engine"), &BinarySources::default()).is_err());
     }
 }

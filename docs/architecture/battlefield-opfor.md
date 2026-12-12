@@ -23,7 +23,10 @@ checker, KB1).
 
 ## Folders at run time (not committed)
 `config/` (opfor.ini, display.ini, launch.ini, maps.ini), `user/` (profile, stats, logs), `cache/` (merged
-`package.mft`, `bundleManifest`, startup and overlay bundles), `ledger/` (module state), `engine/` (the staged stock
+`package.mft`, `bundleManifest`, startup and overlay bundles), `ledger/` (module state, the install ledger, the
+step cache and `pre-install.tsv`, the folder as it was before the first install: `opfor-cli uninstall --era all`
+returns the folder to it, `--keep-settings` keeping `config/*.ini` and `user/` but its logs; README, "Uninstall"),
+`engine/` (the staged stock
 engine and data), `modules/<era>/`, `utility/` (`opfor-cli.exe`, `xenolith.exe`). The game's own user data
 (settings, key bindings, screenshots) goes to `<Documents>/Battlefield OPFOR/<BFBC2 | BFBC1 | BF1943>` (bfo-fix3).
 The `.gitignore` keeps all of these, every binary and every game format out of the repository.
