@@ -583,17 +583,11 @@ mod tests {
         assert_eq!(deal(31, 2, 2), [0, 16, 15, 0, 0]);
         assert_eq!(deal(16, 2, 1), [0, 8, 8, 0, 0]);
         assert_eq!(deal(16, 2, 2), [0, 8, 8, 0, 0]);
-        assert_eq!(
-            deal(31, 2, 0),
-            [0, 16, 15, 0, 0],
-            "no human_team: as before"
-        );
+        assert_eq!(deal(31, 2, 0), [0, 16, 15, 0, 0], "no human_team: as before");
         assert_eq!(deal(31, 2, 3), [0, 16, 15, 0, 0], "out of range: as before");
         assert_eq!(deal(7, 4, 2), [0, 2, 1, 2, 2]);
         assert_eq!(
-            (0..4)
-                .map(|i| team_for_bot_beside_human(i, 4, 2))
-                .collect::<Vec<_>>(),
+            (0..4).map(|i| team_for_bot_beside_human(i, 4, 2)).collect::<Vec<_>>(),
             [1, 3, 4, 2]
         );
         assert!(is_playing_team(4) && !is_playing_team(5) && !is_playing_team(0));

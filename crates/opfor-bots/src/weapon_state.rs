@@ -288,42 +288,17 @@ mod tests {
     #[test]
     fn shot_tally_counts_magazine_drops_in_hand_only() {
         let mut t = ShotTally::default();
-        assert_eq!(
-            t.step(Some(&hand(0, &[5, 7]))),
-            None,
-            "the first reading is no shot"
-        );
+        assert_eq!(t.step(Some(&hand(0, &[5, 7]))), None, "the first reading is no shot");
         let s = t.step(Some(&hand(0, &[4, 7]))).expect("a shot");
-        assert_eq!(
-            (s.slot, s.rounds, s.in_mag, s.capacity, s.total),
-            (0, 1, 4, Some(5), 1)
-        );
+        assert_eq!((s.slot, s.rounds, s.in_mag, s.capacity, s.total), (0, 1, 4, Some(5), 1));
         assert_eq!(t.step(Some(&hand(0, &[4, 7]))), None, "no change");
         assert_eq!(t.step(Some(&hand(0, &[5, 7]))), None, "a reload");
-        assert_eq!(
-            t.step(Some(&hand(1, &[5, 7]))),
-            None,
-            "a slot change only re-reads"
-        );
-        assert_eq!(
-            t.step(Some(&hand(1, &[5, 6]))).map(|s| (s.slot, s.total)),
-            Some((1, 1))
-        );
-        assert_eq!(
-            t.step(Some(&hand(0, &[3, 6]))),
-            None,
-            "back to the primary: re-read"
-        );
-        assert_eq!(
-            t.step(Some(&hand(0, &[2, 6]))).map(|s| (s.slot, s.total)),
-            Some((0, 2))
-        );
+        assert_eq!(t.step(Some(&hand(1, &[5, 7]))), None, "a slot change only re-reads");
+        assert_eq!(t.step(Some(&hand(1, &[5, 6]))).map(|s| (s.slot, s.total)), Some((1, 1)));
+        assert_eq!(t.step(Some(&hand(0, &[3, 6]))), None, "back to the primary: re-read");
+        assert_eq!(t.step(Some(&hand(0, &[2, 6]))).map(|s| (s.slot, s.total)), Some((0, 2)));
         assert_eq!(t.step(None), None, "dead");
-        assert_eq!(
-            t.step(Some(&hand(0, &[1, 6]))),
-            None,
-            "after a gap: re-read"
-        );
+        assert_eq!(t.step(Some(&hand(0, &[1, 6]))), None, "after a gap: re-read");
         assert_eq!(t.step(Some(&hand(0, &[0, 6]))).map(|s| s.total), Some(3));
     }
 

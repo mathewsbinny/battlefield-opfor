@@ -4518,10 +4518,7 @@ mod ais_hooks {
         let Ok(mut g) = TALLY.try_lock() else {
             return;
         };
-        let Some(shot) = g
-            .get_or_insert_with(Default::default)
-            .step(weapons.as_ref())
-        else {
+        let Some(shot) = g.get_or_insert_with(Default::default).step(weapons.as_ref()) else {
             return;
         };
         drop(g);
@@ -4565,12 +4562,14 @@ mod ais_hooks {
         };
         *last = Some((ps.alive, ps.seat, now));
         drop(last);
-        let pos = ps
-            .pos_fb
-            .map_or_else(|| "null".to_owned(), |p| format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2]));
-        let seat = ps
-            .seat
-            .map_or_else(|| "null".to_owned(), |(v, i)| format!("{{\"vehicle\":\"{v:#x}\",\"seat\":{i}}}"));
+        let pos = ps.pos_fb.map_or_else(
+            || "null".to_owned(),
+            |p| format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2]),
+        );
+        let seat = ps.seat.map_or_else(
+            || "null".to_owned(),
+            |(v, i)| format!("{{\"vehicle\":\"{v:#x}\",\"seat\":{i}}}"),
+        );
         crate::host::log_line(&format!(
             r#"{{"ev":"human","t":{now:.1},"kind":"{kind}","pid":{},"team":{},"alive":{},"in_vehicle":{},"seat":{seat},"pos":{pos}}}"#,
             ps.pid, ps.team_id, ps.alive, ps.in_vehicle

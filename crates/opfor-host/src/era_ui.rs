@@ -738,7 +738,9 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         if cycle > 0 && DEV_DEPLOY_DONE.swap(0, Ordering::Relaxed) > 0 {
             let next = next_cycle_kit(DEV_DEPLOY_KIT.load(Ordering::Relaxed), cycle);
             DEV_DEPLOY_KIT.store(next, Ordering::Relaxed);
-            crate::log_line(&format!("era_ui: [dev] deploy_cycle: deployed; the next deploy takes kit {next}"));
+            crate::log_line(&format!(
+                "era_ui: [dev] deploy_cycle: deployed; the next deploy takes kit {next}"
+            ));
         }
     }
     let resends = deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed));
