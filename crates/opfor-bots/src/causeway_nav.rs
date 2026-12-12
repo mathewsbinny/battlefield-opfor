@@ -2,7 +2,7 @@
 //!
 //! - **Where the data comes from**: `modules/<era>/ai/levels/<level>/<level>.cwnav`, built on the user's machine
 //!   from their own game files by the suite (`bc2tools causeway bake`, run by Setup / `opfor-cli causeway-bake`);
-//!   battlefield-opfor ships the recipe, never the file (docs/architecture/causeway-navigation.md). `[dev] cwnav`
+//!   battlefield-opfor ships the recipe, never the file (docs/dev/explanation/bot-navigation.md). `[dev] cwnav`
 //!   names another file. The `.cwscene` the bake leaves beside it gives the vehicle spawners' seats.
 //! - **Frames**: causeway's BFBC2 bake turns Frostbite's Y-up frame Z-up as `(x, z, y)` (a mirror), the host's
 //!   Nemesis frame is `(x, -z, y)` (`hpd_nav::fb_to_nemesis`). [`SharedNav`] sits between them and mirrors every
@@ -1021,7 +1021,8 @@ impl NavWorld for SharedNav {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Per-vehicle input calibration: gains and signs between causeway-steer's axes (+ = right / nose up) and what the
-/// game does with them. 1.0 everywhere [E] until the live run identifies them (docs/plans/causeway-live-run.md).
+/// game does with them. 1.0 everywhere [E] until the live run identifies them
+/// (docs/dev/how-to/run-a-live-bot-test.md).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct InputModel {
     pub throttle: f32,
