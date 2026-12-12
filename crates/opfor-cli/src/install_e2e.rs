@@ -1647,3 +1647,145 @@ fn a_core_step_that_fails_part_way_is_recorded_too() {
             .exists()
     );
 }
+
+// ------------------------------------------------------------------------------------ live train 7 (FIX-T7-UNINST)
+
+const WAKE_DESC: &str = "Levels/WAKE_ISLAND_S_description.dbx";
+
+/// Wake's level description as `register-level` writes it: titled `title`, with the `nam` licence and the kick flag set.
+fn wake_description(title: &str) -> Vec<u8> {
+    use x360_frostbite::dbx::{self, DbxFile, Element};
+    let mut f = DbxFile::default();
+    let name = Element::text(&mut f, "field", &[("name", "Name")], title);
+    let nam = Element::text(&mut f, "item", &[], "nam");
+    let lics = Element::container(&mut f, "array", &[("name", "Licenses")], vec![nam]);
+    let kick = Element::text(&mut f, "field", &[("name", "KickIfLicenseMissing")], "true");
+    let desc = Element::container(&mut f, "complex", &[("name", "Description")], vec![name, lics, kick]);
+    let inst = Element::container(
+        &mut f,
+        "instance",
+        &[
+            ("guid", "00000000-0000-0000-0000-000000000043"),
+            ("type", "GameSharedResources.LevelDescriptionAsset"),
+        ],
+        vec![desc],
+    );
+    let part = Element::container(&mut f, "partition", &[], vec![inst]);
+    f.roots.push(part);
+    dbx::write(&f).unwrap()
+}
+
+/// The stand-ins with the writes train 7's plan C stacked on one entry of `cache\startup-00.fbrb`: bf1943-port
+/// registers Wake again (`port.rs`'s `register-level`, titled `title`), then gm3-data, a core step, cleans the licences
+/// of the console level descriptions there with its own ERA-LIC-3 scrub (sync-cache's era-tags stamp them later).
+fn train7_work(title: &'static str) -> impl Fn(&str, &InstallOpts) -> Result<(), String> {
+    move |id, o| {
+        stand_in(id, o);
+        let startup = o.opfor.join("cache/startup-00.fbrb");
+        match id {
+            "bf1943-port" => fbrb_set(&startup, WAKE_DESC, &wake_description(title)),
+            "gm3-data" => {
+                let desc = entry_of(&startup, WAKE_DESC).expect("Wake registered");
+                if let Some(clean) = crate::gm3_data::strip_console_licenses(&desc)? {
+                    fbrb_set(&startup, WAKE_DESC, &clean);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn entry_of(bundle: &Path, name: &str) -> Option<Vec<u8>> {
+    let (_, entries) = read_fbrb(bundle).unwrap();
+    entries.into_iter().find(|e| e.name == name).map(|e| e.data)
+}
+
+/// `install --repair --only bf1943` as `run_plan` runs it, with the stood-in steps' work given.
+fn repair_only_bf1943_with(opts: &InstallOpts, work: &dyn Fn(&str, &InstallOpts) -> Result<(), String>) {
+    let mut o = opts.clone();
+    o.only = vec![EraScope::Bf1943];
+    o.repair = true;
+    for step in plan_install(&o, &StepCache::load(&o.opfor)).unwrap() {
+        let id = step.spec.id;
+        if step.action != StepAction::Run {
+            continue;
+        }
+        if CORE_SYNTHETIC.contains(&id) {
+            run_step(id, &o).unwrap_or_else(|e| panic!("{id}: {e}"));
+        } else if STAND_INS.contains(&id) {
+            run_step_with(id, &o, || work(id, &o)).unwrap_or_else(|e| panic!("{id}: {e}"));
+        }
+    }
+}
+
+/// Live train 7's plan C offline. The warm install is an install from before UNINSTALL-ERAS: BF1943 is in, Wake is
+/// registered in `cache\startup-00.fbrb` and cleaned, and the ledger records none of it. `install --repair --only
+/// bf1943` then stacks bf1943-port's registration of Wake (adopting the shared startup) under gm3-data's clean (the
+/// core's layer), and `uninstall --era bf1943` refused: "cache/startup-00.fbrb: opfor:bf1943:bf1943-port's change
+/// cannot be taken out from under opfor:core:gm3-data (entry Levels/WAKE_ISLAND_S_description.dbx changed again
+/// later)". Now it takes BF1943 out, both when the clean gives the entry its bytes from before the repair back and
+/// when the repair registered it otherwise (a newer port): the entry is BF1943's, so it goes back to those bytes.
+#[test]
+fn train7_uninstall_bf1943_after_a_repair_over_an_unrecorded_install_separates_gm3s_clean() {
+    for (tag, again) in [("same", "WAKE ISLAND"), ("newer", "WAKE ISLAND (BF43-FIX-06)")] {
+        let t = tmp(&format!("train7-{tag}"));
+        let mut a = era_opts(&t, "a", false, true);
+        // the repair plans bf1943-port only with a source (stood in, never read)
+        a.bf1943_xbla = Some(t.0.join("extracted").join("bf1943"));
+        era_install_with(&a, train7_work("WAKE ISLAND")).unwrap_or_else(|(id, e)| panic!("{id}: {e}"));
+        let startup = a.opfor.join("cache/startup-00.fbrb");
+        let wake_before = entry_of(&startup, WAKE_DESC).unwrap();
+        assert_eq!(
+            crate::gm3_data::strip_console_licenses(&wake_before).unwrap(),
+            None,
+            "the install cleaned Wake's licences"
+        );
+        // an install from before UNINSTALL-ERAS: its step cache and module state there, nothing recorded (a legacy
+        // install: the repair's pre-install record lists only the settings)
+        fs::remove_dir_all(a.opfor.join("ledger/opfor")).unwrap();
+        fs::remove_file(a.opfor.join("ledger/pre-install.tsv")).unwrap();
+        assert!(a.opfor.join("ledger/step-cache.json").is_file());
+        let startup_before = fs::read(&startup).unwrap();
+
+        repair_only_bf1943_with(&a, &train7_work(again));
+        let led = open_ledger(&a.opfor).unwrap();
+        let holders = led.holders("cache/startup-00.fbrb").unwrap();
+        assert_eq!(
+            holders[..2],
+            ["opfor:bf1943:bf1943-port", "opfor:core:gm3-data"],
+            "{tag}: train 7's stack"
+        );
+        drop(led);
+        let wake_repaired = entry_of(&startup, WAKE_DESC).unwrap();
+        assert_eq!(wake_repaired == wake_before, tag == "same", "{tag}");
+
+        let full = tree(&a.opfor);
+        let dry = uninstall_eras(&a.opfor, "bf1943", false, true).unwrap_or_else(|e| panic!("{tag}: dry run: {e}"));
+        assert_eq!(tree(&a.opfor), full, "{tag}: a dry run changed the folder");
+        assert!(dry.iter().any(|l| l.contains("would be separated")), "{tag}: {dry:?}");
+        let msgs = uninstall_eras(&a.opfor, "bf1943", false, false).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        assert!(
+            msgs.iter().any(|l| l.contains("separated from under another era")),
+            "{tag}: {msgs:?}"
+        );
+        assert!(
+            all_owners(&a.opfor).iter().all(|o| !o.starts_with("opfor:bf1943:")),
+            "{tag}"
+        );
+        assert_consistent(&open_ledger(&a.opfor).unwrap());
+        // Wake's entry as it was before the repair; the startup's other entries as gm3-data and the core left them
+        assert_eq!(entry_of(&startup, WAKE_DESC).unwrap(), wake_before, "{tag}");
+        let names = |b: &[u8]| -> Vec<String> {
+            x360_frostbite::fbrb::Bundle::parse(b)
+                .unwrap()
+                .entries
+                .into_iter()
+                .map(|e| e.name)
+                .collect()
+        };
+        assert_eq!(names(&fs::read(&startup).unwrap()), names(&startup_before), "{tag}");
+        assert_eq!(modules_bf1943_left(&a.opfor), Vec::<String>::new(), "{tag}");
+        drop(t);
+    }
+}

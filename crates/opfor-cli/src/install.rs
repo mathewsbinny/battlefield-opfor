@@ -321,6 +321,21 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
     }
 }
 
+/// The console modules an `--only` install re-ports (`console-movies` refuses only their old movies); None: every
+/// installed one (no `--only`). BF1943+'s overlay runs after the check and writes no console module.
+fn console_eras_ported(opts: &InstallOpts) -> Option<Vec<&'static str>> {
+    if opts.only.is_empty() {
+        return None;
+    }
+    let mut out: Vec<&'static str> = Vec::new();
+    for e in &opts.only {
+        if matches!(e, EraScope::Bfbc1 | EraScope::Bf1943 | EraScope::Onslaught) && !out.contains(&e.as_str()) {
+            out.push(e.as_str());
+        }
+    }
+    Some(out)
+}
+
 /// `--only bfbc1,bf1943`: the era names of [`EraScope`] other than `core`.
 fn parse_only(v: &str) -> Result<Vec<EraScope>, String> {
     let mut out = Vec::new();
@@ -1234,7 +1249,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_onslaught(&opts.opfor, &a)
         }
-        "console-movies" => crate::stext_guard::guard(&opts.opfor),
+        "console-movies" => crate::stext_guard::guard(&opts.opfor, console_eras_ported(opts).as_deref()),
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
@@ -1986,6 +2001,15 @@ mod tests {
         assert_eq!(action("bf1943-port"), StepAction::Run);
         assert_eq!(action("mp-navmeshes"), StepAction::SkipOptOut);
         assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
+        // FIX-T7-UNINST: console-movies refuses only the re-ported console eras' movies
+        assert_eq!(action("console-movies"), StepAction::Run);
+        assert_eq!(console_eras_ported(&opts), Some(vec!["bf1943"]));
+        opts.only = parse_only("vietnam,onslaught,bf1943,bfbc1,bf1943plus").unwrap();
+        assert_eq!(console_eras_ported(&opts), Some(vec!["onslaught", "bf1943", "bfbc1"]));
+        opts.only = parse_only("vietnam").unwrap();
+        assert_eq!(console_eras_ported(&opts), Some(vec![]));
+        opts.only.clear();
+        assert_eq!(console_eras_ported(&opts), None);
         assert!(parse_only("core").is_err());
         assert!(parse_only("").is_err());
     }

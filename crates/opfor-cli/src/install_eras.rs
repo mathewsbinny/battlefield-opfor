@@ -25,8 +25,10 @@
 //! - **Single-era uninstall** ([`uninstall_owner`]): the era's owners go from the last step to the first. A file where
 //!   the era's layer is buried under another era's (the shared startup bundle: BFBC1's level registration under
 //!   BF1943's kit set) is separated: the era's own change (its prior against the layer above's prior, i.e. its
-//!   value) is taken out of the file entry by entry (bundles) or line by line (text) ([`unmerge`]), the layer is
-//!   spliced out and the owner on top restates the result. A file the era created goes whole, with the layers other
+//!   value) is taken out of the file entry by entry (bundles) or line by line (text) ([`unmerge_for`]), the layer is
+//!   spliced out and the owner on top restates the result. An entry a later layer changed again is refused, but for
+//!   one the later layers gave back its prior bytes and for the era's own level registrations ([`era_entry`]: what
+//!   gm3-data's licence clean did to them goes with the era). A file the era created goes whole, with the layers other
 //!   eras put on it. The era's manifest is then written as an install without the era writes it (`enabled = false`),
 //!   and `sync-cache` runs again (recorded).
 
@@ -483,7 +485,8 @@ pub fn uninstall_owner(led: &mut Ledger, opfor: &Path, owner: &str, dry_run: boo
             .ok_or_else(|| format!("{rel}: {}'s layer keeps no copy of {owner}'s file", above[0]))?;
         let read = |p: &Path| fs::read(p).map_err(|e| format!("read {}: {e}", p.display()));
         let path = opfor.join(&rel);
-        let new = unmerge(&read(&path)?, &read(&prior)?, &read(&value)?).map_err(|e| {
+        let own = era_entry(family_of_owner(owner));
+        let new = unmerge_for(&read(&path)?, &read(&prior)?, &read(&value)?, &own).map_err(|e| {
             format!(
                 "{rel}: {owner}'s change cannot be taken out from under {} ({e}); uninstall that era first",
                 above.join(", ")
@@ -558,15 +561,33 @@ pub fn prune_empty_dirs(opfor: &Path, families: &[&str]) -> Result<usize, String
 
 // ------------------------------------------------------------------------------------------------------------ unmerge
 
-/// `current` without the change one layer made (`prior` -> `value`), the later layers' changes kept: entry by entry
-/// for FbRB bundles, line by line for text.
+/// Whether a shared bundle's entry is era `family`'s own: the registration of one of its levels (`Levels/<level>.dbx`,
+/// `Levels/<level>_description.dbx`, as [`crate::era_tags::era_tag_for_level_entry`] names them). Another era's and
+/// the core's entries are not.
+pub fn era_entry(family: &str) -> impl Fn(&str) -> bool + use<> {
+    let tag = match family {
+        "bf1943" => Some("PACIFIC"),
+        "bfbc1" => Some("BC1"),
+        _ => None,
+    };
+    move |name: &str| tag.is_some() && crate::era_tags::era_tag_for_level_entry(name) == tag
+}
+
+/// `current` without the change one layer of era `own`'s made (`prior` -> `value`), the later layers' changes kept:
+/// entry by entry for FbRB bundles, line by line for text. A bundle entry the layer changed and a later layer changed
+/// again is no clash (round FIX-T7-UNINST) when:
+/// - the later layers gave it back its prior bytes: nothing of the layer's change is left in it;
+/// - it is the era's own (`own`, [`era_entry`]): what a later layer did to it was done to the era's entry (gm3-data
+///   cleaning the licences of the era's level descriptions in `cache\startup-00.fbrb`), so with the era taken out it
+///   goes back to its prior.
 ///
 /// # Errors
-/// The layer's change and a later one touch the same entry or line, or the file is neither a bundle nor text.
-pub fn unmerge(current: &[u8], prior: &[u8], value: &[u8]) -> Result<Vec<u8>, String> {
+/// The layer's change and a later one touch the same entry (any other) or line, or the file is neither a bundle nor
+/// text.
+pub fn unmerge_for(current: &[u8], prior: &[u8], value: &[u8], own: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
     let is_fbrb = |b: &[u8]| b.starts_with(b"FbRB");
     if is_fbrb(current) && is_fbrb(prior) && is_fbrb(value) {
-        return unmerge_fbrb(current, prior, value);
+        return unmerge_fbrb(current, prior, value, own);
     }
     match (
         std::str::from_utf8(current),
@@ -582,7 +603,7 @@ fn same(a: &BundleEntry, b: &BundleEntry) -> bool {
     a.name == b.name && a.type_name == b.type_name && a.flags == b.flags && a.data == b.data
 }
 
-fn unmerge_fbrb(current: &[u8], prior: &[u8], value: &[u8]) -> Result<Vec<u8>, String> {
+fn unmerge_fbrb(current: &[u8], prior: &[u8], value: &[u8], own: &dyn Fn(&str) -> bool) -> Result<Vec<u8>, String> {
     let parse = |b: &[u8]| Bundle::parse(b).map_err(|e| e.to_string());
     let (c, p, v) = (parse(current)?, parse(prior)?, parse(value)?);
     let first = |b: &Bundle| -> BTreeMap<String, BundleEntry> {
@@ -600,10 +621,14 @@ fn unmerge_fbrb(current: &[u8], prior: &[u8], value: &[u8]) -> Result<Vec<u8>, S
             (None, Some(_)) => {}
             // the layer changed it
             (Some(pe), Some(ve)) if !same(pe, ve) => {
-                if !same(e, ve) {
+                if same(e, ve) || own(&e.name) {
+                    out.push(pe.clone());
+                } else if same(e, pe) {
+                    // a later layer gave it back its prior bytes
+                    out.push(e.clone());
+                } else {
                     return Err(format!("entry {} changed again later", e.name));
                 }
-                out.push(pe.clone());
             }
             _ => out.push(e.clone()),
         }
@@ -692,6 +717,11 @@ fn unmerge_text(current: &str, prior: &str, value: &str) -> Result<String, Strin
 mod tests {
     use super::*;
 
+    /// A layer of no era's own entries.
+    fn unmerge(current: &[u8], prior: &[u8], value: &[u8]) -> Result<Vec<u8>, String> {
+        unmerge_for(current, prior, value, &|_| false)
+    }
+
     fn bundle(entries: &[(&str, &[u8])]) -> Vec<u8> {
         Bundle {
             version: 2,
@@ -720,6 +750,40 @@ mod tests {
         // the later layer changed the layer's own change: refused
         let clash = bundle(&[("a", b"a9"), ("b", b"b"), ("x", b"x")]);
         assert!(unmerge(&clash, &prior, &value).is_err());
+    }
+
+    /// LIVE-TRAIN-7: `install --only bf1943 --repair` re-registered Wake in `cache\startup-00.fbrb` (bf1943-port's
+    /// layer), gm3-data cleaned its licences again (the core's layer on top), and `uninstall --era bf1943` refused:
+    /// "entry Levels/WAKE_ISLAND_S_description.dbx changed again later".
+    #[test]
+    fn unmerge_for_an_era_takes_its_level_entries_back_from_under_a_later_layer() {
+        let wake = "Levels/WAKE_ISLAND_S_description.dbx";
+        // before the repair: Wake registered and cleaned by an earlier install, a core entry
+        let prior = bundle(&[(wake, b"wake clean"), ("Menu/core.dbx", b"core")]);
+        // the port registers it again (with its licence)
+        let value = bundle(&[(wake, b"wake licensed"), ("Menu/core.dbx", b"core")]);
+        let bf1943 = era_entry("bf1943");
+        // gm3-data cleans it back to the prior's bytes: nothing of the port's change is left, for any era
+        let current = bundle(&[(wake, b"wake clean"), ("Menu/core.dbx", b"core 2")]);
+        let want = bundle(&[(wake, b"wake clean"), ("Menu/core.dbx", b"core 2")]);
+        assert_eq!(unmerge(&current, &prior, &value).unwrap(), want);
+        assert_eq!(unmerge_for(&current, &prior, &value, &bf1943).unwrap(), want);
+        // a later layer made something else of it: BF1943's own level entry goes back to its prior ...
+        let current = bundle(&[(wake, b"wake licensed, cleaned"), ("Menu/core.dbx", b"core 2")]);
+        let e = unmerge(&current, &prior, &value).unwrap_err();
+        assert_eq!(e, format!("entry {wake} changed again later"));
+        assert_eq!(unmerge_for(&current, &prior, &value, &bf1943).unwrap(), want);
+        // ... but not for another era, and not a core entry
+        assert!(unmerge_for(&current, &prior, &value, &era_entry("bfbc1")).is_err());
+        let value = bundle(&[(wake, b"wake clean"), ("Menu/core.dbx", b"core bf1943")]);
+        let current = bundle(&[(wake, b"wake clean"), ("Menu/core.dbx", b"core bf1943 + gm3")]);
+        assert!(unmerge_for(&current, &prior, &value, &bf1943).is_err());
+        // the eras' level entries
+        assert!(bf1943("Levels/CORAL_SEA.dbx") && bf1943("levels/iwo_jima_s_description.dbx"));
+        assert!(!bf1943("Levels/MP_012_description.dbx") && !bf1943("Menu/pacific_shared_config.dbx"));
+        let bfbc1 = era_entry("bfbc1");
+        assert!(bfbc1("Levels/MP_HARBOUR_DAY1_description.dbx") && !bfbc1(wake));
+        assert!(!era_entry("onslaught")(wake) && !era_entry("core")(wake));
     }
 
     #[test]
