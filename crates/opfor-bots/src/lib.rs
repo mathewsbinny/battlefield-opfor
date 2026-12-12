@@ -30,11 +30,9 @@ mod causeway_nav;
 #[cfg(test)]
 mod causeway_tests;
 mod combat_log;
-mod combat_log;
 #[cfg(test)]
 mod contract_tests;
 mod craft;
-mod fall_watch;
 mod fall_watch;
 mod host;
 mod hpd_nav;
