@@ -241,7 +241,11 @@ fn every_network_function_is_guarded() {
         ("wininet.dll", "HttpSendRequestExW"),
     ];
     for (dll, name) in NET02 {
-        assert_eq!(cover(dll, name), Some(Guarded), "{dll}!{name}: TEST-GAPS1's gap is guarded");
+        assert_eq!(
+            cover(dll, name),
+            Some(Guarded),
+            "{dll}!{name}: TEST-GAPS1's gap is guarded"
+        );
     }
     let guarded = TABLE.iter().filter(|(_, _, c)| *c == Guarded).count();
     assert_eq!(
@@ -249,7 +253,11 @@ fn every_network_function_is_guarded() {
         super::guarded().len() + super::GUARDED_EXTENSIONS.len(),
         "every guarded entry is a hook"
     );
-    assert_eq!(guarded, 26 + 26 + 1, "TEST-GAPS1's 26 guarded, NET-02's 26, the WSASendMsg extension");
+    assert_eq!(
+        guarded,
+        26 + 26 + 1,
+        "TEST-GAPS1's 26 guarded, NET-02's 26, the WSASendMsg extension"
+    );
 }
 
 /// Every name in the table is a real export of the system DLL (no typo hides a function), on this machine.
