@@ -349,8 +349,13 @@ impl SetupApp {
         }
         if self.enable_bf1943 {
             let p = PathBuf::from(self.bf1943_xbla.trim());
-            if self.bf1943_xbla.trim().is_empty() || !p.is_file() {
-                return Err("BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned());
+            // the STFS package, or the folder it was extracted into (holding dist\xenon\): opfor-cli takes either
+            let extracted = p.join("dist").join("xenon").is_dir();
+            if self.bf1943_xbla.trim().is_empty() || !(p.is_file() || extracted) {
+                return Err(
+                    "BF1943 is enabled but the BF1943 XBLA package (or extracted folder with dist\\xenon\\) is empty or missing."
+                        .to_owned(),
+                );
             }
         }
         if self.enable_onslaught {

@@ -960,6 +960,10 @@ fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
 }
 
 /// [`run_step`] with the step's work given (the e2e tests stand in for the steps that need console sources).
+///
+/// A step that fails still has what it wrote before it stopped recorded (round FIX-T6-MISC: train 6's BF1943 port
+/// stopped at Stage 3/3 before its capture, and `uninstall --era bf1943` left 216 of its files behind). The step's
+/// error is returned after the record; a record that fails too is named with it.
 fn run_step_with(step_id: &str, opts: &InstallOpts, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     if step_id != "preflight" && restore::PreInstall::ensure(&opts.opfor)? {
         println!(
@@ -969,16 +973,53 @@ fn run_step_with(step_id: &str, opts: &InstallOpts, work: impl FnOnce() -> Resul
     }
     let capture = restore::StepCapture::begin(&opts.opfor, step_id);
     let era_capture = eras::EraCapture::begin(&opts.opfor, step_id)?;
-    work()?;
-    if let Some(c) = capture {
-        println!("  [ledger] {}", c.finish(&opts.opfor)?);
+    let res = work();
+    let recorded = finish_captures(&opts.opfor, capture, era_capture);
+    match (res, recorded) {
+        (Ok(()), Ok(lines)) => {
+            for line in lines {
+                println!("  [ledger] {line}");
+            }
+            Ok(())
+        }
+        (Ok(()), Err(e)) => Err(e),
+        (Err(e), Ok(lines)) => {
+            println!("  [ledger] {step_id} failed; what it wrote before it stopped is recorded:");
+            for line in lines {
+                println!("  [ledger] {line}");
+            }
+            Err(e)
+        }
+        (Err(e), Err(rec)) => Err(format!(
+            "{e}\n  [ledger] and what {step_id} wrote before it stopped could not be recorded: {rec}"
+        )),
     }
-    if let Some(c) = era_capture {
-        for line in c.finish(&opts.opfor)? {
-            println!("  [ledger] {line}");
+}
+
+/// Records what a step wrote, through both captures (either may be None): their summary lines. Both are finished
+/// even when the first fails (an era capture's copies aside are removed only by its finish); the first error wins.
+fn finish_captures(
+    opfor: &Path,
+    capture: Option<restore::StepCapture>,
+    era_capture: Option<eras::EraCapture>,
+) -> Result<Vec<String>, String> {
+    let mut lines = Vec::new();
+    let mut err = None;
+    if let Some(c) = capture {
+        match c.finish(opfor) {
+            Ok(l) => lines.push(l),
+            Err(e) => err = Some(e),
         }
     }
-    Ok(())
+    if let Some(c) = era_capture {
+        match c.finish(opfor) {
+            Ok(l) => lines.extend(l),
+            Err(e) => {
+                err.get_or_insert(e);
+            }
+        }
+    }
+    err.map_or(Ok(lines), Err)
 }
 
 fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
@@ -1333,13 +1374,13 @@ pub fn uninstall_eras(
             // recorded as the install's own sync-cache step records it
             let capture = restore::StepCapture::begin(opfor, "sync-cache");
             let era_capture = eras::EraCapture::begin(opfor, "sync-cache")?;
-            if crate::cmd_sync_cache(opfor).is_ok() {
-                if let Some(c) = capture {
-                    actions.push(c.finish(opfor)?);
-                }
-                if let Some(c) = era_capture {
-                    actions.extend(c.finish(opfor)?);
-                }
+            // a sync-cache that fails part way still has what it wrote recorded (round FIX-T6-MISC)
+            let res = crate::cmd_sync_cache(opfor);
+            actions.extend(finish_captures(opfor, capture, era_capture)?);
+            if let Err(e) = res {
+                actions.push(format!(
+                    "sync-cache failed ({e}); what it wrote before it stopped is recorded"
+                ));
             }
         }
     }

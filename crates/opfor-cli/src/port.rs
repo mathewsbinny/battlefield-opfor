@@ -636,6 +636,48 @@ pub fn mirror_extracted(src: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, Stri
     Ok(out)
 }
 
+/// Stage 3's menu export: `xenolith export-bf1943-menu` writes BF1943's menu art, fonts and UI sounds into
+/// `modules\bf1943\` from `xbla`, the STFS package or the folder it was extracted into (xenolith reads either, only
+/// reading: round FIX-T6-MISC, train 6's os error 5), then the Hub gets the logo.
+///
+/// # Errors
+/// xenolith failed, or the logo could not be copied.
+pub(crate) fn export_bf1943_menu(xenolith: &Path, xbla: &Path, opfor_dir: &Path) -> Result<(), String> {
+    let mod_dir = opfor_dir.join("modules").join("bf1943");
+    let msg = run_xenolith(
+        xenolith,
+        &[
+            "export-bf1943-menu".into(),
+            xbla.display().to_string(),
+            mod_dir.display().to_string(),
+        ],
+    )?;
+    println!("  {msg}");
+    install_bf1943_hub_logo(opfor_dir)
+}
+
+/// The Hub's BF1943 logo from the menu export's `art\x360\bf1943_logo.png`, when the export made one.
+///
+/// # Errors
+/// The copy failed.
+pub(crate) fn install_bf1943_hub_logo(opfor_dir: &Path) -> Result<(), String> {
+    let logo_src = opfor_dir
+        .join("modules")
+        .join("bf1943")
+        .join("art")
+        .join("x360")
+        .join("bf1943_logo.png");
+    if logo_src.is_file() {
+        let hub_logo = opfor_dir.join("modules").join("hub").join("logo_bf1943.png");
+        if let Some(p) = hub_logo.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
+        println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
+    }
+    Ok(())
+}
+
 pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), String> {
     let xbla = flag_val(args, "--xbla")
         .ok_or("usage: opfor-cli port-bf1943 --xbla <file|extracted folder> --bfbc2 <dir> --opfor <dir>")?;
@@ -931,24 +973,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
 
     println!("[Stage 3/3] Exporting BF1943 Hub logo, menu art, fonts, and UI SFX...");
-    let msg = run_xenolith(
-        &xenolith,
-        &[
-            "export-bf1943-menu".into(),
-            xbla.display().to_string(),
-            mod_dir.display().to_string(),
-        ],
-    )?;
-    println!("  {msg}");
-    let logo_src = mod_dir.join("art").join("x360").join("bf1943_logo.png");
-    if logo_src.is_file() {
-        let hub_logo = opfor_dir.join("modules").join("hub").join("logo_bf1943.png");
-        if let Some(p) = hub_logo.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
-        println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
-    }
+    export_bf1943_menu(&xenolith, &xbla, &opfor_dir)?;
     // Zero-state level staging (XM10 / WW2B5): when `modules/bf1943/levels/<lv>/` does not yet
     // exist on a clean install, seed each level and `ww2_common` from the converted `ported/`
     // XBLA bundles and stock `mp_common` overlays so shaders, SCR4b, CV12b, and era-parity run

@@ -851,8 +851,34 @@ fn era_opts(t: &Tmp, sub: &str, bfbc1: bool, bf1943: bool) -> InstallOpts {
 /// the chosen eras' steps (each through the installer's capture), the rest (input-maps, bfbc2-menus, console-movies)
 /// left out.
 fn era_install(opts: &InstallOpts) {
+    era_install_with(opts, |id, o| {
+        stand_in(id, o);
+        Ok(())
+    })
+    .unwrap_or_else(|(id, e)| panic!("{id}: {e}"));
+}
+
+/// [`era_install`] with the stood-in steps' work given (`work(id, opts)`). As `run_plan`, it stops at the first step
+/// that fails: `Err((step, error))`, that step not cached.
+fn era_install_with(
+    opts: &InstallOpts,
+    work: impl Fn(&str, &InstallOpts) -> Result<(), String>,
+) -> Result<(), (String, String)> {
+    era_install_until(opts, None, work)
+}
+
+/// [`era_install_with`], stopping (Ok) before step `stop_before` when given.
+fn era_install_until(
+    opts: &InstallOpts,
+    stop_before: Option<&str>,
+    work: impl Fn(&str, &InstallOpts) -> Result<(), String>,
+) -> Result<(), (String, String)> {
     let mut cache = StepCache::load(&opts.opfor);
-    for spec in INSTALL_GRAPH {
+    let stop = stop_before.map(|s| INSTALL_GRAPH.iter().position(|g| g.id == s).expect("a step"));
+    for (i, spec) in INSTALL_GRAPH.iter().enumerate() {
+        if stop.is_some_and(|s| i >= s) {
+            break;
+        }
         let chosen = match spec.era {
             EraScope::Bfbc1 => opts.enable_bfbc1,
             EraScope::Bf1943 => opts.enable_bf1943,
@@ -864,22 +890,20 @@ fn era_install(opts: &InstallOpts) {
         if !chosen {
             continue;
         }
-        if CORE_SYNTHETIC.contains(&id) {
-            run_step(id, opts).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let res = if CORE_SYNTHETIC.contains(&id) {
+            run_step(id, opts)
         } else if STAND_INS.contains(&id) {
-            run_step_with(id, opts, || {
-                stand_in(id, opts);
-                Ok(())
-            })
-            .unwrap_or_else(|e| panic!("{id}: {e}"));
+            run_step_with(id, opts, || work(id, opts))
         } else {
             continue;
-        }
+        };
+        res.map_err(|e| (id.to_string(), e))?;
         cache
             .entries
             .insert(id.to_string(), step_hash_and_outputs(spec, opts).0);
         cache.save(&opts.opfor).unwrap();
     }
+    Ok(())
 }
 
 /// The installed folder: every file and folder but the installer's own state (`ledger\`, whose records and step
@@ -1319,4 +1343,307 @@ fn manifest_writers_outside_an_install_go_through_the_ledger() {
     run_steps(&a, &["write-manifests"]);
     uninstall_eras(&a.opfor, "bf1943", false, false).unwrap();
     assert_consistent(&open_ledger(&a.opfor).unwrap());
+}
+
+// ------------------------------------------------------------------------------------ live train 6 (FIX-T6-MISC)
+
+/// An extracted BF1943 XBLA folder holding a main menu bundle (when `menu`), made read-only (files and folders), with a
+/// handle on one file that lets others only read it. Returns that handle.
+fn read_only_extracted_xbla(dir: &Path, menu: bool) -> fs::File {
+    let mut files: Vec<(&str, Vec<u8>)> = vec![
+        ("default.xex", b"xex".to_vec()),
+        ("dist/xenon/levels/wake_island_s/level-00.fbrb", b"wake".to_vec()),
+    ];
+    if menu {
+        files.push((
+            "dist/xenon/menu/main/mainmenu-00.fbrb",
+            x360_frostbite::fbrb::build(&[("Menu/Main.dbx", "<non-resource>", b"xbox menu")], false),
+        ));
+    }
+    for (f, b) in &files {
+        put(&dir.join(f), b);
+    }
+    let mut dirs = BTreeSet::new();
+    for (f, _) in &files {
+        let mut p = dir.join(f);
+        while let Some(parent) = p.parent().map(Path::to_path_buf) {
+            if !parent.starts_with(dir) {
+                break;
+            }
+            dirs.insert(parent.clone());
+            p = parent;
+        }
+    }
+    for p in files.iter().map(|(f, _)| dir.join(f)).chain(dirs) {
+        let mut perm = fs::metadata(&p).unwrap().permissions();
+        perm.set_readonly(true);
+        fs::set_permissions(&p, perm).unwrap();
+    }
+    let mut o = fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.share_mode(1); // FILE_SHARE_READ only
+    }
+    o.open(dir.join("dist/xenon/levels/wake_island_s/level-00.fbrb"))
+        .unwrap()
+}
+
+/// `bf1943-port`'s stages, the real ones where they run offline without EA data:
+/// - Stage 1 (real): the source checked as the preflight checks it, then read into `work\bf1943\extracted`
+///   (`port::mirror_extracted`);
+/// - Stage 2 (stood in, [`stand_in`]): `xenolith port-fbrb` needs the real BFBC2 and BF1943 bundles;
+/// - Stage 3 (real): the menu export over the source folder itself, as train 6 ran it. With `OPFOR_E2E_XENOLITH` naming
+///   a built `xenolith.exe` it is `port::export_bf1943_menu` (the exe's `export-bf1943-menu`, as the port runs it);
+///   otherwise the same xenolith code in process (`menu_export::export_bf1943_menu_assets`, the function that exe
+///   command calls), then the Hub logo as the port installs it.
+fn real_bf1943_port(opts: &InstallOpts) -> Result<(), String> {
+    let xbla = opts.bf1943_xbla.clone().ok_or("bf1943-port requires --bf1943-xbla")?;
+    crate::preflight::validate_bf1943_source(&xbla)?;
+    let raw = opts.opfor.join("work").join("bf1943").join("extracted");
+    let files = crate::port::mirror_extracted(&xbla, &raw)?;
+    println!("  Extracted {} files", files.len());
+    stand_in("bf1943-port", opts);
+    if let Some(exe) = std::env::var_os("OPFOR_E2E_XENOLITH")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
+        return crate::port::export_bf1943_menu(&exe, &xbla, &opts.opfor);
+    }
+    let m = opts.opfor.join("modules").join("bf1943");
+    let rep =
+        x360_frostbite::menu_export::export_bf1943_menu_assets(&xbla, &m.join("art").join("x360"), &m.join("sfx"))
+            .map_err(|e| format!("xenolith export-bf1943-menu failed: {e}"))?;
+    println!(
+        "  Exported BF1943 menu assets: {} PNGs, {} WAVs",
+        rep.pngs_exported, rep.wavs_exported
+    );
+    crate::port::install_bf1943_hub_logo(&opts.opfor)
+}
+
+/// The port's work folder (`work\bf1943\`, the mirrored source: not recorded, kept by a single-era uninstall as with
+/// an STFS package) taken away, with `work\` when it is left empty.
+fn drop_port_work(opfor: &Path) {
+    let w = opfor.join("work").join("bf1943");
+    assert!(
+        w.join("extracted").is_dir(),
+        "the port read its source into its work folder"
+    );
+    fs::remove_dir_all(&w).unwrap();
+    let _ = fs::remove_dir(opfor.join("work"));
+}
+
+fn modules_bf1943_left(opfor: &Path) -> Vec<String> {
+    files_under(opfor)
+        .into_iter()
+        .filter(|f| f.starts_with("modules/bf1943/") && f != "modules/bf1943/manifest.toml")
+        .collect()
+}
+
+/// Live train 6's plan C offline: `--bf1943-xbla` is a read-only extracted folder (one file held by another handle),
+/// the port's real stages read it (the menu export too: train 6's os error 5), the install completes, and
+/// `uninstall --era bf1943` leaves the folder as an install of the core and BFBC1 alone; the source is unchanged.
+#[test]
+fn train6_the_real_port_stages_read_a_read_only_extracted_folder_and_uninstall_bf1943_takes_them_out() {
+    let t = tmp("train6");
+    let xbla = t.0.join("extracted").join("bf1943");
+    let held = read_only_extracted_xbla(&xbla, true);
+    let source_before = tree(&xbla);
+    let mut a = era_opts(&t, "a", true, true);
+    a.bf1943_xbla = Some(xbla.clone());
+    let (before_files, before_dirs) = tree(&a.opfor);
+
+    era_install_with(&a, |id, o| {
+        if id == "bf1943-port" {
+            real_bf1943_port(o)
+        } else {
+            stand_in(id, o);
+            Ok(())
+        }
+    })
+    .unwrap_or_else(|(id, e)| panic!("{id}: {e}"));
+    assert!(a.opfor.join("modules/bf1943/art/x360").is_dir(), "the menu export ran");
+    assert!(a.opfor.join("modules/bf1943/sfx").is_dir(), "the menu export ran");
+    let led = open_ledger(&a.opfor).unwrap();
+    assert!(
+        led.owner_files("opfor:bf1943:bf1943-port").unwrap().len() >= 3,
+        "{:?}",
+        led.owner_files("opfor:bf1943:bf1943-port")
+    );
+    assert_consistent(&led);
+    drop(led);
+
+    let full = tree(&a.opfor);
+    uninstall_eras(&a.opfor, "bf1943", false, true).unwrap();
+    assert_eq!(tree(&a.opfor), full, "a dry run changed the folder");
+    let msgs = uninstall_eras(&a.opfor, "bf1943", false, false).unwrap();
+    assert!(
+        msgs.iter()
+            .any(|l| l.starts_with("opfor:bf1943:bf1943-port") && l.contains("reverted")),
+        "{msgs:?}"
+    );
+    assert_eq!(modules_bf1943_left(&a.opfor), Vec::<String>::new());
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+
+    drop_port_work(&a.opfor);
+    let b = era_opts(&t, "b", true, false);
+    era_install(&b);
+    let ((a_files, a_dirs), a_state) = installed(&a.opfor);
+    let ((b_files, b_dirs), b_state) = installed(&b.opfor);
+    let diff = differing(&a_files, &b_files);
+    assert!(diff.is_empty(), "--era bf1943 after the real port stages: {diff:?}");
+    assert_eq!(a_dirs, b_dirs, "folders");
+    assert_eq!(a_state, b_state, "ledger/state.toml");
+
+    uninstall_eras(&a.opfor, "all", false, false).unwrap();
+    let (after_files, after_dirs) = tree(&a.opfor);
+    let diff = differing(&before_files, &after_files);
+    assert!(diff.is_empty(), "--era all: {diff:?}");
+    assert_eq!(after_dirs, before_dirs, "folders");
+
+    assert_eq!(tree(&xbla), source_before, "the extracted source is unchanged");
+    assert!(fs::metadata(xbla.join("default.xex")).unwrap().permissions().readonly());
+    drop(held);
+    unlock_tree(&t.0);
+}
+
+/// A port step that fails part way (Stage 3's menu export, as in train 6, after Stage 2 wrote BF1943's module files,
+/// its level registration into the shared startup bundle and BFBC1's startup) stops the install, but what it wrote is
+/// recorded: `uninstall --era bf1943` then leaves the folder as an install of the core and BFBC1 up to that step (and
+/// the uninstall's own sync-cache) leaves it, and `--era all` as it was before the install. Before FIX-T6-MISC the
+/// capture never ran and every one of those files stayed.
+#[test]
+fn train6_a_port_step_that_fails_part_way_is_recorded_and_uninstall_bf1943_takes_it_out() {
+    let t = tmp("train6-fail");
+    let xbla = t.0.join("extracted").join("bf1943");
+    // an extracted folder without the main menu: the preflight and Stage 1 take it, Stage 3's export stops
+    let held = read_only_extracted_xbla(&xbla, false);
+    let mut a = era_opts(&t, "a", true, true);
+    a.bf1943_xbla = Some(xbla.clone());
+    let (before_files, before_dirs) = tree(&a.opfor);
+
+    let (id, err) = era_install_with(&a, |id, o| {
+        if id == "bf1943-port" {
+            real_bf1943_port(o)
+        } else {
+            stand_in(id, o);
+            Ok(())
+        }
+    })
+    .unwrap_err();
+    assert_eq!(id, "bf1943-port");
+    assert!(
+        err.contains("export-bf1943-menu") && err.contains("mainmenu-00.fbrb"),
+        "{err}"
+    );
+    assert!(
+        !StepCache::load(&a.opfor).entries.contains_key("bf1943-port"),
+        "a failed step is not cached"
+    );
+
+    let led = open_ledger(&a.opfor).unwrap();
+    let port = led.owner_files("opfor:bf1943:bf1943-port").unwrap();
+    for f in [
+        "modules/bf1943/levels/wake_island_s/level-00.fbrb",
+        "modules/bf1943/menu/main/mainmenu-00.fbrb",
+    ] {
+        assert!(
+            port.iter().any(|p| p.eq_ignore_ascii_case(f)),
+            "{f} not recorded: {port:?}"
+        );
+    }
+    assert_eq!(
+        led.holders("cache/startup-00.fbrb").unwrap(),
+        [
+            "opfor:core:bootstrap-cache",
+            "opfor:bfbc1:bfbc1-port",
+            "opfor:bf1943:bf1943-port"
+        ],
+        "the failed step's registration is its layer"
+    );
+    assert_eq!(
+        led.holders("modules/bfbc1/async/startup-00.fbrb").unwrap(),
+        ["opfor:bfbc1:bfbc1-ui-parity", "opfor:bf1943:bf1943-port"]
+    );
+    assert_consistent(&led);
+    drop(led);
+    assert!(!modules_bf1943_left(&a.opfor).is_empty());
+
+    let msgs = uninstall_eras(&a.opfor, "bf1943", false, false).unwrap();
+    assert!(
+        msgs.iter()
+            .any(|l| l.starts_with("opfor:bf1943:bf1943-port") && l.contains("reverted")),
+        "{msgs:?}"
+    );
+    assert_eq!(modules_bf1943_left(&a.opfor), Vec::<String>::new(), "{msgs:?}");
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+
+    // the reference: core + BFBC1 up to the same step, then the sync-cache the uninstall runs
+    drop_port_work(&a.opfor);
+    let b = era_opts(&t, "b", true, false);
+    era_install_until(&b, Some("bf1943-port"), |id, o| {
+        stand_in(id, o);
+        Ok(())
+    })
+    .unwrap();
+    run_steps(&b, &["sync-cache"]);
+    let ((a_files, a_dirs), a_state) = installed(&a.opfor);
+    let ((b_files, b_dirs), b_state) = installed(&b.opfor);
+    let diff = differing(&a_files, &b_files);
+    assert!(diff.is_empty(), "--era bf1943 after a failed port: {diff:?}");
+    assert_eq!(a_dirs, b_dirs, "folders");
+    assert_eq!(a_state, b_state, "ledger/state.toml");
+
+    uninstall_eras(&a.opfor, "all", false, false).unwrap();
+    let (after_files, after_dirs) = tree(&a.opfor);
+    let diff = differing(&before_files, &after_files);
+    assert!(diff.is_empty(), "--era all: {diff:?}");
+    assert_eq!(after_dirs, before_dirs, "folders");
+    drop(held);
+    unlock_tree(&t.0);
+}
+
+/// Not only the era ports: a core step that fails part way (`mp-navmeshes`, after writing the stock levels' navmesh
+/// and BFBC1's) has its writes recorded under its owners, and `uninstall --era core` / `--era bfbc1` take them out.
+#[test]
+fn a_core_step_that_fails_part_way_is_recorded_too() {
+    let t = tmp("core-fail");
+    let a = era_opts(&t, "a", true, false);
+    era_install_until(&a, Some("mp-navmeshes"), |id, o| {
+        stand_in(id, o);
+        Ok(())
+    })
+    .unwrap();
+    let err = run_step_with("mp-navmeshes", &a, || {
+        stand_in("mp-navmeshes", &a);
+        Err("mp-navmeshes stopped part way".into())
+    })
+    .unwrap_err();
+    assert_eq!(err, "mp-navmeshes stopped part way");
+    let led = open_ledger(&a.opfor).unwrap();
+    assert_eq!(
+        led.holders("modules/bfbc2/ai/levels/mp_001/infantry/pathdata.hpd")
+            .unwrap(),
+        ["opfor:core:mp-navmeshes"]
+    );
+    assert_eq!(
+        led.holders("modules/bfbc1/ai/levels/mp_01/infantry/pathdata.hpd")
+            .unwrap(),
+        ["opfor:bfbc1:mp-navmeshes"]
+    );
+    assert_consistent(&led);
+    drop(led);
+    uninstall_eras(&a.opfor, "bfbc1", false, false).unwrap();
+    assert!(
+        !a.opfor
+            .join("modules/bfbc1/ai/levels/mp_01/infantry/pathdata.hpd")
+            .exists()
+    );
+    uninstall_eras(&a.opfor, "core", false, false).unwrap();
+    assert!(
+        !a.opfor
+            .join("modules/bfbc2/ai/levels/mp_001/infantry/pathdata.hpd")
+            .exists()
+    );
 }
