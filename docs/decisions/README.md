@@ -35,7 +35,7 @@ Read the records before you change something they cover.
 | [0018](0018-the-opfor-repository-is-retired.md) | the OPFOR repository is retired |
 | [0019](0019-mouse-aims-as-bfbc2-pads-as-each-console-original.md) | the mouse aims as BFBC2 PC in every game; a pad aims as each game's console original |
 
-The map editor's rulings are in [map-editor.md](map-editor.md) until they move to the tool suite.
+The map editor's rulings are the suite's decision records 0005 to 0008 (`<suite>/docs/decisions/`).
 
 ## Add a record
 

@@ -23,6 +23,10 @@ crates only, with `default-features = false` so the XMA crate stays out.
 - `crates/opfor-cli/Cargo.toml` pins xenolith by `rev` without default features.
 - The release workflow builds `xenolith.exe` with the `xma` feature, bundles its LGPL licence text under
   `THIRD_PARTY_LICENSES/` and links it in the release notes.
+- The tool suite's `bfbc2.exe`, which a release may bundle as `utility/bfbc2.exe`, is likewise a separate program
+  that statically links the decoder. It ships only with the LGPL text and a `THIRD-PARTY-NOTICES.txt` section naming
+  the decoder's source URL, exact commit and the relinking note (round LGPL-NOTICES); `tools/release_notices.ps1`
+  enforces this in the release and in CI.
 - Code from GPL projects (for example pad drivers) is used for facts only, never copied. BSD-licensed code may be
   borrowed with its notice in `CREDITS.md`.
 - causeway and nemesis are dual-licensed MIT or Apache-2.0, which fits.
