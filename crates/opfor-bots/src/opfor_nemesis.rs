@@ -9230,6 +9230,9 @@ mod tests {
                 contacts: 1,
                 visible,
                 threat: Some((threat, 20.0)),
+                threat_aw: None,
+                threat_src: None,
+                fire_gate: Default::default(),
             })
         };
         let human = |h: u32| h == 0;
