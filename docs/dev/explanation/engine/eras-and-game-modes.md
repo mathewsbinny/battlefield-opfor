@@ -99,5 +99,5 @@ A playable era is what Setup installs, the hub lists and the career is kept unde
 - Spec: `<suite>/spec/engine/gamemodes.md`, `<suite>/spec/engine/eras.md`, `<suite>/spec/engine/eras_n.md`,
   `<suite>/spec/engine/levels.md` (LVL-*), `<suite>/spec/engine/onslaught.md`.
 - Code: `crates/opfor-host/src/era_table.rs`, `crates/opfor-host/src/hooks.rs`, `crates/opfor-vfs/src/modes.rs`.
-- Games: [BFBC2](../eras/bfbc2.md), [Vietnam](../eras/vietnam.md), [BFBC1](../../../eras/bfbc1.md),
-  [BF1943](../../../eras/bf1943-pacific-war.md), [Onslaught](../eras/onslaught.md).
+- Games: [BFBC2](../eras/bfbc2.md), [Vietnam](../eras/vietnam.md), [BFBC1](../eras/bfbc1.md),
+  [BF1943](../eras/bf1943.md), [Onslaught](../eras/onslaught.md).

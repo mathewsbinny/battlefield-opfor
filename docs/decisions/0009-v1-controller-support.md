@@ -25,7 +25,7 @@ installed the DsHidMini driver; bfo installs no drivers itself. Other controller
 - Sony detection in the HID bridge is fixed in `HOST-03`.
 - Facts may be taken from GPL reference projects, but no GPL code is copied into bfo (see
   [0011](0011-mit-licence-with-an-lgpl-process-boundary.md)).
-- See [input](../engine/input.md).
+- See [input](../dev/explanation/engine/input.md).
 
 ## Alternatives considered
 - Ship or install a pad driver: rejected. bfo must not change the player's system beyond its own folder.
