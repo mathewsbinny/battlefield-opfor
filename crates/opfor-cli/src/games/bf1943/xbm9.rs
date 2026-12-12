@@ -92,9 +92,10 @@ fn dbx_read_i32(f: &x360_frostbite::dbx::DbxFile, el: &x360_frostbite::dbx::Elem
     }
     let txt = f.text(el).trim();
     if !txt.is_empty() {
-        return txt.parse::<i32>().ok().or_else(|| {
-            txt.parse::<f32>().ok().map(|v| v.round() as i32)
-        });
+        return txt
+            .parse::<i32>()
+            .ok()
+            .or_else(|| txt.parse::<f32>().ok().map(|v| v.round() as i32));
     }
     None
 }
@@ -158,10 +159,7 @@ pub fn extract_gunrack_from_binary_dbx(menu_config_dbx: &[u8]) -> Vec<GunrackWea
                     .child(slot, "WeaponName")
                     .map(|c| f.text(c).trim().to_string())
                     .unwrap_or_default();
-                let scene_ref = f
-                    .child(slot, "Scene")
-                    .and_then(|c| f.attr(c, "ref"))
-                    .unwrap_or("");
+                let scene_ref = f.child(slot, "Scene").and_then(|c| f.attr(c, "ref")).unwrap_or("");
                 let scene = if scene_ref.is_empty() || scene_ref.eq_ignore_ascii_case("null") {
                     String::new()
                 } else {
@@ -178,10 +176,7 @@ pub fn extract_gunrack_from_binary_dbx(menu_config_dbx: &[u8]) -> Vec<GunrackWea
                 if !seen.insert(dedup_key) {
                     continue;
                 }
-                let kit = f
-                    .child(slot, "Kit")
-                    .map(|c| f.text(c).trim())
-                    .unwrap_or("");
+                let kit = f.child(slot, "Kit").map(|c| f.text(c).trim()).unwrap_or("");
                 let weapon_class = kit_to_weapon_class(kit, &cat_name);
                 let damage = f.child(slot, "Damage").and_then(|c| dbx_read_i32(&f, c)).unwrap_or(0);
                 let accuracy = f.child(slot, "Accuracy").and_then(|c| dbx_read_i32(&f, c)).unwrap_or(0);
@@ -254,17 +249,9 @@ pub fn extract_gunrack_from_binary_dbx(menu_config_dbx: &[u8]) -> Vec<GunrackWea
 /// exact per-weapon stats), falling back to `scenes/ui/gunrack/*_ui.dbx` entries only for
 /// weapons not present in `MenuConfigAsset.Gunrack`.
 #[must_use]
-pub fn extract_gunrack_side_table(
-    menu_config_dbx: Option<&[u8]>,
-    scene_paths: &[String],
-) -> Vec<GunrackWeaponEntry> {
-    let mut rows = menu_config_dbx
-        .map(extract_gunrack_from_binary_dbx)
-        .unwrap_or_default();
-    let mut seen: std::collections::BTreeSet<String> = rows
-        .iter()
-        .map(|r| r.scene.to_ascii_lowercase())
-        .collect();
+pub fn extract_gunrack_side_table(menu_config_dbx: Option<&[u8]>, scene_paths: &[String]) -> Vec<GunrackWeaponEntry> {
+    let mut rows = menu_config_dbx.map(extract_gunrack_from_binary_dbx).unwrap_or_default();
+    let mut seen: std::collections::BTreeSet<String> = rows.iter().map(|r| r.scene.to_ascii_lowercase()).collect();
 
     // Complement with any `scenes/ui/gunrack/*_ui.dbx` entries not already parsed from MenuConfigAsset
     for sp in scene_paths {
@@ -287,7 +274,12 @@ pub fn extract_gunrack_side_table(
 
 fn default_gunrack_row(id: &str, scene: &str) -> GunrackWeaponEntry {
     let low = id.to_ascii_lowercase();
-    let (weapon_class, damage, accuracy, rof, mag) = if low.contains("_rif_") || low.contains("m16") || low.contains("f2000") || low.contains("scar") || low.contains("xm8") {
+    let (weapon_class, damage, accuracy, rof, mag) = if low.contains("_rif_")
+        || low.contains("m16")
+        || low.contains("f2000")
+        || low.contains("scar")
+        || low.contains("xm8")
+    {
         ("Assault", 65, 72, 75, 30)
     } else if low.contains("_shg_") || low.contains("spas") || low.contains("neostead") || low.contains("toz") {
         ("Demolition", 90, 45, 35, 8)
@@ -295,7 +287,12 @@ fn default_gunrack_row(id: &str, scene: &str) -> GunrackWeaponEntry {
         ("Specialist", 50, 68, 85, 30)
     } else if low.contains("_lmg_") || low.contains("m249") || low.contains("mg3") || low.contains("pkm") {
         ("Support", 60, 58, 82, 100)
-    } else if low.contains("_sni_") || low.contains("m95") || low.contains("svu") || low.contains("vss") || low.contains("gol") {
+    } else if low.contains("_sni_")
+        || low.contains("m95")
+        || low.contains("svu")
+        || low.contains("vss")
+        || low.contains("gol")
+    {
         ("Recon", 95, 92, 25, 5)
     } else {
         ("Gadget", 80, 60, 40, 1)
@@ -496,11 +493,7 @@ const BFBC2_ONLY_PAGES: &[&str] = &[
 ];
 
 /// Run the `XBM9` conversion pass over a bundle's entries in place.
-pub fn convert_bundle(
-    game: &str,
-    entries: &mut Vec<FbrbEntry>,
-    drop_bc2_pages: bool,
-) -> Result<Xbm9Report, String> {
+pub fn convert_bundle(game: &str, entries: &mut Vec<FbrbEntry>, drop_bc2_pages: bool) -> Result<Xbm9Report, String> {
     let mut report = Xbm9Report::default();
 
     if game.eq_ignore_ascii_case("bfbc1") && drop_bc2_pages {
@@ -577,12 +570,7 @@ pub fn cmd_xbm9_convert(args: &[String]) -> Result<(), String> {
     })
 }
 
-pub fn convert_bundle_file(
-    game: &str,
-    src: &Path,
-    dst: &Path,
-    drop_bc2_pages: bool,
-) -> Result<Xbm9Report, String> {
+pub fn convert_bundle_file(game: &str, src: &Path, dst: &Path, drop_bc2_pages: bool) -> Result<Xbm9Report, String> {
     let (ver, mut entries) = read_fbrb(src)?;
 
     // XBM9-EXT: Before stripping Gunrack from BFBC1 MenuConfigAsset, parse the real per-weapon
@@ -692,20 +680,9 @@ mod tests {
         let mut f = x360_frostbite::dbx::DbxFile::default();
         let slot_fields = vec![
             x360_frostbite::dbx::Element::text(&mut f, "field", &[("name", "WeaponName")], "AEK971"),
-            x360_frostbite::dbx::Element::text(
-                &mut f,
-                "field",
-                &[("name", "WeaponDescription")],
-                "UNL_AR_AEK971_DESC",
-            ),
+            x360_frostbite::dbx::Element::text(&mut f, "field", &[("name", "WeaponDescription")], "UNL_AR_AEK971_DESC"),
             x360_frostbite::dbx::Element::text(&mut f, "field", &[("name", "Kit")], "KCAssault"),
-            x360_frostbite::dbx::Element::numbers(
-                &mut f,
-                "field",
-                &[("name", "Accuracy")],
-                4,
-                &75.0f32.to_be_bytes(),
-            ),
+            x360_frostbite::dbx::Element::numbers(&mut f, "field", &[("name", "Accuracy")], 4, &75.0f32.to_be_bytes()),
             x360_frostbite::dbx::Element::numbers(
                 &mut f,
                 "field",
@@ -713,20 +690,8 @@ mod tests {
                 4,
                 &60.0f32.to_be_bytes(),
             ),
-            x360_frostbite::dbx::Element::numbers(
-                &mut f,
-                "field",
-                &[("name", "ClipSize")],
-                4,
-                &50.0f32.to_be_bytes(),
-            ),
-            x360_frostbite::dbx::Element::numbers(
-                &mut f,
-                "field",
-                &[("name", "Damage")],
-                4,
-                &50.0f32.to_be_bytes(),
-            ),
+            x360_frostbite::dbx::Element::numbers(&mut f, "field", &[("name", "ClipSize")], 4, &50.0f32.to_be_bytes()),
+            x360_frostbite::dbx::Element::numbers(&mut f, "field", &[("name", "Damage")], 4, &50.0f32.to_be_bytes()),
             x360_frostbite::dbx::Element::container(
                 &mut f,
                 "field",
@@ -739,12 +704,7 @@ mod tests {
                 ],
                 Vec::new(),
             ),
-            x360_frostbite::dbx::Element::text(
-                &mut f,
-                "field",
-                &[("name", "CollectibleDescription")],
-                "COLFR_AEK971",
-            ),
+            x360_frostbite::dbx::Element::text(&mut f, "field", &[("name", "CollectibleDescription")], "COLFR_AEK971"),
         ];
         let slot = x360_frostbite::dbx::Element::container(&mut f, "complex", &[], slot_fields);
         let slots = x360_frostbite::dbx::Element::container(&mut f, "array", &[("name", "Slots")], vec![slot]);
@@ -766,7 +726,12 @@ mod tests {
             ],
             vec![gunrack],
         );
-        let part = x360_frostbite::dbx::Element::container(&mut f, "partition", &[("guid", "05D576AA-FB03-4046-A737-D8A44CFAB680")], vec![inst]);
+        let part = x360_frostbite::dbx::Element::container(
+            &mut f,
+            "partition",
+            &[("guid", "05D576AA-FB03-4046-A737-D8A44CFAB680")],
+            vec![inst],
+        );
         f.roots.push(part);
         let bin_dbx = x360_frostbite::dbx::write(&f).unwrap();
 

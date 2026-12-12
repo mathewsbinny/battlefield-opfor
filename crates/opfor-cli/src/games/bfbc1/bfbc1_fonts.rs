@@ -27,11 +27,7 @@ fn instances(xml: &str) -> Vec<(String, String)> {
             break;
         };
         let block = &rest[s..s + e + "</instance>".len()];
-        if let Some(g) = block
-            .split("guid=\"")
-            .nth(1)
-            .and_then(|t| t.split('"').next())
-        {
+        if let Some(g) = block.split("guid=\"").nth(1).and_then(|t| t.split('"').next()) {
             out.push((g.to_ascii_uppercase(), block.to_string()));
         }
         rest = &rest[s + e + "</instance>".len()..];
@@ -45,9 +41,7 @@ fn is_proxy(block: &str) -> bool {
 
 /// The value line of `<field ... name="X" ...>` in a block, if any.
 fn field_line<'a>(block: &'a str, name: &str) -> Option<&'a str> {
-    block
-        .lines()
-        .find(|l| l.contains(&format!("name=\"{name}\"")))
+    block.lines().find(|l| l.contains(&format!("name=\"{name}\"")))
 }
 
 /// Replace (or add before `</instance>`) the line of field `name` with `line`.
@@ -75,10 +69,7 @@ fn set_field(block: &str, name: &str, line: &str) -> String {
 /// from BFBC1 (replaced, added).
 pub fn merge_xml(stock: &str, bfbc1: &str) -> Result<(String, Vec<String>, Vec<String>), String> {
     let stock_inst = instances(stock);
-    if !stock_inst
-        .iter()
-        .any(|(_, b)| b.contains("type=\"UI.UIFontMapAsset\""))
-    {
+    if !stock_inst.iter().any(|(_, b)| b.contains("type=\"UI.UIFontMapAsset\"")) {
         return Err("the stock us_fonts has no UIFontMapAsset".into());
     }
     let mut merged = stock.to_string();
@@ -104,9 +95,7 @@ pub fn merge_xml(stock: &str, bfbc1: &str) -> Result<(String, Vec<String>, Vec<S
             let clean_lines: Vec<&str> = b
                 .trim()
                 .lines()
-                .filter(|l| {
-                    !l.contains("name=\"RowOffset\"") && !l.contains("name=\"StartOffset\"")
-                })
+                .filter(|l| !l.contains("name=\"RowOffset\"") && !l.contains("name=\"StartOffset\""))
                 .collect();
             let mut nb = clean_lines.join("\n");
             nb.push('\n');
@@ -161,10 +150,7 @@ pub(crate) fn merge_file(stock: &Path, bfbc1: &Path, out: &Path) -> Result<(), S
     let bin = crate::dbxio::import_merged(&mx, &s_bin, &[&b_bin])?;
     // read back: the written map must give the merged XML again
     let back = to_xml(&bin)?;
-    let proxies = instances(&back)
-        .into_iter()
-        .filter(|(_, b)| is_proxy(b))
-        .count();
+    let proxies = instances(&back).into_iter().filter(|(_, b)| is_proxy(b)).count();
     let listed = back.matches("<item ref=").count();
     let e = be
         .iter_mut()
@@ -314,7 +300,11 @@ pub(crate) fn fix_font_borders_file(
     println!(
         "[era-fix-font-borders] {}: patched {patched} *_meta.dbx partitions with BorderSize={border}{}",
         fonts_path.display(),
-        if stripped > 0 { format!(" (stripped {stripped} duplicate {US_FONTS})") } else { String::new() }
+        if stripped > 0 {
+            format!(" (stripped {stripped} duplicate {US_FONTS})")
+        } else {
+            String::new()
+        }
     );
     Ok(())
 }
@@ -331,21 +321,12 @@ mod tests {
         let (m, replaced, added) = merge_xml(STOCK, BC1).unwrap();
         assert_eq!(replaced, ["AAAA"]);
         assert_eq!(added, ["CCCC"]);
-        assert!(
-            m.contains("MemoryReportGroup_default"),
-            "stock map fields kept"
-        );
+        assert!(m.contains("MemoryReportGroup_default"), "stock map fields kept");
         // the stock-only proxy is untouched
         assert!(m.contains("<field name=\"FontName\">HUDFont</field>"));
         // the shared GUID takes BFBC1's font, without an SD font
-        let a = instances(&m)
-            .into_iter()
-            .find(|(g, _)| g == "AAAA")
-            .unwrap()
-            .1;
-        assert!(
-            a.contains("Fonts/us/header/9") && a.contains("MorganSnLining") && a.contains(">20<")
-        );
+        let a = instances(&m).into_iter().find(|(g, _)| g == "AAAA").unwrap().1;
+        assert!(a.contains("Fonts/us/header/9") && a.contains("MorganSnLining") && a.contains(">20<"));
         assert!(a.contains("<field ref=\"null\" name=\"FontSD\" />"));
         assert!(!a.contains("DIN"));
         // the new proxy is an instance and on the list

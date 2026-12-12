@@ -29,9 +29,8 @@ use causeway_runtime::vehicle::VehicleSpec;
 use causeway_runtime::{AgentClassId, RebuildBudget, World};
 use causeway_steer::{Buttons, Controller, SteerOutput};
 use nemesis_nav::{
-    CostOverlay, LegMode, NavCaps, NavChange, NavCover, NavCoverQuery, NavEvent, NavLane, NavLeg,
-    NavPath, NavPerch, NavPlan, NavPlanRequest, NavStart, NavVehicleState, NavWorld, PerchQuery,
-    PlanError, PlanId, ReplanReason,
+    CostOverlay, LegMode, NavCaps, NavChange, NavCover, NavCoverQuery, NavEvent, NavLane, NavLeg, NavPath, NavPerch,
+    NavPlan, NavPlanRequest, NavStart, NavVehicleState, NavWorld, PerchQuery, PlanError, PlanId, ReplanReason,
 };
 use nemesis_proto::{EntityId, LocomotionDomain, Tick, Vec3};
 
@@ -151,10 +150,7 @@ impl Default for CausewayConfig {
 impl CausewayConfig {
     /// Applies one `[dev]` key; `false` when the key is not one of causeway's.
     pub fn apply_key(&mut self, key: &str, val: &str) -> bool {
-        let truthy = matches!(
-            val.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        );
+        let truthy = matches!(val.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
         match key {
             "nav_backend" => {
                 if let Some(b) = NavBackendChoice::parse(val) {
@@ -172,14 +168,10 @@ impl CausewayConfig {
             "causeway_state_from_component" => self.state_from_component = truthy,
             "causeway_event_log" => self.event_log = truthy,
             "causeway_pose_log" => self.pose_log_every = val.trim().parse::<u32>().unwrap_or(0),
-            "bot_input_probe" => {
-                self.bot_input_probe_every = val.trim().parse::<u32>().unwrap_or(0)
-            }
+            "bot_input_probe" => self.bot_input_probe_every = val.trim().parse::<u32>().unwrap_or(0),
             "bot_scoring_join" => self.bot_scoring_join = truthy,
             "bot_concealment" => self.concealment = truthy,
-            "concealment_cwnav" => {
-                self.concealment_cwnav = Some(val.trim().to_string()).filter(|v| !v.is_empty())
-            }
+            "concealment_cwnav" => self.concealment_cwnav = Some(val.trim().to_string()).filter(|v| !v.is_empty()),
             "bot_grass" => self.grass = GrassSetting::parse(val),
             "bot_combat_log" => self.combat_log_every_s = val.trim().parse::<u32>().unwrap_or(0),
             "bot_area_guard" => self.area_guard = truthy,
@@ -306,18 +298,10 @@ pub fn cwnav_path(root: &Path, era_module: &str, slug: &str) -> PathBuf {
 
 /// The level's `.cwnav`: `configured` (absolute, or under `root`) if set, else the first module (by name) holding
 /// `ai/levels/<slug>/<slug>.cwnav`.
-pub fn resolve_level_cwnav(
-    root: &Path,
-    configured: Option<&str>,
-    level: Option<&str>,
-) -> Option<PathBuf> {
+pub fn resolve_level_cwnav(root: &Path, configured: Option<&str>, level: Option<&str>) -> Option<PathBuf> {
     if let Some(c) = configured.map(str::trim).filter(|c| !c.is_empty()) {
         let p = Path::new(c);
-        let full = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            root.join(p)
-        };
+        let full = if p.is_absolute() { p.to_path_buf() } else { root.join(p) };
         return full.is_file().then_some(full);
     }
     let slug = level_slug(level?)?;
@@ -347,9 +331,7 @@ static LOADED: Mutex<BTreeMap<PathBuf, &'static [u8]>> = Mutex::new(BTreeMap::ne
 /// buffer, so repeated rounds on one map do not grow memory).
 pub fn load_static(path: &Path) -> Result<&'static [u8], String> {
     let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let mut g = LOADED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut g = LOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(b) = g.get(&key) {
         return Ok(b);
     }
@@ -381,10 +363,7 @@ impl LevelClasses {
     pub fn of(world: &World<'_>) -> Self {
         let recs = world.classes();
         let all: Vec<AgentClass> = (0..recs.len()).filter_map(|i| recs.get(i)).collect();
-        let mut out = Self {
-            all,
-            ..Self::default()
-        };
+        let mut out = Self { all, ..Self::default() };
         for c in &out.all {
             let id = Some(AgentClassId(c.id));
             match c.name_str().as_str() {
@@ -456,10 +435,7 @@ impl PartTable {
 
     /// Whether the graph knows the object (the live check of entity +8 against the placed `Enumeration`).
     pub fn knows_object(&self, object: u32) -> bool {
-        self.states
-            .range((object, 0)..=(object, u16::MAX))
-            .next()
-            .is_some()
+        self.states.range((object, 0)..=(object, u16::MAX)).next().is_some()
     }
 
     /// Every (object, part) key, in order (tests).
@@ -476,13 +452,7 @@ impl PartTable {
     /// causeway's state for a part from what the game reported: the game's state index when read (lowest health
     /// first), else the destroyed flag (destroyed: the last state; alive: intact for one- and two-state parts,
     /// unknown for more). `None`: unknown part, or a damaged multi-state part without its index.
-    pub fn cw_state(
-        &self,
-        object: u32,
-        part: u16,
-        game_index: Option<i8>,
-        destroyed: bool,
-    ) -> Option<u8> {
+    pub fn cw_state(&self, object: u32, part: u16, game_index: Option<i8>, destroyed: bool) -> Option<u8> {
         let n = self.state_count(object, part)?.max(1);
         if let Some(g) = game_index.filter(|&g| g >= 0 && (g as u16) < n) {
             return Some((n - 1 - g as u16).min(255) as u8);
@@ -525,9 +495,7 @@ impl Bc2Vehicle {
         let any = |ks: &[&str]| ks.iter().any(|k| s.contains(k));
         if any(&["uav", "stationary", "kord", "30cal", "tow", "mortar"]) {
             None
-        } else if any(&[
-            "corsair", "zero", "f4u", "a6m", "b25", "plane", "fighter", "bomber",
-        ]) {
+        } else if any(&["corsair", "zero", "f4u", "a6m", "b25", "plane", "fighter", "bomber"]) {
             Some(Self::Aeroplane)
         } else if any(&[
             "uh60",
@@ -558,8 +526,7 @@ impl Bc2Vehicle {
         } else if any(&["quad"]) {
             Some(Self::Quad)
         } else if any(&[
-            "humvee", "hmmwv", "vodnik", "cobra", "cav", "jeep", "truck", "car", "buggy",
-            "kurogane",
+            "humvee", "hmmwv", "vodnik", "cobra", "cav", "jeep", "truck", "car", "buggy", "kurogane",
         ]) {
             Some(Self::Jeep)
         } else {
@@ -774,10 +741,7 @@ impl NavHandle {
         let classes = LevelClasses::of(&world);
         drop(world);
         let parts = PartTable::from_nav(bytes)?;
-        let sites = scene
-            .map(read_spawner_sites)
-            .transpose()?
-            .unwrap_or_default();
+        let sites = scene.map(read_spawner_sites).transpose()?.unwrap_or_default();
         let foot = classes
             .foot
             .ok_or_else(|| format!("{}: no foot class", cwnav.display()))?;
@@ -916,19 +880,8 @@ impl NavWorld for SharedNav {
         lock(&self.inner).is_traversable(mirror(point), domain)
     }
 
-    fn find_path(
-        &self,
-        start: Vec3,
-        goal: Vec3,
-        domain: LocomotionDomain,
-        cost: &dyn CostOverlay,
-    ) -> Option<NavPath> {
-        let p = lock(&self.inner).find_path(
-            mirror(start),
-            mirror(goal),
-            domain,
-            &MirroredOverlay(cost),
-        )?;
+    fn find_path(&self, start: Vec3, goal: Vec3, domain: LocomotionDomain, cost: &dyn CostOverlay) -> Option<NavPath> {
+        let p = lock(&self.inner).find_path(mirror(start), mirror(goal), domain, &MirroredOverlay(cost))?;
         Some(NavPath {
             waypoints: p.waypoints.into_iter().map(mirror).collect(),
         })
@@ -939,24 +892,18 @@ impl NavWorld for SharedNav {
     }
 
     fn nearest(&self, point: Vec3, domain: LocomotionDomain, max_dist: f32) -> Option<Vec3> {
-        lock(&self.inner)
-            .nearest(mirror(point), domain, max_dist)
-            .map(mirror)
+        lock(&self.inner).nearest(mirror(point), domain, max_dist).map(mirror)
     }
 
     fn raycast(&self, from: Vec3, to: Vec3, domain: LocomotionDomain) -> Option<Vec3> {
-        lock(&self.inner)
-            .raycast(mirror(from), mirror(to), domain)
-            .map(mirror)
+        lock(&self.inner).raycast(mirror(from), mirror(to), domain).map(mirror)
     }
 
     fn plan(&mut self, req: &NavPlanRequest, cost: &dyn CostOverlay) -> Result<NavPlan, PlanError> {
         let mut r = req.clone();
         r.start = mirror_start(r.start);
         r.goal = mirror(r.goal);
-        lock(&self.inner)
-            .plan(&r, &MirroredOverlay(cost))
-            .map(mirror_plan)
+        lock(&self.inner).plan(&r, &MirroredOverlay(cost)).map(mirror_plan)
     }
 
     fn refine_leg(&mut self, plan: PlanId, leg: usize, from: Option<Vec3>) -> Option<NavLeg> {
@@ -973,14 +920,7 @@ impl NavWorld for SharedNav {
         lock(&self.inner).release_plan(plan, entity);
     }
 
-    fn reserve_seat(
-        &mut self,
-        vehicle: EntityId,
-        seat: u8,
-        entity: EntityId,
-        now: Tick,
-        until: Tick,
-    ) -> bool {
+    fn reserve_seat(&mut self, vehicle: EntityId, seat: u8, entity: EntityId, now: Tick, until: Tick) -> bool {
         lock(&self.inner).reserve_seat(vehicle, seat, entity, now, until)
     }
 
@@ -1196,12 +1136,9 @@ mod tests {
     fn wall_nav() -> &'static [u8] {
         static NAV: OnceLock<Vec<u8>> = OnceLock::new();
         NAV.get_or_init(|| {
-            bake(
-                &corpus::destructible_wall().to_bytes(),
-                BakeOptions::default(),
-            )
-            .expect("bake")
-            .0
+            bake(&corpus::destructible_wall().to_bytes(), BakeOptions::default())
+                .expect("bake")
+                .0
         })
     }
 
@@ -1234,23 +1171,11 @@ mod tests {
         let p = cwnav_path(&root, "bfbc2", "mp_005");
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, b"x").unwrap();
-        assert_eq!(
-            resolve_level_cwnav(&root, None, Some("Levels/MP_005")),
-            Some(p.clone())
-        );
-        assert_eq!(
-            resolve_level_cwnav(&root, None, Some("Levels/MP_006")),
-            None
-        );
+        assert_eq!(resolve_level_cwnav(&root, None, Some("Levels/MP_005")), Some(p.clone()));
+        assert_eq!(resolve_level_cwnav(&root, None, Some("Levels/MP_006")), None);
         let rel = "modules/bfbc2/ai/levels/mp_005/mp_005.cwnav";
-        assert_eq!(
-            resolve_level_cwnav(&root, Some(rel), None),
-            Some(root.join(rel))
-        );
-        assert_eq!(
-            scene_beside(&p).extension().and_then(|e| e.to_str()),
-            Some("cwscene")
-        );
+        assert_eq!(resolve_level_cwnav(&root, Some(rel), None), Some(root.join(rel)));
+        assert_eq!(scene_beside(&p).extension().and_then(|e| e.to_str()), Some("cwscene"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1292,12 +1217,10 @@ mod tests {
                 .chain(default_seats(Bc2Vehicle::Tank))
                 .collect(),
         }];
-        let t = vehicle_template(Bc2Vehicle::Tank, &classes, 1, [12.0, 9.0, 0.0], &sites)
-            .expect("tank");
+        let t = vehicle_template(Bc2Vehicle::Tank, &classes, 1, [12.0, 9.0, 0.0], &sites).expect("tank");
         assert_eq!((t.class, t.seats.len()), (AgentClassId(2), 2));
         assert!(matches!(t.kind, VehicleKind::Ground(s) if s.name == "tank"));
-        let far = vehicle_template(Bc2Vehicle::Tank, &classes, 1, [500.0, 9.0, 0.0], &sites)
-            .expect("tank");
+        let far = vehicle_template(Bc2Vehicle::Tank, &classes, 1, [500.0, 9.0, 0.0], &sites).expect("tank");
         assert_eq!(far.seats.len(), 1);
         assert!(vehicle_template(Bc2Vehicle::Aeroplane, &classes, 1, [0.0; 3], &sites).is_none());
     }
@@ -1348,23 +1271,12 @@ mod tests {
 
     #[test]
     fn shared_nav_answers_in_the_hosts_frame_and_rebuilds_per_tick() {
-        let h =
-            NavHandle::from_bytes(Path::new("wall.cwnav"), wall_nav(), None, 1).expect("bridge");
+        let h = NavHandle::from_bytes(Path::new("wall.cwnav"), wall_nav(), None, 1).expect("bridge");
         let mut w = h.world();
         // The wall corpus in causeway's frame: a gap test across the wall (docs: causeway-nemesis tests/bridge.rs).
-        let (a, b) = (
-            mirror(Vec3::new(13.5, 8.0, 0.0)),
-            mirror(Vec3::new(13.5, 22.0, 0.0)),
-        );
-        let len = |p: &NavPath| {
-            p.waypoints
-                .windows(2)
-                .map(|w| w[0].distance(w[1]))
-                .sum::<f32>()
-        };
-        let round = w
-            .find_path(a, b, LocomotionDomain::Foot, &NoOverlay)
-            .expect("path");
+        let (a, b) = (mirror(Vec3::new(13.5, 8.0, 0.0)), mirror(Vec3::new(13.5, 22.0, 0.0)));
+        let len = |p: &NavPath| p.waypoints.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+        let round = w.find_path(a, b, LocomotionDomain::Foot, &NoOverlay).expect("path");
         assert!(
             round.waypoints.iter().all(|p| p.y <= 0.0),
             "points come back in the host's frame"
@@ -1384,9 +1296,7 @@ mod tests {
             w.observe(Tick(t), &[]);
         }
         assert_eq!(h.counters().pending, 0);
-        let through = w
-            .find_path(a, b, LocomotionDomain::Foot, &NoOverlay)
-            .expect("path");
+        let through = w.find_path(a, b, LocomotionDomain::Foot, &NoOverlay).expect("path");
         assert!(len(&through) + 2.0 < len(&round));
     }
 }

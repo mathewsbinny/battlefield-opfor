@@ -68,9 +68,7 @@ const RENDER_PARAM_CONT: usize = 0x0098_BD72;
 // Renderer shader/env param null-ptr guard (`0x0098BD66`: `mov eax, [esp+0x18]; movups xmm1, [eax+0x10]; movups xmm0, [edx+8]`)
 const RENDER_PARAM_GUARD: usize = 0x0098_BD66;
 
-const RENDER_PARAM_PROLOGUE: [u8; 12] = [
-    0x8B, 0x44, 0x24, 0x18, 0x0F, 0x10, 0x48, 0x10, 0x0F, 0x10, 0x42, 0x08,
-];
+const RENDER_PARAM_PROLOGUE: [u8; 12] = [0x8B, 0x44, 0x24, 0x18, 0x0F, 0x10, 0x48, 0x10, 0x0F, 0x10, 0x42, 0x08];
 
 const RENDER_TARGET_RESIZE_CONT: usize = 0x009C_10A7;
 
@@ -176,7 +174,6 @@ unsafe extern "C" fn render_9a12c0_guard_entry() {
         hit = sym super::hits::opfor_guard_hit,
     );
 }
-
 
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
@@ -353,24 +350,20 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     #[cfg(target_arch = "x86")]
     {
         // every era (OPFOR installs both unconditionally): the BFBC2-era Onslaught console ports need them
-        if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(PS_BIND, &PS_BIND_PROLOGUE, ps_bind_entry as *const c_void)
-        } {
+        if let Some(tramp) =
+            unsafe { crate::hooks::install_detour(PS_BIND, &PS_BIND_PROLOGUE, ps_bind_entry as *const c_void) }
+        {
             unsafe { G_PS_BIND_BACK = tramp as usize };
             installed += 1;
         }
-        if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(VS_BIND, &VS_BIND_PROLOGUE, vs_bind_entry as *const c_void)
-        } {
+        if let Some(tramp) =
+            unsafe { crate::hooks::install_detour(VS_BIND, &VS_BIND_PROLOGUE, vs_bind_entry as *const c_void) }
+        {
             unsafe { G_VS_BIND_BACK = tramp as usize };
             installed += 1;
         }
         if unsafe {
-            crate::hooks::install_detour(
-                PS_TEX_BIND,
-                &PS_TEX_BIND_PROLOGUE,
-                ps_tex_bind_entry as *const c_void,
-            )
+            crate::hooks::install_detour(PS_TEX_BIND, &PS_TEX_BIND_PROLOGUE, ps_tex_bind_entry as *const c_void)
         }
         .is_some()
         {

@@ -11,8 +11,7 @@ pub const CONST_MAGIC: &[u8; 20] = b"Apt constant file\x1A\0\0";
 pub const APT_SIGNATURE: u32 = 0x0987_6543;
 
 pub(crate) fn rd32(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4)
-        .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+    b.get(at..at + 4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
 }
 
 /// A NUL-terminated string at `at`.

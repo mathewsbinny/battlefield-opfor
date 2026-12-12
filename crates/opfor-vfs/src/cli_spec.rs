@@ -59,12 +59,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     cmd("setup-engine", &["--host"], &[], Positionals::UpTo(1)),
     cmd("sync-cache", &[], &[], NONE),
     cmd("build-hub", &[], &[], NONE),
-    cmd(
-        "stext-check",
-        &["--opfor", "--json"],
-        &["--staging"],
-        Positionals::Any,
-    ),
+    cmd("stext-check", &["--opfor", "--json"], &["--staging"], Positionals::Any),
     cmd("apt-info", &[], &[], Positionals::UpTo(1)),
     cmd("setup-bfbc2", &["--bfbc2", "--opfor", "--host"], &[], NONE),
     cmd("build-havok-template", &[], &[], Positionals::UpTo(2)),
@@ -99,24 +94,9 @@ pub const COMMANDS: &[CommandSpec] = &[
         &["--skip-streaming"],
         NONE,
     ),
-    cmd(
-        "port-bfbc1-streaming",
-        &["--opfor", "--xenolith", "--out"],
-        &[],
-        NONE,
-    ),
-    cmd(
-        "bfbc1-ui-parity",
-        &["--opfor", "--bfbc2", "--iso"],
-        &[],
-        NONE,
-    ),
-    cmd(
-        "bfbc1-mainmenu",
-        &["--opfor", "--bfbc2", "--iso"],
-        &[],
-        NONE,
-    ),
+    cmd("port-bfbc1-streaming", &["--opfor", "--xenolith", "--out"], &[], NONE),
+    cmd("bfbc1-ui-parity", &["--opfor", "--bfbc2", "--iso"], &[], NONE),
+    cmd("bfbc1-mainmenu", &["--opfor", "--bfbc2", "--iso"], &[], NONE),
     cmd("bfbc1-movies", &["--opfor", "--iso"], &[], NONE),
     cmd(
         "bfbc1-cutscenes",
@@ -146,12 +126,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &["--no-mouse"],
         NONE,
     ),
-    cmd(
-        "bfbc2-menus",
-        &["--opfor", "--era", "--in", "--out"],
-        &[],
-        NONE,
-    ),
+    cmd("bfbc2-menus", &["--opfor", "--era", "--in", "--out"], &[], NONE),
     cmd(
         "console-menus",
         &["--game", "--in", "--out", "--report", "--dump"],
@@ -166,36 +141,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         Positionals::Any,
     ),
     cmd("bf1943-icons-fix", &["--opfor"], &["--check"], NONE),
-    cmd(
-        "bf1943-menu-fix",
-        &["--opfor"],
-        &["--check"],
-        Positionals::Any,
-    ),
+    cmd("bf1943-menu-fix", &["--opfor"], &["--check"], Positionals::Any),
     cmd("bf1943-hud-fix", &["--opfor"], &["--check"], NONE),
-    cmd(
-        "bf1943-native-menu",
-        &["--in", "--out", "--config-from"],
-        &[],
-        NONE,
-    ),
+    cmd("bf1943-native-menu", &["--in", "--out", "--config-from"], &[], NONE),
     cmd(
         "bf1943-fonts",
-        &[
-            "--stock-package",
-            "--bf1943-fonts",
-            "--bf1943-overlay",
-            "--out",
-        ],
+        &["--stock-package", "--bf1943-fonts", "--bf1943-overlay", "--out"],
         &[],
         NONE,
     ),
-    cmd(
-        "bf1943-loc-merge",
-        &["--in", "--overlay", "--movies"],
-        &[],
-        NONE,
-    ),
+    cmd("bf1943-loc-merge", &["--in", "--overlay", "--movies"], &[], NONE),
     cmd(
         "xbm9-convert",
         &["--in", "--out", "--game"],
@@ -203,12 +158,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         NONE,
     ),
     cmd("xbm5-stage", &["--in", "--opfor", "--out"], &[], NONE),
-    cmd(
-        "bfbc1-fonts-merge",
-        &["--stock", "--bfbc1", "--out"],
-        &[],
-        NONE,
-    ),
+    cmd("bfbc1-fonts-merge", &["--stock", "--bfbc1", "--out"], &[], NONE),
     cmd(
         "era-startup-fonts",
         &["--base", "--stock", "--era-fonts", "--descriptors", "--out"],
@@ -222,12 +172,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &["--strip-us-fonts"],
         NONE,
     ),
-    cmd(
-        "apply-ai-template",
-        &["--bundle", "--opfor"],
-        &["--pack-grunt"],
-        NONE,
-    ),
+    cmd("apply-ai-template", &["--bundle", "--opfor"], &["--pack-grunt"], NONE),
     cmd(
         "apply-sector-offsets",
         &["--bundle", "--level", "--hpd", "--layer"],
@@ -235,30 +180,15 @@ pub const COMMANDS: &[CommandSpec] = &[
         NONE,
     ),
     cmd("bf1943-navmeshes", &["--opfor"], &["--force"], NONE),
-    cmd(
-        "mp-navmeshes",
-        &["--opfor", "--era", "--levels"],
-        &["--force"],
-        NONE,
-    ),
-    cmd(
-        "mp-bots",
-        &["--opfor", "--era", "--bots-per-team"],
-        &["--force"],
-        NONE,
-    ),
+    cmd("mp-navmeshes", &["--opfor", "--era", "--levels"], &["--force"], NONE),
+    cmd("mp-bots", &["--opfor", "--era", "--bots-per-team"], &["--force"], NONE),
     cmd(
         "author-stockmp-ai",
         &["--level", "--opfor", "--bots-per-team"],
         &[],
         NONE,
     ),
-    cmd(
-        "extract-console-aimer",
-        &["--pc", "--xbox", "--out"],
-        &[],
-        NONE,
-    ),
+    cmd("extract-console-aimer", &["--pc", "--xbox", "--out"], &[], NONE),
     cmd("ww2-assets", &["--assets", "--out"], &[], NONE),
     cmd(
         "bf1943-recipe",
@@ -268,7 +198,15 @@ pub const COMMANDS: &[CommandSpec] = &[
     ),
     cmd(
         "bf1943-assemble",
-        &["--opfor", "--bfbc2", "--recipes", "--made", "--targets", "--xenolith", "--xbla-dist"],
+        &[
+            "--opfor",
+            "--bfbc2",
+            "--recipes",
+            "--made",
+            "--targets",
+            "--xenolith",
+            "--xbla-dist",
+        ],
         &["--force", "--fill"],
         NONE,
     ),
@@ -290,12 +228,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &[],
         Positionals::UpTo(1),
     ),
-    cmd(
-        "bundle-hashes",
-        &["--prefix", "--out"],
-        &[],
-        Positionals::UpTo(1),
-    ),
+    cmd("bundle-hashes", &["--prefix", "--out"], &[], Positionals::UpTo(1)),
     cmd(
         "preflight",
         &[
@@ -311,18 +244,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     ),
     cmd("bootstrap-cache", &["--opfor"], &["--force"], NONE),
     cmd("write-manifests", &["--opfor", "--era"], &[], NONE),
-    cmd(
-        "vietnam-toggle",
-        &["--opfor"],
-        &["--enable", "--disable"],
-        NONE,
-    ),
-    cmd(
-        "suite-check",
-        &["--opfor", "--suite-cli"],
-        &["--json"],
-        NONE,
-    ),
+    cmd("vietnam-toggle", &["--opfor"], &["--enable", "--disable"], NONE),
+    cmd("suite-check", &["--opfor", "--suite-cli"], &["--json"], NONE),
     cmd(
         "causeway-bake",
         &["--era", "--opfor", "--suite-cli"],
@@ -347,12 +270,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &["--force"],
         NONE,
     ),
-    cmd(
-        "mapedit-uninstall",
-        &["--opfor", "--level", "--era"],
-        &[],
-        NONE,
-    ),
+    cmd("mapedit-uninstall", &["--opfor", "--level", "--era"], &[], NONE),
     cmd("mapedit-list", &["--opfor", "--era"], &[], NONE),
     cmd("input-maps", &["--opfor", "--out"], &[], NONE),
     cmd(
@@ -441,9 +359,7 @@ pub fn check(command: &str, args: &[String]) -> Result<(), String> {
                     accepted(spec)
                 )
             } else {
-                format!(
-                    "`opfor-cli {command}` takes at most {n} positional argument(s), got `{a}` too"
-                )
+                format!("`opfor-cli {command}` takes at most {n} positional argument(s), got `{a}` too")
             });
         }
         i += 1;
@@ -573,11 +489,7 @@ mod tests {
             for o in c.values.iter().chain(c.switches) {
                 assert!(o.starts_with("--"), "{}: {o}", c.name);
                 assert_eq!(
-                    c.values
-                        .iter()
-                        .chain(c.switches)
-                        .filter(|x| *x == o)
-                        .count(),
+                    c.values.iter().chain(c.switches).filter(|x| *x == o).count(),
                     1,
                     "{}: {o} listed twice",
                     c.name

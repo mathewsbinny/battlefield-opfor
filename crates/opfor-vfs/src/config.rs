@@ -23,15 +23,11 @@ pub fn ensure_launch_ini(root: &Path) -> PathBuf {
     let path = launch_ini_path(root);
     if !path.exists() {
         let config = root.join("config");
-        let template = fs::read_to_string(config.join("launch.ini.example"))
-            .unwrap_or_else(|_| LAUNCH_INI_TEMPLATE.to_string());
+        let template =
+            fs::read_to_string(config.join("launch.ini.example")).unwrap_or_else(|_| LAUNCH_INI_TEMPLATE.to_string());
         let _ = fs::create_dir_all(&config);
         // create_new: a launcher writing the file at the same moment wins, and its handoff is not overwritten
-        if let Ok(mut f) = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
+        if let Ok(mut f) = fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             let _ = std::io::Write::write_all(&mut f, template.as_bytes());
         }
     }
@@ -43,8 +39,7 @@ mod tests {
     use super::*;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("opfor-vfs-config-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("opfor-vfs-config-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -54,11 +49,7 @@ mod tests {
     fn seeds_from_the_on_disk_template() {
         let root = temp_root("disk");
         fs::create_dir_all(root.join("config")).unwrap();
-        fs::write(
-            root.join("config").join("launch.ini.example"),
-            "mode=vietnam\n",
-        )
-        .unwrap();
+        fs::write(root.join("config").join("launch.ini.example"), "mode=vietnam\n").unwrap();
         let p = ensure_launch_ini(&root);
         assert_eq!(fs::read_to_string(&p).unwrap(), "mode=vietnam\n");
         fs::remove_dir_all(&root).unwrap();
@@ -76,21 +67,10 @@ mod tests {
     fn keeps_an_existing_handoff() {
         let root = temp_root("keep");
         fs::create_dir_all(root.join("config")).unwrap();
-        fs::write(
-            root.join("config").join("launch.ini.example"),
-            "mode=bfbc2\n",
-        )
-        .unwrap();
-        fs::write(
-            root.join("config").join("launch.ini"),
-            "mode=bfbc1\nprofile_name=X\n",
-        )
-        .unwrap();
+        fs::write(root.join("config").join("launch.ini.example"), "mode=bfbc2\n").unwrap();
+        fs::write(root.join("config").join("launch.ini"), "mode=bfbc1\nprofile_name=X\n").unwrap();
         let p = ensure_launch_ini(&root);
-        assert_eq!(
-            fs::read_to_string(&p).unwrap(),
-            "mode=bfbc1\nprofile_name=X\n"
-        );
+        assert_eq!(fs::read_to_string(&p).unwrap(), "mode=bfbc1\nprofile_name=X\n");
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -106,9 +86,6 @@ mod tests {
                 assert!(l.trim().is_empty(), "the template autostarts {l}");
             }
         }
-        assert_eq!(
-            mode.and_then(crate::ModeId::from_id),
-            Some(crate::ModeId::Bfbc2)
-        );
+        assert_eq!(mode.and_then(crate::ModeId::from_id), Some(crate::ModeId::Bfbc2));
     }
 }

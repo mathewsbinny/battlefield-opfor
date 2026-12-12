@@ -31,23 +31,9 @@ pub const INVALID_FILE_ATTRIBUTES: DWORD = 0xFFFF_FFFF;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub fn VirtualAlloc(
-        lpAddress: LPVOID,
-        dwSize: usize,
-        flAllocationType: DWORD,
-        flProtect: DWORD,
-    ) -> LPVOID;
-    pub fn VirtualProtect(
-        lpAddress: LPVOID,
-        dwSize: usize,
-        flNewProtect: DWORD,
-        lpflOldProtect: *mut DWORD,
-    ) -> BOOL;
-    pub fn FlushInstructionCache(
-        hProcess: HANDLE,
-        lpBaseAddress: *const c_void,
-        dwSize: usize,
-    ) -> BOOL;
+    pub fn VirtualAlloc(lpAddress: LPVOID, dwSize: usize, flAllocationType: DWORD, flProtect: DWORD) -> LPVOID;
+    pub fn VirtualProtect(lpAddress: LPVOID, dwSize: usize, flNewProtect: DWORD, lpflOldProtect: *mut DWORD) -> BOOL;
+    pub fn FlushInstructionCache(hProcess: HANDLE, lpBaseAddress: *const c_void, dwSize: usize) -> BOOL;
     pub fn GetCurrentProcess() -> HANDLE;
     pub fn LoadLibraryA(lpLibFileName: LPCSTR) -> HMODULE;
     pub fn LoadLibraryExA(lpLibFileName: LPCSTR, hFile: HANDLE, dwFlags: DWORD) -> HMODULE;
@@ -74,11 +60,7 @@ unsafe extern "system" {
     ) -> HANDLE;
     pub fn GetFileAttributesA(lpFileName: LPCSTR) -> DWORD;
     pub fn GetFileAttributesW(lpFileName: LPCWSTR) -> DWORD;
-    pub fn GetFileAttributesExW(
-        lpFileName: LPCWSTR,
-        fInfoLevelId: DWORD,
-        lpFileInformation: LPVOID,
-    ) -> BOOL;
+    pub fn GetFileAttributesExW(lpFileName: LPCWSTR, fInfoLevelId: DWORD, lpFileInformation: LPVOID) -> BOOL;
 }
 
 #[link(name = "user32")]
@@ -111,14 +93,7 @@ unsafe extern "system" {
         hInstance: HINSTANCE,
         lpParam: LPVOID,
     ) -> HWND;
-    pub fn LoadImageW(
-        hInst: HINSTANCE,
-        name: LPCWSTR,
-        typ: u32,
-        cx: i32,
-        cy: i32,
-        fuLoad: u32,
-    ) -> HANDLE;
+    pub fn LoadImageW(hInst: HINSTANCE, name: LPCWSTR, typ: u32, cx: i32, cy: i32, fuLoad: u32) -> HANDLE;
     pub fn SendMessageW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> isize;
     pub fn SetClassLongW(hWnd: HWND, nIndex: i32, dwNewLong: isize) -> usize;
     pub fn SetWindowTextW(hWnd: HWND, lpString: LPCWSTR) -> i32;

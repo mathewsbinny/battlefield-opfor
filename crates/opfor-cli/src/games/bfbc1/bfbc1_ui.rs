@@ -21,9 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::bfbc1::{
-    BFBC1_MP_LEVELS, BFBC1_SP_LEVELS, FbrbEntry, build_loc_bin, flag_val, read_fbrb, write_fbrb,
-};
+use crate::bfbc1::{BFBC1_MP_LEVELS, BFBC1_SP_LEVELS, FbrbEntry, build_loc_bin, flag_val, read_fbrb, write_fbrb};
 
 /// The era font map (`bfbc1_fonts`).
 const US_FONTS: &str = "Fonts/us_fonts.dbx";
@@ -33,8 +31,7 @@ const LOC_HISTOGRAM: &str = "localization/bin/language_english_histogram.bin";
 /// A character table's code-point array: one `u16` per byte code, from offset 12.
 const HISTOGRAM_CHARS_AT: usize = 12;
 /// DICE's minimap overlay for a circular minimap (the square one is BFBC2's default).
-const CIRCLE_OVERLAY: &str =
-    "textures/ui/minimap/minimapoverlay/62512178-e7c0-4530-a548-9688173eda6c";
+const CIRCLE_OVERLAY: &str = "textures/ui/minimap/minimapoverlay/62512178-e7c0-4530-a548-9688173eda6c";
 
 /// Front-end keys BFBC1's movies print that no table has, not even BFBC1's Xbox one (7,359 keys): the Xbox Live
 /// gamercard / friends items and two labels whose Xbox string source was not ported (BC1-UI-01 D6). Empty in the
@@ -88,8 +85,7 @@ pub(crate) fn char_plan(from: &[u8], to: &[u8]) -> Result<CharPlan, String> {
     // a code is free only where the table holds 0 (0x80's 2 is a marker, not a free code)
     let raw = |c: u8| {
         let at = HISTOGRAM_CHARS_AT + 2 * usize::from(c);
-        to.get(at..at + 2)
-            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+        to.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
     };
     let taken = |c: u8, plan: &CharPlan| raw(c) != 0 || plan.add.contains_key(&c);
     for (&c, &u) in &f {
@@ -101,9 +97,9 @@ pub(crate) fn char_plan(from: &[u8], to: &[u8]) -> Result<CharPlan, String> {
             continue;
         }
         let code = if taken(c, &plan) {
-            (0x80u8..=0xFF).find(|&k| !taken(k, &plan)).ok_or_else(|| {
-                format!("character U+{u:04X} (code {c:#04x}): no free code in the target table")
-            })?
+            (0x80u8..=0xFF)
+                .find(|&k| !taken(k, &plan))
+                .ok_or_else(|| format!("character U+{u:04X} (code {c:#04x}): no free code in the target table"))?
         } else {
             c
         };
@@ -186,12 +182,9 @@ pub(crate) fn era_loc_table(
 }
 
 fn entry<'e>(entries: &'e [FbrbEntry], suffix: &str) -> Option<&'e FbrbEntry> {
-    entries.iter().find(|e| {
-        e.name
-            .to_ascii_lowercase()
-            .replace('\\', "/")
-            .ends_with(suffix)
-    })
+    entries
+        .iter()
+        .find(|e| e.name.to_ascii_lowercase().replace('\\', "/").ends_with(suffix))
 }
 
 /// The era localization overlay: `cache`'s entries (the cache overlay) with the English table replaced by
@@ -201,11 +194,9 @@ pub(crate) fn build_era_overlay(
     bfbc1: &[FbrbEntry],
 ) -> Result<(Vec<FbrbEntry>, LocReport), String> {
     let base = entry(cache, LOC_NORMAL).ok_or("the cache overlay has no English table")?;
-    let base_h =
-        entry(cache, LOC_HISTOGRAM).ok_or("the cache overlay has no English character table")?;
+    let base_h = entry(cache, LOC_HISTOGRAM).ok_or("the cache overlay has no English character table")?;
     let era = entry(bfbc1, LOC_NORMAL).ok_or("BFBC1's overlay has no English table")?;
-    let era_h =
-        entry(bfbc1, LOC_HISTOGRAM).ok_or("BFBC1's overlay has no English character table")?;
+    let era_h = entry(bfbc1, LOC_HISTOGRAM).ok_or("BFBC1's overlay has no English character table")?;
     let (tag, base_t) = crate::loc1::parse_loc_bin_any_endian(&base.data)?;
     let (_, era_t) = crate::loc1::parse_loc_bin_any_endian(&era.data)?;
     let plan = char_plan(&era_h.data, &base_h.data)?;
@@ -259,13 +250,8 @@ pub(crate) fn description_keys(xml: &str) -> Option<(String, Option<String>)> {
 /// `Description` -> BFBC1's own keys (`keys`, from its ported Xbox description), no game tips (BFBC1 has none;
 /// the copies hold BFBC2's `SP02_HINT_*`), and every `Levels/` reference lower case (the engine matches exactly).
 #[must_use]
-pub(crate) fn bfbc1_description_xml(
-    xml: &str,
-    minimap_ref: &str,
-    keys: Option<&(String, Option<String>)>,
-) -> String {
-    let mut out = crate::era_parity::point_description_minimap(xml, minimap_ref)
-        .unwrap_or_else(|| xml.to_owned());
+pub(crate) fn bfbc1_description_xml(xml: &str, minimap_ref: &str, keys: Option<&(String, Option<String>)>) -> String {
+    let mut out = crate::era_parity::point_description_minimap(xml, minimap_ref).unwrap_or_else(|| xml.to_owned());
     if let Some((name, desc)) = keys
         && let Some(at) = out.find("<complex name=\"Description\">")
     {
@@ -378,8 +364,7 @@ fn atlas_count(xml: &str) -> Option<&str> {
 /// `stock`'s `AtlasCount` set to `bfbc1`'s (BFBC1's movie carries its own atlas: `hud_root` 181, `igm_mp` 161).
 pub(crate) fn with_atlas_count(stock: &str, bfbc1: &str) -> Result<String, String> {
     let n = atlas_count(bfbc1).ok_or("BFBC1's partition has no AtlasCount")?;
-    let (s, e, _) =
-        field_after(stock, 0, "AtlasCount").ok_or("DICE's partition has no AtlasCount")?;
+    let (s, e, _) = field_after(stock, 0, "AtlasCount").ok_or("DICE's partition has no AtlasCount")?;
     let mut out = stock.to_owned();
     out.replace_range(s..e, n);
     Ok(out)
@@ -392,8 +377,7 @@ pub(crate) fn with_atlas_count(stock: &str, bfbc1: &str) -> Result<String, Strin
 pub(crate) fn bfbc1_hud_root_xml(stock: &str, bfbc1: &str) -> Result<String, String> {
     let mut out = with_atlas_count(stock, bfbc1)?;
     for state in zoom_states(bfbc1) {
-        let (Some((bs, be)), Some((ss, se))) = (zoom_data(bfbc1, &state), zoom_data(&out, &state))
-        else {
+        let (Some((bs, be)), Some((ss, se))) = (zoom_data(bfbc1, &state), zoom_data(&out, &state)) else {
             continue;
         };
         let theirs: BTreeMap<&str, &str> = bfbc1[bs..be]
@@ -405,10 +389,7 @@ pub(crate) fn bfbc1_hud_root_xml(stock: &str, bfbc1: &str) -> Result<String, Str
             .split('\n')
             .map(|l| match line_name(l).and_then(|n| theirs.get(n)) {
                 // only the Data block's own one-line fields (not the Shape complex's lines)
-                Some(t)
-                    if !l.trim_start().starts_with("<complex name=\"Shape\"")
-                        && !l.contains("ShapeType") =>
-                {
+                Some(t) if !l.trim_start().starts_with("<complex name=\"Shape\"") && !l.contains("ShapeType") => {
                     let indent = &l[..l.len() - l.trim_start().len()];
                     format!("{indent}{t}")
                 }
@@ -420,9 +401,7 @@ pub(crate) fn bfbc1_hud_root_xml(stock: &str, bfbc1: &str) -> Result<String, Str
             && let Some((_, se)) = zoom_data(&out, &state)
         {
             // the Shape complex follows the Data complex inside the state
-            let tail_end = out[se..]
-                .find("<field name=\"State\">")
-                .map_or(out.len(), |p| se + p);
+            let tail_end = out[se..].find("<field name=\"State\">").map_or(out.len(), |p| se + p);
             let seg = out[se..tail_end]
                 .replacen("UIMinimapShapeType_Square", "UIMinimapShapeType_Circle", 1)
                 .replacen(
@@ -476,26 +455,12 @@ pub(crate) struct StartupSources<'a> {
 }
 
 /// The era startup: see the module.
-pub(crate) fn build_era_startup(
-    src: &StartupSources<'_>,
-) -> Result<(Vec<FbrbEntry>, StartupReport), String> {
+pub(crate) fn build_era_startup(src: &StartupSources<'_>) -> Result<(Vec<FbrbEntry>, StartupReport), String> {
     let mut r = StartupReport::default();
-    let mut out: Vec<FbrbEntry> = src
-        .cache
-        .iter()
-        .filter(|e| !is_font_entry(&e.name))
-        .cloned()
-        .collect();
-    let fonts: Vec<FbrbEntry> = src
-        .era
-        .iter()
-        .filter(|e| is_font_entry(&e.name))
-        .cloned()
-        .collect();
+    let mut out: Vec<FbrbEntry> = src.cache.iter().filter(|e| !is_font_entry(&e.name)).cloned().collect();
+    let fonts: Vec<FbrbEntry> = src.era.iter().filter(|e| is_font_entry(&e.name)).cloned().collect();
     if !fonts.iter().any(|e| e.name.eq_ignore_ascii_case(US_FONTS)) {
-        return Err(format!(
-            "the era startup has no {US_FONTS}: run bfbc1-fonts first"
-        ));
+        return Err(format!("the era startup has no {US_FONTS}: run bfbc1-fonts first"));
     }
     r.fonts = fonts.len();
     out.extend(fonts);
@@ -516,17 +481,10 @@ pub(crate) fn build_era_startup(
             }
             r.with_bfbc1_keys += usize::from(keys.is_some());
         } else if l == "menu/hud_root.dbx" || l == "menu/igm_mp.dbx" {
-            let Some(b) = src
-                .hud
-                .iter()
-                .find(|h| h.name.eq_ignore_ascii_case(&e.name))
-            else {
+            let Some(b) = src.hud.iter().find(|h| h.name.eq_ignore_ascii_case(&e.name)) else {
                 continue;
             };
-            let (sx, bx) = (
-                crate::dbxio::to_xml(&e.data)?,
-                crate::dbxio::to_xml(&b.data)?,
-            );
+            let (sx, bx) = (crate::dbxio::to_xml(&e.data)?, crate::dbxio::to_xml(&b.data)?);
             let new = if l == "menu/hud_root.dbx" {
                 bfbc1_hud_root_xml(&sx, &bx)?
             } else {
@@ -548,10 +506,7 @@ pub(crate) fn build_era_startup(
 /// BFBC1's loading movies into its main menu (`entries`): `menu/loading_mp.res` from an MP level's UI bundle,
 /// `menu/loading_sp.res` from an SP one (`ui`: (movie, bundles' entries), each copy identical). Returns how many
 /// were added.
-pub(crate) fn add_loading_movies(
-    entries: &mut Vec<FbrbEntry>,
-    ui: &[(&str, Vec<FbrbEntry>)],
-) -> Result<usize, String> {
+pub(crate) fn add_loading_movies(entries: &mut Vec<FbrbEntry>, ui: &[(&str, Vec<FbrbEntry>)]) -> Result<usize, String> {
     let mut n = 0;
     for (movie, bundle) in ui {
         let key = format!("menu/{movie}.res");
@@ -594,11 +549,7 @@ fn differing(a: &[FbrbEntry], b: &[FbrbEntry]) -> Vec<String> {
 }
 
 /// The level's ported Xbox description keys, from its UI bundle (`levels/<lv>/ui/{multi,single}player-00`).
-fn xbox_keys(
-    mod_dir: &Path,
-    lv: &str,
-    sp: bool,
-) -> Result<Option<(String, Option<String>)>, String> {
+fn xbox_keys(mod_dir: &Path, lv: &str, sp: bool) -> Result<Option<(String, Option<String>)>, String> {
     let ui = mod_dir.join("levels").join(lv).join("ui").join(if sp {
         "singleplayer-00.fbrb"
     } else {
@@ -624,11 +575,7 @@ fn settle(
     check: bool,
     stale: &mut Vec<String>,
 ) -> Result<(), String> {
-    let old = if path.is_file() {
-        read_fbrb(path)?.1
-    } else {
-        Vec::new()
-    };
+    let old = if path.is_file() { read_fbrb(path)?.1 } else { Vec::new() };
     let diff = differing(entries, &old);
     if diff.is_empty() {
         println!("[bfbc1-era-ui] {}: up to date", path.display());
@@ -680,20 +627,11 @@ pub(crate) fn run(opfor: &Path, check: bool) -> Result<(), String> {
             "multiplayer-00.fbrb"
         })
     };
-    let mp_ui = BFBC1_MP_LEVELS
-        .iter()
-        .map(|l| ui_of(l, false))
-        .find(|p| p.is_file());
-    let sp_ui = BFBC1_SP_LEVELS
-        .iter()
-        .map(|l| ui_of(l, true))
-        .find(|p| p.is_file());
+    let mp_ui = BFBC1_MP_LEVELS.iter().map(|l| ui_of(l, false)).find(|p| p.is_file());
+    let sp_ui = BFBC1_SP_LEVELS.iter().map(|l| ui_of(l, true)).find(|p| p.is_file());
     if let (true, Some(mp), Some(sp)) = (menu.is_file(), mp_ui, sp_ui) {
         let (ver, mut entries) = read_fbrb(&menu)?;
-        let ui = [
-            ("loading_mp", read_fbrb(&mp)?.1),
-            ("loading_sp", read_fbrb(&sp)?.1),
-        ];
+        let ui = [("loading_mp", read_fbrb(&mp)?.1), ("loading_sp", read_fbrb(&sp)?.1)];
         let n = add_loading_movies(&mut entries, &ui)?;
         println!("[bfbc1-era-ui] loading movies: {n} to add or update");
         settle(&menu, ver, &entries, true, check, &mut stale)?;
@@ -704,10 +642,7 @@ pub(crate) fn run(opfor: &Path, check: bool) -> Result<(), String> {
     // 2. the era startup
     let cache_st = opfor.join("cache").join("startup-00.fbrb");
     let era_st = mod_dir.join("async").join("startup-00.fbrb");
-    let ingame = mod_dir
-        .join("levels")
-        .join("mp_common")
-        .join("ingame-00.fbrb");
+    let ingame = mod_dir.join("levels").join("mp_common").join("ingame-00.fbrb");
     if cache_st.is_file() && era_st.is_file() && ingame.is_file() {
         let (ver, cache) = read_fbrb(&cache_st)?;
         let (_, era) = read_fbrb(&era_st)?;
@@ -828,13 +763,7 @@ mod tests {
         // … ‘ – ” “ ™: 0x85 (“) is the same code in both
         assert_eq!(
             p.map.into_iter().collect::<Vec<_>>(),
-            vec![
-                (0x81, 0x83),
-                (0x82, 0x87),
-                (0x83, 0x84),
-                (0x84, 0x86),
-                (0x86, 0x82)
-            ]
+            vec![(0x81, 0x83), (0x82, 0x87), (0x83, 0x84), (0x84, 0x86), (0x86, 0x82)]
         );
         assert!(p.add.is_empty());
         assert_eq!(
@@ -847,8 +776,7 @@ mod tests {
     fn a_character_the_target_lacks_joins_its_table() {
         // BFBC1's ê (0xEA) is free in BFBC2's table: same code, added
         let mut from = bc1();
-        from[HISTOGRAM_CHARS_AT + 2 * 0xEA..HISTOGRAM_CHARS_AT + 2 * 0xEA + 2]
-            .copy_from_slice(&0xEAu16.to_le_bytes());
+        from[HISTOGRAM_CHARS_AT + 2 * 0xEA..HISTOGRAM_CHARS_AT + 2 * 0xEA + 2].copy_from_slice(&0xEAu16.to_le_bytes());
         let p = char_plan(&from, &bc2()).unwrap();
         assert_eq!(p.add.into_iter().collect::<Vec<_>>(), vec![(0xEA, 0xEA)]);
         assert!(!p.map.contains_key(&0xEA));
@@ -867,19 +795,13 @@ mod tests {
     fn bfbc1_text_wins_in_its_era_table() {
         let k = crate::loc1::loc_key_hash;
         let base: BTreeMap<u32, Vec<u8>> = [
-            (
-                k("SPAWN_HINT_ATTACKER_SUB"),
-                b"DESTROY THE M-COM STATIONS".to_vec(),
-            ),
+            (k("SPAWN_HINT_ATTACKER_SUB"), b"DESTROY THE M-COM STATIONS".to_vec()),
             (k("MP_012_NAME"), b"PORT VALDEZ".to_vec()),
         ]
         .into_iter()
         .collect();
         let era: BTreeMap<u32, Vec<u8>> = [
-            (
-                k("SPAWN_HINT_ATTACKER_SUB"),
-                b"DESTROY THE GOLD CRATES".to_vec(),
-            ),
+            (k("SPAWN_HINT_ATTACKER_SUB"), b"DESTROY THE GOLD CRATES".to_vec()),
             (k("MP_TIME_TO_SPAWN_COLON"), b"WAIT\x81".to_vec()),
         ]
         .into_iter()
@@ -942,8 +864,7 @@ mod tests {
             Some(&("SP_Mission_05".to_owned(), None)),
         );
         assert!(
-            sp.contains("<field name=\"Name\">SP_Mission_05</field>")
-                && sp.contains("<field name=\"Description\" />")
+            sp.contains("<field name=\"Name\">SP_Mission_05</field>") && sp.contains("<field name=\"Description\" />")
         );
     }
 
@@ -954,10 +875,7 @@ mod tests {
             Some(("MP_012_NAME".to_owned(), Some("MP_012_DESC".to_owned())))
         );
         let sp = "<complex name=\"Description\">\n<field name=\"Name\">SP_Mission_05</field>\n<field name=\"Description\" />\n<array name=\"LoadingScreens\">\n</array>\n<field name=\"Description\">x</field>";
-        assert_eq!(
-            description_keys(sp),
-            Some(("SP_Mission_05".to_owned(), None))
-        );
+        assert_eq!(description_keys(sp), Some(("SP_Mission_05".to_owned(), None)));
     }
 
     const STOCK_HUD: &str = "<instance guid=\"A\" type=\"UI.UIAsset\" id=\"hud_root\">\n\t\t<field name=\"AtlasCount\">6</field>\n\t</instance>\n\t\t<complex name=\"Minimap\">\n\t\t\t<array name=\"ZoomStates\">\n\t\t\t\t<complex>\n\t\t\t\t\t<field name=\"State\">UIMinimapZoomState_Default</field>\n\t\t\t\t\t<complex name=\"Data\">\n\t\t\t\t\t\t<complex name=\"Position\">111/609</complex>\n\t\t\t\t\t\t<complex name=\"Size\">162/162</complex>\n\t\t\t\t\t\t<field name=\"CameraFov\">2.7</field>\n\t\t\t\t\t</complex>\n\t\t\t\t\t<complex name=\"Shape\">\n\t\t\t\t\t\t<field name=\"ShapeType\">UIMinimapShapeType_Square</field>\n\t\t\t\t\t\t<field ref=\"textures/ui/minimap/minimapoverlaysquare/d052db87-ead1-480a-8e70-4de2bcc138fb\" name=\"AlphaMaskTexture\" />\n\t\t\t\t\t</complex>\n\t\t\t\t</complex>\n\t\t\t\t<complex>\n\t\t\t\t\t<field name=\"State\">UIMinimapZoomState_Overview</field>\n\t\t\t\t\t<complex name=\"Data\">\n\t\t\t\t\t\t<complex name=\"Position\">901/400</complex>\n\t\t\t\t\t\t<complex name=\"Size\">564/564</complex>\n\t\t\t\t\t</complex>\n\t\t\t\t\t<complex name=\"Shape\">\n\t\t\t\t\t\t<field name=\"ShapeType\">UIMinimapShapeType_Square</field>\n\t\t\t\t\t\t<field ref=\"textures/ui/minimap/minimapoverlaysquare/d052db87-ead1-480a-8e70-4de2bcc138fb\" name=\"AlphaMaskTexture\" />\n\t\t\t\t\t</complex>\n\t\t\t\t</complex>\n\t\t\t\t<complex>\n\t\t\t\t\t<field name=\"State\">UIMinimapZoomState_Spawn</field>\n\t\t\t\t\t<complex name=\"Data\">\n\t\t\t\t\t\t<complex name=\"Position\">172/273</complex>\n\t\t\t\t\t</complex>\n\t\t\t\t</complex>\n\t\t\t</array>\n\t\t</complex>\n";
@@ -983,17 +901,9 @@ mod tests {
 
     #[test]
     fn loading_movies_join_the_main_menu_once() {
-        let ui_mp = vec![FbrbEntry::new(
-            "menu/loading_mp.res",
-            "SwfMovie",
-            vec![1, 2, 3],
-        )];
+        let ui_mp = vec![FbrbEntry::new("menu/loading_mp.res", "SwfMovie", vec![1, 2, 3])];
         let ui_sp = vec![FbrbEntry::new("menu/loading_sp.res", "SwfMovie", vec![4])];
-        let mut menu = vec![FbrbEntry::new(
-            "menu/loading_mp.dbx",
-            "<non-resource>",
-            vec![9],
-        )];
+        let mut menu = vec![FbrbEntry::new("menu/loading_mp.dbx", "<non-resource>", vec![9])];
         let ui = [("loading_mp", ui_mp), ("loading_sp", ui_sp)];
         assert_eq!(add_loading_movies(&mut menu, &ui).unwrap(), 2);
         assert_eq!(add_loading_movies(&mut menu, &ui).unwrap(), 0);

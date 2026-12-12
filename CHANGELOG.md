@@ -1,0 +1,27 @@
+# Changelog
+
+This file lists the changes a player can see in each release of Battlefield OPFOR. Releases are tagged `v<version>`
+and published on the GitHub Releases page. No release has been tagged yet, so everything below is unreleased.
+
+The format follows Keep a Changelog: each release has Added, Changed, Fixed and Removed sections, newest release first.
+
+## Unreleased
+
+### Added
+- **The hub (`OPFOR.exe`):** one window to choose a game and start it. It offers Battlefield: Bad Company 2 (BFBC2),
+  BFBC2 Vietnam, Battlefield: Bad Company (BFBC1) and Battlefield 1943 (BF1943), each with its own main menu.
+- **Setup (`Setup.exe`):** installs the games from your own files. It copies what it needs from your PC BFBC2 install
+  and never changes that install. It ports BFBC1 from your Xbox 360 disc image and BF1943 from your Xbox Live Arcade
+  package, and can port the console Onslaught co-op levels. You can leave out Vietnam, BFBC1, BF1943 or Onslaught.
+- **Repair and uninstall:** Setup can repair an install, and uninstall one game or everything it installed.
+- **BFBC1:** its multiplayer maps and its campaign missions, with BFBC1's own menus, fonts, loading screens, campaign
+  movies and English voice-over.
+- **BF1943:** its four maps with BF1943's own menus, HUD, fonts and its game-specific systems (air raids, repair
+  stations, landing gear).
+- **Offline multiplayer with bots:** host a multiplayer match on your own PC and fill it with computer-controlled
+  players. Setup builds the navigation data the bots need from your own game files.
+- **Controllers:** Xbox and PlayStation pads, with console-style aim assist and button prompts that switch between
+  keyboard, Xbox and PlayStation as you use them.
+- **Separate saves per game:** each game keeps its own settings, key bindings, career stats and campaign progress,
+  under `Documents\Battlefield OPFOR` unless you choose another folder (`[paths] userdata` in `config\opfor.ini`).
+- **Offline by design:** the game engine talks to nothing beyond your own PC. Online sign-in screens are removed.
