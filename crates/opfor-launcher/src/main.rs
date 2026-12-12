@@ -275,17 +275,16 @@ impl OpforApp {
         } else {
             EraId::of_mode(mode)
         };
-        let payload = format!(
-            "mode={}\nlevel={}\nprofile_name={}\nclan_tag={}\nwidth={}\nheight={}\nfullscreen={}\n",
-            era.slug(),
-            level,
-            self.player_name,
-            self.clan_tag,
-            self.display_w,
-            self.display_h,
-            i32::from(self.fullscreen),
-        );
-        let _ = fs::write(&launch_ini, payload);
+        let payload = opfor_vfs::LaunchIni {
+            era: Some(era),
+            level: level.clone(),
+            profile_name: self.player_name.clone(),
+            clan_tag: self.clan_tag.clone(),
+            width: self.display_w,
+            height: self.display_h,
+            fullscreen: self.fullscreen,
+        };
+        let _ = fs::write(&launch_ini, payload.to_ini());
 
         let ready_flag = self.root.join("cache").join("engine_ready.flag");
         let _ = fs::remove_file(&ready_flag);

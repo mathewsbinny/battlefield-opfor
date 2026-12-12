@@ -54,6 +54,8 @@ mod patch_sites;
 #[cfg(test)]
 mod patch_sites_check;
 mod pe_loader;
+#[cfg(test)]
+mod test_pe;
 mod persistence;
 mod probes;
 mod profile;
@@ -528,39 +530,31 @@ fn main() {
         // Read handoff from OPFOR.exe (`config/launch.ini`)
         let launch_ini = opfor_vfs::ensure_launch_ini(&root);
         if let Ok(txt) = fs::read_to_string(&launch_ini) {
-            for raw in txt.lines() {
-                let line = raw.trim();
-                if let Some(mode_str) = line.strip_prefix("mode=") {
-                    // an era id: BF1943+ (`bf1943plus`) runs on BF1943's engine mode (BF43-ERA-02)
-                    if let Some(era) = opfor_vfs::EraId::from_id(mode_str) {
-                        if let Ok(mut guard) = hooks::STATE.lock() {
-                            if let Some(st) = guard.as_mut() {
-                                let resolved = st.select_mode(era.mode());
-                                // an overlay era without its module installed runs its base era
-                                let plus_installed = modules.iter().any(|m| {
-                                    m.enabled && m.era_id() == Some(opfor_vfs::EraId::Bf1943Plus)
-                                });
-                                let era = hooks::era_of(
-                                    resolved,
-                                    era == opfor_vfs::EraId::Bf1943Plus && plus_installed,
-                                );
-                                hooks::set_launch_era(era);
-                                log_line(&format!(
-                                    "launch.ini mode={} (era {}, menu_code={})",
-                                    st.table.spec(resolved).slug,
-                                    era.slug(),
-                                    st.menu_code()
-                                ));
-                            }
-                        }
-                    }
-                } else if let Some(lvl) = line.strip_prefix("level=") {
-                    let lvl = lvl.trim();
-                    if !lvl.is_empty() {
-                        hooks::set_autostart_level(lvl);
-                        log_line(&format!("launch.ini direct autostart level='{lvl}'"));
-                    }
-                }
+            // the one handoff type OPFOR.exe writes with (opfor_vfs::LaunchIni, TEST-GAPS1)
+            let handoff = opfor_vfs::LaunchIni::parse(&txt);
+            // an era id: BF1943+ (`bf1943plus`) runs on BF1943's engine mode (BF43-ERA-02)
+            if let Some(era) = handoff.era
+                && let Ok(mut guard) = hooks::STATE.lock()
+                && let Some(st) = guard.as_mut()
+            {
+                let resolved = st.select_mode(era.mode());
+                // an overlay era without its module installed runs its base era
+                let plus_installed = modules
+                    .iter()
+                    .any(|m| m.enabled && m.era_id() == Some(opfor_vfs::EraId::Bf1943Plus));
+                let era =
+                    hooks::era_of(resolved, era == opfor_vfs::EraId::Bf1943Plus && plus_installed);
+                hooks::set_launch_era(era);
+                log_line(&format!(
+                    "launch.ini mode={} (era {}, menu_code={})",
+                    st.table.spec(resolved).slug,
+                    era.slug(),
+                    st.menu_code()
+                ));
+            }
+            if let Some(lvl) = handoff.autostart_level() {
+                hooks::set_autostart_level(lvl);
+                log_line(&format!("launch.ini direct autostart level='{lvl}'"));
             }
         }
 

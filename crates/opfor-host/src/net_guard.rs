@@ -2169,3 +2169,7 @@ mod tests {
         assert_eq!(&local[4..8], &[127, 0, 0, 1], "implicit bind: loopback");
     }
 }
+
+#[cfg(test)]
+#[path = "net_guard_coverage.rs"]
+mod coverage;
