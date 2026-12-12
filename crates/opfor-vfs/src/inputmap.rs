@@ -634,9 +634,9 @@ impl LookTuning {
     }
 }
 
-/// The look response per era folder (`docs/engine/input.md`, the games' aimers): BFBC2's Xbox 0.1x + 0.4x^2 at
-/// 3.5 / 2.5 (its acceleration above 90 % left out); BF1943 0.3x + 0.4x^4 + 0.3x^8 at 4 / 1.5; BFBC1 0.3x + 0.7x^4
-/// at 4.5 / 1.5.
+/// The look response per era folder (`docs/dev/explanation/engine/input.md`, the games' aimers):
+/// BFBC2's Xbox 0.1x + 0.4x^2 at 3.5 / 2.5 (its acceleration above 90 % left out); BF1943 0.3x + 0.4x^4 + 0.3x^8
+/// at 4 / 1.5; BFBC1 0.3x + 0.7x^4 at 4.5 / 1.5.
 #[must_use]
 pub fn look_tuning(folder: &str) -> LookTuning {
     match folder {
