@@ -234,6 +234,109 @@ fn build_console_aimer_ini(pc_xml: &str, xbox_xml: &str) -> Result<String, Strin
     Ok(lines.join("\r\n") + "\r\n")
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// FIX-01: no module bundle carries its own DefaultHaloAimer
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The module bundles that stack over `mp_common` and were built carrying a `DefaultHaloAimer` under DICE's partition
+/// GUID (`1F8A5AB4-...`, instances `467D18BB-...`): BF1943's `ww2_common` (its recipe takes the entry from stock
+/// `nam_common`) and every Onslaught level. Their copy is Vietnam's (`nam_common`, yaw = pitch = 5000 in all 7
+/// instances, SHA-1 59602e7a...), and over `mp_common` it replaces BFBC2 PC's (yaw 50 / 105, pitch 50 / 60) for the
+/// whole level (INPUT-INV G5).
+fn module_level_bundles(opfor: &Path, modules: &[&str]) -> Vec<PathBuf> {
+    let mods = opfor.join("modules");
+    let mut out = Vec::new();
+    if modules.contains(&"bf1943") {
+        out.push(
+            mods.join("bf1943")
+                .join("levels")
+                .join("ww2_common")
+                .join("level-00.fbrb"),
+        );
+    }
+    if modules.contains(&"onslaught")
+        && let Ok(rd) = fs::read_dir(mods.join("onslaught").join("levels"))
+    {
+        let mut lv: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("level-00.fbrb")).collect();
+        lv.sort();
+        out.extend(lv);
+    }
+    out.retain(|p| p.is_file());
+    out
+}
+
+/// Leaves out of `path` every entry BFBC2 PC's `mp_common` must serve (xenolith's
+/// [`x360_frostbite::bundle_port::PC_OWNED_PARTITIONS`]: the `DefaultHaloAimer`), keeping the bundle's layout and every
+/// other entry as it is. Only the header is read when there is nothing to drop, so a second run is cheap and writes
+/// nothing. Returns the names dropped.
+pub fn drop_pc_owned_partitions(path: &Path) -> Result<Vec<String>, String> {
+    use x360_frostbite::bundle_port::is_pc_owned_partition;
+    use x360_frostbite::fbrb::{Bundle, entries_path};
+    let header = entries_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !header.entries.iter().any(|e| is_pc_owned_partition(&e.name)) {
+        return Ok(Vec::new());
+    }
+    let raw = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let mut b = Bundle::parse(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+    drop(raw);
+    let mut gone = Vec::new();
+    b.entries.retain(|e| {
+        let pc = is_pc_owned_partition(&e.name);
+        if pc {
+            gone.push(e.name.clone());
+        }
+        !pc
+    });
+    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let tmp = path.with_extension("fbrb.fix01tmp");
+    fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, path).map_err(|e| format!("{} -> {}: {e}", tmp.display(), path.display()))?;
+    Ok(gone)
+}
+
+/// The modules [`module_level_bundles`] knows.
+pub const AIMER_MODULES: &[&str] = &["bf1943", "onslaught"];
+
+/// [`drop_pc_owned_partitions`] over the install's [`module_level_bundles`] of `modules`; prints one line per bundle
+/// changed and returns how many changed.
+pub fn drop_module_aimers(opfor: &Path, modules: &[&str]) -> Result<usize, String> {
+    let mut changed = 0usize;
+    for p in module_level_bundles(opfor, modules) {
+        let gone = drop_pc_owned_partitions(&p)?;
+        if !gone.is_empty() {
+            println!("[FIX-01] {}: {gone:?} left to BFBC2 PC's mp_common", p.display());
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// `opfor-cli drop-module-aimers [--opfor <dir>] [--check]`: FIX-01 on an existing install (idempotent). With
+/// `--check`, lists the bundles that still carry one and fails if any does.
+pub fn cmd_drop_module_aimers(default_root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = crate::bfbc1::flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    if args.iter().any(|a| a == "--check") {
+        let mut left = Vec::new();
+        for p in module_level_bundles(&opfor, AIMER_MODULES) {
+            let h = x360_frostbite::fbrb::entries_path(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            if h.entries
+                .iter()
+                .any(|e| x360_frostbite::bundle_port::is_pc_owned_partition(&e.name))
+            {
+                left.push(p.display().to_string());
+            }
+        }
+        if left.is_empty() {
+            println!("[FIX-01] no module bundle carries its own DefaultHaloAimer");
+            return Ok(());
+        }
+        return Err(format!("[FIX-01] still carrying a DefaultHaloAimer: {left:?}"));
+    }
+    let n = drop_module_aimers(&opfor, AIMER_MODULES)?;
+    println!("[FIX-01] {n} bundle(s) changed");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +382,47 @@ mod tests {
         assert!(ini.contains("pc_YawSpeed=50\r\n"));
         assert!(ini.contains("YawSpeed=3.5\r\n"));
         assert!(ini.contains("UsePitchAcceleration=true\r\n"));
+    }
+
+    /// FIX-01: the bundle keeps every other entry and its order; a second run reads only the header and changes
+    /// nothing.
+    #[test]
+    fn a_module_bundle_drops_its_default_halo_aimer_once() {
+        use x360_frostbite::fbrb::{Bundle, BundleEntry};
+        let dir = std::env::temp_dir().join(format!("opfor-fix01-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("level-00.fbrb");
+        let b = Bundle::new(vec![
+            BundleEntry::new("Levels/X/X.dbx", "<non-resource>", vec![1, 2, 3]),
+            BundleEntry::new(
+                "Objects/Soldiers/Common/DefaultHaloAimer.dbx",
+                "<non-resource>",
+                vec![4; 3556],
+            ),
+            BundleEntry::new(
+                "Objects/Soldiers/Common/DefaultKnifeHaloAimer.dbx",
+                "<non-resource>",
+                vec![5],
+            ),
+        ]);
+        fs::write(&p, b.to_bytes_zipped(true).unwrap()).unwrap();
+        assert_eq!(
+            drop_pc_owned_partitions(&p).unwrap(),
+            ["Objects/Soldiers/Common/DefaultHaloAimer.dbx"]
+        );
+        let after = fs::read(&p).unwrap();
+        let names: Vec<String> = Bundle::parse(&after)
+            .unwrap()
+            .entries
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(
+            names,
+            ["Levels/X/X.dbx", "Objects/Soldiers/Common/DefaultKnifeHaloAimer.dbx"]
+        );
+        assert!(drop_pc_owned_partitions(&p).unwrap().is_empty());
+        assert_eq!(fs::read(&p).unwrap(), after);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
