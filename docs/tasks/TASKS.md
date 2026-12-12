@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1093 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
+1094 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 724, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -150,11 +150,11 @@
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
 | CLIPPY-HOST1 | bfo | tooling | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating: From CI-32BIT1 (_rounds/ci-32bit1/results.json): opfor-host alone has 139 clippy errors on Rust 1.100.0 (53 collapsible_if, 48 manual C-string literals, 12 upper_case_acronyms on Win32 type names, 5 deref_addrof and ... |  |  |
 | DOCS-STD-BFO | bfo | docs | battlefield-opfor's docs rewritten to the DOCS-STD0 standard (the product first): The first rewrite round after the user approves DOCS-STD0's plan: bfo's docs folded, rewritten, renamed and moved per the mapping table, with the style guide and template; links valid (docs_check). Queued. | DOCS-STD0 |  |
-| DOCS-STD-SUITE | suite | docs | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: the suite's docs (READMEs, docs/, tools' docs; the spec keeps its own rule format) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
 | TEST-DATA1 | suite, bfo, xenolith | tooling | Game-data tests resolve their data from BFO_ROOT with a minimum count instead of skipping silently; bfo's game tier in bc2tools test game: The CI test audit's TEST-DATA1 item with the user's ruling of 2026-12-11 (a bfo game-data tier through BFO_ROOT): the env-gated tests that pass unrun when their data is missing become #[ignore = "game: ..."] and read ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
+| DOCS-STD2B | suite | docs | The suite's editor-architecture.md and spec/COVERAGE.md rewritten as built: Left by DOCS-STD2: docs/dev/explanation/editor-architecture.md (170 KB) has front matter but still carries its plan-era history and pointers to deleted bfo pages (bfo:docs/plans/map-editor.md, moved-in-KB2 notes) ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
@@ -172,7 +172,7 @@
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| RE-01 | suite | navai | What the bot AI spec left for Nemesis: the kill / score probe and the M-COM state (RE3): 2026-12-02: DC0 static pass completed for RE4, RE5, RE7, RE8 and RE9 (documented in bfo:docs/tasks/spec-task-notes.md). Since 2026-12-03 MP bots are Nemesis players, so the play-test of driving DICE's AI (steps 1-10 ... |  |  |
+| RE-01 | suite | navai | What the bot AI spec left for Nemesis: the kill / score probe and the M-COM state (RE3): 2026-12-02: DC0 static pass completed for RE4, RE5, RE7, RE8 and RE9 (the facts are at the end of this body). Since 2026-12-03 MP bots are Nemesis players, so the play-test of driving DICE's AI (steps 1-10: AI input ... |  |  |
 | NAM-BOT-01 | suite, bfo | navai | Nemesis bots on every Vietnam map (causeway bake), and the maps restored to playability: Bots on every Vietnam map: causeway bakes the Vietnam levels through bc2-causeway (CW4) and Nemesis plays them in the host (CW13), with what keeps them from playing offline fixed; the Vietnam mode is on by default ... | CW13 |  |
 | CW13 | bfo, causeway | navai | battlefield-opfor host on causeway: load .cwnav, feed part / vehicle / seat events, replace the HPD, traversal-v3 and flat-grid paths; live test: opfor-host links causeway-runtime + causeway-nemesis; events from the CW-RE1 sites and the existing world snapshot; a user-approved live run on 3 levels (MP_005 Conquest, MP_002 Rush, MP_004 Isla Inocentes for boats ... |  |  |
 | NAV-02 | suite, bfo | navai | Retire NavKit and k-navbuild altogether once causeway can replace them (MP, campaign and Onslaught paths); archive them inside bfbc2-tool-suite, not deleted: Once causeway can replace them on every path, NavKit (bc2-navbuild's builder and the .hpd tools) and k-navbuild retire altogether, by the user's ruling of 2026-12-04 (it overrides the 2026-12-03 freeze for DICE's ... | CW13 |  |
@@ -182,7 +182,7 @@
 | BOT-05 | nemesis | navai | Nemesis combined arms: when to take, crew and leave every vehicle - tanks, APCs, boats, helicopters, planes, stationary weapons - with escorts and bail-out: The user (2026-12-03): bots decide vehicle use themselves, in any combination of domains. Vehicle utility (a vehicle spawning or idle near an objective or hotspot, the role it fills, travel time and danger saved via ... |  |  |
 | BOT-06 | bfo, suite | navai | Helicopter bots for BFBC2 and Vietnam as Nemesis air controllers on causeway's air domain: Nemesis virtual players fly the helicopters (AH60, AH64, Mi28, Huey) through player input, on causeway's air layer (CW8 flight floor and helicopter A*, CW10 steering, CW13 host events). No seat-flag route: DICE's ... | CW13 |  |
 | SETUP-01 | bfo | release | The causeway navigation gate per level in Setup (BOT-MEAS1's gate idea), logged and shown: Setup runs the navigation measurement gate per level on the baked causeway data (CW14's gates; routes found, islands, walkable area, bake time and size) before installing it, logged and shown. The .hpd gate retires ... |  |  |
-| RE-02 | suite | navai | The M-COM's armed and destroyed state: Bot RE item 3: the M-COM's arming interaction (BOT-GS-9), its armed state and timer, and the event graph from OnInteraction to onDestroyed; static first, step 9 of the play test as the check. Details ... |  | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| RE-02 | suite | navai | The M-COM's armed and destroyed state: Bot RE item 3: the M-COM's arming interaction (BOT-GS-9), its armed state and timer, and the event graph from OnInteraction to onDestroyed; static first, step 9 of the play test as the check. Known: the Rush stage is ... |  |  |
 | NAV-04 | causeway | navai | causeway quality bar: audit and close the gaps to a professional, industry-standard navmesh toolkit: The user (2026-12-04): NavKit / DICE parity is retired as a desired outcome; causeway must be a good navkit built to professional, industry-standard quality. causeway replaces the RE'd NavKit / k-navbuild in bfo's ... |  |  |
 | ONS-PORT-02 | xenolith | onslaught | Turn the faithful Onslaught port's hand-made state into data: work/xbox_dlc extracts from the STFS, any hand edit still needed recorded as a rule: Turn the hand-made state of the faithful Onslaught port into data: work/xbox_dlc's extracts made from the STFS by a Setup / xenolith stage; ONS_MP_004's Dx9 hand edit and Nelson Bay's stage 2 re-checked against the ... |  |  |
 | BC1-PORT-01 | bfo, xenolith | shaders | Re-port the 15 BFBC1 levels with xenolith 48d9a63 (RX-BC1-1/2/9) and settle RX-BC1-A's WorldRenderSettings decisions: RX-BC1-A fixed the terrain holes (patch stream per vertex: D3D11 refused draws to 0 on all 15 levels), cloned + translated 36 water / undergrowth-cache entries, and translates WorldRenderSettings (92 fields kept, 4 ... |  |  |
@@ -253,10 +253,10 @@
 | LIVE-01 | bfo | shaders | In-game render pass: the audits' in-game-only items on BFBC1 and BF1943 (live): The items only a live game can verify: 11 from AUD-BC1 (emitters, real shadows, WorldRenderSettings fog / exposure, Gunrack scene, 3D minimap, water and refused patches after RX-BC1-1/2, SP terrains, skinned ... |  |  |
 | BC2-LIVE-01 | suite, bfo | editor | The first in-game test of an exported Aurora level: Waits for in-game tests. Includes the first in-game test of any exported level (OPFOR, raised 2026-11-19). OPFOR's 2026-11-05 hold (no Aurora reuse until a full map editor) was lifted by the 2026-11-16 editor ruling. ... |  |  |
 | REL-01 | suite | release | The full suite release: The final suite task; ask the user before starting; ships without tests, with the IN1 diagnostics. |  |  |
-| LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
+| LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (listed at the end): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (723)
+## Done (724)
 
 Most recent first.
 
@@ -264,6 +264,7 @@ Most recent first.
 |---|---|---|---|---|---|
 | NET-02 | 2026-12-12 |  | bfo | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later |  |
 | NAV-CONSOLE-01 | 2026-12-12 | unreleased | causeway, bfo | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2 |  |
+| DOCS-STD-SUITE | 2026-12-12 | unreleased | suite, bfo | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard |  |
 | DOCS-STD-NEMESIS | 2026-12-12 |  | nemesis | nemesis' docs rewritten to the DOCS-STD0 standard |  |
 | DOCS-STD-CAUSEWAY | 2026-12-12 |  | causeway | causeway's docs rewritten to the DOCS-STD0 standard |  |
 | CONC-ALL | 2026-12-12 | unreleased | causeway, suite, bfo | Every causeway bake carries the concealment layer (CONC): find why 22 of 73 bakes have none, write it in every bake, rebake a bake without CONC on install or repair |  |
@@ -399,11 +400,11 @@ Most recent first.
 | CL-DEVNOTES | 2026-12-02 |  | OPFOR, private | Move OPFOR's DEVELOPMENT_NOTES to the private repository after OR13 |  |
 | BOT-SETUP1 | 2026-12-02 |  | bfo | Setup's bots stage: suite stockmp generate / build / validate / install per level into the era's overlay |  |
 | BC1-DICE | 2026-12-02 |  | bfo, xenolith | Prove the BFBC1 conversion against DICE's own PC versions of shared assets |  |
-| AIS-rest2-RE9 | 2026-12-02 |  | suite | Award listeners and the career save | [spec-task-notes.md](../tasks/spec-task-notes.md) |
-| AIS-rest2-RE8 | 2026-12-02 |  | suite | The combat fire path | [spec-task-notes.md](../tasks/spec-task-notes.md) |
-| AIS-rest2-RE7 | 2026-12-02 |  | suite | The soldier interface's state bits | [spec-task-notes.md](../tasks/spec-task-notes.md) |
-| AIS-rest2-RE5 | 2026-12-02 |  | suite | The order and squad runtime beyond IssueOrder | [spec-task-notes.md](../tasks/spec-task-notes.md) |
-| AIS-rest2-RE4 | 2026-12-02 |  | suite | The bot's unnamed parts | [spec-task-notes.md](../tasks/spec-task-notes.md) |
+| AIS-rest2-RE9 | 2026-12-02 |  | suite | Award listeners and the career save |  |
+| AIS-rest2-RE8 | 2026-12-02 |  | suite | The combat fire path |  |
+| AIS-rest2-RE7 | 2026-12-02 |  | suite | The soldier interface's state bits |  |
+| AIS-rest2-RE5 | 2026-12-02 |  | suite | The order and squad runtime beyond IssueOrder |  |
+| AIS-rest2-RE4 | 2026-12-02 |  | suite | The bot's unnamed parts |  |
 | XM8 | 2026-12-01 |  | xenolith, suite | The BFBC1 upgraders and a versioned CLI contract in xenolith |  |
 | XM7 | 2026-12-01 |  | xenolith, suite | WW2 level build, install closure, shared bundles and registration from the suite's ww2build Rust into xenolith ports/bf1943 |  |
 | XM6 | 2026-12-01 |  | xenolith, suite | Move the suite's Onslaught install (stages 1-14, audit, Napisal fixes, driver) into xenolith ports/bfbc2-console with OR13's oracles |  |
@@ -1016,13 +1017,13 @@ Most recent first.
 | SCR7a | xenolith | SC1-rest: SM3 interpolator packing (dedupe VS outputs, constants to PS) vs DICE MatMask Dx9 | merged into BC1-SHD-04 (Merged by TASKS-TIDY1 (2026-12-04): reopened by AUD-BC1 as the same MatMask Dx9 donor work, and its own body says it closes with RX-BC1-7.) |
 | SC1b-1 | xenolith, suite | SC1b-1: the BFBC1 level shaders' remaining causes A-H and the FB1.0 emitter / weather decisions | merged into BC1-SHD-01 (Merged by TASKS-TIDY1 (2026-12-04): A-H is done; its reopened parts are RX-BC1-3's emitters (done 2026-12-04) and RX-BC1-4's two-pass Dx9 split, so it closes with RX-BC1-4. The 'Running' owner was stale (no sc1b-1 round folder).) |
 | REG-PROBE1 | suite | Registered but absent level bundles: does start-up really crash? | merged into LIVE-02 (Folded into INGAME (on-hold in-game absent-level registration probe)) |
-| PT-VEGETATION | suite, bfo | Pending playtests: vegetation | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-SQUADS | suite, bfo | Pending playtest: squad spawning | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-SETTINGS | suite, bfo | Pending test start: settings files | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-SCRIPTING | suite, bfo | Pending playtests: scripting | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-GAMEMODES | suite, bfo | Pending playtests: game modes | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-ERAS-N | suite, bfo | Pending playtests: N eras | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
-| PT-ERAS | suite, bfo | Pending playtests: eras | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in spec-task-notes.md)) |
+| PT-VEGETATION | suite, bfo | Pending playtests: vegetation | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-SQUADS | suite, bfo | Pending playtest: squad spawning | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-SETTINGS | suite, bfo | Pending test start: settings files | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-SCRIPTING | suite, bfo | Pending playtests: scripting | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-GAMEMODES | suite, bfo | Pending playtests: game modes | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-ERAS-N | suite, bfo | Pending playtests: N eras | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
+| PT-ERAS | suite, bfo | Pending playtests: eras | merged into LIVE-02 (Folded into INGAME (paused playtest backlog in task LIVE-02)) |
 | OV-SPL1 | suite | Draw DICE's terrain splines, rivers, shores and lakes in the editor's views | merged into EDIT-09 (Folded into SPL1 (read-only spline overlay is SPL1's first step)) |
 | NAV-ISLANDS | suite | Edge / under-deck island class: follow-up investigation | merged into CW14 (NavKit frozen for DICE's campaign and Onslaught AI: no further DICE-parity island work; the under-deck / edge points go to CW14's gates (the user, 2026-12-03)) |
 | NAP7 | xenolith | NavKit path data for the mismatched maps (optional) | dropped: Obsolete: optional Napisal mismatched-map navmesh task retired alongside NAP1-NAP6 |

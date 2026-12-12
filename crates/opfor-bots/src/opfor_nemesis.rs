@@ -164,7 +164,7 @@ const EIA_DYNAMIC_GADGET2: i32 = 36;
 const EIA_THROW_GRENADE: i32 = 38;
 const EIA_ORDER: i32 = 39;
 
-// Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, `spec-task-notes.md`).
+// Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, the suite's task `RE-01`).
 const PLAYER_TEAM_OFFSET: usize = 0xA8;
 const PLAYER_ID_OFFSET: usize = 0x154;
 const PLAYER_ENTITY_OFFSET: usize = 0xC68;
@@ -173,7 +173,7 @@ const PLAYER_IS_AI_OFFSET: usize = 0xD84;
 const ENTITY_DATA_OFFSET: usize = 0x0C;
 const ENTITY_NAME_SID_OFFSET: usize = 0x210;
 
-/// Bounded log line budget for `[dev] nemesis_ais_probe = true` (`spec-task-notes.md` step 1).
+/// Bounded log line budget for `[dev] nemesis_ais_probe = true` (the dropped AI play test's step 1, task `RE-01`).
 const AIS_PROBE_LOG_BUDGET: u32 = 20_000;
 
 // ---------------------------------------------------------------------------
