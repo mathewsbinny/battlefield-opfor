@@ -74,10 +74,7 @@ fn movie(bundle: &Path, entry: &str, data: &[u8]) -> Movie {
             m.texts = rep.texts;
             m.records = rep.records;
             m.bad = rep.bad.len();
-            m.first = rep
-                .bad
-                .first()
-                .map(|b| format!("character {}: {}", b.character, b.why));
+            m.first = rep.bad.first().map(|b| format!("character {}: {}", b.character, b.why));
         }
         Err(e) => m.unreadable = Some(e),
     }
@@ -92,17 +89,12 @@ fn walk(dir: &Path, include_staging: bool, out: &mut Vec<PathBuf>) -> Result<(),
     items.sort_by_key(fs::DirEntry::file_name);
     for it in items {
         let p = it.path();
-        let ft = it
-            .file_type()
-            .map_err(|e| format!("{}: {e}", p.display()))?;
+        let ft = it.file_type().map_err(|e| format!("{}: {e}", p.display()))?;
         if ft.is_dir() {
             if include_staging || !it.file_name().eq_ignore_ascii_case(STAGING_DIR) {
                 walk(&p, include_staging, out)?;
             }
-        } else if p
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("fbrb"))
-        {
+        } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("fbrb")) {
             out.push(p);
         }
     }
@@ -153,9 +145,7 @@ pub fn guard(opfor: &Path) -> Result<(), String> {
         }
         let movies = scan_dir(&dir, false)?;
         let (n, records, bad) = totals(&movies);
-        println!(
-            "  [console-movies] {module}: {n} movies, {records} static text records, {bad} undrawable"
-        );
+        println!("  [console-movies] {module}: {n} movies, {records} static text records, {bad} undrawable");
         for m in failing(&movies) {
             errors.push(format!(
                 "{} {}: {} of {} static text records cannot be drawn ({})",
@@ -290,19 +280,14 @@ mod tests {
         }
     }
     fn tmp(tag: &str) -> Tmp {
-        let d =
-            std::env::temp_dir().join(format!("opfor_stext_guard_{tag}_{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("opfor_stext_guard_{tag}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         Tmp(d)
     }
 
     fn bundle(path: &Path, movie: Option<Vec<u8>>) {
-        let mut entries = vec![FbrbEntry::new(
-            "menu/x.dbx",
-            "<non-resource>",
-            vec![1, 2, 3],
-        )];
+        let mut entries = vec![FbrbEntry::new("menu/x.dbx", "<non-resource>", vec![1, 2, 3])];
         if let Some(m) = movie {
             entries.push(FbrbEntry::new("menu/main_root.res", "SwfMovie", m));
         }
@@ -326,10 +311,7 @@ mod tests {
         );
         let e = guard(&t.0).unwrap_err();
         assert!(e.starts_with("1 console movie(s)"), "{e}");
-        assert!(
-            e.contains("mainmenu-00.fbrb menu/main_root.res: 1 of 1"),
-            "{e}"
-        );
+        assert!(e.contains("mainmenu-00.fbrb menu/main_root.res: 1 of 1"), "{e}");
         // xenolith's raw output in `ported\` is staging, not served: the guard leaves it out, a scan may read it
         fs::remove_file(m(r"bfbc1\menu\main\mainmenu-00.fbrb")).unwrap();
         bundle(

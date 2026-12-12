@@ -28,11 +28,7 @@ pub mod rules {
     /// Requests in a queue whose begin / end pointers are these.
     #[must_use]
     pub const fn queued(begin: usize, end: usize) -> usize {
-        if end > begin {
-            (end - begin) / REQUEST_SIZE
-        } else {
-            0
-        }
+        if end > begin { (end - begin) / REQUEST_SIZE } else { 0 }
     }
 
     /// The dev trigger's settings.
@@ -63,8 +59,7 @@ pub mod rules {
         /// Fire now? (F9 pressed, or the autostart delay since the first menu frame has passed.)
         #[must_use]
         pub fn should_fire(&self, hotkey: bool, since_first_ui_ms: u32) -> bool {
-            !self.level.is_empty()
-                && (hotkey || (self.autostart && since_first_ui_ms >= self.delay_ms))
+            !self.level.is_empty() && (hotkey || (self.autostart && since_first_ui_ms >= self.delay_ms))
         }
     }
 
@@ -184,16 +179,13 @@ unsafe extern "fastcall" fn detour_process_start_requests(ui: *mut c_void, edx: 
         && !FIRED.load(Ordering::Acquire)
     {
         let now = unsafe { GetTickCount() }.max(1);
-        let first =
-            match FIRST_UI_TICK.compare_exchange(0, now, Ordering::AcqRel, Ordering::Acquire) {
-                Ok(_) => {
-                    crate::log_line(&format!(
-                        "start queue: menu UI is running (uiManager={ui:p})"
-                    ));
-                    now
-                }
-                Err(t) => t,
-            };
+        let first = match FIRST_UI_TICK.compare_exchange(0, now, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => {
+                crate::log_line(&format!("start queue: menu UI is running (uiManager={ui:p})"));
+                now
+            }
+            Err(t) => t,
+        };
         let hotkey = game_window_focused() && (unsafe { GetAsyncKeyState(VK_F9) } & 1) != 0;
         if dev.should_fire(hotkey, now.wrapping_sub(first)) && !FIRED.swap(true, Ordering::AcqRel) {
             crate::log_line(&format!(
@@ -230,9 +222,7 @@ pub unsafe fn install(opfor_ini: &str) -> usize {
         dev.level, dev.autostart, dev.delay_ms, dev.start_type, dev.start_command, dev.start_args
     ));
     let _ = DEV.set(dev);
-    if !unsafe {
-        crate::hooks::bytes_match(PROCESS_START_REQUESTS, &PROCESS_START_REQUESTS_SIGNATURE)
-    } {
+    if !unsafe { crate::hooks::bytes_match(PROCESS_START_REQUESTS, &PROCESS_START_REQUESTS_SIGNATURE) } {
         crate::log_line("start queue: processStartRequests bytes differ - not hooked");
         return 0;
     }
@@ -276,10 +266,7 @@ mod tests {
             (d.delay_ms, d.start_type, d.autostart),
             (8000, HOST_MULTIPLAYER_LOCAL, false)
         );
-        assert!(
-            !d.should_fire(true, 99_999),
-            "no level configured: nothing to start"
-        );
+        assert!(!d.should_fire(true, 99_999), "no level configured: nothing to start");
         let manual = DevTrigger::from_ini("[dev]\nlevel=Levels/MP_001\n");
         assert!(
             !manual.should_fire(false, 99_999) && manual.should_fire(true, 0),

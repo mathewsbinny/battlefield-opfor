@@ -648,8 +648,17 @@ mod tests {
 
     #[test]
     fn hygiene() {
-        assert_eq!(check_hygiene(concat!("FU", "N_00557150 and param_1, undefined4")).len(), 3);
-        assert!(check_hygiene(concat!("the FUNC_ table, undefined behaviour, `<user-profile>`, XFU", "N_00557150")).is_empty());
+        assert_eq!(
+            check_hygiene(concat!("FU", "N_00557150 and param_1, undefined4")).len(),
+            3
+        );
+        assert!(
+            check_hygiene(concat!(
+                "the FUNC_ table, undefined behaviour, `<user-profile>`, XFU",
+                "N_00557150"
+            ))
+            .is_empty()
+        );
         assert_eq!(check_hygiene("mail someone@example.com.").len(), 1);
         assert!(check_hygiene("`@name` and crate@1.2 and x@host_name").is_empty());
         assert_eq!(

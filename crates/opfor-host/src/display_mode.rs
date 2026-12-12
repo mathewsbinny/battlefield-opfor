@@ -40,9 +40,7 @@ impl Mode {
     /// The same mode: same size, refresh within half a hertz (the engine stores it as a float).
     #[must_use]
     pub fn same_as(&self, other: &Mode) -> bool {
-        self.width == other.width
-            && self.height == other.height
-            && (self.refresh - other.refresh).abs() < 0.5
+        self.width == other.width && self.height == other.height && (self.refresh - other.refresh).abs() < 0.5
     }
 }
 
@@ -77,14 +75,8 @@ pub fn decide(requested: Option<Mode>, current: Option<Mode>, booting: bool) -> 
 /// Whether the boot is over: the window is visible, `legalDone` is at least [`SETTLE_SECS`] old
 /// (`None`: not reached yet) and no menu command came for [`IDLE_SECS`].
 #[must_use]
-pub fn boot_settled(
-    window_visible: bool,
-    secs_since_legal_done: Option<f32>,
-    secs_since_last_command: f32,
-) -> bool {
-    window_visible
-        && secs_since_legal_done.is_some_and(|s| s >= SETTLE_SECS)
-        && secs_since_last_command >= IDLE_SECS
+pub fn boot_settled(window_visible: bool, secs_since_legal_done: Option<f32>, secs_since_last_command: f32) -> bool {
+    window_visible && secs_since_legal_done.is_some_and(|s| s >= SETTLE_SECS) && secs_since_last_command >= IDLE_SECS
 }
 
 /// The `index`-th mode of at least 1024 x 720 in `modes`, as `0x00960F0D` counts them.
@@ -116,11 +108,7 @@ pub fn parse_index(arg: &str) -> Option<usize> {
 /// f32 bit patterns. `None` when a size is not a positive whole number of pixels below 65536 (not
 /// set yet, or not a mode), or the refresh is not finite.
 #[must_use]
-pub fn settings_mode_from_raw(
-    width_bits: u32,
-    height_bits: u32,
-    refresh_bits: u32,
-) -> Option<Mode> {
+pub fn settings_mode_from_raw(width_bits: u32, height_bits: u32, refresh_bits: u32) -> Option<Mode> {
     let px = |bits: u32| {
         let v = f32::from_bits(bits);
         ((1.0..65536.0).contains(&v) && v.fract() == 0.0).then_some(v as u32)
@@ -197,24 +185,14 @@ mod tests {
     use super::*;
 
     fn m(width: u32, height: u32, refresh: f32) -> Mode {
-        Mode {
-            width,
-            height,
-            refresh,
-        }
+        Mode { width, height, refresh }
     }
 
     #[test]
     fn the_current_mode_is_ignored_any_time() {
         let cur = Some(m(1920, 1080, 60.0));
-        assert_eq!(
-            decide(Some(m(1920, 1080, 59.94)), cur, true),
-            Action::IgnoreCurrent
-        );
-        assert_eq!(
-            decide(Some(m(1920, 1080, 60.0)), cur, false),
-            Action::IgnoreCurrent
-        );
+        assert_eq!(decide(Some(m(1920, 1080, 59.94)), cur, true), Action::IgnoreCurrent);
+        assert_eq!(decide(Some(m(1920, 1080, 60.0)), cur, false), Action::IgnoreCurrent);
     }
 
     #[test]
@@ -243,17 +221,10 @@ mod tests {
         let cur = settings_mode_from_raw(0x44F0_0000, 0x4487_0000, 0x4270_0000);
         assert_eq!(cur, Some(m(1920, 1080, 60.0)));
         // 59.94 Hz as the engine copies it
-        let ntsc =
-            settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), 59.94f32.to_bits());
-        assert_eq!(
-            decide(Some(m(1920, 1080, 60.0)), ntsc, true),
-            Action::IgnoreCurrent
-        );
+        let ntsc = settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), 59.94f32.to_bits());
+        assert_eq!(decide(Some(m(1920, 1080, 60.0)), ntsc, true), Action::IgnoreCurrent);
         // now the same-mode check fires for the boot's request of the mode in force
-        assert_eq!(
-            decide(Some(m(1920, 1080, 60.0)), cur, true),
-            Action::IgnoreCurrent
-        );
+        assert_eq!(decide(Some(m(1920, 1080, 60.0)), cur, true), Action::IgnoreCurrent);
         assert_eq!(decide(Some(m(1280, 720, 60.0)), cur, true), Action::Defer);
         // not set yet / not a mode: unknown, never "the same"
         assert_eq!(settings_mode_from_raw(0, 0, 0), None);
@@ -262,16 +233,9 @@ mod tests {
             settings_mode_from_raw(1920.5f32.to_bits(), 1080.0f32.to_bits(), 0),
             None
         );
+        assert_eq!(settings_mode_from_raw(f32::NAN.to_bits(), 1080.0f32.to_bits(), 0), None);
         assert_eq!(
-            settings_mode_from_raw(f32::NAN.to_bits(), 1080.0f32.to_bits(), 0),
-            None
-        );
-        assert_eq!(
-            settings_mode_from_raw(
-                1920.0f32.to_bits(),
-                1080.0f32.to_bits(),
-                f32::INFINITY.to_bits()
-            ),
+            settings_mode_from_raw(1920.0f32.to_bits(), 1080.0f32.to_bits(), f32::INFINITY.to_bits()),
             None
         );
     }

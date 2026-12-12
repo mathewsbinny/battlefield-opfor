@@ -82,15 +82,11 @@ fn is_srv_dead(ptr: usize) -> bool {
     if ptr == 0 || DEAD_SRV_COUNT.load(Ordering::Acquire) == 0 {
         return false;
     }
-    dead_srvs()
-        .lock()
-        .map(|set| set.contains(&ptr))
-        .unwrap_or(false)
+    dead_srvs().lock().map(|set| set.contains(&ptr)).unwrap_or(false)
 }
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub(super) fn GetModuleHandleExA(flags: u32, name: *const c_void, out: *mut *mut c_void)
-    -> i32;
+    pub(super) fn GetModuleHandleExA(flags: u32, name: *const c_void, out: *mut *mut c_void) -> i32;
     pub(super) fn GetModuleFileNameA(module: *mut c_void, buf: *mut u8, size: u32) -> u32;
     pub(super) fn IsBadReadPtr(ptr: *const c_void, len: usize) -> i32;
     pub(super) fn IsBadWritePtr(ptr: *mut c_void, len: usize) -> i32;
@@ -114,12 +110,7 @@ unsafe extern "system" fn detour_srv_release(this: usize) -> u32 {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "system" fn detour_create_srv(
-    dev: usize,
-    res: usize,
-    desc: usize,
-    out_srv: *mut usize,
-) -> i32 {
+unsafe extern "system" fn detour_create_srv(dev: usize, res: usize, desc: usize, out_srv: *mut usize) -> i32 {
     type CreateSrvFn = unsafe extern "system" fn(usize, usize, usize, *mut usize) -> i32;
     let orig: CreateSrvFn = unsafe { std::mem::transmute(ORIG_CREATE_SRV.load(Ordering::Acquire)) };
     let hr = unsafe { orig(dev, res, desc, out_srv) };
@@ -165,9 +156,7 @@ unsafe fn ensure_srv_lifecycle_hooks(view: usize, ctx: usize) {
         let lo = D3D_LO.load(Ordering::Acquire);
         let hi = D3D_HI.load(Ordering::Acquire);
         if lo != 0 && vt >= lo && vt < hi && !SRV_RELEASE_HOOKED.swap(true, Ordering::AcqRel) {
-            if let Some(orig) = unsafe {
-                patch_vtable_slot(vt, 2, detour_srv_release as *const () as usize)
-            } {
+            if let Some(orig) = unsafe { patch_vtable_slot(vt, 2, detour_srv_release as *const () as usize) } {
                 ORIG_SRV_RELEASE.store(orig, Ordering::Release);
                 crate::log_line(&format!(
                     "levelfix: hooked SRV IUnknown::Release (vt=0x{vt:08X} orig=0x{orig:08X})"
@@ -193,9 +182,9 @@ unsafe fn ensure_srv_lifecycle_hooks(view: usize, ctx: usize) {
                     unsafe { get_dev(ctx, &mut dev) };
                     if dev >= 0x10000 {
                         let dvt = unsafe { *(dev as *const usize) };
-                        if let Some(orig) = unsafe {
-                            patch_vtable_slot(dvt, 7, detour_create_srv as *const () as usize)
-                        } {
+                        if let Some(orig) =
+                            unsafe { patch_vtable_slot(dvt, 7, detour_create_srv as *const () as usize) }
+                        {
                             ORIG_CREATE_SRV.store(orig, Ordering::Release);
                             crate::log_line(&format!(
                                 "levelfix: hooked ID3D11Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
@@ -210,9 +199,7 @@ unsafe fn ensure_srv_lifecycle_hooks(view: usize, ctx: usize) {
                 // ID3D10Device::CreateShaderResourceView is vtable[63]
                 let dvt = unsafe { *(ctx as *const usize) };
                 if dvt >= 0x10000 && unsafe { IsBadReadPtr((dvt + 63 * 4) as *const c_void, 4) } == 0 {
-                    if let Some(orig) = unsafe {
-                        patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize)
-                    } {
+                    if let Some(orig) = unsafe { patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize) } {
                         ORIG_CREATE_SRV.store(orig, Ordering::Release);
                         crate::log_line(&format!(
                             "levelfix: hooked ID3D10Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
@@ -325,12 +312,7 @@ pub(super) unsafe extern "cdecl" fn opfor_check_views_ps(
 
 #[cfg(target_arch = "x86")]
 #[unsafe(no_mangle)]
-pub(super) unsafe extern "cdecl" fn opfor_check_views(
-    cache: usize,
-    views_off: u32,
-    first_off: u32,
-    last_off: u32,
-) {
+pub(super) unsafe extern "cdecl" fn opfor_check_views(cache: usize, views_off: u32, first_off: u32, last_off: u32) {
     if cache < 0x10000 {
         return;
     }
@@ -430,10 +412,7 @@ mod tests {
                 continue;
             };
             if let Some(v) = rest.strip_prefix(": usize = 0x") {
-                let hex: String = v
-                    .chars()
-                    .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
-                    .collect();
+                let hex: String = v.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '_').collect();
                 if let Ok(a) = usize::from_str_radix(&hex.replace('_', ""), 16) {
                     addrs.insert(name, a);
                 }

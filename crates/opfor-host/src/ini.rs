@@ -95,10 +95,7 @@ mod tests {
             .join("config")
             .join("opfor.ini");
         let text = read(&ini_path);
-        assert!(
-            !text.is_empty(),
-            "config/opfor.ini must exist and be non-empty"
-        );
+        assert!(!text.is_empty(), "config/opfor.ini must exist and be non-empty");
 
         let allowed: &[(&str, &str)] = &[
             ("paths", "engine"),
@@ -171,9 +168,6 @@ mod tests {
                 }
             }
         }
-        assert!(
-            dead.is_empty(),
-            "dead/unwired keys in config/opfor.ini (B34): {dead:?}"
-        );
+        assert!(dead.is_empty(), "dead/unwired keys in config/opfor.ini (B34): {dead:?}");
     }
 }

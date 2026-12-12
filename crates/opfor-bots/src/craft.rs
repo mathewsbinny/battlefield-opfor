@@ -31,11 +31,7 @@ pub fn is_landing_craft(name_sid: &str) -> bool {
 }
 
 fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    Vec3::new(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
+    Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
 /// Yaw, pitch and roll in nemesis's frame from a Frostbite world matrix: the forward row's heading and climb, and
@@ -233,8 +229,7 @@ mod tests {
             u[0] * f[1] - u[1] * f[0],
         ];
         [
-            r[0], r[1], r[2], 0.0, u[0], u[1], u[2], 0.0, f[0], f[1], f[2], 0.0, t[0], t[1], t[2],
-            1.0,
+            r[0], r[1], r[2], 0.0, u[0], u[1], u[2], 0.0, f[0], f[1], f[2], 0.0, t[0], t[1], t[2], 1.0,
         ]
     }
 
@@ -262,10 +257,7 @@ mod tests {
         let st = craft_state(CraftKind::Heli, &m, Vec3::new(1.0, 2.0, 3.0), 0, 4, false);
         assert_eq!(st.pos, Vec3::new(10.0, 20.0, 50.0));
         assert_eq!((st.crew, st.seats), (1, 4));
-        assert_eq!(
-            craft_kind(LocomotionDomain::RotaryAir),
-            Some(CraftKind::Heli)
-        );
+        assert_eq!(craft_kind(LocomotionDomain::RotaryAir), Some(CraftKind::Heli));
         assert_eq!(craft_kind(LocomotionDomain::Naval), Some(CraftKind::Boat));
         assert_eq!(craft_kind(LocomotionDomain::Tracked), None);
         assert!(is_landing_craft("Landing Craft") && !is_landing_craft("PBR"));

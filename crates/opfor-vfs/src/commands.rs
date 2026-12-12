@@ -187,11 +187,7 @@ mod tests {
         let text = "[other]\nbfbc1 = bfbc2\n[Commands]\nbfbc1 = \"BFBC2-Style\" # comment\nbf1943 = maybe\n";
         let p = CommandSettings::parse_ini(text);
         assert_eq!(p.bfbc1, CommandDisplay::Bfbc2Style);
-        assert_eq!(
-            p.bf1943,
-            CommandDisplay::Faithful,
-            "unknown value keeps the default"
-        );
+        assert_eq!(p.bf1943, CommandDisplay::Faithful, "unknown value keeps the default");
         for d in CommandDisplay::ALL {
             assert_eq!(CommandDisplay::parse(d.as_str()), Some(d));
         }
@@ -201,20 +197,13 @@ mod tests {
     fn saves_and_loads_under_user() {
         let root = std::env::temp_dir().join(format!("opfor-commands-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        assert_eq!(
-            CommandSettings::load(&root),
-            CommandSettings::default(),
-            "missing file"
-        );
+        assert_eq!(CommandSettings::load(&root), CommandSettings::default(), "missing file");
         let s = CommandSettings {
             bfbc1: CommandDisplay::Bfbc2Style,
             bf1943: CommandDisplay::Faithful,
         };
         s.save(&root).expect("save");
-        assert_eq!(
-            commands_ini_path(&root),
-            root.join("user").join("commands.ini")
-        );
+        assert_eq!(commands_ini_path(&root), root.join("user").join("commands.ini"));
         assert_eq!(CommandSettings::load(&root), s);
         let _ = fs::remove_dir_all(&root);
     }
