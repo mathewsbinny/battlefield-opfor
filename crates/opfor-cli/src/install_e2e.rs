@@ -649,8 +649,12 @@ fn fbrb_set(path: &Path, name: &str, data: &[u8]) {
     write_fbrb(path, ver, &entries, zipped).unwrap();
 }
 
+/// Appends `line` once (a step run again, as a repair runs it, writes what it wrote the first time).
 fn append(path: &Path, line: &str) {
     let mut t = fs::read_to_string(path).unwrap_or_default();
+    if t.contains(line) {
+        return;
+    }
     t.push_str(line);
     put(path, t.as_bytes());
 }
@@ -760,7 +764,13 @@ fn stand_in(id: &str, opts: &InstallOpts) {
         ),
         "era-tags-bf1943" => {
             fbrb_set(&startup, "Test/plain.dbx", b"plain + bf1943-vanilla kit set");
-            append(&m("modules/bf1943/manifest.toml"), "kit_stamped = true\r\n");
+            // as the real step does since FIX-T5-UNINST: its manifest lines through the ledger
+            let rel = "modules/bf1943/manifest.toml";
+            let mut text = fs::read_to_string(m(rel)).unwrap_or_default();
+            if !text.contains("kit_stamped") {
+                text.push_str("kit_stamped = true\r\n");
+                manifests::write(&opts.opfor, rel, text.as_bytes(), "era-tags stand-in").unwrap();
+            }
         }
         "bfbc1-era-parity" => {
             fbrb_set(
@@ -1043,4 +1053,270 @@ fn uninstalling_an_era_gives_back_another_eras_unrecorded_file() {
         "BFBC1's startup as it was before the BF1943 step"
     );
     assert!(!opts.opfor.join("modules/bf1943/levels").exists());
+}
+
+// ------------------------------------------------------------------------------------- live train 5 (FIX-T5-UNINST)
+
+/// An already extracted BF1943 XBLA package (`dist\xenon\` tree) made read-only, files and folder, with a handle on one
+/// file that lets others read it and nothing more (another process holding it). Returns that handle.
+fn locked_extracted_xbla(dir: &Path) -> fs::File {
+    let files = [
+        "default.xex",
+        "dist/xenon/levels/wake_island_s/level-00.fbrb",
+        "dist/xenon/async/startup-00.fbrb",
+    ];
+    for f in files {
+        put(&dir.join(f), f.as_bytes());
+    }
+    for p in files
+        .iter()
+        .map(|f| dir.join(f))
+        .chain([dir.to_path_buf(), dir.join("dist"), dir.join("dist/xenon")])
+    {
+        let mut perm = fs::metadata(&p).unwrap().permissions();
+        perm.set_readonly(true);
+        fs::set_permissions(&p, perm).unwrap();
+    }
+    let mut o = fs::OpenOptions::new();
+    o.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.share_mode(1); // FILE_SHARE_READ only: no writer, no delete
+    }
+    o.open(dir.join("dist/xenon/levels/wake_island_s/level-00.fbrb"))
+        .unwrap()
+}
+
+/// Lets the temporary folder be removed again.
+fn unlock_tree(dir: &Path) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            unlock_tree(&p);
+        }
+        if let Ok(m) = fs::metadata(&p) {
+            let mut perm = m.permissions();
+            #[allow(
+                clippy::permissions_set_readonly_false,
+                reason = "Windows: clears the read-only attribute"
+            )]
+            perm.set_readonly(false);
+            let _ = fs::set_permissions(&p, perm);
+        }
+    }
+    if let Ok(m) = fs::metadata(dir) {
+        let mut perm = m.permissions();
+        #[allow(
+            clippy::permissions_set_readonly_false,
+            reason = "Windows: clears the read-only attribute"
+        )]
+        perm.set_readonly(false);
+        let _ = fs::set_permissions(dir, perm);
+    }
+}
+
+/// What the tools before FIX-T5-UNINST did: BF1943's manifest rewritten in place by `era-tags`, `write-manifests` or the
+/// opt-out toggle, outside the ledger (the warm install's `modules\bf1943\manifest.toml` in live train 5): one of the
+/// texts our tools write, other than the file there.
+fn rewrite_manifest_outside_the_ledger(opfor: &Path) {
+    let rel = "modules/bf1943/manifest.toml";
+    let path = opfor.join(rel);
+    let cur = fs::read(&path).unwrap();
+    let ours = manifests::own_renders(rel)
+        .into_iter()
+        .find(|r| *r != cur)
+        .expect("a text of ours other than the file there");
+    xenolith_ledger::atomic::write(&path, &[ours.as_slice()]).unwrap();
+    let led = open_ledger(opfor).unwrap();
+    assert!(
+        led.status()
+            .unwrap()
+            .iter()
+            .any(|l| l.contains("modules/bf1943/manifest.toml") && l.contains("changed outside the ledger")),
+        "the fixture reproduces train 5's drift"
+    );
+}
+
+/// `install --repair --only bf1943` as `run_plan` runs it: the planned steps that run here (the core synthetic ones,
+/// the stand-ins), each through the installer's capture.
+fn repair_only_bf1943(opts: &InstallOpts) {
+    let mut o = opts.clone();
+    o.only = vec![EraScope::Bf1943];
+    o.repair = true;
+    let mut cache = StepCache::load(&o.opfor);
+    for step in plan_install(&o, &cache).unwrap() {
+        let id = step.spec.id;
+        if step.action != StepAction::Run {
+            continue;
+        }
+        if CORE_SYNTHETIC.contains(&id) {
+            run_step(id, &o).unwrap_or_else(|e| panic!("{id}: {e}"));
+        } else if STAND_INS.contains(&id) {
+            run_step_with(id, &o, || {
+                stand_in(id, &o);
+                Ok(())
+            })
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
+        } else {
+            continue;
+        }
+        cache
+            .entries
+            .insert(id.to_string(), step_hash_and_outputs(&step.spec, &o).0);
+        cache.save(&o.opfor).unwrap();
+    }
+}
+
+/// Live train 5's sequence, offline: a BF1943 source that is an already extracted, read-only and held folder passes
+/// the preflight and is read into the port's work folder; BF1943's manifest rewritten by our own tools outside the
+/// ledger (as the installs before this round left it) no longer blocks a repair (UNINSTALL-RESTORE plan B's
+/// `write-manifests`), `install --repair --only bf1943` (UNINSTALL-ERAS plan C step 2) or `uninstall --era bf1943`
+/// (step 6); the folder then equals an install of the core and BFBC1 alone, byte for byte.
+#[test]
+fn train5_install_repair_then_uninstall_bf1943_with_a_locked_extracted_source() {
+    let t = tmp("train5");
+    let xbla = t.0.join("extracted").join("bf1943");
+    let held = locked_extracted_xbla(&xbla);
+    let mut a = era_opts(&t, "a", true, true);
+    a.bf1943_xbla = Some(xbla.clone());
+
+    // (a) the preflight lists the folder; the port reads it into its work folder, twice (the copies are writable)
+    let rep = run_preflight(&PreflightOpts {
+        bfbc2: a.bfbc2.clone(),
+        opfor: a.opfor.clone(),
+        xenolith: None,
+        bfbc1_iso: None,
+        bf1943_xbla: a.bf1943_xbla.clone(),
+        min_disk_bytes: Some(1),
+    });
+    let src = rep.items.iter().find(|i| i.id == "source.bf1943_xbla").unwrap();
+    assert_eq!(src.level, Level::Pass, "{}", src.detail);
+    assert!(
+        src.detail.contains("extracted XBLA folder, 3 file(s)"),
+        "{}",
+        src.detail
+    );
+    let work = t.0.join("work-extracted");
+    for _ in 0..2 {
+        let got = crate::port::mirror_extracted(&xbla, &work).unwrap();
+        assert_eq!(got.len(), 3);
+    }
+    assert_eq!(
+        fs::read(work.join("dist/xenon/async/startup-00.fbrb")).unwrap(),
+        b"dist/xenon/async/startup-00.fbrb"
+    );
+    assert!(!fs::metadata(work.join("default.xex")).unwrap().permissions().readonly());
+    fs::remove_dir_all(&work).unwrap();
+
+    // install core + BFBC1 + BF1943
+    let (before_files, before_dirs) = tree(&a.opfor);
+    era_install(&a);
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+
+    // UNINSTALL-RESTORE plan B: our own unrecorded rewrite, then a full repair's write-manifests
+    rewrite_manifest_outside_the_ledger(&a.opfor);
+    run_steps(&a, &["write-manifests"]);
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+
+    // UNINSTALL-ERAS plan C: the rewrite again, `install --repair --only bf1943`, then `era-tags` once more by an old tool
+    rewrite_manifest_outside_the_ledger(&a.opfor);
+    repair_only_bf1943(&a);
+    rewrite_manifest_outside_the_ledger(&a.opfor);
+
+    // step 5: a dry run changes nothing (the ledger's records included)
+    let full = tree(&a.opfor);
+    let dry = uninstall_eras(&a.opfor, "bf1943", false, true).unwrap();
+    assert!(dry.iter().any(|l| l.contains("would be recorded")), "{dry:?}");
+    assert_eq!(tree(&a.opfor), full, "a dry run changed the folder");
+
+    // step 6
+    let msgs = uninstall_eras(&a.opfor, "bf1943", false, false).unwrap();
+    assert!(
+        msgs.iter()
+            .any(|l| l.contains("modules/bf1943/manifest.toml was written by opfor-cli outside the ledger: recorded")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter().any(|l| l.contains("written with enabled = false")),
+        "{msgs:?}"
+    );
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+    let manifest = fs::read_to_string(a.opfor.join("modules/bf1943/manifest.toml")).unwrap();
+    assert!(manifest.contains("enabled = false"), "{manifest}");
+
+    // byte for byte an install of core + BFBC1 alone
+    let b = era_opts(&t, "b", true, false);
+    era_install(&b);
+    let ((a_files, a_dirs), a_state) = installed(&a.opfor);
+    let ((b_files, b_dirs), b_state) = installed(&b.opfor);
+    let diff = differing(&a_files, &b_files);
+    assert!(diff.is_empty(), "--era bf1943 after the repairs: {diff:?}");
+    assert_eq!(a_dirs, b_dirs, "folders");
+    assert_eq!(a_state, b_state, "ledger/state.toml");
+
+    // then everything: back to the folder before the install
+    uninstall_eras(&a.opfor, "all", false, false).unwrap();
+    let (after_files, after_dirs) = tree(&a.opfor);
+    let diff = differing(&before_files, &after_files);
+    assert!(diff.is_empty(), "--era all: {diff:?}");
+    assert_eq!(after_dirs, before_dirs, "folders");
+
+    // the source was only read
+    assert_eq!(
+        fs::read(xbla.join("default.xex")).unwrap(),
+        b"default.xex",
+        "the extracted source is unchanged"
+    );
+    drop(held);
+    unlock_tree(&t.0);
+}
+
+/// A genuine outside edit of a manifest (a line the user typed) is still refused, by the repair's write-manifests and
+/// by the single-era uninstall alike; nothing is written.
+#[test]
+fn a_hand_edited_manifest_is_still_refused() {
+    let t = tmp("hand-edit");
+    let a = era_opts(&t, "a", false, true);
+    era_install(&a);
+    let path = a.opfor.join("modules/bf1943/manifest.toml");
+    let mut text = fs::read_to_string(&path).unwrap();
+    text.push_str("# my own note\r\n");
+    put(&path, text.as_bytes());
+
+    let err = run_step("write-manifests", &a).unwrap_err();
+    assert!(err.contains("changed outside the ledger"), "{err}");
+    let err = uninstall_eras(&a.opfor, "bf1943", false, false).unwrap_err();
+    assert!(err.contains("changed outside the ledger"), "{err}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), text, "the edit is kept");
+    let err = crate::setup_bootstrap::toggle_bf1943(&a.opfor, false).unwrap_err();
+    assert!(err.contains("changed outside the ledger"), "{err}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), text, "the edit is kept");
+}
+
+/// The manifest writers outside an install (`write-manifests`, `vietnam-toggle`, the opt-out toggle) record what they
+/// write: the ledger stays consistent and the next repair and uninstall go through.
+#[test]
+fn manifest_writers_outside_an_install_go_through_the_ledger() {
+    let t = tmp("writers");
+    let a = era_opts(&t, "a", false, true);
+    era_install(&a);
+    crate::setup_bootstrap::toggle_vietnam(&a.opfor, false).unwrap();
+    crate::setup_bootstrap::toggle_bf1943(&a.opfor, false).unwrap();
+    crate::setup_bootstrap::toggle_bf1943(&a.opfor, true).unwrap();
+    crate::setup_bootstrap::cmd_write_manifests(
+        &a.opfor,
+        &[
+            "--opfor".into(),
+            a.opfor.display().to_string(),
+            "--era".into(),
+            "bfbc2".into(),
+        ],
+    )
+    .unwrap();
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
+    run_steps(&a, &["write-manifests"]);
+    uninstall_eras(&a.opfor, "bf1943", false, false).unwrap();
+    assert_consistent(&open_ledger(&a.opfor).unwrap());
 }

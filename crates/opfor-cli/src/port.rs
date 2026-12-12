@@ -576,11 +576,71 @@ fn extract_stfs(pkg_path: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String>
     Ok(extracted)
 }
 
+/// Every file under `dir` (sorted). Only lists: nothing is opened, so a read-only or shared folder is fine.
+///
+/// # Errors
+/// A folder that cannot be listed.
+pub fn extracted_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).map_err(|e| format!("list {}: {e}", d.display()))? {
+            let e = e.map_err(|e| format!("list {}: {e}", d.display()))?;
+            let ft = e
+                .file_type()
+                .map_err(|err| format!("stat {}: {err}", e.path().display()))?;
+            if ft.is_dir() {
+                stack.push(e.path());
+            } else if ft.is_file() {
+                out.push(e.path());
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// An already extracted XBLA package (`--xbla <folder>`) brought into `out_dir` as [`extract_stfs`] leaves it: each
+/// file read (read access only: the source folder may be read-only or shared with another process) and written
+/// beside the others unless the same-sized copy is there already. The source is never written; when it IS `out_dir`,
+/// its files are taken as they are. The copies get no attributes from the source, so a read-only source never makes a
+/// read-only copy a later run cannot replace (round FIX-T5-UNINST).
+///
+/// # Errors
+/// A source file that cannot be read, a copy that cannot be written.
+pub fn mirror_extracted(src: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let same = match (fs::canonicalize(src), fs::canonicalize(out_dir)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    let files = extracted_files(src)?;
+    if same {
+        return Ok(files);
+    }
+    let mut out = Vec::with_capacity(files.len());
+    for f in files {
+        let rel = f.strip_prefix(src).map_err(|e| e.to_string())?;
+        let dst = out_dir.join(rel);
+        let len = fs::metadata(&f)
+            .map_err(|e| format!("stat {}: {e}", f.display()))?
+            .len();
+        if !fs::metadata(&dst).is_ok_and(|m| m.is_file() && m.len() == len) {
+            if let Some(p) = dst.parent() {
+                fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
+            }
+            let bytes = fs::read(&f).map_err(|e| format!("read {}: {e}", f.display()))?;
+            fs::write(&dst, &bytes).map_err(|e| format!("write {}: {e}", dst.display()))?;
+        }
+        out.push(dst);
+    }
+    Ok(out)
+}
+
 pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), String> {
-    let xbla =
-        flag_val(args, "--xbla").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
-    let bfbc2_dir =
-        flag_val(args, "--bfbc2").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
+    let xbla = flag_val(args, "--xbla")
+        .ok_or("usage: opfor-cli port-bf1943 --xbla <file|extracted folder> --bfbc2 <dir> --opfor <dir>")?;
+    let bfbc2_dir = flag_val(args, "--bfbc2")
+        .ok_or("usage: opfor-cli port-bf1943 --xbla <file|extracted folder> --bfbc2 <dir> --opfor <dir>")?;
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
@@ -598,11 +658,20 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     fs::create_dir_all(&raw_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&mod_dir).map_err(|e| e.to_string())?;
 
-    println!(
-        "[Stage 1/3] Extracting BF1943 XBLA STFS package (read-only): {}",
-        xbla.display()
-    );
-    let files = extract_stfs(&xbla, &raw_dir)?;
+    let files = if xbla.is_dir() {
+        println!(
+            "[Stage 1/3] Taking the already extracted BF1943 XBLA package (read-only): {}",
+            xbla.display()
+        );
+        crate::preflight::validate_bf1943_source(&xbla)?;
+        mirror_extracted(&xbla, &raw_dir)?
+    } else {
+        println!(
+            "[Stage 1/3] Extracting BF1943 XBLA STFS package (read-only): {}",
+            xbla.display()
+        );
+        extract_stfs(&xbla, &raw_dir)?
+    };
     let mut fbrbs: Vec<PathBuf> = files
         .iter()
         .filter(|p| {

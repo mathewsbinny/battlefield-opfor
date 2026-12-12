@@ -35,7 +35,7 @@ skipped.
 | `--opfor` | folder | the current folder | the Battlefield OPFOR install to work on |
 | `--bfbc1-iso` | file | none | your BFBC1 Xbox 360 disc image |
 | `--bfbc1-mode` | `all`, `mp`, `sp`, `oasis` | `all` | what of BFBC1 to convert: everything, the multiplayer maps, the campaign, or a single map for a quick test |
-| `--bf1943-xbla` | file | none | your BF1943 Xbox Live Arcade package |
+| `--bf1943-xbla` | file or folder | none | your BF1943 Xbox Live Arcade package, or a folder it was already extracted to (only read) |
 | `--ww2-weapon-shaders` | `donor`, `translated` | `donor` | how BF1943's hand-held weapons are drawn; see [config files](config-files.md) |
 | `--onslaught-dir` | folder | none | your Xbox 360 Onslaught levels |
 | `--no-vietnam`, `--no-bfbc1`, `--no-bf1943`, `--no-onslaught` | | | leave that game out |

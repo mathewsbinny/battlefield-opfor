@@ -170,7 +170,7 @@ fn held(led: &Ledger) -> Result<BTreeMap<String, (String, BTreeSet<String>)>, St
 }
 
 /// The top layer of `rel`: (owner, the sha256 it wrote).
-fn top_of(led: &Ledger, rel: &str) -> Result<Option<(String, Option<String>)>, String> {
+pub(crate) fn top_of(led: &Ledger, rel: &str) -> Result<Option<(String, Option<String>)>, String> {
     let layers = led.file_layers(rel).map_err(|e| format!("ledger: {e}"))?;
     Ok(layers.last().map(|(o, c)| {
         let sha = c
@@ -313,10 +313,26 @@ impl EraCapture {
                 continue;
             }
             let snap = self.snaps.get(&low).and_then(|p| fs::read(p).ok());
+            let p = opfor.join(&rel);
+            let new = fs::read(&p).map_err(|e| format!("read {}: {e}", p.display()))?;
+            // FIX-T5-UNINST: a repair re-runs the step and writes the bytes the file holds already (its own change is
+            // in there, under another era's layer): nothing new to record. Layering it again moved the owner's
+            // contribution to the top over a prior that already held its change, so the uninstall kept it.
+            if snap.as_deref() == Some(new.as_slice()) {
+                continue;
+            }
+            // the owner's own change is buried under another era's: a second layer of the same owner would replace
+            // it (losing its prior), so the new change rides on the owner on top, with a warning
+            if led.holders(&rel).map_err(|e| format!("ledger: {e}"))?.contains(&owner) {
+                warnings.push(format!(
+                    "{rel}: {owner}'s change sits under {top}'s, and {} changed it again: restated by {top}",
+                    self.step
+                ));
+                restate.push((top, rel));
+                continue;
+            }
             match snap {
                 Some(old) if top_sha.as_deref() == Some(xenolith_ledger::sha256::hex(&old).as_str()) => {
-                    let p = opfor.join(&rel);
-                    let new = fs::read(&p).map_err(|e| format!("read {}: {e}", p.display()))?;
                     // the other owner's file back, so the step's bytes go on top of it through the ledger
                     xenolith_ledger::atomic::write(&p, &[&old]).map_err(|e| format!("write {}: {e}", p.display()))?;
                     layer.entry(owner).or_default().push((rel, new));

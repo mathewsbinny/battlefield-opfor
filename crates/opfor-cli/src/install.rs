@@ -860,6 +860,10 @@ fn open_ledger(opfor: &Path) -> Result<Ledger, String> {
 /// manifest is owned, repairable, and cleanly revertible via `--uninstall`.
 fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
     let mut led = open_ledger(&opts.opfor)?;
+    // a manifest our own tools rewrote outside the ledger (an install from before FIX-T5-UNINST) is recorded first
+    for line in manifests::record_own_writes(&mut led, &opts.opfor, false)?.0 {
+        println!("[ledger] {line}");
+    }
     let table = opfor_vfs::ModeTable::new(0x0F);
     let era_modes: [(EraScope, ModeId, bool); 4] = [
         (EraScope::Core, ModeId::Bfbc2, true),
@@ -1258,7 +1262,8 @@ pub fn uninstall_eras(
 
     let mut led = open_ledger(opfor)?;
     let mut cache = StepCache::load(opfor);
-    let mut actions = Vec::new();
+    // a manifest our own tools rewrote outside the ledger is the owner's (FIX-T5-UNINST); a genuine edit still refuses
+    let (mut actions, recorded_late) = manifests::record_own_writes(&mut led, opfor, dry_run)?;
 
     for &scope in &scopes {
         let family = scope.as_str();
@@ -1279,6 +1284,13 @@ pub fn uninstall_eras(
             actions.push(eras::uninstall_owner(&mut led, opfor, owner, dry_run)?);
         }
         if let Some((rel, bytes)) = opted_out {
+            // a dry run cannot check against a record it did not write: the late-recorded manifest is our own
+            if dry_run && recorded_late.contains(&rel) {
+                actions.push(format!(
+                    "{own}: {rel} would be written with enabled = false (as an install without {family} writes it)"
+                ));
+                continue;
+            }
             led.install(
                 own,
                 &[(rel.clone(), bytes)],
@@ -1578,6 +1590,10 @@ pub(crate) mod restore;
 /// The era port steps' writes through the ledger and the single-era uninstall (round UNINSTALL-ERAS).
 #[path = "install_eras.rs"]
 pub(crate) mod eras;
+
+/// The module manifests' writes through the ledger (round FIX-T5-UNINST).
+#[path = "install_manifest.rs"]
+pub(crate) mod manifests;
 
 #[cfg(test)]
 #[path = "install_e2e.rs"]
