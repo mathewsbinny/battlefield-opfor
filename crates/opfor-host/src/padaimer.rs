@@ -43,6 +43,46 @@ const OFF_USE_PITCH_ACCEL: usize = 0xBC;
 const OFF_USE_YAW_ACCEL: usize = 0xBD;
 const OFF_POLY: usize = 0x84;
 
+/// FIX-T6-MISC: DICE's last PC patch overrides `Objects/Soldiers/Common/DefaultHaloAimer` in every stock BFBC2 level's
+/// patch bundle (`engine/Package/levels/<level>/level-00.fbrb`, 42 of them, partition SHA-1 59602e7a, the same bytes
+/// as Vietnam's `nam_common` copy): all 7 instances hold `YawSpeed` = `PitchSpeed` = 5000. The retail
+/// `Dist/win32/levels/mp_common` copy (SHA-1 b80b4163) that `extract-console-aimer` reads holds 50 / 105, which only
+/// levels without a patch bundle (BFBC1 ports, BF1943, Onslaught after FIX-01) keep in memory. Live train 6 x02
+/// (`Levels/MP_005`): ini loaded, 0 instances found, because only the retail speeds were looked for.
+const DICE_PATCHED_PC_SPEED: f32 = 5000.0;
+
+/// The `YawSpeed` bit patterns the heap scan stops at: every aimer's retail PC yaw, the PC defaults 50 / 105, and
+/// DICE's patched 5000.
+fn yaw_prefilter_bits(aimers: &[AimerSpec]) -> Vec<u32> {
+    let mut bits: Vec<u32> = [50.0f32, 105.0, DICE_PATCHED_PC_SPEED]
+        .iter()
+        .chain(aimers.iter().map(|a| &a.pc_yaw))
+        .filter(|v| **v > 0.0)
+        .map(|v| v.to_bits())
+        .collect();
+    bits.sort_unstable();
+    bits.dedup();
+    bits
+}
+
+/// Which ini profile a live PC instance with these stock speeds is: by the retail `pc_YawSpeed` / `pc_PitchSpeed`
+/// (`preferred` wins a tie), or, for DICE's patched 5000 / 5000 (identical in all 7), `preferred` (the scan's order).
+fn match_stock_speeds(yaw: f32, pitch: f32, aimers: &[AimerSpec], preferred: usize) -> Option<usize> {
+    if aimers.is_empty() {
+        return None;
+    }
+    if same(yaw, DICE_PATCHED_PC_SPEED) && same(pitch, DICE_PATCHED_PC_SPEED) {
+        return Some(preferred.min(aimers.len() - 1));
+    }
+    let mut best = None;
+    for (i, a) in aimers.iter().enumerate() {
+        if same(yaw, a.pc_yaw) && same(pitch, a.pc_pitch) && (best.is_none() || i == preferred) {
+            best = Some(i);
+        }
+    }
+    best
+}
+
 const MEM_COMMIT: u32 = 0x1000;
 const MEM_PRIVATE: u32 = 0x20000;
 const PAGE_READONLY: u32 = 0x02;
@@ -94,6 +134,10 @@ struct FoundInstance {
     saved_pitch: f32,
     saved_poly: [f32; 8],
     saved_use: [u8; 2],
+    /// The instance's own PC speeds when the scan found it (retail 50 / 105 or DICE's patched 5000): what it must
+    /// still hold, untouched, for the PC side of `holds_expected`.
+    stock_yaw: f32,
+    stock_pitch: f32,
 }
 
 struct PadAimerState {
@@ -275,19 +319,13 @@ unsafe fn match_pc_aimer(base: usize, aimers: &[AimerSpec], preferred: usize) ->
     }
     let yaw = unsafe { *((base + OFF_YAW) as *const f32) };
     let pitch = unsafe { *((base + OFF_PITCH) as *const f32) };
-    let mut best = None;
-    for (i, a) in aimers.iter().enumerate() {
-        if same(yaw, a.pc_yaw) && same(pitch, a.pc_pitch) && (best.is_none() || i == preferred) {
-            best = Some(i);
-        }
-    }
-    best
+    match_stock_speeds(yaw, pitch, aimers, preferred)
 }
 
 #[cfg(target_arch = "x86")]
 unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
     let mut found = Vec::new();
-    let yaw_bits = [50.0f32.to_bits(), 105.0f32.to_bits()];
+    let yaw_bits = yaw_prefilter_bits(aimers);
     let mut addr = 0x10000usize;
     let mut mi: MemoryBasicInformation = unsafe { std::mem::zeroed() };
     while found.len() < MAX_FOUND && addr < crate::levelfix::ptr::PTR_END {
@@ -309,11 +347,13 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
                 let Some(bits) = crate::levelfix::seh::read_u32(q) else {
                     break;
                 };
-                if bits == yaw_bits[0] || bits == yaw_bits[1] {
+                if yaw_bits.binary_search(&bits).is_ok() {
                     let base = q - OFF_YAW;
                     let pref = found.len() % aimers.len().max(1);
                     if let Some(ai) = unsafe { match_pc_aimer(base, aimers, pref) } {
                         let poly_ptr = unsafe { find_array_data(base + OFF_POLY, &aimers[ai].pc_poly) };
+                        let stock_yaw = f32::from_bits(bits);
+                        let stock_pitch = unsafe { *((base + OFF_PITCH) as *const f32) };
                         found.push(FoundInstance {
                             ptr: base,
                             aimer_idx: ai,
@@ -323,6 +363,8 @@ unsafe fn scan_heap(aimers: &[AimerSpec]) -> Vec<FoundInstance> {
                             saved_pitch: 0.0,
                             saved_poly: [0.0; 8],
                             saved_use: [0; 2],
+                            stock_yaw,
+                            stock_pitch,
                         });
                     }
                 }
@@ -359,7 +401,7 @@ unsafe fn holds_expected(fd: &FoundInstance, a: &AimerSpec, ours: bool, yaw_s: f
     if ours {
         same(yaw, a.yaw * yaw_s) && same(pitch, a.pitch * pitch_s)
     } else {
-        same(yaw, a.pc_yaw) && same(pitch, a.pc_pitch)
+        same(yaw, fd.stock_yaw) && same(pitch, fd.stock_pitch)
     }
 }
 
@@ -481,6 +523,7 @@ pub fn install(opfor_root: &Path) -> bool {
                     let newly_found = unsafe { scan_heap(&aimers_clone) };
                     let n = newly_found.len();
                     let has_poly = newly_found.first().is_some_and(|f| f.poly_ptr != 0);
+                    let patched = newly_found.iter().filter(|f| same(f.stock_yaw, DICE_PATCHED_PC_SPEED)).count();
                     if let Ok(mut g) = STATE.lock()
                         && let Some(st) = g.as_mut()
                     {
@@ -498,8 +541,9 @@ pub fn install(opfor_root: &Path) -> bool {
                         last_logged = n as isize;
                         if n > 0 {
                             crate::log_line(&format!(
-                                "padaimer: found {n} HaloAimerData instance(s), polynomial storage {}",
-                                if has_poly { "found" } else { "not found" }
+                                "padaimer: found {n} HaloAimerData instance(s), polynomial storage {} (stock PC speeds: {} retail, {patched} DICE-patched 5000)",
+                                if has_poly { "found" } else { "not found" },
+                                n - patched
                             ));
                         }
                     }
@@ -545,4 +589,62 @@ pub fn set_pad_active(pad: bool, yaw_scale: f32, pitch_scale: f32) {
     }
     #[cfg(not(target_arch = "x86"))]
     let _ = (pad, yaw_scale, pitch_scale);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn neutral_ini_profiles() -> Vec<AimerSpec> {
+        // the 7 retail mp_common instances, in file order (pc_YawSpeed / pc_PitchSpeed of the train 6 prep ini)
+        [
+            (50.0, 50.0),
+            (105.0, 60.0),
+            (105.0, 60.0),
+            (105.0, 60.0),
+            (105.0, 60.0),
+            (50.0, 50.0),
+            (105.0, 60.0),
+        ]
+        .iter()
+        .map(|&(y, p)| AimerSpec {
+            pc_yaw: y,
+            pc_pitch: p,
+            ..Default::default()
+        })
+        .collect()
+    }
+
+    #[test]
+    fn prefilter_stops_at_retail_and_dice_patched_yaw() {
+        let bits = yaw_prefilter_bits(&neutral_ini_profiles());
+        for v in [50.0f32, 105.0, 5000.0] {
+            assert!(bits.binary_search(&v.to_bits()).is_ok(), "{v} missing");
+        }
+        assert_eq!(bits.len(), 3);
+        assert!(bits.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn dice_patched_instances_match_every_profile_in_scan_order() {
+        // live train 6 x02 (MP_005): the level's patch bundle serves YawSpeed = PitchSpeed = 5000 for all 7
+        let aimers = neutral_ini_profiles();
+        for pref in 0..aimers.len() {
+            assert_eq!(match_stock_speeds(5000.0, 5000.0, &aimers, pref), Some(pref));
+        }
+        assert_eq!(match_stock_speeds(5000.0, 5000.0, &aimers, 99), Some(6));
+        assert_eq!(match_stock_speeds(5000.0, 5000.0, &[], 0), None);
+    }
+
+    #[test]
+    fn retail_instances_still_match_by_speed() {
+        let aimers = neutral_ini_profiles();
+        assert_eq!(match_stock_speeds(50.0, 50.0, &aimers, 5), Some(5));
+        assert_eq!(match_stock_speeds(50.0, 50.0, &aimers, 3), Some(0));
+        assert_eq!(match_stock_speeds(105.0, 60.0, &aimers, 4), Some(4));
+        // half-patched or foreign speeds are not an aimer
+        assert_eq!(match_stock_speeds(5000.0, 60.0, &aimers, 0), None);
+        assert_eq!(match_stock_speeds(105.0, 50.0, &aimers, 0), None);
+        assert_eq!(match_stock_speeds(4.0, 1.5, &aimers, 0), None);
+    }
 }
