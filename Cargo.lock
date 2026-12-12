@@ -559,7 +559,7 @@ dependencies = [
 [[package]]
 name = "causeway-build"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=01cfeca08c685a5f825f3118c23afb9246767885#01cfeca08c685a5f825f3118c23afb9246767885"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0#9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -569,12 +569,12 @@ dependencies = [
 [[package]]
 name = "causeway-format"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=01cfeca08c685a5f825f3118c23afb9246767885#01cfeca08c685a5f825f3118c23afb9246767885"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0#9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0"
 
 [[package]]
 name = "causeway-nemesis"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=01cfeca08c685a5f825f3118c23afb9246767885#01cfeca08c685a5f825f3118c23afb9246767885"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0#9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -587,7 +587,7 @@ dependencies = [
 [[package]]
 name = "causeway-runtime"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=01cfeca08c685a5f825f3118c23afb9246767885#01cfeca08c685a5f825f3118c23afb9246767885"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0#9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0"
 dependencies = [
  "causeway-format",
 ]
@@ -595,7 +595,7 @@ dependencies = [
 [[package]]
 name = "causeway-steer"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=01cfeca08c685a5f825f3118c23afb9246767885#01cfeca08c685a5f825f3118c23afb9246767885"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0#9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0"
 dependencies = [
  "causeway-format",
  "causeway-runtime",

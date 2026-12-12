@@ -35,7 +35,7 @@ use crate::causeway_events::{DecodeOptions, FeedCounters, MSG_PART_LIST, MemRead
 use crate::causeway_nav::{NavHandle, concealment_grid};
 
 /// causeway, as `Cargo.toml` pins it.
-const CAUSEWAY_REV: &str = "01cfeca08c685a5f825f3118c23afb9246767885";
+const CAUSEWAY_REV: &str = "9d760e2a9d2e3ab42b0bf586bd374c27922e9cd0";
 /// nemesis, as `Cargo.toml` pins it (and causeway at [`CAUSEWAY_REV`] pins it).
 const NEMESIS_REV: &str = "001f30acd700d6897682f78d208d33ecf89d9d3b";
 /// The `.cwnav` version causeway at [`CAUSEWAY_REV`] reads and writes (its `goldens/contract.txt`, `@reader`).
