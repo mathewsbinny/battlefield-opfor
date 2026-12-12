@@ -389,7 +389,7 @@ pub fn cmd_suite_check(root: &Path, args: &[String]) -> Result<(), String> {
 ///
 /// Bakes the level's causeway nav file (and its `.cwscene`) from the locally prepared level through the suite
 /// (`bc2tools causeway bake`) into `modules/<era>/ai/levels/<level>/`, where the host finds it
-/// (docs/architecture/causeway-navigation.md). Nothing baked is committed: the files come from the user's game data.
+/// (docs/dev/explanation/bot-navigation.md). Nothing baked is committed: the files come from the user's game data.
 pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
     // the level is the first argument (every flag takes a value)
     let level = args

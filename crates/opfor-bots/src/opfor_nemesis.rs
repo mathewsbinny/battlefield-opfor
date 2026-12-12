@@ -5220,8 +5220,8 @@ mod ais_hooks {
                     f.ambiguous,
                 ));
             }
-            // Live-run telemetry (docs/plans/causeway-live-run.md): every occupied vehicle's pose twice a second;
-            // speeds, rates and braking come from consecutive lines offline.
+            // Live-run telemetry (docs/dev/how-to/run-a-live-bot-test.md): every occupied vehicle's pose twice a
+            // second; speeds, rates and braking come from consecutive lines offline.
             if cfg.event_log && frame.is_multiple_of(15) {
                 for v in batcher.tracker_mut().vehicles().filter(|v| !v.seats.is_empty()) {
                     crate::host::log_line(&format!(

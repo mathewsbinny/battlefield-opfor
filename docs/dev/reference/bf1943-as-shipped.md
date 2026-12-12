@@ -107,5 +107,5 @@ spec rule `B43-DBX-1` (`<suite>/spec/formats/bf1943.md`).
 
 - [BF1943 gameplay systems](bf1943-gameplay-systems.md).
 - [BFBC1 as shipped](bfbc1-as-shipped.md).
-- [The BF1943 era](../../eras/bf1943-pacific-war.md).
+- [The BF1943 era](../explanation/eras/bf1943.md).
 - Spec rules `B43-SRC-1` to `B43-HK-1` (`<suite>/spec/formats/bf1943.md`).

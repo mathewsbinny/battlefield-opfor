@@ -20,7 +20,7 @@ and its grade.
 | [UI 3D scenes](ui-3d-scenes.md) | the Gunrack and BFBC1's 3D minimap | `engine/hud.md`, `engine/menus.md` |
 | [Persistence](persistence.md) | stats, unlocks, settings, saves, the per-game folders | `engine/persistence.md`, `engine/settings.md` |
 | [Offline network](offline-network.md) | the in-process host, the offline menus, the network guard | `engine/network.md`, `engine/network_feasibility.md`, `engine/loading.md` |
-| [Input](../../../engine/input.md) | devices, prompts, the pad bridge, aim assist | `engine/input.md`, `engine/soldier.md` |
+| [Input](input.md) | devices, prompts, the pad bridge, aim assist | `engine/input.md`, `engine/soldier.md` |
 
 ## Data and loading
 | Page | What it explains | Spec chapters |
@@ -31,16 +31,16 @@ and its grade.
 ## AI, rendering and sound
 | Page | What it explains | Spec chapters |
 |---|---|---|
-| [Bots](../../../engine/bots.md) | bfo's own bots: behaviour per game and mode, host integration | nemesis's behaviour spec |
+| [Bots](../../reference/bots.md) | bfo's own bots: behaviour per game and mode, host integration | nemesis's behaviour spec |
 | [DICE AI and path data](dice-ai.md) | DICE's AI, Kynapse path data, the stock-multiplayer bot layer | `engine/ai.md`, `engine/bot_ai.md`, `engine/kynapse_runtime.md`, `model/ai_orders.md`, `formats/hpd.md`, `formats/kynapse.md` |
 | [Rendering and shaders](rendering-and-shaders.md) | the renderer, translated shaders, the graphics API | `engine/rendering.md`, `engine/lighting.md`, `engine/weather.md`, `formats/shaderdb.md`, `transforms/shaders.md` |
-| [Rendering of ported content](../../../engine/rendering-ported-content.md) | defects found on ported levels and their fixes | `transforms/shaders.md` |
+| [Rendering of ported content](rendering-ported-content.md) | defects found on ported levels and their fixes | `transforms/shaders.md` |
 | [Audio](audio.md) | sound formats, the two sound crashes, voice-over, conversion | `engine/audio.md`, `engine/sound_graph.md`, `formats/audio.md` |
 
 ## The host
 | Page | What it explains | Spec chapters |
 |---|---|---|
-| [Host patching](../../../engine/host-patching/README.md) | every patch site of the engine host, per module | `engine/module.md`, `engine/patch_sites/*.toml`, `engine/crashes.md` |
+| [Host patching](../../reference/host-patches/README.md) | every patch site of the engine host, per module | `engine/module.md`, `engine/patch_sites/*.toml`, `engine/crashes.md` |
 
 Spec chapters are under `<suite>/spec/`. Coverage by system is `<suite>/spec/COVERAGE.md`; terms are in
 `<suite>/spec/glossary.md`.
