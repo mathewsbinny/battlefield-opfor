@@ -1,6 +1,6 @@
 ---
 title: Host patches
-type: reference
+type: readme
 audience: developer
 status: current
 owner: host

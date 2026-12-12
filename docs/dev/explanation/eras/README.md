@@ -1,6 +1,6 @@
 ---
 title: Eras
-type: explanation
+type: readme
 audience: developer
 status: current
 owner: eras
