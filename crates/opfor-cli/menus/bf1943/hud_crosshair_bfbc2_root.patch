@@ -1,0 +1,14 @@
+# battlefield-opfor's patch for BF1943's Menu/hud_crosshair under BFBC2's PC HUD root (round BF43-UI-02), applied by
+# opfor-cli era-tags (deploy1943) when the BF1943+ kit set puts BFBC2's Menu/hud_root in the BF1943 ingame bundles, and
+# taken back off for Vanilla. Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment (opfor_apt::patch).
+#
+# BF1943's crosshair movie (the console code) tells the game from a stand-alone test run by its HUD root: init
+# (0x1229C, PreloadThis + PreloadRoot: reg1 = this, reg2 = _root) reads _root.loadingMovies (0x1233E - 0x12349) and,
+# when it is not set, skips the in-game branch (0x1234A Not, BranchIfTrue +12 to 0x1235C) for the test stub: a fake
+# `extern` object and the visible debugClip, the developers' crosshair picker (one green button per crosshair frame
+# label, two columns at the right of the screen). BF1943's own HUD root (hud_root_cq, frame 0) sets
+# _root.loadingMovies = true before it loads its children; BFBC2's PC HUD root does not (its own children test
+# `_root == this` instead, BFBC2's hud_crosshair init), so on BF1943+ the crosshair ran as a test: the green list,
+# and a crosshair cut off from the engine's extern. The game always loads the movie, so the in-game branch is taken
+# unconditionally: Not stays, BranchIfTrue becomes Pop + no-op pairs (the stack as before; main_nav.patch's way).
+hud_crosshair.apt 1234A 12 9D 0C 00 00 00 -> 12 17 59 17 59 17   # always in game: debugClip hidden, engine extern kept

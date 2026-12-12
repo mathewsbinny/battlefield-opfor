@@ -1,0 +1,25 @@
+# bf1943-recipe 1
+target levels/wake_island_s/terrain-00.fbrb
+file 7d0330140e7d28fbbe3c3e0c0a642a24d9199b29 6854596
+layout zipped=1
+src ported dist/xenon/levels/wake_island_s/reduced-level-00.fbrb
+src ported dist/xenon/levels/levels-common-00.fbrb
+src ported dist/xenon/levels/wake_island_s/terrain-00.fbrb
+e 0|49be8916b78d993bd03a0a9d69a233c0a220317e|Terrains/Wake_island_s/Textures/Wake_Intensitymap.res|ITexture|00010000|2796308|2796308
+e 0|17164307e7042fec37e4cab95dfcebac2cd9c19a|Terrains/Wake_island_s/Textures/WI_grass_leaf_01_C.res|ITexture|00010000|174868|174868
+e 0|5551e9c98cd5bab268cf6c47ee0a791bfb9b236f|Terrains/Wake_island_s/Textures/WI_gravel_hard_01_C.res|ITexture|00010000|174868|174868
+e 0|2d9380cd0c4c5d0674380be11e68e5f038d0ef11|Terrains/Wake_island_s/Textures/WI_gravel_hard_01_N.res|ITexture|00010000|174868|174868
+e 0|7740408bb56b72e4fe150dca60c6f5cce2c4f8a7|Terrains/Wake_island_s/Textures/WI_gravel_mud_01_C.res|ITexture|00010000|174868|174868
+e 0|f99d2d811dba6aa72d03ea5cac25f1d083abb6c4|Terrains/Wake_island_s/Textures/WI_gravel_mud_01_N.res|ITexture|00010000|174868|174868
+e 1|543b00d3b133d3fe23df65fe71b7ef543b64c115|Terrains/Wake_island_s/Textures/WI_rock_harsh_01_C.res|ITexture|00010000|349644|349644
+e 1|1911fc6de24c7fd6ca8eee97b7be28214546bcaa|Terrains/Wake_island_s/Textures/WI_rock_harsh_01_N.res|ITexture|00010000|174868|174868
+e 0|e8c084914bd82cd06c81c769eed04bb00aa41689|Terrains/Wake_island_s/Textures/WI_Sand_dune_01_N.res|ITexture|00010000|174868|174868
+e 1|05ef25ccf0f797d2ae810c96953a20bdf41c2dbc|Terrains/Wake_island_s/Textures/WI_sand_white_01_C.res|ITexture|00010000|174868|174868
+e 1|8c34e70c50328e8a4a1f751c165f1a6a9df4089e|Terrains/Wake_island_s/Textures/WI_sand_white_01_N.res|ITexture|00010000|174868|174868
+e 2|9fb48c32db31816a310fa105343921887916d434|Terrains/Wake_island_s/Wake_island_s-MaterialMap.res|TerrainMaterialMap|00010000|252684|252684
+e 2|67e6abfb666f5d96243c6405e6157eb609e94485|Terrains/Wake_island_s/Wake_island_s.Heightfield-000.res|TerrainHeightfield|00010000|8833917|8833917
+e 2|c3ea488055f166a32cc2a78f4c9f9355f43cd61b|Terrains/Wake_island_s/Wake_island_s.MaskTileAtlas.res|ITexture|00010000|524380|524380
+e 2|da39a3ee5e6b4b0d3255bfef95601890afd80709|Terrains/Wake_island_s/Wake_island_s.res|Terrain|00010000|0|0
+e m:terrain|3b6e133723d6b998a48d0f9fe6c0d23c9c0d2528|Terrains/Wake_island_s/Wake_island_s.Visual.res|VisualTerrain|00010000|563175|563175
+e 2|5506f39aef55e4a9ba2c59efdedfc2fb313f0fb0|Terrains/Wake_island_s/Wake_island_s.Water.Mesh.res|WaterMesh|00010000|249000|249000
+e 2|8e1bc9ac4de6fe080e0c6de3b00a0a7411a46f3a|Terrains/Wake_island_s/Wake_island_s.Water.res|VisualWater|00010000|416332|416332

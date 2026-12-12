@@ -11,4 +11,5 @@ pub mod loop_guard;
 pub mod mouse_hittest;
 pub mod movie;
 pub mod patch;
+pub mod stext;
 pub mod swap;

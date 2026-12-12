@@ -172,7 +172,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done; live: [dev] force_ai=1 on a stock MP map logs 'force_ai: level ... +0x3AE = 0 -> 1' and bots spawn
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:573`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.has_ai_test`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:573`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.has_ai_test`.
 
 <a id="probe-ai_runtime-set_ai_active"></a>
 
@@ -194,7 +194,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **retire**, confidence high.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:579`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.set_ai_active`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:579`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.set_ai_active`.
 
 <a id="probe-ai_runtime-take_sector_x"></a>
 
@@ -215,7 +215,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done; retire after the converter emits SectorOffsets and an ONS level loads with the expected offsets
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:595`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.take_sector_x`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:595`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.take_sector_x`.
 
 <a id="probe-ai_runtime-take_sector_z"></a>
 
@@ -236,7 +236,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** as take_sector_x
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:601`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.take_sector_z`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:601`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.take_sector_z`.
 
 <a id="probe-ai_runtime-pf_goto"></a>
 
@@ -258,7 +258,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_goto`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_goto`.
 
 <a id="probe-ai_runtime-pf_goto_result"></a>
 
@@ -279,7 +279,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_goto_result`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_goto_result`.
 
 <a id="probe-ai_runtime-pf_compute_false"></a>
 
@@ -299,7 +299,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_compute_false`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_compute_false`.
 
 <a id="probe-ai_runtime-pf_resolve_false"></a>
 
@@ -319,7 +319,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_resolve_false`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_resolve_false`.
 
 <a id="probe-ai_runtime-pf_start_not_in"></a>
 
@@ -339,7 +339,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_start_not_in`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_start_not_in`.
 
 <a id="probe-ai_runtime-pf_dest_not_in"></a>
 
@@ -360,7 +360,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_dest_not_in`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_dest_not_in`.
 
 <a id="probe-ai_runtime-pf_equal_a"></a>
 
@@ -380,7 +380,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_equal_a`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_equal_a`.
 
 <a id="probe-ai_runtime-pf_equal_b"></a>
 
@@ -400,7 +400,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_equal_b`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_equal_b`.
 
 <a id="probe-ai_runtime-pf_stage2"></a>
 
@@ -420,7 +420,7 @@ and check the child index in 0x56C4E0 instead).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
-- **Code:** `crates/opfor-host/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_stage2`.
+- **Code:** `crates/opfor-bots/src/ai_runtime.rs:626`. **Table record:** `<suite>/spec/engine/patch_sites/probes.toml`, id `probe.ai_runtime.pf_stage2`.
 
 <a id="probe-diag-sphere_query"></a>
 

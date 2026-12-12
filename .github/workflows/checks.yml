@@ -1,12 +1,15 @@
 # battlefield-opfor's checks on every push (any branch) and pull request, on Windows (round XM1; modelled on the
 # suite's checks.yml): the committed Cargo.lock without any local xenolith patch, cargo fmt, clippy with warnings as
 # errors, the workspace's tests, a --locked build of the workspace, and the 32-bit (i686-pc-windows-msvc) build of
-# opfor-host (OPFOREngine.exe; the dinput8.dll proxy, opfor-dll, was retired in HK1a). Nothing here needs a game
-# copy; nothing is published.
+# opfor-host (OPFOREngine.exe; the dinput8.dll proxy, opfor-dll, was retired in HK1a) and opfor-bots
+# (opfor_bots.dll, the bot code, HOST-11), with the host image's headroom below the game's image (HOST-11). Nothing
+# here needs a game copy; nothing is published.
 #
 # Gating today:
 #   - clippy -D warnings gates the crates that are clippy-clean: opfor-vfs, opfor-apt, opfor-cli, opfor-launcher,
-#     opfor-setup. opfor-host still carries warnings; its clippy runs and reports without failing.
+#     opfor-setup, opfor-bots-abi. opfor-host and opfor-bots (the bot code moved out of the host, HOST-11) still
+#     carry warnings; their clippy runs and reports without failing.
+#   - the host image must leave at least 256 KB below 0x00400000 (crates/opfor-host/tools/host_headroom.ps1).
 #   - cargo fmt --check reports without failing: the workspace has not been through rustfmt yet (one formatting
 #     commit, once the open branches have merged, then remove continue-on-error).
 name: checks
@@ -24,6 +27,39 @@ concurrency:
   cancel-in-progress: true                 # a newer push to the same branch replaces a running check
 
 jobs:
+  docs:
+    # The documentation standard (docs/dev/how-to/write-docs.md): tools/docs-check, a dependency-free crate, checks
+    # links and anchors, public-text hygiene, front matter, file names, forbidden folders, control characters and
+    # the generated TASKS.md banner (.docs-check.toml). Its own clippy and tests run here too.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --component clippy --target x86_64-pc-windows-msvc
+          cargo --version
+
+      - name: docs-check clippy -D warnings and tests
+        run: |
+          cargo clippy --locked -p docs-check --all-targets -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked -p docs-check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: docs-check (links, hygiene, the documentation standard)
+        run: cargo run --locked -q -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check
+
   checks:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -73,17 +109,25 @@ jobs:
       - name: cargo build --locked (the workspace, 64-bit)
         run: cargo build --locked --workspace
 
-      - name: cargo build --locked (opfor-host, 32-bit)
-        run: cargo build --locked --target i686-pc-windows-msvc -p opfor-host
+      - name: cargo build --locked (opfor-host and opfor-bots, 32-bit)
+        run: cargo build --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+
+      - name: OPFOREngine.exe headroom below the game's image (32-bit release, at least 256 KB)
+        # HOST-11: the host's code and statics must end below 0x00400000, where BFBC2Game.exe maps
+        run: |
+          cargo build --release --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./crates/opfor-host/tools/host_headroom.ps1 -MinBytes 262144
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: cargo clippy -D warnings (the clippy-clean crates)
         run: |
-          cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -- -D warnings
+          cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: cargo clippy (opfor-host, 32-bit; reported, not yet gating)
         continue-on-error: true
-        run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host
+        run: cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
 
       - name: cargo test (the workspace)
         run: cargo test --locked --workspace

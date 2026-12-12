@@ -476,17 +476,20 @@ unsafe extern "C" fn apt_native_get_text_width(
         if table != 0
             && let Some(orig) = ORIG_GET_MEMBER.get()
         {
-            // Minimal stack EAStringC header for `"text\0"` (8-byte header + NUL-terminated ASCII).
+            // Minimal stack EAStringC header for `"text\0"` (8-byte header + NUL-terminated ASCII). It must be
+            // writable: `GetMember` (0x0130F100) caches the key's hash in the header (`+6`, the write at
+            // 0x0130F120); a `static` lands in the exe's read-only data and faulted there (Harbour D2 /
+            // Beachhead D2, round BC1-FIX-08).
             #[repr(C, align(4))]
             struct EaTextKey {
                 hdr: [u32; 2],
                 buf: [u8; 8],
             }
-            static KEY_TEXT: EaTextKey = EaTextKey {
+            let mut key_text = EaTextKey {
                 hdr: [4, 4],
                 buf: *b"text\0\0\0\0",
             };
-            let key_ptr: *const u8 = (&raw const KEY_TEXT).cast();
+            let key_ptr: *const u8 = (&raw mut key_text).cast_const().cast();
             let val = unsafe { orig(table as *mut c_void, std::ptr::null_mut(), &key_ptr) };
             if let Some(s) = unsafe { read_apt_value_string(val) } {
                 text = s;

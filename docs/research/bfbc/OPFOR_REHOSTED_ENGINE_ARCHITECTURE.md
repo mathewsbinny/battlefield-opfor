@@ -109,22 +109,27 @@ Inspected directly from the untouched `19,322,816`-byte (`18.43 MiB`) `BFBC2Game
 
 ### 4.1 Process Virtual Address Space (32-bit LAA, 4 GB Total)
 ```text
-0x00000000 - 0x003FFFFF   Reserved / NULL guard / low Win32 heaps
-0x00400000 - 0x01D12FFF   Mapped BFBC2Game.exe payload (25.07 MB, exact native addresses)
+0x00000000 - 0x000FFFFF   NULL guard / low allocations
+0x00100000 - 0x003FFFFF   OPFOREngine.exe headers, .text, .rdata, .data (/BASE:0x00100000 /FIXED; HOST-11: about
+                          1.2 MB, CI keeps at least 256 KB free), then its BSS arena, which holds the game's range
+0x00400000 - 0x01D12FFF   Mapped BFBC2Game.exe payload (25.07 MB, exact native addresses), inside the arena
   ├─ 0x00401000           .text    (Frostbite + Havok + game code)
   ├─ 0x01386000           ctr      (C++ static constructors)
   ├─ 0x01405000           .rdata   (vtables, strings, IAT)
   ├─ 0x014F0000           .data    (globals, UiManager @ 0x019A4CA8)
   ├─ 0x01BF0000           typeinfo (Frostbite class reflection)
   └─ 0x01C13000           fieldinf (Frostbite field reflection)
-0x01D13000 - 0x0FFFFFFF   Free space / dynamic heaps
-0x10000000 - 0x10FFFFFF   OPFOREngine.exe (our Rust host image: /BASE:0x10000000 /FIXED)
-0x11000000 - 0xFFFFFFFF   OS DLLs, D3D/Havok allocations, heaps (up to 4 GB via /LARGEADDRESSAWARE)
+0x01D13000 - ...          the rest of the arena, then the host's .rsrc; free space / dynamic heaps
+0x10000000 - ...          opfor_bots.dll (the bot code: Nemesis, causeway, the bot bridge; preferred base, HOST-11)
+...        - 0xFFFFFFFF   OS DLLs, D3D/Havok allocations, heaps (up to 4 GB via /LARGEADDRESSAWARE)
 ```
 
 ### 4.2 Linker Flags for `crates/opfor-host` (`i686-pc-windows-msvc`)
 In `crates/opfor-host/build.rs`:
-- `/BASE:0x10000000` — moves our host image completely out of `0x00400000..0x01D13000`.
+- `/BASE:0x00100000` — the host's code and statics sit below `0x00400000` and its BSS arena covers
+  `0x00400000..0x01D13000`. The link map (`/MAP`, next to the exe) feeds `crates/opfor-host/tools/host_headroom.ps1`,
+  which fails CI under 256 KB of room (HOST-11). The bot code is in `opfor_bots.dll` (`crates/opfor-bots`,
+  `/BASE:0x10000000`), loaded by the host from its own folder; the boundary is `crates/opfor-bots-abi`.
 - `/DYNAMICBASE:NO` and `/FIXED` — prevents Windows ASLR from accidentally relocating `OPFOREngine.exe` down into `0x00400000`.
 - `/LARGEADDRESSAWARE` — unlocks 4 GB virtual address space on 64-bit Windows.
 - `/SAFESEH:NO` — allows Frostbite's un-registered x86 SEH handlers in `0x00400000..0x01D13000` to execute cleanly.

@@ -185,78 +185,6 @@ fn read_cstr(b: &[u8], off: usize) -> String {
     String::from_utf8_lossy(&b[off..off + nul]).into_owned()
 }
 
-/// Fix any big-endian `StaticText` (ctype==10) record/glyph arrays left by `xenolith`.
-pub fn fix_apt_stext_endian(res_bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut members = bigf::parse(res_bytes)?;
-    let apt_idx = members
-        .iter()
-        .position(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
-        .ok_or("no .apt")?;
-    let const_idx = members
-        .iter()
-        .position(|e| e.name.to_ascii_lowercase().ends_with(".const"))
-        .ok_or("no .const")?;
-    if members[const_idx].data.len() < 24 {
-        return Ok(res_bytes.to_vec());
-    }
-    let mv_off = read_u32_le(&members[const_idx].data, 20) as usize;
-    let a = &mut members[apt_idx].data;
-    if mv_off.checked_add(28).is_none_or(|end| end > a.len()) {
-        return Ok(res_bytes.to_vec());
-    }
-    let n_chars = read_u32_le(a, mv_off + 20) as usize;
-    let ctab_off = read_u32_le(a, mv_off + 24) as usize;
-    if n_chars
-        .checked_mul(4)
-        .and_then(|sz| ctab_off.checked_add(sz))
-        .is_none_or(|end| end > a.len())
-    {
-        return Ok(res_bytes.to_vec());
-    }
-    let mut fixed = 0usize;
-    for idx in 0..n_chars {
-        let cp = read_u32_le(a, ctab_off + idx * 4) as usize;
-        if cp == 0 || cp + 56 > a.len() || read_u32_le(a, cp) != 10 {
-            continue;
-        }
-        let rec_cnt = read_u32_le(a, cp + 48) as usize;
-        let rec_ptr = read_u32_le(a, cp + 52) as usize;
-        if rec_cnt == 0 || rec_ptr == 0 || rec_ptr + rec_cnt * 56 > a.len() {
-            continue;
-        }
-        for r in 0..rec_cnt {
-            let ro = rec_ptr + r * 56;
-            let g_ptr = read_u32_le(a, ro + 52);
-            let g_ptr_sw = g_ptr.swap_bytes() as usize;
-            if (g_ptr as usize) >= a.len() && g_ptr_sw > 0 && g_ptr_sw < a.len() {
-                for w in 0..14 {
-                    let v = u32::from_be_bytes([
-                        a[ro + w * 4],
-                        a[ro + w * 4 + 1],
-                        a[ro + w * 4 + 2],
-                        a[ro + w * 4 + 3],
-                    ]);
-                    write_u32_le(a, ro + w * 4, v);
-                }
-                let g_cnt_new = read_u32_le(a, ro + 48) as usize;
-                let g_ptr_new = read_u32_le(a, ro + 52) as usize;
-                if g_ptr_new + g_cnt_new * 4 <= a.len() {
-                    for gw in 0..g_cnt_new {
-                        let o = g_ptr_new + gw * 4;
-                        let gv = u32::from_be_bytes([a[o], a[o + 1], a[o + 2], a[o + 3]]);
-                        write_u32_le(a, o, gv);
-                    }
-                }
-                fixed += 1;
-            }
-        }
-    }
-    if fixed == 0 {
-        return Ok(res_bytes.to_vec());
-    }
-    Ok(bigf::write(&members))
-}
-
 /// Tint BFBC2 `Menu/platform_buttons.res` `ButtonsHolder` (char 67) `aText`/`bText`/`yText`
 /// dynamic PC keycap boxes in-place, leaving Xbox 360 ('Xenon') & PS3 ('Ps3') sprites untouched.
 pub fn tint_platform_buttons_res(res_bytes: &[u8], argb_tint: u32) -> Result<Vec<u8>, String> {
@@ -815,15 +743,10 @@ fn build_era_ingame(
                 | "menu/igm_mp_cq.res"
                 | "menu/settings.res"
                 | "menu/common_screens.res"
-        ) {
-            if let Ok(fixed) = fix_apt_stext_endian(&he.data) {
-                he.data = fixed;
-            }
-            if let Some(injected) =
-                inject_apt_mouse_hittest(&he.data, &format!("{}:{dst_name}", hud_fbrb.display()))?
-            {
-                he.data = injected;
-            }
+        ) && let Some(injected) =
+            inject_apt_mouse_hittest(&he.data, &format!("{}:{dst_name}", hud_fbrb.display()))?
+        {
+            he.data = injected;
         }
         upsert_fbrb(&mut entries, dst_name, he.type_name, he.flags, he.data);
     }
@@ -851,6 +774,8 @@ fn build_era_ingame(
                 );
             }
         }
+        // BF43-FIX-08: and its image atlas, under the name the engine looks it up by
+        alias_atlas(&mut entries, src, dst)?;
     }
 
     // Upgrade BFBC1 hud_root.dbx: circular minimap + ZoomConversion + merge BFBC2 UINametags
@@ -1009,7 +934,7 @@ fn disable_soldier_regen_xml(xml: &str) -> (String, usize) {
 
 /// A level description's `MinimapTexture` reference pointed at `ref_s` (the level's own
 /// `Levels/<lv>/UI/minimapTexture`); `None` when it is already, or the description has none.
-fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
+pub(crate) fn point_description_minimap(xml: &str, ref_s: &str) -> Option<String> {
     if xml.to_ascii_lowercase().contains(ref_s) {
         return None;
     }
@@ -1222,7 +1147,7 @@ fn patch_bfbc1_levels(xenolith: &Path, opfor: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Patch BFBC1 `mainmenu-00.fbrb` in-place (`XBM6`): fix StaticText big-endian records, strip any
+/// Patch BFBC1 `mainmenu-00.fbrb` in-place (`XBM6`): strip any
 /// legacy injected Frame-0 ActionScript mouse hit-test (replaced by `XBM7` host pad translation),
 /// run the `XBM1` console-call rewrite + `DefineFunction2` repair pass, guard `dice.EventManager`
 /// NaN countdown loops, and tint `platform_buttons.res` PC keycaps if present.
@@ -1249,9 +1174,6 @@ fn patch_bfbc1_mainmenu(mainmenu_fbrb: &Path) -> Result<(), String> {
             "menu/main_root.res" | "menu/main_nav.res" | "menu/settings.res"
         ) {
             let orig = e.data.clone();
-            if let Ok(fixed) = fix_apt_stext_endian(&e.data) {
-                e.data = fixed;
-            }
             // XBM6 / XBM7: remove any legacy injected AS2 mouse hit-test (host translates KBM -> pad)
             if let Ok(Some(stripped)) = mouse_hittest::remove(&e.data) {
                 e.data = stripped;
@@ -1525,6 +1447,129 @@ pub fn renamed_movie_members(res: &[u8], entry: &str) -> Result<Option<Vec<u8>>,
     Ok(changed.then(|| opfor_apt::bigf::write(&members)))
 }
 
+/// A movie's image atlas folder (`Menu/hud_root_cq` -> `Menu/hud_root_cq_textures_Win32`).
+fn atlas_dir(movie: &str) -> String {
+    format!("{movie}_textures_Win32")
+}
+
+/// An atlas partition (`atlasN.dbx`) with its `TextureAsset.Name` moved from `from` (an atlas folder) to `to`;
+/// `None` for any other partition or one already named for `to`.
+fn renamed_atlas_partition(dbx: &[u8], from: &str, to: &str) -> Result<Option<Vec<u8>>, String> {
+    use x360_frostbite::dbx::edit::EditDbx;
+    if !x360_frostbite::dbx::is_binary(dbx) {
+        return Ok(None);
+    }
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("atlas partition: {e}"))?;
+    let mut changed = false;
+    for inst in d.of_type(b".TextureAsset") {
+        let Some(f) = d.child(inst, b"Name") else {
+            continue;
+        };
+        let Some(name) = d.text(f).map(|t| String::from_utf8_lossy(t).into_owned()) else {
+            continue;
+        };
+        let (Some(head), Some(rest)) = (name.get(..from.len()), name.get(from.len()..)) else {
+            continue;
+        };
+        if head.eq_ignore_ascii_case(from) {
+            d.set_text(f, format!("{to}{rest}").as_bytes())
+                .map_err(|e| format!("atlas partition: {e}"))?;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write()
+        .map(Some)
+        .map_err(|e| format!("atlas partition: {e}"))
+}
+
+/// BF43-FIX-08: a movie aliased under another name takes its image atlas along. The engine looks a movie's atlas up
+/// by the name it loaded the movie under (`<name>_textures_Win32/atlas*`, 0xF97590 / 0xF9FBA0, loader 0xFA2AE0), so
+/// BF1943's `Menu/hud_root_cq` laid over `Menu/hud_root` drew its bitmaps (the ticket bars, the button, the vehicle
+/// art in the enter prompt) as flat grey quads: `hud_root`'s atlas was missing (`mp_common`) or another movie's
+/// (`ww2_common`, 6 images).
+///
+/// Writes `src`'s atlas entries under `dst`'s folder (each `atlasN.dbx` renamed inside: `TextureAsset.Name`; the
+/// texture and `atlas_meta` as they are) in place of any atlas `dst` had, right after `src`'s own entries, so the
+/// order is the same whatever was there before. Returns whether the entries changed; nothing when `src` has no
+/// atlas.
+///
+/// # Errors
+/// An atlas partition that does not parse or write.
+pub fn alias_atlas(entries: &mut Vec<FbrbEntry>, src: &str, dst: &str) -> Result<bool, String> {
+    let (from, to) = (atlas_dir(src), atlas_dir(dst));
+    let (src_l, dst_l) = (
+        format!("{}/", from.to_ascii_lowercase()),
+        format!("{}/", to.to_ascii_lowercase()),
+    );
+    let mut wanted = Vec::new();
+    for e in entries.iter() {
+        let lower = e.name.to_ascii_lowercase();
+        if !lower.starts_with(&src_l) {
+            continue;
+        }
+        let rest = e.name.get(src_l.len()..).unwrap_or_default();
+        let data = if lower.ends_with(".dbx") {
+            renamed_atlas_partition(&e.data, &from, &to)?.unwrap_or_else(|| e.data.clone())
+        } else {
+            e.data.clone()
+        };
+        wanted.push(
+            FbrbEntry::new(format!("{to}/{rest}"), e.type_name.clone(), data).with_flags(e.flags),
+        );
+    }
+    if wanted.is_empty() {
+        return Ok(false);
+    }
+    let before = entries.clone();
+    entries.retain(|e| !e.name.to_ascii_lowercase().starts_with(&dst_l));
+    let at = entries
+        .iter()
+        .rposition(|e| e.name.to_ascii_lowercase().starts_with(&src_l))
+        .map_or(entries.len(), |k| k + 1);
+    entries.splice(at..at, wanted);
+    Ok(!same_entries(entries, &before))
+}
+
+/// Whether two entry lists write the same bundle: names, types, flags and data in order. `FbrbEntry`'s own `==`
+/// also compares the sizes an entry was read with, which a made entry has not.
+#[must_use]
+pub fn same_entries(a: &[FbrbEntry], b: &[FbrbEntry]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.name == y.name && x.type_name == y.type_name && x.flags == y.flags && x.data == y.data
+        })
+}
+
+/// The entries of `dst`'s atlas removed (a movie that has none: BFBC2's own `Menu/hud_root`); whether any were.
+pub fn drop_atlas(entries: &mut Vec<FbrbEntry>, dst: &str) -> bool {
+    let dst_l = format!("{}/", atlas_dir(dst).to_ascii_lowercase());
+    let n = entries.len();
+    entries.retain(|e| !e.name.to_ascii_lowercase().starts_with(&dst_l));
+    entries.len() != n
+}
+
+/// Whether `dst` is an alias of `src` in a bundle: both `.dbx` partitions there and the same bytes.
+#[must_use]
+pub fn aliased(entries: &[FbrbEntry], src: &str, dst: &str) -> bool {
+    let get = |m: &str| {
+        let want = format!("{m}.dbx");
+        entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(&want))
+            .map(|e| &e.data)
+    };
+    matches!((get(src), get(dst)), (Some(a), Some(b)) if a == b)
+}
+
+/// The HUD movie aliases of the BF1943 ingame bundles (BF1943's own movie, the name the engine loads).
+pub const BF1943_HUD_ALIASES: [(&str, &str); 2] = [
+    ("Menu/hud_root_cq", "Menu/hud_root"),
+    ("Menu/igm_mp_cq", "Menu/igm_mp"),
+];
+
 /// `opfor-cli bf1943-hud-fix [--check] [--opfor <dir>]`: the BF1943 ingame bundles' aliased HUD movies
 /// (`Menu/hud_root`, `Menu/igm_mp`, copies of the `_cq` movies) with their members renamed to their entry
 /// ([`renamed_movie_members`]), for installs built before FIX7a. Idempotent.
@@ -1544,6 +1589,17 @@ pub fn cmd_bf1943_hud_fix(default_root: &Path, args: &[String]) -> Result<(), St
         }
         let (ver, mut entries) = read_fbrb(&path)?;
         let mut n = 0;
+        // BF43-FIX-08: an aliased movie (its `.dbx` the same bytes as its source's) carries its source's atlas
+        for (src, dst) in BF1943_HUD_ALIASES {
+            if aliased(&entries, src, dst) && alias_atlas(&mut entries, src, dst)? {
+                println!(
+                    "[bf1943-hud-fix] {}: {dst} takes {src}'s atlas ({})",
+                    path.display(),
+                    atlas_dir(dst)
+                );
+                n += 1;
+            }
+        }
         for e in entries.iter_mut().filter(|e| e.type_name == "SwfMovie") {
             let entry = e.name.strip_suffix(".res").unwrap_or(&e.name).to_string();
             if let Some(res) = renamed_movie_members(&e.data, &entry)? {
@@ -1572,6 +1628,64 @@ pub fn cmd_bf1943_hud_fix(default_root: &Path, args: &[String]) -> Result<(), St
         }
     }
     Ok(())
+}
+
+/// DICE's own `icons_data` extras (the IconColor / RotationSpeed of each icon BF1943's groups share), from the stock
+/// `mp_common` ingame bundle.
+fn bf1943_dice_icons(stock_mp: &Path) -> Result<std::collections::HashMap<String, (Vec<u32>, u32)>, String> {
+    let (_, stock) = read_fbrb(stock_mp)?;
+    let e = stock
+        .iter()
+        .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
+        .ok_or_else(|| format!("{}: no Menu/minimap/icons_data.dbx", stock_mp.display()))?;
+    let d = x360_frostbite::dbx::parse(&e.data).map_err(|e| format!("stock icons_data: {e}"))?;
+    Ok(crate::icons1943::dice_icon_extras(&d))
+}
+
+/// One BF1943 common ingame bundle (`mp_common` or `ww2_common`): `base` with the BF1943 HUD (`hud_cq`) laid over
+/// it, as era-parity builds it.
+fn build_bf1943_ingame(
+    xenolith: &Path,
+    base: &Path,
+    hud_cq: &Path,
+    out: &Path,
+    common: &str,
+    dice_icons: &std::collections::HashMap<String, (Vec<u32>, u32)>,
+) -> Result<(), String> {
+    build_era_ingame(
+        xenolith,
+        base,
+        hud_cq,
+        out,
+        &format!("bf1943_{common}"),
+        0xFFF2_E6C8,
+        &[("Menu/hud_root_cq", "Menu/hud_root"), ("Menu/igm_mp_cq", "Menu/igm_mp")],
+        false,
+        true,
+        Some(dice_icons),
+    )
+}
+
+/// BF43-FRESH (BF43-PORT-13 item 2): the entries era-parity makes from the ported BF1943 HUD, for a fresh install's
+/// recipe assembly. The rebuild's `ww2_common/ingame-00.fbrb.ww2base` carries 12 of them (the HUD movies and atlas
+/// partitions an earlier era-parity run laid over it): era-parity's own output, not the WW2 rebuild's, so they are
+/// made here as era-parity makes them: stock `mp_common`'s ingame with the ported HUD laid over it, built into `tmp`
+/// (deleted after). Returns every entry of that build (name, bytes); the caller keeps the ones a recipe asks for by
+/// SHA-1.
+///
+/// # Errors
+/// The stock bundle or the ported HUD missing or unreadable; a build error.
+pub fn bf1943_hud_made_entries(bfbc2: &Path, hud_cq: &Path, tmp: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let stock_mp = bfbc2.join("Dist").join("win32").join("levels").join("mp_common").join("ingame-00.fbrb");
+    let dice_icons = bf1943_dice_icons(&stock_mp)?;
+    if let Some(p) = tmp.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    // the DBX conversions are in process (`dbx_to_xml` / `xml_to_dbx` ignore the xenolith path)
+    let r = build_bf1943_ingame(Path::new("xenolith.exe"), &stock_mp, hud_cq, tmp, "mp_common", &dice_icons)
+        .and_then(|()| read_fbrb(tmp));
+    let _ = fs::remove_file(tmp);
+    Ok(r?.1.into_iter().map(|e| (e.name, e.data)).collect())
 }
 
 /// Refuse a rebuilt ww2_common ingame that lost the WW2 HUD entries.
@@ -1684,8 +1798,11 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     None,
                 )?;
             }
-            patch_bfbc1_mainmenu(&mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"))?;
             patch_bfbc1_levels(&xenolith, &opfor)?;
+            // BC1-UI-01: the loading movies join the main menu before its pass below; the era startup and the era
+            // localization overlay are rebuilt from the cache copies the steps above repaired
+            crate::bfbc1_ui::run(&opfor, false)?;
+            patch_bfbc1_mainmenu(&mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"))?;
         }
         "bf1943" => {
             let mod_dir = opfor.join("modules").join("bf1943");
@@ -1743,18 +1860,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     .join("mp_common")
                     .join("ingame-00.fbrb");
                 // DICE's own icons_data: the IconColor / RotationSpeed of each icon BF1943's groups share
-                let dice_icons = {
-                    let (_, stock) = read_fbrb(&stock_mp)?;
-                    let e = stock
-                        .iter()
-                        .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
-                        .ok_or_else(|| {
-                            format!("{}: no Menu/minimap/icons_data.dbx", stock_mp.display())
-                        })?;
-                    let d = x360_frostbite::dbx::parse(&e.data)
-                        .map_err(|e| format!("stock icons_data: {e}"))?;
-                    crate::icons1943::dice_icon_extras(&d)
-                };
+                let dice_icons = bf1943_dice_icons(&stock_mp)?;
                 let mut targets = Vec::new();
                 if !ww2_only {
                     targets.push((
@@ -1773,21 +1879,7 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     ),
                 }
                 for (base, out, common) in targets {
-                    build_era_ingame(
-                        &xenolith,
-                        &base,
-                        &hud_cq,
-                        &out,
-                        &format!("bf1943_{common}"),
-                        0xFFF2_E6C8,
-                        &[
-                            ("Menu/hud_root_cq", "Menu/hud_root"),
-                            ("Menu/igm_mp_cq", "Menu/igm_mp"),
-                        ],
-                        false,
-                        true,
-                        Some(&dice_icons),
-                    )?;
+                    build_bf1943_ingame(&xenolith, &base, &hud_cq, &out, common, &dice_icons)?;
                     if common == "ww2_common" {
                         // one icon set per session: mp_common's (crate::icons1943::ERA_COMMON_DUPLICATES; FIX7a)
                         let (ver, mut entries) = read_fbrb(&out)?;
@@ -1806,7 +1898,21 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                 }
             }
             if !ww2_only {
+                // one weapon icon set per session, BF1943's, in mp_common and the main menus (BF43-UI-02b)
+                crate::icons1943::report_weaponicon_set(
+                    crate::weaponicon1943::apply_one_weaponicon_set(&opfor, false)?,
+                    false,
+                    "[era-parity]",
+                );
                 patch_bf1943_kit_portraits(&mod_dir)?;
+                // Vanilla's deploy screen: the overlay above lays BF1943's own over `Menu/igm_mp` (BF1943 is
+                // Vanilla only, BF43-ERA-01; BF1943+'s 4-card screen is in its own module, BF43-ERA-02)
+                let kit_set = opfor_vfs::kitsets::BF1943_VANILLA;
+                let d = crate::deploy1943::apply_deploy_screens(&opfor, kit_set, false)?;
+                println!(
+                    "[era-parity] deploy screen of kit set {kit_set}: {} ingame bundle(s) updated",
+                    d.updated
+                );
             }
         }
         other => {
@@ -1820,8 +1926,121 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// An atlas page partition: one `Render.TextureAsset` named `name`.
+    pub(crate) fn atlas_dbx(name: &str) -> Vec<u8> {
+        use x360_frostbite::dbx::{self, DbxFile, Element};
+        let mut f = DbxFile::default();
+        let n = Element::text(&mut f, "field", &[("name", "Name")], name);
+        let fmt = Element::text(&mut f, "field", &[("name", "OutputFormat")], "TofARGB8888");
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "DA9727F6-550A-5E3E-54BF-FA2F0AF5468F"),
+                ("type", "Render.TextureAsset"),
+            ],
+            vec![n, fmt],
+        );
+        let p = Element::container(
+            &mut f,
+            "partition",
+            &[("guid", "DA9727F6-550A-5E3E-54BF-FA2F0AF5468F")],
+            vec![inst],
+        );
+        f.roots.push(p);
+        dbx::write(&f).unwrap()
+    }
+
+    fn texture_name(dbx: &[u8]) -> String {
+        let d = x360_frostbite::dbx::edit::EditDbx::parse(dbx).unwrap();
+        let inst = d.of_type(b".TextureAsset")[0];
+        String::from_utf8_lossy(d.text(d.child(inst, b"Name").unwrap()).unwrap()).into_owned()
+    }
+
+    /// BF43-FIX-08: the aliased HUD movie takes its atlas along, renamed inside, in place of a stale one, at a fixed
+    /// place; again changes nothing, and a movie without an atlas leaves the bundle alone.
+    #[test]
+    fn an_aliased_movie_takes_its_atlas() {
+        let e = |n: &str, t: &str, d: Vec<u8>| FbrbEntry::new(n, t, d);
+        let mut b = vec![
+            e("Menu/hud_root.res", "SwfMovie", vec![1]),
+            e(
+                "Menu/hud_root_textures_Win32/atlas_meta.dbx",
+                "<non-resource>",
+                b"stale 6-image meta".to_vec(),
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas0.dbx",
+                "<non-resource>",
+                atlas_dbx("Menu/hud_root_cq_textures_Win32/atlas0"),
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas0.res",
+                "ITexture",
+                vec![7; 8],
+            ),
+            e(
+                "Menu/hud_root_cq_textures_Win32/atlas_meta.dbx",
+                "<non-resource>",
+                b"bf1943 meta".to_vec(),
+            ),
+            e("Menu/other.res", "SwfMovie", vec![2]),
+        ];
+        assert!(alias_atlas(&mut b, "Menu/hud_root_cq", "Menu/hud_root").unwrap());
+        let names: Vec<&str> = b.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Menu/hud_root.res",
+                "Menu/hud_root_cq_textures_Win32/atlas0.dbx",
+                "Menu/hud_root_cq_textures_Win32/atlas0.res",
+                "Menu/hud_root_cq_textures_Win32/atlas_meta.dbx",
+                "Menu/hud_root_textures_Win32/atlas0.dbx",
+                "Menu/hud_root_textures_Win32/atlas0.res",
+                "Menu/hud_root_textures_Win32/atlas_meta.dbx",
+                "Menu/other.res",
+            ]
+        );
+        assert_eq!(
+            texture_name(&b[4].data),
+            "Menu/hud_root_textures_Win32/atlas0"
+        );
+        assert_eq!(
+            texture_name(&b[1].data),
+            "Menu/hud_root_cq_textures_Win32/atlas0"
+        );
+        assert_eq!(b[5].data, b[2].data);
+        assert_eq!(b[5].type_name, "ITexture");
+        assert_eq!(b[6].data, b"bf1943 meta");
+        let again = b.clone();
+        assert!(!alias_atlas(&mut b, "Menu/hud_root_cq", "Menu/hud_root").unwrap());
+        assert_eq!(b, again);
+        // a movie without an atlas: nothing
+        assert!(!alias_atlas(&mut b, "Menu/other", "Menu/other2").unwrap());
+        // dropping an atlas (BFBC2's own hud_root has none)
+        assert!(drop_atlas(&mut b, "Menu/hud_root"));
+        assert_eq!(b.len(), 5);
+        assert!(!drop_atlas(&mut b, "Menu/hud_root"));
+    }
+
+    #[test]
+    fn an_alias_is_a_byte_copy_of_its_source_partition() {
+        let e = |n: &str, d: &[u8]| FbrbEntry::new(n, "<non-resource>", d.to_vec());
+        let b = vec![
+            e("Menu/hud_root.dbx", b"x"),
+            e("menu/hud_root_cq.dbx", b"x"),
+        ];
+        assert!(aliased(&b, "Menu/hud_root_cq", "Menu/hud_root"));
+        let c = vec![
+            e("Menu/hud_root.dbx", b"stock"),
+            e("menu/hud_root_cq.dbx", b"x"),
+        ];
+        assert!(!aliased(&c, "Menu/hud_root_cq", "Menu/hud_root"));
+        assert!(!aliased(&c[..1], "Menu/hud_root_cq", "Menu/hud_root"));
+    }
 
     /// FIX7a: an aliased movie's members take the entry's name; a fitting movie and a non-archive are left.
     #[test]

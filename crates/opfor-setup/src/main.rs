@@ -71,12 +71,31 @@ impl WeaponShaders {
     }
 }
 
+/// Whether BF1943+ (`bf1943plus`, BF43-ERA-02) is installed under `opfor`: its module's manifest is there and
+/// enabled, so a repair keeps it.
+fn bf1943plus_installed(opfor: &Path) -> bool {
+    let dir = opfor
+        .join("modules")
+        .join(opfor_vfs::EraId::Bf1943Plus.slug());
+    std::fs::read_to_string(dir.join("manifest.toml"))
+        .ok()
+        .and_then(|t| opfor_vfs::ModuleManifest::parse_str(&t, dir).ok())
+        .is_some_and(|m| m.enabled)
+}
+
+/// What BF1943+ needs that a fresh install does not build yet.
+const BF1943PLUS_NOTE: &str = "An extra era on BF1943 Vanilla: the Pacific War's 4 BFBC2-style kits a side, BFBC2-style \
+     weapon values and deploy screen, its own career. It stores only the bundles it changes (about 1 GB) and \
+     shares the rest with Vanilla. Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 \
+     rebuild's recipes, BF43-SETUP-01).";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UninstallScope {
     All,
     Vietnam,
     Bfbc1,
     Bf1943,
+    Bf1943Plus,
     Onslaught,
 }
 
@@ -87,6 +106,7 @@ impl UninstallScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Bf1943Plus => "bf1943plus",
             Self::Onslaught => "onslaught",
         }
     }
@@ -97,6 +117,7 @@ impl UninstallScope {
             Self::Vietnam => "Vietnam",
             Self::Bfbc1 => "BFBC1",
             Self::Bf1943 => "BF1943",
+            Self::Bf1943Plus => "BF1943+",
             Self::Onslaught => "Onslaught",
         }
     }
@@ -125,6 +146,8 @@ struct SetupApp {
     enable_onslaught: bool,
     bfbc1_mode: Bfbc1Mode,
     weapon_shaders: WeaponShaders,
+    /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
+    enable_bf1943plus: bool,
     uninstall_scope: UninstallScope,
     launch_after: bool,
     auto_launched: bool,
@@ -168,6 +191,7 @@ impl Default for SetupApp {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
+            enable_bf1943plus: bf1943plus_installed(&exe_dir),
             uninstall_scope: UninstallScope::All,
             launch_after: true,
             auto_launched: false,
@@ -185,6 +209,54 @@ fn pick_folder(title: &str) -> Option<String> {
 
 fn pick_file(title: &str, filter: &str) -> Option<String> {
     win_dialog::pick_file(title, filter)
+}
+
+/// SETUP-09: whether the `opfor-cli version` run (`ran`: its exit success and its stdout) is this Setup's own CLI:
+/// the same option table ([`opfor_vfs::cli_spec::fingerprint`]). `None` when it is; otherwise the refusal message.
+/// A CLI built before SETUP-09 has no `version` command and fails it; one with other options names another
+/// fingerprint. Either may ignore an option Setup passes (the Dec 3 build ignored the BF1943+ kit set), so Setup does
+/// not run it.
+fn cli_identity_problem(cli: &Path, ran: Result<(bool, String), String>) -> Option<String> {
+    let want = opfor_vfs::cli_spec::fingerprint();
+    let fix = format!(
+        "Replace it with the opfor-cli.exe from the same release (or build) as this Setup.exe, then run Setup again \
+         (from source: cargo build --release -p opfor-setup -p opfor-cli, and copy both). Setup expects cli-spec {want}."
+    );
+    match ran {
+        Err(e) => Some(format!(
+            "{}: could not run `version` ({e}). {fix}",
+            cli.display()
+        )),
+        Ok((ok, stdout)) => match opfor_vfs::cli_spec::parse_identity(&stdout) {
+            Some(got) if ok && got == want => None,
+            Some(got) => Some(format!(
+                "{} is from another build (cli-spec {got}): its options differ from the ones this Setup passes, so \
+                 it could ignore or refuse them. {fix}",
+                cli.display()
+            )),
+            None => Some(format!(
+                "{} is stale: it predates `opfor-cli version` (SETUP-09) and silently ignores options it does not \
+                 know, such as the BF1943+ kit set. {fix}",
+                cli.display()
+            )),
+        },
+    }
+}
+
+/// Runs `opfor-cli version` and checks it with [`cli_identity_problem`].
+fn check_cli_identity(cli: &Path) -> Result<(), String> {
+    let ran = Command::new(cli)
+        .arg("version")
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| {
+            (
+                o.status.success(),
+                String::from_utf8_lossy(&o.stdout).into_owned(),
+            )
+        })
+        .map_err(|e| e.to_string());
+    cli_identity_problem(cli, ran).map_or(Ok(()), Err)
 }
 
 /// Parse `[k/n]` step progress prefix emitted by `opfor-cli install`.
@@ -225,9 +297,17 @@ impl SetupApp {
         }
         if !self.enable_bf1943 {
             args.push("--no-bf1943".to_owned());
-        } else if !self.bf1943_xbla.trim().is_empty() {
-            args.push("--bf1943-xbla".to_owned());
-            args.push(self.bf1943_xbla.trim().to_owned());
+        } else {
+            if !self.bf1943_xbla.trim().is_empty() {
+                args.push("--bf1943-xbla".to_owned());
+                args.push(self.bf1943_xbla.trim().to_owned());
+            }
+            // BF1943+ is its own era on Vanilla, installed on request only (BF43-ERA-02)
+            args.push(if self.enable_bf1943plus {
+                "--bf1943plus".to_owned()
+            } else {
+                "--no-bf1943plus".to_owned()
+            });
         }
         if !self.enable_onslaught {
             args.push("--no-onslaught".to_owned());
@@ -318,6 +398,8 @@ impl SetupApp {
                 if !opfor_cli.is_file() {
                     return Err(format!("missing {}", opfor_cli.display()));
                 }
+                // never run a stale or foreign CLI: it could ignore an option and report success (SETUP-09)
+                check_cli_identity(&opfor_cli)?;
                 let mut child = Command::new(&opfor_cli)
                     .args(&args)
                     .stdout(Stdio::piped())
@@ -578,6 +660,19 @@ impl eframe::App for SetupApp {
                             );
                         });
                 });
+                ui.add_enabled_ui(self.enable_bf1943, |ui| {
+                    ui.checkbox(
+                        &mut self.enable_bf1943plus,
+                        "Also install BF1943+ (optional extra era on BF1943 Vanilla)",
+                    );
+                });
+                if self.enable_bf1943 && self.enable_bf1943plus {
+                    ui.label(
+                        egui::RichText::new(BF1943PLUS_NOTE)
+                            .small()
+                            .color(egui::Color32::from_rgb(220, 170, 60)),
+                    );
+                }
                 ui.checkbox(
                     &mut self.enable_onslaught,
                     "Enable Onslaught Co-op module (Xbox DLC)",
@@ -654,6 +749,11 @@ impl eframe::App for SetupApp {
                                 &mut self.uninstall_scope,
                                 UninstallScope::Bf1943,
                                 UninstallScope::Bf1943.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Bf1943Plus,
+                                UninstallScope::Bf1943Plus.label(),
                             );
                             ui.selectable_value(
                                 &mut self.uninstall_scope,
@@ -750,6 +850,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,
@@ -764,10 +865,155 @@ mod tests {
         assert!(args.contains(&"--repair".to_string()));
         assert!(args.contains(&"--dry-run".to_string()));
 
+        assert!(
+            !args.iter().any(|a| a.contains("bf1943plus")),
+            "no BF1943+ choice without BF1943"
+        );
+
         app.enable_bfbc1 = false;
         let args2 = app.build_install_args(false, false);
         assert!(args2.contains(&"--no-bfbc1".to_string()));
         assert!(!args2.contains(&"--bfbc1-iso".to_string()));
+
+        // BF1943+ goes to install and repair alike, off unless chosen (BF43-ERA-02)
+        app.enable_bf1943 = true;
+        for repair in [false, true] {
+            let a = app.build_install_args(repair, false);
+            assert!(a.contains(&"--no-bf1943plus".to_string()), "{a:?}");
+            assert!(!a.contains(&"--bf1943plus".to_string()));
+        }
+        app.enable_bf1943plus = true;
+        let a = app.build_install_args(true, false);
+        assert!(a.contains(&"--bf1943plus".to_string()), "{a:?}");
+        assert!(!bf1943plus_installed(Path::new("no/such/root")));
+    }
+
+    fn app(plus: bool) -> SetupApp {
+        SetupApp {
+            opfor_dir: r"C:\OPFOR".into(),
+            bfbc2_dir: r"C:\BFBC2".into(),
+            bfbc1_iso: String::new(),
+            bf1943_xbla: r"C:\bf1943.xbla".into(),
+            onslaught_dir: String::new(),
+            enable_vietnam: false,
+            enable_bfbc1: false,
+            enable_bf1943: true,
+            enable_onslaught: false,
+            bfbc1_mode: Bfbc1Mode::Full,
+            weapon_shaders: WeaponShaders::Donor,
+            enable_bf1943plus: plus,
+            uninstall_scope: UninstallScope::All,
+            launch_after: false,
+            auto_launched: false,
+            progress: Arc::new(Mutex::new(SharedProgress::default())),
+        }
+    }
+
+    /// BF43-ERA-02: choosing BF1943+ is a Repair with `--bf1943plus`, an option the CLI's table accepts. opfor-cli's
+    /// `bf1943_plus_is_an_overlay_era_installed_and_removed_through_the_ledger` runs this same list on a fake install.
+    #[test]
+    fn bf1943_plus_reaches_the_cli_as_its_own_era() {
+        let args = app(true).build_install_args(true, false);
+        assert_eq!(
+            args,
+            [
+                "install",
+                "--bfbc2",
+                r"C:\BFBC2",
+                "--opfor",
+                r"C:\OPFOR",
+                "--bfbc1-mode",
+                "all",
+                "--ww2-weapon-shaders",
+                "donor",
+                "--no-vietnam",
+                "--no-bfbc1",
+                "--bf1943-xbla",
+                r"C:\bf1943.xbla",
+                "--bf1943plus",
+                "--no-onslaught",
+                "--repair",
+            ]
+        );
+        opfor_vfs::cli_spec::check("install", &args[1..]).unwrap();
+    }
+
+    /// SETUP-09: every argument list Setup builds is one the CLI accepts (unknown options are now an error there).
+    #[test]
+    fn every_argument_list_setup_builds_is_accepted_by_the_cli() {
+        let mut n = 0;
+        for plus in [false, true] {
+            let mut a = app(plus);
+            for mask in 0..16u8 {
+                a.enable_vietnam = mask & 1 != 0;
+                a.enable_bfbc1 = mask & 2 != 0;
+                a.enable_bf1943 = mask & 4 != 0;
+                a.enable_onslaught = mask & 8 != 0;
+                a.bfbc1_iso = if mask & 2 != 0 {
+                    r"C:\bc1.iso".into()
+                } else {
+                    String::new()
+                };
+                a.onslaught_dir = if mask & 8 != 0 {
+                    r"C:\ons".into()
+                } else {
+                    String::new()
+                };
+                for (repair, dry_run) in [(false, false), (false, true), (true, false)] {
+                    let args = a.build_install_args(repair, dry_run);
+                    assert_eq!(args[0], "install");
+                    opfor_vfs::cli_spec::check("install", &args[1..])
+                        .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, 96);
+        // the Uninstall button's list
+        let uninstall = [
+            "--uninstall",
+            "--era",
+            UninstallScope::Bf1943Plus.as_arg(),
+            "--opfor",
+            r"C:\OPFOR",
+        ]
+        .map(str::to_owned);
+        opfor_vfs::cli_spec::check("install", &uninstall).unwrap();
+    }
+
+    /// SETUP-09: Setup runs only a CLI that names its own option table.
+    #[test]
+    fn a_stale_or_foreign_cli_is_refused() {
+        let cli = Path::new(r"C:\OPFOR\utility\opfor-cli.exe");
+        let own = opfor_vfs::cli_spec::identity_line("0.1.0");
+        assert_eq!(
+            cli_identity_problem(cli, Ok((true, format!("{own}\n")))),
+            None
+        );
+        // the Dec 3 CLI: no `version` command (`error: unknown command` on stderr, exit 1, nothing on stdout)
+        let stale = cli_identity_problem(cli, Ok((false, String::new()))).unwrap();
+        assert!(
+            stale.contains("is stale") && stale.contains("BF1943+ kit set"),
+            "{stale}"
+        );
+        // a CLI with another option table
+        let other = cli_identity_problem(
+            cli,
+            Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into())),
+        )
+        .unwrap();
+        assert!(
+            other.contains("another build (cli-spec 0123456789abcdef)"),
+            "{other}"
+        );
+        assert!(
+            other.contains(&opfor_vfs::cli_spec::fingerprint()),
+            "{other}"
+        );
+        // one that cannot run
+        assert!(cli_identity_problem(cli, Err("not found".into())).is_some());
+        // a missing file is refused too (Command fails)
+        assert!(check_cli_identity(Path::new("no/such/opfor-cli.exe")).is_err());
     }
 
     #[test]
@@ -784,6 +1030,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,

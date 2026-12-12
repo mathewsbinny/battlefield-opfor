@@ -1,8 +1,8 @@
 //! Project OPFOR — Re-Hosted 32-bit x86 Frostbite 1.5 Engine Host (`OPFOREngine.exe`).
 //!
-//! Linked at `/BASE:0x10000000 /FIXED /LARGEADDRESSAWARE /SAFESEH:NO` so that
-//! `0x00400000..0x01D13000` is completely free for mapping `BFBC2Game.exe` (build 795745)
-//! at its exact native un-relocated virtual address.
+//! Linked at `/BASE:0x00100000 /FIXED /LARGEADDRESSAWARE /SAFESEH:NO`: the host's code and statics end below
+//! `0x00400000` and its BSS arena reserves `0x00400000..0x01D13000` for mapping `BFBC2Game.exe` (build 795745) at
+//! its exact native un-relocated virtual address. The bot code is in `opfor_bots.dll` (`bots.rs`, round HOST-11).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![cfg_attr(
@@ -17,13 +17,10 @@
     )
 )]
 
-mod ai_runtime;
 mod apt_addproperty;
-mod bot_roster;
-mod causeway_events;
-mod causeway_nav;
-#[cfg(test)]
-mod causeway_tests;
+mod apt_tree;
+mod bots;
+mod capture;
 mod console_hud;
 mod console_input;
 mod console_lists;
@@ -32,6 +29,7 @@ mod console_menu_hooks;
 mod console_services;
 mod controller;
 mod crash_record;
+mod cursor;
 mod display_mode;
 mod dx_overlay;
 mod era_names;
@@ -40,15 +38,15 @@ mod era_ui;
 mod eras;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
-mod hpd_nav;
 mod imports;
 mod ini;
 mod input_scheme;
 mod intro_watchdog;
 mod levelfix;
 mod menu_canvas;
+mod menu_mouse;
 mod net_guard;
-mod opfor_nemesis;
+mod pad;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
 #[allow(dead_code)]
@@ -61,6 +59,7 @@ mod probes;
 mod profile;
 mod prompts;
 mod ratelog;
+mod render_sync;
 mod server_browser;
 #[cfg(target_arch = "x86")]
 mod start_queue;
@@ -87,14 +86,18 @@ static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
 static LOG_SYNC: Mutex<()> = Mutex::new(());
 static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
-// Zero-disk-cost BSS arena spanning ~0x00330000..0x01E30000 (27 MB).
-// Because `OPFOREngine.exe` links at `/BASE:0x00200000 /FIXED`, our host `.text/.rdata/.data`
-// sit safely below `0x00400000`, while this uninitialized BSS block guarantees the Windows
-// kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
+// Zero-disk-cost BSS arena (28 MB) after the host's statics. `OPFOREngine.exe` links at `/BASE:0x00100000 /FIXED`,
+// so the host's `.text/.rdata/.data` end below `0x00400000` (the room left is checked in CI by
+// `tools/host_headroom.ps1`; the bot code is in `opfor_bots.dll`, HOST-11), while this uninitialized BSS block
+// guarantees the Windows kernel reserves 100% of Frostbite's `0x00400000..0x01D13000` range before any heap or stack.
 #[cfg(target_arch = "x86")]
 #[used]
-static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; 0x01B0_0000]> =
+static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; ARENA_SIZE]> =
     std::mem::MaybeUninit::uninit();
+#[cfg(target_arch = "x86")]
+// 0x01C20000 (HOST-11, was 0x01B00000): from any start past the host's first page (0x00101000) it covers the game's
+// whole image (to 0x01D13000), however small the host gets now that the bot code is in opfor_bots.dll
+const ARENA_SIZE: usize = 0x01C2_0000;
 
 // The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the
 // manual mapping: its index stays 0, the host's block. Its one user (0x005185F0) is replaced by
@@ -235,6 +238,11 @@ fn queue_line(msg: String) -> u64 {
 
 pub(crate) fn log_line(msg: &str) {
     let _ = queue_line(msg.to_string());
+}
+
+/// Whether `log_line` reaches the log yet (the network guard keeps the lines of calls made before it in memory).
+pub(crate) fn logger_ready() -> bool {
+    LOG_TX.get().is_some()
 }
 
 pub(crate) fn signal_engine_ready() {
@@ -478,9 +486,30 @@ fn main() {
             "=== OPFOREngine.exe host starting (host_base=0x{host_base:08X}, arena=0x{arena_va:08X}, root={}) ===",
             root.display()
         ));
+        // LIVE-05: the host's own statics before the arena must end below the game's image (0x00400000); a host that
+        // outgrew the space has its statics overwritten by the mapping (first seen as a crash in an atomic counter at
+        // 0x004010E0, round LIVE-05)
+        if arena_va > 0x0040_0000 {
+            log_line_sync(&format!(
+                "FATAL: the host image reaches 0x{arena_va:08X}, past 0x00400000 where BFBC2Game.exe maps: shrink the host"
+            ));
+            std::process::exit(3);
+        }
+        // HOST-11: a much smaller host would start the arena so low that it ends before the game's image does
+        // (0x01D13000)
+        if arena_va + ARENA_SIZE < 0x01D1_3000 {
+            log_line_sync(&format!(
+                "FATAL: the arena at 0x{arena_va:08X} ends before 0x01D13000, where BFBC2Game.exe's image ends: grow the arena"
+            ));
+            std::process::exit(3);
+        }
 
         // the crash report: the top-level filter, which runs only when no frame handled the fault (HK1b)
         unsafe { SetUnhandledExceptionFilter(Some(crash_filter)) };
+
+        // the bot code (opfor_bots.dll, above the game's image; HOST-11), before anything calls into the bots;
+        // missing or from another build: one ERROR line and no bots
+        bots::load();
 
         // Discover modules & initialize 4-mode table
         let modules = discover_modules(&root.join("modules")).unwrap_or_default();
@@ -502,13 +531,24 @@ fn main() {
             for raw in txt.lines() {
                 let line = raw.trim();
                 if let Some(mode_str) = line.strip_prefix("mode=") {
-                    if let Some(mid) = ModeId::from_id(mode_str) {
+                    // an era id: BF1943+ (`bf1943plus`) runs on BF1943's engine mode (BF43-ERA-02)
+                    if let Some(era) = opfor_vfs::EraId::from_id(mode_str) {
                         if let Ok(mut guard) = hooks::STATE.lock() {
                             if let Some(st) = guard.as_mut() {
-                                let resolved = st.select_mode(mid);
+                                let resolved = st.select_mode(era.mode());
+                                // an overlay era without its module installed runs its base era
+                                let plus_installed = modules.iter().any(|m| {
+                                    m.enabled && m.era_id() == Some(opfor_vfs::EraId::Bf1943Plus)
+                                });
+                                let era = hooks::era_of(
+                                    resolved,
+                                    era == opfor_vfs::EraId::Bf1943Plus && plus_installed,
+                                );
+                                hooks::set_launch_era(era);
                                 log_line(&format!(
-                                    "launch.ini mode={} (menu_code={})",
+                                    "launch.ini mode={} (era {}, menu_code={})",
                                     st.table.spec(resolved).slug,
+                                    era.slug(),
                                     st.menu_code()
                                 ));
                             }
@@ -530,6 +570,25 @@ fn main() {
             .ok()
             .and_then(|g| g.as_ref().map(|s| s.active))
             .unwrap_or(ModeId::Bfbc2);
+        // the era: BF1943 Vanilla or BF1943+ on BF1943's engine mode, each with its own kit set (BF43-ERA-01 / -02)
+        let initial_era = hooks::active_era();
+        if let Ok(mut guard) = hooks::STATE.lock()
+            && let Some(st) = guard.as_mut()
+        {
+            // BF1943's kit count (`opforKitCount`) is the era's kit set's
+            st.table.apply_era(initial_era);
+            log_line(&format!(
+                "era {}: BF1943 kit set {} ({} kits a side)",
+                initial_era.slug(),
+                opfor_vfs::EraId::Bf1943Plus
+                    .kit_set()
+                    .filter(|_| initial_era == opfor_vfs::EraId::Bf1943Plus)
+                    .unwrap_or(opfor_vfs::kitsets::BF1943_VANILLA),
+                st.table.spec(ModeId::Bf1943).kit_count
+            ));
+        }
+        // BF1943+ (the Pacific set) shows BFBC2's deploy screen, which sends its commands once (BF43-FIX-11)
+        era_ui::set_bf1943_bfbc2_deploy_screen(initial_era == opfor_vfs::EraId::Bf1943Plus);
         ui_state::init(initial_mode);
         ui_state::init_custom_menu_pref(&root);
         controller::init(&root);
@@ -542,10 +601,13 @@ fn main() {
 
         // Initialize era-aware VFS (isolates per-game HUD/menu/minimap/font overlays to active era),
         // import overrides, offline server browser, and Onslaught HUD.
-        let router = VfsRouter::for_era(&root, &modules, initial_mode, skip_intro);
+        // BF1943+ reads its own module first, then Vanilla's (BF43-ERA-02)
+        let router = VfsRouter::for_era_id(&root, &modules, initial_era, skip_intro);
         imports::init(&root, router);
         // before the import table is resolved: the guard's routes are matched against every import
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
+        // LIVE-CAP-01: [dev] capture_dir, back-buffer captures on request
+        capture::init(&root, &opfor_ini);
         net_guard::init(ini::get_bool(
             &opfor_ini,
             "patches",
@@ -614,10 +676,36 @@ fn main() {
         unsafe { win32::timeBeginPeriod(1) };
 
         // Apply all verified Tier 1 build-795745 patches & detours BEFORE Frostbite runs
+        hooks::set_bf1943_engine_mode(ini::get(&opfor_ini, "bf1943", "engine_mode").as_deref());
+        era_ui::set_hud_command_probe(ini::get_bool(
+            &opfor_ini,
+            "debug",
+            "hud_command_probe",
+            false,
+        ));
+        // MENU-06: `[dev] menu_tree_probe = true` logs the console menus' display tree (user/logs/menu06_tree.log)
+        menu_mouse::set_probe(ini::get_bool(&opfor_ini, "dev", "menu_tree_probe", false));
+        era_ui::set_dev_deploy(
+            ini::get(&opfor_ini, "dev", "deploy_kit")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(-1),
+            ini::get(&opfor_ini, "dev", "deploy_delay_ms")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(8000),
+        );
+        era_ui::set_dev_enter_battle(
+            ini::get(&opfor_ini, "dev", "enter_battle_kit")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(-1),
+            ini::get(&opfor_ini, "dev", "enter_battle_delay_ms")
+                .and_then(|v| v.trim().trim_matches('"').parse().ok())
+                .unwrap_or(15000),
+        );
+        era_ui::set_dev_idle_kick_off(ini::get_bool(&opfor_ini, "dev", "idle_kick_off", false));
         let patched = unsafe { hooks::install_all() };
         let sb_hooks = unsafe { server_browser::install_hooks() };
         let prof_hooks = unsafe { profile::install(&root) };
-        let persist_hooks = unsafe { persistence::install(&root, initial_mode) };
+        let persist_hooks = unsafe { persistence::install(&root, initial_era) };
         let (lvl_hooks, lvl_expected) = unsafe { levelfix::install(initial_mode) };
         let pac_hooks = unsafe { pacific::install() };
         let (mode_table_snap, vietnam_offline) = hooks::STATE
@@ -637,13 +725,14 @@ fn main() {
         let ar_hooks = unsafe { airraid::install() };
         let prompt_hooks = unsafe { prompts::install() };
         let (era_ui_hooks, era_ui_expected) = unsafe { era_ui::install(initial_mode) };
+        let (rsync_hooks, rsync_expected) = unsafe { render_sync::install() };
         let (hk3_hooks, hk3_expected) = unsafe { console_menu_hooks::install(initial_mode) };
         let _xbm6_name_thunks =
             unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
         let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(&root, initial_mode) };
         let (apt_ap_hooks, apt_ap_expected) = unsafe { apt_addproperty::install(initial_mode) };
         let vo_hooks = unsafe { voprobe::install(&root) };
-        let ai_hooks = unsafe { ai_runtime::install(&root) };
+        let ai_hooks = unsafe { bots::install(&root) };
         let probe_hooks = unsafe { probes::install(&root) };
         let start_hooks = unsafe { start_queue::install(&opfor_ini) };
         let pad_aimer_on = padaimer::install(&root);
@@ -658,7 +747,7 @@ fn main() {
             crash_record::ENGINE_FRAME_FILTER_CALL
         ));
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/7, era_table={era_table_hooks}/20, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/4, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
+            "Tier 1 build-795745 hooks installed: core={patched}/7, era_table={era_table_hooks}/20, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/2, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/4, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, render_sync={rsync_hooks}/{rsync_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)
@@ -671,7 +760,7 @@ fn main() {
         let entry: unsafe extern "system" fn() -> i32 =
             unsafe { std::mem::transmute(mapped.entry_point) };
         let exit_code = process_exit_code(unsafe { entry() });
-        ai_runtime::dump_unit_counters("exit");
+        bots::dump_unit_counters("exit");
         exit_report("the engine's entry point returned", exit_code);
         std::process::exit(exit_code);
     }

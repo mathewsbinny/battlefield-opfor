@@ -1,0 +1,12 @@
+# battlefield-opfor's patch for BF1943's Menu/hud_popups under BFBC2's PC HUD root (round BF43-UI-02), applied by
+# opfor-cli era-tags (deploy1943) with hud_crosshair_bfbc2_root.patch for BF1943+ and taken back off for Vanilla.
+# Format: <member> <hex offset> <expected bytes> -> <new bytes>   # comment (opfor_apt::patch).
+#
+# Frame 0 of BF1943's popups movie runs its stand-alone test set-up (_global.debug = true, fake colours, a joypad and
+# event manager of its own on _root, _root.loadingMovies = true ...) when !_root.loadingMovies && !_root.dontDebugPopups
+# (0x5C10 - 0x5C27: Not, PushDuplicate, Not, BranchIfTrue +6 to 0x5C22; Pop; _root.dontDebugPopups; Not at 0x5C21;
+# Not, BranchIfTrue +400 at 0x5C22 past the set-up to 0x5DB8). BFBC2's PC HUD root sets neither name (BFBC2's popups
+# test `_root == this`), so on BF1943+ the set-up ran inside the game. Both ways into 0x5C22 (the short cut with the
+# duplicated false, and the dontDebugPopups test's Not) now drop the value and jump past the set-up: Not, BranchIfTrue
+# becomes Pop, BranchAlways with the same offset word (its opcode at 0x5C23, the word still at the aligned 0x5C24).
+hud_popups.apt 5C22 12 9D 90 01 00 00 -> 17 99 90 01 00 00   # never the stand-alone set-up

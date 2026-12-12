@@ -1,5 +1,5 @@
 //! `XBM9` — Console menu & HUD data-class converter (`MenuConfigAsset`, `HudConfigAsset`,
-//! `UIHudConfig`, `UINametag`) + full-bundle BFBC1 `StaticText` endian swap.
+//! `UIHudConfig`, `UINametag`).
 //!
 //! Converts Xbox 360 BF1943 and BFBC1 menu/HUD DBX configs to the PC build-795745 schema:
 //! - **BF1943 `MenuConfigAsset`**: empties `IntroMovies` so Frostbite emits `exitIntroState`
@@ -8,23 +8,22 @@
 //!   `Gunrack` / `LevelMovies` / `TutorialMovies` fields not in the PC schema.
 //! - **Both eras (`HudConfigAsset`, `UIHudConfig`, `UINametag`)**: strips unknown Xbox-only
 //!   fields cleanly while preserving all PC-valid members.
-//! - **BFBC1 `StaticText` swap**: applies `era_parity::fix_apt_stext_endian` to **every**
-//!   `SwfMovie` in the bundle (not just `main_root`/`main_nav`/`settings`).
+//!
+//! Static text needs no pass here: xenolith converts it (BF43-FIX-10), and Setup refuses a movie whose static text the
+//! game cannot draw (`crate::stext_guard`, APT-REPORT-01).
 
 use std::path::Path;
 
 use crate::bfbc1::{FbrbEntry, flag_val, read_fbrb, write_fbrb};
 use crate::dbxio;
-use crate::era_parity;
 
-/// Summary of `XBM9` / `XBM9-EXT` data-class and `StaticText` conversions on one bundle.
+/// Summary of `XBM9` / `XBM9-EXT` data-class conversions on one bundle.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Xbm9Report {
     pub menu_configs_converted: usize,
     pub intro_movies_cleared: usize,
     pub hud_configs_converted: usize,
     pub fields_stripped: usize,
-    pub stext_movies_fixed: usize,
     pub bc2_pages_dropped: usize,
     pub xbox_only_dbx_stripped: usize,
     pub gunrack_rows_extracted: usize,
@@ -516,7 +515,7 @@ pub fn convert_bundle(
     for e in entries.iter_mut() {
         let nl = e.name.to_ascii_lowercase().replace('\\', "/");
 
-        // 1. MenuConfigAsset / HudConfigAsset / UIHudConfig / UINametag DBX conversion
+        // MenuConfigAsset / HudConfigAsset / UIHudConfig / UINametag DBX conversion
         if nl.ends_with(".dbx")
             && (nl.contains("menuconfig")
                 || nl.contains("hudconfig")
@@ -547,16 +546,6 @@ pub fn convert_bundle(
                 }
             }
         }
-
-        // 2. XBM9: BFBC1 StaticText big-endian swap applied to EVERY SwfMovie in the bundle
-        if game.eq_ignore_ascii_case("bfbc1")
-            && e.type_name == "SwfMovie"
-            && let Ok(fixed) = era_parity::fix_apt_stext_endian(&e.data)
-            && fixed != e.data
-        {
-            e.data = fixed;
-            report.stext_movies_fixed += 1;
-        }
     }
 
     Ok(report)
@@ -576,14 +565,13 @@ pub fn cmd_xbm9_convert(args: &[String]) -> Result<(), String> {
 
     convert_bundle_file(&game, &src, &dst, drop_bc2).map(|r| {
         println!(
-            "[xbm9] {} -> {}: menuConfig={} (introMovies_cleared={}), hudConfig={}, fields_stripped={}, stext_movies={}, bc2_pages_dropped={}",
+            "[xbm9] {} -> {}: menuConfig={} (introMovies_cleared={}), hudConfig={}, fields_stripped={}, bc2_pages_dropped={}",
             src.display(),
             dst.display(),
             r.menu_configs_converted,
             r.intro_movies_cleared,
             r.hud_configs_converted,
             r.fields_stripped,
-            r.stext_movies_fixed,
             r.bc2_pages_dropped,
         );
     })

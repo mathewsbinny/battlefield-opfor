@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use opfor_vfs::ModeId;
+use opfor_vfs::{EraId, ModeId};
 
 use crate::input_monitor::InputDevice;
 
@@ -110,6 +110,11 @@ pub struct GlobalUiState {
     pub bf1943_selected_map: usize,
     pub bf1943_faction: PacificFaction,
     pub bf1943_selected_kit: usize,
+    /// The kit set of the era the BF1943 menu shows (BF1943 Vanilla's, or BF1943+'s Pacific War set; BF43-ERA-02):
+    /// its kits are the Kits tab's.
+    pub bf1943_kit_set: &'static str,
+    /// The era the BF1943 menu shows: BF1943 Vanilla or BF1943+ (its own Hub blade, BF43-ERA-02).
+    pub bf1943_era: EraId,
     pub bf1943_browser_filter: BrowserModeFilter,
     pub bf1943_browser_search: String,
     pub local_stats: BTreeMap<String, f32>,
@@ -125,6 +130,8 @@ impl GlobalUiState {
             bf1943_selected_map: 0,
             bf1943_faction: PacificFaction::Usmc,
             bf1943_selected_kit: 0,
+            bf1943_kit_set: opfor_vfs::kitsets::BF1943_VANILLA,
+            bf1943_era: EraId::Bf1943,
             bf1943_browser_filter: BrowserModeFilter::All,
             bf1943_browser_search: String::new(),
             local_stats: load_stats(&opfor_root.join("user").join("stats.txt")),

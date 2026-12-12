@@ -52,6 +52,23 @@ battlefield-opfor/
 
 ## Ecosystem & Standalone Packaging
 - **End Users:** Download the prebuilt zip from **GitHub Releases** (published automatically by `.github/workflows/release.yml` on `v*` tags or manual `workflow_dispatch`), extract it, and run **`Setup.exe`** with your own legal copies of BFBC2 PC, BFBC1 Xbox 360 ISO, and/or BF1943 XBLA. The release zip bundles `Setup.exe`, `OPFOR.exe`, `OPFOREngine.exe`, `utility/opfor-cli.exe`, `utility/xenolith.exe`, `config/`, `assets/`, and licences. **No `bfbc2-tool-suite`, Python, or .NET/C# runtime is required.**
+- **Re-porting an era after a xenolith change (round PORT-FRESH1):** put the new `utility/xenolith.exe` (built from
+  the rev pinned in `crates/opfor-cli/Cargo.toml`, `--no-default-features --features frostbite,xma`) and
+  `utility/opfor-cli.exe` in place, then
+  `utility\opfor-cli.exe install --only bfbc1,bf1943 --bfbc2 <BFBC2> --bfbc1-iso <iso> --bf1943-xbla <pkg>`.
+  `--only` runs just those eras' steps (plus preflight, `gm3-data`, `console-movies`, `sync-cache`, and `mp-navmeshes` to re-wire BFBC1's MP
+  navmeshes); the step cache re-runs every step whose tool changed. `console-movies` refuses the install while any
+  BFBC1 / BF1943 / Onslaught movie has static text the game cannot draw (a conversion older than xenolith 20036d4;
+  `opfor-cli stext-check` lists them). Manifests, menus and the other modules are left
+  alone. BF1943 levels: an install that already holds a WW2 pipeline level keeps it (`level-00.fbrb.ww2base`) and
+  only rebuilds its shader databases. A fresh install assembles the 24 WW2-built bundles (the levels' rebuild
+  bases, ww2_common, the on-demand awards) from `assets/bf1943/recipes` (round BF43-SETUP-01: every entry from the
+  stock BFBC2 folder, the XBLA port, or the made store `work/bf1943/made`, each checked by SHA-1); until the WW2
+  producers are ported to Rust the made store must be filled (`opfor-cli bf1943-recipe made` from an earlier
+  install), else `port-bf1943` stops after the XBLA port and names the producers missing.
+  Times measured on the 15 GB development PC (2026-12-04): BFBC1 about 4.6 min per level (all 15: about 70 min),
+  its era steps about 13 min, streaming sounds 2-3 min (needs about 5 GB of free RAM: xenolith builds the 3.2 GB
+  bundle in memory); BF1943 re-import about 17 min (level shaders about 3 min per level).
 - **Ecosystem Architecture:** `battlefield-opfor` stays 100% MIT-licensed while keeping `utility/xenolith.exe` as the separate LGPL-2.1 process boundary for XMA2 audio decoding. See `docs/ECOSYSTEM_ROADMAP.md` in the xenolith repository for the shared `xenolith` MIT format foundation and the planned game-agnostic `frostbite-tool-suite` (supporting native BFBC2/OPFOR, BF1943, BFBC1, and MoH 2010 MP map & mod authoring).
 
 ## Build & Test Commands
@@ -68,8 +85,11 @@ cargo test
 cargo build --release -p opfor-launcher -p opfor-setup -p opfor-cli
 
 # Build the 32-bit engine host (the old dinput8.dll proxy, opfor-dll, was retired in round HK1a;
-# Setup removes a deployed copy, and the host loads the system's DINPUT8)
-cargo build --release --target i686-pc-windows-msvc -p opfor-host
+# Setup removes a deployed copy, and the host loads the system's DINPUT8),
+# with its bot code, opfor_bots.dll (round HOST-11), which ships beside OPFOREngine.exe; then check the room the
+# host image has left below the game's image (at least 256 KB)
+cargo build --release --target i686-pc-windows-msvc -p opfor-host -p opfor-bots
+pwsh crates/opfor-host/tools/host_headroom.ps1
 ```
 
 ### Building against a local xenolith checkout

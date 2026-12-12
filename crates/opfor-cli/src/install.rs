@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use opfor_vfs::ModeId;
+use opfor_vfs::{EraId, ModeId};
 use xenolith_ledger::ledger::Ledger;
 
 use crate::bfbc1::flag_val;
@@ -25,6 +25,8 @@ pub enum EraScope {
     Vietnam,
     Bfbc1,
     Bf1943,
+    /// BF1943+ (`bf1943plus`), an overlay era on BF1943 Vanilla (BF43-ERA-02).
+    Bf1943Plus,
     Onslaught,
 }
 
@@ -35,6 +37,7 @@ impl EraScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Bf1943Plus => "bf1943plus",
             Self::Onslaught => "onslaught",
         }
     }
@@ -45,6 +48,7 @@ impl EraScope {
             Self::Vietnam => "opfor:vietnam",
             Self::Bfbc1 => "opfor:bfbc1",
             Self::Bf1943 => "opfor:bf1943",
+            Self::Bf1943Plus => "opfor:bf1943plus",
             Self::Onslaught => "opfor:onslaught",
         }
     }
@@ -104,6 +108,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["stage-engine"],
     },
     StepSpec {
+        id: "input-maps",
+        label: "Build per-user input map bases (pad layouts, HOST-02)",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
+    StepSpec {
         id: "build-hub",
         label: "Build Hub chrome & layout",
         era: EraScope::Core,
@@ -158,12 +168,6 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         deps: &["bfbc1-port"],
     },
     StepSpec {
-        id: "bfbc1-era-parity",
-        label: "Apply BFBC1 UI/input parity & loop guards",
-        era: EraScope::Bfbc1,
-        deps: &["bfbc1-ui-parity", "bfbc1-mainmenu"],
-    },
-    StepSpec {
         id: "bf1943-port",
         label: "Port BF1943 XBLA bundles, fonts, native menu & shaders",
         era: EraScope::Bf1943,
@@ -175,11 +179,46 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Bf1943,
         deps: &["bf1943-port"],
     },
+    // `era-tags --era bf1943` rewrites the shared startup bundles; `bfbc1-era-ui` (inside `bfbc1-era-parity`) builds its
+    // output from them, so it must run after this step or its output goes stale (SETUP-07).
+    StepSpec {
+        id: "era-tags-bf1943",
+        label: "Stamp BF1943 era tags & kit set (era-tags --era bf1943)",
+        era: EraScope::Bf1943,
+        deps: &["bf1943-port"],
+    },
+    StepSpec {
+        id: "bfbc1-era-parity",
+        label: "Apply BFBC1 UI/input parity & loop guards (bfbc1-era-ui, after era-tags)",
+        era: EraScope::Bfbc1,
+        deps: &["bfbc1-ui-parity", "bfbc1-mainmenu", "era-tags-bf1943"],
+    },
     StepSpec {
         id: "onslaught-port",
         label: "Port console Onslaught levels & Mark V native shaders (SETUP-ONS1)",
         era: EraScope::Onslaught,
         deps: &["bootstrap-cache", "write-manifests"],
+    },
+    // gm3-data adds the GM3 entries to the bundles; era-ui-input-parity (both eras) rewrites those files and drops
+    // them, so it must run after every era-ui-input-parity step (SETUP-08).
+    StepSpec {
+        id: "gm3-data",
+        label: "Add GM3 data & clean level licences (gm3-data, after era-ui-input-parity)",
+        era: EraScope::Core,
+        deps: &["bfbc1-era-parity", "bf1943-era-parity", "era-tags-bf1943"],
+    },
+    // every console module's movies must draw their static text: checked once the last step that writes them is done
+    // (APT-REPORT-01; a movie converted by a xenolith without BF43-FIX-10 crashes the game when it draws its text)
+    StepSpec {
+        id: "console-movies",
+        label: "Check every console movie's static text (BFBC1, BF1943, Onslaught)",
+        era: EraScope::Core,
+        deps: &[
+            "bfbc1-era-parity",
+            "bf1943-era-parity",
+            "onslaught-port",
+            "gm3-data",
+        ],
     },
     StepSpec {
         id: "sync-cache",
@@ -196,7 +235,10 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
             "bfbc1-navmeshes",
             "bfbc1-era-parity",
             "bf1943-era-parity",
+            "era-tags-bf1943",
             "onslaught-port",
+            "gm3-data",
+            "console-movies",
         ],
     },
     StepSpec {
@@ -217,6 +259,13 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["mp-navmeshes"],
     },
+    // BF43-ERA-02: BF1943+'s overlay is derived from Vanilla's finished bundles (after its navmesh wiring)
+    StepSpec {
+        id: "bf1943plus-overlay",
+        label: "Derive the BF1943+ era's overlay on BF1943 Vanilla (era-tags --era bf1943plus)",
+        era: EraScope::Bf1943Plus,
+        deps: &["sync-cache", "bf1943-navmeshes"],
+    },
 ];
 
 #[derive(Debug, Clone)]
@@ -233,9 +282,58 @@ pub struct InstallOpts {
     pub enable_bfbc1: bool,
     pub enable_bf1943: bool,
     pub enable_onslaught: bool,
+    /// BF1943+ (`bf1943plus`, BF43-ERA-02), an optional extra era on BF1943 Vanilla: `--bf1943plus` installs it,
+    /// `--no-bf1943plus` removes it, neither keeps what is installed. Never without BF1943.
+    pub enable_bf1943plus: bool,
+    /// `--only <era,...>` (round PORT-FRESH1): re-port these eras into an existing install and leave the rest alone.
+    /// Empty: every step. Otherwise only the listed eras' steps run, plus `preflight`, `sync-cache` and, with `bfbc1`,
+    /// `mp-navmeshes` for BFBC1's MP levels (it wires their navmeshes into the re-ported level bundles); the core
+    /// staging steps and the other eras are skipped, so manifests, menus and other modules stay as they are.
+    pub only: Vec<EraScope>,
     pub repair: bool,
     pub dry_run: bool,
     pub json: bool,
+}
+
+/// Whether `--only` leaves `step` out (see [`InstallOpts::only`]).
+fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
+    if only.is_empty() {
+        return false;
+    }
+    match step.era {
+        EraScope::Core => match step.id {
+            "preflight" | "gm3-data" | "console-movies" | "sync-cache" => false,
+            "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
+            _ => true,
+        },
+        era => !only.contains(&era),
+    }
+}
+
+/// `--only bfbc1,bf1943`: the era names of [`EraScope`] other than `core`.
+fn parse_only(v: &str) -> Result<Vec<EraScope>, String> {
+    let mut out = Vec::new();
+    for name in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let era = match name.to_ascii_lowercase().as_str() {
+            "vietnam" => EraScope::Vietnam,
+            "bfbc1" => EraScope::Bfbc1,
+            "bf1943" => EraScope::Bf1943,
+            "bf1943plus" => EraScope::Bf1943Plus,
+            "onslaught" => EraScope::Onslaught,
+            other => {
+                return Err(format!(
+                    "--only: unknown era `{other}` (expected vietnam|bfbc1|bf1943|bf1943plus|onslaught)"
+                ));
+            }
+        };
+        if !out.contains(&era) {
+            out.push(era);
+        }
+    }
+    if out.is_empty() {
+        return Err("--only needs at least one era".into());
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone)]
@@ -300,6 +398,7 @@ impl StepCache {
                 self.entries.remove(spec.id);
             }
         }
+        self.entries.remove("gm3-data");
         self.entries.remove("sync-cache");
     }
 }
@@ -339,6 +438,17 @@ fn fingerprint_path(p: &Path) -> String {
         }
         Err(_) => format!("{}|missing", p.display()),
     }
+}
+
+/// Post-install check (SETUP-07): the per-user input map bases (`cache\input\base`) must exist, or no pad binding is
+/// written and the soldier never moves. Returns the missing files' names.
+pub fn missing_input_bases(opfor: &Path) -> Vec<String> {
+    let base = crate::input_maps::base_dir(opfor);
+    opfor_vfs::inputmap::USER_MAPS
+        .iter()
+        .map(|m| format!("{m}.dbx"))
+        .filter(|f| !base.join(f).is_file())
+        .collect()
 }
 
 /// Validate that [`INSTALL_GRAPH`] is a valid topological DAG (every dep exists and precedes its dependent).
@@ -393,8 +503,12 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
         }
         "write-manifests" => {
             material.push_str(&format!(
-                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}",
-                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943, opts.enable_onslaught
+                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}|bf1943plus={}",
+                opts.enable_vietnam,
+                opts.enable_bfbc1,
+                opts.enable_bf1943,
+                opts.enable_onslaught,
+                opts.enable_bf1943plus
             ));
             for m in ModeId::HUB_ORDER {
                 let slug = opfor_vfs::ModeTable::new(0x0F).spec(m).slug;
@@ -406,6 +520,28 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("onslaught")
                     .join("manifest.toml"),
             );
+        }
+        "input-maps" => {
+            for p in [
+                opts.opfor
+                    .join("engine")
+                    .join("Package")
+                    .join("async")
+                    .join("startup-00.fbrb"),
+                opts.opfor
+                    .join("engine")
+                    .join("Dist")
+                    .join("win32")
+                    .join("async")
+                    .join("startup-00.fbrb"),
+            ] {
+                material.push_str(&fingerprint_path(&p));
+                material.push('|');
+            }
+            let base = crate::input_maps::base_dir(&opts.opfor);
+            for m in opfor_vfs::inputmap::USER_MAPS {
+                outputs.push(base.join(format!("{m}.dbx")));
+            }
         }
         "bootstrap-cache" => {
             material.push_str(&fingerprint_path(
@@ -419,6 +555,7 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             outputs.push(opts.opfor.join("cache").join("startup-00.fbrb"));
             outputs.push(opts.opfor.join("cache").join("build_overlay-00.fbrb"));
             outputs.push(opts.opfor.join("cache").join("bundleManifest"));
+            outputs.push(opts.opfor.join("cache").join("overlay-00.fbrb"));
         }
         "build-hub" => {
             outputs.push(opts.opfor.join("modules").join("hub").join("layout.toml"));
@@ -590,6 +727,22 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("ingame-00.fbrb"),
             );
         }
+        "era-tags-bf1943" => {
+            material.push_str(opfor_vfs::kitsets::BF1943_VANILLA);
+            material.push_str(&fingerprint_path(
+                &opts
+                    .opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("manifest.toml"),
+            ));
+            outputs.push(
+                opts.opfor
+                    .join("modules")
+                    .join("bf1943")
+                    .join("manifest.toml"),
+            );
+        }
         "bf1943-navmeshes" => {
             let bf1943 = opts.opfor.join("modules").join("bf1943");
             for &lv in crate::stockmp_ai::BF1943_LEVELS {
@@ -636,8 +789,12 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
         }
         "sync-cache" => {
             material.push_str(&format!(
-                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}",
-                opts.enable_vietnam, opts.enable_bfbc1, opts.enable_bf1943, opts.enable_onslaught
+                "vietnam={}|bfbc1={}|bf1943={}|onslaught={}|bf1943plus={}",
+                opts.enable_vietnam,
+                opts.enable_bfbc1,
+                opts.enable_bf1943,
+                opts.enable_onslaught,
+                opts.enable_bf1943plus
             ));
             outputs.push(opts.opfor.join("cache").join("package.mft"));
             outputs.push(opts.opfor.join("ledger").join("state.toml"));
@@ -656,6 +813,17 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("mp_001")
                     .join("infantry")
                     .join("pathdata.hpd"),
+            );
+        }
+        "bf1943plus-overlay" => {
+            // the overlay checks itself against Vanilla's bundles by hash (its share list): run it every time
+            material.push_str(crate::plus1943::SHIPPED_RECIPE);
+            outputs
+                .push(crate::plus1943::module_dir(&opts.opfor).join(crate::plus1943::SHARE_LIST));
+            outputs.push(
+                opts.opfor
+                    .join("ledger")
+                    .join("bf1943plus-overlay.always-run"),
             );
         }
         "mp-bots" => {
@@ -684,10 +852,12 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
     for spec in INSTALL_GRAPH {
         let (input_hash, outputs) = step_hash_and_outputs(spec, opts);
         let action = match spec.era {
+            _ if only_skips(spec, &opts.only) => StepAction::SkipOptOut,
             EraScope::Bfbc1 if !opts.enable_bfbc1 => StepAction::SkipOptOut,
             EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
             EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
             EraScope::Bf1943 if opts.bf1943_xbla.is_none() => StepAction::SkipNoSource,
+            EraScope::Bf1943Plus if !opts.enable_bf1943plus => StepAction::SkipOptOut,
             EraScope::Onslaught if !opts.enable_onslaught => StepAction::SkipOptOut,
             EraScope::Onslaught if opts.onslaught_dir.is_none() => StepAction::SkipNoSource,
             _ => {
@@ -751,6 +921,33 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
             false,
         )
         .map_err(|e| format!("ledger install {}: {e}", scope.ledger_owner()))?;
+    }
+    // BF43-ERA-02: BF1943+'s manifest only when it is chosen (v1 installs it on request only); unchosen, an
+    // installed BF1943+ is taken out (its overlay first)
+    let plus = EraScope::Bf1943Plus.ledger_owner();
+    if opts.enable_bf1943plus {
+        let rel = format!("modules/{}/manifest.toml", EraId::Bf1943Plus.slug());
+        let bytes =
+            crate::setup_bootstrap::render_era_manifest(EraId::Bf1943Plus, true).into_bytes();
+        led.install(
+            plus,
+            &[(rel, bytes)],
+            false,
+            "BF43-ERA-02 manifest (bf1943plus)",
+            false,
+        )
+        .map_err(|e| format!("ledger install {plus}: {e}"))?;
+    } else {
+        for owner in [crate::plus1943::LEDGER_OWNER, plus] {
+            if !led
+                .owner_files(owner)
+                .map_err(|e| format!("ledger: {e}"))?
+                .is_empty()
+            {
+                led.uninstall(owner, false)
+                    .map_err(|e| format!("ledger uninstall {owner}: {e}"))?;
+            }
+        }
     }
     let ons_manifest = format!(
         "id = \"onslaught\"\r\n\
@@ -824,6 +1021,10 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         "bootstrap-cache" => {
             let _ = crate::setup_bootstrap::bootstrap_cache(&opts.opfor, opts.repair)?;
             Ok(())
+        }
+        "input-maps" => {
+            crate::input_maps::build(&opts.opfor, &crate::input_maps::base_dir(&opts.opfor))
+                .map(|_| ())
         }
         "build-hub" => crate::cmd_build_hub(&opts.opfor),
         "bfbc2-menus" => {
@@ -961,17 +1162,9 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_bf1943(&opts.opfor, &a)?;
             // WW2B5: run WW2B3 verify-module gate on the installed bf1943 module when configured
-            let verify_cfg = opts
-                .opfor
-                .join("config")
-                .join("verify_bf1943.toml");
+            let verify_cfg = opts.opfor.join("config").join("verify_bf1943.toml");
             if verify_cfg.is_file() {
-                let va = vec![
-                    "--era".into(),
-                    "bf1943".into(),
-                    "--opfor".into(),
-                    opfor_s,
-                ];
+                let va = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
                 crate::verify_module::cmd_verify_module(&opts.opfor, &va)?;
             }
             Ok(())
@@ -979,6 +1172,25 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         "bf1943-era-parity" => {
             let a = vec!["--era".into(), "bf1943".into(), "--opfor".into(), opfor_s];
             crate::era_parity::cmd_era_ui_input_parity(&opts.opfor, &a)
+        }
+        "era-tags-bf1943" => {
+            // BF1943 Vanilla's kit set (BF43-ERA-01): its kits in the levels, its deploy screen, its manifest lines
+            let rep = crate::era_tags::stamp_root(&opts.opfor, Some("bf1943"), false)?;
+            println!(
+                "  kit set {}: {} entries updated, {} already ok",
+                opfor_vfs::kitsets::BF1943_VANILLA,
+                rep.entries_updated,
+                rep.entries_ok
+            );
+            Ok(())
+        }
+        "bf1943plus-overlay" => {
+            let rep = crate::plus1943::build(&opts.opfor, false)?;
+            println!(
+                "  bf1943plus: {} bundle(s) of its own ({} bytes), {} Vanilla file(s) shared ({} bytes)",
+                rep.derived, rep.derived_bytes, rep.shared, rep.shared_bytes
+            );
+            Ok(())
         }
         "bf1943-navmeshes" => {
             let mut a = vec!["--opfor".into(), opfor_s];
@@ -1002,31 +1214,34 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_onslaught(&opts.opfor, &a)
         }
+        "console-movies" => crate::stext_guard::guard(&opts.opfor),
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
             }
+            crate::cmd_sync_cache(&opts.opfor)
+        }
+        "gm3-data" => {
             let gm3 = crate::gm3_data::apply_gm3_root(&opts.opfor, false)?;
             println!(
                 "  gm3-data: {} bundles updated, {} assets ok, {} added, {} licenses cleaned",
                 gm3.bundles_touched, gm3.assets_ok, gm3.assets_added, gm3.licenses_cleaned
             );
-            crate::cmd_sync_cache(&opts.opfor)
+            Ok(())
         }
         "mp-navmeshes" => {
-            let mut eras = vec!["bfbc2"];
-            if opts.enable_vietnam {
+            let mut eras = if opts.only.is_empty() {
+                vec!["bfbc2"]
+            } else {
+                Vec::new()
+            };
+            if opts.enable_vietnam && opts.only.is_empty() {
                 eras.push("vietnam");
             }
             if opts.enable_bfbc1 {
                 eras.push("bfbc1");
             }
-            let mut a = vec![
-                "--opfor".into(),
-                opfor_s,
-                "--era".into(),
-                eras.join(","),
-            ];
+            let mut a = vec!["--opfor".into(), opfor_s, "--era".into(), eras.join(",")];
             if opts.repair {
                 a.push("--force".into());
             }
@@ -1057,6 +1272,7 @@ pub fn uninstall_eras(
     let scopes: Vec<EraScope> = match era_filter.to_ascii_lowercase().as_str() {
         "all" => vec![
             EraScope::Onslaught,
+            EraScope::Bf1943Plus,
             EraScope::Bf1943,
             EraScope::Bfbc1,
             EraScope::Vietnam,
@@ -1065,11 +1281,13 @@ pub fn uninstall_eras(
         "onslaught" => vec![EraScope::Onslaught],
         "vietnam" => vec![EraScope::Vietnam],
         "bfbc1" => vec![EraScope::Bfbc1],
-        "bf1943" => vec![EraScope::Bf1943],
+        // BF1943+ sits on Vanilla: it goes first
+        "bf1943" => vec![EraScope::Bf1943Plus, EraScope::Bf1943],
+        "bf1943plus" => vec![EraScope::Bf1943Plus],
         "core" => vec![EraScope::Core],
         other => {
             return Err(format!(
-                "unknown --era `{other}` (expected vietnam|bfbc1|bf1943|onslaught|core|all)"
+                "unknown --era `{other}` (expected vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all)"
             ));
         }
     };
@@ -1078,8 +1296,18 @@ pub fn uninstall_eras(
     let mut cache = StepCache::load(opfor);
     let mut actions = Vec::new();
 
-    for scope in scopes {
-        let owner = scope.ledger_owner();
+    let owners: Vec<(EraScope, &str)> = scopes
+        .iter()
+        .flat_map(|&scope| {
+            let mut o = Vec::new();
+            if scope == EraScope::Bf1943Plus {
+                o.push((scope, crate::plus1943::LEDGER_OWNER));
+            }
+            o.push((scope, scope.ledger_owner()));
+            o
+        })
+        .collect();
+    for (scope, owner) in owners {
         let plan = led
             .uninstall(owner, dry_run)
             .map_err(|e| format!("ledger uninstall {owner}: {e}"))?;
@@ -1164,6 +1392,14 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
                 files.len()
             );
         }
+        println!(
+            "  BF1943+ (bf1943plus): {}",
+            if crate::plus1943::installed(opfor) {
+                "installed"
+            } else {
+                "not installed"
+            }
+        );
         println!("  cached steps: {}", cache.entries.len());
         for (k, v) in &cache.entries {
             let short = &v[..v.len().min(12)];
@@ -1175,10 +1411,10 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
 
 /// CLI entrypoint:
 /// `opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--host <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>]`
-/// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated]`
-/// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--repair] [--dry-run] [--json]`
+/// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated] [--bf1943plus | --no-bf1943plus]`
+/// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only <era,...>] [--repair] [--dry-run] [--json]`
 /// `opfor-cli install --status [--opfor <dir>] [--json]`
-/// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run]`
+/// `opfor-cli install --uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|core|all] [--opfor <dir>] [--dry-run]`
 pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
     let dry_run = args.iter().any(|a| a == "--dry-run");
@@ -1222,6 +1458,21 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    let opts = parse_install_opts(&opfor, args)?;
+
+    let mut cache = StepCache::load(&opfor);
+    let plan = plan_install(&opts, &cache)?;
+    run_plan(&opts, &mut cache, &plan)
+}
+
+/// The install options of `opfor-cli install` (the arguments Setup builds; `opfor` is `--opfor` or the working
+/// folder).
+///
+/// # Errors
+/// An unknown `--only` value.
+fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, String> {
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let json = args.iter().any(|a| a == "--json");
     let bfbc2 = flag_val(args, "--bfbc2")
         .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
     let host = flag_val(args, "--host");
@@ -1235,9 +1486,9 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "donor".to_string());
 
-    let opts = InstallOpts {
+    Ok(InstallOpts {
         bfbc2,
-        opfor: opfor.clone(),
+        opfor: opfor.to_path_buf(),
         host,
         bfbc1_iso,
         bf1943_xbla,
@@ -1248,14 +1499,23 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
         enable_bfbc1: !args.iter().any(|a| a == "--no-bfbc1"),
         enable_bf1943: !args.iter().any(|a| a == "--no-bf1943"),
         enable_onslaught: !args.iter().any(|a| a == "--no-onslaught"),
+        enable_bf1943plus: !args
+            .iter()
+            .any(|a| a == "--no-bf1943" || a == "--no-bf1943plus")
+            && (args.iter().any(|a| a == "--bf1943plus") || crate::plus1943::installed(opfor)),
+        only: match flag_val(args, "--only") {
+            Some(v) => parse_only(&v.to_string_lossy())?,
+            None => Vec::new(),
+        },
         repair: args.iter().any(|a| a == "--repair"),
         dry_run,
         json,
-    };
+    })
+}
 
-    let mut cache = StepCache::load(&opfor);
-    let plan = plan_install(&opts, &cache)?;
-
+/// Prints (`--dry-run`) or runs the planned steps, caching each one that ran.
+fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> Result<(), String> {
+    let opfor = opts.opfor.clone();
     if opts.dry_run {
         if opts.json {
             let mut out = String::from("{\n  \"dry_run\": true,\n  \"steps\": [\n");
@@ -1275,7 +1535,7 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
             println!("{out}");
         } else {
             println!("[install:dry-run] {} steps planned:", plan.len());
-            for s in &plan {
+            for s in plan {
                 println!(
                     "  {:18} [{:7}] {:16} {}",
                     s.spec.id,
@@ -1304,13 +1564,21 @@ pub fn cmd_install(root: &Path, args: &[String]) -> Result<(), String> {
             "[{num}/{total}] {:18} RUN - {}",
             step.spec.id, step.spec.label
         );
-        execute_step(step.spec.id, &opts)?;
+        execute_step(step.spec.id, opts)?;
         if step.spec.id != "preflight" {
             cache
                 .entries
                 .insert(step.spec.id.to_string(), step.input_hash.clone());
             cache.save(&opfor)?;
         }
+    }
+    let missing = missing_input_bases(&opfor);
+    if !missing.is_empty() {
+        return Err(format!(
+            "install finished but {} is missing {} (the `input-maps` step did not produce it; pad bindings would not be written). Run `opfor-cli input-maps` or Repair.",
+            crate::input_maps::base_dir(&opfor).display(),
+            missing.join(", ")
+        ));
     }
     println!("[install] Complete.");
     Ok(())
@@ -1347,10 +1615,346 @@ mod tests {
             enable_bfbc1: true,
             enable_bf1943: true,
             enable_onslaught: true,
+            enable_bf1943plus: false,
+            only: Vec::new(),
             repair: false,
             dry_run: true,
             json: false,
         }
+    }
+
+    /// BF43-ERA-01 / -02: BF1943's manifest always names Vanilla's kit set; BF1943+'s manifest is written only when
+    /// it is chosen, names the Pacific War's set and its base, and goes when it is no longer chosen.
+    #[test]
+    fn each_bf1943_era_records_its_own_kit_set_through_the_ledger() {
+        let t = tmp("kitset");
+        let mut opts = base_opts(&t.0);
+        fs::create_dir_all(&opts.opfor).unwrap();
+        let plus_manifest = opts.opfor.join("modules/bf1943plus/manifest.toml");
+        commit_manifests_via_ledger(&opts).unwrap();
+        let text = fs::read_to_string(opts.opfor.join("modules/bf1943/manifest.toml")).unwrap();
+        assert!(text.contains("kit_set = \"bf1943-vanilla\""), "{text}");
+        assert!(text.contains("kit_count = 3"), "{text}");
+        assert!(
+            !plus_manifest.exists(),
+            "v1: BF1943+ is not installed by default"
+        );
+        // the manifest era-tags would write is the one the ledger holds
+        assert_eq!(
+            opfor_vfs::kitsets::with_manifest_kit_set(&text, &opfor_vfs::kitsets::bf1943_vanilla()),
+            text
+        );
+        // BF1943+ chosen: its own manifest; Vanilla's is the same
+        let hash = |o: &InstallOpts, id: &str| {
+            let spec = INSTALL_GRAPH.iter().find(|s| s.id == id).unwrap();
+            step_hash_and_outputs(spec, o).0
+        };
+        let mut plus = opts.clone();
+        plus.enable_bf1943plus = true;
+        for id in ["write-manifests", "sync-cache"] {
+            assert_ne!(hash(&opts, id), hash(&plus, id), "{id}");
+        }
+        commit_manifests_via_ledger(&plus).unwrap();
+        let p = fs::read_to_string(&plus_manifest).unwrap();
+        for line in [
+            "id = \"bf1943plus\"",
+            "name = \"Battlefield 1943+\"",
+            "kit_set = \"bf1943-pacific\"",
+            "kit_count = 4",
+            "base = \"bf1943\"",
+            "matchmaking_mod_id = \"PACIFIC\"",
+        ] {
+            assert!(p.contains(line), "{line}: {p}");
+        }
+        assert_eq!(
+            fs::read_to_string(opts.opfor.join("modules/bf1943/manifest.toml")).unwrap(),
+            text
+        );
+        assert!(crate::plus1943::installed(&opts.opfor));
+        // no longer chosen: it goes
+        opts.enable_bf1943plus = false;
+        commit_manifests_via_ledger(&opts).unwrap();
+        assert!(!plus_manifest.exists());
+        assert!(!crate::plus1943::installed(&opts.opfor));
+    }
+
+    /// The `Kits` of team `team` in the level bundle at `path`, as `<soldier partition>` (the GUID dropped).
+    fn team_kits(path: &Path, team: &str) -> Vec<String> {
+        let (_, entries) = crate::bfbc1::read_fbrb(path).unwrap();
+        let e = entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(&format!("{team}.dbx")))
+            .unwrap();
+        crate::kits1943::tests::refs(&e.data, b".TeamData", b"Kits")
+            .iter()
+            .map(|r| r.rsplit_once('/').unwrap().0.to_string())
+            .collect()
+    }
+
+    fn soldiers_of(set: &opfor_vfs::kitsets::KitSet, team: &str) -> Vec<String> {
+        set.teams
+            .iter()
+            .find(|t| t.team == team)
+            .unwrap()
+            .kits
+            .iter()
+            .map(|k| k.soldier.to_ascii_lowercase())
+            .collect()
+    }
+
+    /// BF43-ERA-02: Setup's BF1943+ choice reaches the CLI as `--bf1943plus`; the install derives BF1943+'s overlay
+    /// from Vanilla's level (the Pacific War's kits in BF1943+'s own copy, Vanilla's bytes unchanged), and taking
+    /// BF1943+ out removes exactly its files. BF43-ERA-01: an install with the old Pacific switch goes back to
+    /// Vanilla. On a fake install tree: no game data, no xenolith.
+    #[test]
+    fn bf1943_plus_is_an_overlay_era_installed_and_removed_through_the_ledger() {
+        use opfor_vfs::kitsets::{bf1943_pacific, bf1943_vanilla};
+        let t = tmp("plus");
+        let opfor = t.0.join("opfor");
+        let xbla = t.0.join("bf1943.xbla");
+        fs::create_dir_all(&opfor).unwrap();
+        fs::write(&xbla, b"fake").unwrap();
+        // one BF1943 level holding both sets' partitions, installed with the Pacific War's set switched in (the
+        // BF43-SETUP-03 switch's state)
+        let level = opfor.join("modules/bf1943/levels/wake_island_s/level-00.fbrb");
+        let (vanilla, pacific) = (bf1943_vanilla(), bf1943_pacific());
+        let mut bundle =
+            crate::kits1943::tests::level_bundle_for(&[vanilla.clone(), pacific.clone()]);
+        crate::kits1943::apply_kit_set(&mut bundle, &pacific).unwrap();
+        crate::bfbc1::write_fbrb(&level, 2, &bundle, true).unwrap();
+        let us = "Objects/Teams/WW2_US";
+        let jp = "Objects/Teams/WW2_JP";
+        assert_eq!(team_kits(&level, us), soldiers_of(&pacific, us));
+        let mut v = base_opts(&t.0);
+        v.opfor.clone_from(&opfor);
+        v.bf1943_xbla = Some(xbla.clone());
+        v.dry_run = false;
+        for id in ["write-manifests", "era-tags-bf1943"] {
+            execute_step(id, &v).unwrap();
+        }
+        // BF1943 is Vanilla only
+        assert_eq!(team_kits(&level, us), soldiers_of(&vanilla, us));
+        assert_eq!(team_kits(&level, jp), soldiers_of(&vanilla, jp));
+        let vanilla_level = fs::read(&level).unwrap();
+        let vanilla_manifest = fs::read(opfor.join("modules/bf1943/manifest.toml")).unwrap();
+        let plan = plan_install(&v, &StepCache::default()).unwrap();
+        let action =
+            |plan: &[PlannedStep], id: &str| plan.iter().find(|p| p.spec.id == id).unwrap().action;
+        assert_eq!(action(&plan, "bf1943plus-overlay"), StepAction::SkipOptOut);
+
+        // the arguments Setup builds for Repair with BF1943+ chosen (opfor-setup's
+        // `bf1943_plus_reaches_the_cli_as_its_own_era` asserts the same list)
+        let s = |p: &Path| p.display().to_string();
+        let args: Vec<String> = [
+            "install",
+            "--bfbc2",
+            &s(&t.0.join("bfbc2")),
+            "--opfor",
+            &s(&opfor),
+            "--bfbc1-mode",
+            "all",
+            "--ww2-weapon-shaders",
+            "donor",
+            "--no-vietnam",
+            "--no-bfbc1",
+            "--bf1943-xbla",
+            &s(&xbla),
+            "--bf1943plus",
+            "--no-onslaught",
+            "--repair",
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        opfor_vfs::cli_spec::check("install", &args[1..]).unwrap();
+        let opts = parse_install_opts(&opfor, &args[1..]).unwrap();
+        assert!(opts.enable_bf1943plus && opts.repair && opts.enable_bf1943 && !opts.enable_bfbc1);
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+        assert_eq!(action(&plan, "bf1943plus-overlay"), StepAction::Run);
+        for id in ["write-manifests", "era-tags-bf1943", "bf1943plus-overlay"] {
+            execute_step(id, &opts).unwrap();
+        }
+        let plus_level = opfor.join("modules/bf1943plus/levels/wake_island_s/level-00.fbrb");
+        assert_eq!(team_kits(&plus_level, us), soldiers_of(&pacific, us));
+        assert_eq!(team_kits(&plus_level, jp), soldiers_of(&pacific, jp));
+        assert_eq!(soldiers_of(&pacific, us).len(), 4);
+        assert_eq!(
+            fs::read(&level).unwrap(),
+            vanilla_level,
+            "Vanilla's level is unchanged"
+        );
+        assert_eq!(
+            fs::read(opfor.join("modules/bf1943/manifest.toml")).unwrap(),
+            vanilla_manifest
+        );
+        // BF1943+'s module holds only its differences and its share list
+        let mut own = Vec::new();
+        for e in walk_files(&opfor.join("modules/bf1943plus")) {
+            own.push(e);
+        }
+        own.sort();
+        assert_eq!(
+            own,
+            [
+                "base.sha256",
+                "levels/wake_island_s/level-00.fbrb",
+                "manifest.toml"
+            ]
+        );
+        // a second run is a no-op; era-tags --check agrees
+        execute_step("bf1943plus-overlay", &opts).unwrap();
+        crate::era_tags::stamp_root(&opfor, Some("bf1943plus"), true).unwrap();
+        assert!(
+            crate::era_tags::stamp_root(&opfor, Some("bf1943plus"), true)
+                .unwrap()
+                .mismatches
+                .is_empty()
+        );
+
+        // taken out (a repair without BF1943+): its files go, Vanilla's stay as they are
+        let mut args_off = args.clone();
+        let i = args_off.iter().position(|a| a == "--bf1943plus").unwrap();
+        args_off[i] = "--no-bf1943plus".into();
+        let off = parse_install_opts(&opfor, &args_off[1..]).unwrap();
+        assert!(!off.enable_bf1943plus);
+        execute_step("write-manifests", &off).unwrap();
+        assert!(!opfor.join("modules/bf1943plus/manifest.toml").exists());
+        assert!(!plus_level.exists());
+        assert!(!opfor.join("modules/bf1943plus/base.sha256").exists());
+        assert_eq!(fs::read(&level).unwrap(), vanilla_level);
+
+        // the old switch's option is refused before anything is written
+        let era_tags: Vec<String> = [
+            "era-tags",
+            "--era",
+            "bf1943",
+            "--kitset",
+            "bf1943-pacific",
+            "--opfor",
+            &s(&opfor),
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        assert!(crate::dispatch(&t.0, &era_tags).is_err());
+        assert_eq!(fs::read(&level).unwrap(), vanilla_level);
+    }
+
+    fn walk_files(dir: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    out.push(
+                        p.strip_prefix(dir)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn only_reports_the_listed_eras_and_leaves_the_rest() {
+        let t = tmp("only");
+        let mut opts = base_opts(&t.0);
+        opts.bfbc1_iso = Some(t.0.join("bfbc1.iso"));
+        opts.bf1943_xbla = Some(t.0.join("bf1943.xbla"));
+        opts.only = parse_only("bfbc1").unwrap();
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+        let action = |id: &str| plan.iter().find(|s| s.spec.id == id).unwrap().action;
+        for id in [
+            "bfbc1-port",
+            "bfbc1-navmeshes",
+            "bfbc1-era-parity",
+            "sync-cache",
+            "mp-navmeshes",
+        ] {
+            assert_eq!(action(id), StepAction::Run, "{id}");
+        }
+        for id in [
+            "stage-engine",
+            "write-manifests",
+            "bootstrap-cache",
+            "bfbc2-menus",
+            "bf1943-port",
+            "bf1943-navmeshes",
+            "mp-bots",
+        ] {
+            assert_eq!(action(id), StepAction::SkipOptOut, "{id}");
+        }
+        opts.only = parse_only("bf1943").unwrap();
+        let plan = plan_install(&opts, &StepCache::default()).unwrap();
+        let action = |id: &str| plan.iter().find(|s| s.spec.id == id).unwrap().action;
+        assert_eq!(action("bf1943-port"), StepAction::Run);
+        assert_eq!(action("mp-navmeshes"), StepAction::SkipOptOut);
+        assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
+        assert!(parse_only("core").is_err());
+        assert!(parse_only("").is_err());
+    }
+
+    #[test]
+    fn install_sequence_runs_input_maps_and_era_tags_before_bfbc1_era_ui() {
+        let pos = |id: &str| {
+            INSTALL_GRAPH
+                .iter()
+                .position(|s| s.id == id)
+                .unwrap_or_else(|| panic!("step {id} missing"))
+        };
+        let maps = pos("input-maps");
+        assert!(maps < pos("sync-cache"), "input-maps runs before sync-cache");
+        // bfbc1-era-ui runs inside bfbc1-era-parity; it must follow era-tags --era bf1943, in order and by dependency
+        let tags = pos("era-tags-bf1943");
+        let ui = pos("bfbc1-era-parity");
+        assert!(tags < ui, "era-tags (bf1943) must precede bfbc1-era-ui");
+        assert!(INSTALL_GRAPH[ui].deps.contains(&"era-tags-bf1943"));
+        assert!(pos("bf1943-port") < tags);
+        assert!(tags < pos("sync-cache") && ui < pos("sync-cache"));
+        // gm3-data must follow every era-ui-input-parity step, in order and by dependency (SETUP-08)
+        let gm3 = pos("gm3-data");
+        for parity in ["bfbc1-era-parity", "bf1943-era-parity"] {
+            assert!(pos(parity) < gm3, "{parity} must precede gm3-data");
+            assert!(INSTALL_GRAPH[gm3].deps.contains(&parity));
+        }
+        assert!(gm3 < pos("sync-cache"));
+        // the console movies are checked after every step that writes them, before the cache is synced (APT-REPORT-01)
+        let movies = pos("console-movies");
+        for writer in [
+            "bfbc1-era-parity",
+            "bf1943-era-parity",
+            "onslaught-port",
+            "gm3-data",
+        ] {
+            assert!(pos(writer) < movies, "{writer} must precede console-movies");
+            assert!(INSTALL_GRAPH[movies].deps.contains(&writer));
+        }
+        assert!(
+            movies < pos("sync-cache")
+                && INSTALL_GRAPH[pos("sync-cache")]
+                    .deps
+                    .contains(&"console-movies")
+        );
+        validate_graph().unwrap();
+    }
+
+    #[test]
+    fn post_install_check_reports_a_missing_input_base() {
+        let t = tmp("inputbase");
+        let missing = missing_input_bases(&t.0);
+        assert_eq!(missing.len(), opfor_vfs::inputmap::USER_MAPS.len());
+        let base = crate::input_maps::base_dir(&t.0);
+        std::fs::create_dir_all(&base).unwrap();
+        for m in opfor_vfs::inputmap::USER_MAPS {
+            std::fs::write(base.join(format!("{m}.dbx")), b"x").unwrap();
+        }
+        assert!(missing_input_bases(&t.0).is_empty());
     }
 
     #[test]

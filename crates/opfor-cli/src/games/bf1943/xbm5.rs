@@ -29,15 +29,16 @@ pub struct Xbm5Report {
 }
 
 fn find_xenolith(opfor: &Path) -> Result<PathBuf, String> {
+    // only the install's own xenolith (built from the pinned revision), never a developer checkout's build: a fresh
+    // install reads nothing outside its folder and the user's sources (round PORT-FRESH1)
     let candidates = [
         opfor.join("utility").join("xenolith.exe"),
         opfor.join("xenolith.exe"),
-        PathBuf::from(r"c:\Programming\Projects\xenolith\target\release\xenolith.exe"),
     ];
     candidates
         .into_iter()
         .find(|p| p.is_file())
-        .ok_or_else(|| "xenolith.exe not found in utility/ or xenolith/target/release/".into())
+        .ok_or_else(|| "xenolith.exe not found in utility/".into())
 }
 
 /// Stage BF1943's pristine Xbox 360 `mainmenu-00.fbrb` into `out_bundle`.

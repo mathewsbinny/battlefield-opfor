@@ -13,6 +13,17 @@
 //! both `LevelDescriptionAsset.Description` (`levels/<lv>_description.dbx`) and
 //! `LevelData.LevelDescription` (`levels/<lv>.dbx`) in the level bundles and startup bundles,
 //! leaving stock BFBC2 and Vietnam entries untouched.
+//!
+//! In the BF1943 level bundles it also writes BF1943 Vanilla's kit set (`opfor_vfs::kitsets`, BF43-FIX-03), the
+//! `bf1943` era's only one since BF43-ERA-01: the teams list BF1943's own three kits, whose names BF1943's deploy
+//! screen matches (`kits1943`). Every Vanilla kit weapon gets its weapon presentation entry in the BF1943 startup's
+//! `Menu/shared_config` (`weapons1943`, BF43-FIX-11). Vanilla's kit weapons carry BF1943's own values (ammo, damage,
+//! sway, zoom, read from the player's levels-common; `weaponvalues1943`, BF43-FIX-05).
+//!
+//! `--era bf1943plus` builds (or with `--check`, verifies) the BF1943+ era's overlay module
+//! from Vanilla's (`plus1943`, BF43-ERA-02): the Pacific War's kit set, the rebuild's values from each level's
+//! `.ww2base`, BFBC2's deploy screen and the Pacific weapons' presentation, in BF1943+'s own copies of the bundles it
+//! changes; Vanilla's files are only read.
 
 use std::path::{Path, PathBuf};
 
@@ -20,6 +31,9 @@ use x360_frostbite::dbx::TEXT;
 use x360_frostbite::dbx::edit::{EditDbx, NodeId};
 
 use crate::bfbc1::{flag_val, read_fbrb, write_fbrb};
+use crate::kits1943::apply_kit_set;
+use crate::weaponvalues1943::{Source, apply_vanilla_values, restore_base_values};
+use opfor_vfs::kitsets::KitSet;
 
 /// The 15 ported BFBC1 levels (8 MP + 7 SP) that carry `MatchmakingModID = BC1`.
 pub const BFBC1_LEVELS: [&str; 15] = [
@@ -127,6 +141,130 @@ pub fn set_matchmaking_mod_id(dbx: &[u8], expected_tag: &str) -> Result<Option<V
         .map_err(|e| format!("dbx write: {e}"))
 }
 
+/// Clear the donor's `LoadingMovie` reference (`ref="null"`) in every `LevelDescriptionAsset.Description` of
+/// the partition (VR4-BF43-1).
+///
+/// BF1943's own level descriptions (`levels/<lv>_description.dbx` in the Xbox 360 `ui/multiplayer-00.fbrb`)
+/// carry no loading movie: their loading screen is the `LoadingScreens` still (`load_image_<lv>`). The BFBC2 donor
+/// the descriptions are cloned from (`MP_012CQ`, `xenolith register-level`) names
+/// `levels/mp_012/ui/mp12_cq`, a Bink movie in MP_012's own bundles, which no BF1943 session mounts. The loading
+/// screen opens it (0x920220 -> 0x919020 -> 0xF82100 -> the movie resource's open 0x982B00) and builds its Bink
+/// player (0x9803F0) on the null stream it gets: a null read at 0x980480, 2 s into every BF1943 level load. BFBC1's
+/// port clears the same donor field (`port.rs`).
+///
+/// Returns `Ok(None)` when no description names a movie, `Ok(Some(bytes))` with the updated binary DBX otherwise.
+pub fn clear_loading_movie(dbx: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
+    let mut changed = false;
+    for inst in d.instances() {
+        let ty = d.attr(inst, b"type").unwrap_or_default();
+        if !ty.ends_with(b".LevelDescriptionAsset") {
+            continue;
+        }
+        let Some(desc) = d.child(inst, b"Description") else {
+            continue;
+        };
+        let Some(field) = d.child(desc, b"LoadingMovie") else {
+            continue;
+        };
+        if d.attr(field, b"ref").is_some_and(|r| r != b"null") {
+            d.set_attr(field, b"ref", b"null")
+                .map_err(|e| format!("clear LoadingMovie: {e}"))?;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write().map(Some).map_err(|e| format!("dbx write: {e}"))
+}
+
+/// The era fix-ups of one console level entry: its `MatchmakingModID` tag and, for BF1943, no donor loading movie
+/// ([`clear_loading_movie`]). `Ok(None)` when the entry already has both.
+pub fn fix_level_entry(dbx: &[u8], tag: &str) -> Result<Option<Vec<u8>>, String> {
+    let stamped = set_matchmaking_mod_id(dbx, tag)?;
+    if tag != "PACIFIC" {
+        return Ok(stamped);
+    }
+    let base = stamped.as_deref().unwrap_or(dbx);
+    match clear_loading_movie(base)? {
+        Some(cleared) => Ok(Some(cleared)),
+        None => Ok(stamped),
+    }
+}
+
+/// BF43-FIX-06: the title keys of each BF1943 level's own description (`Description.Name` / `Description` of
+/// `levels/<lv>_description.dbx` in its Xbox 360 `ui/multiplayer-00.fbrb`; the installed localization holds them).
+/// `xenolith register-level` cloned the descriptions from BFBC2's `MP_012CQ`, so installs made before FIX-06 load
+/// every BF1943 level as `MP_012_NAME` (PORT VALDEZ). `port-bf1943` now reads them from the Xbox data
+/// (`register-level --desc-from`); this table repairs the installs already made, and the two agree.
+pub const BF1943_TITLES: [(&str, &str, &str); 4] = [
+    ("coral_sea", "CORALSEA2", ""),
+    ("guadal_canal", "GUADALCANAL2", ""),
+    ("iwo_jima_s", "IWOJIMA2", ""),
+    ("wake_island_s", "WAKEISLAND2", ""),
+];
+
+/// A BF1943 level description entry's own title keys (`levels/<lv>_description.dbx`), from [`BF1943_TITLES`].
+#[must_use]
+pub fn bf1943_title(entry_name: &str) -> Option<(&'static str, &'static str)> {
+    let lower = entry_name.replace('\\', "/").to_ascii_lowercase();
+    let level = lower
+        .strip_prefix("levels/")?
+        .strip_suffix("_description.dbx")?;
+    BF1943_TITLES
+        .iter()
+        .find(|(lv, ..)| *lv == level)
+        .map(|(_, name, desc)| (*name, *desc))
+}
+
+/// `Description.Name` / `Description.Description` of every `LevelDescriptionAsset` set to `name` / `description`.
+/// `Ok(None)` when they already are.
+pub fn set_title(dbx: &[u8], name: &str, description: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut d = EditDbx::parse(dbx).map_err(|e| format!("dbx parse: {e}"))?;
+    let mut changed = false;
+    for inst in d.instances() {
+        let ty = d.attr(inst, b"type").unwrap_or_default();
+        if !ty.ends_with(b".LevelDescriptionAsset") {
+            continue;
+        }
+        let Some(desc) = d.child(inst, b"Description") else {
+            continue;
+        };
+        for (field, value) in [(&b"Name"[..], name), (&b"Description"[..], description)] {
+            if let Some(f) = d.child(desc, field)
+                && d.kind(f) == TEXT
+                && d.text(f) != Some(value.as_bytes())
+            {
+                d.set_text(f, value.as_bytes()).map_err(|e| {
+                    format!("set Description.{}: {e}", String::from_utf8_lossy(field))
+                })?;
+                changed = true;
+            }
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    d.write().map(Some).map_err(|e| format!("dbx write: {e}"))
+}
+
+/// [`fix_level_entry`], and a BF1943 description's own title ([`bf1943_title`], BF43-FIX-06).
+pub fn fix_named_level_entry(
+    entry_name: &str,
+    dbx: &[u8],
+    tag: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let fixed = fix_level_entry(dbx, tag)?;
+    let Some((name, desc)) = bf1943_title(entry_name).filter(|_| tag == "PACIFIC") else {
+        return Ok(fixed);
+    };
+    match set_title(fixed.as_deref().unwrap_or(dbx), name, desc)? {
+        Some(titled) => Ok(Some(titled)),
+        None => Ok(fixed),
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct BundleReport {
     pub checked: usize,
@@ -135,11 +273,23 @@ pub struct BundleReport {
     pub mismatches: Vec<String>,
 }
 
-/// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle.
+/// The values a BF1943 level's kit weapons get with its kit set (BF43-FIX-05).
+pub enum WeaponValues<'a> {
+    /// BF1943 Vanilla: BF1943's own values, from the player's levels-common.
+    Vanilla(&'a Source),
+    /// BF1943+ (the Pacific set): the WW2 rebuild's values, from this `.ww2base` (Vanilla's, beside the level
+    /// bundle the BF1943+ overlay copied; BF43-ERA-02).
+    Base(&'a Path),
+}
+
+/// Stamp (or check) all matching console level DBX entries inside a single `.fbrb` bundle, and write `kits` (an
+/// era's kit set, BF43-FIX-03) into its teams and soldiers and `weapons` into its kit weapons when given.
 pub fn stamp_bundle(
     bundle_path: &Path,
     filter_tag: Option<&str>,
     check: bool,
+    kits: Option<&KitSet>,
+    weapons: Option<&WeaponValues<'_>>,
 ) -> Result<BundleReport, String> {
     let (ver, mut entries) = read_fbrb(bundle_path)?;
     let mut rep = BundleReport::default();
@@ -155,7 +305,7 @@ pub fn stamp_bundle(
             continue;
         }
         rep.checked += 1;
-        match set_matchmaking_mod_id(&e.data, tag) {
+        match fix_named_level_entry(&e.name, &e.data, tag) {
             Ok(Some(bytes)) => {
                 rep.updated += 1;
                 if check {
@@ -171,6 +321,74 @@ pub fn stamp_bundle(
             }
             Err(err) => {
                 return Err(format!("{}:{}: {err}", bundle_path.display(), e.name));
+            }
+        }
+    }
+
+    if let Some(set) = kits {
+        let k = apply_kit_set(&mut entries, set)
+            .map_err(|e| format!("{}: kit set {}: {e}", bundle_path.display(), set.id))?;
+        rep.checked += k.updated + k.already_ok;
+        rep.already_ok += k.already_ok;
+        rep.updated += k.updated;
+        if k.updated > 0 {
+            if check {
+                rep.mismatches.push(format!(
+                    "{}: {} team / kit partitions differ from kit set {}",
+                    bundle_path.display(),
+                    k.updated,
+                    set.id
+                ));
+            } else {
+                dirty = true;
+            }
+        }
+    }
+
+    if let Some(w) = weapons {
+        let (what, v) = match w {
+            WeaponValues::Vanilla(src) => (
+                "BF1943's own values",
+                apply_vanilla_values(&mut entries, src, check)
+                    .map_err(|e| format!("{}: weapon values: {e}", bundle_path.display()))?,
+            ),
+            WeaponValues::Base(base) => {
+                if base.is_file() {
+                    let (_, b) = read_fbrb(base)?;
+                    (
+                        "the .ww2base values",
+                        restore_base_values(&mut entries, &b, check),
+                    )
+                } else {
+                    eprintln!(
+                        "  warning: {}: no {}, the kit weapons keep their values",
+                        bundle_path.display(),
+                        base.display()
+                    );
+                    (
+                        "the .ww2base values",
+                        crate::weaponvalues1943::ValueReport::default(),
+                    )
+                }
+            }
+        };
+        rep.checked += v.updated + v.already_ok;
+        rep.already_ok += v.already_ok;
+        rep.updated += v.updated;
+        if v.updated > 0 {
+            if check {
+                rep.mismatches.push(format!(
+                    "{}: {} kit weapon partitions differ from {what}",
+                    bundle_path.display(),
+                    v.updated
+                ));
+            } else {
+                dirty = true;
+                println!(
+                    "  [weapons] {}: {} kit weapon partitions given {what}",
+                    bundle_path.display(),
+                    v.updated
+                );
             }
         }
     }
@@ -204,7 +422,13 @@ fn collect_level_bundles(levels_dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Stamp (or verify with `check = true`) all console level bundles and startup bundles under
-/// `opfor`. `filter_era` may be `None` (both eras), `Some("bfbc1")`, or `Some("bf1943")`.
+/// `opfor`. `filter_era` may be `None` (every era), `Some("bfbc1")`, `Some("bf1943")` or `Some("bf1943plus")`.
+///
+/// BF1943 is Vanilla only (BF43-ERA-01): BF1943 Vanilla's kit set goes into the BF1943 level bundles, its deploy screen
+/// into the BF1943 ingame bundles ([`crate::deploy1943`]), and its id and kit count into the manifest; an install
+/// that had the Pacific War's set switched in is put back to Vanilla. BF1943+ is its own era: `bf1943plus` builds or
+/// checks its overlay module ([`crate::plus1943`], BF43-ERA-02; `None` leaves it alone: the install's
+/// `bf1943plus-overlay` step derives it once Vanilla's levels are final).
 pub fn stamp_root(
     opfor: &Path,
     filter_era: Option<&str>,
@@ -213,15 +437,22 @@ pub fn stamp_root(
     let filter_tag = match filter_era {
         None => None,
         Some("bfbc1") => Some("BC1"),
-        Some("bf1943") => Some("PACIFIC"),
+        Some("bf1943" | "bf1943plus") => Some("PACIFIC"),
         Some(other) => {
             return Err(format!(
-                "unknown --era `{other}` (expected bfbc1 or bf1943)"
+                "unknown --era `{other}` (expected bfbc1, bf1943 or bf1943plus)"
             ));
         }
     };
 
+    let mut total = RunReport::default();
+    if filter_era == Some("bf1943plus") {
+        crate::plus1943::build(opfor, check)?.add_to(&mut total);
+        return Ok(total);
+    }
+
     let mut targets: Vec<PathBuf> = Vec::new();
+    let mut kit_targets: Vec<PathBuf> = Vec::new();
     if matches!(filter_era, None | Some("bfbc1")) {
         collect_level_bundles(&opfor.join("modules").join("bfbc1").join("levels"), &mut targets);
         let bc1_startup = opfor
@@ -234,7 +465,12 @@ pub fn stamp_root(
         }
     }
     if matches!(filter_era, None | Some("bf1943")) {
-        collect_level_bundles(&opfor.join("modules").join("bf1943").join("levels"), &mut targets);
+        // BF1943 Vanilla's kits, three a side (BF43-FIX-03)
+        collect_level_bundles(
+            &opfor.join("modules").join("bf1943").join("levels"),
+            &mut kit_targets,
+        );
+        targets.extend(kit_targets.iter().cloned());
         let ww2_startup = opfor
             .join("modules")
             .join("bf1943")
@@ -249,19 +485,81 @@ pub fn stamp_root(
         targets.push(cache_startup);
     }
 
-    let mut total = RunReport::default();
+    let set = opfor_vfs::kitsets::bf1943_vanilla();
+    let kit_set_id = opfor_vfs::kitsets::BF1943_VANILLA;
+    // the kit weapons' values: BF1943's own (the player's levels-common)
+    let source = if kit_targets.is_empty() {
+        None
+    } else {
+        match Source::find(opfor) {
+            Some(p) => Some(Source::load(&p)?),
+            None => {
+                eprintln!(
+                    "  warning: BF1943's levels-common (work/bf1943/extracted or modules/bf1943/ported) not found: \
+                     Vanilla's kit weapons keep their values"
+                );
+                None
+            }
+        }
+    };
+    let weapons = source.as_ref().map(WeaponValues::Vanilla);
     for path in &targets {
-        let rep = stamp_bundle(path, filter_tag, check)?;
+        let kits = kit_targets.contains(path).then_some(&set);
+        let w = if kits.is_some() {
+            weapons.as_ref()
+        } else {
+            None
+        };
+        let rep = stamp_bundle(path, filter_tag, check, kits, w)?;
         total.bundles_scanned += 1;
         total.entries_checked += rep.checked;
         total.entries_ok += rep.already_ok;
         total.entries_updated += rep.updated;
         total.mismatches.extend(rep.mismatches);
     }
+    if matches!(filter_era, None | Some("bf1943")) {
+        // Vanilla's deploy screen: BF1943's own
+        let d = crate::deploy1943::apply_deploy_screens(opfor, kit_set_id, check)?;
+        total.bundles_scanned += d.updated + d.already_ok;
+        total.entries_checked += d.updated + d.already_ok;
+        total.entries_ok += d.already_ok;
+        total.entries_updated += d.updated;
+        total.mismatches.extend(d.mismatches);
+        // every Vanilla kit weapon has its weapon presentation (name, picture) under its own name, or the deploy
+        // screen draws its slot empty (BF43-FIX-11)
+        let w = crate::weapons1943::apply_weapon_presentation(opfor, &kit_targets, check)?;
+        total.entries_checked += w.already_ok + w.added;
+        total.entries_ok += w.already_ok;
+        total.entries_updated += w.added;
+        total.mismatches.extend(w.mismatches);
+        for warning in &w.warnings {
+            eprintln!("  warning: {warning}");
+        }
+        // the manifest names Vanilla's kit set (the host's and launcher's kit count follow the era's)
+        let manifest = opfor.join("modules").join("bf1943").join("manifest.toml");
+        if let Ok(text) = std::fs::read_to_string(&manifest) {
+            let want = opfor_vfs::kitsets::with_manifest_kit_set(&text, &set);
+            if want != text {
+                total.entries_updated += 1;
+                if check {
+                    total.mismatches.push(format!(
+                        "{}: does not name kit set {kit_set_id}",
+                        manifest.display()
+                    ));
+                } else {
+                    xenolith_ledger::atomic::write(&manifest, &[want.as_bytes()])
+                        .map_err(|e| format!("write {}: {e}", manifest.display()))?;
+                }
+            } else {
+                total.entries_ok += 1;
+            }
+            total.entries_checked += 1;
+        }
+    }
     Ok(total)
 }
 
-/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--opfor <dir>]`
+/// `opfor-cli era-tags [--check] [--era bfbc1|bf1943|bf1943plus] [--opfor <dir>]`
 pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
     let opfor = flag_val(args, "--opfor")
@@ -279,7 +577,7 @@ pub fn cmd_era_tags(default_root: &Path, args: &[String]) -> Result<(), String> 
                 eprintln!("  mismatch: {m}");
             }
             return Err(format!(
-                "{} level description(s) do not carry their era MatchmakingModID tag",
+                "{} level description(s) or BF1943 kit set parts differ from their era's (MatchmakingModID tag, kits, deploy screen, manifest, BF1943+ overlay)",
                 rep.mismatches.len()
             ));
         }
@@ -388,5 +686,132 @@ mod tests {
         let field_lv = parsed_lv.child(desc_lv, b"MatchmakingModID").unwrap();
         assert_eq!(parsed_lv.text(field_lv), Some(&b"PACIFIC"[..]));
         assert_eq!(set_matchmaking_mod_id(&stamped_lv, "PACIFIC").unwrap(), None);
+    }
+
+    /// A `LevelDescriptionAsset` partition as `xenolith register-level` clones it from MP_012CQ: tag `BC2` and the
+    /// donor's `LoadingMovie` reference.
+    fn make_donor_desc(inst_type: &str, movie_ref: &str) -> Vec<u8> {
+        let mut f = DbxFile::default();
+        let children = vec![
+            Element::text(&mut f, "field", &[("name", "Name")], "Levels/WAKE_ISLAND_S"),
+            Element::text(
+                &mut f,
+                "field",
+                &[("name", "LoadingMovie"), ("ref", movie_ref)],
+                "",
+            ),
+            Element::text(&mut f, "field", &[("name", "MatchmakingModID")], "BC2"),
+        ];
+        let desc = Element::container(&mut f, "complex", &[("name", "Description")], children);
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "00000000-0000-0000-0000-000000000002"),
+                ("type", inst_type),
+            ],
+            vec![desc],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![inst]);
+        f.roots.push(part);
+        dbx::write(&f).expect("write test dbx")
+    }
+
+    fn loading_movie_ref(dbx: &[u8]) -> Vec<u8> {
+        let d = EditDbx::parse(dbx).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        let field = d.child(desc, b"LoadingMovie").unwrap();
+        d.attr(field, b"ref").unwrap().to_vec()
+    }
+
+    #[test]
+    fn bf1943_descriptions_lose_the_donor_loading_movie_idempotently() {
+        let donor_ref = "levels/mp_012/ui/mp12_cq/178f1ad3-ccdd-455c-8337-7d7c5464b12f";
+        let raw = make_donor_desc("GameSharedResources.LevelDescriptionAsset", donor_ref);
+        assert_eq!(loading_movie_ref(&raw), donor_ref.as_bytes());
+
+        let fixed = fix_level_entry(&raw, "PACIFIC")
+            .unwrap()
+            .expect("tag and movie both change");
+        assert_eq!(loading_movie_ref(&fixed), b"null");
+        let d = EditDbx::parse(&fixed).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        let tag = d.child(desc, b"MatchmakingModID").unwrap();
+        assert_eq!(d.text(tag), Some(&b"PACIFIC"[..]));
+        // a second pass changes nothing
+        assert_eq!(fix_level_entry(&fixed, "PACIFIC").unwrap(), None);
+
+        // an already-tagged description whose only fault is the movie is still fixed
+        let tagged = set_matchmaking_mod_id(&raw, "PACIFIC").unwrap().unwrap();
+        let movie_only = fix_level_entry(&tagged, "PACIFIC")
+            .unwrap()
+            .expect("movie cleared");
+        assert_eq!(loading_movie_ref(&movie_only), b"null");
+    }
+
+    #[test]
+    fn bf1943_descriptions_get_their_own_title_idempotently() {
+        let mut f = DbxFile::default();
+        let children = vec![
+            Element::text(&mut f, "field", &[("name", "Name")], "MP_012_NAME"),
+            Element::text(&mut f, "field", &[("name", "Description")], "MP_012_DESC"),
+            Element::text(&mut f, "field", &[("name", "MatchmakingModID")], "PACIFIC"),
+        ];
+        let desc = Element::container(&mut f, "complex", &[("name", "Description")], children);
+        let inst = Element::container(
+            &mut f,
+            "instance",
+            &[
+                ("guid", "00000000-0000-0000-0000-000000000004"),
+                ("type", "GameSharedResources.LevelDescriptionAsset"),
+            ],
+            vec![desc],
+        );
+        let part = Element::container(&mut f, "partition", &[], vec![inst]);
+        f.roots.push(part);
+        let raw = dbx::write(&f).unwrap();
+
+        assert_eq!(
+            bf1943_title("Levels\\Wake_Island_S_description.dbx"),
+            Some(("WAKEISLAND2", ""))
+        );
+        assert_eq!(bf1943_title("levels/wake_island_s.dbx"), None);
+        assert_eq!(bf1943_title("levels/mp_012_description.dbx"), None);
+        let fixed = fix_named_level_entry("levels/coral_sea_description.dbx", &raw, "PACIFIC")
+            .unwrap()
+            .expect("titled");
+        let d = EditDbx::parse(&fixed).unwrap();
+        let desc = d.child(d.instances()[0], b"Description").unwrap();
+        assert_eq!(
+            d.text(d.child(desc, b"Name").unwrap()),
+            Some(&b"CORALSEA2"[..])
+        );
+        assert_eq!(
+            d.text(d.child(desc, b"Description").unwrap()),
+            Some(&b""[..])
+        );
+        assert_eq!(
+            fix_named_level_entry("levels/coral_sea_description.dbx", &fixed, "PACIFIC").unwrap(),
+            None
+        );
+        // the BFBC1 descriptions are not touched by the BF1943 table
+        let bc1 = set_matchmaking_mod_id(&raw, "BC1").unwrap().unwrap();
+        assert_eq!(
+            fix_named_level_entry("levels/mp_01_description.dbx", &bc1, "BC1").unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn bfbc1_and_level_data_keep_their_loading_movie() {
+        let donor_ref = "levels/mp_012/ui/mp12_gr/00000000-0000-0000-0000-000000000003";
+        // BFBC1's port owns its own LoadingMovie handling (port.rs); era-tags only stamps BC1
+        let raw = make_donor_desc("GameSharedResources.LevelDescriptionAsset", donor_ref);
+        let fixed = fix_level_entry(&raw, "BC1").unwrap().expect("tag changes");
+        assert_eq!(loading_movie_ref(&fixed), donor_ref.as_bytes());
+        // the clear touches only LevelDescriptionAsset partitions
+        let level_data = make_donor_desc("GameSharedResources.LevelData", donor_ref);
+        assert_eq!(clear_loading_movie(&level_data).unwrap(), None);
+        assert!(clear_loading_movie(&fixed).unwrap().is_some());
     }
 }

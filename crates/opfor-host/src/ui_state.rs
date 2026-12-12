@@ -13,8 +13,7 @@
 
 #![allow(dead_code, non_snake_case)]
 
-use std::ffi::c_void;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use opfor_vfs::ModeId;
 
@@ -627,12 +626,27 @@ pub fn current_era() -> ModeId {
         .unwrap_or(ModeId::Bfbc2)
 }
 
-pub fn note_kbm_input() {
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
+/// Keyboard or mouse input seen (the window procedure, `dx_overlay::note_input`): the active device becomes
+/// keyboard / mouse. Never waits for the lock (the window procedure must not: a contended frame drops one note, the
+/// next input makes it). Returns whether the device changed.
+pub fn note_kbm_input() -> bool {
+    let changed = match UI_STATE.try_lock() {
+        Ok(mut g) => g.as_mut().is_some_and(|st| {
+            let changed = st.input_device != InputDevice::KeyboardMouse;
             st.input_device = InputDevice::KeyboardMouse;
-        }
+            changed
+        }),
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner().as_mut().is_some_and(|st| {
+            let changed = st.input_device != InputDevice::KeyboardMouse;
+            st.input_device = InputDevice::KeyboardMouse;
+            changed
+        }),
+        Err(std::sync::TryLockError::WouldBlock) => false,
+    };
+    if changed {
+        crate::dx_overlay::mark_dirty();
     }
+    changed
 }
 
 pub fn note_playstation_input() {
@@ -662,96 +676,39 @@ pub fn is_custom_menu_active() -> bool {
         .unwrap_or(false)
 }
 
-// --- Dynamic XInput Polling ---
-
-#[repr(C)]
-#[derive(Default)]
-struct XInputGamepad {
-    buttons: u16,
-    left_trigger: u8,
-    right_trigger: u8,
-    thumb_lx: i16,
-    thumb_ly: i16,
-    thumb_rx: i16,
-    thumb_ry: i16,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct XInputState {
-    packet_number: u32,
-    gamepad: XInputGamepad,
-}
-
-type XInputGetStateFn = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
-static XINPUT_FN: OnceLock<Option<XInputGetStateFn>> = OnceLock::new();
-
-fn load_xinput() -> Option<XInputGetStateFn> {
-    *XINPUT_FN.get_or_init(|| {
-        for dll in [
-            b"xinput1_4.dll\0".as_slice(),
-            b"xinput1_3.dll\0".as_slice(),
-            b"xinput9_1_0.dll\0".as_slice(),
-        ] {
-            let h = unsafe { crate::win32::LoadLibraryA(dll.as_ptr()) };
-            if !h.is_null() {
-                let p = unsafe { crate::win32::GetProcAddress(h, b"XInputGetState\0".as_ptr()) };
-                if !p.is_null() {
-                    return Some(unsafe {
-                        std::mem::transmute::<*const c_void, XInputGetStateFn>(p)
-                    });
-                }
-            }
-        }
-        None
-    })
-}
+// --- The pad in the host's menus (HOST-02: read through `pad`) ---
 
 pub fn poll_gamepad() {
-    let mut xst = XInputState::default();
-    let got_xinput = load_xinput()
-        .map(|get_state| unsafe { get_state(0, &mut xst) } == 0)
-        .unwrap_or(false);
-    let mut from_sony_hid = false;
-    if !got_xinput {
-        let mut sony = crate::controller::XInputState::default();
-        if !crate::controller::poll_sony_xinput(&mut sony) {
-            return;
-        }
-        xst.packet_number = sony.packet_number;
-        xst.gamepad.buttons = sony.gamepad.buttons;
-        xst.gamepad.left_trigger = sony.gamepad.left_trigger;
-        xst.gamepad.right_trigger = sony.gamepad.right_trigger;
-        xst.gamepad.thumb_lx = sony.gamepad.thumb_lx;
-        xst.gamepad.thumb_ly = sony.gamepad.thumb_ly;
-        xst.gamepad.thumb_rx = sony.gamepad.thumb_rx;
-        xst.gamepad.thumb_ry = sony.gamepad.thumb_ry;
-        from_sony_hid = true;
-    }
-    let b = xst.gamepad.buttons;
-    let stick_y: i8 = if xst.gamepad.thumb_ly > 14_000 {
+    // HOST-02: one read for the game and the menus (virtual pad, the first XInput slot, else a PlayStation pad).
+    let Some((gp, src)) = crate::pad::read_pad() else {
+        return;
+    };
+    let from_sony_hid = src == crate::pad::Source::Sony;
+    let b = gp.buttons;
+    let stick_y: i8 = if gp.thumb_ly > 14_000 {
         -1
-    } else if xst.gamepad.thumb_ly < -14_000 {
+    } else if gp.thumb_ly < -14_000 {
         1
     } else {
         0
     };
-    let stick_x: i8 = if xst.gamepad.thumb_lx < -14_000 {
+    let stick_x: i8 = if gp.thumb_lx < -14_000 {
         -1
-    } else if xst.gamepad.thumb_lx > 14_000 {
+    } else if gp.thumb_lx > 14_000 {
         1
     } else {
         0
     };
-    let active = b != 0
-        || stick_y != 0
-        || stick_x != 0
-        || xst.gamepad.left_trigger > 30
-        || xst.gamepad.right_trigger > 30;
+    let active =
+        b != 0 || stick_y != 0 || stick_x != 0 || gp.left_trigger > 30 || gp.right_trigger > 30;
 
     let mut dirty = false;
+    let mut pad_took_over = false;
+    let mut console_menu = false;
     if let Ok(mut g) = UI_STATE.lock() {
         if let Some(st) = g.as_mut() {
+            console_menu = !st.custom_menu_active()
+                && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
             let rising = b & !st.prev_pad_buttons;
             st.prev_pad_buttons = b;
             let stick_up = stick_y == -1 && st.prev_stick_y != -1;
@@ -762,14 +719,11 @@ pub fn poll_gamepad() {
             st.prev_stick_x = stick_x;
 
             if active {
-                let pad_dev = if from_sony_hid {
-                    InputDevice::GamepadPlayStation
-                } else {
-                    crate::controller::active_gamepad_device()
-                };
+                let pad_dev = crate::controller::gamepad_device_for(from_sony_hid);
                 if st.input_device != pad_dev {
                     st.input_device = pad_dev;
                     dirty = true;
+                    pad_took_over = true;
                 }
             }
             if st.custom_menu_active() {
@@ -823,4 +777,26 @@ pub fn poll_gamepad() {
     if dirty {
         crate::dx_overlay::mark_dirty();
     }
+    if pad_took_over {
+        // CUR-01 / MENU-06: the pointer hides at the pad's first touch, not at the next mouse move
+        crate::dx_overlay::refresh_cursor();
+    }
+    // HOST-02: the console eras' native menus take the pad's buttons (left stick as the D-pad).
+    let mut menu_buttons = b;
+    for (on, bit) in [
+        (stick_y == -1, 0x0001),
+        (stick_y == 1, 0x0002),
+        (stick_x == -1, 0x0004),
+        (stick_x == 1, 0x0008),
+    ] {
+        if on {
+            menu_buttons |= bit;
+        }
+    }
+    let mode = crate::hooks::STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(opfor_vfs::ModeId::Bfbc2);
+    crate::console_input::feed_menu_pad(mode, console_menu, menu_buttons);
 }

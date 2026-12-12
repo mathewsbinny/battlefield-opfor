@@ -44,6 +44,22 @@ pub mod rules {
         (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
     }
 
+    /// BF43-ERA-02: an era's `(career_stats_path, campaign_stats_path)`: its engine mode's, except BF1943+, which has
+    /// its own career under `user/bf1943plus/` (the Pacific awards decisions: a separate career).
+    #[must_use]
+    pub fn stats_paths_for_era_id(
+        opfor_root: &std::path::Path,
+        era: opfor_vfs::EraId,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        match era.career_dir() {
+            Some(dir) if era.base().is_some() => {
+                let dir = opfor_root.join("user").join(dir);
+                (dir.join("stats.txt"), dir.join(CAMPAIGN_FILE))
+            }
+            _ => stats_paths_for_era(opfor_root, era.mode()),
+        }
+    }
+
     /// `EP4`: Resolve `(career_stats_path, campaign_stats_path)` from an `era_table` index via
     /// `era_table::ep4_career_namespace`, keeping BC2/Vietnam untouched under `user/`.
     #[must_use]
@@ -411,12 +427,14 @@ fn is_local_name(name: &str) -> bool {
         || (!profile.is_empty() && name.eq_ignore_ascii_case(&profile))
 }
 
-pub unsafe fn install(opfor_root: &Path, initial_mode: opfor_vfs::ModeId) -> usize {
-    crate::opfor_nemesis::set_active_era_mode(initial_mode);
+pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize {
+    let initial_mode = initial_era.mode();
+    crate::bots::set_active_era_mode(initial_mode);
     let opfor_ini = crate::ini::read(&opfor_root.join("config").join("opfor.ini"));
     let all_prog = rules::read_all_progression(&opfor_ini);
     ALL_PROGRESSION.store(all_prog, Ordering::Release);
-    let (stats_path, campaign_path) = rules::stats_paths_for_era(opfor_root, initial_mode);
+    // each era's own career: BF1943+'s apart from Vanilla's (BF43-ERA-02)
+    let (stats_path, campaign_path) = rules::stats_paths_for_era_id(opfor_root, initial_era);
     let stats = parse_stats_txt(&crate::ini::read(&stats_path));
     let campaign = parse_stats_txt(&crate::ini::read(&campaign_path));
     crate::log_line(&format!(
@@ -612,7 +630,7 @@ unsafe extern "fastcall" fn detour_stats_commit(
             }
             if c.round_ended {
                 crate::onslaught_hud::on_round_ended();
-                crate::opfor_nemesis::on_mp_round_finalize();
+                crate::bots::on_mp_round_finalize();
             }
         }
     }
@@ -1036,6 +1054,27 @@ mod tests {
         write_stats(&path, &mp, Session::Multiplayer).unwrap();
         assert!(unchanged_on_disk(&path, &mp), "our own text round-trips");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// BF43-ERA-02: BF1943+ keeps its own career, apart from Vanilla's; every other era keeps its path.
+    #[test]
+    fn bf1943_plus_has_its_own_career() {
+        let root = Path::new("C:\\opfor");
+        assert_eq!(
+            rules::stats_paths_for_era_id(root, opfor_vfs::EraId::Bf1943Plus),
+            (
+                root.join("user").join("bf1943plus").join("stats.txt"),
+                root.join("user")
+                    .join("bf1943plus")
+                    .join("stats_campaign.txt")
+            )
+        );
+        for m in opfor_vfs::ModeId::HUB_ORDER {
+            assert_eq!(
+                rules::stats_paths_for_era_id(root, opfor_vfs::EraId::of_mode(m)),
+                rules::stats_paths_for_era(root, m)
+            );
+        }
     }
 
     #[test]

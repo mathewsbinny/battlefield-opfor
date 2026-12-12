@@ -10,13 +10,13 @@ navigation.
 ## The pieces
 | Piece | Where | What |
 |---|---|---|
-| `causeway-format`, `-runtime`, `-steer`, `-nemesis`, `-build` (no default features) | causeway, a git dependency of `crates/opfor-host` pinned by rev | the `.cwnav` reader, planners, steering, the Nemesis `NavWorld` bridge, the tile rebuilder |
-| `crates/opfor-host/src/causeway_nav.rs` | battlefield-opfor | `[dev]` switches, the file's place, loading, the frame mirror (`SharedNav`), vehicle classes and seats, the steering-to-axes map |
-| `crates/opfor-host/src/causeway_events.rs` | battlefield-opfor | the channel-0x23 listener, message decoding, the vehicle and seat tracker |
-| `crates/opfor-host/src/opfor_nemesis.rs` | battlefield-opfor | the adapter: installs the bridge as the manager's `NavWorld`, feeds vehicles and navigation events each tick |
+| `causeway-format`, `-runtime`, `-steer`, `-nemesis`, `-build` (no default features) | causeway, a git dependency of `crates/opfor-bots` (opfor_bots.dll, HOST-11) pinned by rev | the `.cwnav` reader, planners, steering, the Nemesis `NavWorld` bridge, the tile rebuilder |
+| `crates/opfor-bots/src/causeway_nav.rs` | battlefield-opfor | `[dev]` switches, the file's place, loading, the frame mirror (`SharedNav`), vehicle classes and seats, the steering-to-axes map |
+| `crates/opfor-bots/src/causeway_events.rs` | battlefield-opfor | the channel-0x23 listener, message decoding, the vehicle and seat tracker |
+| `crates/opfor-bots/src/opfor_nemesis.rs` | battlefield-opfor | the adapter: installs the bridge as the manager's `NavWorld`, feeds vehicles and navigation events each tick |
 | `opfor-cli causeway-bake` | `crates/opfor-cli/src/suite_cli.rs` | runs the suite's bake into the place the host reads |
 
-Nemesis is a git dependency at the same rev for the host and for causeway (one `nemesis-nav` in `Cargo.lock`).
+Nemesis is a git dependency at the same rev for the bot DLL and for causeway (one `nemesis-nav` in `Cargo.lock`).
 
 ## Where a level's `.cwnav` lives and how it is made
 battlefield-opfor ships the recipe, never the file: a `.cwnav` is built from the user's own game data.
@@ -87,7 +87,7 @@ the virtual player's analog axes (`EntryInputState`). The axis signs and gains a
 them.
 
 ## Tests (offline)
-`cargo test -p opfor-host --target i686-pc-windows-msvc causeway`: the adapter on causeway's synthetic corpora with a
+`cargo test -p opfor-bots --target i686-pc-windows-msvc causeway`: the adapter on causeway's synthetic corpora with a
 recorded event stream (wall, coast with vehicles and seats), and, when the MP_005 bake is present (or
 `CW13_CWNAV` names a file), a check of the real level in the host path: load, spawn-to-objective routes, a multimodal
 plan, a destruction event with a budgeted rebuild. Measured on MP_005 (i686 release): load 0.45 s, 99 of 147

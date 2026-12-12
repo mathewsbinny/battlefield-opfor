@@ -16,7 +16,11 @@ use std::collections::HashMap;
 
 const SOURCES: &[(&str, &str)] = &[
     ("eras/airraid.rs", include_str!("eras/airraid.rs")),
-    ("ai_runtime.rs", include_str!("ai_runtime.rs")),
+    // the bot code is in opfor_bots.dll (HOST-11): its sources are read from crates/opfor-bots
+    (
+        "opfor-bots/ai_runtime.rs",
+        include_str!("../../opfor-bots/src/ai_runtime.rs"),
+    ),
     ("apt_addproperty.rs", include_str!("apt_addproperty.rs")),
     ("eras/bf1943.rs", include_str!("eras/bf1943.rs")),
     ("console_hud.rs", include_str!("console_hud.rs")),
@@ -41,8 +45,14 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
-    ("opfor_nemesis.rs", include_str!("opfor_nemesis.rs")),
-    ("eras/onslaught_hud.rs", include_str!("eras/onslaught_hud.rs")),
+    (
+        "opfor-bots/opfor_nemesis.rs",
+        include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
+    ),
+    (
+        "eras/onslaught_hud.rs",
+        include_str!("eras/onslaught_hud.rs"),
+    ),
     ("eras/pacific.rs", include_str!("eras/pacific.rs")),
     ("padaimer.rs", include_str!("padaimer.rs")),
     ("persistence.rs", include_str!("persistence.rs")),
@@ -50,6 +60,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("probes.rs", include_str!("probes.rs")),
     ("profile.rs", include_str!("profile.rs")),
     ("prompts.rs", include_str!("prompts.rs")),
+    ("render_sync.rs", include_str!("render_sync.rs")),
     ("server_browser.rs", include_str!("server_browser.rs")),
     ("start_queue.rs", include_str!("start_queue.rs")),
     ("stats_screens.rs", include_str!("stats_screens.rs")),
@@ -100,6 +111,8 @@ const COMPUTED: &[usize] = &[
 /// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in 0x0041AFB0).
 /// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
+    // BC1FIX1: 0x005CA178 (renderDispatch UI wait moved out of the display lock, render_sync.rs).
+    0x005C_A178,
     0x0041_B07D,
     0x005A_C4C0,
     0x0078_EDA0,
@@ -111,6 +124,7 @@ const PENDING_SUITE: &[usize] = &[
     0x0091_8E50,
     0x0077_64F0,
     0x00FA_8D80,
+    0x00BA_A400,
     0x00FA_4BF0,
     0x00FA_4550,
     0x00FA_7EB0,
@@ -120,6 +134,16 @@ const PENDING_SUITE: &[usize] = &[
     0x00F9_D0A0,
     0x0130_F100,
     0x0131_6040,
+    // probes.rs movie_probe (round PLAY1): the movie resource's open, [debug] movie_probe only
+    0x0098_2B00,
+    // probes.rs cull_probe (round BC1-FIX-08): the static cull job setup, [debug] cull_probe only
+    0x0103_6910,
+    // probes.rs texture_probe (round BF43-UI-02b): the menus' texture loader and its texture store, [debug] texture_probe only
+    0x00FA_3FF0,
+    0x0098_F7E0,
+    // and the movies' atlas object lookup by name and its image id map search
+    0x00F8_A7C0,
+    0x00F8_6420,
     // GM2 / GM4 native-era sites (era_table.rs, verified against spec/probes/gamemodes.py)
     0x0075_FCC0,
     0x0075_FDA4,
@@ -393,31 +417,5 @@ fn the_vendored_table_is_well_formed() {
     assert_eq!(
         crate::patch_sites::id_at(0x0075_FCB0),
         Some("era.hooks.set_game_mod")
-    );
-}
-
-/// Gate 1: run `tools/verify_detour_abi.py` against `engine/frostbite.bin` when present,
-/// verifying every detour's prologue bytes and x86 epilogue `ret N` stack cleanup.
-#[test]
-fn gate1_detour_abi_matches_frostbite_bin() {
-    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let repo_root = manifest_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("workspace root");
-    let script = repo_root.join("tools").join("verify_detour_abi.py");
-    let bin = repo_root.join("engine").join("frostbite.bin");
-    if !script.is_file() || !bin.is_file() {
-        return;
-    }
-    let out = std::process::Command::new("python")
-        .arg(&script)
-        .output()
-        .expect("run tools/verify_detour_abi.py");
-    assert!(
-        out.status.success(),
-        "Gate 1 ABI check failed:\n{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
     );
 }

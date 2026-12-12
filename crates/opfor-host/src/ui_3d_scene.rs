@@ -185,7 +185,8 @@ impl GunrackCamera {
         } else if self.yaw < -pi {
             self.yaw += 2.0 * pi;
         }
-        self.pitch = (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
+        self.pitch =
+            (self.pitch + ay * Self::PITCH_SPEED * dt).clamp(-Self::MAX_PITCH, Self::MAX_PITCH);
         // Smoothly interpolate zoom toward target_zoom
         let step = (dt * 6.0).clamp(0.0, 1.0);
         self.zoom_t += (self.target_zoom - self.zoom_t) * step;
@@ -406,25 +407,11 @@ pub fn current_weapon_extern() -> ExternValue {
 #[cfg(target_arch = "x86")]
 type LoadSceneFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type BindSceneFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-    u32,
-    u32,
-) -> u32;
+type BindSceneFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> u32;
 #[cfg(target_arch = "x86")]
-type CreateViewFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-    u32,
-    u32,
-) -> *mut c_void;
+type CreateViewFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32, u32, u32, u32, u32) -> *mut c_void;
 #[cfg(target_arch = "x86")]
 type SceneAuxFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void) -> *mut c_void;
 
@@ -436,6 +423,95 @@ static ORIG_BIND_SCENE: OnceLock<BindSceneFn> = OnceLock::new();
 static ORIG_CREATE_VIEW: OnceLock<CreateViewFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_SCENE_AUX: OnceLock<SceneAuxFn> = OnceLock::new();
+
+/// The per-frame view setup (`0x00BAA400`, `thiscall (this, arg)`): reads the world renderer's settings
+/// (`*(*(this + 0x4C) + 4)`) and sizes the view's static / dynamic cull vectors (`view + 0x6890` / `+ 0x6880`) from
+/// `GenericEntityMaxStaticEntityCount` (`+0x34`) / `GenericEntityMaxDynamicEntityCount` (`+0x38`).
+pub const VIEW_SETUP_ADDR: usize = 0x00BA_A400;
+pub const VIEW_SETUP_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0x80];
+/// `WorldRenderSettings`' vtable (`0x013DCD30` constructs it).
+const WRS_VTABLE: u32 = 0x0147_6300;
+/// The words of a `WorldRenderSettings` past its vtable and reference count (the constructor's allocation is 0x100).
+const WRS_BODY: std::ops::Range<usize> = 0x08..0x100;
+#[cfg(target_arch = "x86")]
+type ViewSetupFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, u32);
+#[cfg(target_arch = "x86")]
+static ORIG_VIEW_SETUP: OnceLock<ViewSetupFn> = OnceLock::new();
+/// The world's settings as they were the last time they were not the UI preset: (object, body words).
+#[cfg(target_arch = "x86")]
+static WORLD_SETTINGS_GOOD: Mutex<Option<(usize, Vec<u32>)>> = Mutex::new(None);
+#[cfg(target_arch = "x86")]
+static WORLD_SETTINGS_PUT_BACK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Whether a `WorldRenderSettings` holds the UI scene preset the scene loader's settings step (`0x00FA8390`) writes
+/// for the first UI 3D scene: `MemoryBufferSize` 0x20000, `GenericEntityMaxStaticEntityCount` 0,
+/// `GenericEntityMaxDynamicEntityCount` 200.
+fn is_ui_scene_preset(
+    memory: Option<u32>,
+    max_static: Option<u32>,
+    max_dynamic: Option<u32>,
+) -> bool {
+    memory == Some(0x2_0000) && max_static == Some(0) && max_dynamic == Some(200)
+}
+
+/// BFBC2 loads UI 3D scenes only in its menus; BFBC1's HUD loads its 3D minimap scene in a match as the first UI
+/// scene, so the scene loader hands the world renderer the scene's settings with the UI preset, and the renderer
+/// copies them into the settings object the main view uses. The main view then lost its static-entity budget (its
+/// static cull vector shrank to 0 entries, and the minimap view's never got one) and the static cull merge wrote past
+/// an empty per-view buffer or into a null one (`staticCullMerge`, SP_02 / SP_05 / SP_06; `[debug] cull_probe`,
+/// round BC1-FIX-08). In a match, the view setup puts the world's previous static-entity count back before it sizes
+/// the vectors whenever it finds the preset (the rest of the preset stays: the scene's view needs it, and both views
+/// share the object, so the main view keeps the preset's shadow-map setting); menus keep the engine's behaviour.
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_view_setup(this: *mut c_void, edx: *mut c_void, arg: u32) {
+    use crate::levelfix::seh::read_u32;
+    let holder = read_u32(this as usize + 0x4C).unwrap_or(0) as usize;
+    let settings = if holder == 0 {
+        0
+    } else {
+        read_u32(holder + 4).unwrap_or(0) as usize
+    };
+    if settings != 0 && read_u32(settings) == Some(WRS_VTABLE) {
+        let preset = is_ui_scene_preset(
+            read_u32(settings + 0x2C),
+            read_u32(settings + 0x34),
+            read_u32(settings + 0x38),
+        );
+        let in_match = crate::ui_state::current_scene() == crate::ui_state::GameScene::InMatch;
+        if let Ok(mut good) = WORLD_SETTINGS_GOOD.lock() {
+            if !preset {
+                let body: Option<Vec<u32>> = WRS_BODY
+                    .step_by(4)
+                    .map(|o| read_u32(settings + o))
+                    .collect();
+                if let Some(body) = body {
+                    *good = Some((settings, body));
+                }
+            } else if in_match
+                && let Some((obj, body)) = good.as_ref()
+                && *obj == settings
+            {
+                // Only the static-entity budget goes back: the scene's view needs the rest of the preset (with the
+                // world's full settings, shadow maps on, the minimap view's setup read a null shadow buffer at
+                // 0x00BAE9CF), and the two views share the one settings object.
+                let budget = body[(0x34 - WRS_BODY.start) / 4];
+                // SAFETY: `settings` is the live `WorldRenderSettings` (vtable checked) the view is about to read;
+                // `+0x34` is its `GenericEntityMaxStaticEntityCount` word.
+                unsafe { ((settings + 0x34) as *mut u32).write(budget) };
+                if WORLD_SETTINGS_PUT_BACK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4 {
+                    crate::log_line(&format!(
+                        "hk4: UI 3D scene preset on the world render settings 0x{settings:08X} in a match: static entity \
+                         count put back to {:?}",
+                        read_u32(settings + 0x34)
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(orig) = ORIG_VIEW_SETUP.get() {
+        unsafe { orig(this, edx, arg) };
+    }
+}
 
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_load_scene(
@@ -549,14 +625,25 @@ pub unsafe fn install(opfor_root: &Path, initial_mode: ModeId) -> (usize, usize)
             ORIG_SCENE_AUX.set(unsafe { std::mem::transmute::<*const c_void, SceneAuxFn>(tramp) });
         installed += 1;
     }
-    crate::log_line(&format!("hk4: UI 3D scene hooks installed ({installed}/4)"));
-    (installed, 4)
+    if let Some(tramp) = unsafe {
+        crate::hooks::install_detour(
+            VIEW_SETUP_ADDR,
+            &VIEW_SETUP_PROLOGUE,
+            detour_view_setup as *const c_void,
+        )
+    } {
+        let _ = ORIG_VIEW_SETUP
+            .set(unsafe { std::mem::transmute::<*const c_void, ViewSetupFn>(tramp) });
+        installed += 1;
+    }
+    crate::log_line(&format!("hk4: UI 3D scene hooks installed ({installed}/5)"));
+    (installed, 5)
 }
 
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install(_opfor_root: &Path, initial_mode: ModeId) -> (usize, usize) {
     if initial_mode == ModeId::Bfbc1 {
-        (0, 4)
+        (0, 5)
     } else {
         (0, 0)
     }
@@ -565,6 +652,24 @@ pub unsafe fn install(_opfor_root: &Path, initial_mode: ModeId) -> (usize, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_scene_preset_is_the_scene_loaders_three_values() {
+        assert!(is_ui_scene_preset(Some(0x2_0000), Some(0), Some(200)));
+        // the PC constructor's defaults and BFBC1's level settings are not the preset
+        assert!(!is_ui_scene_preset(
+            Some(0x30_0000),
+            Some(15000),
+            Some(15000)
+        ));
+        assert!(!is_ui_scene_preset(
+            Some(0x30_0000),
+            Some(10000),
+            Some(2000)
+        ));
+        assert!(!is_ui_scene_preset(Some(0x2_0000), Some(0), Some(15000)));
+        assert!(!is_ui_scene_preset(None, Some(0), Some(200)));
+    }
 
     #[test]
     fn grk3_loads_12_field_weapon_row_from_tsv_and_builds_extern() {

@@ -325,13 +325,27 @@ pub fn validate_bf1943_hud_parity(entries: &[FbrbEntry]) -> Result<(), Vec<Strin
                 "menu/minimap/icons_data.dbx still contains unconverted BF1943 icon classes".into(),
             );
         }
+        // BF43-FIX-10: a static text record the game cannot draw crashes it at 0x01305620 / 0x012F9CF2 (a console
+        // movie converted by xenolith before BF43-FIX-10; the fix is a re-port, not a patch of the output)
+        if e.type_name == "SwfMovie"
+            && let Ok(rep) = opfor_apt::stext::check(&e.data)
+            && let Some(b) = rep.bad.first()
+        {
+            errors.push(format!(
+                "{}: {} of {} static text records cannot be drawn (character {}: {}); re-port the BF1943 HUD with a xenolith that has BF43-FIX-10",
+                e.name,
+                rep.bad.len(),
+                rep.records,
+                b.character,
+                b.why
+            ));
+        }
         if nl == "menu/hudconfig.dbx"
             && let Ok(xml) = crate::dbxio::to_xml(&e.data)
             && xml.contains("nam_hudConfig")
         {
-            errors.push(
-                "menu/hudconfig.dbx still references Vietnam stand-in nam_hudConfig".into(),
-            );
+            errors
+                .push("menu/hudconfig.dbx still references Vietnam stand-in nam_hudConfig".into());
         }
     }
     if errors.is_empty() {
@@ -357,6 +371,27 @@ mod tests {
             FbrbEntry::new("menu/minimap/icons_data.dbx", "<non-resource>", vec![1]),
         ];
         assert!(validate_bf1943_hud_parity(&ok_entries).is_ok());
+    }
+
+    #[test]
+    fn bf43_fix_10_a_hud_movie_with_undrawable_static_text_is_refused() {
+        let with = |res: Vec<u8>| {
+            vec![
+                FbrbEntry::new("menu/hud_root.res", "SwfMovie", vec![1]),
+                FbrbEntry::new("menu/hud_root.dbx", "<non-resource>", vec![1]),
+                FbrbEntry::new("menu/minimap/icons_data.dbx", "<non-resource>", vec![1]),
+                FbrbEntry::new("menu/hud_crosshair.res", "SwfMovie", res),
+            ]
+        };
+        assert!(validate_bf1943_hud_parity(&with(opfor_apt::stext::sample_res(false))).is_ok());
+        let errs =
+            validate_bf1943_hud_parity(&with(opfor_apt::stext::sample_res(true))).unwrap_err();
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert!(
+            errs[0]
+                .starts_with("menu/hud_crosshair.res: 1 of 1 static text records cannot be drawn"),
+            "{errs:?}"
+        );
     }
 
     #[test]

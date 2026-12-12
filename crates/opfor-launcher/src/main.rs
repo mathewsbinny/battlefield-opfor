@@ -19,7 +19,7 @@ use std::process::{Child, Command};
 use std::time::Instant;
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, RichText, Stroke, Vec2};
-use opfor_vfs::{ModeId, ModeTable, ModuleManifest, discover_modules, merge_package_mft};
+use opfor_vfs::{EraId, ModeId, ModeTable, ModuleManifest, discover_modules, merge_package_mft};
 
 use crate::input_monitor::{InputDevice, InputMonitor};
 use crate::menu_1943::{Bf1943Action, render_bf1943_menu};
@@ -56,6 +56,42 @@ fn era_subtitle(mode: ModeId) -> &'static str {
     }
 }
 
+/// An era's blade subtitle (BF1943+ has its own blade, BF43-ERA-02).
+fn era_id_subtitle(era: EraId) -> &'static str {
+    match era {
+        EraId::Bf1943Plus => "4 Maps · Pacific War Kits",
+        e => era_subtitle(e.mode()),
+    }
+}
+
+/// An era's full name (BF1943+ has its own blade, BF43-ERA-02).
+fn era_id_full_name(era: EraId) -> &'static str {
+    match era {
+        EraId::Bf1943Plus => "Battlefield 1943+",
+        e => era_full_name(e.mode()),
+    }
+}
+
+/// The eras the Hub shows a blade for: the four engine modes' eras, and BF1943+ next to BF1943 once it is
+/// installed (an optional extra era, BF43-ERA-02).
+fn hub_eras(modules: &[ModuleManifest]) -> Vec<EraId> {
+    let plus = modules
+        .iter()
+        .any(|m| m.enabled && m.era_id() == Some(EraId::Bf1943Plus) && m.has_content_bundles());
+    EraId::ALL
+        .into_iter()
+        .filter(|e| *e != EraId::Bf1943Plus || plus)
+        .collect()
+}
+
+/// The blade art slot of an engine mode (`ModeId::HUB_ORDER`'s index).
+fn mode_slot(mode: ModeId) -> usize {
+    ModeId::HUB_ORDER
+        .iter()
+        .position(|m| *m == mode)
+        .unwrap_or(0)
+}
+
 fn era_full_name(mode: ModeId) -> &'static str {
     match mode {
         ModeId::Bf1943 => "Battlefield 1943",
@@ -81,6 +117,8 @@ struct OpforApp {
     ui_state: GlobalUiState,
     input_monitor: InputMonitor,
     focused_blade: usize,
+    /// The Hub's blades, left to right (BF43-ERA-02: BF1943+ has one when installed).
+    hub_eras: Vec<EraId>,
     modules: Vec<ModuleManifest>,
     table: ModeTable,
     #[allow(dead_code)]
@@ -119,13 +157,21 @@ impl OpforApp {
         opfor_vfs::ensure_launch_ini(&root);
         let (player_name, clan_tag) = load_profile(&root.join("user").join("profile.ini"));
         let ui_state = GlobalUiState::new(&root);
+        // BF1943's kit count is the chosen era's kit set's (Vanilla's until BF1943+ is entered, BF43-ERA-02)
+        let table = ModeTable::new(mask);
+        let hub_eras = hub_eras(&modules);
+        let focused_blade = hub_eras
+            .iter()
+            .position(|e| *e == EraId::Bfbc2)
+            .unwrap_or(0);
         let mut app = Self {
             root,
             ui_state,
             input_monitor: InputMonitor::new(),
-            focused_blade: 3, // default highlight on BFBC2
+            focused_blade, // default highlight on BFBC2
+            hub_eras,
             modules,
-            table: ModeTable::new(mask),
+            table,
             levels_cache: Vec::new(),
             selected_level: None,
             player_name,
@@ -167,6 +213,19 @@ impl OpforApp {
     }
 
     fn enter_era(&mut self, mode: ModeId) {
+        self.enter_era_id(EraId::of_mode(mode));
+    }
+
+    /// Enter an era's menu: BF1943+ is BF1943's menu with its own kit set, career and launch id (BF43-ERA-02).
+    fn enter_era_id(&mut self, era: EraId) {
+        let mode = era.mode();
+        if mode == ModeId::Bf1943 {
+            self.ui_state.bf1943_era = era;
+            self.ui_state.bf1943_kit_set =
+                era.kit_set().unwrap_or(opfor_vfs::kitsets::BF1943_VANILLA);
+            self.ui_state.bf1943_selected_kit = 0;
+            self.table.apply_era(era);
+        }
         if !self.table.is_installed(mode) {
             self.status_line = format!(
                 "{} is not installed yet — drop converted bundles into modules/{}/",
@@ -210,9 +269,15 @@ impl OpforApp {
         let level = self.selected_level.clone().unwrap_or_default();
         let launch_ini = opfor_vfs::launch_ini_path(&self.root);
         let _ = fs::create_dir_all(self.root.join("config"));
+        // the era's own id: BF1943+ launches as `bf1943plus` on BF1943's engine mode (BF43-ERA-02)
+        let era = if mode == ModeId::Bf1943 {
+            self.ui_state.bf1943_era
+        } else {
+            EraId::of_mode(mode)
+        };
         let payload = format!(
             "mode={}\nlevel={}\nprofile_name={}\nclan_tag={}\nwidth={}\nheight={}\nfullscreen={}\n",
-            self.table.spec(mode).slug,
+            era.slug(),
             level,
             self.player_name,
             self.clan_tag,
@@ -233,7 +298,7 @@ impl OpforApp {
                 self.curtain_active = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
                 self.status_line = format!(
                     "Launched {} ({}) — waiting for match exit...",
-                    self.table.spec(mode).display_name,
+                    era.display_name(),
                     if level.is_empty() { "menu" } else { &level }
                 );
             }
@@ -459,15 +524,15 @@ impl eframe::App for OpforApp {
                 move_right |= i.key_pressed(egui::Key::ArrowRight);
                 confirm |= i.key_pressed(egui::Key::Enter);
             });
+            let n = self.hub_eras.len().max(1);
             if move_left {
-                self.focused_blade = (self.focused_blade + 3) % 4;
+                self.focused_blade = (self.focused_blade + n - 1) % n;
             }
             if move_right {
-                self.focused_blade = (self.focused_blade + 1) % 4;
+                self.focused_blade = (self.focused_blade + 1) % n;
             }
-            if confirm {
-                let mode = ModeId::HUB_ORDER[self.focused_blade];
-                self.enter_era(mode);
+            if confirm && let Some(&era) = self.hub_eras.get(self.focused_blade) {
+                self.enter_era_id(era);
             }
         } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || pad.back {
             self.ui_state.return_to_hub();
@@ -622,12 +687,14 @@ impl eframe::App for OpforApp {
 impl OpforApp {
     fn ui_hub(&mut self, ui: &mut egui::Ui) {
         let avail = ui.available_size();
-        let blade_w = (avail.x / 4.0).floor();
+        let blade_w = (avail.x / self.hub_eras.len().max(1) as f32).floor();
         let blade_h = avail.y;
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            for (idx, mode) in ModeId::HUB_ORDER.iter().copied().enumerate() {
+            for (idx, era) in self.hub_eras.clone().into_iter().enumerate() {
+                let mode = era.mode();
+                let slot = mode_slot(mode);
                 let installed = self.table.is_installed(mode);
                 let focused = self.focused_blade == idx;
                 let accent = era_accent(mode);
@@ -638,7 +705,7 @@ impl OpforApp {
                     self.focused_blade = idx;
                 }
                 if resp.clicked() {
-                    self.enter_era(mode);
+                    self.enter_era_id(era);
                 }
 
                 let p = ui.painter();
@@ -655,7 +722,7 @@ impl OpforApp {
                 // Full-bleed aspect-fill blade key art (if modules/<era>/blade.png exists)
                 let art_rect =
                     egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - 156.0));
-                if let Some(tex) = &self.blade_textures[idx] {
+                if let Some(tex) = &self.blade_textures[slot] {
                     let ts = tex.size_vec2();
                     let scale = (art_rect.width() / ts.x).max(art_rect.height() / ts.y);
                     let uv_w = (art_rect.width() / (ts.x * scale)).min(1.0);
@@ -717,7 +784,7 @@ impl OpforApp {
                 let center_y = rect.min.y + (blade_h - plate_h) * 0.50;
                 let max_logo_w = (blade_w - 36.0).max(80.0);
                 let max_logo_h = if focused { 116.0 } else { 100.0 };
-                if let Some(logo) = &self.blade_logos[idx] {
+                if let Some(logo) = &self.blade_logos[slot] {
                     let ls = logo.size_vec2();
                     let scale = (max_logo_w / ls.x.max(1.0)).min(max_logo_h / ls.y.max(1.0));
                     let dw = ls.x * scale;
@@ -782,7 +849,7 @@ impl OpforApp {
                 p.text(
                     egui::pos2(tx, ty),
                     egui::Align2::LEFT_TOP,
-                    era_full_name(mode),
+                    era_id_full_name(era),
                     FontId::proportional(16.0),
                     if installed { INK } else { INK_FAINT },
                 );
@@ -790,7 +857,7 @@ impl OpforApp {
                 p.text(
                     egui::pos2(tx, ty),
                     egui::Align2::LEFT_TOP,
-                    era_subtitle(mode),
+                    era_id_subtitle(era),
                     FontId::proportional(12.0),
                     if installed { INK_MUTED } else { INK_FAINT },
                 );

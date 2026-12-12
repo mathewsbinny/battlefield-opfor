@@ -29,7 +29,7 @@ const BFBC1_CAMPAIGN_MOVIES: &[&str] = &[
     "output/xenon/movies/credits.res",
 ];
 
-const BFBC1_MP_LEVELS: &[&str] = &[
+pub(crate) const BFBC1_MP_LEVELS: &[&str] = &[
     "mp_beachhead_day1",
     "mp_beachhead_day2",
     "mp_harbour_day1",
@@ -40,7 +40,7 @@ const BFBC1_MP_LEVELS: &[&str] = &[
     "mp_monastery_day2",
 ];
 
-const BFBC1_SP_LEVELS: &[&str] = &[
+pub(crate) const BFBC1_SP_LEVELS: &[&str] = &[
     "sp_01_greenacres",
     "sp_02_traitor_of_zabograd",
     "sp_03_crossroads",
@@ -301,9 +301,9 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
                 .join("modules")
                 .join("bfbc1")
                 .join(mod_rel.replace('/', "\\"));
-            if !dst_mod.is_file()
-                && let Some(&(off, sz)) = idx.files.get(iso_rel)
-            {
+            // ported on every run, so a re-port after a xenolith change replaces an old conversion (APT-REPORT-01: the
+            // HUDs converted before BF43-FIX-10 kept static text the game cannot draw)
+            if let Some(&(off, sz)) = idx.files.get(iso_rel) {
                 let tmp_raw = std::env::temp_dir().join(format!(
                     "opfor_bc1_hud_raw_{}_{}.fbrb",
                     std::process::id(),
@@ -894,15 +894,14 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     }
     let log = String::from_utf8_lossy(&out_sh.stdout);
     let kept = log.lines().filter(|l| l.contains("kept on donor")).count();
-    // XBM9: convert BFBC1 MenuConfigAsset / HudConfigAsset / StaticText endianness in-place.
+    // XBM9: convert BFBC1 MenuConfigAsset / HudConfigAsset in place.
     let x9 = crate::xbm9::convert_bundle_file("bfbc1", &dest, &dest, false)?;
     println!(
-        "[mainmenu] Wrote {} ({} entries before the Gunrack databases, stripped {stripped} Xenon shaders; Gunrack: {} lines, {kept} entries kept on donor; XBM9: {} menu configs, {} StaticText movies fixed)",
+        "[mainmenu] Wrote {} ({} entries before the Gunrack databases, stripped {stripped} Xenon shaders; Gunrack: {} lines, {kept} entries kept on donor; XBM9: {} menu configs)",
         dest.display(),
         out_entries.len(),
         log.lines().count(),
         x9.menu_configs_converted,
-        x9.stext_movies_fixed,
     );
     Ok(())
 }

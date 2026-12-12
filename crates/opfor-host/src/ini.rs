@@ -115,6 +115,8 @@ mod tests {
             ("modes", "bfbc1"),
             ("bf1943", "native_menu"),
             ("bf1943", "ww2_weapon_shaders"),
+            // hooks.rs (detour_parse_game_mod: VR4-BF43-1 fallback)
+            ("bf1943", "engine_mode"),
             ("patches", "offline_network_guard"),
             ("patches", "window_thread"),
             ("vo", "multikill_count"),
@@ -126,6 +128,13 @@ mod tests {
             ("dev", "level"),
             ("dev", "autostart"),
             ("dev", "autostart_delay_ms"),
+            // era_ui.rs (the host's own deploy, BF43-LIVE-03)
+            ("dev", "deploy_kit"),
+            ("dev", "deploy_delay_ms"),
+            // era_ui.rs (the host's own BFBC1 enter battle, BC1-LIVE-04)
+            ("dev", "enter_battle_kit"),
+            ("dev", "enter_battle_delay_ms"),
+            ("dev", "idle_kick_off"),
             // start_queue.rs (DevTrigger)
             ("dev", "start_type"),
             ("dev", "start_command"),
@@ -138,6 +147,10 @@ mod tests {
             ("dev", "nemesis_hpd"),
             ("debug", "vo_probe"),
             ("debug", "kill_probe"),
+            ("debug", "movie_probe"),
+            ("debug", "cull_probe"),
+            ("debug", "texture_probe"),
+            ("debug", "hud_command_probe"),
         ];
 
         let mut sec = String::new();

@@ -96,6 +96,42 @@ pub fn is_pacific_active() -> bool {
     PACIFIC_ACTIVE.load(Ordering::Relaxed)
 }
 
+/// BF43-ERA-02: whether the era launched on BF1943's engine mode is BF1943+ (`launch.ini` `mode=bf1943plus`), not
+/// Vanilla. Set once at start; the engine mode is BF1943's either way.
+static BF1943_PLUS: AtomicBool = AtomicBool::new(false);
+
+/// The era this session runs: the active engine mode's, BF1943+ when it was launched on BF1943's.
+#[must_use]
+pub fn active_era() -> opfor_vfs::EraId {
+    let mode = STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(ModeId::Bfbc2);
+    era_of(mode, BF1943_PLUS.load(Ordering::Relaxed))
+}
+
+/// The era of engine mode `mode`: BF1943+ when `plus` and the mode is BF1943's.
+#[must_use]
+pub const fn era_of(mode: ModeId, plus: bool) -> opfor_vfs::EraId {
+    if plus && matches!(mode, ModeId::Bf1943) {
+        opfor_vfs::EraId::Bf1943Plus
+    } else {
+        opfor_vfs::EraId::of_mode(mode)
+    }
+}
+
+/// Lock-free: whether BF1943's engine mode runs BF1943+ this session (BF43-ERA-02).
+#[inline]
+pub fn is_bf1943_plus() -> bool {
+    BF1943_PLUS.load(Ordering::Relaxed)
+}
+
+/// Records the era `launch.ini` named (BF43-ERA-02).
+pub fn set_launch_era(era: opfor_vfs::EraId) {
+    BF1943_PLUS.store(era == opfor_vfs::EraId::Bf1943Plus, Ordering::Release);
+}
+
 static mut LABEL_BUF: [u8; 9] = *b"BFBC2Nam\0";
 static mut MENU_CONFIG_BUF: [u8; 32] = {
     let mut b = [0u8; 32];
@@ -735,6 +771,9 @@ pub unsafe fn install_all() -> usize {
         installed += 1;
     }
 
+    // HOST-02: the pad feed (global pad update `0x007CC4A0`, client input branch `0x007D24F9`).
+    installed += unsafe { crate::pad::install() };
+
     if let Ok(guard) = STATE.lock() {
         if let Some(st) = guard.as_ref() {
             let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
@@ -851,7 +890,8 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(ModeId::Bfbc2);
     // ONS-M1: host-fed Onslaught page commands (BFBC2 era)
-    if active_mode == ModeId::Bfbc2 && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
+    if active_mode == ModeId::Bfbc2
+        && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
     {
         return;
     }
@@ -924,6 +964,31 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
     unsafe { crate::profile::after_menu_command(&cname) };
 }
 
+/// MENU-06: the pointer in a console era's menu, once per UI frame (after the pad's poll).
+#[cfg(target_arch = "x86")]
+fn menu_pointer_frame() {
+    let mode = STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(ModeId::Bfbc2);
+    let (in_menu, mouse) = crate::ui_state::UI_STATE
+        .lock()
+        .ok()
+        .and_then(|g| {
+            g.as_ref().map(|st| {
+                (
+                    !st.custom_menu_active()
+                        && (st.scene == crate::ui_state::GameScene::InMenu
+                            || crate::era_ui::is_ingame_menu_open()),
+                    st.input_device == crate::ui_state::InputDevice::KeyboardMouse,
+                )
+            })
+        })
+        .unwrap_or((false, false));
+    crate::menu_mouse::on_ui_frame(mode, in_menu, mouse);
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
     if let Some(&orig) = ORIG_UI_FLAGS.get() {
@@ -939,9 +1004,12 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         crate::persistence::ensure_commit_hook();
         crate::ui_state::poll_gamepad();
         crate::prompts::sync_frame();
+        menu_pointer_frame();
         apply_held_resolution();
         run_intro_watchdog();
     }
+    // `[dev] idle_kick_off` (DEV-IDLE-01): every era, BFBC2 included
+    crate::era_ui::dev_idle_kick_frame();
 
     // Drain actions triggered from our in-game DX11 custom era menu (BF1943 / BFBC1)
     let (deploy_lvl, switch_era, do_quit) = crate::ui_state::UI_STATE
@@ -1092,6 +1160,40 @@ pub fn level_era(tag: Option<&str>, session: ModeId) -> ModeId {
     }
 }
 
+/// `[bf1943] engine_mode` (VR4-BF43-1): the engine mode the parser hands a BF1943 level, 2 (its native era, the
+/// default) or 1 (the pre-GM2 fallback: BF1943 rides Vietnam's mode).
+static BF1943_ENGINE_MODE: AtomicUsize = AtomicUsize::new(2);
+
+/// Set `[bf1943] engine_mode` (`"1"` = the Vietnam-mode fallback; anything else keeps the native mode 2).
+pub fn set_bf1943_engine_mode(value: Option<&str>) {
+    let mode = bf1943_engine_mode_from(value);
+    BF1943_ENGINE_MODE.store(mode as usize, Ordering::Release);
+    if mode != 2 {
+        crate::log_line(&format!(
+            "ParseGameMod: [bf1943] engine_mode = {mode}: BF1943 levels load on engine mode {mode}"
+        ));
+    }
+}
+
+/// The engine mode `[bf1943] engine_mode` names: 1 for `"1"`, else 2.
+#[must_use]
+pub fn bf1943_engine_mode_from(value: Option<&str>) -> i32 {
+    match value.map(str::trim) {
+        Some("1") => 1,
+        _ => 2,
+    }
+}
+
+/// The engine mode the level-tag parser returns for an era (`[bf1943] engine_mode` for BF1943).
+#[must_use]
+pub fn level_engine_mode(era: ModeId) -> i32 {
+    if era == ModeId::Bf1943 {
+        BF1943_ENGINE_MODE.load(Ordering::Acquire) as i32
+    } else {
+        era.engine_mode()
+    }
+}
+
 /// The era the mode-1 name buffers (label, menu config, tips, HUD names) were last filled for.
 #[cfg(target_arch = "x86")]
 static BUFFERS_ERA: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -1127,7 +1229,7 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
             .map_or(0, |&orig| unsafe { orig(s) });
     }
     let era = level_era(tag.as_deref(), session);
-    let engine = era.engine_mode();
+    let engine = level_engine_mode(era);
     static LAST: AtomicUsize = AtomicUsize::new(usize::MAX);
     let key = ((era as usize) << 8) | usize::from(tag.is_some());
     if LAST.swap(key, Ordering::AcqRel) != key {
@@ -1294,7 +1396,12 @@ mod tests {
     /// out-of-range values clamped to 0 (`ERA-NAT-2`).
     #[test]
     fn setter_replays_and_menu_codes_use_native_eras() {
-        for era in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
+        for era in [
+            ModeId::Bfbc2,
+            ModeId::Vietnam,
+            ModeId::Bf1943,
+            ModeId::Bfbc1,
+        ] {
             assert_eq!(setter_request(false, era.engine_mode(), era), era);
             assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2);
         }

@@ -1,0 +1,375 @@
+//! A soldier's weapons and their ammunition as the game keeps them (round BOT-40), and the sidearm switch.
+//!
+//! Bots fired without killing after a few minutes of a fight (Harbour): Nemesis modelled a ten-round magazine of its
+//! own and the host could not read the game's, so a bot whose rifle had run dry (BFBC2 / BFBC1 weapons carry a few
+//! magazines; nobody resupplied it) kept pressing fire. The host now reads the weapon in hand and hands Nemesis the
+//! game's magazine and load (reloads, the ammunition request), and a bot whose primary is dry draws its sidearm.
+//!
+//! Layout (BFBC2Game.exe, private decomp; addresses and plain facts only):
+//! - `ServerSoldierEntity + 0x2B8 / + 0x2BC`: the begin / end of its weapon slots (pointers; 0x696BC0 counts them,
+//!   0x696BD0 indexes them). Slot 0 is the primary weapon, slot 1 the sidearm, the rest the kit's gadgets.
+//! - `*(soldier + 0x2B4) + 0x14C`: the slot in hand (0x6CE960, read by 0x696BA0 and the kill scoring 0x86C070).
+//! - `slot + 0x10`: the slot's firing state (0x696A20 / 0x696A40 read its magazine / reserve through it):
+//!   `+ 0x7C` rounds in the magazine (0x6CD510), `+ 0x80` rounds in reserve (0x6CD530; the ammo crate 0x6FB670 adds
+//!   to it through 0x6CD850), `+ 0x98` a capacity override (-1: none), `+ 0x74` / `+ 0x78` the capacity / magazine
+//!   multipliers (f32), `+ 0xA8` bit 3 unlimited, `+ 0x0C` the firing data with `+ 0x14` the magazine capacity and
+//!   `+ 0x10` the magazine count (-1: unlimited). Capacity = trunc(`+ 0x74` x capacity) (0x6CD540), magazines =
+//!   trunc(`+ 0x78` x count) (0x6CD570); the low-ammo test 0x696A60 compares (magazine + reserve) / (capacity x
+//!   magazines) with a threshold, as [`nemesis_ai::WeaponReading::ammo_ratio`] does.
+
+use crate::bot_squads::GameMemory;
+use nemesis_ai::WeaponReading;
+
+pub const SOLDIER_WEAPONS: usize = 0x2B4;
+pub const SOLDIER_SLOTS_BEGIN: usize = 0x2B8;
+pub const SOLDIER_SLOTS_END: usize = 0x2BC;
+pub const WEAPONS_CURRENT_SLOT: usize = 0x14C;
+pub const SLOT_FIRING: usize = 0x10;
+pub const FIRING_DATA: usize = 0x0C;
+pub const FIRING_CAPACITY_SCALE: usize = 0x74;
+pub const FIRING_MAGAZINE_SCALE: usize = 0x78;
+pub const FIRING_IN_MAG: usize = 0x7C;
+pub const FIRING_RESERVE: usize = 0x80;
+pub const FIRING_CAPACITY_OVERRIDE: usize = 0x98;
+pub const FIRING_FLAGS: usize = 0xA8;
+pub const FIRING_FLAG_UNLIMITED: u8 = 0x08;
+pub const DATA_MAGAZINES: usize = 0x10;
+pub const DATA_CAPACITY: usize = 0x14;
+
+/// Slots read at most (a kit has a primary, a sidearm and up to four gadgets).
+pub const MAX_SLOTS: usize = 8;
+/// Slot 0: the primary weapon; slot 1: the sidearm.
+pub const PRIMARY: u32 = 0;
+pub const SIDEARM: u32 = 1;
+
+/// One slot's ammunition.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub struct SlotAmmo {
+    pub in_mag: u32,
+    pub reserve: u32,
+    /// Rounds a full magazine holds; `None`: no magazine (a gadget without one).
+    pub capacity: Option<u32>,
+    /// Magazines when full; `None`: unlimited.
+    pub magazines: Option<u32>,
+}
+
+impl SlotAmmo {
+    /// Nothing loaded and nothing to load.
+    #[must_use]
+    pub fn dry(&self) -> bool {
+        self.magazines.is_some() && self.in_mag == 0 && self.reserve == 0
+    }
+
+    /// The slot as Nemesis's weapon reading (only a slot with a magazine).
+    #[must_use]
+    pub fn reading(&self) -> Option<WeaponReading> {
+        let capacity = self.capacity.filter(|&c| c > 0)?;
+        Some(WeaponReading {
+            in_mag: self.in_mag,
+            capacity,
+            reserve: self.reserve,
+            magazines: self.magazines.unwrap_or(0),
+            infinite: self.magazines.is_none(),
+        })
+    }
+}
+
+/// A soldier's weapons: the slot in hand and each slot's ammunition (`None`: no firing state).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct SoldierWeapons {
+    pub current: u32,
+    pub slots: Vec<Option<SlotAmmo>>,
+}
+
+impl SoldierWeapons {
+    #[must_use]
+    pub fn slot(&self, i: u32) -> Option<SlotAmmo> {
+        self.slots.get(i as usize).copied().flatten()
+    }
+
+    /// The weapon in hand as Nemesis's reading: only the primary or the sidearm (a gadget in hand is the hands'
+    /// business, `crate::weapon_select`).
+    #[must_use]
+    pub fn reading_in_hand(&self) -> Option<WeaponReading> {
+        if self.current > SIDEARM {
+            return None;
+        }
+        self.slot(self.current).and_then(|s| s.reading())
+    }
+}
+
+fn read_i32(mem: &dyn GameMemory, addr: usize) -> Option<i32> {
+    mem.read_u32(addr).map(|v| v as i32)
+}
+
+fn read_f32(mem: &dyn GameMemory, addr: usize) -> Option<f32> {
+    mem.read_u32(addr)
+        .map(f32::from_bits)
+        .filter(|v| v.is_finite())
+}
+
+fn scaled(scale: f32, n: i32) -> u32 {
+    // the game truncates (`__ftol2`)
+    (scale * n as f32).trunc().clamp(0.0, 1.0e6) as u32
+}
+
+/// A slot's firing state's ammunition.
+fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
+    let in_mag = read_i32(mem, firing + FIRING_IN_MAG)?;
+    let reserve = read_i32(mem, firing + FIRING_RESERVE)?;
+    let data = mem.read_u32(firing + FIRING_DATA)? as usize;
+    if data < 0x1_0000 {
+        return None;
+    }
+    let over = read_i32(mem, firing + FIRING_CAPACITY_OVERRIDE)?;
+    let cap_data = read_i32(mem, data + DATA_CAPACITY)?;
+    let capacity = if over != -1 {
+        Some(over.max(0) as u32)
+    } else if cap_data == -1 {
+        None
+    } else {
+        Some(scaled(
+            read_f32(mem, firing + FIRING_CAPACITY_SCALE)?,
+            cap_data,
+        ))
+    };
+    let unlimited = mem.read_u8(firing + FIRING_FLAGS)? & FIRING_FLAG_UNLIMITED != 0;
+    let mags_data = read_i32(mem, data + DATA_MAGAZINES)?;
+    let magazines = if unlimited || mags_data == -1 {
+        None
+    } else {
+        Some(scaled(
+            read_f32(mem, firing + FIRING_MAGAZINE_SCALE)?,
+            mags_data,
+        ))
+    };
+    Some(SlotAmmo {
+        in_mag: in_mag.max(0) as u32,
+        reserve: reserve.max(0) as u32,
+        capacity,
+        magazines,
+    })
+}
+
+/// The soldier's weapons, or `None` when its weapon list cannot be read.
+pub fn read_soldier_weapons(mem: &dyn GameMemory, soldier: usize) -> Option<SoldierWeapons> {
+    if soldier < 0x1_0000 {
+        return None;
+    }
+    let comp = mem.read_u32(soldier + SOLDIER_WEAPONS)? as usize;
+    if comp < 0x1_0000 {
+        return None;
+    }
+    let current = mem.read_u32(comp + WEAPONS_CURRENT_SLOT)?;
+    let begin = mem.read_u32(soldier + SOLDIER_SLOTS_BEGIN)? as usize;
+    let end = mem.read_u32(soldier + SOLDIER_SLOTS_END)? as usize;
+    if begin < 0x1_0000 || end < begin || !(end - begin).is_multiple_of(4) {
+        return None;
+    }
+    let n = ((end - begin) / 4).min(MAX_SLOTS);
+    let mut slots = Vec::with_capacity(n);
+    for i in 0..n {
+        let slot = mem.read_u32(begin + 4 * i).unwrap_or(0) as usize;
+        let firing = if slot >= 0x1_0000 {
+            mem.read_u32(slot + SLOT_FIRING).unwrap_or(0) as usize
+        } else {
+            0
+        };
+        slots.push(if firing >= 0x1_0000 {
+            read_firing(mem, firing)
+        } else {
+            None
+        });
+    }
+    Some(SoldierWeapons { current, slots })
+}
+
+/// Seconds between two weapon-switch presses.
+pub const SWITCH_EVERY_S: f32 = 1.5;
+
+/// The soldier's own slot select (`ServerSoldierEntity`, thiscall, one argument: the slot): unless the soldier is
+/// busy (`+ 0x270` set) it asks its weapons component (`+ 0x2B4`) for the slot through 0x6D7C80, which writes the
+/// slot in hand (`+ 0x14C`, the previous one to `+ 0x150`) and tells the component's listener. Live (BOT-40, a1):
+/// `EiaSwitchPrimaryWeapon` does not draw the sidearm; from a dry primary it went to a gadget slot (2 or 5).
+pub const SOLDIER_SELECT_SLOT_FN: usize = 0x0068_E1C0;
+
+/// One bot's sidearm switch: a dry primary in hand -> draw the sidearm (if it has rounds); the sidearm in hand with
+/// the primary loaded again (resupplied) and no enemy to shoot -> back to the primary; a dry sidearm with a loaded
+/// primary -> back too. The host selects the slot with [`SOLDIER_SELECT_SLOT_FN`].
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct SidearmSwitch {
+    last_press: Option<f32>,
+}
+
+impl SidearmSwitch {
+    /// The slot to select at time `t`, if any.
+    pub fn step(&mut self, t: f32, w: &SoldierWeapons, engaging: bool) -> Option<u32> {
+        if self
+            .last_press
+            .is_some_and(|l| t - l < SWITCH_EVERY_S && t >= l)
+        {
+            return None;
+        }
+        let (Some(primary), Some(sidearm)) = (w.slot(PRIMARY), w.slot(SIDEARM)) else {
+            return None;
+        };
+        let to = match w.current {
+            PRIMARY if primary.dry() && !sidearm.dry() => Some(SIDEARM),
+            SIDEARM if !primary.dry() && (!engaging || sidearm.dry()) => Some(PRIMARY),
+            _ => None,
+        };
+        if to.is_some() {
+            self.last_press = Some(t);
+        }
+        to
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct Blob(BTreeMap<usize, u8>);
+
+    impl Blob {
+        fn u32(&mut self, a: usize, v: u32) {
+            for (i, b) in v.to_le_bytes().into_iter().enumerate() {
+                self.0.insert(a + i, b);
+            }
+        }
+        fn f32(&mut self, a: usize, v: f32) {
+            self.u32(a, v.to_bits());
+        }
+        /// A firing state at `f` with its data at `d`.
+        #[allow(clippy::too_many_arguments)]
+        fn firing(
+            &mut self,
+            f: usize,
+            d: usize,
+            in_mag: i32,
+            reserve: i32,
+            cap: i32,
+            mags: i32,
+            unlimited: bool,
+        ) {
+            self.u32(f + FIRING_IN_MAG, in_mag as u32);
+            self.u32(f + FIRING_RESERVE, reserve as u32);
+            self.u32(f + FIRING_DATA, d as u32);
+            self.u32(f + FIRING_CAPACITY_OVERRIDE, u32::MAX);
+            self.f32(f + FIRING_CAPACITY_SCALE, 1.0);
+            self.f32(f + FIRING_MAGAZINE_SCALE, 1.0);
+            self.0.insert(
+                f + FIRING_FLAGS,
+                if unlimited { FIRING_FLAG_UNLIMITED } else { 0 },
+            );
+            self.u32(d + DATA_CAPACITY, cap as u32);
+            self.u32(d + DATA_MAGAZINES, mags as u32);
+        }
+    }
+
+    impl GameMemory for Blob {
+        fn read_u32(&self, a: usize) -> Option<u32> {
+            let mut b = [0u8; 4];
+            for (i, x) in b.iter_mut().enumerate() {
+                *x = *self.0.get(&(a + i))?;
+            }
+            Some(u32::from_le_bytes(b))
+        }
+        fn read_u8(&self, a: usize) -> Option<u8> {
+            self.0.get(&a).copied()
+        }
+    }
+
+    /// A soldier with a rifle (30 x 4) and a pistol (12 x 3), the pistol in hand.
+    fn soldier(rifle: (i32, i32), current: u32, unlimited: bool) -> (Blob, usize) {
+        let mut m = Blob::default();
+        let s = 0x10_0000;
+        let comp = 0x20_0000;
+        let list = 0x30_0000;
+        m.u32(s + SOLDIER_WEAPONS, comp as u32);
+        m.u32(comp + WEAPONS_CURRENT_SLOT, current);
+        m.u32(s + SOLDIER_SLOTS_BEGIN, list as u32);
+        m.u32(s + SOLDIER_SLOTS_END, (list + 12) as u32);
+        for (i, slot) in [0x40_0000usize, 0x41_0000, 0x42_0000]
+            .into_iter()
+            .enumerate()
+        {
+            m.u32(list + 4 * i, slot as u32);
+            if i < 2 {
+                m.u32(slot + SLOT_FIRING, (slot + 0x1000) as u32);
+            }
+        }
+        m.firing(0x40_1000, 0x50_0000, rifle.0, rifle.1, 30, 4, unlimited);
+        m.firing(0x41_1000, 0x51_0000, 12, 24, 12, 3, false);
+        (m, s)
+    }
+
+    #[test]
+    fn reads_the_slot_in_hand_and_each_slots_ammunition() {
+        let (m, s) = soldier((7, 53), 0, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(w.current, 0);
+        assert_eq!(w.slots.len(), 3);
+        let r = w.slot(0).expect("rifle");
+        assert_eq!(
+            (r.in_mag, r.reserve, r.capacity, r.magazines),
+            (7, 53, Some(30), Some(4))
+        );
+        assert_eq!(w.slot(2), None, "a gadget without a firing state");
+        let reading = w.reading_in_hand().expect("reading");
+        assert_eq!(
+            (reading.in_mag, reading.capacity, reading.reserve),
+            (7, 30, 53)
+        );
+        assert!((reading.ammo_ratio() - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn unlimited_weapons_never_run_dry() {
+        let (m, s) = soldier((0, 0), 0, true);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        let r = w.slot(0).expect("rifle");
+        assert_eq!(r.magazines, None);
+        assert!(!r.dry());
+        assert!(w.reading_in_hand().is_some_and(|r| r.infinite));
+    }
+
+    #[test]
+    fn a_dry_primary_draws_the_sidearm_and_a_resupplied_one_is_taken_back() {
+        let mut sw = SidearmSwitch::default();
+        let (m, s) = soldier((0, 0), 0, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(
+            sw.step(10.0, &w, true),
+            Some(SIDEARM),
+            "dry primary in hand: draw the sidearm"
+        );
+        assert_eq!(sw.step(10.5, &w, true), None, "one select per 1.5 s");
+        // the sidearm in hand, primary still dry: keep it
+        let (m, s) = soldier((0, 0), 1, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(sw.step(20.0, &w, false), None);
+        // resupplied: back to the primary once nobody is to be shot
+        let (m, s) = soldier((0, 60), 1, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(
+            sw.step(30.0, &w, true),
+            None,
+            "not in the middle of a fight"
+        );
+        assert_eq!(sw.step(31.0, &w, false), Some(PRIMARY));
+        // a loaded primary in hand: nothing to do
+        let (m, s) = soldier((30, 60), 0, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(sw.step(40.0, &w, true), None);
+    }
+
+    #[test]
+    fn a_gadget_in_hand_is_not_a_weapon_reading() {
+        let (m, s) = soldier((30, 60), 2, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(w.reading_in_hand(), None);
+    }
+}

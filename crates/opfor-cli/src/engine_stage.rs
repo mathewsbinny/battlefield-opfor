@@ -5,7 +5,9 @@
 //! therefore stages:
 //! - the user's stock `BFBC2Game.exe` as `engine/frostbite.bin` (never as `OPFOREngine.exe`);
 //! - the built host `OPFOREngine.exe` from the OPFOR distribution (`--host`, else the OPFOR root,
-//!   else `utility/`).
+//!   else `utility/`);
+//! - the bot code `opfor_bots.dll` from beside that host (round HOST-11: the host loads it from its own folder;
+//!   without it the host runs with the bots off and logs why).
 //!
 //! A copy is skipped when the destination already holds the same bytes (idempotent), and a host
 //! in `engine/` newer than the one being deployed is kept. An `engine/OPFOREngine.exe` that is
@@ -45,11 +47,15 @@ pub enum StaleProxy {
     Foreign,
 }
 
-/// The outcome for `frostbite.bin`, `OPFOREngine.exe` and a stale `dinput8.dll`.
+/// The bot DLL's file name (`opfor_bots_abi::DLL_NAME`), beside `OPFOREngine.exe`.
+pub const BOTS_DLL: &str = "opfor_bots.dll";
+
+/// The outcome for `frostbite.bin`, `OPFOREngine.exe`, `opfor_bots.dll` and a stale `dinput8.dll`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineStageReport {
     pub payload: Staged,
     pub host: Staged,
+    pub bots: Staged,
     pub stale_proxy: StaleProxy,
     pub replaced_stock_host: bool,
 }
@@ -58,10 +64,13 @@ pub struct EngineStageReport {
 #[derive(Debug, Clone, Default)]
 pub struct BinarySources {
     pub host: Option<PathBuf>,
+    /// `opfor_bots.dll` beside the host source.
+    pub bots: Option<PathBuf>,
 }
 
 impl BinarySources {
-    /// `--host`, else `<opfor>/OPFOREngine.exe`, else `<opfor>/utility/OPFOREngine.exe`.
+    /// `--host`, else `<opfor>/OPFOREngine.exe`, else `<opfor>/utility/OPFOREngine.exe`; the bot DLL from the same
+    /// folder as the host.
     #[must_use]
     pub fn discover(opfor_root: &Path, host: Option<PathBuf>) -> Self {
         let find = |explicit: Option<PathBuf>, name: &str| {
@@ -71,9 +80,13 @@ impl BinarySources {
                     .find(|p| p.is_file())
             })
         };
-        Self {
-            host: find(host, "OPFOREngine.exe"),
-        }
+        let host = find(host, "OPFOREngine.exe");
+        let bots = host
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|d| d.join(BOTS_DLL))
+            .filter(|p| p.is_file());
+        Self { host, bots }
     }
 }
 
@@ -196,11 +209,24 @@ pub fn stage_engine_binaries(
         None => Staged::NoSource,
     };
 
+    // the bot DLL with its host: replaced whenever the host was, else kept when newer (a live-rebuilt pair)
+    let bots = match (host_src, sources.bots.as_ref().filter(|p| p.is_file())) {
+        (Some(_), Some(src)) => deploy(
+            src,
+            &engine_dir.join(BOTS_DLL),
+            true,
+            host == Staged::Copied,
+        )
+        .map_err(|e| err(BOTS_DLL, e))?,
+        _ => Staged::NoSource,
+    };
+
     let stale_proxy = remove_stale_proxy(engine_dir).map_err(|e| err("dinput8.dll", e))?;
 
     Ok(EngineStageReport {
         payload,
         host,
+        bots,
         stale_proxy,
         replaced_stock_host: stock_host && host == Staged::Copied,
     })
@@ -227,6 +253,7 @@ pub fn print_report(r: &EngineStageReport, engine_dir: &Path, sources: &BinarySo
     };
     show("frostbite.bin (stock BFBC2Game.exe)", &r.payload, None);
     show("OPFOREngine.exe", &r.host, sources.host.as_ref());
+    show(BOTS_DLL, &r.bots, sources.bots.as_ref());
     match r.stale_proxy {
         StaleProxy::Absent => {}
         StaleProxy::Removed => {
@@ -315,6 +342,35 @@ mod tests {
             sha256_hex(long),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         );
+    }
+
+    /// HOST-11: the bot DLL beside the host source is deployed with it, and replaced whenever the host is.
+    #[test]
+    fn stages_the_bot_dll_beside_the_host() {
+        let t = tmp("bots");
+        let (bfbc2, engine, _) = layout(&t);
+        let opfor = t.0.join("opfor");
+        // no DLL beside the host: nothing to deploy, the host still is
+        let src = BinarySources::discover(&opfor, None);
+        assert_eq!(src.bots, None);
+        let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
+        assert_eq!((r.host, r.bots), (Staged::Copied, Staged::NoSource));
+        write(&opfor.join(BOTS_DLL), b"BUILT-BOTS-v1");
+        let src = BinarySources::discover(&opfor, None);
+        let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
+        assert_eq!((r.host, r.bots), (Staged::UpToDate, Staged::Copied));
+        assert_eq!(fs::read(engine.join(BOTS_DLL)).unwrap(), b"BUILT-BOTS-v1");
+        let again = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
+        assert_eq!(again.bots, Staged::UpToDate);
+        // an explicit --host takes the DLL from its own folder
+        let other = t.0.join("build");
+        write(&other.join("OPFOREngine.exe"), b"BUILT-HOST-v3");
+        write(&other.join(BOTS_DLL), b"BUILT-BOTS-v3");
+        let src = BinarySources::discover(&opfor, Some(other.join("OPFOREngine.exe")));
+        assert_eq!(src.bots.as_deref(), Some(other.join(BOTS_DLL).as_path()));
+        let r = stage_engine_binaries(&bfbc2, &engine, &src).unwrap();
+        assert_eq!((r.host, r.bots), (Staged::Copied, Staged::Copied));
+        assert_eq!(fs::read(engine.join(BOTS_DLL)).unwrap(), b"BUILT-BOTS-v3");
     }
 
     #[test]
@@ -417,6 +473,7 @@ mod tests {
         let (bfbc2, engine, _) = layout(&t);
         let bad = BinarySources {
             host: Some(bfbc2.join("BFBC2Game.exe")),
+            bots: None,
         };
         assert!(stage_engine_binaries(&bfbc2, &engine, &bad).is_err());
         assert!(!engine.join("OPFOREngine.exe").exists());

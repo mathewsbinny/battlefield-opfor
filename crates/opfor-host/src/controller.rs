@@ -1,28 +1,65 @@
-//! Three-way controller & prompt device detection + native Sony DualShock 4 / DualSense
-//! HID-to-XInput translation (`KeyboardMouse` / `GamepadXbox` / `GamepadPlayStation`).
+//! Three-way controller & prompt device detection + native Sony pad HID-to-XInput translation
+//! (`KeyboardMouse` / `GamepadXbox` / `GamepadPlayStation`).
 //!
-//! - Detects connected Sony PlayStation controllers (`VID_054C`: DualShock 3, DualShock 4,
-//!   DualSense, DualSense Edge) via pure Win32 `GetRawInputDeviceList` + `GetRawInputDeviceInfoW`.
-//! - Parses standard USB HID reports from DualShock 4 (`0x05C4`/`0x09CC`) and DualSense
-//!   (`0x0CE6`/`0x0DF2`) via `WM_INPUT` into a live `XInputState` so PlayStation controllers
-//!   work plug-and-play in Frostbite even without DS4Windows or Steam Input.
+//! - Detects connected Sony PlayStation controllers (`VID_054C`: DualShock 3, DualShock 4, DualSense,
+//!   DualSense Edge) via `GetRawInputDeviceList` + `GetRawInputDeviceInfoW(RIDI_DEVICEINFO)`.
+//! - Parses their HID input reports from `WM_INPUT` into an XInput-shaped state, so PlayStation pads work
+//!   without DS4Windows or Steam Input (HOST-03):
+//!   - DualShock 4 (`0x05C4` / `0x09CC`): USB and Bluetooth reduced report `0x01`, Bluetooth full report `0x11`;
+//!   - DualSense (`0x0CE6`) / Edge (`0x0DF2`): USB report `0x01`, Bluetooth full report `0x31`, Bluetooth simple
+//!     report `0x01` (DualShock 4 layout);
+//!   - DualShock 3 (`0x0268`): USB report `0x01` (it streams only once a driver has started it).
+//! - Hot-plug: the listener is registered with `RIDEV_DEVNOTIFY`; `WM_INPUT_DEVICE_CHANGE` rescans the presence and a
+//!   removed pad's state is cleared at once. A state with no report for [`SONY_STALE_MS`] counts as gone.
+//! - The translated state feeds the in-play pad read (`pad.rs`, HOST-02) and the menu poll (`ui_state.rs`).
 //! - Honors optional `controller_prompts=auto|xbox|ps3` in `config/opfor.ini` (default `auto`).
+//!
+//! HOST-03 root cause: `RidDeviceInfo` was declared 40 bytes, Windows' `RID_DEVICE_INFO` is 32 (its union's largest
+//! member is the 24-byte keyboard record), so `GetRawInputDeviceInfoW` refused every call and no Sony pad was ever
+//! seen (`sony_vid_054c_hid=false` on every logged start).
 
-#![allow(dead_code, non_snake_case)]
+#![allow(non_snake_case)]
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::Path;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::ui_state::InputDevice;
 
 pub const SONY_VENDOR_ID: u32 = 0x054C;
 pub const PID_DS3: u32 = 0x0268;
+#[cfg(test)]
 pub const PID_DS4_V1: u32 = 0x05C4;
+#[cfg(test)]
 pub const PID_DS4_V2: u32 = 0x09CC;
 pub const PID_DUALSENSE: u32 = 0x0CE6;
 pub const PID_DUALSENSE_EDGE: u32 = 0x0DF2;
+
+/// A Sony state older than this (no report) is treated as disconnected.
+pub const SONY_STALE_MS: u64 = 1000;
+
+/// XInput button bits (`XINPUT_GAMEPAD_*`).
+pub mod xb {
+    pub const DPAD_UP: u16 = 0x0001;
+    pub const DPAD_DOWN: u16 = 0x0002;
+    pub const DPAD_LEFT: u16 = 0x0004;
+    pub const DPAD_RIGHT: u16 = 0x0008;
+    pub const START: u16 = 0x0010;
+    pub const BACK: u16 = 0x0020;
+    pub const LEFT_THUMB: u16 = 0x0040;
+    pub const RIGHT_THUMB: u16 = 0x0080;
+    pub const LEFT_SHOULDER: u16 = 0x0100;
+    pub const RIGHT_SHOULDER: u16 = 0x0200;
+    pub const LB: u16 = LEFT_SHOULDER;
+    pub const RB: u16 = RIGHT_SHOULDER;
+    pub const A: u16 = 0x1000;
+    pub const B: u16 = 0x2000;
+    pub const X: u16 = 0x4000;
+    pub const Y: u16 = 0x8000;
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -54,32 +91,18 @@ pub enum PromptPref {
 
 static PROMPT_PREF: AtomicU8 = AtomicU8::new(PromptPref::Auto as u8);
 static SONY_HID_DETECTED: AtomicBool = AtomicBool::new(false);
-static VIRTUAL_PAD_ENABLED: AtomicBool = AtomicBool::new(false);
-static SONY_STATE: Mutex<Option<XInputState>> = Mutex::new(None);
-static SONY_PKT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+static SONY_PKT: AtomicU32 = AtomicU32::new(1);
 
-/// `MV0-13`: True when `[dev] virtual_pad = 1` is enabled in `config/opfor.ini`.
-#[must_use]
-pub fn virtual_pad_enabled() -> bool {
-    VIRTUAL_PAD_ENABLED.load(Ordering::Acquire)
+/// The latest translated report and the device it came from.
+struct SonyState {
+    state: XInputState,
+    device: usize,
+    at: Instant,
 }
 
-/// `MV0-13`: Parse `[dev] virtual_pad` from `opfor.ini` text.
-#[must_use]
-pub fn parse_virtual_pad(ini_text: &str) -> bool {
-    crate::ini::get_bool(ini_text, "dev", "virtual_pad", false)
-}
-
-/// `MV0-13`: Inject a synthetic gamepad state when `[dev] virtual_pad` is active (for automated test runs).
-pub fn inject_virtual_pad(gp: XInputGamepad) {
-    let pkt = SONY_PKT.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut g) = SONY_STATE.lock() {
-        *g = Some(XInputState {
-            packet_number: pkt,
-            gamepad: gp,
-        });
-    }
-}
+static SONY_STATE: Mutex<Option<SonyState>> = Mutex::new(None);
+/// Raw-input device handle -> Sony product id (`None`: a non-Sony HID device), so the device info is asked once.
+static DEVICES: Mutex<Option<HashMap<usize, Option<u32>>>> = Mutex::new(None);
 
 /// Parse `controller_prompts=` from `opfor.ini` text.
 #[must_use]
@@ -128,6 +151,17 @@ pub fn active_gamepad_device() -> InputDevice {
     resolve_gamepad_device(pref, SONY_HID_DETECTED.load(Ordering::Relaxed))
 }
 
+/// The prompt family for a pad of the given origin (`sony`: read from the HID bridge), honouring the preference.
+#[must_use]
+pub fn gamepad_device_for(sony: bool) -> InputDevice {
+    match PROMPT_PREF.load(Ordering::Relaxed) {
+        1 => InputDevice::GamepadXbox,
+        2 => InputDevice::GamepadPlayStation,
+        _ if sony => InputDevice::GamepadPlayStation,
+        _ => InputDevice::GamepadXbox,
+    }
+}
+
 fn u8_axis_to_i16(v: u8, invert: bool) -> i16 {
     let centered = (v as i32) - 128;
     let scaled = (centered * 257).clamp(-32768, 32767);
@@ -140,98 +174,178 @@ fn u8_axis_to_i16(v: u8, invert: bool) -> i16 {
 
 fn hat_to_xinput_dpad(hat: u8) -> u16 {
     match hat & 0x0F {
-        0 => 0x0001,          // Up
-        1 => 0x0001 | 0x0008, // Up-Right
-        2 => 0x0008,          // Right
-        3 => 0x0002 | 0x0008, // Down-Right
-        4 => 0x0002,          // Down
-        5 => 0x0002 | 0x0004, // Down-Left
-        6 => 0x0004,          // Left
-        7 => 0x0001 | 0x0004, // Up-Left
+        0 => xb::DPAD_UP,
+        1 => xb::DPAD_UP | xb::DPAD_RIGHT,
+        2 => xb::DPAD_RIGHT,
+        3 => xb::DPAD_DOWN | xb::DPAD_RIGHT,
+        4 => xb::DPAD_DOWN,
+        5 => xb::DPAD_DOWN | xb::DPAD_LEFT,
+        6 => xb::DPAD_LEFT,
+        7 => xb::DPAD_UP | xb::DPAD_LEFT,
         _ => 0,
     }
 }
 
-/// Translate a Sony DualShock 4 (`0x05C4`/`0x09CC`) or DualSense (`0x0CE6`/`0x0DF2`) USB HID
-/// input report (`report_id == 0x01`) into a standard `XInputGamepad`.
-#[must_use]
-pub fn parse_sony_hid_report(pid: u32, report: &[u8]) -> Option<XInputGamepad> {
-    if report.first().copied() != Some(0x01) {
+/// The face / shoulder / stick-click bytes shared by DualShock 4 and DualSense (b1: hat + face buttons, b2: L1 R1
+/// L2 R2 Share Options L3 R3).
+fn sony_buttons(b1: u8, b2: u8) -> u16 {
+    let mut buttons: u16 = hat_to_xinput_dpad(b1);
+    let map: [(u8, u8, u16); 12] = [
+        (b1, 0x10, xb::X),             // Square
+        (b1, 0x20, xb::A),             // Cross
+        (b1, 0x40, xb::B),             // Circle
+        (b1, 0x80, xb::Y),             // Triangle
+        (b2, 0x01, xb::LEFT_SHOULDER), // L1
+        (b2, 0x02, xb::RIGHT_SHOULDER),
+        (b2, 0x10, xb::BACK),  // Share / Create
+        (b2, 0x20, xb::START), // Options
+        (b2, 0x40, xb::LEFT_THUMB),
+        (b2, 0x80, xb::RIGHT_THUMB),
+        (0, 0, 0),
+        (0, 0, 0),
+    ];
+    for (byte, bit, x) in map {
+        if bit != 0 && byte & bit != 0 {
+            buttons |= x;
+        }
+    }
+    buttons
+}
+
+/// DualShock 4 layout from `base` (the left stick's X): sticks, b1, b2, b3, L2, R2.
+fn parse_ds4_layout(r: &[u8], base: usize) -> Option<XInputGamepad> {
+    if r.len() < base + 9 {
         return None;
     }
-    let is_dualsense = matches!(pid, PID_DUALSENSE | PID_DUALSENSE_EDGE);
-    let (b1, b2, lt, rt) = if is_dualsense {
-        if report.len() < 10 {
-            return None;
-        }
-        (report[8], report[9], report[5], report[6])
-    } else {
-        // DualShock 4 USB report 0x01
-        if report.len() < 10 {
-            return None;
-        }
-        (report[5], report[6], report[8], report[9])
-    };
-
-    let mut buttons: u16 = hat_to_xinput_dpad(b1);
-    if (b1 & 0x10) != 0 {
-        buttons |= 0x4000;
-    } // Square -> X
-    if (b1 & 0x20) != 0 {
-        buttons |= 0x1000;
-    } // Cross  -> A
-    if (b1 & 0x40) != 0 {
-        buttons |= 0x2000;
-    } // Circle -> B
-    if (b1 & 0x80) != 0 {
-        buttons |= 0x8000;
-    } // Triangle -> Y
-    if (b2 & 0x01) != 0 {
-        buttons |= 0x0100;
-    } // L1 -> LB
-    if (b2 & 0x02) != 0 {
-        buttons |= 0x0200;
-    } // R1 -> RB
-    if (b2 & 0x10) != 0 {
-        buttons |= 0x0020;
-    } // Share/Create -> Back
-    if (b2 & 0x20) != 0 {
-        buttons |= 0x0010;
-    } // Options -> Start
-    if (b2 & 0x40) != 0 {
-        buttons |= 0x0040;
-    } // L3 -> Left Thumb
-    if (b2 & 0x80) != 0 {
-        buttons |= 0x0080;
-    } // R3 -> Right Thumb
-
     Some(XInputGamepad {
-        buttons,
-        left_trigger: lt,
-        right_trigger: rt,
-        thumb_lx: u8_axis_to_i16(report[1], false),
-        thumb_ly: u8_axis_to_i16(report[2], true),
-        thumb_rx: u8_axis_to_i16(report[3], false),
-        thumb_ry: u8_axis_to_i16(report[4], true),
+        buttons: sony_buttons(r[base + 4], r[base + 5]),
+        left_trigger: r[base + 7],
+        right_trigger: r[base + 8],
+        thumb_lx: u8_axis_to_i16(r[base], false),
+        thumb_ly: u8_axis_to_i16(r[base + 1], true),
+        thumb_rx: u8_axis_to_i16(r[base + 2], false),
+        thumb_ry: u8_axis_to_i16(r[base + 3], true),
     })
 }
 
-/// Copy the latest translated Sony HID `XInputState` if a Sony controller has reported input.
+/// DualSense full layout from `base`: sticks, L2, R2, counter, b1, b2.
+fn parse_ds5_layout(r: &[u8], base: usize) -> Option<XInputGamepad> {
+    if r.len() < base + 9 {
+        return None;
+    }
+    Some(XInputGamepad {
+        buttons: sony_buttons(r[base + 7], r[base + 8]),
+        left_trigger: r[base + 4],
+        right_trigger: r[base + 5],
+        thumb_lx: u8_axis_to_i16(r[base], false),
+        thumb_ly: u8_axis_to_i16(r[base + 1], true),
+        thumb_rx: u8_axis_to_i16(r[base + 2], false),
+        thumb_ry: u8_axis_to_i16(r[base + 3], true),
+    })
+}
+
+/// DualShock 3 USB report `0x01`: byte 2 Select L3 R3 Start Up Right Down Left, byte 3 L2 R2 L1 R1 Triangle Circle
+/// Cross Square, sticks 6 - 9, analog L2 / R2 at 18 / 19.
+fn parse_ds3(r: &[u8]) -> Option<XInputGamepad> {
+    if r.len() < 20 || r[0] != 0x01 {
+        return None;
+    }
+    let (b2, b3) = (r[2], r[3]);
+    let map: [(u8, u8, u16); 14] = [
+        (b2, 0x01, xb::BACK),
+        (b2, 0x02, xb::LEFT_THUMB),
+        (b2, 0x04, xb::RIGHT_THUMB),
+        (b2, 0x08, xb::START),
+        (b2, 0x10, xb::DPAD_UP),
+        (b2, 0x20, xb::DPAD_RIGHT),
+        (b2, 0x40, xb::DPAD_DOWN),
+        (b2, 0x80, xb::DPAD_LEFT),
+        (b3, 0x04, xb::LEFT_SHOULDER),
+        (b3, 0x08, xb::RIGHT_SHOULDER),
+        (b3, 0x10, xb::Y),
+        (b3, 0x20, xb::B),
+        (b3, 0x40, xb::A),
+        (b3, 0x80, xb::X),
+    ];
+    let mut buttons = 0u16;
+    for (byte, bit, x) in map {
+        if byte & bit != 0 {
+            buttons |= x;
+        }
+    }
+    Some(XInputGamepad {
+        buttons,
+        left_trigger: r[18],
+        right_trigger: r[19],
+        thumb_lx: u8_axis_to_i16(r[6], false),
+        thumb_ly: u8_axis_to_i16(r[7], true),
+        thumb_rx: u8_axis_to_i16(r[8], false),
+        thumb_ry: u8_axis_to_i16(r[9], true),
+    })
+}
+
+/// Translate a Sony pad's HID input report (report id first) into an XInput-shaped state.
+#[must_use]
+pub fn parse_sony_hid_report(pid: u32, report: &[u8]) -> Option<XInputGamepad> {
+    let id = *report.first()?;
+    match pid {
+        PID_DS3 => parse_ds3(report),
+        PID_DUALSENSE | PID_DUALSENSE_EDGE => match id {
+            // USB report 0x01 is 64 bytes; the Bluetooth simple report 0x01 (10 bytes) has DualShock 4's layout
+            0x01 if report.len() >= 12 => parse_ds5_layout(report, 1),
+            0x01 => parse_ds4_layout(report, 1),
+            0x31 => parse_ds5_layout(report, 2),
+            _ => None,
+        },
+        // DualShock 4 (and unknown Sony pids): USB / Bluetooth reduced 0x01, Bluetooth full 0x11
+        _ => match id {
+            0x01 => parse_ds4_layout(report, 1),
+            0x11 => parse_ds4_layout(report, 3),
+            _ => None,
+        },
+    }
+}
+
+/// True when a translated state is beyond the dead zones (counts as the pad being used).
+#[must_use]
+pub fn gamepad_active(gp: &XInputGamepad) -> bool {
+    gp.buttons != 0
+        || gp.left_trigger > 30
+        || gp.right_trigger > 30
+        || gp.thumb_lx.unsigned_abs() > 7849
+        || gp.thumb_ly.unsigned_abs() > 7849
+        || gp.thumb_rx.unsigned_abs() > 8689
+        || gp.thumb_ry.unsigned_abs() > 8689
+}
+
+/// Copy the latest translated Sony state if a Sony controller reported within [`SONY_STALE_MS`].
 pub fn poll_sony_xinput(out: &mut XInputState) -> bool {
-    if let Ok(g) = SONY_STATE.lock() {
-        if let Some(st) = *g {
-            *out = st;
+    if let Ok(mut g) = SONY_STATE.lock()
+        && let Some(st) = g.as_ref()
+    {
+        if st.at.elapsed() <= Duration::from_millis(SONY_STALE_MS) {
+            *out = st.state;
             return true;
         }
+        *g = None;
     }
     false
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct RawInputDeviceList {
     h_device: *mut c_void,
     dw_type: u32,
+}
+
+impl Default for RawInputDeviceList {
+    fn default() -> Self {
+        Self {
+            h_device: std::ptr::null_mut(),
+            dw_type: 0,
+        }
+    }
 }
 
 #[repr(C)]
@@ -259,8 +373,9 @@ struct RawHidHeader {
     dw_count: u32,
 }
 
+/// `RID_DEVICE_INFO_HID`.
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct RidDeviceInfoHid {
     dw_vendor_id: u32,
     dw_product_id: u32,
@@ -269,19 +384,28 @@ struct RidDeviceInfoHid {
     us_usage: u16,
 }
 
+/// `RID_DEVICE_INFO`: `cbSize`, `dwType` and a union whose largest member (`RID_DEVICE_INFO_KEYBOARD`, six
+/// DWORDs) is 24 bytes - 32 bytes in all, on x86 and x64 alike (HOST-03: was 40).
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct RidDeviceInfo {
     cb_size: u32,
     dw_type: u32,
     hid: RidDeviceInfoHid,
-    _pad: [u8; 16],
+    _union_rest: [u32; 2],
 }
+
+const RID_DEVICE_INFO_SIZE: u32 = 32;
+const _: () = assert!(std::mem::size_of::<RidDeviceInfo>() == RID_DEVICE_INFO_SIZE as usize);
 
 const RIM_TYPEHID: u32 = 2;
 const RIDI_DEVICEINFO: u32 = 0x2000_000B;
 const RID_INPUT: u32 = 0x1000_0003;
 const RIDEV_INPUTSINK: u32 = 0x0000_0100;
+const RIDEV_DEVNOTIFY: u32 = 0x0000_2000;
+/// `WM_INPUT_DEVICE_CHANGE` wParam values.
+pub const GIDC_ARRIVAL: usize = 1;
+pub const GIDC_REMOVAL: usize = 2;
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -310,22 +434,53 @@ unsafe extern "system" {
     ) -> u32;
 }
 
-/// Register the game window to receive RawInput HID gamepad/joystick reports (`WM_INPUT`).
+/// The Sony product id of a HID gamepad / joystick, `None` for anything else (or when the info call fails).
+fn sony_product(h: *mut c_void) -> Option<u32> {
+    let mut info = RidDeviceInfo {
+        cb_size: RID_DEVICE_INFO_SIZE,
+        ..Default::default()
+    };
+    let mut sz = RID_DEVICE_INFO_SIZE;
+    let r = unsafe {
+        GetRawInputDeviceInfoW(
+            h,
+            RIDI_DEVICEINFO,
+            (&mut info as *mut RidDeviceInfo).cast::<c_void>(),
+            &mut sz,
+        )
+    };
+    (r != u32::MAX
+        && info.dw_type == RIM_TYPEHID
+        && info.hid.dw_vendor_id == SONY_VENDOR_ID
+        && info.hid.us_usage_page == 0x01
+        && matches!(info.hid.us_usage, 0x04 | 0x05))
+    .then_some(info.hid.dw_product_id)
+}
+
+/// Cached [`sony_product`] by device handle.
+fn cached_sony_product(h: *mut c_void) -> Option<u32> {
+    let key = h as usize;
+    if let Ok(mut g) = DEVICES.lock() {
+        let map = g.get_or_insert_with(HashMap::new);
+        if let Some(v) = map.get(&key) {
+            return *v;
+        }
+        let v = sony_product(h);
+        map.insert(key, v);
+        return v;
+    }
+    sony_product(h)
+}
+
+/// Register the game window to receive RawInput HID gamepad/joystick reports (`WM_INPUT`) and their arrival /
+/// removal (`WM_INPUT_DEVICE_CHANGE`).
 pub fn register_raw_input(hwnd: *mut c_void) {
-    let devs = [
-        RawInputDevice {
-            us_usage_page: 0x01,
-            us_usage: 0x05, // Gamepad
-            dw_flags: RIDEV_INPUTSINK,
-            hwnd_target: hwnd,
-        },
-        RawInputDevice {
-            us_usage_page: 0x01,
-            us_usage: 0x04, // Joystick
-            dw_flags: RIDEV_INPUTSINK,
-            hwnd_target: hwnd,
-        },
-    ];
+    let devs = [0x05u16, 0x04].map(|usage| RawInputDevice {
+        us_usage_page: 0x01,
+        us_usage: usage, // Gamepad, Joystick
+        dw_flags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY,
+        hwnd_target: hwnd,
+    });
     let ok = unsafe {
         RegisterRawInputDevices(
             devs.as_ptr(),
@@ -333,9 +488,14 @@ pub fn register_raw_input(hwnd: *mut c_void) {
             std::mem::size_of::<RawInputDevice>() as u32,
         )
     };
-    if ok != 0 {
-        crate::log_line("controller: RawInput HID gamepad/joystick listener registered");
-    }
+    crate::log_line(&format!(
+        "controller: RawInput HID gamepad/joystick listener {} (hot-plug notices on)",
+        if ok != 0 {
+            "registered"
+        } else {
+            "NOT registered"
+        }
+    ));
 }
 
 /// Process a `WM_INPUT` message; if it's a Sony `VID_054C` controller report, translate to `XInputState`.
@@ -345,7 +505,7 @@ pub fn handle_wm_input(lparam: isize) {
     let mut size: u32 = 0;
     if unsafe { GetRawInputData(hraw, RID_INPUT, std::ptr::null_mut(), &mut size, hdr_sz) } != 0
         || size < hdr_sz + 8
-        || size > 512
+        || size > 1024
     {
         return;
     }
@@ -362,63 +522,78 @@ pub fn handle_wm_input(lparam: isize) {
     {
         return;
     }
-    let hdr = unsafe { *(buf.as_ptr().cast::<RawInputHeader>()) };
+    let hdr = unsafe { std::ptr::read_unaligned(buf.as_ptr().cast::<RawInputHeader>()) };
     if hdr.dw_type != RIM_TYPEHID {
         return;
     }
-    let mut info = RidDeviceInfo {
-        cb_size: std::mem::size_of::<RidDeviceInfo>() as u32,
-        dw_type: 0,
-        hid: RidDeviceInfoHid {
-            dw_vendor_id: 0,
-            dw_product_id: 0,
-            dw_version_number: 0,
-            us_usage_page: 0,
-            us_usage: 0,
-        },
-        _pad: [0u8; 16],
-    };
-    let mut info_sz = info.cb_size;
-    if unsafe {
-        GetRawInputDeviceInfoW(
-            hdr.h_device,
-            RIDI_DEVICEINFO,
-            (&mut info as *mut RidDeviceInfo).cast::<c_void>(),
-            &mut info_sz,
-        )
-    } == u32::MAX
-        || info.hid.dw_vendor_id != SONY_VENDOR_ID
-    {
+    let Some(pid) = cached_sony_product(hdr.h_device) else {
         return;
+    };
+    if !SONY_HID_DETECTED.swap(true, Ordering::AcqRel) {
+        crate::log_line(&format!(
+            "controller: PlayStation pad reporting (VID 054C PID {pid:04X})"
+        ));
     }
-    SONY_HID_DETECTED.store(true, Ordering::Release);
     let hid_hdr_off = hdr_sz as usize;
-    let hid_hdr = unsafe { *(buf.as_ptr().add(hid_hdr_off).cast::<RawHidHeader>()) };
+    let hid_hdr =
+        unsafe { std::ptr::read_unaligned(buf.as_ptr().add(hid_hdr_off).cast::<RawHidHeader>()) };
     let data_off = hid_hdr_off + std::mem::size_of::<RawHidHeader>();
     let rep_len = hid_hdr.dw_size_hid as usize;
-    if data_off + rep_len > buf.len() {
+    if rep_len == 0 || data_off + rep_len > buf.len() {
         return;
     }
-    let report = &buf[data_off..data_off + rep_len];
-    if let Some(gp) = parse_sony_hid_report(info.hid.dw_product_id, report) {
-        let active = gp.buttons != 0
-            || gp.left_trigger > 30
-            || gp.right_trigger > 30
-            || gp.thumb_lx.unsigned_abs() > 7849
-            || gp.thumb_ly.unsigned_abs() > 7849
-            || gp.thumb_rx.unsigned_abs() > 8689
-            || gp.thumb_ry.unsigned_abs() > 8689;
+    // several reports may be batched (dwCount): the last is the newest
+    let count = hid_hdr.dw_count.max(1) as usize;
+    let last = data_off + rep_len * (count - 1);
+    let report = if last + rep_len <= buf.len() {
+        &buf[last..last + rep_len]
+    } else {
+        &buf[data_off..data_off + rep_len]
+    };
+    if let Some(gp) = parse_sony_hid_report(pid, report) {
         let pkt = SONY_PKT.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut g) = SONY_STATE.lock() {
-            *g = Some(XInputState {
-                packet_number: pkt,
-                gamepad: gp,
+            *g = Some(SonyState {
+                state: XInputState {
+                    packet_number: pkt,
+                    gamepad: gp,
+                },
+                device: hdr.h_device as usize,
+                at: Instant::now(),
             });
         }
-        if active {
+        if gamepad_active(&gp) {
             crate::ui_state::note_playstation_input();
         }
     }
+}
+
+/// `WM_INPUT_DEVICE_CHANGE`: a pad arrived or left. A removed Sony pad's state is cleared at once; the presence
+/// is scanned again either way.
+pub fn handle_device_change(wparam: usize, lparam: isize) {
+    let dev = lparam as usize;
+    if wparam == GIDC_REMOVAL {
+        if let Ok(mut g) = DEVICES.lock()
+            && let Some(map) = g.as_mut()
+        {
+            map.remove(&dev);
+        }
+        if let Ok(mut g) = SONY_STATE.lock()
+            && g.as_ref().is_some_and(|s| s.device == dev)
+        {
+            *g = None;
+            crate::log_line("controller: PlayStation pad removed - its state cleared");
+        }
+    }
+    let sony = refresh_sony_hid_presence();
+    crate::log_line(&format!(
+        "controller: device {} (handle {dev:#X}); sony_vid_054c_hid={sony}",
+        if wparam == GIDC_ARRIVAL {
+            "arrived"
+        } else {
+            "removed"
+        }
+    ));
 }
 
 /// Scan connected HID devices for a Sony PlayStation controller (`VID_054C`).
@@ -435,44 +610,17 @@ pub fn refresh_sony_hid_presence() -> bool {
     if got == u32::MAX {
         return SONY_HID_DETECTED.load(Ordering::Relaxed);
     }
-    let mut found_sony = false;
-    for dev in &list[..got as usize] {
-        if dev.dw_type != RIM_TYPEHID {
-            continue;
-        }
-        let mut info = RidDeviceInfo {
-            cb_size: std::mem::size_of::<RidDeviceInfo>() as u32,
-            dw_type: 0,
-            hid: RidDeviceInfoHid {
-                dw_vendor_id: 0,
-                dw_product_id: 0,
-                dw_version_number: 0,
-                us_usage_page: 0,
-                us_usage: 0,
-            },
-            _pad: [0u8; 16],
-        };
-        let mut sz = info.cb_size;
-        let r = unsafe {
-            GetRawInputDeviceInfoW(
-                dev.h_device,
-                RIDI_DEVICEINFO,
-                (&mut info as *mut RidDeviceInfo).cast::<c_void>(),
-                &mut sz,
-            )
-        };
-        if r != u32::MAX
-            && info.dw_type == RIM_TYPEHID
-            && info.hid.dw_vendor_id == SONY_VENDOR_ID
-            && info.hid.us_usage_page == 0x01
-            && matches!(info.hid.us_usage, 0x04 | 0x05)
-        {
-            found_sony = true;
-            break;
-        }
+    let found = list[..got as usize]
+        .iter()
+        .filter(|d| d.dw_type == RIM_TYPEHID)
+        .find_map(|d| sony_product(d.h_device));
+    if let Some(pid) = found {
+        crate::log_line(&format!(
+            "controller: PlayStation pad present (PID {pid:04X})"
+        ));
     }
-    SONY_HID_DETECTED.store(found_sony, Ordering::Release);
-    found_sony
+    SONY_HID_DETECTED.store(found.is_some(), Ordering::Release);
+    found.is_some()
 }
 
 /// Initialize controller prompt preferences from `config/opfor.ini` and scan Sony HID devices.
@@ -482,11 +630,10 @@ pub fn init(opfor_root: &Path) {
     let pref = parse_prompt_pref(&ini);
     PROMPT_PREF.store(pref as u8, Ordering::Release);
     let sony = refresh_sony_hid_presence();
-    let vp = parse_virtual_pad(&ini);
-    VIRTUAL_PAD_ENABLED.store(vp, Ordering::Release);
     crate::input_scheme::init(opfor_root);
+    crate::pad::init(opfor_root, &ini);
     crate::log_line(&format!(
-        "controller: initialized (pref={pref:?}, sony_vid_054c_hid={sony}, virtual_pad={vp}, active_pad={:?})",
+        "controller: initialized (pref={pref:?}, sony_vid_054c_hid={sony}, active_pad={:?})",
         active_gamepad_device()
     ));
 }
@@ -537,36 +684,109 @@ mod tests {
     }
 
     #[test]
-    fn parses_ds4_and_dualsense_hid_reports_to_xinput() {
+    fn host03_rid_device_info_is_windows_32_bytes() {
+        // RID_DEVICE_INFO on x86 and x64: cbSize + dwType + a 24-byte union (the keyboard member)
+        assert_eq!(std::mem::size_of::<RidDeviceInfo>(), 32);
+        assert_eq!(std::mem::offset_of!(RidDeviceInfo, hid), 8);
+        assert_eq!(std::mem::size_of::<RidDeviceInfoHid>(), 16);
+    }
+
+    #[test]
+    fn parses_ds4_and_dualsense_usb_reports_to_xinput() {
         // DS4 USB report 0x01: Cross (0x20) + D-Pad Up (0x00), L1 (0x01), L2=200, R2=255
         let ds4 = [0x01, 128, 0, 255, 128, 0x20, 0x01, 0, 200, 255];
         let gp = parse_sony_hid_report(PID_DS4_V2, &ds4).unwrap();
-        assert_eq!(gp.buttons, 0x1000 | 0x0001 | 0x0100); // A | Up | LB
+        assert_eq!(gp.buttons, xb::A | xb::DPAD_UP | xb::LEFT_SHOULDER);
         assert_eq!(gp.left_trigger, 200);
         assert_eq!(gp.right_trigger, 255);
         assert!(gp.thumb_ly > 30_000); // Y inverted up -> positive
         assert!(gp.thumb_rx > 30_000);
 
-        // DualSense USB report 0x01: Circle (0x40) + hat neutral (0x08), Options (0x20), L2=10, R2=180
-        let ds5 = [0x01, 128, 128, 128, 128, 10, 180, 0, 0x48, 0x20];
+        // DualSense USB report 0x01 (64 bytes): Circle (0x40) + hat neutral (0x08), Options (0x20), L2=10, R2=180
+        let mut ds5 = [0u8; 64];
+        ds5[..10].copy_from_slice(&[0x01, 128, 128, 128, 128, 10, 180, 0, 0x48, 0x20]);
         let gp5 = parse_sony_hid_report(PID_DUALSENSE, &ds5).unwrap();
-        assert_eq!(gp5.buttons, 0x2000 | 0x0010); // B | Start
+        assert_eq!(gp5.buttons, xb::B | xb::START);
         assert_eq!(gp5.left_trigger, 10);
         assert_eq!(gp5.right_trigger, 180);
     }
 
     #[test]
-    fn mv0_13_virtual_pad_parses_and_injects_state() {
-        assert!(!parse_virtual_pad(""));
-        assert!(parse_virtual_pad("[dev]\nvirtual_pad = 1\n"));
-        assert!(!parse_virtual_pad("[dev]\nvirtual_pad = 0\n"));
+    fn host03_parses_bluetooth_reports() {
+        // DS4 Bluetooth full report 0x11: two header bytes, then the USB layout
+        let mut bt = [0u8; 78];
+        bt[..12].copy_from_slice(&[0x11, 0xC0, 0x00, 128, 128, 0, 128, 0x18, 0x02, 0, 0, 77]);
+        let gp = parse_sony_hid_report(PID_DS4_V1, &bt).unwrap();
+        assert_eq!(gp.buttons, xb::X | xb::RIGHT_SHOULDER); // Square, hat 8 (neutral), R1
+        assert_eq!(gp.right_trigger, 77);
+        assert!(gp.thumb_rx < -30_000);
+        // DualSense Bluetooth full report 0x31: one header byte, then the USB layout
+        let mut ds5 = [0u8; 78];
+        ds5[..11].copy_from_slice(&[0x31, 0x01, 128, 128, 128, 255, 0, 99, 0, 0x88, 0x40]);
+        let gp5 = parse_sony_hid_report(PID_DUALSENSE, &ds5).unwrap();
+        assert_eq!(gp5.buttons, xb::Y | xb::LEFT_THUMB);
+        assert_eq!(gp5.right_trigger, 99);
+        assert!(gp5.thumb_ry < -30_000); // stick pulled down
+        // DualSense Bluetooth simple report 0x01 (10 bytes): DualShock 4 layout
+        let simple = [0x01, 128, 128, 128, 128, 0x24, 0x00, 0, 5, 6];
+        let gps = parse_sony_hid_report(PID_DUALSENSE, &simple).unwrap();
+        assert_eq!(gps.buttons, xb::A | xb::DPAD_DOWN);
+        assert_eq!((gps.left_trigger, gps.right_trigger), (5, 6));
+        // unknown report ids are ignored
+        assert!(parse_sony_hid_report(PID_DS4_V2, &[0x05, 0, 0]).is_none());
+    }
+
+    #[test]
+    fn host03_parses_dualshock3_usb_report() {
+        let mut r = [0u8; 49];
+        r[0] = 0x01;
+        r[2] = 0x08 | 0x10; // Start, Up
+        r[3] = 0x40 | 0x04; // Cross, L1
+        r[6] = 0;
+        r[7] = 128;
+        r[8] = 128;
+        r[9] = 128;
+        r[18] = 12;
+        r[19] = 250;
+        let gp = parse_sony_hid_report(PID_DS3, &r).unwrap();
+        assert_eq!(
+            gp.buttons,
+            xb::START | xb::DPAD_UP | xb::A | xb::LEFT_SHOULDER
+        );
+        assert_eq!((gp.left_trigger, gp.right_trigger), (12, 250));
+        assert!(gp.thumb_lx < -30_000);
+    }
+
+    #[test]
+    fn host03_stale_and_removed_sony_state_is_not_served() {
         let gp = XInputGamepad {
-            buttons: 0x1000,
-            right_trigger: 255,
+            buttons: xb::A,
             ..Default::default()
         };
-        inject_virtual_pad(gp);
-        let st = SONY_STATE.lock().unwrap().unwrap();
-        assert_eq!(st.gamepad, gp);
+        *SONY_STATE.lock().unwrap() = Some(SonyState {
+            state: XInputState {
+                packet_number: 1,
+                gamepad: gp,
+            },
+            device: 0x1234,
+            at: Instant::now(),
+        });
+        let mut out = XInputState::default();
+        assert!(poll_sony_xinput(&mut out));
+        assert_eq!(out.gamepad, gp);
+        // a removal of another device keeps it; of this one clears it
+        if let Ok(mut g) = SONY_STATE.lock()
+            && g.as_ref().is_some_and(|s| s.device == 0x9999)
+        {
+            *g = None;
+        }
+        assert!(poll_sony_xinput(&mut out));
+        *SONY_STATE.lock().unwrap() = Some(SonyState {
+            state: XInputState::default(),
+            device: 0x1234,
+            at: Instant::now() - Duration::from_millis(SONY_STALE_MS + 50),
+        });
+        assert!(!poll_sony_xinput(&mut out));
+        assert!(SONY_STATE.lock().unwrap().is_none());
     }
 }

@@ -704,6 +704,48 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         println!("  [{}/{}] {}: {out}", idx + 1, fbrbs.len(), rel.display());
     }
 
+    // BF43-SETUP-01: the WW2-built bundles (the four levels' rebuild bases and small bundles, ww2_common, the
+    // on-demand awards) assembled from their recipes where they are not installed yet: every entry from the player's
+    // stock BFBC2 folder, from the XBLA bundles just ported, or from the made store (the entries only the retired WW2
+    // rebuild made, filled by their producers as they are ported to Rust). A fresh install stops here, naming the
+    // producers still missing, instead of failing later on a level without PC shader databases.
+    let recipes =
+        flag_val(args, "--recipes").unwrap_or_else(|| crate::recipe_cli::default_recipes(&opfor_dir));
+    if recipes.is_dir() {
+        let made = flag_val(args, "--made").unwrap_or_else(|| crate::recipe_cli::default_made(&opfor_dir));
+        // BF43-FRESH: the made entries whose producers are ported, made from the player's own files first
+        println!("[Stage 2/3] Making the ported WW2 rebuild entries from the player's files (bf1943-made)...");
+        let ported_dist = mod_dir.join("ported").join("dist").join("xenon");
+        crate::recipe_cli::fill_made(
+            &xenolith,
+            &bfbc2_dir,
+            &raw_dir.join("dist").join("xenon"),
+            &ported_dist,
+            &ported_dist.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb"),
+            &recipes,
+            &made,
+        )?;
+        println!("[Stage 2/3] Assembling the WW2-built BF1943 bundles from their recipes...");
+        let rep = crate::recipe_cli::assemble_module(&opfor_dir, &bfbc2_dir, &recipes, &made, false, &[])?;
+        println!(
+            "  [BF1943 assemble] {} written ({} identical to the recipes' reference), {} already installed",
+            rep.written.len(),
+            rep.identical,
+            rep.kept.len()
+        );
+        if let Some((t, n, w)) = rep.mismatched.first() {
+            return Err(format!(
+                "BF1943 assemble: {} entries differ from their recipes (first: {t}: {n}: {w})",
+                rep.mismatched.len()
+            ));
+        }
+        if !rep.missing.is_empty() {
+            return Err(crate::recipe_cli::missing_message(&rep, &made));
+        }
+    } else {
+        println!("  [BF1943 assemble] no recipes at {}: skipped", recipes.display());
+    }
+
     // BF1943's US fonts: a Package-only overlay on the stock Package fonts bundle, with the font
     // textures from build_overlay-00 and never BF1943's own us_fonts.dbx (crate::fonts1943).
     let fonts_out = mod_dir.join("menu").join("shared").join("fonts_us-00.fbrb");
@@ -755,15 +797,25 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             // Frostbite's spec_loading_screen_s_root (0x0074EA9F) when loading from Play Now.
             if base_startup.is_file() {
                 for lv in ["WAKE_ISLAND_S", "GUADAL_CANAL", "IWO_JIMA_S", "CORAL_SEA"] {
-                    let _ = run_xenolith(
-                        &xenolith,
-                        &[
-                            "register-level".into(),
-                            base_startup.display().to_string(),
-                            lv.into(),
-                            "MP_012CQ".into(),
-                        ],
-                    );
+                    let mut reg: Vec<String> = vec![
+                        "register-level".into(),
+                        base_startup.display().to_string(),
+                        lv.into(),
+                        "MP_012CQ".into(),
+                    ];
+                    // BF43-FIX-06: the level's own title (`CORALSEA2`, ...) from its Xbox description, not the
+                    // donor's PORT VALDEZ (`era_tags::BF1943_TITLES` repairs older installs the same way)
+                    let own = raw_dir
+                        .join("dist")
+                        .join("xenon")
+                        .join("levels")
+                        .join(lv.to_ascii_lowercase())
+                        .join("ui")
+                        .join("multiplayer-00.fbrb");
+                    if own.is_file() {
+                        reg.extend(["--desc-from".into(), own.display().to_string()]);
+                    }
+                    let _ = run_xenolith(&xenolith, &reg);
                 }
             }
             let stock_startup = bfbc2_dir
@@ -1051,7 +1103,32 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
             .is_some_and(|e| e.eq_ignore_ascii_case("fbrb"))
     });
     crate::fn2_fix::fix_bundles(&bundles, false)?;
-    // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup
+    // BF43-FIX-06: the MP loading screen's game-mode tag for BF1943's Air Superiority (`airsuperiority` ->
+    // MP_GAMEMODE_AIRSUPERIORITY_NAME, laid out as Conquest), on the headers fixed above; idempotent
+    for b in [
+        mod_dir
+            .join("levels")
+            .join("ww2_common")
+            .join("loader-00.fbrb"),
+        mod_dir.join("menu").join("main").join("mainmenu-00.fbrb"),
+    ] {
+        if b.is_file() {
+            match run_xenolith(
+                &xenolith,
+                &[
+                    "bf1943".into(),
+                    "loading-screen".into(),
+                    b.display().to_string(),
+                    b.display().to_string(),
+                ],
+            ) {
+                Ok(msg) => println!("  [BF43-FIX-06] {}: {msg}", b.display()),
+                Err(e) => println!("  [BF43-FIX-06] {} warning: {e}", b.display()),
+            }
+        }
+    }
+    // ERA-TAGS: stamp MatchmakingModID = PACIFIC onto all BF1943 level descriptions + startup (and, BF43-FIX-06,
+    // the levels' own titles)
     let tag_rep = crate::era_tags::stamp_root(&opfor_dir, Some("bf1943"), false)?;
     println!(
         "  era-tags (PACIFIC): {} checked, {} updated",
@@ -1943,7 +2020,9 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
             );
             // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
             // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
-            // DICE-style shaders.dbx; every console database stripped.
+            // DICE-style shaders.dbx; every console database stripped. The stock donor databases are cached once in
+            // work\shader_donors, the folder bfbc1-mainmenu's Gunrack build uses too (round PORT-FRESH1: the two
+            // identical 1 GB caches, work\bfbc1\shader_donors and work\shader_donors, are one).
             let out_sh = run_xenolith(
                 &xenolith,
                 &[
@@ -1951,7 +2030,11 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     raw_lvl.display().to_string(),
                     lv_bundle.display().to_string(),
                     bfbc2_dir.display().to_string(),
-                    work_dir.join("shader_donors").display().to_string(),
+                    opfor_dir
+                        .join("work")
+                        .join("shader_donors")
+                        .display()
+                        .to_string(),
                     lv_bundle.display().to_string(),
                 ],
             )?;
@@ -2129,7 +2212,15 @@ fn port_bfbc1_streaming(
     );
     let sub_sns =
         std::env::temp_dir().join(format!("opfor_filtered_sns_{}.fbrb", std::process::id()));
-    write_fbrb(&sub_sns, ver_s, &filtered, false)?;
+    if let Err(e) = write_fbrb(&sub_sns, ver_s, &filtered, false) {
+        let _ = fs::remove_file(&sub_sns);
+        return Err(e);
+    }
+    // PORT-FRESH1: free the ~1.4 GB of kept streams before xenolith starts; xenolith builds the ~3.2 GB PC bundle
+    // in one allocation, and with the commit charge near its limit that allocation failed (`memory allocation of
+    // 3178627072 bytes failed`); holding these streams too only adds to the charge
+    drop(filtered);
+    drop(wanted);
     let mut cmd: Vec<String> = vec!["port-streaming-sounds".into()];
     for lp in &wave_bundles {
         cmd.push("--waves".into());

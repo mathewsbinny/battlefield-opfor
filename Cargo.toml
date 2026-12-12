@@ -4,9 +4,12 @@ members = [
     "crates/opfor-vfs",
     "crates/opfor-apt",
     "crates/opfor-host",
+    "crates/opfor-bots",
+    "crates/opfor-bots-abi",
     "crates/opfor-launcher",
     "crates/opfor-cli",
     "crates/opfor-setup",
+    "tools/docs-check",
 ]
 
 [workspace.package]

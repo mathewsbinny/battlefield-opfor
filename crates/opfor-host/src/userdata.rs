@@ -71,6 +71,12 @@ pub mod rules {
         Root::Path(if absolute { p } else { install_root.join(p) })
     }
 
+    /// The `[paths] userdata` value in effect: the environment override when set, else the ini's.
+    #[must_use]
+    pub fn userdata_setting(env: Option<&str>, ini: Option<&str>) -> String {
+        env.or(ini).unwrap_or_default().to_string()
+    }
+
     /// `%NAME%` expansion (unknown names stay as written, as `ExpandEnvironmentStrings` leaves them).
     #[must_use]
     pub fn expand_env(s: &str, get: impl Fn(&str) -> Option<String>) -> String {
@@ -255,7 +261,10 @@ unsafe extern "system" {
     fn FindWindowA(cls: LPCSTR, title: LPCSTR) -> HWND;
 }
 
+/// The environment variable that overrides `[paths] userdata`.
+pub const USERDATA_ENV: &str = "OPFOR_USERDATA";
 static ROOT: OnceLock<rules::Root> = OnceLock::new();
+static INSTALL_ROOT: OnceLock<std::path::PathBuf> = OnceLock::new();
 static DEFAULT_SETTINGS: OnceLock<String> = OnceLock::new();
 static PREPARED: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
 static REDIRECT: AtomicBool = AtomicBool::new(false);
@@ -274,7 +283,15 @@ fn log_once(msg: String) {
 
 /// Read `[paths] userdata` and the default settings; called before the import table is resolved.
 pub fn init(install_root: &Path, opfor_ini: &str, default_settings: String) {
-    let cfg = crate::ini::get(opfor_ini, "paths", "userdata").unwrap_or_default();
+    // `OPFOR_USERDATA` (HOST-02, live test rounds): overrides `[paths] userdata` without editing opfor.ini
+    let env = std::env::var(USERDATA_ENV)
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let cfg = rules::userdata_setting(
+        env.as_deref(),
+        crate::ini::get(opfor_ini, "paths", "userdata").as_deref(),
+    );
+    let _ = INSTALL_ROOT.set(install_root.to_path_buf());
     let root = rules::parse_root(&cfg, install_root, |s| {
         rules::expand_env(s, |n| std::env::var(n).ok())
     });
@@ -354,6 +371,12 @@ pub fn active_documents() -> Option<PathBuf> {
                 String::new()
             }
         ));
+        // HOST-02: the era's console pad layout, after the player's own files are in place.
+        crate::pad::install_bindings(
+            &era_dir.join("BFBC2").join("input"),
+            folder,
+            INSTALL_ROOT.get().map(PathBuf::as_path),
+        );
     }
     Some(era_dir)
 }
