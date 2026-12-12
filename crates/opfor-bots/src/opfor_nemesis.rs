@@ -1433,6 +1433,34 @@ pub struct BotCombatState {
     pub threat: Option<(u32, f32)>,
 }
 
+/// Round BOT-DETECT: the `bot_detect_human` log line when bot `bot` first has human `threat` as its visible primary
+/// threat this life (`seen` holds the (bot, human) pairs already logged; a dead bot's pairs are cleared, so each life
+/// logs again). `t` is the host clock, seconds; `dist_m` the live distance between them.
+pub fn first_human_sight(
+    seen: &mut BTreeSet<(u32, u32)>,
+    bot: u32,
+    bot_alive: bool,
+    st: Option<BotCombatState>,
+    is_human: impl Fn(u32) -> bool,
+    dist_m: impl Fn(u32) -> Option<f32>,
+    t: f32,
+) -> Option<String> {
+    if !bot_alive {
+        seen.retain(|&(b, _)| b != bot);
+        return None;
+    }
+    let st = st.filter(|s| s.visible > 0)?;
+    let (human, threat_m) = st.threat.filter(|&(h, _)| is_human(h))?;
+    if !seen.insert((bot, human)) {
+        return None;
+    }
+    let d = dist_m(human).unwrap_or(threat_m);
+    Some(format!(
+        r#"{{"ev":"bot_detect_human","t":{t:.2},"pid":{bot},"human":{human},"dist_m":{d:.1},"intent":"{:?}","firing":{}}}"#,
+        st.intent, st.firing
+    ))
+}
+
 /// The facing (Nemesis yaw) a command gives its bot: where it aims, else where it moves; `None` without either
 /// (round BOT-38: the soldier turns to the aim it is given, `0x006A_6460`).
 pub fn facing_yaw(cmd: &AgentCommand) -> Option<f32> {
@@ -1569,6 +1597,8 @@ static BOT_DECIDE_LINES: AtomicU32 = AtomicU32::new(0);
 static BOT_SCORING_JOIN: AtomicBool = AtomicBool::new(true);
 /// The frame each player's pose was last logged at (cw13-live).
 static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> = Mutex::new(std::collections::BTreeMap::new());
+/// The (bot, human) pairs whose first sight this life was logged (round BOT-DETECT, [`first_human_sight`]).
+static HUMAN_SIGHTS: Mutex<BTreeSet<(u32, u32)>> = Mutex::new(BTreeSet::new());
 static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
@@ -1703,7 +1733,11 @@ pub fn classify_agent_role(name_sid: &str) -> AgentRole {
 
 #[derive(Copy, Clone)]
 struct LiveEntityState {
+    /// In Nemesis, with the side it was spawned on (`spawned_team`). Nemesis takes an entity's side only at its
+    /// spawn (an `EntityUpdate` carries none), so an entity joins Nemesis once it is on a playing team, and a team
+    /// change is a despawn then a fresh spawn (round BOT-DETECT).
     spawned: bool,
+    spawned_team: u16,
     has_pos: bool,
     last_pos_fb: [f32; 3],
     last_move_target_fb: [f32; 3],
@@ -1722,6 +1756,7 @@ impl Default for LiveEntityState {
     fn default() -> Self {
         Self {
             spawned: false,
+            spawned_team: 0,
             has_pos: false,
             last_pos_fb: [0.0; 3],
             last_move_target_fb: [0.0; 3],
@@ -1864,6 +1899,11 @@ impl FrameBatcher {
         let pa = self.entities.get(&a).filter(|e| e.alive && e.has_pos)?.last_pos_fb;
         let pb = self.entities.get(&b).filter(|e| e.alive && e.has_pos)?.last_pos_fb;
         Some(((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2) + (pa[2] - pb[2]).powi(2)).sqrt())
+    }
+
+    /// Whether `pid` is a human player observed this match (not a virtual bot).
+    pub fn is_human(&self, pid: u32) -> bool {
+        self.entities.get(&pid).is_some_and(|e| !e.is_ai)
     }
 
     /// The vehicle and seat tracker (fed by the live hooks between frames).
@@ -2218,9 +2258,18 @@ impl FrameBatcher {
                 in_vehicle: ent.in_vehicle,
                 cues: ent.cues,
             };
-            if !ent.spawned {
-                ent.spawned = true;
-                snap.spawns.push(rec);
+            // Round BOT-DETECT: a human's ServerPlayer ticks for some seconds on team 0 before it joins a side (live
+            // train 5, nav-bake probe: 146-366 frames); spawned then, it stayed of no side and no bot ever saw it.
+            if ent.spawned && ent.spawned_team != ent.team_id {
+                // Despawns come after spawns in a Nemesis step: the fresh spawn waits for the next frame.
+                ent.spawned = false;
+                snap.despawns.push(rec.entity_id);
+            } else if !ent.spawned {
+                if crate::bot_squads::is_playing_team(ent.team_id) {
+                    ent.spawned = true;
+                    ent.spawned_team = ent.team_id;
+                    snap.spawns.push(rec);
+                }
             } else {
                 snap.updates.push(rec);
             }
@@ -4030,10 +4079,23 @@ mod ais_hooks {
                         .as_ref()
                         .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
                 );
-                aim_target = adapter
-                    .combat_state(ps.pid)
+                let st = adapter.combat_state(ps.pid);
+                aim_target = st
                     .and_then(|st| st.threat)
                     .map(|(t, d)| (t, batcher.distance_between(ps.pid, t).unwrap_or(d)));
+                if let Ok(mut seen) = super::HUMAN_SIGHTS.try_lock()
+                    && let Some(line) = super::first_human_sight(
+                        &mut seen,
+                        ps.pid,
+                        ps.alive,
+                        st,
+                        |h| batcher.is_human(h),
+                        |h| batcher.distance_between(ps.pid, h),
+                        seat_clock_s(),
+                    )
+                {
+                    crate::host::log_line(&line);
+                }
             }
             let out = batcher.observe_and_maybe_step(
                 adapter,
@@ -7290,6 +7352,171 @@ mod tests {
             .tactical_memory_mut(FactionId(1))
             .human_route_heat_at(fb_to_nemesis([1.0, 0.0, 0.0]));
         assert!(heat > 0.0, "human movement should heat Phoenix human-route memory");
+    }
+
+    /// Frames (30 Hz) until bot pid 1 (team 1, at the origin, facing +x) sees the human (pid 0, as live) as its
+    /// visible primary threat; `None` within 3 s. The human is observed first for `team0_frames` frames dead on team
+    /// 0 (a ServerPlayer before it joins a side), then alive on `team` at `human_fb`, standing still.
+    fn frames_to_see_human(team0_frames: u32, team: u16, human_fb: [f32; 3], cover: Option<f32>) -> Option<u32> {
+        let mut adapter = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        if let Some(density) = cover {
+            let mut g = nemesis_ai::ConcealmentGrid::new([-200.0, -200.0], 2.0);
+            g.add_volume(nemesis_ai::FoliageVolume {
+                base: fb_to_nemesis(human_fb),
+                radius: 2.0,
+                height: 2.5,
+                density,
+                opaque: false,
+            });
+            adapter.set_concealment(Some(g));
+        }
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let obs = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, pid, team, ai, alive, pos| {
+            b.observe_and_maybe_step(
+                a,
+                pid,
+                team,
+                ai,
+                alive,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                pos,
+                dt,
+                100,
+                100,
+            )
+        };
+        for _ in 0..team0_frames {
+            obs(&mut b, &mut adapter, 1, 1, true, true, Some([0.0, 0.0, 0.0]));
+            obs(&mut b, &mut adapter, 0, 0, false, false, None);
+        }
+        for f in 0..90 {
+            obs(&mut b, &mut adapter, 1, 1, true, true, Some([0.0, 0.0, 0.0]));
+            obs(&mut b, &mut adapter, 0, team, false, true, Some(human_fb));
+            if adapter
+                .combat_state(1)
+                .is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0))
+            {
+                return Some(f);
+            }
+        }
+        None
+    }
+
+    /// Round BOT-DETECT ("the bots can't detect me at all"): the human's ServerPlayer ticks on team 0 before it joins a
+    /// side; spawned into Nemesis then, it had no side for the whole match and no bot ever saw it (live train 5: 0
+    /// `bot_aware` on the human, 0 bot threats on it, with it in view at 3-60 m). In the open, in range and in
+    /// front, a bot now sees it within a believable reaction time; far or in cover it takes longer (never omniscient).
+    #[test]
+    fn a_human_who_joins_a_side_late_is_seen_in_the_open_and_cover_still_slows_it() {
+        let near = frames_to_see_human(30, 2, [20.0, 0.0, 0.0], None);
+        let near = near.expect("a human 20 m in front in the open, after 1 s on team 0, is never seen");
+        assert!(
+            (2..=30).contains(&near),
+            "seen after {near} frames (want 2..=30: not instant, under 1 s)"
+        );
+        // Joined at once: the same.
+        assert_eq!(frames_to_see_human(0, 2, [20.0, 0.0, 0.0], None), Some(near));
+        // Far: still seen, more slowly.
+        let far = frames_to_see_human(0, 2, [110.0, 0.0, 0.0], None).expect("110 m in the open: seen within 3 s");
+        assert!(far > near, "110 m ({far} frames) must take longer than 20 m ({near})");
+        let covered = frames_to_see_human(30, 2, [20.0, 0.0, 0.0], Some(0.5));
+        assert!(
+            covered.is_none_or(|c| c > near),
+            "in foliage ({covered:?} frames) must take longer than in the open ({near})"
+        );
+        // Behind the bot: not seen at all.
+        assert_eq!(frames_to_see_human(30, 2, [-20.0, 0.0, 0.0], None), None);
+        // Teammate: never a threat.
+        assert_eq!(frames_to_see_human(30, 1, [20.0, 0.0, 0.0], None), None);
+    }
+
+    #[test]
+    fn a_bots_first_sight_of_a_human_is_logged_once_a_life() {
+        let st = |visible, threat| {
+            Some(BotCombatState {
+                intent: HighLevelIntent::Engage,
+                firing: false,
+                contacts: 1,
+                visible,
+                threat: Some((threat, 20.0)),
+            })
+        };
+        let human = |h: u32| h == 0;
+        let dist = |_| Some(19.5);
+        let mut seen = BTreeSet::new();
+        // Heard, not seen: no line; a bot as the threat: no line.
+        assert!(first_human_sight(&mut seen, 1, true, st(0, 0), human, dist, 1.0).is_none());
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 5), human, dist, 1.0).is_none());
+        let line = first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 2.0).expect("first sight");
+        assert!(line.contains(r#""ev":"bot_detect_human""#) && line.contains(r#""human":0"#) && line.contains("19.5"));
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 3.0).is_none());
+        // A new life logs again.
+        assert!(first_human_sight(&mut seen, 1, false, None, human, dist, 4.0).is_none());
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 5.0).is_some());
+    }
+
+    #[test]
+    fn a_human_who_changes_team_is_seen_on_the_new_side() {
+        let mut adapter = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let mut seen = None;
+        for f in 0..120u32 {
+            // On the bot's own team for 1 s, then switches to the other side.
+            let team = if f < 30 { 1 } else { 2 };
+            let _ = b.observe_and_maybe_step(
+                &mut adapter,
+                1,
+                1,
+                true,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([0.0, 0.0, 0.0]),
+                dt,
+                100,
+                100,
+            );
+            let _ = b.observe_and_maybe_step(
+                &mut adapter,
+                0,
+                team,
+                false,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([20.0, 0.0, 0.0]),
+                dt,
+                100,
+                100,
+            );
+            let st = adapter.combat_state(1);
+            if f < 30 {
+                assert!(
+                    st.is_none_or(|s| s.threat.is_none()),
+                    "a teammate is a threat at frame {f}"
+                );
+            } else if seen.is_none() && st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)) {
+                seen = Some(f - 30);
+            }
+        }
+        let seen = seen.expect("a human who switched to the enemy side is never seen");
+        assert!(seen <= 30, "seen {seen} frames after the switch (want under 1 s)");
     }
 
     #[test]
