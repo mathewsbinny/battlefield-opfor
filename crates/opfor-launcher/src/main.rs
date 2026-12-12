@@ -139,6 +139,8 @@ struct OpforApp {
     running_game: Option<Child>,
     launch_started: Option<Instant>,
     curtain_active: bool,
+    /// GFX-01: the Dx9 notice for the era last entered (read when it is entered and after a match).
+    gfx_notice: Option<String>,
 }
 
 impl OpforApp {
@@ -189,6 +191,7 @@ impl OpforApp {
             running_game: None,
             launch_started: None,
             curtain_active: false,
+            gfx_notice: None,
         };
         app.refresh_cache();
         app
@@ -234,6 +237,7 @@ impl OpforApp {
             );
             return;
         }
+        self.gfx_notice = dx9_notice(&self.root, mode, &self.modules);
         if let Some(direct_engine_mode) = self.ui_state.select_mode(mode) {
             self.selected_level = None;
             self.launch_match(direct_engine_mode);
@@ -300,6 +304,9 @@ impl OpforApp {
                     era.display_name(),
                     if level.is_empty() { "menu" } else { &level }
                 );
+                if let Some(notice) = dx9_notice(&self.root, mode, &self.modules) {
+                    self.status_line = format!("{} {notice}", self.status_line);
+                }
             }
             Err(e) => {
                 self.status_line = format!("Failed to launch {}: {e}", exe.display());
@@ -980,6 +987,14 @@ impl OpforApp {
                                 .font(FontId::monospace(12.0))
                                 .color(INK),
                             );
+                            if let Some(notice) = &self.gfx_notice {
+                                ui.add_space(10.0);
+                                ui.label(
+                                    RichText::new(notice)
+                                        .font(FontId::proportional(12.0))
+                                        .color(Color32::from_rgb(0xE0, 0xA0, 0x40)),
+                                );
+                            }
                             ui.add_space(22.0);
 
                             let busy = self.running_game.is_some();
@@ -1327,6 +1342,60 @@ fn load_display(path: &Path) -> (u32, u32, bool) {
         }
     }
     (w.max(960), h.max(540), fs_flag)
+}
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn SHGetFolderPathW(
+        hwnd: *mut std::ffi::c_void,
+        csidl: i32,
+        token: *mut std::ffi::c_void,
+        flags: u32,
+        out: *mut u16,
+    ) -> i32;
+}
+
+/// The user's Documents folder (the shell's lookup, as the host's).
+fn documents_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let mut buf = [0u16; 260];
+        let hr = unsafe {
+            SHGetFolderPathW(
+                std::ptr::null_mut(),
+                0x0005, // CSIDL_PERSONAL
+                std::ptr::null_mut(),
+                0,
+                buf.as_mut_ptr(),
+            )
+        };
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
+        if hr == 0 && len > 0 {
+            return Some(PathBuf::from(String::from_utf16_lossy(&buf[..len])));
+        }
+    }
+    env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Documents"))
+}
+
+/// GFX-01: the one-line notice when the era's `settings.ini` forces Dx9 where Dx9 is not faithful yet (BF1943,
+/// BFBC1; BFBC2's folder when the Onslaught levels are installed). The host keeps the ported eras on `auto`
+/// (Dx11, then Dx10, then Dx9); only a Dx9 the player chose stays.
+fn dx9_notice(root: &Path, mode: ModeId, modules: &[ModuleManifest]) -> Option<String> {
+    use opfor_vfs::gfx;
+    use opfor_vfs::userdata;
+    let opfor_ini = fs::read_to_string(root.join("config").join("opfor.ini")).unwrap_or_default();
+    let env_root = env::var(userdata::USERDATA_ENV).ok();
+    let dir = userdata::resolve_root(env_root.as_deref(), &opfor_ini, root, |n| env::var(n).ok())
+        .dir(documents_dir().as_deref())?;
+    let ini = fs::read_to_string(userdata::era_settings_ini(&dir, mode)).ok()?;
+    if gfx::read_dx_setting(&ini) != gfx::DxSetting::Dx9 {
+        return None;
+    }
+    let onslaught = modules
+        .iter()
+        .any(|m| m.id == "onslaught" && m.enabled && m.has_content_bundles());
+    gfx::dx9_notice(mode, onslaught)
 }
 
 fn save_display(path: &Path, w: u32, h: u32, fullscreen: bool) {
