@@ -6,8 +6,13 @@
 # Licensing:
 #   - battlefield-opfor (Setup.exe, OPFOR.exe, OPFOREngine.exe, opfor_bots.dll, utility/opfor-cli.exe) is MIT-licensed.
 #   - utility/xenolith.exe is built from the exact pinned xenolith commit with `--features frostbite,xma`
-#     (linking x360-xma, LGPL-2.1-or-later, across the separate process boundary); its licence text is
-#     bundled under THIRD_PARTY_LICENSES/xenolith-xma-LGPL-2.1.txt and linked in the release notes.
+#     (linking x360-xma, LGPL-2.1-or-later, across the separate process boundary).
+#   - utility/bfbc2.exe (optional, the suite's latest release) statically links the same x360-xma. It is bundled
+#     only with the suite release's licence files, and its SHA-256 must match the release's.
+#   - Round LGPL-NOTICES: the zip holds THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt and THIRD-PARTY-NOTICES.txt (per
+#     program: x360-xma, its licence, the exact source URL and commit, the relinking note).
+#     tools/release_notices.ps1 -Stage fails the release if a bundled program lacks them; checks.yml runs its
+#     -SelfTest on every push.
 name: release
 
 on:
@@ -128,19 +133,80 @@ jobs:
           Copy-Item target/release/opfor-cli.exe "$stage/utility/opfor-cli.exe"
           Copy-Item "$xenDir/target/release/xenolith.exe" "$stage/utility/xenolith.exe"
 
-          # Optional: bundle latest bfbc2.exe from bfbc2-tool-suite releases for offline MP navmesh building
+          # The LGPL notices (round LGPL-NOTICES): xenolith.exe and, when bundled, bfbc2.exe statically link
+          # xenolith's x360-xma (LGPL-2.1-or-later). THIRD-PARTY-NOTICES.txt names, per program, the decoder, its
+          # licence, its exact source URL and commit, and the relinking note; tools/release_notices.ps1 checks it.
+          $xenUrl = '${{ steps.meta.outputs.xenolith_url }}' -replace '\.git$', ''
+          $xenRev = '${{ steps.meta.outputs.xenolith_rev }}'
+          Copy-Item "$xenDir/platform/x360-xma/LICENSE" "$stage/THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt"
+          $sections = @(@"
+          == utility/xenolith.exe
+            xenolith's command-line tool, built from the pinned xenolith commit with its frostbite and xma
+            features. It links x360-xma, an XMA2 decoder translated from FFmpeg's libavcodec/wmaprodec.c.
+            Licence: x360-xma is GNU Lesser General Public License 2.1 or later (LGPL-2.1-or-later); its text is
+                     THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt. The rest of xenolith is MIT.
+            Source:  $xenUrl (platform/x360-xma), commit $xenRev
+            Relinking: the complete source of xenolith.exe, the decoder's included, is public at that commit, so
+                     it can be rebuilt with a changed decoder: cargo build --release -p xenolith --features
+                     frostbite,xma in that checkout.
+          "@)
+
+          # Optional: bundle latest bfbc2.exe from bfbc2-tool-suite releases for offline MP navmesh building. Only
+          # with its licence files: the suite's release ships LGPL-2.1.txt and THIRD-PARTY-NOTICES.txt (the
+          # decoder's source and commit, the suite's commit) beside it; without them bfbc2.exe is left out.
           $hasSuite = 'false'
+          $suiteRepo = 'mathewsbinny/bfbc2-tool-suite'
+          $suiteDl = Join-Path $env:RUNNER_TEMP 'suite-release'
+          if (Test-Path $suiteDl) { Remove-Item -Recurse -Force $suiteDl }
+          New-Item -ItemType Directory -Force $suiteDl | Out-Null
           try {
-            gh release download --repo mathewsbinny/bfbc2-tool-suite --pattern 'bfbc2.exe' --dir "$stage/utility" 2>$null
-            if ($LASTEXITCODE -eq 0 -and (Test-Path "$stage/utility/bfbc2.exe")) {
-              $hasSuite = 'true'
-              Write-Output "Bundled utility/bfbc2.exe from bfbc2-tool-suite latest release"
-            }
+            gh release download --repo $suiteRepo --dir $suiteDl --pattern 'bfbc2.exe' --pattern 'bfbc2.exe.sha256' `
+              --pattern 'LGPL-2.1.txt' --pattern 'THIRD-PARTY-NOTICES.txt' 2>$null
           } catch {
             Write-Output "Note: bfbc2.exe not fetched from bfbc2-tool-suite (continuing without optional navmesh tool)"
           }
           $global:LASTEXITCODE = 0
+          $why = $null
+          foreach ($f in 'bfbc2.exe', 'bfbc2.exe.sha256', 'LGPL-2.1.txt', 'THIRD-PARTY-NOTICES.txt') {
+            if (-not $why -and -not (Test-Path "$suiteDl/$f")) { $why = "the suite's release has no $f" }
+          }
+          if (-not $why) {
+            $want = ((Get-Content -Raw "$suiteDl/bfbc2.exe.sha256") -split '\s+')[0].ToLower()
+            $got = (Get-FileHash -Algorithm SHA256 "$suiteDl/bfbc2.exe").Hash.ToLower()
+            if ($want -ne $got) { $why = "bfbc2.exe's SHA-256 $got is not the release's $want" }
+          }
+          if (-not $why) {
+            $sn = Get-Content -Raw "$suiteDl/THIRD-PARTY-NOTICES.txt"
+            $xm = [regex]::Match($sn, 'Source:\s+(https://\S+) \(platform/x360-xma\), tag (\S+), commit ([0-9a-f]{40})')
+            $sm = [regex]::Match($sn, 'the suite at commit ([0-9a-f]{40})')
+            if (-not $xm.Success -or -not $sm.Success) { $why = "the suite's THIRD-PARTY-NOTICES.txt names no x360-xma source commit or suite commit" }
+          }
+          if ($why) {
+            Write-Output "Note: utility/bfbc2.exe not bundled: $why"
+          } else {
+            Copy-Item "$suiteDl/bfbc2.exe" "$stage/utility/bfbc2.exe"
+            $hasSuite = 'true'
+            $sUrl = "https://github.com/$suiteRepo"
+            $sRev = $sm.Groups[1].Value
+            $sections += @"
+          == utility/bfbc2.exe
+            The BFBC2 Tool Suite's command-line tool (MIT), from the suite's latest release, built from
+            $sUrl at commit $sRev. It statically links
+            x360-xma, an XMA2 decoder translated from FFmpeg's libavcodec/wmaprodec.c.
+            Licence: x360-xma is GNU Lesser General Public License 2.1 or later (LGPL-2.1-or-later); its text is
+                     THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt.
+            Source:  $($xm.Groups[1].Value) (platform/x360-xma), tag $($xm.Groups[2].Value), commit $($xm.Groups[3].Value)
+            Relinking: the complete corresponding source of bfbc2.exe is public: the suite at commit $sRev
+                     and the decoder at the commit above, which the suite's rust/Cargo.lock pins. To relink with a
+                     changed decoder, add a [patch] entry for x360-xma in the suite's rust/Cargo.toml and run
+                     cargo build --release -p bc2-cli in rust/.
+          "@
+            Write-Output "Bundled utility/bfbc2.exe from bfbc2-tool-suite latest release (suite $($sRev.Substring(0, 7)), x360-xma $($xm.Groups[3].Value.Substring(0, 7)))"
+          }
           "has_suite=$hasSuite" >> $env:GITHUB_OUTPUT
+          $head = "Battlefield OPFOR: third-party notices`n`nbattlefield-opfor's own programs are MIT-licensed (LICENSE). The programs below link x360-xma,`nwhich is under the GNU Lesser General Public License 2.1 or later. CREDITS.md lists the other credits.`n"
+          $body = ($sections | ForEach-Object { $_ -replace "`r`n", "`n" }) -join "`n`n"
+          [IO.File]::WriteAllText("$stage/THIRD-PARTY-NOTICES.txt", "$head`n$body`n")
 
           # Tracked config templates, WW2 split assets, docs, and licences
           Copy-Item -Recurse config "$stage/config"
@@ -149,9 +215,10 @@ jobs:
             Copy-Item -Recurse assets "$stage/assets"
           }
           Copy-Item LICENSE, CREDITS.md, README.md "$stage/"
-          if (Test-Path "$xenDir/platform/x360-xma/LICENSE") {
-            Copy-Item "$xenDir/platform/x360-xma/LICENSE" "$stage/THIRD_PARTY_LICENSES/xenolith-xma-LGPL-2.1.txt"
-          }
+
+          # every bundled program that links x360-xma has the LGPL text and its notice section, or no release
+          ./tools/release_notices.ps1 -Stage $stage
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
           New-Item -ItemType Directory -Force dist | Out-Null
           $zipName = "battlefield-opfor-$tag-win64.zip"
@@ -178,6 +245,7 @@ jobs:
         run: |
           $xenShort = $env:XEN_REV.Substring(0, 7)
           $suiteNote = if ($env:HAS_SUITE -eq 'true') { 'Included (`utility/bfbc2.exe`)' } else { 'Not bundled (optional; download from `bfbc2-tool-suite` Releases for offline MP navmesh building)' }
+          $suiteLicence = if ($env:HAS_SUITE -eq 'true') { ' ``utility/bfbc2.exe`` (the BFBC2 Tool Suite, MIT) statically links the same ``x360-xma`` (LGPL-2.1-or-later); the suite and the decoder are public source at the commits the notice names, so it can be rebuilt and relinked.' } else { '' }
           $notes = @"
           Prebuilt Windows release for **Battlefield OPFOR** (`$env:TAG`).
 
@@ -193,7 +261,7 @@ jobs:
 
           **Included binaries:** ``Setup.exe``, ``OPFOR.exe``, ``OPFOREngine.exe``, ``opfor_bots.dll``, ``utility/opfor-cli.exe``, ``utility/xenolith.exe``.
 
-          **Licences:** ``battlefield-opfor`` is MIT-licensed (``LICENSE``). ``utility/xenolith.exe`` is invoked across a separate process boundary and links ``x360-xma`` (LGPL-2.1-or-later, ``THIRD_PARTY_LICENSES/xenolith-xma-LGPL-2.1.txt``); its full source is at ``$env:XEN_URL`` commit ``$xenShort``.
+          **Licences:** ``battlefield-opfor`` is MIT-licensed (``LICENSE``). ``utility/xenolith.exe`` is invoked across a separate process boundary and links ``x360-xma`` (LGPL-2.1-or-later, ``THIRD_PARTY_LICENSES/x360-xma-LGPL-2.1.txt``); its full source is at ``$env:XEN_URL`` commit ``$xenShort``.$suiteLicence ``THIRD-PARTY-NOTICES.txt`` in the zip names each program's decoder source, exact commit and how to relink it.
           "@
           $assets = @($env:ZIP_PATH, "$($env:ZIP_PATH).sha256")
           gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null

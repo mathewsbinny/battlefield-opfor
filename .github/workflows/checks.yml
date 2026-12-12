@@ -63,6 +63,11 @@ jobs:
       - name: docs-check (links, hygiene, the documentation standard)
         run: cargo run --locked -q -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check
 
+      # round LGPL-NOTICES: release.yml must not bundle xenolith.exe or bfbc2.exe (both link x360-xma,
+      # LGPL-2.1-or-later) without the LGPL text and a notice naming the source URL, commit and relinking note
+      - name: Release LGPL notices (the check release.yml runs, against good and bad bundles)
+        run: ./tools/release_notices.ps1 -SelfTest
+
   checks:
     runs-on: windows-latest
     timeout-minutes: 60
