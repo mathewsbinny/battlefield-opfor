@@ -40,6 +40,44 @@ Live proof (NET-01 results.json): from a brand-new exe path under RenderDoc, the
 `net bind(sock 636, 0.0.0.0:38920 -> 127.0.0.1:38920 (loopback only)) -> 0 (WSA 0) by renderdoc.dll`, netstat shows
 only `127.0.0.1:38920`, and no new prompt appears.
 
+**NET-02 (2026-12-11, static; live proof by the live train): every network function guarded.** TEST-GAPS1's coverage
+table (`net_guard_coverage.rs`) listed 26 functions that could reach the network unguarded. None is imported by
+BFBC2Game.exe; another module in the process could call them. By the user's ruling (2026-12-11) all 26 are now hooked
+in place, in the same style (all start with the hot-patch prologue on this machine's SysWOW64 DLLs):
+- WinSock: `WSAConnectByNameA` / `W` (local names only), `WSAConnectByList` (every address loopback), `WSAJoinLeaf`
+  (loopback only), `GetAddrInfoExA` / `W` and `WSAAsyncGetHostByName` (local names only), `WSAAsyncGetHostByAddr` (as
+  `gethostbyaddr`), `getnameinfo` / `GetNameInfoW` (a host name only for a loopback address: otherwise the numeric
+  host, or a failure under `NI_NAMEREQD`), and the `ConnectEx` extension (wrapped in `WSAIoctl`'s look-up like
+  `WSASendMsg`'s; loopback only). A look-up whose function differs from the one already wrapped (a second provider,
+  an LSP) now fails with WSAEOPNOTSUPP, for both extensions, instead of handing out an unwrapped pointer.
+- `WinHttpGetProxyForUrl` (WPAD / PAC downloads): always fails (ERROR_WINHTTP_AUTODETECTION_FAILED).
+- `IcmpSendEcho2Ex` (loopback only) and `Icmp6SendEcho2` (`::1` only).
+- DNSAPI `DnsQuery_A` / `W` / `UTF8` and `DnsQueryEx`: local names only (DNS_ERROR_RCODE_NAME_ERROR otherwise).
+- WinINet `InternetOpenUrlA` / `W`, `InternetConnectA` / `W`, `HttpSendRequestA` / `W`, `HttpSendRequestExA` / `W`:
+  always fail (ERROR_INTERNET_CANNOT_CONNECT), as WinHTTP's connects do.
+
+The guard never loads DNSAPI or WinINet itself. A load watch (`LdrRegisterDllNotification`, registered from the TLS
+callback) hooks them when any module loads them, before `LoadLibrary` returns and before their DllMain runs, reading
+the exports from the mapped image (no loader call under the loader lock); an unload forgets the hooks and frees their
+stubs. The host log reads `network guard: wininet.dll loaded - 8 of 8 functions hooked in place`. The coverage table
+now has no gap kind at all: every entry is guarded or allowed with a reason.
+
+**Counting the guard (FIX-T5-UNINST, after live train 5).** 50 functions are hooked in place, plus `GetProcAddress`
+by import routing. The init line counts only what is hooked when `init` runs. In train 5 that was 38: WS2_32's 30
+from the TLS callback, plus the 8 of WinHTTP, IPHLPAPI and NETAPI32, which `init` loads itself. DNSAPI's 4 came when
+the game loaded it. WinINet's 8 never came, because nothing in the session loads WinINet. So after the level loaded,
+42 of 50 were hooked and the remaining 8 waited for their module. The `loaded - N of M` lines printed before the init
+line are already inside its total; adding them again gave train 5's figure of 50. The host now prints a coverage line
+at `init` and after each load or unload of a guarded module:
+`network guard: coverage - 42 of 50 functions hooked in place; not loaded (hooked when loaded): wininet.dll 8`. The
+live acceptance reads the last of these lines.
+
+The hooks are in place before a late module's first network call. The loader sends every load notification before it
+runs the new module's DllMain. A test (`modules_loaded_later_are_hooked`) registers a second notification after the
+guard's, loads WinINet and DNSAPI, and finds each of their guarded exports already jumping to its stub at that point.
+The load watch used to skip a guarded name that the image forwards to another module, or does not export, without
+logging anything. It now logs `not hooked in place: UNGUARDED` for that name, as it already did for a failed hook.
+
 ## The sites
 
 | Site | Address | Kind | Era | Verdict | Defects |
