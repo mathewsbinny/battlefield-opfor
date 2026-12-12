@@ -522,19 +522,7 @@ fn main() {
             }
         }
         if let Ok(mut guard) = hooks::STATE.lock() {
-            let mut st = hooks::GameModeState::new(installed_mask);
-            // BF1943's kit count (`opforKitCount`) is its installed kit set's (BF43-SETUP-03)
-            st.table.apply_installed_kit_set(&root);
-            log_line(&format!(
-                "BF1943 kit set {} ({} kits a side)",
-                opfor_vfs::kitsets::installed_bf1943(&root),
-                st.table.spec(ModeId::Bf1943).kit_count
-            ));
-            // BF1943+ (the Pacific set) shows BFBC2's deploy screen, which sends its commands once (BF43-FIX-11)
-            era_ui::set_bf1943_bfbc2_deploy_screen(
-                opfor_vfs::kitsets::installed_bf1943(&root) == opfor_vfs::kitsets::BF1943_PACIFIC,
-            );
-            *guard = Some(st);
+            *guard = Some(hooks::GameModeState::new(installed_mask));
         }
 
         // Read handoff from OPFOR.exe (`config/launch.ini`)
@@ -543,13 +531,24 @@ fn main() {
             for raw in txt.lines() {
                 let line = raw.trim();
                 if let Some(mode_str) = line.strip_prefix("mode=") {
-                    if let Some(mid) = ModeId::from_id(mode_str) {
+                    // an era id: BF1943+ (`bf1943plus`) runs on BF1943's engine mode (BF43-ERA-02)
+                    if let Some(era) = opfor_vfs::EraId::from_id(mode_str) {
                         if let Ok(mut guard) = hooks::STATE.lock() {
                             if let Some(st) = guard.as_mut() {
-                                let resolved = st.select_mode(mid);
+                                let resolved = st.select_mode(era.mode());
+                                // an overlay era without its module installed runs its base era
+                                let plus_installed = modules.iter().any(|m| {
+                                    m.enabled && m.era_id() == Some(opfor_vfs::EraId::Bf1943Plus)
+                                });
+                                let era = hooks::era_of(
+                                    resolved,
+                                    era == opfor_vfs::EraId::Bf1943Plus && plus_installed,
+                                );
+                                hooks::set_launch_era(era);
                                 log_line(&format!(
-                                    "launch.ini mode={} (menu_code={})",
+                                    "launch.ini mode={} (era {}, menu_code={})",
                                     st.table.spec(resolved).slug,
+                                    era.slug(),
                                     st.menu_code()
                                 ));
                             }
@@ -571,6 +570,25 @@ fn main() {
             .ok()
             .and_then(|g| g.as_ref().map(|s| s.active))
             .unwrap_or(ModeId::Bfbc2);
+        // the era: BF1943 Vanilla or BF1943+ on BF1943's engine mode, each with its own kit set (BF43-ERA-01 / -02)
+        let initial_era = hooks::active_era();
+        if let Ok(mut guard) = hooks::STATE.lock()
+            && let Some(st) = guard.as_mut()
+        {
+            // BF1943's kit count (`opforKitCount`) is the era's kit set's
+            st.table.apply_era(initial_era);
+            log_line(&format!(
+                "era {}: BF1943 kit set {} ({} kits a side)",
+                initial_era.slug(),
+                opfor_vfs::EraId::Bf1943Plus
+                    .kit_set()
+                    .filter(|_| initial_era == opfor_vfs::EraId::Bf1943Plus)
+                    .unwrap_or(opfor_vfs::kitsets::BF1943_VANILLA),
+                st.table.spec(ModeId::Bf1943).kit_count
+            ));
+        }
+        // BF1943+ (the Pacific set) shows BFBC2's deploy screen, which sends its commands once (BF43-FIX-11)
+        era_ui::set_bf1943_bfbc2_deploy_screen(initial_era == opfor_vfs::EraId::Bf1943Plus);
         ui_state::init(initial_mode);
         ui_state::init_custom_menu_pref(&root);
         controller::init(&root);
@@ -583,7 +601,8 @@ fn main() {
 
         // Initialize era-aware VFS (isolates per-game HUD/menu/minimap/font overlays to active era),
         // import overrides, offline server browser, and Onslaught HUD.
-        let router = VfsRouter::for_era(&root, &modules, initial_mode, skip_intro);
+        // BF1943+ reads its own module first, then Vanilla's (BF43-ERA-02)
+        let router = VfsRouter::for_era_id(&root, &modules, initial_era, skip_intro);
         imports::init(&root, router);
         // before the import table is resolved: the guard's routes are matched against every import
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
@@ -686,7 +705,7 @@ fn main() {
         let patched = unsafe { hooks::install_all() };
         let sb_hooks = unsafe { server_browser::install_hooks() };
         let prof_hooks = unsafe { profile::install(&root) };
-        let persist_hooks = unsafe { persistence::install(&root, initial_mode) };
+        let persist_hooks = unsafe { persistence::install(&root, initial_era) };
         let (lvl_hooks, lvl_expected) = unsafe { levelfix::install(initial_mode) };
         let pac_hooks = unsafe { pacific::install() };
         let (mode_table_snap, vietnam_offline) = hooks::STATE

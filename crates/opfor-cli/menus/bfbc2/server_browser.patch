@@ -25,5 +25,5 @@ server_browser.apt 34B13 5A 96 00 00 00 01 00 00 00 E0 31 04 00 B2 09 -> 59 4D 7
 # translation is displayed as written.
 server_browser.apt 2B154 A2 0D 87 00 01 00 00 00 17 96 00 00 01 00 00 00 9C FB 03 00 87 00 00 00 00 00 00 00 -> 96 00 00 00 01 00 00 00 9C FB 03 00 87 00 00 00 01 00 00 00 87 00 00 00 00 00 00 00   # mode label: unknown modes keep their own name
 
-# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+# Controller menus (battlefield-opfor's docs/dev/explanation/engine/menus-and-apt.md): the console pad navigation map
 server_browser.apt 21B70 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched

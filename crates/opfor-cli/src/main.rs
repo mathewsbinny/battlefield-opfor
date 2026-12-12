@@ -31,7 +31,7 @@ mod stext_guard;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, weaponicon1943, weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943, weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9};
 
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
@@ -251,7 +251,7 @@ fn print_usage() {
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli bfbc1-level-gamemode [--check] [--opfor <dir>]\n\
-           opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--kitset bf1943-vanilla|bf1943-pacific] [--opfor <dir>]\n\
+           opfor-cli era-tags [--check] [--era bfbc1|bf1943|bf1943plus] [--opfor <dir>]   (bf1943plus: build BF1943+'s overlay on Vanilla)\n\
            opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <id>] [--team <TeamData partition>]...   (the kit set a level holds, as a .kits file)\n\
            opfor-cli gm3-data [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
@@ -384,7 +384,7 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     // Always ensure MatchmakingModID (PACIFIC / BC1) is stamped onto all console level descriptions
     // in cache/startup-00.fbrb and per-era startup bundles (even after fresh registration or --repair).
-    let tag_rep = era_tags::stamp_root(root, None, false, None)?;
+    let tag_rep = era_tags::stamp_root(root, None, false)?;
     if tag_rep.entries_updated > 0 {
         println!(
             "era-tags: stamped {} level description(s) across startup/level bundles.",

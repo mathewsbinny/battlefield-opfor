@@ -6,14 +6,15 @@
 //! kits the level's `TeamData` lists, their names and their order are what that screen shows. `opfor-cli era-tags`
 //! writes a kit set into the installed level bundles; the mode table's `kit_count` is the installed kit set's.
 //!
-//! BF1943 has two kit sets ([`BF1943_KIT_SETS`]):
-//! - BF1943 Vanilla ([`bf1943_vanilla`], the default): BF1943's original three kits a side (Infantry, Rifleman,
-//!   Scout), shown by BF1943's own deploy screen.
-//! - the Pacific War's ([`bf1943_pacific`], BF43-SETUP-03): the retired Pacific War's four BFBC2-style kits a side
-//!   (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`, `KIT_MEDIC_NAM`, `KIT_RECON_NAM`) with BFBC2-donor weapons, shown by
-//!   the 4-card deploy path. It belongs to BF1943+.
+//! Two kit sets ship ([`BF1943_KIT_SETS`]), one per era on BF1943's engine mode (`EraId::kit_set`, BF43-ERA-01 /
+//! BF43-ERA-02); there is no switch between them any more:
+//! - BF1943 Vanilla's ([`bf1943_vanilla`]), the `bf1943` era's only set: BF1943's original three kits a side
+//!   (Infantry, Rifleman, Scout), shown by BF1943's own deploy screen.
+//! - the Pacific War's ([`bf1943_pacific`], BF43-SETUP-03), the `bf1943plus` era's: the retired Pacific War's four
+//!   BFBC2-style kits a side (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`, `KIT_MEDIC_NAM`, `KIT_RECON_NAM`) with
+//!   BFBC2-donor weapons, shown by the 4-card deploy path.
 //!
-//! Setup records which one is installed in `modules/bf1943/manifest.toml` (`kit_set`).
+//! Each era's `modules/<era>/manifest.toml` names its set (`kit_set`).
 
 /// One weapon of a kit: the BFBC2 weapon slot and the `SoldierWeaponAsset` partition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,11 +62,11 @@ pub struct KitSet {
 /// The number of weapon slots a BFBC2 soldier's `Weapons` array has.
 pub const WEAPON_SLOTS: u8 = 9;
 
-/// BF1943 Vanilla's kit set id (the default).
+/// BF1943 Vanilla's kit set id (the `bf1943` era's).
 pub const BF1943_VANILLA: &str = "bf1943-vanilla";
-/// The Pacific War's kit set id.
+/// The Pacific War's kit set id (the `bf1943plus` era's).
 pub const BF1943_PACIFIC: &str = "bf1943-pacific";
-/// BF1943's kit sets, the default first.
+/// The kit sets of the eras on BF1943's engine mode, Vanilla's first.
 pub const BF1943_KIT_SETS: [&str; 2] = [BF1943_VANILLA, BF1943_PACIFIC];
 
 const BF1943_VANILLA_TEXT: &str = include_str!("../data/kitsets/bf1943_vanilla.kits");
@@ -99,8 +100,9 @@ pub fn by_id(id: &str) -> Option<KitSet> {
     }
 }
 
-/// The kit set a BF1943 module manifest's text names: its `kit_set`, else (a manifest written before BF43-SETUP-03)
-/// the Pacific War's when it says `kit_count = 4` (the Pacific War's installs), else Vanilla's.
+/// The kit set a module manifest's text names: its `kit_set`, else (a manifest written before BF43-SETUP-03) the
+/// Pacific War's when it says `kit_count = 4` (the Pacific War's installs), else Vanilla's. Since BF43-ERA-01 the
+/// `bf1943` era's set is always Vanilla's, whatever an older manifest says: `era-tags` rewrites such a manifest.
 #[must_use]
 pub fn manifest_kit_set(text: &str) -> &'static str {
     let mut kit_set = None;
@@ -125,15 +127,7 @@ pub fn manifest_kit_set(text: &str) -> &'static str {
     }
 }
 
-/// The kit set installed under the bfo root `root` (`modules/bf1943/manifest.toml`, [`manifest_kit_set`]); Vanilla's
-/// when there is no manifest.
-#[must_use]
-pub fn installed_bf1943(root: &std::path::Path) -> &'static str {
-    std::fs::read_to_string(root.join("modules").join("bf1943").join("manifest.toml"))
-        .map_or(BF1943_VANILLA, |t| manifest_kit_set(&t))
-}
-
-/// A BF1943 module manifest's text naming kit set `set` (its `kit_set` and `kit_count` lines set, added when missing;
+/// A module manifest's text naming kit set `set` (its `kit_set` and `kit_count` lines set, added when missing;
 /// the manifest's line ends kept).
 #[must_use]
 pub fn with_manifest_kit_set(text: &str, set: &KitSet) -> String {
@@ -304,6 +298,48 @@ impl KitSet {
     }
 }
 
+impl Kit {
+    /// The kit's `WeaponUnlocks` in the order they are written (BF43-TR2): for each slot the kit has a weapon in,
+    /// the selectable unlock of that weapon (with the unlocks bundled after it) goes before the slot's other
+    /// selectable unlocks. DICE's kits never offer another weapon ahead of the kit's own: its default
+    /// (`Weapons[n]`) is no selectable unlock at all, and the alternatives follow (BFBC2's stock US / RU kits,
+    /// mp_common level-00, read with `opfor-cli kitset-capture`). The Pacific War's captured lists start every
+    /// kit with the M1 Garand / Type 5; this keeps each kit's own default its first choice. Everything else keeps
+    /// its order.
+    #[must_use]
+    pub fn unlocks_default_first(&self) -> Vec<KitUnlock> {
+        // a selectable unlock and the non-selectable unlocks after it are one group
+        let mut groups: Vec<Vec<KitUnlock>> = Vec::new();
+        for u in &self.unlocks {
+            match groups.last_mut() {
+                Some(g) if !u.selectable => g.push(u.clone()),
+                _ => groups.push(vec![u.clone()]),
+            }
+        }
+        for w in &self.weapons {
+            let is_default = |g: &Vec<KitUnlock>| {
+                g[0].selectable
+                    && g[0].slot == w.slot
+                    && g[0].partition.eq_ignore_ascii_case(&w.partition)
+            };
+            let Some(from) = groups.iter().position(is_default) else {
+                continue;
+            };
+            let Some(to) = groups
+                .iter()
+                .position(|g| g[0].selectable && g[0].slot == w.slot)
+            else {
+                continue;
+            };
+            if to < from {
+                let g = groups.remove(from);
+                groups.insert(to, g);
+            }
+        }
+        groups.into_iter().flatten().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,10 +442,6 @@ mod tests {
             BF1943_VANILLA
         );
         assert_eq!(manifest_kit_set(""), BF1943_VANILLA);
-        assert_eq!(
-            installed_bf1943(std::path::Path::new("no/such/root")),
-            BF1943_VANILLA
-        );
 
         let old = "id = \"bf1943\"\r\nkit_count = 4\r\n";
         let v = with_manifest_kit_set(old, &bf1943_vanilla());
@@ -495,5 +527,42 @@ mod tests {
             "team without kits"
         );
         assert!(KitSet::parse("kitset x\nbogus\n").is_err());
+    }
+
+    #[test]
+    fn each_pacific_kit_offers_its_own_weapons_first() {
+        // train 2: every BF1943+ kit offered the M1 Garand / Type 5 first and spawned with it
+        for team in &bf1943_pacific().teams {
+            for kit in &team.kits {
+                let ordered = kit.unlocks_default_first();
+                let mut a: Vec<String> = ordered.iter().map(|u| format!("{u:?}")).collect();
+                let mut b: Vec<String> = kit.unlocks.iter().map(|u| format!("{u:?}")).collect();
+                a.sort();
+                b.sort();
+                assert_eq!(a, b, "{} keeps every unlock", kit.name);
+                for w in &kit.weapons {
+                    let offered = kit
+                        .unlocks
+                        .iter()
+                        .any(|u| u.selectable && u.slot == w.slot && u.partition == w.partition);
+                    let first = ordered.iter().find(|u| u.selectable && u.slot == w.slot);
+                    if let (true, Some(first)) = (offered, first) {
+                        assert_eq!(
+                            first.partition, w.partition,
+                            "{} {} slot {}",
+                            team.team, kit.name, w.slot
+                        );
+                    }
+                }
+            }
+        }
+        // the bundled entries move with their weapon
+        let mut kit = bf1943_pacific().teams[0].kits[1].clone();
+        assert!(kit.weapons[0].partition.ends_with("Thompson_WW2"));
+        let o = kit.unlocks_default_first();
+        assert!(o[0].partition.ends_with("Thompson_WW2") && o[0].selectable);
+        assert!(o[1].partition.ends_with("us_longknife_knife") && o[1].bundled);
+        kit.unlocks.clear();
+        assert!(kit.unlocks_default_first().is_empty());
     }
 }
