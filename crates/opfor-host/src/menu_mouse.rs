@@ -1628,17 +1628,12 @@ mod tests {
     }
 }
 
-/// Live trees from MENU-06's probe (`fixtures/*.tsv`, one display item per line: index, parent, depth, kind, visible,
-/// character, frame, label, name, world box), replayed through the planner. Not committed (the names come from the
-/// game's movies): set `MENU06_FIXTURES` to a folder of them to run.
+/// Live trees in MENU-06's probe format (one display item per line: index, parent, depth, kind, visible, character,
+/// frame, label, name, world box), replayed through the planner.
 #[cfg(test)]
 mod live_fixtures {
     use super::*;
     use crate::apt_tree::{Node, Rect, Snapshot, finish};
-
-    pub fn load(path: &std::path::Path) -> Snapshot {
-        parse(&std::fs::read_to_string(path).unwrap())
-    }
 
     pub fn parse(text: &str) -> Snapshot {
         let mut nodes: Vec<Node> = Vec::new();
@@ -1724,48 +1719,5 @@ mod live_fixtures {
             "EXTRAS, not the field of OPTIONS under it"
         );
         assert_eq!(hit(&s, &gs, &from, 400.0, 610.0), Some((0, 1)));
-    }
-
-    #[test]
-    fn replay_live_fixtures() {
-        let Ok(dir) = std::env::var("MENU06_FIXTURES") else {
-            return;
-        };
-        let mut paths: Vec<_> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .collect();
-        paths.sort();
-        for p in paths
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "tsv"))
-        {
-            let s = load(p);
-            let mut looks = Looks::default();
-            println!("== {}: {} nodes", p.display(), s.nodes.len());
-            for g in groups(&s) {
-                let f = focus_of(&s, &g, &mut looks);
-                let bx = menu_boxes(&s, &g);
-                let names: Vec<String> = g
-                    .items
-                    .iter()
-                    .zip(&bx)
-                    .map(|(&i, b)| {
-                        format!(
-                            "{} {:?}",
-                            s.path(i),
-                            b.map(|r| [r.x0 as i32, r.y0 as i32, r.x1 as i32, r.y1 as i32])
-                        )
-                    })
-                    .collect();
-                println!(
-                    "  menu {} items={} focus={:?}\n    {}",
-                    s.path(g.parent),
-                    g.items.len(),
-                    f,
-                    names.join("\n    ")
-                );
-            }
-        }
     }
 }

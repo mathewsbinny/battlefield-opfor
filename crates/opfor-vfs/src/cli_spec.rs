@@ -1,8 +1,8 @@
 //! The options every `opfor-cli` command accepts, and the CLI's identity (SETUP-09).
 //!
 //! `opfor-cli` parses its arguments by hand (`--flag value` lookups). Before SETUP-09 an option a command did not
-//! read was ignored without a word: the Dec 3 `opfor-cli.exe` took `era-tags --kitset bf1943-pacific` and stamped
-//! nothing. This table is what `opfor-cli` checks its arguments against before it runs a command
+//! read was ignored without a word: the Dec 3 `opfor-cli.exe` took an option it did not know (`era-tags --kitset`, since
+//! BF43-ERA-01 gone: each era has its own kit set) and stamped nothing. This table is what `opfor-cli` checks its arguments against before it runs a command
 //! ([`check`]): an option the command does not take, a value-taking option without its value, or a positional
 //! argument the command has no place for is an error.
 //!
@@ -128,12 +128,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     cmd("bfbc1-mp-loaders", &[], &[], NONE),
     cmd("bfbc1-navmeshes", &["--opfor", "--iso"], &["--force"], NONE),
     cmd("bfbc1-level-gamemode", &["--opfor"], &["--check"], NONE),
-    cmd(
-        "era-tags",
-        &["--opfor", "--era", "--kitset"],
-        &["--check"],
-        NONE,
-    ),
+    cmd("era-tags", &["--opfor", "--era"], &["--check"], NONE),
     cmd("kitset-capture", &["--bundle", "--id", "--team"], &[], NONE),
     cmd("gm3-data", &["--opfor"], &["--check"], NONE),
     cmd(
@@ -371,7 +366,6 @@ pub const COMMANDS: &[CommandSpec] = &[
             "--onslaught-dir",
             "--bfbc1-mode",
             "--ww2-weapon-shaders",
-            "--bf1943-kitset",
             "--only",
             "--era",
         ],
@@ -379,6 +373,8 @@ pub const COMMANDS: &[CommandSpec] = &[
             "--no-vietnam",
             "--no-bfbc1",
             "--no-bf1943",
+            "--bf1943plus",
+            "--no-bf1943plus",
             "--no-onslaught",
             "--repair",
             "--dry-run",
@@ -519,20 +515,16 @@ mod tests {
 
     #[test]
     fn accepts_the_known_options_and_rejects_the_rest() {
-        assert!(
-            check(
-                "era-tags",
-                &v(&["--era", "bf1943", "--kitset", "bf1943-pacific"])
-            )
-            .is_ok()
-        );
+        assert!(check("era-tags", &v(&["--era", "bf1943plus"])).is_ok());
+        // BF43-ERA-01: there is no kit-set switch any more; each era has its own set
+        let err = check("era-tags", &v(&["--kitset", "bf1943-pacific"])).unwrap_err();
+        assert!(err.contains("does not take option `--kitset`"), "{err}");
+        assert!(check("install", &v(&["--bf1943-kitset", "bf1943-pacific"])).is_err());
+        assert!(check("install", &v(&["--bf1943plus", "--repair"])).is_ok());
         assert!(check("era-tags", &v(&["--check"])).is_ok());
         // the BOTSPAWN-LIVE case, on a command that does not take it
         let err = check("install", &v(&["--kitset", "bf1943-pacific"])).unwrap_err();
-        assert!(
-            err.contains("`--kitset`") && err.contains("--bf1943-kitset <value>"),
-            "{err}"
-        );
+        assert!(err.contains("`--kitset`"), "{err}");
         // a typo
         let err = check("era-tags", &v(&["--kitsets", "bf1943-pacific"])).unwrap_err();
         assert!(err.contains("does not take option `--kitsets`"), "{err}");

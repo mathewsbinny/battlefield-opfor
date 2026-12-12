@@ -96,6 +96,42 @@ pub fn is_pacific_active() -> bool {
     PACIFIC_ACTIVE.load(Ordering::Relaxed)
 }
 
+/// BF43-ERA-02: whether the era launched on BF1943's engine mode is BF1943+ (`launch.ini` `mode=bf1943plus`), not
+/// Vanilla. Set once at start; the engine mode is BF1943's either way.
+static BF1943_PLUS: AtomicBool = AtomicBool::new(false);
+
+/// The era this session runs: the active engine mode's, BF1943+ when it was launched on BF1943's.
+#[must_use]
+pub fn active_era() -> opfor_vfs::EraId {
+    let mode = STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.active))
+        .unwrap_or(ModeId::Bfbc2);
+    era_of(mode, BF1943_PLUS.load(Ordering::Relaxed))
+}
+
+/// The era of engine mode `mode`: BF1943+ when `plus` and the mode is BF1943's.
+#[must_use]
+pub const fn era_of(mode: ModeId, plus: bool) -> opfor_vfs::EraId {
+    if plus && matches!(mode, ModeId::Bf1943) {
+        opfor_vfs::EraId::Bf1943Plus
+    } else {
+        opfor_vfs::EraId::of_mode(mode)
+    }
+}
+
+/// Lock-free: whether BF1943's engine mode runs BF1943+ this session (BF43-ERA-02).
+#[inline]
+pub fn is_bf1943_plus() -> bool {
+    BF1943_PLUS.load(Ordering::Relaxed)
+}
+
+/// Records the era `launch.ini` named (BF43-ERA-02).
+pub fn set_launch_era(era: opfor_vfs::EraId) {
+    BF1943_PLUS.store(era == opfor_vfs::EraId::Bf1943Plus, Ordering::Release);
+}
+
 static mut LABEL_BUF: [u8; 9] = *b"BFBC2Nam\0";
 static mut MENU_CONFIG_BUF: [u8; 32] = {
     let mut b = [0u8; 32];
