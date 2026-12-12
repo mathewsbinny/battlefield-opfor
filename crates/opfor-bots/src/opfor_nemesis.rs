@@ -797,6 +797,8 @@ pub struct OpforNemesisAdapter {
     hunt_logged: BTreeMap<u16, Vec<u32>>,
     /// Each seated bot's last logged overwatch (vantages chosen, reason, clock s; round BOT-MODES-2).
     overwatch_logged: BTreeMap<u32, (u32, &'static str, f32)>,
+    /// Each bot's target choice last logged (round BOT-TARGET-DOMAIN): target, class, weapon.
+    target_logged: BTreeMap<u32, (u32, nemesis_ai::TargetClass, Option<nemesis_ai::Arm>)>,
     /// Each Conquest flag's owner as last told to Nemesis (round BOT-41): a `ZoneControlChanged` goes out only when it
     /// changes. Sending every flag every step invalidated every squad order at every plan, so the squads' 20 s
     /// order hysteresis never held and a squad's order flipped between two flags about every second.
@@ -928,6 +930,7 @@ impl OpforNemesisAdapter {
             use_stats_logged: nemesis_ai::UseStats::default(),
             hunt_logged: BTreeMap::new(),
             overwatch_logged: BTreeMap::new(),
+            target_logged: BTreeMap::new(),
             flag_owner_sent: BTreeMap::new(),
             facing: BTreeMap::new(),
             last_command: BTreeMap::new(),
@@ -953,13 +956,18 @@ impl OpforNemesisAdapter {
             .transforms
             .get(EntityId::new(entity_index, 0))
             .map(|t| t.position);
-        let threat = belief.primary_threat().map(|c| {
+        // The contact the bot fights or watches (round BOT-TARGET-DOMAIN: its target choice), else the perception's.
+        let chosen = self
+            .manager
+            .target_choice(agent)
+            .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target));
+        let primary = chosen.or_else(|| belief.primary_threat());
+        let threat = primary.map(|c| {
             (
                 c.entity_id.index(),
                 my_pos.map_or(-1.0, |p| p.distance(c.last_known_pos)),
             )
         });
-        let primary = belief.primary_threat();
         Some(BotCombatState {
             intent,
             firing,
@@ -1321,6 +1329,46 @@ impl OpforNemesisAdapter {
     /// keeps its seat at the end of a drive, and its driver's overwatch moves it when it sees nothing.
     pub fn set_seat_gun(&mut self, entity_index: u32, armed: bool) {
         self.manager.set_seat_gun(EntityId::new(entity_index, 0), armed);
+    }
+
+    /// What a seated soldier is to the other side's weapons, by entity index (round BOT-TARGET-DOMAIN): its seat's
+    /// vehicle class; `None` clears it (on foot, or a seat whose vehicle is not known).
+    pub fn set_seat_class(&mut self, entity_index: u32, class: Option<nemesis_ai::TargetClass>) {
+        self.manager.set_seat_class(EntityId::new(entity_index, 0), class);
+    }
+
+    /// Rockets a bot's launcher slot has left (round BOT-TARGET-DOMAIN); `None`: unknown.
+    pub fn set_launcher_rounds(&mut self, entity_index: u32, rounds: Option<u32>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_launcher_rounds(agent, rounds);
+        }
+    }
+
+    /// A bot's `bot_target` line (round BOT-TARGET-DOMAIN), when its target, the target's class or its weapon
+    /// changed: `arm` is `primary`, `launcher` or `none` (it holds fire: nothing of use against that class).
+    pub fn target_line(&mut self, entity_index: u32, now_s: f32) -> Option<String> {
+        let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
+        let Some(c) = self.manager.target_choice(agent) else {
+            self.target_logged.remove(&entity_index);
+            return None;
+        };
+        let key = (c.target.index(), c.class, c.arm);
+        if self.target_logged.get(&entity_index) == Some(&key) {
+            return None;
+        }
+        self.target_logged.insert(entity_index, key);
+        let comps = self.runtime.components();
+        let dist = comps
+            .transforms
+            .get(EntityId::new(entity_index, 0))
+            .zip(comps.transforms.get(c.target))
+            .map_or(-1.0, |(a, b)| a.position.distance(b.position));
+        Some(format!(
+            r#"{{"ev":"bot_target","t":{now_s:.1},"pid":{entity_index},"target":{},"class":"{}","arm":"{}","dist":{dist:.1}}}"#,
+            c.target.index(),
+            c.class.label(),
+            c.arm.map_or("none", nemesis_ai::Arm::label)
+        ))
     }
 
     /// A seated bot's overwatch line (round BOT-MODES-2; train 2 counted 0 overwatch moves with no line to say
@@ -5147,6 +5195,19 @@ mod ais_hooks {
                     },
                 );
                 adapter.set_seat_gun(ps.pid, armed);
+                // Round BOT-TARGET-DOMAIN: what this bot's seat makes it to the other side, and its rockets.
+                adapter.set_seat_class(
+                    ps.pid,
+                    (ps.alive && ps.in_vehicle && ps.domain != LocomotionDomain::Foot)
+                        .then(|| nemesis_ai::TargetClass::of_domain(ps.domain)),
+                );
+                adapter.set_launcher_rounds(ps.pid, weapons.as_ref().and_then(crate::weapon_state::launcher_rounds));
+                if ps.alive
+                    && COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0
+                    && let Some(line) = adapter.target_line(ps.pid, seat_clock_s())
+                {
+                    crate::host::log_line(&line);
+                }
                 if ps.alive
                     && ps.in_vehicle
                     && let Some(line) = adapter.overwatch_line(ps.pid, seat_clock_s())
@@ -5274,9 +5335,17 @@ mod ais_hooks {
 
         if is_virtual_bot && let Some(BotControlOutput::DirectInput(mut inp)) = maybe_out {
             if ps.alive && !ps.in_vehicle {
+                // The launcher (round BOT-TARGET-DOMAIN) is not a gadget for the hands: its own switch.
+                let want_launcher = inp.desired_slot == Some(nemesis_ai::SLOT_LAUNCHER);
+                if want_launcher {
+                    inp.desired_slot = None;
+                }
                 hands_step(&mut inp, ps.pid, now);
                 if let Some(w) = weapons.as_ref() {
-                    sidearm_step(&inp, ps.pid, now, w, call_player_soldier(player));
+                    let busy = launcher_step(&mut inp, ps.pid, now, w, call_player_soldier(player), want_launcher);
+                    if !busy {
+                        sidearm_step(&inp, ps.pid, now, w, call_player_soldier(player));
+                    }
                 }
             }
             fall_step(&mut inp, &ps, now);
@@ -7810,6 +7879,48 @@ mod ais_hooks {
         inp.switch_primary = p.switch_primary;
     }
 
+    /// Every virtual bot's launcher switch (round BOT-TARGET-DOMAIN, `crate::weapon_state::LauncherSwitch`).
+    static LAUNCHERS: Mutex<BTreeMap<u32, crate::weapon_state::LauncherSwitch>> = Mutex::new(BTreeMap::new());
+
+    /// Takes the launcher out while Nemesis asks for it and puts it away after; the trigger waits for it to be in
+    /// hand. A rocket fired is logged (`bot_rocket`). Returns whether the launcher is wanted or in hand (the sidearm
+    /// switch then stays out of it).
+    fn launcher_step(
+        inp: &mut FrostbiteEntryInputState,
+        pid: u32,
+        now: f32,
+        w: &crate::weapon_state::SoldierWeapons,
+        soldier: usize,
+        want: bool,
+    ) -> bool {
+        let in_hand = w.current == crate::weapon_state::LAUNCHER_SLOT;
+        if !want && !in_hand {
+            return false;
+        }
+        let Ok(mut m) = LAUNCHERS.try_lock() else {
+            inp.fire_primary = false;
+            return true;
+        };
+        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current);
+        if let Some(to) = select {
+            let ok = select_slot(soldier, to);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_weapon","t":{now:.1},"pid":{pid},"from":{},"to":{to},"ok":{ok},"slots":{}}}"#,
+                w.current,
+                slots_json(w)
+            ));
+        }
+        if !trigger || !want {
+            inp.fire_primary = false;
+        } else if inp.fire_primary {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_rocket","t":{now:.1},"pid":{pid},"left":{}}}"#,
+                crate::weapon_state::launcher_rounds(w).map_or(-1, i64::from)
+            ));
+        }
+        true
+    }
+
     /// Every virtual bot's sidearm switch (round BOT-40, `crate::weapon_state`).
     static SIDEARMS: Mutex<BTreeMap<u32, crate::weapon_state::SidearmSwitch>> = Mutex::new(BTreeMap::new());
 
@@ -9286,6 +9397,19 @@ mod tests {
         domain: LocomotionDomain,
         human_fb: [f32; 3],
     ) -> (bool, Option<FactionId>, Option<LocomotionDomain>) {
+        proto05_frame_as(AgentRole::Rifleman, b, a, team, in_vehicle, domain, human_fb)
+    }
+
+    /// [`proto05_frame`] with the bot in `role`'s kit.
+    fn proto05_frame_as(
+        role: AgentRole,
+        b: &mut FrameBatcher,
+        a: &mut OpforNemesisAdapter,
+        team: u16,
+        in_vehicle: bool,
+        domain: LocomotionDomain,
+        human_fb: [f32; 3],
+    ) -> (bool, Option<FactionId>, Option<LocomotionDomain>) {
         let dt = 1.0 / 30.0;
         let _ = b.observe_and_maybe_step(
             a,
@@ -9295,7 +9419,7 @@ mod tests {
             true,
             false,
             LocomotionDomain::Foot,
-            AgentRole::Rifleman,
+            role,
             Some([0.0, 0.0, 0.0]),
             dt,
             100,
@@ -9413,7 +9537,8 @@ mod tests {
     /// Round BOT-PROTO-05: a human who boards a tank is `Tracked` in Nemesis on that frame (before: `Foot` all
     /// match, BOT-DETECT's secondary note), and the bot's threat handling follows: in dense foliage on foot the human
     /// stays hidden; in the tank the foliage does not hide it, it is seen and engaged; out again on foot, the foliage
-    /// counts on the first frame.
+    /// counts on the first frame. The bot is an engineer: since round BOT-TARGET-DOMAIN only a kit that can hurt a
+    /// tank engages it (a rifleman holds fire and takes cover).
     #[test]
     fn a_human_who_boards_a_tank_is_a_tank_to_the_bots_and_a_soldier_again_on_foot() {
         let mut a = OpforNemesisAdapter::new(
@@ -9434,7 +9559,15 @@ mod tests {
         a.set_concealment(Some(g));
         let mut b = FrameBatcher::new();
         for f in 0..60 {
-            let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            let held = proto05_frame_as(
+                AgentRole::Engineer,
+                &mut b,
+                &mut a,
+                2,
+                false,
+                LocomotionDomain::Foot,
+                here,
+            );
             assert_eq!(held.2, Some(LocomotionDomain::Foot));
             assert!(
                 a.combat_state(1).is_none_or(|s| s.visible == 0),
@@ -9442,7 +9575,15 @@ mod tests {
             );
         }
 
-        let held = proto05_frame(&mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+        let held = proto05_frame_as(
+            AgentRole::Engineer,
+            &mut b,
+            &mut a,
+            2,
+            true,
+            LocomotionDomain::Tracked,
+            here,
+        );
         assert_eq!(
             held,
             (true, Some(FactionId(2)), Some(LocomotionDomain::Tracked)),
@@ -9451,7 +9592,15 @@ mod tests {
         let mut seen = None;
         let mut engaged = false;
         for f in 2..=45u32 {
-            proto05_frame(&mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+            proto05_frame_as(
+                AgentRole::Engineer,
+                &mut b,
+                &mut a,
+                2,
+                true,
+                LocomotionDomain::Tracked,
+                here,
+            );
             let st = a.combat_state(1);
             if seen.is_none() && st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)) {
                 seen = Some(f);
@@ -9465,7 +9614,15 @@ mod tests {
         assert!(engaged, "the tank is never engaged");
         assert_eq!(proto05_view(&a).2, 0.0, "foliage hides a tank");
 
-        let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        let held = proto05_frame_as(
+            AgentRole::Engineer,
+            &mut b,
+            &mut a,
+            2,
+            false,
+            LocomotionDomain::Foot,
+            here,
+        );
         assert_eq!(
             held,
             (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)),
@@ -9480,6 +9637,40 @@ mod tests {
             identity_line(0, 2, LocomotionDomain::Tracked, 12.5),
             r#"{"ev":"nemesis_identity","t":12.50,"pid":0,"team":2,"domain":"Tracked"}"#
         );
+    }
+
+    /// Round BOT-TARGET-DOMAIN: a human in a tank 30 m off is watched by a rifleman (`bot_target` arm none, no
+    /// fire) and engaged by an engineer with his launcher (`desired_slot` 5); out of the tank he is a rifle target.
+    #[test]
+    fn a_tank_is_left_to_the_engineers_launcher_and_its_crew_on_foot_to_the_rifle() {
+        for (role, arm) in [(AgentRole::Rifleman, "none"), (AgentRole::Engineer, "launcher")] {
+            let mut a = OpforNemesisAdapter::new(
+                7,
+                [-200.0, -10.0, -200.0],
+                [200.0, 50.0, 200.0],
+                ControlPath::DirectInput,
+            );
+            let mut b = FrameBatcher::new();
+            let here = [30.0, 0.0, 0.0];
+            let mut lines = Vec::new();
+            let mut fired = 0;
+            for f in 0..90 {
+                proto05_frame_as(role, &mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+                lines.extend(a.target_line(1, f as f32 / 30.0));
+                fired += u32::from(a.combat_state(1).is_some_and(|s| s.firing));
+            }
+            let want = format!(r#""target":0,"class":"heavy_armour","arm":"{arm}""#);
+            assert!(lines.iter().any(|l| l.contains(&want)), "{role:?}: {lines:?}");
+            if role == AgentRole::Rifleman {
+                assert_eq!(fired, 0, "a rifleman fired on the tank");
+            }
+            proto05_frame_as(role, &mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            let line = a.target_line(1, 3.1).unwrap_or_default();
+            assert!(
+                line.contains(r#""target":0,"class":"infantry","arm":"primary""#),
+                "{role:?} 1 frame after the crew got out: {line}"
+            );
+        }
     }
 
     /// Round BOT-PROTO-05: a bot's team change still re-adds it (its agent is bound to its side), and a bot's seat
