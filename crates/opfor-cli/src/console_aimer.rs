@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn every_set_ini_is_a_kept_setting() {
         for p in opfor_vfs::aimer_sets::AIMER_SET_INIS {
-            assert!(crate::install_restore::SETTINGS_FILES.contains(&p), "{p}");
+            assert!(crate::install::restore::SETTINGS_FILES.contains(&p), "{p}");
         }
     }
 
@@ -851,7 +851,10 @@ mod tests {
             discover_xbox(AimerSet::Bfbc2, &dir, Some(dir.join("xbox").as_path())),
             Some(bc2.clone())
         );
-        assert_eq!(discover_xbox(AimerSet::Bfbc2, &dir, Some(bc2.as_path())), Some(bc2.clone()));
+        assert_eq!(
+            discover_xbox(AimerSet::Bfbc2, &dir, Some(bc2.as_path())),
+            Some(bc2.clone())
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
