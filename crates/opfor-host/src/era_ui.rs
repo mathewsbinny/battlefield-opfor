@@ -530,7 +530,7 @@ impl IdleKickGuard {
             return true;
         }
         self.frame = self.frame.wrapping_add(1);
-        self.frame % IDLE_KICK_RECHECK_FRAMES == 0
+        self.frame.is_multiple_of(IDLE_KICK_RECHECK_FRAMES)
     }
 
     /// One check of the timeout's value: zero it when it is not; returns the old value when it was changed.
@@ -892,7 +892,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             }
             if let Some(&orig) = ORIG_INGAME_FSCMD.get() {
                 unsafe {
-                    orig(hud_self, edx, b"clearServerMessages\0".as_ptr(), args_ptr);
+                    orig(hud_self, edx, c"clearServerMessages".as_ptr().cast(), args_ptr);
                 }
             }
         }

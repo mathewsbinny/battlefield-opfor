@@ -198,14 +198,15 @@ unsafe fn ensure_srv_lifecycle_hooks(view: usize, ctx: usize) {
             } else if is_10 {
                 // ID3D10Device::CreateShaderResourceView is vtable[63]
                 let dvt = unsafe { *(ctx as *const usize) };
-                if dvt >= 0x10000 && unsafe { IsBadReadPtr((dvt + 63 * 4) as *const c_void, 4) } == 0 {
-                    if let Some(orig) = unsafe { patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize) } {
-                        ORIG_CREATE_SRV.store(orig, Ordering::Release);
-                        crate::log_line(&format!(
-                            "levelfix: hooked ID3D10Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
-                        ));
-                        hooked = true;
-                    }
+                if dvt >= 0x10000
+                    && unsafe { IsBadReadPtr((dvt + 63 * 4) as *const c_void, 4) } == 0
+                    && let Some(orig) = unsafe { patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize) }
+                {
+                    ORIG_CREATE_SRV.store(orig, Ordering::Release);
+                    crate::log_line(&format!(
+                        "levelfix: hooked ID3D10Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
+                    ));
+                    hooked = true;
                 }
             }
             if !hooked {

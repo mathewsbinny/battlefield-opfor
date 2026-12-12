@@ -611,7 +611,7 @@ pub fn dump_unit_counters(reason: &str) {
         .ok()
         .map(|m| m.iter().map(|(&k, v)| (k, v.clone())).collect())
         .unwrap_or_default();
-    rows.sort_by(|a, b| b.1.requests.cmp(&a.1.requests));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1.requests));
     let elapsed_s = UNIT_START_TIME
         .lock()
         .ok()

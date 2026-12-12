@@ -1,6 +1,10 @@
 //! Minimal Win32 FFI bindings for the 32-bit x86 `opfor-host` engine loader.
 
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
+#![allow(
+    clippy::upper_case_acronyms,
+    reason = "the Win32 SDK's own type names (BOOL, DWORD, HWND, ...), kept as Windows spells them"
+)]
 
 use std::ffi::c_void;
 

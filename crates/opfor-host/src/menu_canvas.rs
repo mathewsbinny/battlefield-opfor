@@ -230,7 +230,7 @@ impl Bf1943BitmapFont {
                     GdipDeleteGraphics(gg);
                 }
                 // L8 font atlas was decoded as RGB=(v,v,v), A=255 -> green channel is exact glyph alpha
-                alpha = tmp.chunks_exact(4).map(|px| px[1]).collect();
+                alpha = tmp.as_chunks::<4>().0.iter().map(|px| px[1]).collect();
             }
             unsafe { GdipDisposeImage(bmp) };
         }
@@ -327,10 +327,10 @@ impl Bf1943BitmapFont {
         let mut prev_code = 0u32;
         for ch in text.chars() {
             let code = ch as u32;
-            if prev_code != 0 {
-                if let Some(&k) = self.kerning.get(&(prev_code, code)) {
-                    total_w += k;
-                }
+            if prev_code != 0
+                && let Some(&k) = self.kerning.get(&(prev_code, code))
+            {
+                total_w += k;
             }
             if ch == ' ' {
                 total_w += self.space_adv.round() as i32;
@@ -347,7 +347,7 @@ impl Bf1943BitmapFont {
         let buf_h = (max_bottom + 2) as u32;
         let mut argb_buf = vec![0u8; (buf_w * buf_h * 4) as usize];
 
-        let ca = ((color >> 24) & 0xFF) as u32;
+        let ca = (color >> 24) & 0xFF;
         let cr = ((color >> 16) & 0xFF) as u8;
         let cg = ((color >> 8) & 0xFF) as u8;
         let cb = (color & 0xFF) as u8;
@@ -356,10 +356,10 @@ impl Bf1943BitmapFont {
         let mut prev_c = 0u32;
         for ch in text.chars() {
             let code = ch as u32;
-            if prev_c != 0 {
-                if let Some(&k) = self.kerning.get(&(prev_c, code)) {
-                    pen_x += k;
-                }
+            if prev_c != 0
+                && let Some(&k) = self.kerning.get(&(prev_c, code))
+            {
+                pen_x += k;
             }
             prev_c = code;
             if ch == ' ' {
@@ -572,7 +572,7 @@ impl MenuCanvas {
                         GdipDrawImageRect(gg, grain_img, 0.0, 0.0, RENDER_W as f32, RENDER_H as f32);
                         GdipDeleteGraphics(gg);
                     }
-                    grain_luma = tmp.chunks_exact(4).map(|px| px[1]).collect();
+                    grain_luma = tmp.as_chunks::<4>().0.iter().map(|px| px[1]).collect();
                 }
                 unsafe { GdipDisposeImage(bmp) };
             }
@@ -631,7 +631,7 @@ impl MenuCanvas {
                 unsafe { GdipDisposeImage(bmp) };
             }
             if grain_luma.len() == (RENDER_W * RENDER_H) as usize {
-                for (px, &gl) in backdrop_pixels.chunks_exact_mut(4).zip(grain_luma.iter()) {
+                for (px, &gl) in backdrop_pixels.as_chunks_mut::<4>().0.iter_mut().zip(grain_luma.iter()) {
                     let m = 214u32 + ((u32::from(gl) * 42) >> 8);
                     px[0] = ((u32::from(px[0]) * m) >> 8) as u8;
                     px[1] = ((u32::from(px[1]) * m) >> 8) as u8;
@@ -816,12 +816,11 @@ impl MenuCanvas {
     ) {
         // Use vector TrueType at 2560x1440 HiDPI for crisp legibility at all sizes;
         // only use the Xbox 360 bitmap atlas for large display headers (>= 26px).
-        if size >= 26.0 {
-            if let Some(bf) = self.bf_headline.as_ref() {
-                if bf.draw(g, text, x, y, w, h, size * 1.15, color, align, STRING_ALIGN_CENTER) {
-                    return;
-                }
-            }
+        if size >= 26.0
+            && let Some(bf) = self.bf_headline.as_ref()
+            && bf.draw(g, text, x, y, w, h, size * 1.15, color, align, STRING_ALIGN_CENTER)
+        {
+            return;
         }
         Self::draw_text_ex(
             self.display_font,
@@ -1277,7 +1276,7 @@ impl MenuCanvas {
         // 5. Initial 0.45s boot fade-in only (paper grain is pre-baked into backdrop_pixels)
         let boot_scale = (boot_fade * 256.0).clamp(0.0, 256.0) as u32;
         if boot_scale < 256 {
-            for px in self.pixels.chunks_exact_mut(4) {
+            for px in self.pixels.as_chunks_mut::<4>().0 {
                 px[0] = ((u32::from(px[0]) * boot_scale) >> 8) as u8;
                 px[1] = ((u32::from(px[1]) * boot_scale) >> 8) as u8;
                 px[2] = ((u32::from(px[2]) * boot_scale) >> 8) as u8;
@@ -2078,10 +2077,10 @@ impl MenuCanvas {
         let rank_idx = (rank as usize)
             .saturating_sub(1)
             .min(self.rank_imgs.len().saturating_sub(1));
-        if let Some(&r_img) = self.rank_imgs.get(rank_idx) {
-            if !r_img.is_null() {
-                unsafe { GdipDrawImageRect(g, r_img, 456.0, 222.0, 56.0, 56.0) };
-            }
+        if let Some(&r_img) = self.rank_imgs.get(rank_idx)
+            && !r_img.is_null()
+        {
+            unsafe { GdipDrawImageRect(g, r_img, 456.0, 222.0, 56.0, 56.0) };
         }
 
         let callsign = crate::profile::current_name();

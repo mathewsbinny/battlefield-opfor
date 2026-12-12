@@ -455,7 +455,7 @@ unsafe fn send_query_end(ui: *mut c_void, success: bool) {
         return;
     }
     unsafe {
-        add_str(evt, std::ptr::null_mut(), b"queryEnd\0".as_ptr());
+        add_str(evt, std::ptr::null_mut(), c"queryEnd".as_ptr().cast());
         add_val(evt, std::ptr::null_mut(), make_bool(i32::from(success)));
         queue(ui, std::ptr::null_mut(), evt);
     }
@@ -507,7 +507,7 @@ pub unsafe fn fill_server_list(ui: *mut c_void) {
     let send_evt: SendEvtFn = unsafe { std::mem::transmute(SEND_MENU_EVENT) };
 
     unsafe {
-        send_evt(ui, std::ptr::null_mut(), b"queryBegin\0".as_ptr());
+        send_evt(ui, std::ptr::null_mut(), c"queryBegin".as_ptr().cast());
         clear_server_list(ui);
     }
 
@@ -674,11 +674,11 @@ unsafe fn join_offline_match(ui: *mut c_void, args: &str) -> bool {
         return false;
     }
     let id_b = unsafe { *(rec.add(REC_ID_B) as *const i32) } as usize;
-    if let Some(matches) = MATCHES.get() {
-        if let Some(m) = matches.get(id_b) {
-            unsafe { queue_host_local(ui, &m.level_path) };
-            return true;
-        }
+    if let Some(matches) = MATCHES.get()
+        && let Some(m) = matches.get(id_b)
+    {
+        unsafe { queue_host_local(ui, &m.level_path) };
+        return true;
     }
     false
 }
@@ -873,17 +873,17 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
     let mut do_fill = false;
     let mut do_repeat = false;
     if let Ok(mut t) = TIMERS.lock() {
-        if let Some((target, at)) = t.auto_fill_at {
-            if now >= at {
-                t.auto_fill_at = None;
-                do_fill = target == ui as usize;
-            }
+        if let Some((target, at)) = t.auto_fill_at
+            && now >= at
+        {
+            t.auto_fill_at = None;
+            do_fill = target == ui as usize;
         }
-        if let Some((target, at)) = t.repeat_query_end_at {
-            if now >= at {
-                t.repeat_query_end_at = None;
-                do_repeat = target == ui as usize;
-            }
+        if let Some((target, at)) = t.repeat_query_end_at
+            && now >= at
+        {
+            t.repeat_query_end_at = None;
+            do_repeat = target == ui as usize;
         }
     }
     if do_fill {
@@ -904,20 +904,20 @@ unsafe extern "cdecl" fn row_mode_text(rec: *const u8, original: *const u8) -> *
         return original;
     }
     let idx = unsafe { *(rec.add(REC_ID_B) as *const i32) } as usize;
-    if let Some(matches) = MATCHES.get() {
-        if let Some(m) = matches.get(idx) {
-            if m.mode_name.eq_ignore_ascii_case("Onslaught") {
-                return b"ONSLAUGHT\0".as_ptr();
-            }
-            if m.mode_name.eq_ignore_ascii_case("Air Superiority") {
-                return b"AIR SUPERIORITY\0".as_ptr();
-            }
-            if m.mode_name.eq_ignore_ascii_case("Gold Rush") {
-                return b"GOLD RUSH\0".as_ptr();
-            }
-            if m.mode_name.eq_ignore_ascii_case("Campaign") {
-                return b"CAMPAIGN\0".as_ptr();
-            }
+    if let Some(matches) = MATCHES.get()
+        && let Some(m) = matches.get(idx)
+    {
+        if m.mode_name.eq_ignore_ascii_case("Onslaught") {
+            return c"ONSLAUGHT".as_ptr().cast();
+        }
+        if m.mode_name.eq_ignore_ascii_case("Air Superiority") {
+            return c"AIR SUPERIORITY".as_ptr().cast();
+        }
+        if m.mode_name.eq_ignore_ascii_case("Gold Rush") {
+            return c"GOLD RUSH".as_ptr().cast();
+        }
+        if m.mode_name.eq_ignore_ascii_case("Campaign") {
+            return c"CAMPAIGN".as_ptr().cast();
         }
     }
     original

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
@@ -236,21 +236,21 @@ const SND_NODEFAULT: u32 = 0x0002;
 const SND_MEMORY: u32 = 0x0004;
 
 pub fn play_ui_sfx(name: &str) {
-    if let Some(cache) = SFX_CACHE.get() {
-        if let Some(bytes) = cache.get(name) {
-            unsafe {
-                PlaySoundW(
-                    bytes.as_ptr() as *const u16,
-                    std::ptr::null_mut(),
-                    SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
-                );
-            }
+    if let Some(cache) = SFX_CACHE.get()
+        && let Some(bytes) = cache.get(name)
+    {
+        unsafe {
+            PlaySoundW(
+                bytes.as_ptr() as *const u16,
+                std::ptr::null_mut(),
+                SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+            );
         }
     }
 }
 
-pub fn init(opfor_root: &PathBuf) {
-    let _ = OPFOR_ROOT.set(opfor_root.clone());
+pub fn init(opfor_root: &Path) {
+    let _ = OPFOR_ROOT.set(opfor_root.to_path_buf());
     let _ = ANIM_CLOCK.get_or_init(Instant::now);
     let sfx_dir = opfor_root.join("modules").join("bf1943").join("sfx");
     let mut map = HashMap::new();
@@ -329,12 +329,12 @@ unsafe fn install_dx11_present_hook(_game_hwnd: HWND) {
     if HOOK_INSTALLED.swap(true, Ordering::AcqRel) {
         return;
     }
-    let d3d11 = unsafe { win32::LoadLibraryA(b"d3d11.dll\0".as_ptr()) };
+    let d3d11 = unsafe { win32::LoadLibraryA(c"d3d11.dll".as_ptr().cast()) };
     if d3d11.is_null() {
         crate::log_line("dx_overlay: d3d11.dll unavailable");
         return;
     }
-    let proc = unsafe { win32::GetProcAddress(d3d11, b"D3D11CreateDeviceAndSwapChain\0".as_ptr()) };
+    let proc = unsafe { win32::GetProcAddress(d3d11, c"D3D11CreateDeviceAndSwapChain".as_ptr().cast()) };
     if proc.is_null() {
         return;
     }
@@ -438,16 +438,16 @@ unsafe fn install_dx11_present_hook(_game_hwnd: HWND) {
 }
 
 unsafe fn compile_hlsl(entry: &[u8], target: &[u8]) -> Option<*mut c_void> {
-    let comp_dll = unsafe { win32::LoadLibraryA(b"D3DCompiler_42.dll\0".as_ptr()) };
+    let comp_dll = unsafe { win32::LoadLibraryA(c"D3DCompiler_42.dll".as_ptr().cast()) };
     let comp_dll = if comp_dll.is_null() {
-        unsafe { win32::LoadLibraryA(b"d3dcompiler_47.dll\0".as_ptr()) }
+        unsafe { win32::LoadLibraryA(c"d3dcompiler_47.dll".as_ptr().cast()) }
     } else {
         comp_dll
     };
     if comp_dll.is_null() {
         return None;
     }
-    let proc = unsafe { win32::GetProcAddress(comp_dll, b"D3DCompile\0".as_ptr()) };
+    let proc = unsafe { win32::GetProcAddress(comp_dll, c"D3DCompile".as_ptr().cast()) };
     if proc.is_null() {
         return None;
     }
@@ -621,10 +621,8 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
 }
 
 unsafe extern "system" fn detour_present(swapchain: *mut c_void, sync: u32, flags: u32) -> i32 {
-    if !swapchain.is_null() && crate::ui_state::is_custom_menu_active() {
-        if unsafe { ensure_blitter(swapchain) } {
-            unsafe { draw_overlay(swapchain) };
-        }
+    if !swapchain.is_null() && crate::ui_state::is_custom_menu_active() && unsafe { ensure_blitter(swapchain) } {
+        unsafe { draw_overlay(swapchain) };
     }
     // LIVE-CAP-01: the frame as it is about to be presented (overlay included)
     if crate::capture::wanted() {
@@ -671,28 +669,28 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
     let dirty = CANVAS_DIRTY.swap(false, Ordering::AcqRel);
     if dirty || anim_due {
         let elapsed_secs = ANIM_CLOCK.get_or_init(Instant::now).elapsed().as_secs_f32();
-        if let (Ok(mut c_guard), Ok(st_guard)) = (CANVAS.lock(), UI_STATE.lock()) {
-            if let (Some(canvas), Some(st)) = (c_guard.as_mut(), st_guard.as_ref()) {
-                canvas.render(st, elapsed_secs);
-                if let Ok(mut hr) = HIT_RECTS.lock() {
-                    hr.clear();
-                    hr.extend_from_slice(&canvas.hit_rects);
-                }
-                // ID3D11DeviceContext::UpdateSubresource = vtable[48]
-                type UpdateSubFn =
-                    unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *const c_void, *const u8, u32, u32);
-                let upd: UpdateSubFn = unsafe { std::mem::transmute(*com_vtable(b.context).add(48)) };
-                unsafe {
-                    upd(
-                        b.context,
-                        b.texture,
-                        0,
-                        std::ptr::null(),
-                        canvas.pixels.as_ptr(),
-                        RENDER_W * 4,
-                        0,
-                    );
-                }
+        if let (Ok(mut c_guard), Ok(st_guard)) = (CANVAS.lock(), UI_STATE.lock())
+            && let (Some(canvas), Some(st)) = (c_guard.as_mut(), st_guard.as_ref())
+        {
+            canvas.render(st, elapsed_secs);
+            if let Ok(mut hr) = HIT_RECTS.lock() {
+                hr.clear();
+                hr.extend_from_slice(&canvas.hit_rects);
+            }
+            // ID3D11DeviceContext::UpdateSubresource = vtable[48]
+            type UpdateSubFn =
+                unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *const c_void, *const u8, u32, u32);
+            let upd: UpdateSubFn = unsafe { std::mem::transmute(*com_vtable(b.context).add(48)) };
+            unsafe {
+                upd(
+                    b.context,
+                    b.texture,
+                    0,
+                    std::ptr::null(),
+                    canvas.pixels.as_ptr(),
+                    RENDER_W * 4,
+                    0,
+                );
             }
         }
     }
@@ -1179,11 +1177,11 @@ unsafe fn trigger_renderdoc_capture() {
         fn GetModuleHandleA(name: *const u8) -> *mut c_void;
         fn GetProcAddress(module: *mut c_void, name: *const u8) -> *const c_void;
     }
-    let rdoc = unsafe { GetModuleHandleA(b"renderdoc.dll\0".as_ptr()) };
+    let rdoc = unsafe { GetModuleHandleA(c"renderdoc.dll".as_ptr().cast()) };
     if rdoc.is_null() {
         return;
     }
-    let get_api_ptr = unsafe { GetProcAddress(rdoc, b"RENDERDOC_GetAPI\0".as_ptr()) };
+    let get_api_ptr = unsafe { GetProcAddress(rdoc, c"RENDERDOC_GetAPI".as_ptr().cast()) };
     if get_api_ptr.is_null() {
         return;
     }

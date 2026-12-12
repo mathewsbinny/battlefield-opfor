@@ -633,8 +633,10 @@ mod tests {
         let tsv = "# header\nAEK971\tScenes/UI/Gunrack/AEK971_UI\tAssault\t42\t65\t80\t30\tRank\t1\tID_W_AEK971\t0\t\n";
         let rows = parse_gunrack_tsv(tsv);
         assert_eq!(rows.len(), 1);
-        let mut st = Ui3dSceneState::default();
-        st.weapons = rows;
+        let mut st = Ui3dSceneState {
+            weapons: rows,
+            ..Default::default()
+        };
         assert!(st.handle_command("setGunrackWeapon", "AEK971"));
         let ext = st.current_weapon_row().unwrap().to_extern_row();
         match ext {

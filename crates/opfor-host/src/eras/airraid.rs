@@ -162,7 +162,7 @@ unsafe impl Sync for FieldInfo {}
 struct AlignedClassInfo([u8; 0x40]);
 
 static TYPE_INFO_TVP: TypeInfo = TypeInfo {
-    name: b"TeamVehicleProjectileEntityData\0".as_ptr(),
+    name: c"TeamVehicleProjectileEntityData".as_ptr().cast(),
     category: 0x35,
     size: DATA_SIZE as u16,
     module: TYPE_INFO_MODULE,
@@ -172,7 +172,7 @@ static TYPE_INFO_TVP: TypeInfo = TypeInfo {
 
 static FIELDS_TVP: [FieldInfo; 4] = [
     FieldInfo {
-        name: b"Vehicles\0".as_ptr(),
+        name: c"Vehicles".as_ptr().cast(),
         flags: 0x48,
         ty: ARRAY_BASE_TYPE,
         element: VEHICLE_ASSET_TYPE,
@@ -180,7 +180,7 @@ static FIELDS_TVP: [FieldInfo; 4] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"EnterDelay\0".as_ptr(),
+        name: c"EnterDelay".as_ptr().cast(),
         flags: 0,
         ty: FLOAT32_TYPE,
         element: 0,
@@ -188,7 +188,7 @@ static FIELDS_TVP: [FieldInfo; 4] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"ExitAfterFireDelay\0".as_ptr(),
+        name: c"ExitAfterFireDelay".as_ptr().cast(),
         flags: 0,
         ty: FLOAT32_TYPE,
         element: 0,
@@ -196,7 +196,7 @@ static FIELDS_TVP: [FieldInfo; 4] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"OnProjectileDestroyedUnspawnVehicle\0".as_ptr(),
+        name: c"OnProjectileDestroyedUnspawnVehicle".as_ptr().cast(),
         flags: 0,
         ty: BOOLEAN_TYPE,
         element: 0,
@@ -206,7 +206,7 @@ static FIELDS_TVP: [FieldInfo; 4] = [
 ];
 
 static TYPE_INFO_FX: TypeInfo = TypeInfo {
-    name: b"AirRaidEffectsData\0".as_ptr(),
+    name: c"AirRaidEffectsData".as_ptr().cast(),
     category: 0x35,
     size: 0x1C,
     module: TYPE_INFO_MODULE,
@@ -215,7 +215,7 @@ static TYPE_INFO_FX: TypeInfo = TypeInfo {
 };
 
 static TYPE_INFO_SCORE: TypeInfo = TypeInfo {
-    name: b"ScorePartComponentData\0".as_ptr(),
+    name: c"ScorePartComponentData".as_ptr().cast(),
     category: 0x35,
     size: SCORE_SIZE as u16,
     module: TYPE_INFO_MODULE,
@@ -225,7 +225,7 @@ static TYPE_INFO_SCORE: TypeInfo = TypeInfo {
 
 static FIELDS_SCORE: [FieldInfo; 2] = [
     FieldInfo {
-        name: b"ScoreString\0".as_ptr(),
+        name: c"ScoreString".as_ptr().cast(),
         flags: 0,
         ty: STRING_TYPE,
         element: 0,
@@ -233,7 +233,7 @@ static FIELDS_SCORE: [FieldInfo; 2] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"Score\0".as_ptr(),
+        name: c"Score".as_ptr().cast(),
         flags: 0,
         ty: FLOAT32_TYPE,
         element: 0,
@@ -243,7 +243,7 @@ static FIELDS_SCORE: [FieldInfo; 2] = [
 ];
 
 static TYPE_INFO_HORN: TypeInfo = TypeInfo {
-    name: b"CarHornComponentData\0".as_ptr(),
+    name: c"CarHornComponentData".as_ptr().cast(),
     category: 0x35,
     size: HORN_SIZE as u16,
     module: TYPE_INFO_MODULE,
@@ -252,7 +252,7 @@ static TYPE_INFO_HORN: TypeInfo = TypeInfo {
 };
 
 static FIELDS_HORN: [FieldInfo; 1] = [FieldInfo {
-    name: b"SoundEffect\0".as_ptr(),
+    name: c"SoundEffect".as_ptr().cast(),
     flags: 0,
     ty: SOUND_ASSET_TYPE,
     element: 0,
@@ -261,7 +261,7 @@ static FIELDS_HORN: [FieldInfo; 1] = [FieldInfo {
 }];
 
 static TYPE_INFO_TRACKER: TypeInfo = TypeInfo {
-    name: b"HudVehicleTrackerData\0".as_ptr(),
+    name: c"HudVehicleTrackerData".as_ptr().cast(),
     category: 0x35,
     size: TRACKER_SIZE as u16,
     module: TYPE_INFO_MODULE,
@@ -271,7 +271,7 @@ static TYPE_INFO_TRACKER: TypeInfo = TypeInfo {
 
 static FIELDS_TRACKER: [FieldInfo; 9] = [
     FieldInfo {
-        name: b"EnemyTrackerIcon\0".as_ptr(),
+        name: c"EnemyTrackerIcon".as_ptr().cast(),
         flags: 0,
         ty: UI_HUD_ICON_TYPE,
         element: 0,
@@ -279,7 +279,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"OutsideScreenTrackerIcon\0".as_ptr(),
+        name: c"OutsideScreenTrackerIcon".as_ptr().cast(),
         flags: 0,
         ty: UI_HUD_ICON_TYPE,
         element: 0,
@@ -287,7 +287,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"EnemyBehindTrackerIcon\0".as_ptr(),
+        name: c"EnemyBehindTrackerIcon".as_ptr().cast(),
         flags: 0,
         ty: UI_HUD_ICON_TYPE,
         element: 0,
@@ -295,7 +295,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"VehicleTypes\0".as_ptr(),
+        name: c"VehicleTypes".as_ptr().cast(),
         flags: 0x48,
         ty: ARRAY_BASE_TYPE,
         element: VEHICLE_ASSET_TYPE,
@@ -303,7 +303,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"MaxDistance\0".as_ptr(),
+        name: c"MaxDistance".as_ptr().cast(),
         flags: 0,
         ty: FLOAT32_TYPE,
         element: 0,
@@ -311,7 +311,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"IconSize\0".as_ptr(),
+        name: c"IconSize".as_ptr().cast(),
         flags: 0,
         ty: FLOAT32_TYPE,
         element: 0,
@@ -319,7 +319,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"EnableEdgePointers\0".as_ptr(),
+        name: c"EnableEdgePointers".as_ptr().cast(),
         flags: 0,
         ty: BOOLEAN_TYPE,
         element: 0,
@@ -327,7 +327,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"ShowTracker\0".as_ptr(),
+        name: c"ShowTracker".as_ptr().cast(),
         flags: 0,
         ty: BOOLEAN_TYPE,
         element: 0,
@@ -335,7 +335,7 @@ static FIELDS_TRACKER: [FieldInfo; 9] = [
         zero: 0,
     },
     FieldInfo {
-        name: b"TrackSpecificVehicles\0".as_ptr(),
+        name: c"TrackSpecificVehicles".as_ptr().cast(),
         flags: 0,
         ty: BOOLEAN_TYPE,
         element: 0,
@@ -503,7 +503,7 @@ pub unsafe fn lookup_score_part_value(data: *const c_void) -> Option<f32> {
         return None;
     }
     unsafe {
-        if SCORE_PART_SLOTS.iter().any(|&p| p as *const c_void == data) {
+        if SCORE_PART_SLOTS.iter().any(|&p| std::ptr::eq(p, data)) {
             let v = *((data as usize + OFF_SCORE) as *const f32);
             if v.is_finite() {
                 return Some(v);
@@ -1363,9 +1363,9 @@ mod tests {
         assert_eq!((TYPE_INFO_SCORE.flags >> 8) & 0xFF, FIELDS_SCORE.len() as u32);
         assert_eq!((TYPE_INFO_HORN.flags >> 8) & 0xFF, FIELDS_HORN.len() as u32);
         assert_eq!((TYPE_INFO_TRACKER.flags >> 8) & 0xFF, FIELDS_TRACKER.len() as u32);
-        assert!(OFF_HORN_SOUND_EFFECT + 4 <= HORN_SIZE);
-        assert!(OFF_TRACKER_SPECIFIC + 1 <= TRACKER_SIZE);
-        assert!(OFF_TRACKER_VEHICLES + 0x14 <= OFF_TRACKER_MAX_DIST);
+        const { assert!(OFF_HORN_SOUND_EFFECT + 4 <= HORN_SIZE) };
+        const { assert!(OFF_TRACKER_SPECIFIC < TRACKER_SIZE) };
+        const { assert!(OFF_TRACKER_VEHICLES + 0x14 <= OFF_TRACKER_MAX_DIST) };
         assert!(AIRRAID_DLL_MARKER.windows(20).any(|w| w == b"CarHornComponentData"));
         assert!(AIRRAID_DLL_MARKER.windows(21).any(|w| w == b"HudVehicleTrackerData"));
     }

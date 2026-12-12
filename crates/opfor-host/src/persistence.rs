@@ -407,10 +407,10 @@ fn parse_stats_txt(txt: &str) -> BTreeMap<String, f32> {
         if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
             continue;
         }
-        if let Some((k, v)) = line.split_once('=') {
-            if let Ok(val) = v.trim().parse::<f32>() {
-                map.insert(k.trim().to_string(), val);
-            }
+        if let Some((k, v)) = line.split_once('=')
+            && let Ok(val) = v.trim().parse::<f32>()
+        {
+            map.insert(k.trim().to_string(), val);
         }
     }
     map
@@ -525,12 +525,11 @@ unsafe fn read_stats(stats: *mut c_void) -> BTreeMap<String, f32> {
     while node != 0 && node != end && steps < 20_000 {
         let name_ptr = unsafe { *((node + 0x10) as *const *const u8) };
         let value = unsafe { *((node + 0x14) as *const f32) };
-        if value != 0.0 {
-            if let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) } {
-                if !name.is_empty() {
-                    snapshot.insert(name, value);
-                }
-            }
+        if value != 0.0
+            && let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) }
+            && !name.is_empty()
+        {
+            snapshot.insert(name, value);
         }
         node = unsafe { next(node as *mut c_void) as usize };
         steps += 1;
@@ -668,12 +667,12 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
     // the local player starts from its session's file: the career in multiplayer, the campaign's stats in a campaign
     // session (so a campaign save's finalize never carries the career into stats_campaign.txt)
     let campaign = current_session() == Some(Session::Campaign);
-    if let Ok(g) = STATE.lock() {
-        if let Some(st) = g.as_ref() {
-            for (k, &v) in if campaign { &st.campaign } else { &st.stats } {
-                if let Ok(ck) = CString::new(k.as_str()) {
-                    unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
-                }
+    if let Ok(g) = STATE.lock()
+        && let Some(st) = g.as_ref()
+    {
+        for (k, &v) in if campaign { &st.campaign } else { &st.stats } {
+            if let Ok(ck) = CString::new(k.as_str()) {
+                unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
             }
         }
     }
@@ -829,7 +828,7 @@ unsafe fn send_redeem_result(ui: *mut c_void, success: bool, message: &str) {
     let queue: QueueEvtFn = unsafe { std::mem::transmute(QUEUE_MENU_EVENT) };
     let make_bool: MakeBoolFn = unsafe { std::mem::transmute(MAKE_BOOL) };
 
-    unsafe { send(ui, std::ptr::null_mut(), b"redeemStart\0".as_ptr()) };
+    unsafe { send(ui, std::ptr::null_mut(), c"redeemStart".as_ptr().cast()) };
     let evt = unsafe { acquire(ui, std::ptr::null_mut()) };
     if evt.is_null() {
         return;
@@ -838,7 +837,7 @@ unsafe fn send_redeem_result(ui: *mut c_void, success: bool, message: &str) {
         return;
     };
     unsafe {
-        add_str(evt, std::ptr::null_mut(), b"redeemStop\0".as_ptr());
+        add_str(evt, std::ptr::null_mut(), c"redeemStop".as_ptr().cast());
         add_val(evt, std::ptr::null_mut(), make_bool(i32::from(success)));
         add_str(evt, std::ptr::null_mut(), cmsg.as_ptr().cast());
         queue(ui, std::ptr::null_mut(), evt);

@@ -281,7 +281,13 @@ unsafe fn force_exit_intro_state(reason: &str) -> bool {
         stop_b(screen as *mut c_void, std::ptr::null_mut());
     }
     let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
-    unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
+    unsafe {
+        send(
+            ui as *mut c_void,
+            std::ptr::null_mut(),
+            c"exitIntroState".as_ptr().cast(),
+        )
+    };
     crate::log_line(&format!(
         "intro({reason}): ended intro list (index -> {}), sent 'exitIntroState'",
         n + 1
@@ -354,8 +360,8 @@ unsafe fn run_intro_watchdog() {
                     orig(
                         screen as *mut c_void,
                         std::ptr::null_mut(),
-                        b"skipMovie\0".as_ptr(),
-                        b"\0".as_ptr(),
+                        c"skipMovie".as_ptr().cast(),
+                        c"".as_ptr().cast(),
                     )
                 };
                 crate::log_line("intro: sent 'skipMovie'");
@@ -377,7 +383,13 @@ unsafe fn run_intro_watchdog() {
                 stop_b(screen as *mut c_void, std::ptr::null_mut());
             }
             let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
-            unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
+            unsafe {
+                send(
+                    ui as *mut c_void,
+                    std::ptr::null_mut(),
+                    c"exitIntroState".as_ptr().cast(),
+                )
+            };
             crate::log_line(&format!(
                 "intro: forced the end of the list (index -> {}), sent 'exitIntroState'",
                 n + 1
@@ -522,7 +534,7 @@ pub(crate) unsafe fn install_detour(
     detour: *const c_void,
 ) -> Option<*const c_void> {
     let n = expected_prologue.len();
-    if n < 5 || n > 32 || !unsafe { bytes_match(target, expected_prologue) } {
+    if !(5..=32).contains(&n) || !unsafe { bytes_match(target, expected_prologue) } {
         return None;
     }
     let tramp = unsafe {
@@ -726,12 +738,12 @@ pub unsafe fn install_all() -> usize {
     // HOST-02: the pad feed (global pad update `0x007CC4A0`, client input branch `0x007D24F9`).
     installed += unsafe { crate::pad::install() };
 
-    if let Ok(guard) = STATE.lock() {
-        if let Some(st) = guard.as_ref() {
-            let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
-            if !st.hub_active && (st.active != ModeId::Bfbc2 || has_autostart) {
-                AUTO_SWITCH_PENDING.store(true, Ordering::Release);
-            }
+    if let Ok(guard) = STATE.lock()
+        && let Some(st) = guard.as_ref()
+    {
+        let has_autostart = AUTOSTART_LEVEL.lock().ok().is_some_and(|g| g.is_some());
+        if !st.hub_active && (st.active != ModeId::Bfbc2 || has_autostart) {
+            AUTO_SWITCH_PENDING.store(true, Ordering::Release);
         }
     }
 
@@ -1012,7 +1024,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
                     disp(
                         menu_self,
                         std::ptr::null_mut(),
-                        b"changeGameMod\0".as_ptr(),
+                        c"changeGameMod".as_ptr().cast(),
                         arg.as_ptr(),
                     );
                 }
@@ -1034,45 +1046,44 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         return;
     }
     if AUTO_SWITCH_PENDING.load(Ordering::Acquire) {
-        if let Some(since) = MENU_LIVE_AT.get() {
-            if since.elapsed() >= std::time::Duration::from_millis(600)
-                && AUTO_SWITCH_PENDING.swap(false, Ordering::AcqRel)
-            {
-                let direct_lvl = AUTOSTART_LEVEL.lock().ok().and_then(|mut g| g.take());
-                if let Some(lvl) = direct_lvl {
-                    crate::ui_state::set_scene(crate::ui_state::GameScene::InMatch);
-                    crate::log_line(&format!("UiFlags: direct-to-map launch -> queue_host_local('{lvl}')"));
-                    unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
-                    let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
-                } else {
-                    let active = STATE
-                        .lock()
-                        .ok()
-                        .and_then(|g| g.as_ref().map(|s| s.active))
-                        .unwrap_or(ModeId::Bfbc2);
-                    // Only Vietnam uses Frostbite's native APT changeGameMod('1').
-                    // BF1943 & BFBC1 render our hand-crafted in-game DX11 menus (no Vietnam graft!).
-                    if active == ModeId::Vietnam {
-                        crate::log_line(&format!(
-                            "UiFlags: dispatching changeGameMod '1' for Vietnam (menuSelf={menu_self:p})"
-                        ));
-                        if let Some(&disp) = ORIG_MAIN_MENU_DISP.get() {
-                            unsafe {
-                                disp(
-                                    menu_self,
-                                    std::ptr::null_mut(),
-                                    b"changeGameMod\0".as_ptr(),
-                                    b"1\0".as_ptr(),
-                                );
-                            }
-                            let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
-                            crate::log_line("UiFlags: changeGameMod dispatched cleanly");
+        if let Some(since) = MENU_LIVE_AT.get()
+            && since.elapsed() >= std::time::Duration::from_millis(600)
+            && AUTO_SWITCH_PENDING.swap(false, Ordering::AcqRel)
+        {
+            let direct_lvl = AUTOSTART_LEVEL.lock().ok().and_then(|mut g| g.take());
+            if let Some(lvl) = direct_lvl {
+                crate::ui_state::set_scene(crate::ui_state::GameScene::InMatch);
+                crate::log_line(&format!("UiFlags: direct-to-map launch -> queue_host_local('{lvl}')"));
+                unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
+                let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
+            } else {
+                let active = STATE
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.as_ref().map(|s| s.active))
+                    .unwrap_or(ModeId::Bfbc2);
+                // Only Vietnam uses Frostbite's native APT changeGameMod('1').
+                // BF1943 & BFBC1 render our hand-crafted in-game DX11 menus (no Vietnam graft!).
+                if active == ModeId::Vietnam {
+                    crate::log_line(&format!(
+                        "UiFlags: dispatching changeGameMod '1' for Vietnam (menuSelf={menu_self:p})"
+                    ));
+                    if let Some(&disp) = ORIG_MAIN_MENU_DISP.get() {
+                        unsafe {
+                            disp(
+                                menu_self,
+                                std::ptr::null_mut(),
+                                c"changeGameMod".as_ptr().cast(),
+                                c"1".as_ptr().cast(),
+                            );
                         }
-                    } else {
-                        // BF1943 / BFBC1 in-game custom menu is already live on Present!
-                        crate::dx_overlay::mark_dirty();
                         let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
+                        crate::log_line("UiFlags: changeGameMod dispatched cleanly");
                     }
+                } else {
+                    // BF1943 / BFBC1 in-game custom menu is already live on Present!
+                    crate::dx_overlay::mark_dirty();
+                    let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
                 }
             }
         }
@@ -1243,21 +1254,21 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
     } else {
         crate::era_table::clamp_era(mode, crate::era_table::era_count()) as i32
     };
-    if let Ok(mut guard) = STATE.lock() {
-        if let Some(st) = guard.as_mut() {
-            let before = st.active;
-            let requested = setter_request(from_menu, mode, before);
-            let resolved = st.select_mode(requested);
-            engine_mode = resolved.engine_mode();
-            let spec = st.table.spec(resolved);
-            crate::log_line(&format!(
-                "SetGameMod: {} request={mode} (from 0x{ret:08X}) -> mode={} (engine={engine_mode}, label={}){}",
-                if from_menu { "menu" } else { "replay" },
-                spec.slug,
-                spec.label,
-                if before == resolved { "" } else { " [era changed]" }
-            ));
-        }
+    if let Ok(mut guard) = STATE.lock()
+        && let Some(st) = guard.as_mut()
+    {
+        let before = st.active;
+        let requested = setter_request(from_menu, mode, before);
+        let resolved = st.select_mode(requested);
+        engine_mode = resolved.engine_mode();
+        let spec = st.table.spec(resolved);
+        crate::log_line(&format!(
+            "SetGameMod: {} request={mode} (from 0x{ret:08X}) -> mode={} (engine={engine_mode}, label={}){}",
+            if from_menu { "menu" } else { "replay" },
+            spec.slug,
+            spec.label,
+            if before == resolved { "" } else { " [era changed]" }
+        ));
     }
     if let Some(&orig) = ORIG_SET_GAME_MOD.get() {
         unsafe { orig(ui, std::ptr::null_mut(), engine_mode) };
@@ -1268,42 +1279,42 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
 unsafe extern "fastcall" fn detour_extern_getter(menu: *mut c_void, edx: *mut c_void, name_ptr: *const u8) -> u32 {
     if let Some(name) = unsafe { win32::from_ansi_ptr(name_ptr) } {
         let make_int: MakeIntFn = unsafe { std::mem::transmute(bc2_795745::MAKE_INT) };
-        if let Ok(guard) = STATE.lock() {
-            if let Some(st) = guard.as_ref() {
-                match name.as_str() {
-                    "opforInstalledModes" => {
-                        return unsafe { make_int(st.table.installed_mask() as i32) };
-                    }
-                    "opforActiveMode" => return unsafe { make_int(st.active as i32) },
-                    "opforGameMod" => return unsafe { make_int(st.menu_code()) },
-                    "opforHubActive" => return unsafe { make_int(i32::from(st.hub_active)) },
-                    "opforPacific" => {
-                        return unsafe { make_int(i32::from(st.active == ModeId::Bf1943)) };
-                    }
-                    "opforBfbc1" => {
-                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
-                    }
-                    "opforKitCount" => {
-                        return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) };
-                    }
-                    "opforNoHealthRegen" => {
-                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
-                    }
-                    "opforHasAutoInjector" => {
-                        return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
-                    }
-                    // the console menus' presence state, once the host answered their presence request
-                    "isPresenceConnected"
-                        if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
-                            && (crate::profile::presence_answered()
-                                || crate::console_menu::is_presence_connected(st.active)) =>
-                    {
-                        return unsafe { make_int(1) };
-                    }
-                    _ => {
-                        if let Some(val) = crate::console_menu::lookup_extern_live(st.active, &name) {
-                            return unsafe { crate::console_menu::extern_to_apt(&val) };
-                        }
+        if let Ok(guard) = STATE.lock()
+            && let Some(st) = guard.as_ref()
+        {
+            match name.as_str() {
+                "opforInstalledModes" => {
+                    return unsafe { make_int(st.table.installed_mask() as i32) };
+                }
+                "opforActiveMode" => return unsafe { make_int(st.active as i32) },
+                "opforGameMod" => return unsafe { make_int(st.menu_code()) },
+                "opforHubActive" => return unsafe { make_int(i32::from(st.hub_active)) },
+                "opforPacific" => {
+                    return unsafe { make_int(i32::from(st.active == ModeId::Bf1943)) };
+                }
+                "opforBfbc1" => {
+                    return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                }
+                "opforKitCount" => {
+                    return unsafe { make_int(i32::from(st.table.spec(st.active).kit_count)) };
+                }
+                "opforNoHealthRegen" => {
+                    return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                }
+                "opforHasAutoInjector" => {
+                    return unsafe { make_int(i32::from(st.active == ModeId::Bfbc1)) };
+                }
+                // the console menus' presence state, once the host answered their presence request
+                "isPresenceConnected"
+                    if matches!(st.active, ModeId::Bf1943 | ModeId::Bfbc1)
+                        && (crate::profile::presence_answered()
+                            || crate::console_menu::is_presence_connected(st.active)) =>
+                {
+                    return unsafe { make_int(1) };
+                }
+                _ => {
+                    if let Some(val) = crate::console_menu::lookup_extern_live(st.active, &name) {
+                        return unsafe { crate::console_menu::extern_to_apt(&val) };
                     }
                 }
             }

@@ -60,7 +60,7 @@ fn safe_read_u32(base: usize, off: usize) -> Option<u32> {
 unsafe extern "fastcall" fn detour_dispatch(self_: *mut c_void, edx: *mut c_void, ev: *mut u8) {
     if !ev.is_null() && KILL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_KILL_LINES {
         let base = ev as usize;
-        let kind = safe_read_u32(base, 0x88).unwrap_or(0xBADB_AD);
+        let kind = safe_read_u32(base, 0x88).unwrap_or(0x00BA_DBAD);
         let p90 = safe_read_u32(base, 0x90).unwrap_or(0);
         let p94 = safe_read_u32(base, 0x94).unwrap_or(0);
         crate::log_line(&format!("killprobe: event {kind} +90=0x{p90:08X} +94=0x{p94:08X}"));

@@ -405,20 +405,19 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     } else {
         false
     };
-    if trigger {
-        if let Some(pos) = unsafe { entity_position(ent) } {
-            if let Ok(mut req) = BOAT_REQ.lock() {
-                *req = Some(BoatRequest {
-                    at: pos,
-                    posted: Instant::now(),
-                });
-                BOAT_PENDING_HINT.store(true, Ordering::Release);
-                crate::log_line(&format!(
-                    "bf1943: LCVP throttle release requested at ({:.1}, {:.1}, {:.1})",
-                    pos[0], pos[1], pos[2]
-                ));
-            }
-        }
+    if trigger
+        && let Some(pos) = unsafe { entity_position(ent) }
+        && let Ok(mut req) = BOAT_REQ.lock()
+    {
+        *req = Some(BoatRequest {
+            at: pos,
+            posted: Instant::now(),
+        });
+        BOAT_PENDING_HINT.store(true, Ordering::Release);
+        crate::log_line(&format!(
+            "bf1943: LCVP throttle release requested at ({:.1}, {:.1}, {:.1})",
+            pos[0], pos[1], pos[2]
+        ));
     }
 
     // 4. BF1943 Air Raid Bunker auto-fire (`HudData.VehicleType == 7` -> 5.0s AutoFireDelay -> EiaFire)
@@ -439,11 +438,11 @@ fn clear_plane_state() {
         gw.up = false;
         gw.key_was_down = false;
     }
-    if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel) {
-        if let Ok(mut gp) = GROUND_PROBE.lock() {
-            gp.want = false;
-            gp.height = -1.0;
-        }
+    if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel)
+        && let Ok(mut gp) = GROUND_PROBE.lock()
+    {
+        gp.want = false;
+        gp.height = -1.0;
     }
 }
 
@@ -514,11 +513,11 @@ unsafe fn station_dps(trigger: usize) -> f32 {
 unsafe extern "fastcall" fn detour_repair_handler(trigger: *mut c_void, edx: *mut c_void, event: *mut c_void) {
     if is_pacific_active() && !trigger.is_null() && !event.is_null() && unsafe { station_dps(trigger as usize) } < 0.0 {
         let hash = rd(event as usize + 0x0C).unwrap_or(0) as u32;
-        if hash != 0 {
-            if let Ok(mut g) = STATIONS.lock() {
-                let map = g.get_or_insert_with(HashMap::new);
-                map.entry(trigger as usize).or_default().on_event(hash);
-            }
+        if hash != 0
+            && let Ok(mut g) = STATIONS.lock()
+        {
+            let map = g.get_or_insert_with(HashMap::new);
+            map.entry(trigger as usize).or_default().on_event(hash);
         }
     }
     if let Some(&orig) = ORIG_REPAIR_HANDLER.get() {
@@ -656,47 +655,47 @@ pub unsafe fn install() -> usize {
     }
 
     // 3. Airfield Repair Stations (`0x00729C90` event handler + `0x007283CB` area test)
-    if unsafe { hooks::bytes_match(REPAIR_AREA_CALL, &REPAIR_AREA_CALL_BYTES) } {
-        if let Some(tramp) = unsafe {
+    if unsafe { hooks::bytes_match(REPAIR_AREA_CALL, &REPAIR_AREA_CALL_BYTES) }
+        && let Some(tramp) = unsafe {
             hooks::install_detour(
                 REPAIR_HANDLER,
                 &REPAIR_HANDLER_PROLOGUE,
                 detour_repair_handler as *const c_void,
             )
-        } {
-            let _ = ORIG_REPAIR_HANDLER.set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
-            // Allocate tiny cdecl thunk: push [esp+0x20]; push esi; push [esp+0x10]; push [esp+0x10]; call station_area_test; add esp, 0x10; ret
-            let thunk = unsafe {
-                win32::VirtualAlloc(
-                    std::ptr::null_mut(),
-                    64,
-                    MEM_COMMIT | MEM_RESERVE,
-                    PAGE_EXECUTE_READWRITE,
-                ) as *mut u8
-            };
-            if !thunk.is_null() {
-                let mut code = Vec::with_capacity(32);
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x20]); // push dword ptr [esp+0x20]
-                code.push(0x56); // push esi
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
-                code.push(0xB8); // mov eax, station_area_test
-                code.extend_from_slice(&(station_area_test as *const () as u32).to_le_bytes());
-                code.extend_from_slice(&[0xFF, 0xD0]); // call eax
-                code.extend_from_slice(&[0x83, 0xC4, 0x10]); // add esp, 0x10
-                code.push(0xC3); // ret
-                unsafe {
-                    std::ptr::copy_nonoverlapping(code.as_ptr(), thunk, code.len());
-                    win32::FlushInstructionCache(win32::GetCurrentProcess(), thunk.cast(), code.len());
-                }
-                let mut call = [0u8; 5];
-                call[0] = 0xE8;
-                let rel = (thunk as isize - (REPAIR_AREA_CALL as isize + 5)) as i32;
-                call[1..5].copy_from_slice(&rel.to_le_bytes());
-                if unsafe { hooks::write_code(REPAIR_AREA_CALL, &call) } {
-                    installed += 1;
-                    crate::log_line("bf1943: airfield repair stations hooked");
-                }
+        }
+    {
+        let _ = ORIG_REPAIR_HANDLER.set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
+        // Allocate tiny cdecl thunk: push [esp+0x20]; push esi; push [esp+0x10]; push [esp+0x10]; call station_area_test; add esp, 0x10; ret
+        let thunk = unsafe {
+            win32::VirtualAlloc(
+                std::ptr::null_mut(),
+                64,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_EXECUTE_READWRITE,
+            ) as *mut u8
+        };
+        if !thunk.is_null() {
+            let mut code = Vec::with_capacity(32);
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x20]); // push dword ptr [esp+0x20]
+            code.push(0x56); // push esi
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
+            code.push(0xB8); // mov eax, station_area_test
+            code.extend_from_slice(&(station_area_test as *const () as u32).to_le_bytes());
+            code.extend_from_slice(&[0xFF, 0xD0]); // call eax
+            code.extend_from_slice(&[0x83, 0xC4, 0x10]); // add esp, 0x10
+            code.push(0xC3); // ret
+            unsafe {
+                std::ptr::copy_nonoverlapping(code.as_ptr(), thunk, code.len());
+                win32::FlushInstructionCache(win32::GetCurrentProcess(), thunk.cast(), code.len());
+            }
+            let mut call = [0u8; 5];
+            call[0] = 0xE8;
+            let rel = (thunk as isize - (REPAIR_AREA_CALL as isize + 5)) as i32;
+            call[1..5].copy_from_slice(&rel.to_le_bytes());
+            if unsafe { hooks::write_code(REPAIR_AREA_CALL, &call) } {
+                installed += 1;
+                crate::log_line("bf1943: airfield repair stations hooked");
             }
         }
     }
