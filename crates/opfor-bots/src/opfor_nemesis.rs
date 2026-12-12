@@ -1704,6 +1704,12 @@ impl OpforNemesisAdapter {
                 velocity: fb_to_nemesis(u.vel_fb),
                 health: u.health,
                 flags,
+                // Nemesis protocol 0.5 (round BOT-PROTO-05): the side and the seat's domain on every update, so a
+                // human who changes team or boards a vehicle is that on this frame. A bot's domain stays out: its
+                // seats are driven through the leg executor and nemesis's pilot (BOT-15), and a vehicle domain would
+                // hand an air or naval bot to nemesis's simple domain controllers instead.
+                faction: Some(FactionId(u.team_id)),
+                domain: (!u.is_ai).then_some(u.domain),
             });
         }
 
@@ -1751,6 +1757,8 @@ impl OpforNemesisAdapter {
                         velocity: fb_to_nemesis(v.vel_fb),
                         health,
                         flags,
+                        faction: Some(FactionId(v.team_id)),
+                        domain: Some(v.kind.domain()),
                     });
                 }
             }
@@ -1856,6 +1864,12 @@ pub fn contact_source_name(s: ContactSource) -> &'static str {
         ContactSource::Damage => "hit",
         ContactSource::Report => "callout",
     }
+}
+
+/// Round BOT-PROTO-05: the `nemesis_identity` log line, a human's side and seat domain as its Nemesis updates now
+/// carry them (once at its spawn, then on each change).
+pub fn identity_line(pid: u32, team: u16, domain: LocomotionDomain, t: f32) -> String {
+    format!(r#"{{"ev":"nemesis_identity","t":{t:.2},"pid":{pid},"team":{team},"domain":"{domain:?}"}}"#)
 }
 
 /// Round BOT-DETECT: the `bot_detect_human` log line when bot `bot` first has human `threat` as its visible primary
@@ -2236,11 +2250,14 @@ pub fn classify_agent_role(name_sid: &str) -> AgentRole {
 
 #[derive(Copy, Clone)]
 struct LiveEntityState {
-    /// In Nemesis, with the side it was spawned on (`spawned_team`). Nemesis takes an entity's side only at its
-    /// spawn (an `EntityUpdate` carries none), so an entity joins Nemesis once it is on a playing team, and a team
-    /// change is a despawn then a fresh spawn (round BOT-DETECT).
+    /// In Nemesis, with the side it was spawned on (`spawned_team`). An entity joins Nemesis once it is on a playing
+    /// team (round BOT-DETECT). Since Nemesis protocol 0.5 (round BOT-PROTO-05) every update carries the side, so a
+    /// human's team change applies in place on that frame; a bot's is still a despawn then a fresh spawn, because
+    /// its agent (squad, command node, objective) is bound to its side when Nemesis registers it.
     spawned: bool,
     spawned_team: u16,
+    /// A human's side and domain as last sent to Nemesis (the `nemesis_identity` log line on a change).
+    sent_identity: Option<(u16, LocomotionDomain)>,
     has_pos: bool,
     last_pos_fb: [f32; 3],
     last_move_target_fb: [f32; 3],
@@ -2262,6 +2279,7 @@ impl Default for LiveEntityState {
         Self {
             spawned: false,
             spawned_team: 0,
+            sent_identity: None,
             has_pos: false,
             last_pos_fb: [0.0; 3],
             last_move_target_fb: [0.0; 3],
@@ -2789,7 +2807,8 @@ impl FrameBatcher {
             };
             // Round BOT-DETECT: a human's ServerPlayer ticks for some seconds on team 0 before it joins a side (live
             // train 5, nav-bake probe: 146-366 frames); spawned then, it stayed of no side and no bot ever saw it.
-            if ent.spawned && ent.spawned_team != ent.team_id {
+            // Round BOT-PROTO-05: the update carries the side, so only a bot's team change re-adds it.
+            if ent.spawned && ent.is_ai && ent.spawned_team != ent.team_id {
                 // Despawns come after spawns in a Nemesis step: the fresh spawn waits for the next frame.
                 ent.spawned = false;
                 snap.despawns.push(rec.entity_id);
@@ -2801,6 +2820,16 @@ impl FrameBatcher {
                 }
             } else {
                 snap.updates.push(rec);
+            }
+            // A human's side or seat domain as Nemesis now has it (protocol 0.5): one line per change.
+            if ent.spawned && !ent.is_ai && ent.sent_identity != Some((ent.team_id, ent.domain)) {
+                ent.sent_identity = Some((ent.team_id, ent.domain));
+                crate::host::log_line(&identity_line(
+                    pid,
+                    ent.team_id,
+                    ent.domain,
+                    adapter.manager().clock_s(),
+                ));
             }
         }
 
@@ -8957,6 +8986,267 @@ mod tests {
         }
         let seen = seen.expect("a human who switched to the enemy side is never seen");
         assert!(seen <= 30, "seen {seen} frames after the switch (want under 1 s)");
+    }
+
+    /// One frame of the protocol-0.5 tests: bot pid 1 (team 1, at the origin, facing +x) and the human pid 0 as
+    /// given, flushed as one Nemesis step. Returns what Nemesis holds for the human after it: (in Nemesis, side,
+    /// domain).
+    #[allow(clippy::too_many_arguments)]
+    fn proto05_frame(
+        b: &mut FrameBatcher,
+        a: &mut OpforNemesisAdapter,
+        team: u16,
+        in_vehicle: bool,
+        domain: LocomotionDomain,
+        human_fb: [f32; 3],
+    ) -> (bool, Option<FactionId>, Option<LocomotionDomain>) {
+        let dt = 1.0 / 30.0;
+        let _ = b.observe_and_maybe_step(
+            a,
+            1,
+            1,
+            true,
+            true,
+            false,
+            LocomotionDomain::Foot,
+            AgentRole::Rifleman,
+            Some([0.0, 0.0, 0.0]),
+            dt,
+            100,
+            100,
+        );
+        let _ = b.observe_and_maybe_step(
+            a,
+            0,
+            team,
+            false,
+            true,
+            in_vehicle,
+            domain,
+            AgentRole::Rifleman,
+            Some(human_fb),
+            dt,
+            100,
+            100,
+        );
+        b.flush_frame(a, 100, 100);
+        let human = EntityId::new(0, 0);
+        let c = a.runtime.components();
+        (
+            c.transforms.get(human).is_some(),
+            c.factions.get(human).copied(),
+            c.domains.get(human).copied(),
+        )
+    }
+
+    /// The bot's (pid 1) view of the human: (any state kept on it, detection meter, concealment).
+    fn proto05_view(a: &OpforNemesisAdapter) -> (bool, f32, f32) {
+        let human = EntityId::new(0, 0);
+        a.runtime
+            .agents()
+            .agent_for_entity(EntityId::new(1, 0))
+            .and_then(|ag| a.manager.belief_for(ag))
+            .map_or((false, 0.0, 0.0), |bel| {
+                (
+                    bel.knows(human),
+                    bel.detection(human).map_or(0.0, |d| d.meter),
+                    bel.concealment_of(human),
+                )
+            })
+    }
+
+    /// Round BOT-PROTO-05 (Nemesis protocol 0.5): a human's team change rides its update. On the first frame on the
+    /// bots' side it is no enemy (no contact, no meter, no threat); on the first frame back on the other side the
+    /// bot's meter on it is filling. It stays one Nemesis entity throughout (no despawn and re-add as BOT-DETECT).
+    #[test]
+    fn a_human_who_changes_team_is_an_enemy_or_not_within_one_frame() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let here = [20.0, 0.0, 0.0];
+        for _ in 0..30 {
+            proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        }
+        let st = a.combat_state(1);
+        assert!(
+            st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)),
+            "enemy 20 m in front not seen"
+        );
+
+        // Joins the bots' side.
+        let held = proto05_frame(&mut b, &mut a, 1, false, LocomotionDomain::Foot, here);
+        assert_eq!(
+            held,
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot)),
+            "one entity, side 1 on this frame"
+        );
+        assert!(
+            !proto05_view(&a).0,
+            "1 frame after joining the bots' side the bot still keeps state on it"
+        );
+        assert!(
+            a.combat_state(1).is_none_or(|s| s.threat.is_none() && s.contacts == 0),
+            "still a threat"
+        );
+        for f in 0..30 {
+            assert!(
+                proto05_frame(&mut b, &mut a, 1, false, LocomotionDomain::Foot, here).0,
+                "despawned at {f}"
+            );
+            assert!(!proto05_view(&a).0, "a teammate is a contact at frame {f}");
+        }
+
+        // Back to the other side.
+        let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        assert_eq!(held, (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)));
+        let meter = proto05_view(&a).1;
+        assert!(
+            meter > 0.0,
+            "1 frame after leaving the bots' side the meter has not started ({meter})"
+        );
+        let mut seen = None;
+        for f in 2..=30u32 {
+            proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            if seen.is_none()
+                && a.combat_state(1)
+                    .is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0))
+            {
+                seen = Some(f);
+            }
+        }
+        assert!(
+            seen.is_some_and(|f| f <= 6),
+            "seen at frame {seen:?} after the switch (BOT-DETECT: 4)"
+        );
+    }
+
+    /// Round BOT-PROTO-05: a human who boards a tank is `Tracked` in Nemesis on that frame (before: `Foot` all
+    /// match, BOT-DETECT's secondary note), and the bot's threat handling follows: in dense foliage on foot the human
+    /// stays hidden; in the tank the foliage does not hide it, it is seen and engaged; out again on foot, the foliage
+    /// counts on the first frame.
+    #[test]
+    fn a_human_who_boards_a_tank_is_a_tank_to_the_bots_and_a_soldier_again_on_foot() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let here = [30.0, 0.0, 0.0];
+        let mut g = nemesis_ai::ConcealmentGrid::new([-200.0, -200.0], 2.0);
+        g.add_volume(nemesis_ai::FoliageVolume {
+            base: fb_to_nemesis(here),
+            radius: 3.0,
+            height: 2.5,
+            density: 4.0,
+            opaque: false,
+        });
+        a.set_concealment(Some(g));
+        let mut b = FrameBatcher::new();
+        for f in 0..60 {
+            let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            assert_eq!(held.2, Some(LocomotionDomain::Foot));
+            assert!(
+                a.combat_state(1).is_none_or(|s| s.visible == 0),
+                "seen in dense foliage on foot at frame {f}"
+            );
+        }
+
+        let held = proto05_frame(&mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+        assert_eq!(
+            held,
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Tracked)),
+            "a tank on this frame"
+        );
+        let mut seen = None;
+        let mut engaged = false;
+        for f in 2..=45u32 {
+            proto05_frame(&mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+            let st = a.combat_state(1);
+            if seen.is_none() && st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)) {
+                seen = Some(f);
+            }
+            engaged |= st.is_some_and(|s| s.intent == HighLevelIntent::Engage && s.threat.is_some_and(|(t, _)| t == 0));
+        }
+        assert!(
+            seen.is_some_and(|f| f <= 15),
+            "the tank in the foliage seen at frame {seen:?}"
+        );
+        assert!(engaged, "the tank is never engaged");
+        assert_eq!(proto05_view(&a).2, 0.0, "foliage hides a tank");
+
+        let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        assert_eq!(
+            held,
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)),
+            "on foot again on this frame"
+        );
+        let conc = proto05_view(&a).2;
+        assert!(
+            conc > 0.2,
+            "1 frame after getting out the foliage does not count (concealment {conc})"
+        );
+        assert_eq!(
+            identity_line(0, 2, LocomotionDomain::Tracked, 12.5),
+            r#"{"ev":"nemesis_identity","t":12.50,"pid":0,"team":2,"domain":"Tracked"}"#
+        );
+    }
+
+    /// Round BOT-PROTO-05: a bot's team change still re-adds it (its agent is bound to its side), and a bot's seat
+    /// domain stays out of its updates (its seats run through the leg executor, BOT-15).
+    #[test]
+    fn a_bots_team_change_re_adds_it_and_its_seat_domain_stays_out() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let bot = EntityId::new(2, 0);
+        let frame = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, team: u16, seat: Option<LocomotionDomain>| {
+            let _ = b.observe_and_maybe_step(
+                a,
+                2,
+                team,
+                true,
+                true,
+                seat.is_some(),
+                seat.unwrap_or(LocomotionDomain::Foot),
+                AgentRole::Rifleman,
+                Some([5.0, 0.0, 5.0]),
+                dt,
+                100,
+                100,
+            );
+            b.flush_frame(a, 100, 100);
+            let c = a.runtime.components();
+            (
+                c.transforms.get(bot).is_some(),
+                c.factions.get(bot).copied(),
+                c.domains.get(bot).copied(),
+            )
+        };
+        assert_eq!(
+            frame(&mut b, &mut a, 1, None),
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot))
+        );
+        assert_eq!(
+            frame(&mut b, &mut a, 1, Some(LocomotionDomain::RotaryAir)),
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot)),
+            "a bot's seat domain reached Nemesis"
+        );
+        assert!(!frame(&mut b, &mut a, 2, None).0, "a bot's team change is a despawn");
+        assert_eq!(
+            frame(&mut b, &mut a, 2, None),
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)),
+            "then a spawn"
+        );
     }
 
     /// FIX-T5-BOTS (BOT-44): a living bot that loses health is under fire. LIVE-TRAIN-5 logged in-cover and open
