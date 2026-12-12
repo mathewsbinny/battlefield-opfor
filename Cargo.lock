@@ -559,7 +559,7 @@ dependencies = [
 [[package]]
 name = "causeway-build"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=017d62b8cd96ffc2a146f1dcd7b5da811a7378d7#017d62b8cd96ffc2a146f1dcd7b5da811a7378d7"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=2c5f05b4549b7a188ccab37c46641e95215774f7#2c5f05b4549b7a188ccab37c46641e95215774f7"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -569,12 +569,12 @@ dependencies = [
 [[package]]
 name = "causeway-format"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=017d62b8cd96ffc2a146f1dcd7b5da811a7378d7#017d62b8cd96ffc2a146f1dcd7b5da811a7378d7"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=2c5f05b4549b7a188ccab37c46641e95215774f7#2c5f05b4549b7a188ccab37c46641e95215774f7"
 
 [[package]]
 name = "causeway-nemesis"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=017d62b8cd96ffc2a146f1dcd7b5da811a7378d7#017d62b8cd96ffc2a146f1dcd7b5da811a7378d7"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=2c5f05b4549b7a188ccab37c46641e95215774f7#2c5f05b4549b7a188ccab37c46641e95215774f7"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -587,7 +587,7 @@ dependencies = [
 [[package]]
 name = "causeway-runtime"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=017d62b8cd96ffc2a146f1dcd7b5da811a7378d7#017d62b8cd96ffc2a146f1dcd7b5da811a7378d7"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=2c5f05b4549b7a188ccab37c46641e95215774f7#2c5f05b4549b7a188ccab37c46641e95215774f7"
 dependencies = [
  "causeway-format",
 ]
@@ -595,7 +595,7 @@ dependencies = [
 [[package]]
 name = "causeway-steer"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=017d62b8cd96ffc2a146f1dcd7b5da811a7378d7#017d62b8cd96ffc2a146f1dcd7b5da811a7378d7"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=2c5f05b4549b7a188ccab37c46641e95215774f7#2c5f05b4549b7a188ccab37c46641e95215774f7"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -783,6 +783,10 @@ checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
 dependencies = [
  "libloading",
 ]
+
+[[package]]
+name = "docs-check"
+version = "0.1.0"
 
 [[package]]
 name = "document-features"
@@ -1700,7 +1704,7 @@ dependencies = [
 [[package]]
 name = "nemesis-ai"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=006c8313e5047c121214292ce74235249ca27c48#006c8313e5047c121214292ce74235249ca27c48"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=72d0dee08982085a7391e72b69e2b7e3dd8a821c#72d0dee08982085a7391e72b69e2b7e3dd8a821c"
 dependencies = [
  "nemesis-core",
  "nemesis-nav",
@@ -1710,7 +1714,7 @@ dependencies = [
 [[package]]
 name = "nemesis-core"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=006c8313e5047c121214292ce74235249ca27c48#006c8313e5047c121214292ce74235249ca27c48"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=72d0dee08982085a7391e72b69e2b7e3dd8a821c#72d0dee08982085a7391e72b69e2b7e3dd8a821c"
 dependencies = [
  "nemesis-proto",
 ]
@@ -1718,7 +1722,7 @@ dependencies = [
 [[package]]
 name = "nemesis-nav"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=006c8313e5047c121214292ce74235249ca27c48#006c8313e5047c121214292ce74235249ca27c48"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=72d0dee08982085a7391e72b69e2b7e3dd8a821c#72d0dee08982085a7391e72b69e2b7e3dd8a821c"
 dependencies = [
  "nemesis-core",
  "nemesis-proto",
@@ -1727,7 +1731,7 @@ dependencies = [
 [[package]]
 name = "nemesis-proto"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=006c8313e5047c121214292ce74235249ca27c48#006c8313e5047c121214292ce74235249ca27c48"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=72d0dee08982085a7391e72b69e2b7e3dd8a821c#72d0dee08982085a7391e72b69e2b7e3dd8a821c"
 
 [[package]]
 name = "nohash-hasher"

@@ -9,6 +9,7 @@ members = [
     "crates/opfor-launcher",
     "crates/opfor-cli",
     "crates/opfor-setup",
+    "tools/docs-check",
 ]
 
 [workspace.package]
