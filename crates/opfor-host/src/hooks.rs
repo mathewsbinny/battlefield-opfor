@@ -481,14 +481,17 @@ static AUTOSTART_LEVEL: Mutex<Option<String>> = Mutex::new(None);
 #[cfg(target_arch = "x86")]
 static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
 
-/// Run a main-menu command through the game's dispatcher (the `[dev] start_command` trigger); false before the
-/// main menu has been seen.
+/// Run a main-menu command the way the menu sends it (the `[dev] start_command` trigger): through the host's own
+/// dispatcher detour, so the host's handling applies (the Offline Matches `startFindServer` / quick-match routes, the
+/// console remaps, the list padding) before the game's dispatcher. Calling the game's dispatcher directly skipped
+/// them: `startFindServer` reached the engine's online search and crashed at 0x5FD30A (round PLAY1). False before
+/// the main menu has been seen.
 #[cfg(target_arch = "x86")]
 pub fn run_main_menu_command(name: &str, args: &str) -> bool {
     let menu = live_menu_self();
-    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else {
+    if ORIG_MAIN_MENU_DISP.get().is_none() {
         return false;
-    };
+    }
     if menu == 0 {
         return false;
     }
@@ -499,7 +502,7 @@ pub fn run_main_menu_command(name: &str, args: &str) -> bool {
         "dev trigger: main-menu command '{name}' ('{args}')"
     ));
     unsafe {
-        orig(
+        detour_main_menu_disp(
             menu as *mut c_void,
             std::ptr::null_mut(),
             n.as_ptr().cast(),
@@ -1391,6 +1394,21 @@ unsafe extern "fastcall" fn detour_extern_getter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `[dev] start_command` trigger runs through the host's dispatcher detour, never straight into the game's
+    /// dispatcher: that skipped the host's Offline Matches routes and `startFindServer` crashed at 0x5FD30A (PLAY1).
+    /// The function is x86-only, so its source is checked.
+    #[test]
+    fn dev_start_command_goes_through_the_host_dispatcher() {
+        let src = include_str!("hooks.rs");
+        let start = src
+            .find("pub fn run_main_menu_command(")
+            .expect("run_main_menu_command");
+        // the function's closing brace is the first one at column 0 (LF or CRLF checkouts alike)
+        let body = &src[start..start + src[start..].find("\n}").expect("end of fn")];
+        assert!(body.contains("detour_main_menu_disp("), "{body}");
+        assert!(!body.contains("orig("), "{body}");
+    }
 
     /// Native eras 0..3: both replays and menu calls map directly to their native era, with
     /// out-of-range values clamped to 0 (`ERA-NAT-2`).
