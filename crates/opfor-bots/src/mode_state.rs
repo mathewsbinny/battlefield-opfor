@@ -117,11 +117,7 @@ impl ModeKind {
 }
 
 fn count_u32(v: f32) -> u32 {
-    if v.is_finite() && v > 0.0 {
-        v.round() as u32
-    } else {
-        0
-    }
+    if v.is_finite() && v > 0.0 { v.round() as u32 } else { 0 }
 }
 
 impl GameModeSnapshot {
@@ -199,11 +195,7 @@ pub fn mcoms_destroyed(total: usize, mcoms_left: u32) -> usize {
 /// The commander's `ModeState` from a snapshot; `None` before the mode's counters are found.
 pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
     let kind = s.kind()?;
-    let era = if s.era.is_empty() {
-        "bc2"
-    } else {
-        s.era.as_str()
-    };
+    let era = if s.era.is_empty() { "bc2" } else { s.era.as_str() };
     let mut st = ModeState {
         mode: format!("{era}/{}", kind.key()),
         ..ModeState::default()
@@ -211,11 +203,7 @@ pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
     match kind {
         ModeKind::Conquest | ModeKind::AirSuperiority => {
             for c in s.counters.iter().filter(|c| c.kind == CounterKind::Tickets) {
-                let held = s
-                    .flags
-                    .iter()
-                    .filter(|f| f.captured && f.owner == Some(c.team))
-                    .count();
+                let held = s.flags.iter().filter(|f| f.captured && f.owner == Some(c.team)).count();
                 st.set_team(TeamScore {
                     team: FactionId(c.team),
                     tickets: Some(count_u32(c.value)),
@@ -245,9 +233,7 @@ pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
                     }
                 });
             }
-            let destroyed = s
-                .mcoms_left()
-                .map_or(0, |left| mcoms_destroyed(s.mcoms.len(), left));
+            let destroyed = s.mcoms_left().map_or(0, |left| mcoms_destroyed(s.mcoms.len(), left));
             for (i, m) in s.mcoms.iter().enumerate() {
                 let charge = if m.destroyed || i < destroyed {
                     ChargeState::Destroyed
@@ -262,10 +248,8 @@ pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
                 });
             }
             st.objectives_remaining = s.mcoms_left().or_else(|| {
-                (!s.mcoms.is_empty()).then(|| {
-                    u32::try_from(s.mcoms.iter().filter(|m| !m.destroyed).count())
-                        .unwrap_or(u32::MAX)
-                })
+                (!s.mcoms.is_empty())
+                    .then(|| u32::try_from(s.mcoms.iter().filter(|m| !m.destroyed).count()).unwrap_or(u32::MAX))
             });
         }
         ModeKind::SquadDeathmatch => {
@@ -298,12 +282,7 @@ impl PostureWatch {
 
     /// Records `team`'s posture; the log line when it changed (the first report of a team counts as a change from
     /// Normal only when it is not Normal).
-    pub fn observe(
-        &mut self,
-        team: u16,
-        posture: Posture,
-        mode: Option<&ModeState>,
-    ) -> Option<String> {
+    pub fn observe(&mut self, team: u16, posture: Posture, mode: Option<&ModeState>) -> Option<String> {
         let before = self.last.insert(team, posture).unwrap_or(Posture::Normal);
         if before == posture {
             return None;
@@ -362,13 +341,7 @@ mod tests {
         }
     }
 
-    fn lives(
-        team: u16,
-        value: f32,
-        start: f32,
-        attacker: bool,
-        bases: Option<(u32, u32)>,
-    ) -> CounterRead {
+    fn lives(team: u16, value: f32, start: f32, attacker: bool, bases: Option<(u32, u32)>) -> CounterRead {
         CounterRead {
             kind: CounterKind::Lives,
             team,
@@ -488,11 +461,7 @@ mod tests {
         assert_eq!(s.mcoms_per_stage(), 2);
         let st = mode_state(&s).unwrap();
         assert_eq!(st.mode, "bc2/rush");
-        assert_eq!(
-            st.attackers,
-            Some(FactionId(1)),
-            "the life counter names the attackers"
-        );
+        assert_eq!(st.attackers, Some(FactionId(1)), "the life counter names the attackers");
         assert_eq!(
             st.team(FactionId(1)),
             Some(&TeamScore {
@@ -556,11 +525,7 @@ mod tests {
         assert_eq!(st.charge(ZoneId(100)), ChargeState::Destroyed);
         assert_eq!(st.charge(ZoneId(101)), ChargeState::None);
         // the last objective puts both sides all in
-        let p = nemesis_ai::posture(
-            FactionId(2),
-            Some(&st),
-            &nemesis_ai::CommanderConfig::default(),
-        );
+        let p = nemesis_ai::posture(FactionId(2), Some(&st), &nemesis_ai::CommanderConfig::default());
         assert_eq!(p, Posture::AllIn);
     }
 
@@ -590,11 +555,7 @@ mod tests {
                 .all(|t| t.score == Some(12) && t.score_target == Some(50) && t.tickets.is_none())
         );
         assert_eq!(st.attackers, None);
-        let p = nemesis_ai::mode_profile(
-            Some(&st),
-            FactionId(3),
-            &nemesis_ai::CommanderConfig::default(),
-        );
+        let p = nemesis_ai::mode_profile(Some(&st), FactionId(3), &nemesis_ai::CommanderConfig::default());
         assert!(p.hunt);
         assert!(st.objectives.is_empty());
         assert_eq!(st.objectives_remaining, None);
@@ -608,13 +569,8 @@ mod tests {
             mode: "bc2/conquest".into(),
             ..ModeState::default()
         };
-        let line = w
-            .observe(1, Posture::Cautious, Some(&st))
-            .expect("a change");
-        assert!(
-            line.contains("team 1 commander posture Normal -> Cautious"),
-            "{line}"
-        );
+        let line = w.observe(1, Posture::Cautious, Some(&st)).expect("a change");
+        assert!(line.contains("team 1 commander posture Normal -> Cautious"), "{line}");
         assert!(line.contains("bc2/conquest"), "{line}");
         assert_eq!(w.observe(1, Posture::Cautious, Some(&st)), None);
         assert!(w.observe(2, Posture::AllIn, None).is_some());
@@ -649,9 +605,6 @@ mod tests {
         let line = describe(&st);
         assert!(line.contains("bc2/rush objectives left Some(7)"), "{line}");
         assert!(line.contains("M-COMs destroyed 1 armed 0 of 2"), "{line}");
-        assert!(
-            line.contains("team 1 tickets Some(75)/Some(75) flags None"),
-            "{line}"
-        );
+        assert!(line.contains("team 1 tickets Some(75)/Some(75) flags None"), "{line}");
     }
 }

@@ -18,8 +18,8 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use nemesis_nav::{
-    CostOverlay, LegMode, LegTransition, LegWaypoint, NavCaps, NavLeg, NavPath, NavPlan,
-    NavPlanRequest, NavStart, NavWorld, PlanError, PlanId, WaypointAction,
+    CostOverlay, LegMode, LegTransition, LegWaypoint, NavCaps, NavLeg, NavPath, NavPlan, NavPlanRequest, NavStart,
+    NavWorld, PlanError, PlanId, WaypointAction,
 };
 use nemesis_proto::{LocomotionDomain, Vec3};
 
@@ -70,10 +70,7 @@ impl Eq for Open {}
 
 impl Ord for Open {
     fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .f
-            .total_cmp(&self.f)
-            .then_with(|| other.node.cmp(&self.node))
+        other.f.total_cmp(&self.f).then_with(|| other.node.cmp(&self.node))
     }
 }
 
@@ -100,10 +97,7 @@ pub struct HpdWorld {
 }
 
 fn cell_of(p: Vec3) -> (i32, i32) {
-    (
-        (p.x / INDEX_CELL_M).floor() as i32,
-        (p.y / INDEX_CELL_M).floor() as i32,
-    )
+    ((p.x / INDEX_CELL_M).floor() as i32, (p.y / INDEX_CELL_M).floor() as i32)
 }
 
 fn flat_dist(a: Vec3, b: Vec3) -> f32 {
@@ -114,11 +108,7 @@ impl HpdWorld {
     /// Builds the world from a decoded graph (Frostbite positions are turned Z up here).
     #[must_use]
     pub fn from_graph(graph: &HpdRouteGraph) -> Self {
-        let nodes: Vec<Vec3> = graph
-            .nodes
-            .iter()
-            .map(|n| fb_to_nemesis(n.pos_fb))
-            .collect();
+        let nodes: Vec<Vec3> = graph.nodes.iter().map(|n| fb_to_nemesis(n.pos_fb)).collect();
         let mut adj = vec![Vec::new(); nodes.len()];
         for &(a, b) in &graph.edges {
             let (ai, bi) = (a as usize, b as usize);
@@ -154,9 +144,7 @@ impl HpdWorld {
             }
             comp_size.push(n);
         }
-        let main = (0..comp_size.len())
-            .max_by_key(|&c| comp_size[c])
-            .unwrap_or(0) as u32;
+        let main = (0..comp_size.len()).max_by_key(|&c| comp_size[c]).unwrap_or(0) as u32;
         Self {
             nodes,
             adj,
@@ -194,9 +182,7 @@ impl HpdWorld {
                         continue;
                     };
                     for &i in list {
-                        if self.comp[i as usize] != part
-                            || self.nodes[i as usize].z - p.z > max_rise
-                        {
+                        if self.comp[i as usize] != part || self.nodes[i as usize].z - p.z > max_rise {
                             continue;
                         }
                         let d = flat_dist(self.nodes[i as usize], p);
@@ -341,18 +327,9 @@ impl HpdWorld {
 
     /// The foot route's points from `start` to `goal`: the snapped nodes' route, the goal itself at the end when it
     /// is near its node.
-    pub fn foot_points(
-        &self,
-        start: Vec3,
-        goal: Vec3,
-        cost: &dyn CostOverlay,
-    ) -> Result<Vec<Vec3>, PlanError> {
-        let s = self
-            .nearest_node(start, START_SNAP_M)
-            .ok_or(PlanError::OffMesh)?;
-        let g = self
-            .nearest_node(goal, GOAL_SNAP_M)
-            .ok_or(PlanError::OffMesh)?;
+    pub fn foot_points(&self, start: Vec3, goal: Vec3, cost: &dyn CostOverlay) -> Result<Vec<Vec3>, PlanError> {
+        let s = self.nearest_node(start, START_SNAP_M).ok_or(PlanError::OffMesh)?;
+        let g = self.nearest_node(goal, GOAL_SNAP_M).ok_or(PlanError::OffMesh)?;
         if self.comp[s as usize] != self.comp[g as usize] {
             return Err(PlanError::NoPath);
         }
@@ -373,11 +350,7 @@ impl HpdWorld {
         let mut near: Vec<(f32, f32)> = Vec::new();
         for dx in -1..=1 {
             for dy in -1..=1 {
-                for &i in self
-                    .index
-                    .get(&(cx + dx, cy + dy))
-                    .map_or(&[][..], Vec::as_slice)
-                {
+                for &i in self.index.get(&(cx + dx, cy + dy)).map_or(&[][..], Vec::as_slice) {
                     let n = self.nodes[i as usize];
                     let d = flat_dist(n, p);
                     if d <= SIGHT_GROUND_M {
@@ -408,8 +381,7 @@ impl HpdWorld {
                 from.y + (to.y - from.y) * t,
                 from.z + (to.z - from.z) * t,
             );
-            self.ground_below(p)
-                .is_none_or(|g| g <= p.z + SIGHT_MARGIN_M)
+            self.ground_below(p).is_none_or(|g| g <= p.z + SIGHT_MARGIN_M)
         })
     }
 }
@@ -430,13 +402,7 @@ impl NavWorld for HpdWorld {
         domain == LocomotionDomain::Foot && self.nearest_node(point, 3.0).is_some()
     }
 
-    fn find_path(
-        &self,
-        start: Vec3,
-        goal: Vec3,
-        domain: LocomotionDomain,
-        cost: &dyn CostOverlay,
-    ) -> Option<NavPath> {
+    fn find_path(&self, start: Vec3, goal: Vec3, domain: LocomotionDomain, cost: &dyn CostOverlay) -> Option<NavPath> {
         if domain != LocomotionDomain::Foot {
             return None;
         }
@@ -450,8 +416,7 @@ impl NavWorld for HpdWorld {
         if domain != LocomotionDomain::Foot {
             return None;
         }
-        self.nearest_node(point, max_dist)
-            .map(|i| self.nodes[i as usize])
+        self.nearest_node(point, max_dist).map(|i| self.nodes[i as usize])
     }
 
     fn plan(&mut self, req: &NavPlanRequest, cost: &dyn CostOverlay) -> Result<NavPlan, PlanError> {
@@ -470,9 +435,7 @@ impl NavWorld for HpdWorld {
             NavStart::Swimming(p) => (p, true),
             NavStart::InVehicle { .. } => return Err(PlanError::Unsupported),
         };
-        let g = self
-            .nearest_node(req.goal, GOAL_SNAP_M)
-            .ok_or(PlanError::OffMesh)?;
+        let g = self.nearest_node(req.goal, GOAL_SNAP_M).ok_or(PlanError::OffMesh)?;
         let goal_part = self.comp[g as usize];
         let mut legs: Vec<(LegMode, Vec<Vec3>)> = Vec::new();
         let s = if swimming {
@@ -483,8 +446,7 @@ impl NavWorld for HpdWorld {
             legs.push((LegMode::Swim, vec![start, self.nodes[n as usize]]));
             n
         } else {
-            self.nearest_node(start, START_SNAP_M)
-                .ok_or(PlanError::OffMesh)?
+            self.nearest_node(start, START_SNAP_M).ok_or(PlanError::OffMesh)?
         };
         let start_part = self.comp[s as usize];
         let foot_from = |w: &Self, a: u32, b: u32, first: Vec3| -> Result<Vec<Vec3>, PlanError> {
@@ -503,18 +465,10 @@ impl NavWorld for HpdWorld {
             if self.comp_size[start_part as usize] >= self.comp_size[goal_part as usize] {
                 return Err(PlanError::NoPath);
             }
-            let (a, b) = self
-                .crossing(start_part, goal_part)
-                .ok_or(PlanError::NoPath)?;
+            let (a, b) = self.crossing(start_part, goal_part).ok_or(PlanError::NoPath)?;
             legs.push((LegMode::Foot, foot_from(self, s, a, first)?));
-            legs.push((
-                LegMode::Swim,
-                vec![self.nodes[a as usize], self.nodes[b as usize]],
-            ));
-            legs.push((
-                LegMode::Foot,
-                foot_from(self, b, g, self.nodes[b as usize])?,
-            ));
+            legs.push((LegMode::Swim, vec![self.nodes[a as usize], self.nodes[b as usize]]));
+            legs.push((LegMode::Foot, foot_from(self, b, g, self.nodes[b as usize])?));
         }
         if flat_dist(self.nodes[g as usize], req.goal) <= GOAL_TAIL_M
             && let Some(l) = legs.last_mut()
@@ -637,20 +591,14 @@ mod tests {
         assert_eq!(leg.mode, LegMode::Foot);
         // the soldier's own position first (the executor heads for point 1), then the nodes from the snapped one
         assert_eq!(leg.points.first().map(|p| p.pos), Some(start));
-        assert_eq!(
-            leg.points.get(1).map(|p| p.pos),
-            Some(Vec3::new(0.0, 0.0, 100.0))
-        );
+        assert_eq!(leg.points.get(1).map(|p| p.pos), Some(Vec3::new(0.0, 0.0, 100.0)));
         assert_eq!(
             leg.points.last().map(|p| p.pos),
             Some(goal),
             "the goal ends the leg when near its node"
         );
         assert_eq!(leg.points.len(), 43);
-        assert_eq!(
-            (leg.enter, leg.exit),
-            (LegTransition::None, LegTransition::None)
-        );
+        assert_eq!((leg.enter, leg.exit), (LegTransition::None, LegTransition::None));
         assert!(plan.eta_s > 200.0 / FOOT_SPEED_MS - 1.0);
         assert_eq!(plan.made_at, Tick(7));
         // the island node never snaps: it has no edge
@@ -672,15 +620,9 @@ mod tests {
         g.edges.push((base, base + 1));
         g.edges.push((base + 1, base + 2));
         let mut w = HpdWorld::from_graph(&g);
-        let r = w.plan(
-            &req(Vec3::new(0.0, 0.0, 0.0), Vec3::new(105.0, 0.0, 0.0)),
-            &NoOverlay,
-        );
+        let r = w.plan(&req(Vec3::new(0.0, 0.0, 0.0), Vec3::new(105.0, 0.0, 0.0)), &NoOverlay);
         assert_eq!(r.err(), Some(PlanError::NoPath));
-        let r = w.plan(
-            &req(Vec3::new(0.0, 300.0, 0.0), Vec3::new(10.0, 0.0, 0.0)),
-            &NoOverlay,
-        );
+        let r = w.plan(&req(Vec3::new(0.0, 300.0, 0.0), Vec3::new(10.0, 0.0, 0.0)), &NoOverlay);
         assert_eq!(r.err(), Some(PlanError::OffMesh));
         // a seated soldier: not this world's to plan
         let mut q = req(Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0));
@@ -722,28 +664,16 @@ mod tests {
             Vec3::new(-190.0, 0.0, 16.0),
             "the deck node nearest the island"
         );
-        assert_eq!(
-            swim.end,
-            Vec3::new(0.0, 0.0, 0.0),
-            "the island node nearest the deck"
-        );
+        assert_eq!(swim.end, Vec3::new(0.0, 0.0, 0.0), "the island node nearest the deck");
         assert_eq!(plan.legs[0].exit, LegTransition::Swim);
         assert_eq!(plan.legs[2].exit, LegTransition::None);
         assert!(plan.eta_s > 190.0 / SWIM_SPEED_MS);
         // from the island to the deck: no plan (and no foot path either way)
-        assert_eq!(
-            w.plan(&req(goal, start), &NoOverlay).err(),
-            Some(PlanError::NoPath)
-        );
-        assert!(
-            w.find_path(start, goal, LocomotionDomain::Foot, &NoOverlay)
-                .is_none()
-        );
+        assert_eq!(w.plan(&req(goal, start), &NoOverlay).err(), Some(PlanError::NoPath));
+        assert!(w.find_path(start, goal, LocomotionDomain::Foot, &NoOverlay).is_none());
         // a soldier in the sea at the deck's side (its nearest node 15 m up) swims to the island, not to the deck
         let below = Vec3::new(-195.0, 0.0, 1.0);
-        let plan = w
-            .plan(&req(below, goal), &NoOverlay)
-            .expect("a plan from the sea");
+        let plan = w.plan(&req(below, goal), &NoOverlay).expect("a plan from the sea");
         assert_eq!(
             plan.legs.iter().map(|l| l.mode).collect::<Vec<_>>(),
             [LegMode::Swim, LegMode::Foot]
@@ -773,15 +703,7 @@ mod tests {
         // flat ground x 0..100 at height 0, except a ridge at x 48..52 rising to 10 m
         for i in 0..=50 {
             let x = i as f32 * 2.0;
-            add([
-                x,
-                if (48.0..=52.0).contains(&x) {
-                    10.0
-                } else {
-                    0.0
-                },
-                0.0,
-            ]);
+            add([x, if (48.0..=52.0).contains(&x) { 10.0 } else { 0.0 }, 0.0]);
         }
         // a bridge deck 8 m up over x 20..24, above the road nodes there
         for x in [20.0, 22.0, 24.0] {
@@ -795,10 +717,7 @@ mod tests {
             w.clear_line(eye(10.0), eye(40.0)),
             "under the bridge: the road is below the line"
         );
-        assert!(
-            w.clear_line(eye(120.0), eye(200.0)),
-            "no ground known: open"
-        );
+        assert!(w.clear_line(eye(120.0), eye(200.0)), "no ground known: open");
         // over the ridge from high up
         assert!(w.clear_line(Vec3::new(30.0, 0.0, 30.0), Vec3::new(70.0, 0.0, 30.0)));
         assert!(w.capabilities().visibility);
@@ -808,14 +727,9 @@ mod tests {
     fn a_node_at_the_soldiers_height_wins_over_a_nearer_one_far_below() {
         // a bridge node 1 m away horizontally but 20 m below, and a node 4 m away at the soldier's height
         let mut g = HpdRouteGraph::default();
-        for (i, p) in [
-            [1.0, 0.0, 0.0],
-            [6.0, 0.0, 0.0],
-            [4.0, 20.0, 0.0],
-            [9.0, 20.0, 0.0],
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, p) in [[1.0, 0.0, 0.0], [6.0, 0.0, 0.0], [4.0, 20.0, 0.0], [9.0, 20.0, 0.0]]
+            .into_iter()
+            .enumerate()
         {
             g.nodes.push(HpdNode {
                 id: i as u32,
@@ -841,14 +755,9 @@ mod tests {
         }
         let mut g = HpdRouteGraph::default();
         // square: 0 (0,0) - 1 (10, z 0) - 2 (10, z 10) ; 0 - 3 (0, z 10) - 2 ; Nemesis y = -z_fb
-        for (i, p) in [
-            [0.0, 0.0, 0.0],
-            [10.0, 0.0, 0.0],
-            [10.0, 0.0, 10.0],
-            [0.0, 0.0, 10.0],
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, p) in [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 0.0, 10.0], [0.0, 0.0, 10.0]]
+            .into_iter()
+            .enumerate()
         {
             g.nodes.push(HpdNode {
                 id: i as u32,
@@ -865,7 +774,7 @@ mod tests {
     /// The real level graphs (BOT-39 live diagnosis): set `OPFOR_HPD_INFANTRY` to a level's infantry `pathdata.hpd`
     /// and `OPFOR_HPD_PAIRS` to `x,y,z>x,y,z;...` (Frostbite frame); every pair must plan.
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_spawn_to_flag_plans() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
         let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
@@ -873,10 +782,7 @@ mod tests {
         let g = crate::hpd_nav::decode_hpd_route_graph(&bytes).expect("decode");
         let mut w = HpdWorld::from_graph(&g);
         let p3 = |s: &str| {
-            let v: Vec<f32> = s
-                .split(',')
-                .map(|x| x.trim().parse().expect("number"))
-                .collect();
+            let v: Vec<f32> = s.split(',').map(|x| x.trim().parse().expect("number")).collect();
             fb_to_nemesis([v[0], v[1], v[2]])
         };
         let mut failed = 0;
@@ -884,11 +790,7 @@ mod tests {
             let (a, b) = pair.split_once('>').expect("a>b");
             let r = w.plan(&req(p3(a), p3(b)), &NoOverlay);
             match &r {
-                Ok(p) => eprintln!(
-                    "{pair}: {} points, eta {:.0} s",
-                    p.legs[0].points.len(),
-                    p.eta_s
-                ),
+                Ok(p) => eprintln!("{pair}: {} points, eta {:.0} s", p.legs[0].points.len(), p.eta_s),
                 Err(e) => {
                     failed += 1;
                     eprintln!("{pair}: {e:?}");
@@ -900,18 +802,14 @@ mod tests {
 
     /// Diagnosis: graph holes along sight lines (`OPFOR_HPD_INFANTRY`, `OPFOR_HPD_PAIRS`).
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_sight_holes() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
         let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
-        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read"))
-            .expect("decode");
+        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read")).expect("decode");
         let w = HpdWorld::from_graph(&g);
         let p3 = |s: &str| {
-            let v: Vec<f32> = s
-                .split(',')
-                .map(|x| x.trim().parse().expect("number"))
-                .collect();
+            let v: Vec<f32> = s.split(',').map(|x| x.trim().parse().expect("number")).collect();
             fb_to_nemesis([v[0], v[1], v[2]])
         };
         for pair in pairs.split(';').filter(|p| !p.trim().is_empty()) {
@@ -921,20 +819,12 @@ mod tests {
             let mut row = String::new();
             for k in 0..=n {
                 let t = k as f32 / n as f32;
-                let q = Vec3::new(
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                );
+                let q = Vec3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
                 let (cx, cy) = cell_of(q);
                 let mut best = f32::INFINITY;
                 for dx in -1..=1 {
                     for dy in -1..=1 {
-                        for &i in w
-                            .index
-                            .get(&(cx + dx, cy + dy))
-                            .map_or(&[][..], Vec::as_slice)
-                        {
+                        for &i in w.index.get(&(cx + dx, cy + dy)).map_or(&[][..], Vec::as_slice) {
                             best = best.min(flat_dist(w.nodes[i as usize], q));
                         }
                     }
@@ -953,11 +843,10 @@ mod tests {
 
     /// Diagnosis: the graph's connected parts (`OPFOR_HPD_INFANTRY`).
     #[test]
-    #[ignore = "needs a level's pathdata.hpd"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
     fn real_level_components() {
         let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
-        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read"))
-            .expect("decode");
+        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read")).expect("decode");
         let w = HpdWorld::from_graph(&g);
         let mut comp = vec![u32::MAX; w.len()];
         let mut sizes = Vec::new();

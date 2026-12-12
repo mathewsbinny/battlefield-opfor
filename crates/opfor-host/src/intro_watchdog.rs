@@ -98,13 +98,7 @@ pub mod engine {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn ReadProcessMemory(
-            p: *mut c_void,
-            addr: *const c_void,
-            buf: *mut c_void,
-            n: usize,
-            read: *mut usize,
-        ) -> i32;
+        fn ReadProcessMemory(p: *mut c_void, addr: *const c_void, buf: *mut c_void, n: usize, read: *mut usize) -> i32;
         fn GetCurrentProcess() -> *mut c_void;
         fn WriteProcessMemory(
             p: *mut c_void,
@@ -141,13 +135,7 @@ pub mod engine {
         let mut put = 0usize;
         let b = v.to_le_bytes();
         unsafe {
-            WriteProcessMemory(
-                GetCurrentProcess(),
-                addr as *mut c_void,
-                b.as_ptr().cast(),
-                4,
-                &mut put,
-            ) != 0
+            WriteProcessMemory(GetCurrentProcess(), addr as *mut c_void, b.as_ptr().cast(), 4, &mut put) != 0
                 && put == 4
         }
     }
@@ -196,8 +184,7 @@ pub mod engine {
         let b = read_bytes(p as usize, 96)?;
         let n = b.iter().position(|&x| x == 0)?;
         let s = &b[..n];
-        (n >= 3 && s.iter().all(|c| (0x20..0x7F).contains(c)))
-            .then(|| String::from_utf8_lossy(s).into_owned())
+        (n >= 3 && s.iter().all(|c| (0x20..0x7F).contains(c))).then(|| String::from_utf8_lossy(s).into_owned())
     }
 }
 
@@ -229,25 +216,14 @@ mod tests {
         let mut w = Watchdog::default();
         let t = Instant::now();
         assert_eq!(w.poll(true, 1, 2, t), None);
-        assert_eq!(
-            w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS - 1)),
-            None
-        );
+        assert_eq!(w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS - 1)), None);
         assert_eq!(
             w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS)),
             Some(Kick::Skip)
         );
+        assert_eq!(w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS + 1)), None);
         assert_eq!(
-            w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS + 1)),
-            None
-        );
-        assert_eq!(
-            w.poll(
-                true,
-                1,
-                2,
-                t + Duration::from_secs(SKIP_AFTER_SECS + FORCE_AFTER_SECS)
-            ),
+            w.poll(true, 1, 2, t + Duration::from_secs(SKIP_AFTER_SECS + FORCE_AFTER_SECS)),
             Some(Kick::Force)
         );
         assert!(w.done());
@@ -263,13 +239,7 @@ mod tests {
             Some(Kick::Skip)
         );
         // the skip moved the list on
-        assert_eq!(
-            w.poll(true, 1, 1, t + Duration::from_secs(SKIP_AFTER_SECS + 1)),
-            None
-        );
-        assert_eq!(
-            w.poll(true, 1, 1, t + Duration::from_secs(SKIP_AFTER_SECS + 2)),
-            None
-        );
+        assert_eq!(w.poll(true, 1, 1, t + Duration::from_secs(SKIP_AFTER_SECS + 1)), None);
+        assert_eq!(w.poll(true, 1, 1, t + Duration::from_secs(SKIP_AFTER_SECS + 2)), None);
     }
 }

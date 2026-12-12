@@ -92,11 +92,10 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     let is_bfbc1 = mode == ModeId::Bfbc1;
     #[cfg(target_arch = "x86")]
     {
-        if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(STR_EQ, &STR_EQ_PROLOGUE, detour_str_eq as *const c_void)
-        } {
-            let _ =
-                ORIG_STR_EQ.set(unsafe { std::mem::transmute::<*const c_void, StrEqFn>(tramp) });
+        if let Some(tramp) =
+            unsafe { crate::hooks::install_detour(STR_EQ, &STR_EQ_PROLOGUE, detour_str_eq as *const c_void) }
+        {
+            let _ = ORIG_STR_EQ.set(unsafe { std::mem::transmute::<*const c_void, StrEqFn>(tramp) });
             installed += 1;
         }
         if !is_console_port {
@@ -104,14 +103,9 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
         }
         // the movie part probe (diagnostic, not a guard: not counted)
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
-                MOVIE_PART,
-                &MOVIE_PART_PROLOGUE,
-                detour_movie_part as *const c_void,
-            )
+            crate::hooks::install_detour(MOVIE_PART, &MOVIE_PART_PROLOGUE, detour_movie_part as *const c_void)
         } {
-            let _ = ORIG_MOVIE_PART
-                .set(unsafe { std::mem::transmute::<*const c_void, MoviePartFn>(t) });
+            let _ = ORIG_MOVIE_PART.set(unsafe { std::mem::transmute::<*const c_void, MoviePartFn>(t) });
         }
         if !is_bfbc1 {
             return installed;

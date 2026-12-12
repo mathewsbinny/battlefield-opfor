@@ -20,8 +20,7 @@ pub fn parse(raw: &[u8]) -> Result<Vec<BigfEntry>, String> {
             return Err("truncated BIGF directory".to_string());
         }
         let off = u32::from_be_bytes([raw[pos], raw[pos + 1], raw[pos + 2], raw[pos + 3]]) as usize;
-        let len =
-            u32::from_be_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]) as usize;
+        let len = u32::from_be_bytes([raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7]]) as usize;
         pos += 8;
         let Some(nul) = raw[pos..].iter().position(|&b| b == 0) else {
             return Err("unterminated BIGF entry name".to_string());
@@ -107,11 +106,7 @@ mod tests {
     /// A DICE-layout archive, built byte by byte: an index of 16 + (8 + 6) + (8 + 8) + (8 + 6) = 60
     /// bytes is the header word; members at 60, 68 (7 data bytes + 1 gap) and 76; no tail padding.
     fn dice_layout() -> Vec<u8> {
-        let members: [(&str, &[u8]); 3] = [
-            ("m.apt", b"Apt Dat"),
-            ("m.const", b"Apt con"),
-            ("m.geo", b"geo"),
-        ];
+        let members: [(&str, &[u8]); 3] = [("m.apt", b"Apt Dat"), ("m.const", b"Apt con"), ("m.geo", b"geo")];
         let index_len = 16 + members.iter().map(|(n, _)| 8 + n.len() + 1).sum::<usize>();
         let mut cur = index_len;
         let mut offs = Vec::new();
@@ -158,10 +153,9 @@ mod tests {
 
     /// `OPFOR_BIGF_CORPUS=<folder>`: every `.res` BIGF under it writes back byte for byte.
     #[test]
+    #[ignore = "game: OPFOR_BIGF_CORPUS=<folder of .res BIGF archives>"]
     fn corpus_writes_back_byte_for_byte() {
-        let Some(dir) = std::env::var_os("OPFOR_BIGF_CORPUS") else {
-            return;
-        };
+        let dir = opfor_vfs::game_tier::var("OPFOR_BIGF_CORPUS");
         let mut stack = vec![std::path::PathBuf::from(dir)];
         let mut n = 0usize;
         while let Some(d) = stack.pop() {

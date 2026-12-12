@@ -70,22 +70,10 @@ const KIT_LOOKUP_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x10, 0x56, 0x8B, 0xF1];
 const TEAM_KIT: usize = 0x006D_C280;
 const TEAM_KIT_PROLOGUE: [u8; 7] = [0x8B, 0x44, 0x24, 0x04, 0x8B, 0x0C, 0x81];
 
-type SphereQueryFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *const f32,
-    *mut c_void,
-    f32,
-) -> i32;
-type RefReadFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut *mut c_void,
-    *const u8,
-    *const u8,
-    *mut c_void,
-) -> u8;
+type SphereQueryFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *const f32, *mut c_void, f32) -> i32;
+type RefReadFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut *mut c_void, *const u8, *const u8, *mut c_void) -> u8;
 type OneArgFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void;
 type TeamKitFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, i32) -> *mut c_void;
 type ExitFn = unsafe extern "C" fn(i32);
@@ -143,16 +131,9 @@ fn strings(p: usize, depth: u32, out: &mut String, cap: usize, prefix: &str, spa
                 },
                 None,
             );
-            match read
-                .ok()
-                .and_then(|_| rules::printable(&bytes).map(str::to_string))
-            {
-                Some(text) if s >= 0x1_0000 => {
-                    out.push_str(&format!("{prefix}+{off:X}=\"{text}\" "))
-                }
-                _ if depth > 0 && s >= 0x1_0000 => {
-                    strings(s, depth - 1, out, cap, &format!("{prefix}+{off:X}>"), 0x40)
-                }
+            match read.ok().and_then(|_| rules::printable(&bytes).map(str::to_string)) {
+                Some(text) if s >= 0x1_0000 => out.push_str(&format!("{prefix}+{off:X}=\"{text}\" ")),
+                _ if depth > 0 && s >= 0x1_0000 => strings(s, depth - 1, out, cap, &format!("{prefix}+{off:X}>"), 0x40),
                 _ => {}
             }
         }
@@ -268,9 +249,7 @@ unsafe extern "fastcall" fn detour_ref_read(
                     strings(element as usize, 1, &mut w, 1600, "el", 0x40);
                     strings(a4 as usize, 1, &mut w, 1600, " a4", 0x40);
                     strings(this as usize, 1, &mut w, 1600, " self", 0x40);
-                    log(&format!(
-                        "  element {element:p} a4 {a4:p} self {this:p}: {w}"
-                    ));
+                    log(&format!("  element {element:p} a4 {a4:p} self {this:p}: {w}"));
                 }
             }
             if !out.is_null() {
@@ -293,11 +272,7 @@ unsafe extern "C" fn asset_fault(object: *mut c_void, _code: u32, _addr: usize) 
     0
 }
 
-unsafe extern "fastcall" fn detour_asset_user(
-    this: *mut c_void,
-    edx: *mut c_void,
-    object: *mut c_void,
-) -> *mut c_void {
+unsafe extern "fastcall" fn detour_asset_user(this: *mut c_void, edx: *mut c_void, object: *mut c_void) -> *mut c_void {
     let Some(&orig) = ORIG_ASSET_USER.get() else {
         return std::ptr::null_mut();
     };
@@ -332,11 +307,7 @@ unsafe extern "C" fn partition_fault(ctx: *mut c_void, _code: u32, _addr: usize)
 }
 
 /// edx = the caller's esp after the call (`lea edx, [esp + 8]` in the entry stub).
-unsafe extern "fastcall" fn detour_partition_load(
-    this: *mut c_void,
-    frame: usize,
-    desc: *mut c_void,
-) -> *mut c_void {
+unsafe extern "fastcall" fn detour_partition_load(this: *mut c_void, frame: usize, desc: *mut c_void) -> *mut c_void {
     let Some(&orig) = ORIG_PARTITION.get() else {
         return std::ptr::null_mut();
     };
@@ -352,11 +323,7 @@ unsafe extern "fastcall" fn detour_partition_load(
 }
 
 /// edx = the return address (`mov edx, [esp]` in the entry stub).
-unsafe extern "fastcall" fn detour_kit_lookup(
-    this: *mut c_void,
-    from: usize,
-    key: *mut c_void,
-) -> *mut c_void {
+unsafe extern "fastcall" fn detour_kit_lookup(this: *mut c_void, from: usize, key: *mut c_void) -> *mut c_void {
     if rules::kit_needs_empty_entry(key as usize, from) {
         if KIT_LOGGED.fetch_add(1, Ordering::Relaxed) < 20 {
             log(&format!(
@@ -392,12 +359,7 @@ unsafe extern "fastcall" fn detour_kit_lookup(
     r
 }
 
-unsafe extern "fastcall" fn detour_team_kit(
-    this: *mut c_void,
-    edx: *mut c_void,
-    team: i32,
-    kit: i32,
-) -> *mut c_void {
+unsafe extern "fastcall" fn detour_team_kit(this: *mut c_void, edx: *mut c_void, team: i32, kit: i32) -> *mut c_void {
     let Some(&orig) = ORIG_TEAM_KIT.get() else {
         return std::ptr::null_mut();
     };
@@ -414,9 +376,7 @@ unsafe extern "fastcall" fn detour_team_kit(
             {
                 strings(d as usize, 2, &mut w, 1600, "teamdata", 0x40);
             }
-            log(&format!(
-                "team {team} kit {kit} has no registered soldier: {w}"
-            ));
+            log(&format!("team {team} kit {kit} has no registered soldier: {w}"));
         }
     }
     r
@@ -454,9 +414,7 @@ fn log_callers(what: &str, code: u32) {
         },
         None,
     );
-    log(&format!(
-        "{what}({code}) called; stack code addresses:{line}"
-    ));
+    log(&format!("{what}({code}) called; stack code addresses:{line}"));
 }
 
 unsafe extern "C" fn hook_exit(code: i32) {
@@ -503,10 +461,7 @@ fn quit_flag() -> u32 {
 }
 
 unsafe extern "system" fn hook_post_quit_message(code: i32) {
-    log_callers(
-        &format!("PostQuitMessage [quit flag {}]", quit_flag()),
-        code as u32,
-    );
+    log_callers(&format!("PostQuitMessage [quit flag {}]", quit_flag()), code as u32);
     // every way out of the main loop passes here (WM_CLOSE, WM_DESTROY, SC_CLOSE: the window procedure 0x0056AB20)
     crate::hooks::flush_stats_on_quit("quit (PostQuitMessage)");
     let f = ORIG_POST_QUIT.load(Ordering::Acquire);
@@ -515,12 +470,7 @@ unsafe extern "system" fn hook_post_quit_message(code: i32) {
     }
 }
 
-unsafe extern "system" fn hook_post_message_a(
-    wnd: *mut c_void,
-    msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> i32 {
+unsafe extern "system" fn hook_post_message_a(wnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> i32 {
     // WM_DESTROY, WM_CLOSE, WM_QUIT
     if matches!(msg, 0x0002 | 0x0010 | 0x0012) {
         log_callers(
@@ -546,10 +496,7 @@ unsafe extern "system" fn hook_post_message_a(
 unsafe extern "system" fn hook_destroy_window(wnd: *mut c_void) -> i32 {
     if crate::dx_overlay::is_game_window(wnd) {
         log_callers(
-            &format!(
-                "DestroyWindow(game window {wnd:p}) [quit flag {}]",
-                quit_flag()
-            ),
+            &format!("DestroyWindow(game window {wnd:p}) [quit flag {}]", quit_flag()),
             0,
         );
     }
@@ -560,12 +507,7 @@ unsafe extern "system" fn hook_destroy_window(wnd: *mut c_void) -> i32 {
     unsafe { std::mem::transmute::<usize, DestroyWindowFn>(f)(wnd) }
 }
 
-unsafe extern "system" fn hook_message_box_a(
-    wnd: *mut c_void,
-    text: *const u8,
-    caption: *const u8,
-    kind: u32,
-) -> i32 {
+unsafe extern "system" fn hook_message_box_a(wnd: *mut c_void, text: *const u8, caption: *const u8, kind: u32) -> i32 {
     let t = unsafe { crate::win32::from_ansi_ptr(text) }.unwrap_or_default();
     let c = unsafe { crate::win32::from_ansi_ptr(caption) }.unwrap_or_default();
     crate::log_line(&format!("message box: [{c}] {t}"));
@@ -694,11 +636,7 @@ mod tests {
     #[test]
     fn stack_scan_and_strings() {
         assert!(is_code_address(0x0075_FCB0));
-        assert!(
-            !is_code_address(0x0040_1000)
-                && !is_code_address(0x0140_5000)
-                && !is_code_address(0x1000_0000)
-        );
+        assert!(!is_code_address(0x0040_1000) && !is_code_address(0x0140_5000) && !is_code_address(0x1000_0000));
         assert_eq!(printable(b"conquest\0"), Some("conquest"));
         assert_eq!(printable(b"abc\0"), None, "under 4 characters");
         assert_eq!(printable(b"abcd\x01"), None, "not terminated");

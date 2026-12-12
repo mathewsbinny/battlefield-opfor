@@ -120,17 +120,11 @@ fn children_mut(e: &mut Element) -> Option<&mut Vec<Element>> {
 #[must_use]
 pub fn dice_icon_extras(stock: &DbxFile) -> HashMap<String, (Vec<u32>, u32)> {
     let mut out = HashMap::new();
-    for g in stock
-        .instances()
-        .filter(|i| stock.attr(i, "type") == Some(PC_GROUP))
-    {
+    for g in stock.instances().filter(|i| stock.attr(i, "type") == Some(PC_GROUP)) {
         let Some(icon) = stock.child(g, "Icon").map(|e| stock.text(e).to_owned()) else {
             continue;
         };
-        let color = stock
-            .child(g, "IconColor")
-            .and_then(words)
-            .filter(|w| w.len() == 4);
+        let color = stock.child(g, "IconColor").and_then(words).filter(|w| w.len() == 4);
         let speed = stock.child(g, "RotationSpeed").and_then(word);
         if let (Some(c), Some(s)) = (color, speed) {
             out.entry(icon).or_insert((c, s));
@@ -143,10 +137,7 @@ const ONE: u32 = 0x3F80_0000;
 
 /// Translate BF1943's icon classes in `d` to DICE's PC ones (module doc). `dice`: [`dice_icon_extras`] of the
 /// stock icons_data. A partition without BF1943's classes is left as it is.
-pub fn translate(
-    d: &mut DbxFile,
-    dice: &HashMap<String, (Vec<u32>, u32)>,
-) -> Result<Translated, String> {
+pub fn translate(d: &mut DbxFile, dice: &HashMap<String, (Vec<u32>, u32)>) -> Result<Translated, String> {
     // the tree is taken out so its strings can grow while it is edited
     let mut roots = std::mem::take(&mut d.roots);
     let r = translate_roots(d, &mut roots, dice);
@@ -180,9 +171,7 @@ fn translate_roots(
                 if let Some(old) = times.insert(guid.clone(), bits)
                     && old != bits
                 {
-                    return Err(format!(
-                        "icons_data: info {guid} sits in two lists at different times"
-                    ));
+                    return Err(format!("icons_data: info {guid} sits in two lists at different times"));
                 }
             }
         }
@@ -201,10 +190,7 @@ fn translate_roots(
                 let rate = d.child(inst, "FrameRate").and_then(word).unwrap_or(0) as i32;
                 let (_, max_time) = frame_times(refs(d, inst, "Infos").len(), rate);
                 let (_, max_blink) = frame_times(refs(d, inst, "BlinkInfos").len(), rate);
-                let icon = d
-                    .child(inst, "Icon")
-                    .map(|e| d.text(e).to_owned())
-                    .unwrap_or_default();
+                let icon = d.child(inst, "Icon").map(|e| d.text(e).to_owned()).unwrap_or_default();
                 let (icon_color, speed) = match dice.get(&icon) {
                     Some((c, s)) => {
                         done.from_dice += 1;
@@ -212,8 +198,7 @@ fn translate_roots(
                     }
                     None => (vec![ONE; 4], 0),
                 };
-                let mut old: Vec<Element> =
-                    children_mut(inst).map(std::mem::take).unwrap_or_default();
+                let mut old: Vec<Element> = children_mut(inst).map(std::mem::take).unwrap_or_default();
                 let mut new_kids = Vec::new();
                 for (from, to) in [
                     ("Color", "Color"),
@@ -320,9 +305,7 @@ pub const ERA_COMMON_DUPLICATES: &[&str] = &[
 pub fn drop_era_common_icon_set(entries: &mut Vec<crate::bfbc1::FbrbEntry>) -> Vec<String> {
     let mut gone = Vec::new();
     entries.retain(|e| {
-        let dup = ERA_COMMON_DUPLICATES
-            .iter()
-            .any(|d| e.name.eq_ignore_ascii_case(d));
+        let dup = ERA_COMMON_DUPLICATES.iter().any(|d| e.name.eq_ignore_ascii_case(d));
         if dup {
             gone.push(e.name.clone());
         }
@@ -378,10 +361,7 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
                 );
                 changed = true;
             }
-        } else if let Some(e) = entries
-            .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(name))
-        {
+        } else if let Some(e) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(name)) {
             let mut d = dbx::parse(&e.data).map_err(|err| format!("{}: {err}", path.display()))?;
             let r = translate(&mut d, &extras)?;
             if r.groups + r.frames == 0 {
@@ -405,10 +385,7 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
             println!("[bf1943-icons-fix] {}: no {name}", path.display());
         }
         if changed && check {
-            println!(
-                "[bf1943-icons-fix] {}: --check: not written",
-                path.display()
-            );
+            println!("[bf1943-icons-fix] {}: --check: not written", path.display());
         } else if changed {
             write_fbrb(&path, ver, &entries, true)?;
         }
@@ -423,15 +400,9 @@ pub fn cmd_bf1943_icons_fix(default_root: &std::path::Path, args: &[String]) -> 
 }
 
 /// Prints what [`crate::weaponicon1943::apply_one_weaponicon_set`] did, under `tag`.
-pub fn report_weaponicon_set(
-    r: Option<crate::weaponicon1943::WeaponiconSet>,
-    check: bool,
-    tag: &str,
-) {
+pub fn report_weaponicon_set(r: Option<crate::weaponicon1943::WeaponiconSet>, check: bool, tag: &str) {
     match r {
-        None => println!(
-            "{tag} weaponicon: the install lacks a BF1943 mp_common or ww2_common ingame bundle"
-        ),
+        None => println!("{tag} weaponicon: the install lacks a BF1943 mp_common or ww2_common ingame bundle"),
         Some(r) if r.changed() => println!(
             "{tag} weaponicon: {} mp_common entr(ies) set to BF1943's movie, {} ww2_common cop(ies) dropped{}{}",
             r.placed.len(),
@@ -443,12 +414,10 @@ pub fn report_weaponicon_set(
             },
             if check { " (--check: not written)" } else { "" }
         ),
-        Some(r) if r.no_source => println!(
-            "{tag} weaponicon: no BF1943 movie in ww2_common or its WW2 base; mp_common left as it is"
-        ),
-        Some(_) => println!(
-            "{tag} weaponicon: one set, BF1943's, in mp_common and the main menus"
-        ),
+        Some(r) if r.no_source => {
+            println!("{tag} weaponicon: no BF1943 movie in ww2_common or its WW2 base; mp_common left as it is")
+        }
+        Some(_) => println!("{tag} weaponicon: one set, BF1943's, in mp_common and the main menus"),
     }
 }
 
@@ -482,21 +451,11 @@ mod tests {
         if r.is_empty() {
             return text(d, name, "");
         }
-        let items = r
-            .iter()
-            .map(|g| Element::text(d, "item", &[("ref", g)], ""))
-            .collect();
+        let items = r.iter().map(|g| Element::text(d, "item", &[("ref", g)], "")).collect();
         Element::container(d, "array", &[("name", name)], items)
     }
 
-    fn group(
-        d: &mut DbxFile,
-        guid: &str,
-        icon: &str,
-        rate: u32,
-        infos: &[&str],
-        blink: &[&str],
-    ) -> Element {
+    fn group(d: &mut DbxFile, guid: &str, icon: &str, rate: u32, infos: &[&str], blink: &[&str]) -> Element {
         let kids = vec![
             array(d, "Infos", infos),
             array(d, "BlinkInfos", blink),
@@ -530,14 +489,7 @@ mod tests {
     fn groups_and_infos_become_dice_s_classes() {
         let mut d = DbxFile::default();
         let kids = vec![
-            group(
-                &mut d,
-                "G1",
-                "UIHudIcon_LocalPlayer",
-                4,
-                &["i1"],
-                &["i2", "i3"],
-            ),
+            group(&mut d, "G1", "UIHudIcon_LocalPlayer", 4, &["i1"], &["i2", "i3"]),
             info(&mut d, "I1", [0.5, 0.75, 0.0, 0.125]),
             info(&mut d, "I2", [0.0, 0.25, 0.5, 1.0]),
             info(&mut d, "I3", [0.0, 0.25, 0.5, 1.0]),
@@ -602,17 +554,10 @@ mod tests {
             Some(0.25f32.to_bits()),
             "the second blink frame"
         );
-        assert_eq!(
-            field(inst[2], "Time"),
-            Some(0),
-            "blink frames start their own clock"
-        );
+        assert_eq!(field(inst[2], "Time"), Some(0), "blink frames start their own clock");
         // a group of frame rate 0 and no frames; no DICE group for its icon: DICE's common values
         assert_eq!(field(inst[4], "MaxTime"), Some(0));
-        assert_eq!(
-            d.child(inst[4], "IconColor").and_then(dbx::floats).unwrap(),
-            [1.0; 4]
-        );
+        assert_eq!(d.child(inst[4], "IconColor").and_then(dbx::floats).unwrap(), [1.0; 4]);
         // the bytes round-trip through the writer and the reader
         let bytes = dbx::write(&d).unwrap();
         let back = dbx::parse(&bytes).unwrap();
@@ -629,13 +574,12 @@ mod tests {
     /// `OPFOR_ICONS_BASELINE=<that bundle translated by FIX6's original tree writer>` the XML of the translation
     /// is identical to the baseline's, field for field.
     #[test]
+    #[ignore = "game: OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb> (+ OPFOR_ICONS_BF1943, _BASELINE)"]
     fn real_data_matches_dice() {
-        let Some(stock) = std::env::var_os("OPFOR_ICONS_STOCK") else {
-            return;
-        };
+        let stock = std::ffi::OsString::from(opfor_vfs::game_tier::var("OPFOR_ICONS_STOCK"));
         let load_bytes = |p: &std::ffi::OsStr| -> Vec<u8> {
-            let (_, entries) = crate::bfbc1::read_fbrb(std::path::Path::new(p))
-                .unwrap_or_else(|e| panic!("{p:?}: {e}"));
+            let (_, entries) =
+                crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap_or_else(|e| panic!("{p:?}: {e}"));
             entries
                 .into_iter()
                 .find(|e| e.name.eq_ignore_ascii_case("menu/minimap/icons_data.dbx"))
@@ -649,10 +593,7 @@ mod tests {
             .map(|i| (dice.attr(i, "guid").unwrap().to_ascii_lowercase(), i))
             .collect();
         let (mut lists, mut frames) = (0, 0);
-        for g in dice
-            .instances()
-            .filter(|i| dice.attr(i, "type") == Some(PC_GROUP))
-        {
+        for g in dice.instances().filter(|i| dice.attr(i, "type") == Some(PC_GROUP)) {
             let rate = dice.child(g, "FrameRate").and_then(word).unwrap() as i32;
             for (list, max) in [("Frames", "MaxTime"), ("BlinkFrames", "MaxTimeBlink")] {
                 let r = refs(&dice, g, list);
@@ -684,6 +625,7 @@ mod tests {
                 .unwrap(),
         );
         let Some(ww2) = std::env::var_os("OPFOR_ICONS_BF1943") else {
+            eprintln!("OPFOR_ICONS_BF1943 not set: DICE's lists checked, the BF1943 translation not");
             return;
         };
         let mut d = load(&ww2);
@@ -703,8 +645,7 @@ mod tests {
         for i in d.instances() {
             match d.attr(i, "type") {
                 Some(PC_GROUP) => {
-                    let names =
-                        |s: Vec<(String, u8)>| s.into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+                    let names = |s: Vec<(String, u8)>| s.into_iter().map(|(n, _)| n).collect::<Vec<_>>();
                     assert_eq!(names(shape(&d, i)), names(group_shape.clone()));
                     for list in ["Frames", "BlinkFrames"] {
                         for g in refs(&d, i, list) {
@@ -715,11 +656,7 @@ mod tests {
                 Some(PC_FRAME) => assert_eq!(shape(&d, i), frame_shape),
                 Some("UI.UIAnimatedTextureData") => {
                     for g in refs(&d, i, "Groups") {
-                        assert_eq!(
-                            types.get(&g).map(String::as_str),
-                            Some(PC_GROUP),
-                            "group {g}"
-                        );
+                        assert_eq!(types.get(&g).map(String::as_str), Some(PC_GROUP), "group {g}");
                     }
                 }
                 other => panic!("unexpected class {other:?}"),

@@ -30,28 +30,11 @@ const APT_TARGET_SIM: usize = 0x01BE_9C5C;
 #[cfg(target_arch = "x86")]
 type DispatchFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut u8);
 #[cfg(target_arch = "x86")]
-type KilledFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-);
+type KilledFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut c_void, u32, u32, u32);
 #[cfg(target_arch = "x86")]
-type ScoreKillFn = unsafe extern "fastcall" fn(
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    u32,
-    u32,
-    u32,
-    u32,
-    u32,
-);
+type ScoreKillFn =
+    unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, u32, u32, u32, u32, u32);
 #[cfg(target_arch = "x86")]
 type AwardFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *const c_void);
 
@@ -80,9 +63,7 @@ unsafe extern "fastcall" fn detour_dispatch(self_: *mut c_void, edx: *mut c_void
         let kind = safe_read_u32(base, 0x88).unwrap_or(0xBADB_AD);
         let p90 = safe_read_u32(base, 0x90).unwrap_or(0);
         let p94 = safe_read_u32(base, 0x94).unwrap_or(0);
-        crate::log_line(&format!(
-            "killprobe: event {kind} +90=0x{p90:08X} +94=0x{p94:08X}"
-        ));
+        crate::log_line(&format!("killprobe: event {kind} +90=0x{p90:08X} +94=0x{p94:08X}"));
     }
     if let Some(&orig) = ORIG_DISPATCH.get() {
         unsafe { orig(self_, edx, ev) };
@@ -147,8 +128,7 @@ unsafe extern "fastcall" fn detour_award(
         // pointer); reading it as one faulted at host+0x867D0. Only a plausible address is read as a string.
         let w0 = safe_read_u32(entry as usize, 0).unwrap_or(0);
         let key = if (0x10000..0x7FFF_0000).contains(&w0) {
-            unsafe { crate::win32::from_ansi_ptr(w0 as *const u8) }
-                .unwrap_or_else(|| "(null)".into())
+            unsafe { crate::win32::from_ansi_ptr(w0 as *const u8) }.unwrap_or_else(|| "(null)".into())
         } else {
             let w1 = safe_read_u32(entry as usize, 4).unwrap_or(0);
             let w2 = safe_read_u32(entry as usize, 8).unwrap_or(0);
@@ -217,11 +197,7 @@ fn read_ea_string(s: usize) -> Option<String> {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_movie_open(
-    this: *mut c_void,
-    edx: *mut c_void,
-    name: *const u8,
-) -> u32 {
+unsafe extern "fastcall" fn detour_movie_open(this: *mut c_void, edx: *mut c_void, name: *const u8) -> u32 {
     if MOVIE_LINES.fetch_add(1, Ordering::Relaxed) < MAX_MOVIE_LINES {
         let text = read_ea_string(name as usize).unwrap_or_else(|| "(unreadable)".into());
         let esp: usize;
@@ -286,11 +262,7 @@ pub fn texture_probe_line(id: &str, name: &str, stored: bool) -> String {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_tex_store(
-    this: *mut c_void,
-    edx: *mut c_void,
-    tex: *mut c_void,
-) {
+unsafe extern "fastcall" fn detour_tex_store(this: *mut c_void, edx: *mut c_void, tex: *mut c_void) {
     if !tex.is_null() && TEXTURE_IN_LOADER.load(Ordering::Relaxed) != 0 {
         TEXTURE_STORES.fetch_add(1, Ordering::Relaxed);
     }
@@ -300,15 +272,8 @@ unsafe extern "fastcall" fn detour_tex_store(
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_tex_loader(
-    this: *mut c_void,
-    edx: *mut c_void,
-    id: *const u8,
-    name: *const u8,
-) {
-    let read = |p: *const u8| {
-        crate::levelfix::seh::read_cstr(p as usize, 200).unwrap_or_else(|| "(unreadable)".into())
-    };
+unsafe extern "fastcall" fn detour_tex_loader(this: *mut c_void, edx: *mut c_void, id: *const u8, name: *const u8) {
+    let read = |p: *const u8| crate::levelfix::seh::read_cstr(p as usize, 200).unwrap_or_else(|| "(unreadable)".into());
     // read before the call: the callback's strings outlive it, but the loader may reuse them
     let (id_text, name_text) = (read(id), read(name));
     let before = TEXTURE_STORES.load(Ordering::Relaxed);
@@ -344,21 +309,13 @@ type AtlasFindFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const 
 #[cfg(target_arch = "x86")]
 static ORIG_ATLAS_FIND: OnceLock<AtlasFindFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
-type MapFindFn =
-    unsafe extern "fastcall" fn(usize, *mut c_void, *mut usize, *const u32) -> *mut usize;
+type MapFindFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut usize, *const u32) -> *mut usize;
 #[cfg(target_arch = "x86")]
 static ORIG_MAP_FIND: OnceLock<MapFindFn> = OnceLock::new();
 
 /// One `atlasprobe` line for an atlas object: its name, whether its id map is built, its size and its texture.
 #[must_use]
-pub fn atlas_probe_line(
-    what: &str,
-    name: &str,
-    obj: usize,
-    built: bool,
-    size: u32,
-    texture: u32,
-) -> String {
+pub fn atlas_probe_line(what: &str, name: &str, obj: usize, built: bool, size: u32, texture: u32) -> String {
     format!(
         "atlasprobe: {what} '{name}' object 0x{obj:08X} map {} ids {size} texture 0x{texture:08X}",
         if built { "built" } else { "NOT built" }
@@ -379,11 +336,7 @@ fn atlas_state(obj: usize) -> (String, bool, u32, u32) {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_atlas_find(
-    ui: *mut c_void,
-    edx: *mut c_void,
-    name: *const u8,
-) -> usize {
+unsafe extern "fastcall" fn detour_atlas_find(ui: *mut c_void, edx: *mut c_void, name: *const u8) -> usize {
     let Some(&orig) = ORIG_ATLAS_FIND.get() else {
         return 0;
     };
@@ -391,9 +344,7 @@ unsafe extern "fastcall" fn detour_atlas_find(
     if obj == 0 {
         if ATLAS_LINES.load(Ordering::Relaxed) < MAX_ATLAS_LINES {
             let wanted = crate::levelfix::seh::read_cstr(name as usize, 160).unwrap_or_default();
-            let mut seen = ATLAS_SEEN
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut seen = ATLAS_SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let key = wanted
                 .bytes()
                 .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
@@ -406,19 +357,14 @@ unsafe extern "fastcall" fn detour_atlas_find(
         return obj;
     }
     {
-        let mut objs = ATLAS_OBJECTS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut objs = ATLAS_OBJECTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !objs.contains(&obj) && objs.len() < 32 {
             objs.push(obj);
         }
     }
     let (n, built, size, tex) = atlas_state(obj);
-    let mut seen = ATLAS_SEEN
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !seen.contains(&(obj, size, built)) && ATLAS_LINES.load(Ordering::Relaxed) < MAX_ATLAS_LINES
-    {
+    let mut seen = ATLAS_SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !seen.contains(&(obj, size, built)) && ATLAS_LINES.load(Ordering::Relaxed) < MAX_ATLAS_LINES {
         seen.push((obj, size, built));
         ATLAS_LINES.fetch_add(1, Ordering::Relaxed);
         // every object of the list with the same name: the first one wins the lookup
@@ -473,9 +419,7 @@ unsafe extern "fastcall" fn detour_map_find(
         if crate::levelfix::seh::read_u32(obj).is_none_or(|v| v & 0xFF == 0) {
             return r;
         }
-        let mut seen = ATLAS_SEEN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut seen = ATLAS_SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !seen.contains(&(obj, k, true)) {
             seen.push((obj, k, true));
             ATLAS_LINES.fetch_add(1, Ordering::Relaxed);
@@ -492,51 +436,31 @@ unsafe extern "fastcall" fn detour_map_find(
 #[cfg(target_arch = "x86")]
 unsafe fn install_texture_probe() -> usize {
     let mut installed = 0usize;
-    if let Some(t) = unsafe {
-        crate::hooks::install_detour(
-            AP_MAP_FIND,
-            &AP_MAP_FIND_PROLOGUE,
-            detour_map_find as *const c_void,
-        )
-    } {
+    if let Some(t) =
+        unsafe { crate::hooks::install_detour(AP_MAP_FIND, &AP_MAP_FIND_PROLOGUE, detour_map_find as *const c_void) }
+    {
         let _ = ORIG_MAP_FIND.set(unsafe { std::mem::transmute::<*const c_void, MapFindFn>(t) });
         installed += 1;
     }
-    if let Some(t) = unsafe {
-        crate::hooks::install_detour(
-            AP_FIND,
-            &AP_FIND_PROLOGUE,
-            detour_atlas_find as *const c_void,
-        )
-    } {
-        let _ =
-            ORIG_ATLAS_FIND.set(unsafe { std::mem::transmute::<*const c_void, AtlasFindFn>(t) });
+    if let Some(t) =
+        unsafe { crate::hooks::install_detour(AP_FIND, &AP_FIND_PROLOGUE, detour_atlas_find as *const c_void) }
+    {
+        let _ = ORIG_ATLAS_FIND.set(unsafe { std::mem::transmute::<*const c_void, AtlasFindFn>(t) });
         installed += 1;
     }
-    if let Some(t) = unsafe {
-        crate::hooks::install_detour(
-            TP_STORE,
-            &TP_STORE_PROLOGUE,
-            detour_tex_store as *const c_void,
-        )
-    } {
+    if let Some(t) =
+        unsafe { crate::hooks::install_detour(TP_STORE, &TP_STORE_PROLOGUE, detour_tex_store as *const c_void) }
+    {
         let _ = ORIG_TEX_STORE.set(unsafe { std::mem::transmute::<*const c_void, TexStoreFn>(t) });
         installed += 1;
     }
-    if let Some(t) = unsafe {
-        crate::hooks::install_detour(
-            TP_LOADER,
-            &TP_LOADER_PROLOGUE,
-            detour_tex_loader as *const c_void,
-        )
-    } {
-        let _ =
-            ORIG_TEX_LOADER.set(unsafe { std::mem::transmute::<*const c_void, TexLoaderFn>(t) });
+    if let Some(t) =
+        unsafe { crate::hooks::install_detour(TP_LOADER, &TP_LOADER_PROLOGUE, detour_tex_loader as *const c_void) }
+    {
+        let _ = ORIG_TEX_LOADER.set(unsafe { std::mem::transmute::<*const c_void, TexLoaderFn>(t) });
         installed += 1;
     }
-    crate::log_line(&format!(
-        "probes: texture_probe active ({installed}/4 hooks)"
-    ));
+    crate::log_line(&format!("probes: texture_probe active ({installed}/4 hooks)"));
     installed
 }
 
@@ -562,12 +486,7 @@ static ORIG_CULL_SETUP: OnceLock<CullSetupFn> = OnceLock::new();
 /// GenericEntityMaxStaticEntityCount`, copied at `view_cull + 0x30D0`) and the worlds' first words. Logs the first
 /// calls, every change of the shape, and every call with a null output buffer (at most [`MAX_CULL_LINES`]).
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn detour_cull_setup(
-    worlds: *const usize,
-    count: u32,
-    vc: usize,
-    sync: usize,
-) -> u32 {
+unsafe extern "C" fn detour_cull_setup(worlds: *const usize, count: u32, vc: usize, sync: usize) -> u32 {
     use crate::levelfix::seh::read_u32;
     let n = CULL_CALLS.fetch_add(1, Ordering::Relaxed);
     let frusta = read_u32(vc + 4).unwrap_or(0xFFFF_FFFF);
@@ -578,8 +497,7 @@ unsafe extern "C" fn detour_cull_setup(
         .unwrap_or(0xFFFF_FFFF);
     let shape = (count << 16) ^ (frusta << 8) ^ passes ^ (u32::from(out == 0) << 31);
     let changed = CULL_LAST.swap(shape, Ordering::Relaxed) != shape;
-    if (n < 4 || changed || out == 0) && CULL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_CULL_LINES
-    {
+    if (n < 4 || changed || out == 0) && CULL_LINES.fetch_add(1, Ordering::Relaxed) < MAX_CULL_LINES {
         let vec_begin = read_u32(vc + 0x3510).unwrap_or(0xFFFF_FFFF);
         let vec_end = read_u32(vc + 0x3514).unwrap_or(0xFFFF_FFFF);
         let max_static = read_u32(vc + 0x30D0).unwrap_or(0xFFFF_FFFF);
@@ -609,13 +527,9 @@ unsafe extern "C" fn detour_cull_setup(
 
 #[cfg(target_arch = "x86")]
 unsafe fn install_cull_probe() -> usize {
-    let Some(t) = (unsafe {
-        crate::hooks::install_detour(
-            CP_SETUP,
-            &CP_SETUP_PROLOGUE,
-            detour_cull_setup as *const c_void,
-        )
-    }) else {
+    let Some(t) =
+        (unsafe { crate::hooks::install_detour(CP_SETUP, &CP_SETUP_PROLOGUE, detour_cull_setup as *const c_void) })
+    else {
         crate::log_line("probes: cull_probe NOT installed (prologue mismatch)");
         return 0;
     };
@@ -631,15 +545,10 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
     let mut installed = 0usize;
     if crate::ini::get_bool(&text, "debug", "movie_probe", false) {
         #[cfg(target_arch = "x86")]
-        if let Some(t) = unsafe {
-            crate::hooks::install_detour(
-                MP_OPEN,
-                &MP_OPEN_PROLOGUE,
-                detour_movie_open as *const c_void,
-            )
-        } {
-            let _ = ORIG_MOVIE_OPEN
-                .set(unsafe { std::mem::transmute::<*const c_void, MovieOpenFn>(t) });
+        if let Some(t) =
+            unsafe { crate::hooks::install_detour(MP_OPEN, &MP_OPEN_PROLOGUE, detour_movie_open as *const c_void) }
+        {
+            let _ = ORIG_MOVIE_OPEN.set(unsafe { std::mem::transmute::<*const c_void, MovieOpenFn>(t) });
             installed += 1;
         }
         crate::log_line(&format!("probes: movie_probe active ({installed}/1 hooks)"));
@@ -684,23 +593,14 @@ unsafe fn install_kill_probe(opfor_root: &Path) -> usize {
     #[cfg(target_arch = "x86")]
     {
         if let Some(t) = unsafe {
-            crate::hooks::install_detour(
-                KP_DISPATCH,
-                &KP_DISPATCH_PROLOGUE,
-                detour_dispatch as *const c_void,
-            )
+            crate::hooks::install_detour(KP_DISPATCH, &KP_DISPATCH_PROLOGUE, detour_dispatch as *const c_void)
         } {
-            let _ =
-                ORIG_DISPATCH.set(unsafe { std::mem::transmute::<*const c_void, DispatchFn>(t) });
+            let _ = ORIG_DISPATCH.set(unsafe { std::mem::transmute::<*const c_void, DispatchFn>(t) });
             installed += 1;
         }
-        if let Some(t) = unsafe {
-            crate::hooks::install_detour(
-                KP_KILLED,
-                &KP_KILLED_PROLOGUE,
-                detour_killed as *const c_void,
-            )
-        } {
+        if let Some(t) =
+            unsafe { crate::hooks::install_detour(KP_KILLED, &KP_KILLED_PROLOGUE, detour_killed as *const c_void) }
+        {
             let _ = ORIG_KILLED.set(unsafe { std::mem::transmute::<*const c_void, KilledFn>(t) });
             installed += 1;
         }
@@ -711,17 +611,12 @@ unsafe fn install_kill_probe(opfor_root: &Path) -> usize {
                 detour_score_kill as *const c_void,
             )
         } {
-            let _ = ORIG_SCORE_KILL
-                .set(unsafe { std::mem::transmute::<*const c_void, ScoreKillFn>(t) });
+            let _ = ORIG_SCORE_KILL.set(unsafe { std::mem::transmute::<*const c_void, ScoreKillFn>(t) });
             installed += 1;
         }
-        if let Some(t) = unsafe {
-            crate::hooks::install_detour(
-                KP_AWARD,
-                &KP_AWARD_PROLOGUE,
-                detour_award as *const c_void,
-            )
-        } {
+        if let Some(t) =
+            unsafe { crate::hooks::install_detour(KP_AWARD, &KP_AWARD_PROLOGUE, detour_award as *const c_void) }
+        {
             let _ = ORIG_AWARD.set(unsafe { std::mem::transmute::<*const c_void, AwardFn>(t) });
             installed += 1;
         }

@@ -54,11 +54,7 @@ impl VfsRouter {
 
     /// Build a router with explicit control over whether stock BFBC2 intro movies are hidden.
     #[must_use]
-    pub fn with_intro_skip(
-        opfor_root: &Path,
-        modules: &[ModuleManifest],
-        skip_intro_movies: bool,
-    ) -> Self {
+    pub fn with_intro_skip(opfor_root: &Path, modules: &[ModuleManifest], skip_intro_movies: bool) -> Self {
         Self::for_mode(opfor_root, modules, skip_intro_movies, None)
     }
 
@@ -76,25 +72,14 @@ impl VfsRouter {
         active_mode: ModeId,
         skip_intro_movies: bool,
     ) -> Self {
-        Self::for_era_id(
-            opfor_root,
-            modules,
-            EraId::of_mode(active_mode),
-            skip_intro_movies,
-        )
+        Self::for_era_id(opfor_root, modules, EraId::of_mode(active_mode), skip_intro_movies)
     }
 
     /// [`Self::for_era`] for an era (BF1943+ is its own on BF1943's engine mode, BF43-ERA-02): an overlay era's
     /// module comes first, its base era's next, for every era-isolated and module path.
     #[must_use]
-    pub fn for_era_id(
-        opfor_root: &Path,
-        modules: &[ModuleManifest],
-        era: EraId,
-        skip_intro_movies: bool,
-    ) -> Self {
-        let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini"))
-            .unwrap_or_default();
+    pub fn for_era_id(opfor_root: &Path, modules: &[ModuleManifest], era: EraId, skip_intro_movies: bool) -> Self {
+        let ini = std::fs::read_to_string(opfor_root.join("config").join("opfor.ini")).unwrap_or_default();
         // a UTF-8 byte-order mark (Notepad writes one) would hide the first section
         let ini = ini.strip_prefix('\u{FEFF}').unwrap_or(&ini);
         Self::for_era_id_with(
@@ -279,11 +264,7 @@ impl VfsRouter {
         // 1c. A module's base layer: `Dist/win32/<rel>` -> `modules/<id>/dist/<rel>` (active era first, then the
         // era-neutral modules). Stock bundles have none, so they pass through (FIX7b: the Onslaught levels' bases).
         if let Some(sub) = rel.strip_prefix("dist/win32/") {
-            let sub_win = format!(
-                "{}\\{}",
-                crate::manifest::DIST_LAYER_DIR,
-                sub.replace('/', "\\")
-            );
+            let sub_win = format!("{}\\{}", crate::manifest::DIST_LAYER_DIR, sub.replace('/', "\\"));
             for active_dir in &self.active_dirs {
                 let cand = active_dir.join(&sub_win);
                 if exists(&cand) {
@@ -482,11 +463,7 @@ mod tests {
     }
 
     fn dummy_module(id: &str, root: PathBuf) -> ModuleManifest {
-        ModuleManifest::parse_str(
-            &format!("id = \"{id}\"\nname = \"{id}\"\nenabled = true\n"),
-            root,
-        )
-        .unwrap()
+        ModuleManifest::parse_str(&format!("id = \"{id}\"\nname = \"{id}\"\nenabled = true\n"), root).unwrap()
     }
 
     #[test]
@@ -541,26 +518,20 @@ mod tests {
                     .to_string_lossy(),
                 |p| existing.contains(p)
             ),
-            VfsResolution::Redirect(
-                root.join(r"modules\vietnam\levels\nam_mp_002cq\level-00.fbrb")
-            )
+            VfsResolution::Redirect(root.join(r"modules\vietnam\levels\nam_mp_002cq\level-00.fbrb"))
         );
 
         // 3. BFBC1 pathdata.hpd routed out of Output/win32 into modules/bfbc1/ai
         assert_eq!(
-            router.resolve_with(
-                r"Output\win32\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd",
-                |p| existing.contains(p)
-            ),
-            VfsResolution::Redirect(
-                root.join(r"modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd")
-            )
+            router.resolve_with(r"Output\win32\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd", |p| {
+                existing.contains(p)
+            }),
+            VfsResolution::Redirect(root.join(r"modules\bfbc1\ai\levels\mp_beachhead_day1\infantry\pathdata.hpd"))
         );
 
         // 4. Stock BFBC2 level passes through untouched
         assert_eq!(
-            router.resolve_with(r"Package\levels\mp_001\level-00.fbrb", |p| existing
-                .contains(p)),
+            router.resolve_with(r"Package\levels\mp_001\level-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
     }
@@ -585,24 +556,20 @@ mod tests {
         let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
 
         assert_eq!(
-            r_bc1.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing
-                .contains(p)),
+            r_bc1.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing.contains(p)),
             VfsResolution::Redirect(root.join(r"modules\bfbc1\levels\sp_common\ingame-00.fbrb"))
         );
         assert_eq!(
-            r_43.resolve_with(r"Dist\win32\levels\mp_common\ingame-00.fbrb", |p| existing
-                .contains(p)),
+            r_43.resolve_with(r"Dist\win32\levels\mp_common\ingame-00.fbrb", |p| existing.contains(p)),
             VfsResolution::Redirect(root.join(r"modules\bf1943\levels\mp_common\ingame-00.fbrb"))
         );
         // BFBC2 must NEVER see BFBC1 or BF1943 ingame menus!
         assert_eq!(
-            r_bc2.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing
-                .contains(p)),
+            r_bc2.resolve_with(r"Dist\win32\levels\sp_common\ingame-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
         assert_eq!(
-            r_bc2.resolve_with(r"Package\levels\mp_common\ingame-00.fbrb", |p| existing
-                .contains(p)),
+            r_bc2.resolve_with(r"Package\levels\mp_common\ingame-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
     }
@@ -627,34 +594,28 @@ mod tests {
 
         // Dist/win32 base bundles must pass through so base textures & SWFs remain mounted
         assert_eq!(
-            r_43.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| existing
-                .contains(p)),
+            r_43.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
         assert_eq!(
-            r_43.resolve_with(r"Dist\win32\menu\shared\fonts_us-00.fbrb", |p| existing
-                .contains(p)),
+            r_43.resolve_with(r"Dist\win32\menu\shared\fonts_us-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
         assert_eq!(
-            r_bc1.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| existing
-                .contains(p)),
+            r_bc1.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
             VfsResolution::PassThrough
         );
         // Package overlays still redirect strictly to the active era
         assert_eq!(
-            r_43.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing
-                .contains(p)),
+            r_43.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
             VfsResolution::Redirect(root.join(r"modules\bf1943\menu\main\mainmenu-00.fbrb"))
         );
         assert_eq!(
-            r_43.resolve_with(r"Package\menu\shared\fonts_us-00.fbrb", |p| existing
-                .contains(p)),
+            r_43.resolve_with(r"Package\menu\shared\fonts_us-00.fbrb", |p| existing.contains(p)),
             VfsResolution::Redirect(root.join(r"modules\bf1943\menu\shared\fonts_us-00.fbrb"))
         );
         assert_eq!(
-            r_bc1.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing
-                .contains(p)),
+            r_bc1.resolve_with(r"Package\menu\main\mainmenu-00.fbrb", |p| existing.contains(p)),
             VfsResolution::Redirect(root.join(r"modules\bfbc1\menu\main\mainmenu-00.fbrb"))
         );
     }
@@ -682,8 +643,7 @@ mod tests {
         );
         // Dist stays stock under both settings
         assert_eq!(
-            r.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| both
-                .contains(p)),
+            r.resolve_with(r"Dist\win32\menu\main\mainmenu-00.fbrb", |p| both.contains(p)),
             VfsResolution::PassThrough
         );
         // native missing: the fallback menu
@@ -747,9 +707,7 @@ mod tests {
         let bc1_overlay = root.join(r"modules\bfbc1\build_overlay-00.fbrb");
         let awards = root.join(r"modules\bf1943\async\ondemand_awards-00.fbrb");
         let ons = root.join(r"modules\onslaught\levels\ons_mp_002\level-00.fbrb");
-        let ex: HashSet<PathBuf> = [bc1_overlay.clone(), awards.clone(), ons.clone()]
-            .into_iter()
-            .collect();
+        let ex: HashSet<PathBuf> = [bc1_overlay.clone(), awards.clone(), ons.clone()].into_iter().collect();
         let r_bc2 = VfsRouter::for_era_with(root, &mods, ModeId::Bfbc2, false, true);
         assert_eq!(
             r_bc2.resolve_with(r"Package\build_overlay-00.fbrb", |p| ex.contains(p)),
@@ -761,8 +719,7 @@ mod tests {
         );
         // era-neutral modules stay visible
         assert_eq!(
-            r_bc2.resolve_with(r"Package\levels\ons_mp_002\level-00.fbrb", |p| ex
-                .contains(p)),
+            r_bc2.resolve_with(r"Package\levels\ons_mp_002\level-00.fbrb", |p| ex.contains(p)),
             VfsResolution::Redirect(ons.clone())
         );
         // each era sees its own
@@ -817,9 +774,7 @@ mod tests {
         ));
         assert!(!bf1943_native_menu_enabled("[BF1943]\r\nnative_menu=0\r\n"));
         // the key belongs to [bf1943] only
-        assert!(bf1943_native_menu_enabled(
-            "[bfbc1]\nnative_menu = false\n[bf1943]\n"
-        ));
+        assert!(bf1943_native_menu_enabled("[bfbc1]\nnative_menu = false\n[bf1943]\n"));
     }
 
     /// BF43-ERA-02: BF1943+ reads its own module's bundles first and every other one from Vanilla's; Vanilla never
@@ -883,16 +838,8 @@ mod tests {
                 root.join(r"cache\package-bf1943.mft"),
             ),
         ] {
-            assert_eq!(
-                go(&plus, path),
-                VfsResolution::Redirect(want_plus),
-                "{path}"
-            );
-            assert_eq!(
-                go(&vanilla, path),
-                VfsResolution::Redirect(want_vanilla),
-                "{path}"
-            );
+            assert_eq!(go(&plus, path), VfsResolution::Redirect(want_plus), "{path}");
+            assert_eq!(go(&vanilla, path), VfsResolution::Redirect(want_vanilla), "{path}");
         }
         assert_eq!(
             era_id_module_dirs(&mods, EraId::Bf1943Plus),
@@ -906,9 +853,6 @@ mod tests {
             era_module_dirs(&mods, ModeId::Bf1943),
             [root.join(r"modules\bf1943"), root.join(r"modules\hub")]
         );
-        assert_eq!(
-            era_module_dirs(&mods, ModeId::Vietnam),
-            [root.join(r"modules\hub")]
-        );
+        assert_eq!(era_module_dirs(&mods, ModeId::Vietnam), [root.join(r"modules\hub")]);
     }
 }

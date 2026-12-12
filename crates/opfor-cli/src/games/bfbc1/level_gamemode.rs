@@ -69,10 +69,7 @@ fn level_descriptions(d: &EditDbx) -> Vec<NodeId> {
 /// The LevelData partition with `GameMode` set in its `LevelDescription`: `Ok(None)` when it names one already.
 /// The registered field is copied in as it is (its kind and attributes, strings appended to the table); every
 /// other byte of the partition is kept.
-pub fn set_level_game_mode(
-    level_dbx: &[u8],
-    game_mode: &GameModeField,
-) -> Result<Option<Vec<u8>>, String> {
+pub fn set_level_game_mode(level_dbx: &[u8], game_mode: &GameModeField) -> Result<Option<Vec<u8>>, String> {
     let mut d = parse(level_dbx, "level")?;
     let descs = level_descriptions(&d);
     if descs.is_empty() {
@@ -91,9 +88,7 @@ pub fn set_level_game_mode(
             .filter(|&c| d.attr(c, b"name") != Some(&b"GameMode"[..]))
             .collect();
         let g = d.copy_from(&game_mode.file, game_mode.node);
-        let kids = d
-            .children_mut(desc)
-            .map_err(|e| format!("level dbx: {e}"))?;
+        let kids = d.children_mut(desc).map_err(|e| format!("level dbx: {e}"))?;
         *kids = kept;
         kids.push(g);
         changed = true;
@@ -120,10 +115,7 @@ pub(crate) fn fix_entries(
 ) -> Result<bool, String> {
     let level_key = format!("levels/{lv}.dbx");
     let gm = registered_game_mode(registered_desc)?;
-    let Some(e) = entries
-        .iter_mut()
-        .find(|e| e.name.eq_ignore_ascii_case(&level_key))
-    else {
+    let Some(e) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(&level_key)) else {
         return Err(format!("{level_key} not in the level bundle"));
     };
     match set_level_game_mode(&e.data, &gm)? {
@@ -140,8 +132,8 @@ pub(crate) fn fix_entries(
 /// nothing: it reports, per level, whether GameMode is set now and whether the fix sets it.
 pub fn cmd_bfbc1_level_gamemode(default_root: &Path, args: &[String]) -> Result<(), String> {
     let check = args.iter().any(|a| a == "--check");
-    let opfor = crate::bfbc1::flag_val(args, "--opfor")
-        .map_or_else(|| default_root.to_path_buf(), std::path::PathBuf::from);
+    let opfor =
+        crate::bfbc1::flag_val(args, "--opfor").map_or_else(|| default_root.to_path_buf(), std::path::PathBuf::from);
     let levels_dir = opfor.join("modules").join("bfbc1").join("levels");
     let startup = opfor.join("cache").join("startup-00.fbrb");
     let startup_entries = if startup.is_file() {
@@ -277,22 +269,15 @@ mod tests {
         assert!(level_has_game_mode(&fixed).unwrap());
         // the rest of the description and the LevelData are kept
         let xml = to_xml(&fixed);
-        assert!(
-            xml.contains("LOADING_MP_HARVEST_NAME")
-                && xml.contains("Team1")
-                && xml.contains("HasAI")
-        );
-        assert!(xml.contains(
-            r#"ref="gamemodes/goldrush/3eb0392d-dc32-4667-bd0e-9e6051144a1f" name="GameMode""#
-        ));
+        assert!(xml.contains("LOADING_MP_HARVEST_NAME") && xml.contains("Team1") && xml.contains("HasAI"));
+        assert!(xml.contains(r#"ref="gamemodes/goldrush/3eb0392d-dc32-4667-bd0e-9e6051144a1f" name="GameMode""#));
         // idempotent
         assert_eq!(set_level_game_mode(&fixed, &gm).unwrap(), None);
     }
 
     #[test]
     fn a_null_game_mode_is_replaced_and_errors_are_reported() {
-        let gm = registered_game_mode(&from_xml(&REGISTERED.replace("goldrush", "conquest")))
-            .expect("game mode");
+        let gm = registered_game_mode(&from_xml(&REGISTERED.replace("goldrush", "conquest"))).expect("game mode");
         let with_null = LEVEL_BFBC1.replace(
             r#"<field name="AttackerTeam">Team1</field>"#,
             r#"<field name="AttackerTeam">Team1</field><field ref="null" name="GameMode"></field>"#,

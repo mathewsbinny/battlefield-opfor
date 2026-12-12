@@ -20,12 +20,7 @@ pub enum ModeId {
 
 impl ModeId {
     /// All four playable eras in chronological blade order for the 4-Blade Hub.
-    pub const HUB_ORDER: [ModeId; 4] = [
-        ModeId::Bf1943,
-        ModeId::Vietnam,
-        ModeId::Bfbc1,
-        ModeId::Bfbc2,
-    ];
+    pub const HUB_ORDER: [ModeId; 4] = [ModeId::Bf1943, ModeId::Vietnam, ModeId::Bfbc1, ModeId::Bfbc2];
 
     /// Parse from a CLI/manifest string id.
     #[must_use]
@@ -384,10 +379,7 @@ mod tests {
         assert_eq!(t.spec(ModeId::Bf1943).menu_config, "pacific_menuConfig");
         assert_eq!(t.spec(ModeId::Bfbc1).menu_config, "bc1_menuConfig");
         for id in ModeId::HUB_ORDER {
-            assert!(
-                t.spec(id).menu_config.len() < 31,
-                "fits the host's 32-byte name buffer"
-            );
+            assert!(t.spec(id).menu_config.len() < 31, "fits the host's 32-byte name buffer");
         }
     }
 
@@ -411,10 +403,7 @@ mod tests {
         );
         assert_eq!(
             (ww2.minimap_icons, ww2.minimap_icons_data),
-            (
-                "menu/minimap/icons_pacific0",
-                "menu/minimap/icons_pacific_data"
-            )
+            ("menu/minimap/icons_pacific0", "menu/minimap/icons_pacific_data")
         );
         let nam = t.spec(ModeId::Vietnam);
         assert_ne!(ww2.hud_config, nam.hud_config);
@@ -423,11 +412,7 @@ mod tests {
         assert_ne!(bc1.hud_config, nam.hud_config);
         for id in ModeId::HUB_ORDER {
             let s = t.spec(id);
-            assert!(
-                s.hud_config.len() < 63
-                    && s.minimap_icons.len() < 63
-                    && s.minimap_icons_data.len() < 63
-            );
+            assert!(s.hud_config.len() < 63 && s.minimap_icons.len() < 63 && s.minimap_icons_data.len() < 63);
         }
     }
 
@@ -456,12 +441,7 @@ mod tests {
     #[test]
     fn kit_counts_per_era() {
         let t = ModeTable::new(0x0F);
-        let ids = [
-            ModeId::Bfbc2,
-            ModeId::Vietnam,
-            ModeId::Bf1943,
-            ModeId::Bfbc1,
-        ];
+        let ids = [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1];
         let counts: Vec<u8> = ids.into_iter().map(|id| t.spec(id).kit_count).collect();
         assert_eq!(counts, [4, 4, 3, 5]);
         // BF1943+ runs on BF1943's engine mode with the Pacific War's four kits (BF43-ERA-02)
@@ -487,10 +467,7 @@ mod tests {
         assert_eq!(ModeId::from_id("bf1943plus"), None);
         assert_eq!(EraId::Bf1943Plus.mode(), ModeId::Bf1943);
         assert_eq!(EraId::Bf1943Plus.base(), Some(EraId::Bf1943));
-        assert_eq!(
-            EraId::Bf1943Plus.layers(),
-            [EraId::Bf1943Plus, EraId::Bf1943]
-        );
+        assert_eq!(EraId::Bf1943Plus.layers(), [EraId::Bf1943Plus, EraId::Bf1943]);
         assert_eq!(EraId::Bf1943.layers(), [EraId::Bf1943]);
         assert_eq!(EraId::Bf1943.kit_set(), Some("bf1943-vanilla"));
         assert_eq!(EraId::Bf1943Plus.kit_set(), Some("bf1943-pacific"));

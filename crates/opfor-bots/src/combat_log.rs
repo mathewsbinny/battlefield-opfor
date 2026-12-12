@@ -124,12 +124,10 @@ impl DeathRecord {
     /// The `bot_death` log line (JSON).
     #[must_use]
     pub fn line(&self) -> String {
-        let pos = self.pos.map_or("null".to_string(), |p| {
-            format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2])
-        });
-        let killer = self
-            .killer_pid
-            .map_or("null".to_string(), |k| k.to_string());
+        let pos = self
+            .pos
+            .map_or("null".to_string(), |p| format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2]));
+        let killer = self.killer_pid.map_or("null".to_string(), |k| k.to_string());
         format!(
             "{{\"ev\":\"bot_death\",\"t\":{:.1},\"pid\":{},\"team\":{},\"bot\":{},\"cause\":\"{}\",\"killer\":{killer},\"pos\":{pos},\"drop_m\":{:.1}}}",
             self.t,
@@ -309,10 +307,7 @@ impl CombatLog {
 }
 
 fn cause_map(m: &BTreeMap<DeathCause, u32>) -> String {
-    let body: Vec<String> = m
-        .iter()
-        .map(|(c, n)| format!("\"{}\":{n}", c.name()))
-        .collect();
+    let body: Vec<String> = m.iter().map(|(c, n)| format!("\"{}\":{n}", c.name())).collect();
     format!("{{{}}}", body.join(","))
 }
 
@@ -351,27 +346,15 @@ mod tests {
             classify(3, 1, report(Some(3), Some(1)), true, false, 0.0, false),
             DeathCause::CombatArea
         );
-        assert_eq!(
-            classify(3, 1, None, false, false, 0.0, false),
-            DeathCause::Unknown
-        );
+        assert_eq!(classify(3, 1, None, false, false, 0.0, false), DeathCause::Unknown);
     }
 
     #[test]
     fn classifies_self_kills_by_the_last_seconds() {
         let own = report(Some(3), Some(1));
-        assert_eq!(
-            classify(3, 1, own, false, true, 30.0, true),
-            DeathCause::Vehicle
-        );
-        assert_eq!(
-            classify(3, 1, own, false, false, 12.0, true),
-            DeathCause::Fall
-        );
-        assert_eq!(
-            classify(3, 1, own, false, false, 2.0, true),
-            DeathCause::OwnExplosive
-        );
+        assert_eq!(classify(3, 1, own, false, true, 30.0, true), DeathCause::Vehicle);
+        assert_eq!(classify(3, 1, own, false, false, 12.0, true), DeathCause::Fall);
+        assert_eq!(classify(3, 1, own, false, false, 2.0, true), DeathCause::OwnExplosive);
         assert_eq!(
             classify(3, 1, report(None, None), false, false, 2.0, false),
             DeathCause::SelfOther
@@ -397,13 +380,8 @@ mod tests {
                 killer_team: Some(1),
             },
         );
-        let d = log
-            .observe(2.0, 7, 1, true, false, None, false)
-            .expect("death");
-        assert_eq!(
-            (d.cause, d.killer_pid, d.drop_m),
-            (DeathCause::Fall, None, 20.0)
-        );
+        let d = log.observe(2.0, 7, 1, true, false, None, false).expect("death");
+        assert_eq!((d.cause, d.killer_pid, d.drop_m), (DeathCause::Fall, None, 20.0));
         assert_eq!(d.pos, Some([0.0, 30.0, 0.0]));
         assert!(d.line().contains("\"cause\":\"fall\""));
         // dead stays dead: no second record
@@ -414,9 +392,7 @@ mod tests {
             log.observe(5.0, 7, 1, true, true, Some([0.0, 30.0, 0.0]), false)
                 .is_none()
         );
-        let d = log
-            .observe(9.0, 7, 1, true, false, None, false)
-            .expect("death");
+        let d = log.observe(9.0, 7, 1, true, false, None, false).expect("death");
         assert_eq!(d.cause, DeathCause::Unknown);
     }
 
@@ -434,8 +410,7 @@ mod tests {
             },
         );
         assert_eq!(
-            log.observe(2.5, 2, 2, true, false, None, false)
-                .map(|d| d.cause),
+            log.observe(2.5, 2, 2, true, false, None, false).map(|d| d.cause),
             Some(DeathCause::Vehicle)
         );
         log.observe(10.0, 2, 2, true, true, Some([0.0, 10.0, 0.0]), false);
@@ -449,8 +424,7 @@ mod tests {
             },
         );
         assert_eq!(
-            log.observe(12.5, 2, 2, true, false, None, false)
-                .map(|d| d.cause),
+            log.observe(12.5, 2, 2, true, false, None, false).map(|d| d.cause),
             Some(DeathCause::OwnExplosive)
         );
     }
@@ -471,11 +445,7 @@ mod tests {
         assert!(!log.minute_due(30.0) && log.minute_line(30.0, [250, 250]).is_none());
         assert!(log.minute_due(61.0));
         let line = log.minute_line(61.0, [249, 250]).expect("minute 1");
-        assert!(
-            line.contains("\"min\":1")
-                && line.contains("\"enemy_kills\":1")
-                && line.contains("\"own_deaths\":0")
-        );
+        assert!(line.contains("\"min\":1") && line.contains("\"enemy_kills\":1") && line.contains("\"own_deaths\":0"));
         assert!(line.contains("\"tickets\":[249,250]"));
         assert!(log.minute_line(70.0, [249, 250]).is_none());
         let line = log.minute_line(121.0, [249, 250]).expect("minute 2");
@@ -490,17 +460,11 @@ mod tests {
                 killer_team: Some(team),
             })
         };
-        assert_eq!(
-            classify(1, 1, by(5, 2), true, false, 0.0, false),
-            DeathCause::Enemy
-        );
+        assert_eq!(classify(1, 1, by(5, 2), true, false, 0.0, false), DeathCause::Enemy);
         assert_eq!(
             classify(1, 1, by(1, 1), true, false, 0.0, false),
             DeathCause::CombatArea
         );
-        assert_eq!(
-            classify(1, 1, None, true, false, 0.0, false),
-            DeathCause::CombatArea
-        );
+        assert_eq!(classify(1, 1, None, true, false, 0.0, false), DeathCause::CombatArea);
     }
 }

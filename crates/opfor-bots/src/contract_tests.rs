@@ -27,13 +27,11 @@ use causeway_format::common::{META, decode_meta};
 use causeway_format::{NavView, nav};
 use nemesis_nav::{LegMode, NavEvent, NavWorld, nav_event_kind};
 use nemesis_proto::{
-    CURRENT_PROTOCOL_VERSION, HostCapabilities, LocomotionDomain, ProtocolVersion, ReplayFile,
-    ReplayFrame, ReplayHeader, Tick, Vec3, WorldSeed, WorldStepInput,
+    CURRENT_PROTOCOL_VERSION, HostCapabilities, LocomotionDomain, ProtocolVersion, ReplayFile, ReplayFrame,
+    ReplayHeader, Tick, Vec3, WorldSeed, WorldStepInput,
 };
 
-use crate::causeway_events::{
-    DecodeOptions, FeedCounters, MSG_PART_LIST, MemRead, decode_message, reports_to_events,
-};
+use crate::causeway_events::{DecodeOptions, FeedCounters, MSG_PART_LIST, MemRead, decode_message, reports_to_events};
 use crate::causeway_nav::{NavHandle, concealment_grid};
 
 /// causeway, as `Cargo.toml` pins it.
@@ -56,11 +54,7 @@ const SUITE_CAUSEWAY_REV: &str = "d825101abbd8d0fc91d4ffa6b1b450c376e3e08f";
 const SUITE_MEADOW: &[u8] = include_bytes!("../tests/fixtures/meadow_suite_pin.cwnav");
 
 fn algorithm_tags(baker: &str) -> String {
-    baker
-        .split_whitespace()
-        .skip(2)
-        .collect::<Vec<_>>()
-        .join(" ")
+    baker.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")
 }
 
 /// The `rev = "..."` values of the git dependencies on `repo` in a manifest.
@@ -148,18 +142,13 @@ fn a_cwnav_baked_at_the_suites_pin_loads_in_this_runtime() {
     let v = NavView::open(SUITE_MEADOW).expect("the suite pin's bake opens in this reader");
     let h = v.container.header;
     assert_eq!(h.major, nav::MAJOR, "file major version");
-    assert!(
-        v.tact.is_some() && v.conc.is_some(),
-        "tactical and concealment layers"
-    );
+    assert!(v.tact.is_some() && v.conc.is_some(), "tactical and concealment layers");
     // It loads into the host's bridge and answers.
-    let nav_h = NavHandle::from_bytes(Path::new("meadow.cwnav"), SUITE_MEADOW, None, 2)
-        .expect("the host bridge loads it");
+    let nav_h =
+        NavHandle::from_bytes(Path::new("meadow.cwnav"), SUITE_MEADOW, None, 2).expect("the host bridge loads it");
     let caps = nav_h.world().capabilities();
     assert!(caps.multimodal && caps.cover && caps.perches, "{caps:?}");
-    let grid = concealment_grid(SUITE_MEADOW)
-        .expect("CONC")
-        .expect("a grid");
+    let grid = concealment_grid(SUITE_MEADOW).expect("CONC").expect("a grid");
     assert!(grid.cell_count() > 0);
     // The skew check: while the suite's baker and this runtime's causeway share the algorithm tags, their bakes of
     // the same scene are the same bytes; different tags mean the two pins bake different worlds (align them).
@@ -170,11 +159,7 @@ fn a_cwnav_baked_at_the_suites_pin_loads_in_this_runtime() {
         "the suite's baker ({baker}) and this runtime's causeway ({BAKER_VERSION}) differ: align the pins \
          (suite {SUITE_CAUSEWAY_REV}, bfo {CAUSEWAY_REV}) or re-bake the fixture"
     );
-    let (ours, _) = bake(
-        &causeway_build::conc::meadow().to_bytes(),
-        BakeOptions::default(),
-    )
-    .expect("bake");
+    let (ours, _) = bake(&causeway_build::conc::meadow().to_bytes(), BakeOptions::default()).expect("bake");
     assert!(
         ours == SUITE_MEADOW,
         "same tags, different bytes: causeway {CAUSEWAY_REV} bakes the meadow differently from the suite's \
@@ -199,8 +184,7 @@ fn suite_root() -> Option<PathBuf> {
 fn the_suites_baker_pin_is_the_fixtures() {
     let root = suite_root().expect("the suite's checkout (set BFBC2_SUITE)");
     let path = root.join("rust").join("bc2-causeway").join("Cargo.toml");
-    let manifest =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let manifest = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     // The suite names the repository without `.git`.
     let pins: Vec<String> = manifest
         .lines()
@@ -274,9 +258,7 @@ fn host_events_survive_the_replay_record_and_change_the_bridge_alike() {
     assert_eq!(events.len(), 1);
     // Through nemesis's record and the replay file, as a recorded session carries them.
     let mut input = WorldStepInput::empty(Tick(30), 1.0 / 30.0);
-    input
-        .events
-        .extend(events.iter().map(NavEvent::to_world_event));
+    input.events.extend(events.iter().map(NavEvent::to_world_event));
     let replay = ReplayFile {
         header: ReplayHeader {
             protocol_version: CURRENT_PROTOCOL_VERSION,

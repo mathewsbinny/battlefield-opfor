@@ -123,18 +123,9 @@ impl BotRosterEntry {
     /// Builds this bot's engine-agnostic Nemesis `AgentPerformanceProfile` for a match,
     /// deterministically rolling `match_form` from `(world_seed, match_id, self.id)`.
     #[must_use]
-    pub fn build_performance_profile(
-        &self,
-        world_seed: WorldSeed,
-        match_id: u64,
-    ) -> AgentPerformanceProfile {
-        let form =
-            AgentPerformanceProfile::roll_match_form(world_seed, match_id, u64::from(self.id));
-        AgentPerformanceProfile::new(
-            self.base_skill(),
-            self.combat_readiness.clamp(0.0, 1.0),
-            form,
-        )
+    pub fn build_performance_profile(&self, world_seed: WorldSeed, match_id: u64) -> AgentPerformanceProfile {
+        let form = AgentPerformanceProfile::roll_match_form(world_seed, match_id, u64::from(self.id));
+        AgentPerformanceProfile::new(self.base_skill(), self.combat_readiness.clamp(0.0, 1.0), form)
     }
 
     /// Maps `preferred_role` to a Frostbite MP kit slot index (`0=Assault, 1=Engineer, 2=Medic, 3=Recon`).
@@ -185,14 +176,42 @@ impl BotRoster {
     #[must_use]
     pub fn default_for_era(era: &str) -> Self {
         const NAMES: [&str; 32] = [
-            "Vance", "Kowalski", "Mercer", "Sokolov", "Ramirez", "Novak", "Hargrove", "Petrov",
-            "Delgado", "Keller", "Volkov", "Castillo", "Bauer", "Morozov", "Reyes", "Lindqvist",
-            "Orlov", "Fletcher", "Sato", "Vargas", "Kozlov", "Brennan", "Takeda", "Mendoza",
-            "Gromov", "Callahan", "Hussain", "Zaitsev", "OConnor", "Kuznetsov", "Navarro", "Dalton",
+            "Vance",
+            "Kowalski",
+            "Mercer",
+            "Sokolov",
+            "Ramirez",
+            "Novak",
+            "Hargrove",
+            "Petrov",
+            "Delgado",
+            "Keller",
+            "Volkov",
+            "Castillo",
+            "Bauer",
+            "Morozov",
+            "Reyes",
+            "Lindqvist",
+            "Orlov",
+            "Fletcher",
+            "Sato",
+            "Vargas",
+            "Kozlov",
+            "Brennan",
+            "Takeda",
+            "Mendoza",
+            "Gromov",
+            "Callahan",
+            "Hussain",
+            "Zaitsev",
+            "OConnor",
+            "Kuznetsov",
+            "Navarro",
+            "Dalton",
         ];
         const RANKS: [u8; 32] = [
-            2, 5, 8, 11, 14, 17, 20, 23, 25, 28, 31, 34, 38, 42, 46, 50,
-            1, 4, 7, 10, 13, 16, 19, 22, 26, 29, 32, 36, 40, 44, 48, 49,
+            2, 5, 8, 11, 14, 17, 20, 23, 25, 28, 31, 34, 38, 42, 46, 50, 1, 4, 7, 10, 13, 16, 19, 22, 26, 29, 32, 36,
+            40, 44, 48, 49,
         ];
         const ROLES: [AgentRole; 5] = [
             AgentRole::Rifleman,
@@ -241,9 +260,7 @@ impl BotRoster {
         }
         let n = self.bots.len();
         let start = (self.match_counter as usize * 3) % n;
-        (0..count.min(n))
-            .map(|i| self.bots[(start + i) % n].clone())
-            .collect()
+        (0..count.min(n)).map(|i| self.bots[(start + i) % n].clone()).collect()
     }
 
     /// Looks up a mutable roster entry by persistent `bot_id`.
@@ -452,12 +469,20 @@ pub fn tactical_memory_path(opfor_root: &Path, era_ns: &str, map_name: &str, tea
         .map_or_else(|| opfor_root.join("user"), Path::to_path_buf);
     let slug: String = map_name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let slug = if slug.is_empty() { "default_map".to_string() } else { slug };
-    base_dir
-        .join("nemesis_mem")
-        .join(format!("{slug}_t{team_id}.bin"))
+    let slug = if slug.is_empty() {
+        "default_map".to_string()
+    } else {
+        slug
+    };
+    base_dir.join("nemesis_mem").join(format!("{slug}_t{team_id}.bin"))
 }
 
 fn escape_toml(s: &str) -> String {
@@ -499,8 +524,7 @@ fn str_to_role(s: &str) -> AgentRole {
 mod tests {
     use super::*;
     use nemesis_ai::{
-        HUMAN_MAX_TURN_RATE_RAD_PER_SEC, HUMAN_MIN_AIM_SPREAD_RAD, HUMAN_MIN_REACTION_TICKS,
-        MAX_EFFECTIVE_SKILL,
+        HUMAN_MAX_TURN_RATE_RAD_PER_SEC, HUMAN_MIN_AIM_SPREAD_RAD, HUMAN_MIN_REACTION_TICKS, MAX_EFFECTIVE_SKILL,
     };
 
     #[test]
@@ -585,10 +609,7 @@ mod tests {
             AgentRole::Support,
             AgentRole::AntiArmor,
         ];
-        let mut kits: Vec<u32> = ALL
-            .iter()
-            .map(|&r| kit_index_for_role(r, BFBC1_KIT_COUNT))
-            .collect();
+        let mut kits: Vec<u32> = ALL.iter().map(|&r| kit_index_for_role(r, BFBC1_KIT_COUNT)).collect();
         kits.sort_unstable();
         assert_eq!(kits, [0, 1, 2, 3, 4]);
         // the default roster's first 12 bots, alternating teams as the spawner assigns them (odd pid team 1)
@@ -617,11 +638,7 @@ mod tests {
                 (AgentRole::Medic, 2),
                 (AgentRole::Support, 3),
             ] {
-                assert_eq!(
-                    kit_index_for_role(role, count),
-                    kit,
-                    "{role:?} with {count} kits"
-                );
+                assert_eq!(kit_index_for_role(role, count), kit, "{role:?} with {count} kits");
             }
         }
         let roster = BotRoster::default_for_era("bfbc2");

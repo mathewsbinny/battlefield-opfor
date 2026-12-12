@@ -54,8 +54,7 @@ const MAX_AREA: f32 = STAGE_W * STAGE_H * 0.45;
 fn item_box(s: &Snapshot, i: usize) -> Option<Rect> {
     let n = &s.nodes[i];
     let b = n.bounds?;
-    (n.shown && n.kind == KIND_SPRITE && b.w() >= MIN_W && b.h() >= MIN_H && b.area() <= MAX_AREA)
-        .then_some(b)
+    (n.shown && n.kind == KIND_SPRITE && b.w() >= MIN_W && b.h() >= MIN_H && b.area() <= MAX_AREA).then_some(b)
 }
 
 /// The items' boxes as the pointer sees them: an item's box is often its text field's layout box, wider than its
@@ -128,11 +127,7 @@ pub fn groups(s: &Snapshot) -> Vec<Group> {
     let mut out: Vec<Group> = by_parent
         .into_iter()
         .filter(|(_, items)| items.len() >= 2 && apart(s, items))
-        .filter(|(_, items)| {
-            !pages
-                .iter()
-                .any(|pg| items.iter().all(|i| pg.items.contains(i)))
-        })
+        .filter(|(_, items)| !pages.iter().any(|pg| items.iter().all(|i| pg.items.contains(i))))
         .map(|((parent, character), items)| Group {
             parent,
             character,
@@ -233,12 +228,7 @@ fn odd_one_out<T: PartialEq + Copy>(vals: &[T]) -> Option<usize> {
     if vals.len() < 3 {
         return None;
     }
-    let first_other = |k: usize| {
-        vals.iter()
-            .enumerate()
-            .find(|(j, _)| *j != k)
-            .map(|(_, v)| *v)
-    };
+    let first_other = |k: usize| vals.iter().enumerate().find(|(j, _)| *j != k).map(|(_, v)| *v);
     (0..vals.len()).find(|&k| {
         let Some(common) = first_other(k) else {
             return false;
@@ -310,9 +300,7 @@ pub fn focus_of(s: &Snapshot, g: &Group, looks: &mut Looks) -> Option<usize> {
         .iter()
         .map(|&i| s.nodes[i].label.as_deref().is_some_and(is_focus_label))
         .collect();
-    if labels.iter().filter(|l| **l).count() == 1
-        && g.items.iter().all(|&i| s.nodes[i].label.is_some())
-    {
+    if labels.iter().filter(|l| **l).count() == 1 && g.items.iter().all(|&i| s.nodes[i].label.is_some()) {
         return labels.iter().position(|l| *l);
     }
     let frames: Vec<Option<u32>> = g.items.iter().map(|&i| s.nodes[i].frame).collect();
@@ -323,10 +311,7 @@ pub fn focus_of(s: &Snapshot, g: &Group, looks: &mut Looks) -> Option<usize> {
     }
     let ls: Vec<u64> = g.items.iter().map(|&i| s.nodes[i].look).collect();
     let common = common_looks(s, g);
-    let pick = common
-        .as_deref()
-        .and_then(odd_one_out)
-        .or_else(|| odd_one_out(&ls));
+    let pick = common.as_deref().and_then(odd_one_out).or_else(|| odd_one_out(&ls));
     if let Some(k) = pick {
         if let Some(c) = &common {
             Looks::note(&mut looks.focused, g.character, c[k]);
@@ -413,13 +398,7 @@ pub fn walk_from(s: &Snapshot, gs: &[Group], foci: &[Option<usize>]) -> Vec<Opti
             // the most precise focus (the smallest box) when several menus there have one
             gs.iter()
                 .enumerate()
-                .filter(|(j, o)| {
-                    *j != gi
-                        && gp(o).is_some()
-                        && gp(o) == gp(g)
-                        && o.character != 0
-                        && g.character != 0
-                })
+                .filter(|(j, o)| *j != gi && gp(o).is_some() && gp(o) == gp(g) && o.character != 0 && g.character != 0)
                 // never a menu inside another's items, or around them
                 .filter(|(_, o)| {
                     !g.items
@@ -437,13 +416,7 @@ pub fn walk_from(s: &Snapshot, gs: &[Group], foci: &[Option<usize>]) -> Vec<Opti
 /// The item under the pointer: the smallest item box of any menu a walk can start in that holds it (a set of
 /// clips with no focus is decoration). `(group, position)`.
 #[must_use]
-pub fn hit(
-    s: &Snapshot,
-    gs: &[Group],
-    from: &[Option<usize>],
-    x: f32,
-    y: f32,
-) -> Option<(usize, usize)> {
+pub fn hit(s: &Snapshot, gs: &[Group], from: &[Option<usize>], x: f32, y: f32) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, f32)> = None;
     for (gi, g) in gs.iter().enumerate() {
         if from.get(gi).copied().flatten().is_none() {
@@ -498,22 +471,12 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
             continue;
         };
         if b.contains(x, y) {
-            if name_has(
-                &n.name,
-                &["leftarr", "arrowl", "arrow_l", "arrl", "left_arrow", "prev"],
-            ) {
+            if name_has(&n.name, &["leftarr", "arrowl", "arrow_l", "arrl", "left_arrow", "prev"]) {
                 return Some(Part::Arrow(APT_PAD_LEFT));
             }
             if name_has(
                 &n.name,
-                &[
-                    "rightarr",
-                    "arrowr",
-                    "arrow_r",
-                    "arrr",
-                    "right_arrow",
-                    "next",
-                ],
+                &["rightarr", "arrowr", "arrow_r", "arrr", "right_arrow", "next"],
             ) {
                 return Some(Part::Arrow(APT_PAD_RIGHT));
             }
@@ -524,10 +487,7 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
     }
     let (sd, track) = slider?;
     if !(track.contains(x, y)
-        || (y >= track.y0 - 12.0
-            && y <= track.y1 + 12.0
-            && x >= track.x0 - 12.0
-            && x <= track.x1 + 12.0))
+        || (y >= track.y0 - 12.0 && y <= track.y1 + 12.0 && x >= track.x0 - 12.0 && x <= track.x1 + 12.0))
     {
         return None;
     }
@@ -540,9 +500,7 @@ pub fn part_at(s: &Snapshot, item: usize, x: f32, y: f32) -> Option<Part> {
             let b = n.bounds?;
             name_has(
                 &n.name,
-                &[
-                    "knob", "handle", "thumb", "marker", "pointer", "nub", "grip",
-                ],
+                &["knob", "handle", "thumb", "marker", "pointer", "nub", "grip"],
             )
             .then_some(b)
         })
@@ -563,10 +521,7 @@ fn segment_knob(s: &Snapshot, slider: usize, track: &Rect) -> Option<Rect> {
         }
     }
     // the segments come in display order, left to right
-    let segs = by_char
-        .into_values()
-        .filter(|v| v.len() >= 3)
-        .max_by_key(Vec::len)?;
+    let segs = by_char.into_values().filter(|v| v.len() >= 3).max_by_key(Vec::len)?;
     match segs.iter().rposition(|(_, f)| *f > 0) {
         Some(k) => segs[k].0,
         None => Some(Rect {
@@ -790,9 +745,7 @@ impl Planner {
                     let was_walking = self.walk.take();
                     // a walk that lands reads the focus there for a few frames first (a sliding highlight passes
                     // over items on its way)
-                    if let Some(mut w) =
-                        was_walking.filter(|w| w.target == target && w.steps > 0 && !p.pressed)
-                    {
+                    if let Some(mut w) = was_walking.filter(|w| w.target == target && w.steps > 0 && !p.pressed) {
                         let here = gs[g].items[k];
                         if w.last_seen == Some(here) {
                             w.stable += 1;
@@ -839,16 +792,12 @@ impl Planner {
                 }
                 _ if self.unreachable != Some(target) && from[g].is_some() => {
                     let fi = from[g].unwrap_or_default();
-                    let (Some(fb), Some(tb)) = (item_box(s, fi), item_box(s, gs[g].items[k]))
-                    else {
+                    let (Some(fb), Some(tb)) = (item_box(s, fi), item_box(s, gs[g].items[k])) else {
                         return (out, seen);
                     };
                     // the focus follows the pointer only when the pointer moves (or clicks): keys and the pad move
                     // it away from a pointer that stays still
-                    if !p.moved
-                        && !p.pressed
-                        && self.walk.as_ref().is_none_or(|w| w.target != target)
-                    {
+                    if !p.moved && !p.pressed && self.walk.as_ref().is_none_or(|w| w.target != target) {
                         return (out, seen);
                     }
                     let walk = match self.walk.take() {
@@ -878,9 +827,7 @@ impl Planner {
                         w.last_seen = Some(fi);
                         w.stable = 0;
                     }
-                    if w.wait >= STEP_TIMEOUT
-                        || (moved_since && w.wait >= SETTLE_FRAMES && w.stable >= STABLE_FRAMES)
-                    {
+                    if w.wait >= STEP_TIMEOUT || (moved_since && w.wait >= SETTLE_FRAMES && w.stable >= STABLE_FRAMES) {
                         if !moved_since && w.focus_at_step.is_some() {
                             w.stalls += 1;
                         }
@@ -1056,9 +1003,7 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
         return;
     }
     let probe = PROBE.load(Ordering::Relaxed);
-    let Some(snap) =
-        crate::apt_tree::snapshot(&crate::apt_tree::GameMem, if probe { 40 } else { 0 })
-    else {
+    let Some(snap) = crate::apt_tree::snapshot(&crate::apt_tree::GameMem, if probe { 40 } else { 0 }) else {
         return;
     };
     let (x, y) = to_stage(
@@ -1078,14 +1023,8 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
     let (outs, seen) = live.planner.frame(&snap, pointer);
     for o in &outs {
         let Out::Tap(code) = *o;
-        let _ = crate::console_input::send_edge(
-            mode,
-            crate::console_input::AptPadEvent::new(code, true),
-        );
-        let _ = crate::console_input::send_edge(
-            mode,
-            crate::console_input::AptPadEvent::new(code, false),
-        );
+        let _ = crate::console_input::send_edge(mode, crate::console_input::AptPadEvent::new(code, true));
+        let _ = crate::console_input::send_edge(mode, crate::console_input::AptPadEvent::new(code, false));
     }
     if seen != live.last_seen || !outs.is_empty() || pressed {
         crate::log_line(&format!(
@@ -1099,9 +1038,7 @@ pub fn on_ui_frame(mode: opfor_vfs::ModeId, in_menu: bool, mouse_active: bool) {
             } else {
                 format!(
                     " -> {:?}",
-                    outs.iter()
-                        .map(|Out::Tap(c)| format!("{c:#X}"))
-                        .collect::<Vec<_>>()
+                    outs.iter().map(|Out::Tap(c)| format!("{c:#X}")).collect::<Vec<_>>()
                 )
             }
         ));
@@ -1123,12 +1060,7 @@ fn dump(s: &Snapshot, planner: &Planner) {
     let mut looks = planner.looks.clone();
     let gs = groups(s);
     let mut t = String::new();
-    let _ = writeln!(
-        t,
-        "=== menu06 tree: {} nodes, {} menus",
-        s.nodes.len(),
-        gs.len()
-    );
+    let _ = writeln!(t, "=== menu06 tree: {} nodes, {} menus", s.nodes.len(), gs.len());
     for g in &gs {
         let f = focus_of(s, g, &mut looks);
         let _ = writeln!(
@@ -1163,11 +1095,7 @@ fn dump(s: &Snapshot, planner: &Planner) {
     }
     if let Some(root) = crate::dx_overlay::opfor_root() {
         let p = root.join("user").join("logs").join("menu06_tree.log");
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(p)
-        {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
             use std::io::Write as _;
             let _ = f.write_all(t.as_bytes());
         }
@@ -1217,19 +1145,13 @@ mod tests {
         let from = [Some(gs[0].items[2])];
         assert_eq!(hit(&s, &gs, &from, x, y), Some((0, 4)));
         assert_eq!(hit(&s, &gs, &from, 10.0, 10.0), None);
-        assert_eq!(
-            hit(&s, &gs, &[None], x, y),
-            None,
-            "a set with no focus is decoration"
-        );
+        assert_eq!(hit(&s, &gs, &[None], x, y), None, "a set with no focus is decoration");
     }
 
     #[test]
     fn frame_labels_and_frames_mark_the_focus() {
         assert!(is_focus_label("selected") && is_focus_label("Over") && is_focus_label("on"));
-        assert!(
-            !is_focus_label("unselected") && !is_focus_label("off") && !is_focus_label("inactive")
-        );
+        assert!(!is_focus_label("unselected") && !is_focus_label("off") && !is_focus_label("inactive"));
         assert!(!is_focus_label("start") && !is_focus_label("idle"));
         let (m, root, _) = list(3, 0);
         let mut s = snapshot_from(&m, root, 0).unwrap();
@@ -1249,11 +1171,7 @@ mod tests {
         for &i in &g.items {
             s.nodes[i].label = None;
         }
-        assert_eq!(
-            focus_of(&s, &g, &mut Looks::default()),
-            Some(1),
-            "the odd frame"
-        );
+        assert_eq!(focus_of(&s, &g, &mut Looks::default()), Some(1), "the odd frame");
         assert_eq!(odd_one_out(&[1, 1, 1]), None);
         assert_eq!(odd_one_out(&[1, 2]), None);
         assert_eq!(odd_one_out(&[1, 2, 3]), None);
@@ -1380,11 +1298,7 @@ mod tests {
         }
         assert_eq!(
             sent,
-            vec![
-                Out::Tap(APT_PAD_UP),
-                Out::Tap(APT_PAD_UP),
-                Out::Tap(APT_PAD_A)
-            ]
+            vec![Out::Tap(APT_PAD_UP), Out::Tap(APT_PAD_UP), Out::Tap(APT_PAD_A)]
         );
     }
 
@@ -1504,14 +1418,7 @@ mod tests {
         let (x, y) = at(1);
         let mut all = Vec::new();
         for f in 0..40 {
-            let (outs, _) = pl.frame(
-                &s0,
-                if f == 0 {
-                    Pointer { x, y, ..click }
-                } else {
-                    still(x, y)
-                },
-            );
+            let (outs, _) = pl.frame(&s0, if f == 0 { Pointer { x, y, ..click } } else { still(x, y) });
             all.extend(outs);
         }
         assert_eq!(all, vec![Out::Tap(APT_PAD_A)]);
@@ -1522,14 +1429,7 @@ mod tests {
         let mut all = Vec::new();
         for f in 0..10 {
             let snap = if f < 5 { &s0 } else { &s1 };
-            let (outs, _) = pl.frame(
-                snap,
-                if f == 0 {
-                    Pointer { x, y, ..click }
-                } else {
-                    still(x, y)
-                },
-            );
+            let (outs, _) = pl.frame(snap, if f == 0 { Pointer { x, y, ..click } } else { still(x, y) });
             all.extend(outs);
         }
         assert_eq!(all, vec![Out::Tap(APT_PAD_A)]);
@@ -1563,14 +1463,7 @@ mod tests {
         let root = m.item("root", movie, None, 0.0, 0.0, true);
         let mut items = Vec::new();
         for k in 0..3 {
-            let it = m.item(
-                &format!("s{k}"),
-                row,
-                Some(root),
-                100.0,
-                100.0 + 50.0 * k as f32,
-                true,
-            );
+            let it = m.item(&format!("s{k}"), row, Some(root), 100.0, 100.0 + 50.0 * k as f32, true);
             m.item("bg", bg, Some(it), 0.0, 0.0, true);
             m.item("hl", glow, Some(it), 0.0, 0.0, k == 0);
             items.push(it);
@@ -1584,26 +1477,14 @@ mod tests {
         let s = snapshot_from(&m, root, 0).unwrap();
         let i0 = s.nodes.iter().position(|n| n.name == "s0").unwrap();
         let i1 = s.nodes.iter().position(|n| n.name == "s1").unwrap();
-        assert_eq!(
-            part_at(&s, i0, 410.0, 120.0),
-            Some(Part::Arrow(APT_PAD_LEFT))
-        );
-        assert_eq!(
-            part_at(&s, i0, 670.0, 120.0),
-            Some(Part::Arrow(APT_PAD_RIGHT))
-        );
+        assert_eq!(part_at(&s, i0, 410.0, 120.0), Some(Part::Arrow(APT_PAD_LEFT)));
+        assert_eq!(part_at(&s, i0, 670.0, 120.0), Some(Part::Arrow(APT_PAD_RIGHT)));
         assert_eq!(part_at(&s, i0, 200.0, 120.0), None);
         let Some(Part::Slider { track, knob }) = part_at(&s, i1, 550.0, 170.0) else {
             panic!("no slider");
         };
-        assert_eq!(
-            slider_step(&track, knob.as_ref(), 550.0),
-            Some(APT_PAD_RIGHT)
-        );
-        assert_eq!(
-            slider_step(&track, knob.as_ref(), 305.0),
-            Some(APT_PAD_LEFT)
-        );
+        assert_eq!(slider_step(&track, knob.as_ref(), 550.0), Some(APT_PAD_RIGHT));
+        assert_eq!(slider_step(&track, knob.as_ref(), 305.0), Some(APT_PAD_LEFT));
         assert_eq!(slider_step(&track, knob.as_ref(), 450.0), None);
 
         // a click on the focused cycler's right arrow is Right, not A
@@ -1654,11 +1535,7 @@ mod live_fixtures {
                 addr: nodes.len() + 1,
                 parent,
                 depth: c[2].parse().unwrap(),
-                name: if c[8] == "-" {
-                    String::new()
-                } else {
-                    c[8].to_string()
-                },
+                name: if c[8] == "-" { String::new() } else { c[8].to_string() },
                 character: c[5].parse().unwrap(),
                 kind,
                 visible,
