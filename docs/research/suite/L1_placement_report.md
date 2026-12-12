@@ -3,7 +3,7 @@
 > Origin: the suite's `bfbc2-map-editor/placement/L1_placement_report.md`, last changed in commit e873df14 (KB1s), taken from suite main f7d5afd6. Moved into the knowledge base in round KB2 (2026-11-28): the report is the round's narrative; its data, scripts and generated tables stay in `<suite>/bfbc2-map-editor/placement/` (the file names below are relative to that folder). The text is unchanged.
 
 Round L1, 2026-11-20. Read-only research for the map editor's V1 warnings and A1 auto-layout. Nothing in `game\`,
-OPFOR's `work\` or either repository was changed; no level was prepared and the game was not launched.
+the retired OPFOR repository's `work\` or either repository was changed; no level was prepared and the game was not launched.
 
 Files (in this folder; the scripts in `scripts\`):
 
@@ -91,20 +91,20 @@ shipped for PC). Counts such as "16/16" are how many stock levels (or stages) ob
 | BFBC2 (`mp_*`, `mp_sp_*`) | 9: mp_001, mp_003, mp_005, mp_006cq, mp_007, mp_008cq, mp_009cq, mp_012cq, mp_sp_005cq | 9: mp_002, mp_004, mp_005gr, mp_006, mp_007gr, mp_008, mp_009gr, mp_012gr, mp_sp_002gr | 7: mp_001sr, mp_002sr, mp_003sr, mp_005sr, mp_009sr, mp_012sr, mp_sp_002sr | 8: mp_001sdm, mp_004sdm, mp_006sdm, mp_007sdm, mp_008sdm, mp_009sdm, mp_sp_002sdm, mp_sp_005sdm | |
 | BFBC1 (`bc1_*`) | 2 | 2 | 2 | 2 | |
 | Vietnam (`nam_*`) | 5 | 5 | 5 | 5 | |
-| WW2 (OPFOR's BF1943 ports) | 3: wake_island_s, guadal_canal, iwo_jima_s | - | - | - | coral_sea (Air Superiority): not measured, outside L1's modes |
-| Onslaught (OPFOR's console ports) | | | | | 5: ons_mp_002, ons_mp_004, ons_mp_005, ons_mp_005gr, ons_mp_008 (flags, steps, zones, areas only) |
+| WW2 (the retired OPFOR repository's BF1943 ports) | 3: wake_island_s, guadal_canal, iwo_jima_s | - | - | - | coral_sea (Air Superiority): not measured, outside L1's modes |
+| Onslaught (the retired OPFOR repository's console ports) | | | | | 5: ons_mp_002, ons_mp_004, ons_mp_005, ons_mp_005gr, ons_mp_008 (flags, steps, zones, areas only) |
 
 - **Levels measured:** 70, every level in `game\maps.ini` plus the Onslaught levels. Every one had its terrain height
   field.
 - **Left out:**
-  - `opfor_ons_mp_004`, OPFOR's own 28 KB patch bundle.
+  - `opfor_ons_mp_004`, the retired OPFOR repository's own 28 KB patch bundle.
   - The campaign levels.
   - The common bundles.
 - **Nothing is missing.** Every stock multiplayer level has its partition in the game copy.
 - **Stock data.**
   - All BFBC2, BFBC1 and Vietnam level bundles in `game\` carry their 2010 / 2012 install dates, so they are DICE's
     files, unmodified.
-  - The Onslaught and WW2 levels are OPFOR conversions of DICE data (Xbox 360 and BF1943), so they are kept as
+  - The Onslaught and WW2 levels are the retired OPFOR repository's conversions of DICE data (Xbox 360 and BF1943), so they are kept as
     separate groups.
   - Where a level has both a Package and a Dist bundle (`mp_005`), the Package copy is used, as the game does.
 
@@ -317,16 +317,16 @@ Outlines are used by BFBC1 and Vietnam throughout.
 The 4 squads share one pool of spawn points: each squad's spawner has the same alternatives. On 13/15 levels the
 squads' capture points stand at one spot.
 
-### 4.4 Onslaught (OPFOR's console ports; descriptive only)
+### 4.4 Onslaught (the retired OPFOR repository's console ports; descriptive only)
 
 - 3-5 flags, captured in Index order.
 - Consecutive flags are 138-336 m apart (median 240 m). The HQ is 128-437 m from the first flag.
 - Capture zones are 14-107 m. ONS_MP_004's AABB-union zones are the large ones; `CaptureRadius` is 24 m where it is
   the only zone.
 - 3-8 combat areas per level, 25k-289k m2.
-- These are Napisal / OPFOR conversions of DICE's Xbox data, so no V1 rule is proposed for them.
+- These are Napisal / retired-OPFOR-repository conversions of DICE's Xbox data, so no V1 rule is proposed for them.
 
-### 4.5 The WW2 group (OPFOR's BF1943 Conquest ports)
+### 4.5 The WW2 group (the retired OPFOR repository's BF1943 Conquest ports)
 
 They follow BF1943's design, not BFBC2's, and need their own thresholds:
 

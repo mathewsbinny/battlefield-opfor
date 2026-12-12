@@ -32,7 +32,7 @@ It has four programs:
 
 The install model is [ADR 0001](../../decisions/0001-bfo-builds-its-own-install-from-the-players-files.md): bfo
 writes only its own folder and never changes the player's BFBC2 install. How the pieces fit together is in
-[architecture](../../architecture/battlefield-opfor.md). The player's view is in
+[architecture](architecture.md). The player's view is in
 [how bfo works](../../user/explanation/how-bfo-works.md).
 
 ## Who it is for
@@ -90,5 +90,5 @@ These follow v1. Their tasks carry the `medium-term` tag in the task registry.
 
 ## See also
 - [Repositories](repositories.md): the sibling repositories bfo builds on.
-- [Architecture](../../architecture/battlefield-opfor.md): the processes and crates.
+- [Architecture](architecture.md): the processes and crates.
 - The task registry, rendered as [TASKS.md](../../tasks/TASKS.md).

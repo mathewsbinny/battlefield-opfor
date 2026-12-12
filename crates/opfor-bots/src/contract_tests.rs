@@ -35,18 +35,18 @@ use crate::causeway_events::{DecodeOptions, FeedCounters, MSG_PART_LIST, MemRead
 use crate::causeway_nav::{NavHandle, concealment_grid};
 
 /// causeway, as `Cargo.toml` pins it.
-const CAUSEWAY_REV: &str = "ddcb5303a25ef0ebb99dd512ab81197220365b35";
+const CAUSEWAY_REV: &str = "ab204c30ee539a775597ebaa3744af6711145c95";
 /// nemesis, as `Cargo.toml` pins it (and causeway at [`CAUSEWAY_REV`] pins it).
-const NEMESIS_REV: &str = "bd4138468a259a4d27bc4a07a812de920f3bd8af";
+const NEMESIS_REV: &str = "a73fae5b740328d9d13f55a04ffbadedb973e997";
 /// The `.cwnav` version causeway at [`CAUSEWAY_REV`] reads and writes (its `goldens/contract.txt`, `@reader`).
-const CWNAV_VERSION: (u16, u16) = (1, 5);
+const CWNAV_VERSION: (u16, u16) = (1, 6);
 /// The baker's algorithm tags at [`CAUSEWAY_REV`] (`@baker`): equal tags, equal bytes for equal scenes.
 const BAKER_TAGS: &str = "navmesh-2 hpa-1 cache-3 water-1 tact-1";
 /// nemesis's protocol at [`NEMESIS_REV`].
 const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 0, minor: 4 };
 
 /// The suite's causeway pin (`bfbc2-tool-suite` `rust/bc2-causeway/Cargo.toml`), the baker of the fixture.
-const SUITE_CAUSEWAY_REV: &str = "d825101abbd8d0fc91d4ffa6b1b450c376e3e08f";
+const SUITE_CAUSEWAY_REV: &str = "261123d6ea06b2ceaf474e8b8c863b6b6eebab06";
 /// causeway's `conc::meadow()` corpus scene (ground cover, foliage, tactical layer) baked by causeway-build at
 /// [`SUITE_CAUSEWAY_REV`] with `BakeOptions::default()`. Re-bake after a suite pin move: a scratch crate with
 /// `causeway-build` at the suite's revision calling `bake(&conc::meadow().to_bytes(), BakeOptions::default())`
