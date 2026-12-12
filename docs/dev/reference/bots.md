@@ -362,7 +362,9 @@ each known flag on its own, so bits 16 to 18 map to no game input.
 - **Combat area (BOT-38).** Rush moves each side's combat area as bases fall; the game kills a player who stays
   outside it past its countdown, scored as a suicide. The host reads each combat area's list of players outside it
   and walks a bot on it back towards its own base (else to where it last stood inside); its team's objective there
-  is held back to that point until the area moves (`[dev] bot_area_guard`, on by default).
+  is held back to that point until the area moves (`[dev] bot_area_guard`, on by default). Only a bot that has landed
+  (sinking under 1 m/s for 1 s) sets that point (FIX-T7-BOTS: an attacker outside on its parachute had set it in the
+  air over MP_012GR's drop zone, and every attacker stood at its landing spot).
 - **Combat log (BOT-38).** `[dev] bot_combat_log = N` writes each death with its cause (enemy, team kill, combat area,
   vehicle, fall, own explosive), a line per minute (deaths, kills, tickets or lives) and each bot's fight state
   every N seconds. Every era runs the same engine, so the same kill handler (0x0086DC90) logs BFBC1 and BF1943

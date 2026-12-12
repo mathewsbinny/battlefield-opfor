@@ -7401,17 +7401,25 @@ mod ais_hooks {
         else {
             return;
         };
+        // Only when this observation made the front (FIX-T7-BOTS: an airborne bot outside makes none, and is not
+        // retargeted or logged every frame). `front` is the front itself; `goal` where this bot walks back to (before,
+        // the line logged the goal as `front`).
         if let Some(o) = picked
             && !was_blocked
+            && batcher.guard_mut().is_blocked(ps.team_id, o)
         {
             batcher.retarget_heading_to(ps.team_id, o);
+            let front = batcher.guard_mut().front_for(ps.team_id, o);
             crate::host::log_line(&format!(
-                "{{\"ev\":\"area_guard\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"pos\":[{:.1},{:.1},{:.1}],\"front\":[{:.1},{:.1},{:.1}],\"objective\":[{:.1},{:.1},{:.1}],\"turned_back\":{}}}",
+                "{{\"ev\":\"area_guard\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"pos\":[{:.1},{:.1},{:.1}],\"front\":[{:.1},{:.1},{:.1}],\"goal\":[{:.1},{:.1},{:.1}],\"objective\":[{:.1},{:.1},{:.1}],\"turned_back\":{}}}",
                 ps.pid,
                 ps.team_id,
                 pos[0],
                 pos[1],
                 pos[2],
+                front[0],
+                front[1],
+                front[2],
                 goal[0],
                 goal[1],
                 goal[2],
