@@ -254,6 +254,12 @@ pub const COMMANDS: &[CommandSpec] = &[
         Positionals::UpTo(1),
     ),
     cmd(
+        "causeway-bakes",
+        &["--era", "--levels", "--threads", "--opfor", "--suite-cli"],
+        &["--force", "--keep-prepared"],
+        NONE,
+    ),
+    cmd(
         "mapedit-install",
         &[
             "--opfor",

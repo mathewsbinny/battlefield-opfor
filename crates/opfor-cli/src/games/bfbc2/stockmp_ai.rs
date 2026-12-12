@@ -647,7 +647,7 @@ fn run_suite(exe: &Path, args: &[String]) -> bool {
 
 /// Where the suite keeps battlefield-opfor's prepared levels and NavKit's outputs (`navkit where`, contract 2; round
 /// BFO-DATA4 - before it, battlefield-opfor built legacy-shaped roots in `work\navkit_mp` / `work\navkit_bf1943`).
-fn suite_work(exe: &Path, opfor: &Path) -> Option<PathBuf> {
+pub(crate) fn suite_work(exe: &Path, opfor: &Path) -> Option<PathBuf> {
     let out = std::process::Command::new(exe)
         .args(SuiteTool::navkit_where_args(opfor))
         .output()

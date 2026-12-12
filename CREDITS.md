@@ -1,7 +1,7 @@
 # Credits
 
-Battlefield OPFOR builds on the work of the Battlefield: Bad Company 2 modding community, and on its predecessor
-project-opfor-bfbc2 (Project OPFOR BFBC2), whose credits it carries over.
+Battlefield OPFOR builds on the work of the Battlefield: Bad Company 2 modding community, and on its predecessor,
+Project OPFOR BFBC2 (now retired and archived), whose credits it carries over.
 
 - **Napisal** – BBC2 ModPack (v5): Onslaught and campaign-based multiplayer levels with AI, AI path data for
   multiplayer maps, and AI tuning for multiplayer-sized maps. His work was released for open use by the BFBC2

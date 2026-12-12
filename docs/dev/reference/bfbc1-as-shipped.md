@@ -12,7 +12,7 @@ applies-to: Battlefield: Bad Company, Xbox 360 Gold Edition (NA, En/Fr), Title I
 
 What Battlefield: Bad Company shipped on the Xbox 360 Gold Edition disc: product, controls, rules, content, data
 layout and online dependencies. It describes the original game, not bfo's port. For the port, see
-[../../eras/bfbc1.md](../../eras/bfbc1.md).
+[../../eras/bfbc1.md](../explanation/eras/bfbc1.md).
 
 | Field | Value |
 |---|---|
@@ -906,5 +906,5 @@ updates and DLC. Record measurements per build.
 
 ## See also
 
-- [../../eras/bfbc1.md](../../eras/bfbc1.md): the BFBC1 era in bfo.
+- [../../eras/bfbc1.md](../explanation/eras/bfbc1.md): the BFBC1 era in bfo.
 - [bf1943-as-shipped.md](bf1943-as-shipped.md): the other Xbox 360 Frostbite 1.x title.

@@ -2,17 +2,16 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1093 tasks; the suite at version 0.41.0. Lanes: In progress 4, Ready to merge 0, Queued next 134, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 718, Dropped or merged 152.
+1093 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (4)
+## In progress (3)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
-| CONC-ALL | causeway, suite, bfo | navai | Every causeway bake carries the concealment layer (CONC): find why 22 of 73 bakes have none, write it in every bake, rebake a bake without CONC on install or repair: The user, 2026-12-11: 22 of the 73 NAV-BAKE .cwnav files have no CONC (concealment) layer, and the 3 install bakes (mp_004, mp_005, mp_012gr) predate it (BOT-CONTRACT1), so bots get no grass concealment there. Round ... | conc-all |  |
 | HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
 | UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
@@ -22,7 +21,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (134)
+## Queued next (130)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -117,7 +116,6 @@
 | BF43-FIX-13 | bfo | bf1943-native | BF1943 levels: a main-menu readyToLogin during level load flips the host's scene back to InMenu: BF43-FIX-11 (2026-12-06) blocked Guadalcanal and Iwo Jima's auto-deploy; the fix stopped auto-deploy depending on the scene, but the flip itself remains and other scene-gated host features may misbehave. |  |  |
 | BC1-FIX-10 | bfo | bfbc1 | BFBC1 campaign: after the level intro the screen stays black (SP_01 and SP_02), and START is ignored during the intro, so the SP HUD and pause menu are never seen: APT-SMOKE (2026-12-06) on SP_01: the loading movie and subtitles draw and the HUD and pause movies load with no fault, but the game ignores START during the intro and then stays black; LIVE-05 saw the same black ... |  |  |
 | BC1-MENU-05 | bfo | menus | BFBC1 MP pause menu: its sub-pages do not open with A: APT-SMOKE (2026-12-06) on Harbour: the pause menu draws, but pressing A on its items opens nothing. |  |  |
-| NAV-CONSOLE-01 | causeway, bfo | navai | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2: BOT-39 (2026-12-06): console levels have no causeway bake, so Nemesis runs on the HPD infantry graph and sight ignores walls (terrain only). Round NAV-BAKE (2026-12-07, _rounds/nav-bake/results.json; suite nav-bake ... | LIVE-TRAIN-5 |  |
 | BFO-TIDY1 | bfo, suite | repos | battlefield-opfor tidy: opfor-host under CI's clippy -D warnings, K27's shader-spec correction, delete work/navkit_bf1943: Coordinator review of battlefield-opfor (2026-12-04): CI's clippy -D warnings covers opfor-vfs, opfor-apt, opfor-cli, opfor-launcher and opfor-setup but not opfor-host, the largest crate (builds with 0 compiler ... |  |  |
 | SETUP-03 | bfo, causeway | release | Ship pre-built causeway navmeshes with the battlefield-opfor release: the release pipeline bakes them with the pinned causeway, Setup installs and hash-checks them; no editor suite at install or run time: PORT-FRESH1 (2026-12-04): a fresh install gets no BFBC1 MP navmeshes unless the suite exe is present, and release.yml fetches it as an unpinned latest. The user ruled: navmeshes are a neutral data format for nemesis ... |  |  |
 | SETUP-04 | bfo | release | Prove the install model: Setup and every era at run time never write the player's BFBC2 install, its settings or saves, or its registry key: Baseline: bfo's Setup.exe extracts, converts and organises the player's games into its own Battlefield: OPFOR folder wherever the player chooses, and never overrides or affects the player's BFBC2 install, settings or ... |  |  |
@@ -152,12 +150,9 @@
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
 | CLIPPY-HOST1 | bfo | tooling | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating: From CI-32BIT1 (_rounds/ci-32bit1/results.json): opfor-host alone has 139 clippy errors on Rust 1.100.0 (53 collapsible_if, 48 manual C-string literals, 12 upper_case_acronyms on Win32 type names, 5 deref_addrof and ... |  |  |
 | DOCS-STD-BFO | bfo | docs | battlefield-opfor's docs rewritten to the DOCS-STD0 standard (the product first): The first rewrite round after the user approves DOCS-STD0's plan: bfo's docs folded, rewritten, renamed and moved per the mapping table, with the style guide and template; links valid (docs_check). Queued. | DOCS-STD0 |  |
-| DOCS-STD-CAUSEWAY | causeway | docs | causeway's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: causeway's docs (its numbered docs/ plan and design pages) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
-| DOCS-STD-NEMESIS | nemesis | docs | nemesis' docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: nemesis' docs (README, INTEGRATION.md, ROADMAP, CHANGELOG) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD-SUITE | suite | docs | bfbc2-tool-suite's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: the suite's docs (READMEs, docs/, tools' docs; the spec keeps its own rule format) per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
-| NET-02 | bfo | host | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later: Round NET-02 (2026-12-11, _rounds/net-02/results.json): bfo branch net-02 75500ae, based on test-gaps1 9c4f029 (merge test-gaps1 first). net_guard hooks the 26 functions in place (WSAConnectByName / ByList ... | LIVE-TRAIN-5 |  |
 | TEST-DATA1 | suite, bfo, xenolith | tooling | Game-data tests resolve their data from BFO_ROOT with a minimum count instead of skipping silently; bfo's game tier in bc2tools test game: The CI test audit's TEST-DATA1 item with the user's ruling of 2026-12-11 (a bfo game-data tier through BFO_ROOT): the env-gated tests that pass unrun when their data is missing become #[ignore = "game: ..."] and read ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
 
@@ -261,12 +256,17 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (spec-task-notes.md): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (718)
+## Done (723)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| NET-02 | 2026-12-12 |  | bfo | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later |  |
+| NAV-CONSOLE-01 | 2026-12-12 | unreleased | causeway, bfo | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2 |  |
+| DOCS-STD-NEMESIS | 2026-12-12 |  | nemesis | nemesis' docs rewritten to the DOCS-STD0 standard |  |
+| DOCS-STD-CAUSEWAY | 2026-12-12 |  | causeway | causeway's docs rewritten to the DOCS-STD0 standard |  |
+| CONC-ALL | 2026-12-12 | unreleased | causeway, suite, bfo | Every causeway bake carries the concealment layer (CONC): find why 22 of 73 bakes have none, write it in every bake, rebake a bake without CONC on install or repair |  |
 | UNINSTALL-RESTORE | 2026-12-11 |  | bfo | uninstall --era all returns the folder to its exact pre-install state; --keep-settings keeps the settings and saves; Setup's 'Keep settings & saves' box ticked by default |  |
 | TEST-PRUNE2 | 2026-12-11 | 0.40.0 | suite, xenolith, bfo, nemesis | Prune the dead and duplicated tests the CI test audit found; the game tier green again |  |
 | TEST-GAPS1 | 2026-12-11 |  | bfo, nemesis, suite | Fill the test gaps the CI test audit found: a synthetic Setup end-to-end, one shared launch.ini type, the network-guard coverage table, pad patch sites, the bot contract checks |  |

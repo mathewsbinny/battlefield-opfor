@@ -214,6 +214,11 @@ fn vehicles_reach_the_bridge_with_seats_and_go_away() {
 fn real_level() -> (PathBuf, Vec<u8>) {
     let rel = crate::causeway_nav::cwnav_path(Path::new(""), "bfbc2", "mp_005");
     let nav = opfor_vfs::game_tier::path("CW13_CWNAV", &rel.to_string_lossy());
+    // round CONC-ALL: the host loader refuses a stale bake (no CONC); re-bake it with Setup first
+    let bytes = std::fs::read(&nav).unwrap_or_else(|e| panic!("{}: {e}", nav.display()));
+    if let Some(why) = crate::causeway_nav::stale_bake(&bytes) {
+        panic!("{}: {why}", nav.display());
+    }
     let scene_path = crate::causeway_nav::scene_beside(&nav);
     let scene = std::fs::read(&scene_path).unwrap_or_else(|e| panic!("{}: {e}", scene_path.display()));
     (nav, scene)
@@ -568,6 +573,110 @@ fn real_level_bots_plan_and_walk_through_the_frame_batcher() {
     assert_eq!(firing, 0, "bots fire with no enemy in sight: {last:?}");
 }
 
+/// Round NAV-BAKE (NAV-CONSOLE-01): any level's bake through the host's own loader. `NAV_BAKE_CWNAV` names the
+/// `.cwnav` (its `.cwscene` beside it); run once per level, since the host keeps a loaded file for the process.
+/// The level must load as the host loads it (classes, part table, spawner sites), have a foot class, carry the
+/// tactical layer, and route on foot from a soldier spawn to an objective; one `nav-bake-host {...}` line gives the
+/// figures (load time, classes per domain, cover / perches / lanes / chokes, routes, one multimodal plan).
+#[test]
+fn a_baked_levels_cwnav_loads_in_the_host_loader() {
+    let Some(path) = std::env::var_os("NAV_BAKE_CWNAV").map(PathBuf::from) else {
+        eprintln!("nav-bake: NAV_BAKE_CWNAV not set; skipped");
+        return;
+    };
+    // round CONC-ALL: every bake carries the concealment layer (empty with a reason when the level has no grass)
+    let raw = std::fs::read(&path).expect("the .cwnav");
+    assert_eq!(crate::causeway_nav::stale_bake(&raw), None, "a stale bake");
+    let t0 = std::time::Instant::now();
+    let h = NavHandle::load(&path, 4).expect("the host loader");
+    let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let lv = std::sync::Arc::clone(&h.level);
+    assert!(lv.classes.foot.is_some(), "no foot class");
+    let bytes = crate::causeway_nav::load_static(&path).expect("bytes");
+    let world = causeway_runtime::World::load(bytes).expect("world");
+    let (covers, perches, lanes, chokes) = causeway_runtime::tact::Tactical::load(&world).map_or((0, 0, 0, 0), |t| {
+        let v = t.view();
+        (v.covers.len(), v.perches.len(), v.lanes.len(), v.chokes.len())
+    });
+    drop(world);
+    let scene_bytes = std::fs::read(crate::causeway_nav::scene_beside(&path)).expect("the .cwscene");
+    let scene = SceneView::open(&scene_bytes).expect("scene");
+    let (mut spawns, mut objectives) = (Vec::new(), Vec::new());
+    for i in 0..scene.seeds.len() {
+        let s = scene.seeds.get(i).expect("seed");
+        if s.kind == SeedKind::SoldierSpawn as u8 {
+            spawns.push((s.team, s.pos));
+        } else if s.kind == SeedKind::Objective as u8 {
+            objectives.push(s.pos);
+        }
+    }
+    let mut w = h.world();
+    let nv = |p: [f32; 3]| mirror(Vec3::new(p[0], p[1], p[2]));
+    let (mut tried, mut found, mut off) = (0usize, 0usize, 0usize);
+    for &(_, sp) in spawns.iter().take(40) {
+        for &ob in objectives.iter().take(12) {
+            tried += 1;
+            let (Some(a), Some(b)) = (
+                w.nearest(nv(sp), LocomotionDomain::Foot, 15.0),
+                w.nearest(nv(ob), LocomotionDomain::Foot, 15.0),
+            ) else {
+                off += 1;
+                continue;
+            };
+            found += usize::from(
+                w.find_path(a, b, LocomotionDomain::Foot, &NoOverlay)
+                    .is_some_and(|p| p.waypoints.len() >= 2),
+            );
+        }
+    }
+    let plan_legs = match (spawns.first(), objectives.first()) {
+        (Some(&(team, sp)), Some(&ob)) => w
+            .plan(
+                &NavPlanRequest {
+                    agent: AgentId::new(1, 0),
+                    entity: EntityId::new(1, 0),
+                    faction: FactionId(u16::from(team.max(1))),
+                    start: NavStart::Foot(nv(sp)),
+                    goal: nv(ob),
+                    now: Tick(1),
+                    profile: nemesis_nav::NavAgentProfile::default(),
+                    vehicles: None,
+                },
+                &NoOverlay,
+            )
+            .map_or(0, |p| p.legs.len()),
+        _ => 0,
+    };
+    let c = &lv.classes;
+    eprintln!(
+        "nav-bake-host {{\"cwnav\":\"{}\",\"bytes\":{},\"load_ms\":{load_ms:.0},\"classes\":{},\"foot\":{},\
+         \"ground\":{},\"boat\":{},\"heli\":{},\"plane\":{},\"objects\":{},\"parts\":{},\"spawner_sites\":{},\
+         \"covers\":{covers},\"perches\":{perches},\"lanes\":{lanes},\"chokes\":{chokes},\"spawns\":{},\
+         \"objectives\":{},\"routes_tried\":{tried},\"routes_found\":{found},\"routes_off_mesh\":{off},\
+         \"plan_legs\":{plan_legs}}}",
+        path.display().to_string().replace('\\', "/"),
+        lv.bytes,
+        c.all.len(),
+        c.foot.is_some(),
+        c.light.is_some() || c.heavy.is_some(),
+        c.boat.is_some(),
+        c.heli.is_some(),
+        c.plane.is_some(),
+        lv.parts.objects(),
+        lv.parts.parts(),
+        lv.sites.len(),
+        spawns.len(),
+        objectives.len(),
+    );
+    assert!(covers > 0, "no tactical layer (cover points)");
+    // an air level (BF1943's Coral Sea: carriers and islets, objectives in the air) has no spawn -> objective foot
+    // route, in DICE's .hpd either: NAV_BAKE_FOOT_ROUTES=0 says so
+    let foot_routes = std::env::var("NAV_BAKE_FOOT_ROUTES").map_or(true, |v| v.trim() != "0");
+    if foot_routes && !spawns.is_empty() && !objectives.is_empty() {
+        assert!(found > 0, "no spawn -> objective route of {tried} ({off} off the mesh)");
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Concealment (round BOT-17)
 // ---------------------------------------------------------------------------------------------------------------
@@ -608,6 +717,40 @@ fn grass_setting_comes_from_dev_then_settings_ini() {
     assert!(!cfg.concealment);
 }
 
+/// The wall's bake as an install's old bake looks: its `CONC` chunk dropped and the file written as 1.5 (from before
+/// every bake carried `CONC`), as causeway's own `a_cwnav_without_conc_is_a_stale_bake` makes it.
+fn wall_without_conc() -> Vec<u8> {
+    use causeway_format::container::{Container, ContainerWriter};
+    use causeway_format::{conc::CONC, nav};
+    let c = Container::parse(wall(), nav::MAGIC, nav::MAJOR).expect("container");
+    let mut w = ContainerWriter::new(nav::MAGIC, nav::MAJOR, 5, c.header.source_hash);
+    for ch in c.chunks.iter().filter(|ch| ch.id != CONC) {
+        w.add(ch.id, ch.major, ch.minor, ch.data.to_vec());
+    }
+    w.finish()
+}
+
+#[test]
+fn the_host_loader_refuses_a_stale_bake_without_conc() {
+    // round CONC-ALL: since .cwnav 1.6 every bake carries CONC (the wall's is empty, with its reason); an install's
+    // old bake is a 1.5 file without it: the wall's bake with its CONC chunk dropped, as causeway's own test makes it
+    assert_eq!(crate::causeway_nav::stale_bake(wall()), None);
+    assert_eq!(crate::causeway_nav::stale_bake(meadow()), None);
+    let old = wall_without_conc();
+    assert!(
+        crate::causeway_nav::stale_bake(&old).is_some_and(|w| w.starts_with("stale bake (.cwnav 1.5")),
+        "{:?}",
+        crate::causeway_nav::stale_bake(&old)
+    );
+    let dir = std::env::temp_dir().join(format!("opfor-conc-all-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stale = dir.join("wall.cwnav");
+    std::fs::write(&stale, &old).expect("write");
+    let err = NavHandle::load(&stale, 2).err().expect("refused");
+    assert!(err.contains("stale bake"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     let grid = crate::causeway_nav::concealment_grid(meadow())
@@ -617,7 +760,12 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     // causeway (x, y) is the host's Nemesis (x, -y): the tall grass at causeway (-10.5, 3.5).
     let c = grid.cover_at(-10.5, -3.5).expect("tall grass");
     assert_eq!(c.height, 0.75);
-    assert!(crate::causeway_nav::concealment_grid(wall()).expect("open").is_none());
+    // The wall has no ground cover: its CONC (always written since .cwnav 1.6) holds no cells.
+    assert!(
+        crate::causeway_nav::concealment_grid(wall())
+            .expect("open")
+            .is_none_or(|g| g.cell_count() == 0)
+    );
 
     // install_concealment: the level's .cwnav (here a named file), the grass setting from [dev].
     let dir = std::env::temp_dir().join(format!("opfor-bot17-{}", std::process::id()));
@@ -634,10 +782,16 @@ fn the_levels_conc_layer_reaches_the_bots_in_the_hosts_frame() {
     assert!(line.contains("draws to 16 m"), "{line}");
     assert_eq!(a.manager().concealment().map(|g| g.cell_count()), Some(3704));
     assert_eq!(a.manager().grass_view().view_distance_scale, 0.5);
-    // A level without CONC: no grid, the bots see through grass (logged).
+    // A level with no ground cover: its CONC (always written since .cwnav 1.6) holds no cells.
     let plain = dir.join("wall.cwnav");
     std::fs::write(&plain, wall()).expect("write");
     let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &plain);
+    assert!(line.contains(" 0 ground-cover cells"), "{line}");
+    assert!(a.manager().concealment().is_none_or(|g| g.cell_count() == 0));
+    // An old bake without CONC: no grid, the bots see through grass (logged).
+    let old = dir.join("wall_1_5.cwnav");
+    std::fs::write(&old, wall_without_conc()).expect("write");
+    let line = crate::opfor_nemesis::install_concealment(&mut a, &dir, &cfg, &old);
     assert!(line.contains("no CONC layer"), "{line}");
     assert!(a.manager().concealment().is_none());
     let _ = std::fs::remove_dir_all(&dir);

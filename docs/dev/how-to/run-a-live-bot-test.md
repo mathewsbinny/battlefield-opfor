@@ -11,7 +11,7 @@ last-reviewed: 2026-12-11
 
 Run bfo's bots on causeway navigation in the game, collect the telemetry, and judge the run. It also checks the
 inferred engine facts (INF-1 to INF-5) the host relies on. How the path works is in
-[../../architecture/causeway-navigation.md](../../architecture/causeway-navigation.md).
+[../../architecture/causeway-navigation.md](../explanation/bot-navigation.md).
 
 ## Before you start
 
@@ -109,6 +109,6 @@ part events. Switch a failed level to `nav_backend = legacy` until it is fixed.
 
 ## See also
 
-- [../../architecture/causeway-navigation.md](../../architecture/causeway-navigation.md).
+- [../../architecture/causeway-navigation.md](../explanation/bot-navigation.md).
 - causeway `docs/07-bfbc2-runtime-events.md`: the runtime events the bridge reads.
 - `crates/opfor-bots/src/causeway_nav.rs`: every `[dev]` causeway key.

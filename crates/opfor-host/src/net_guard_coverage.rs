@@ -1,21 +1,21 @@
 //! The network guard's coverage (round TEST-GAPS1): every network function of the modules the guard watches
 //! ([`super::rules::is_net_module`]) that can open, send, listen, resolve or ping is listed here, and each is either
-//! guarded (in [`super::guarded`]), allowed with the reason it cannot reach the network on its own, or a known gap
-//! (unguarded, never imported by the game; follow-up NET-02 proposed in TEST-GAPS1's results). A function added to the
-//! guard must be added here, and the other way round; the game tier checks the game's own imports against the list.
+//! guarded (in [`super::guarded`], or [`super::GUARDED_EXTENSIONS`] for a WinSock extension function) or allowed with
+//! the reason it cannot reach the network on its own. There are no gaps: round NET-02 hooked the 26 functions
+//! TEST-GAPS1 listed as gaps (the user's ruling of 2026-12-11: every one guarded), and a function that can reach the
+//! network has no third way into the table. A function added to the guard must be added here, and the other way
+//! round; the game tier checks the game's own imports against the list.
 
 use super::rules::is_net_module;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
-    /// In [`super::guarded`].
+    /// In [`super::guarded`] (or [`super::GUARDED_EXTENSIONS`]).
     Guarded,
     /// Cannot reach the network by itself: the reason.
     Allowed(&'static str),
-    /// Can reach the network and is not guarded: the reason it is tolerated today. The game must never import one.
-    Gap(&'static str),
 }
-use Cover::{Allowed, Gap, Guarded};
+use Cover::{Allowed, Guarded};
 
 const STATE: &str = "socket state or WinSock bookkeeping on sockets opened through the guarded calls; no traffic";
 const CONVERT: &str = "byte order or text conversion; no I/O";
@@ -25,8 +25,6 @@ const CONNECTED: &str = "only on a socket bound or connected through the guarded
 const LOCAL: &str = "reads this PC's own tables (hosts / protocols / services / adapters); no query is sent";
 const HTTP_AFTER: &str = "works on a request WinHttpConnect / WinHttpSendRequest (guarded, always refused) never made";
 const HANDLE: &str = "opens or closes a handle; no traffic";
-const NET02: &str =
-    "NET-02 (proposed): not imported by BFBC2Game.exe; reachable only from another module in the process";
 
 /// `(module, function, cover)`. `ws2_32.dll` extension functions (reached through `WSAIoctl`, not exports) are
 /// listed under the pseudo-module `ws2_32.dll+ext`.
@@ -93,22 +91,19 @@ const TABLE: &[(&str, &str, Cover)] = &[
     ("ws2_32.dll", "getprotobynumber", Allowed(LOCAL)),
     ("ws2_32.dll", "getservbyname", Allowed(LOCAL)),
     ("ws2_32.dll", "getservbyport", Allowed(LOCAL)),
-    // --- ws2_32: gaps (connect or resolve by another export or by an extension pointer)
-    ("ws2_32.dll", "WSAConnectByNameA", Gap(NET02)),
-    ("ws2_32.dll", "WSAConnectByNameW", Gap(NET02)),
-    ("ws2_32.dll", "WSAConnectByList", Gap(NET02)),
-    ("ws2_32.dll", "WSAJoinLeaf", Gap(NET02)),
-    ("ws2_32.dll", "GetAddrInfoExA", Gap(NET02)),
-    ("ws2_32.dll", "GetAddrInfoExW", Gap(NET02)),
-    ("ws2_32.dll", "GetNameInfoW", Gap(NET02)),
-    ("ws2_32.dll", "getnameinfo", Gap(NET02)),
-    ("ws2_32.dll", "WSAAsyncGetHostByName", Gap(NET02)),
-    ("ws2_32.dll", "WSAAsyncGetHostByAddr", Gap(NET02)),
-    (
-        "ws2_32.dll+ext",
-        "ConnectEx",
-        Gap("logged by WSAIoctl's extension lookup, not refused; NET-02 (proposed)"),
-    ),
+    // --- ws2_32: connect or resolve by another export or by an extension pointer (NET-02)
+    ("ws2_32.dll", "WSAConnectByNameA", Guarded),
+    ("ws2_32.dll", "WSAConnectByNameW", Guarded),
+    ("ws2_32.dll", "WSAConnectByList", Guarded),
+    ("ws2_32.dll", "WSAJoinLeaf", Guarded),
+    ("ws2_32.dll", "GetAddrInfoExA", Guarded),
+    ("ws2_32.dll", "GetAddrInfoExW", Guarded),
+    ("ws2_32.dll", "GetNameInfoW", Guarded),
+    ("ws2_32.dll", "getnameinfo", Guarded),
+    ("ws2_32.dll", "WSAAsyncGetHostByName", Guarded),
+    ("ws2_32.dll", "WSAAsyncGetHostByAddr", Guarded),
+    ("ws2_32.dll+ext", "ConnectEx", Guarded),
+    ("ws2_32.dll+ext", "WSASendMsg", Guarded),
     ("ws2_32.dll+ext", "TransmitFile", Allowed(CONNECTED)),
     ("ws2_32.dll+ext", "AcceptEx", Allowed(CONNECTED)),
     // --- winhttp
@@ -123,7 +118,7 @@ const TABLE: &[(&str, &str, Cover)] = &[
     ("winhttp.dll", "WinHttpQueryDataAvailable", Allowed(HTTP_AFTER)),
     ("winhttp.dll", "WinHttpReadData", Allowed(HTTP_AFTER)),
     ("winhttp.dll", "WinHttpWriteData", Allowed(HTTP_AFTER)),
-    ("winhttp.dll", "WinHttpGetProxyForUrl", Gap(NET02)),
+    ("winhttp.dll", "WinHttpGetProxyForUrl", Guarded),
     // --- iphlpapi (ICMP) and netapi32 (NetBIOS)
     ("iphlpapi.dll", "IcmpSendEcho", Guarded),
     ("iphlpapi.dll", "IcmpSendEcho2", Guarded),
@@ -131,22 +126,22 @@ const TABLE: &[(&str, &str, Cover)] = &[
     ("iphlpapi.dll", "IcmpCloseHandle", Allowed(HANDLE)),
     ("iphlpapi.dll", "GetAdaptersAddresses", Allowed(LOCAL)),
     ("iphlpapi.dll", "GetAdaptersInfo", Allowed(LOCAL)),
-    ("iphlpapi.dll", "IcmpSendEcho2Ex", Gap(NET02)),
-    ("iphlpapi.dll", "Icmp6SendEcho2", Gap(NET02)),
+    ("iphlpapi.dll", "IcmpSendEcho2Ex", Guarded),
+    ("iphlpapi.dll", "Icmp6SendEcho2", Guarded),
     ("netapi32.dll", "Netbios", Guarded),
-    // --- dnsapi and wininet: nothing guarded
-    ("dnsapi.dll", "DnsQuery_A", Gap(NET02)),
-    ("dnsapi.dll", "DnsQuery_W", Gap(NET02)),
-    ("dnsapi.dll", "DnsQuery_UTF8", Gap(NET02)),
-    ("dnsapi.dll", "DnsQueryEx", Gap(NET02)),
-    ("wininet.dll", "InternetOpenUrlA", Gap(NET02)),
-    ("wininet.dll", "InternetOpenUrlW", Gap(NET02)),
-    ("wininet.dll", "InternetConnectA", Gap(NET02)),
-    ("wininet.dll", "InternetConnectW", Gap(NET02)),
-    ("wininet.dll", "HttpSendRequestA", Gap(NET02)),
-    ("wininet.dll", "HttpSendRequestW", Gap(NET02)),
-    ("wininet.dll", "HttpSendRequestExA", Gap(NET02)),
-    ("wininet.dll", "HttpSendRequestExW", Gap(NET02)),
+    // --- dnsapi and wininet (NET-02: hooked when loaded; the guard never loads them)
+    ("dnsapi.dll", "DnsQuery_A", Guarded),
+    ("dnsapi.dll", "DnsQuery_W", Guarded),
+    ("dnsapi.dll", "DnsQuery_UTF8", Guarded),
+    ("dnsapi.dll", "DnsQueryEx", Guarded),
+    ("wininet.dll", "InternetOpenUrlA", Guarded),
+    ("wininet.dll", "InternetOpenUrlW", Guarded),
+    ("wininet.dll", "InternetConnectA", Guarded),
+    ("wininet.dll", "InternetConnectW", Guarded),
+    ("wininet.dll", "HttpSendRequestA", Guarded),
+    ("wininet.dll", "HttpSendRequestW", Guarded),
+    ("wininet.dll", "HttpSendRequestExA", Guarded),
+    ("wininet.dll", "HttpSendRequestExW", Guarded),
     // --- kernel32: the game's own lookups of the guarded functions
     ("kernel32.dll", "GetProcAddress", Guarded),
 ];
@@ -169,12 +164,27 @@ fn the_guard_and_the_table_agree() {
         );
     }
     for &(dll, name, c) in TABLE {
-        if c == Guarded {
+        if c != Guarded {
+            continue;
+        }
+        if dll.ends_with("+ext") {
+            assert!(
+                super::GUARDED_EXTENSIONS.contains(&name),
+                "{dll}!{name} is listed as guarded but WSAIoctl does not wrap it"
+            );
+        } else {
             assert!(
                 guarded.contains(&(dll, name)),
                 "{dll}!{name} is listed as guarded but the guard has no hook"
             );
         }
+    }
+    for name in super::GUARDED_EXTENSIONS {
+        assert_eq!(
+            cover("ws2_32.dll+ext", name),
+            Some(Guarded),
+            "the extension {name} is wrapped but not listed as such"
+        );
     }
 }
 
@@ -191,17 +201,63 @@ fn the_table_is_well_formed() {
             is_net_module(module) || name == "GetProcAddress",
             "{dll}: not a module the guard watches"
         );
-        match c {
-            Allowed(r) | Gap(r) => assert!(!r.trim().is_empty(), "{dll}!{name}: no reason"),
-            Guarded => {}
-        }
-        if let Gap(r) = c {
-            assert!(r.contains("NET-02"), "{dll}!{name}: a gap names its follow-up");
+        if let Allowed(r) = c {
+            assert!(!r.trim().is_empty(), "{dll}!{name}: no reason");
         }
     }
-    // the gaps are a known list: closing one moves it to Guarded, opening one needs a reason here
-    let gaps = TABLE.iter().filter(|(_, _, c)| matches!(c, Gap(_))).count();
-    assert_eq!(gaps, 26, "the number of known gaps changed: update TEST-GAPS1's record");
+}
+
+/// Full coverage (NET-02, the user's ruling of 2026-12-11): every function that can reach the network is guarded.
+/// The 26 TEST-GAPS1 listed as gaps are all hooked now, and the table has no third kind of entry, so a new network
+/// function is either guarded or allowed with a reason; the counts pin the table to the guard.
+#[test]
+fn every_network_function_is_guarded() {
+    const NET02: [(&str, &str); 26] = [
+        ("ws2_32.dll", "WSAConnectByNameA"),
+        ("ws2_32.dll", "WSAConnectByNameW"),
+        ("ws2_32.dll", "WSAConnectByList"),
+        ("ws2_32.dll", "WSAJoinLeaf"),
+        ("ws2_32.dll", "GetAddrInfoExA"),
+        ("ws2_32.dll", "GetAddrInfoExW"),
+        ("ws2_32.dll", "GetNameInfoW"),
+        ("ws2_32.dll", "getnameinfo"),
+        ("ws2_32.dll", "WSAAsyncGetHostByName"),
+        ("ws2_32.dll", "WSAAsyncGetHostByAddr"),
+        ("ws2_32.dll+ext", "ConnectEx"),
+        ("winhttp.dll", "WinHttpGetProxyForUrl"),
+        ("iphlpapi.dll", "IcmpSendEcho2Ex"),
+        ("iphlpapi.dll", "Icmp6SendEcho2"),
+        ("dnsapi.dll", "DnsQuery_A"),
+        ("dnsapi.dll", "DnsQuery_W"),
+        ("dnsapi.dll", "DnsQuery_UTF8"),
+        ("dnsapi.dll", "DnsQueryEx"),
+        ("wininet.dll", "InternetOpenUrlA"),
+        ("wininet.dll", "InternetOpenUrlW"),
+        ("wininet.dll", "InternetConnectA"),
+        ("wininet.dll", "InternetConnectW"),
+        ("wininet.dll", "HttpSendRequestA"),
+        ("wininet.dll", "HttpSendRequestW"),
+        ("wininet.dll", "HttpSendRequestExA"),
+        ("wininet.dll", "HttpSendRequestExW"),
+    ];
+    for (dll, name) in NET02 {
+        assert_eq!(
+            cover(dll, name),
+            Some(Guarded),
+            "{dll}!{name}: TEST-GAPS1's gap is guarded"
+        );
+    }
+    let guarded = TABLE.iter().filter(|(_, _, c)| *c == Guarded).count();
+    assert_eq!(
+        guarded,
+        super::guarded().len() + super::GUARDED_EXTENSIONS.len(),
+        "every guarded entry is a hook"
+    );
+    assert_eq!(
+        guarded,
+        26 + 26 + 1,
+        "TEST-GAPS1's 26 guarded, NET-02's 26, the WSASendMsg extension"
+    );
 }
 
 /// Every name in the table is a real export of the system DLL (no typo hides a function), on this machine.
@@ -283,7 +339,6 @@ fn the_games_network_imports_are_all_covered() {
         checked += 1;
         match cover(&dll, &name) {
             Some(Guarded | Allowed(_)) => {}
-            Some(Gap(_)) => problems.push(format!("{dll}!{name}: imported by the game but a known gap")),
             None => problems.push(format!("{dll}!{name}: imported by the game, not in the coverage table")),
         }
     }

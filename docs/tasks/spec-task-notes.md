@@ -12,7 +12,7 @@ are paused (since 2026-11-20).
 
 ## Bot AI: reverse engineering still needed (`bot_ai.md`)
 
-In priority order (what blocks OPFOR's bots first), each with how to settle it. Round AIS-rest settled items 2, 7 and
+In priority order (what blocks bfo's bots first), each with how to settle it. Round AIS-rest settled items 2, 7 and
 8 statically and most of 3 and 4; round SPG2-rest3 settled the tickets and Rush counters (item 2's open half, most of
 3), found the bot object (item 4) and narrowed the fire path (item 8); what stays open needs the game or a deeper read.
 
@@ -57,7 +57,7 @@ In priority order (what blocks OPFOR's bots first), each with how to settle it. 
 
 #### Play-test plan for item 1 (when in-game tests resume)
 
-One Onslaught round (`ons_mp_002`, Rush, offline, OPFOR's module with `[debug]` probes), about two minutes, then one
+One Onslaught round (`ons_mp_002`, Rush, offline, the retired OPFOR DLL with `[debug]` probes), about two minutes, then one
 seated-driver check. Each step lists what to log and what settles.
 
 1. **Probe set-up.** Hook, log-only, budget 20,000 lines: 0x586EE0 (slot 2: this, action index, value), 0x586DC0
