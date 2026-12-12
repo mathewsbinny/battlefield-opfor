@@ -594,19 +594,12 @@ fn a_baked_levels_cwnav_loads_in_the_host_loader() {
     assert!(lv.classes.foot.is_some(), "no foot class");
     let bytes = crate::causeway_nav::load_static(&path).expect("bytes");
     let world = causeway_runtime::World::load(bytes).expect("world");
-    let (covers, perches, lanes, chokes) =
-        causeway_runtime::tact::Tactical::load(&world).map_or((0, 0, 0, 0), |t| {
-            let v = t.view();
-            (
-                v.covers.len(),
-                v.perches.len(),
-                v.lanes.len(),
-                v.chokes.len(),
-            )
-        });
+    let (covers, perches, lanes, chokes) = causeway_runtime::tact::Tactical::load(&world).map_or((0, 0, 0, 0), |t| {
+        let v = t.view();
+        (v.covers.len(), v.perches.len(), v.lanes.len(), v.chokes.len())
+    });
     drop(world);
-    let scene_bytes =
-        std::fs::read(crate::causeway_nav::scene_beside(&path)).expect("the .cwscene");
+    let scene_bytes = std::fs::read(crate::causeway_nav::scene_beside(&path)).expect("the .cwscene");
     let scene = SceneView::open(&scene_bytes).expect("scene");
     let (mut spawns, mut objectives) = (Vec::new(), Vec::new());
     for i in 0..scene.seeds.len() {
@@ -680,10 +673,7 @@ fn a_baked_levels_cwnav_loads_in_the_host_loader() {
     // route, in DICE's .hpd either: NAV_BAKE_FOOT_ROUTES=0 says so
     let foot_routes = std::env::var("NAV_BAKE_FOOT_ROUTES").map_or(true, |v| v.trim() != "0");
     if foot_routes && !spawns.is_empty() && !objectives.is_empty() {
-        assert!(
-            found > 0,
-            "no spawn -> objective route of {tried} ({off} off the mesh)"
-        );
+        assert!(found > 0, "no spawn -> objective route of {tried} ({off} off the mesh)");
     }
 }
 
@@ -732,8 +722,7 @@ fn the_host_loader_refuses_a_stale_bake_without_conc() {
     // round CONC-ALL: the wall bakes without grass; this runtime's causeway (before .cwnav 1.6) writes no CONC for it,
     // which is what an install's old bake looks like; the meadow has one
     assert!(
-        crate::causeway_nav::stale_bake(wall())
-            .is_some_and(|w| w.starts_with("stale bake (.cwnav 1.")),
+        crate::causeway_nav::stale_bake(wall()).is_some_and(|w| w.starts_with("stale bake (.cwnav 1.")),
         "{:?}",
         crate::causeway_nav::stale_bake(wall())
     );

@@ -2951,11 +2951,7 @@ impl OnlineIdentity {
     /// The name up to its NUL.
     #[must_use]
     pub fn name_str(&self) -> &str {
-        let end = self
-            .name
-            .iter()
-            .position(|&b| b == 0)
-            .unwrap_or(ONLINE_ID_NAME_LEN);
+        let end = self.name.iter().position(|&b| b == 0).unwrap_or(ONLINE_ID_NAME_LEN);
         std::str::from_utf8(&self.name[..end]).unwrap_or("")
     }
 }
@@ -3009,23 +3005,14 @@ pub(crate) enum BotCreateStep {
 /// name from then on, and LIVE-TRAIN-5 showed the team call faulting after it stored the team
 /// (`0x0053_2F60` reads its argument as a pointer, `[team + 0x30]`): the identity that came after
 /// it in the same guard was never set (431 of 431 bots blank at creation).
-pub(crate) const BOT_CREATE_STEPS: [BotCreateStep; 3] = [
-    BotCreateStep::OnlineId,
-    BotCreateStep::EntryInput,
-    BotCreateStep::Team,
-];
+pub(crate) const BOT_CREATE_STEPS: [BotCreateStep; 3] =
+    [BotCreateStep::OnlineId, BotCreateStep::EntryInput, BotCreateStep::Team];
 
 /// Runs every step of [`BOT_CREATE_STEPS`] in order through `run` (true when the step finished,
 /// false when its guard caught a fault); a fault ends only its own step. Returns the steps that
 /// faulted.
-pub(crate) fn run_bot_create_steps(
-    mut run: impl FnMut(BotCreateStep) -> bool,
-) -> Vec<BotCreateStep> {
-    BOT_CREATE_STEPS
-        .iter()
-        .copied()
-        .filter(|&s| !run(s))
-        .collect()
+pub(crate) fn run_bot_create_steps(mut run: impl FnMut(BotCreateStep) -> bool) -> Vec<BotCreateStep> {
+    BOT_CREATE_STEPS.iter().copied().filter(|&s| !run(s)).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -3342,10 +3329,8 @@ mod ais_hooks {
         let Ok(names) = BOT_NAMES.try_lock() else {
             return;
         };
-        type SetOnlineIdFn =
-            unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
-        let set_online_id: SetOnlineIdFn =
-            unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
+        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
+        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
         let (mut ok, mut repaired) = (0usize, 0usize);
         for (&player, name) in names.iter() {
             if read_online_id_name(player) == *name {
@@ -3378,11 +3363,7 @@ mod ais_hooks {
         let ok = crate::host::seh::call(
             || {
                 unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        src as *const u8,
-                        buf.as_mut_ptr(),
-                        ONLINE_ID_NAME_LEN,
-                    );
+                    std::ptr::copy_nonoverlapping(src as *const u8, buf.as_mut_ptr(), ONLINE_ID_NAME_LEN);
                 }
                 1
             },
@@ -3391,10 +3372,7 @@ mod ais_hooks {
         if ok.is_err() {
             return String::new();
         }
-        let end = buf
-            .iter()
-            .position(|&b| b == 0)
-            .unwrap_or(ONLINE_ID_NAME_LEN);
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(ONLINE_ID_NAME_LEN);
         String::from_utf8_lossy(&buf[..end]).into_owned()
     }
 
@@ -3415,10 +3393,8 @@ mod ais_hooks {
         type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
         type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
 
-        let set_online_id: SetOnlineIdFn =
-            unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
-        let create_player: CreatePlayerFn =
-            unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
+        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
+        let create_player: CreatePlayerFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
         let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
         let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
         let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
@@ -3483,9 +3459,7 @@ mod ais_hooks {
             let conn_id = 0x1000u32 + i;
             let _ = crate::host::seh::call(
                 || {
-                    player_ptr = unsafe {
-                        create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
-                    };
+                    player_ptr = unsafe { create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _) };
                     1
                 },
                 None,
@@ -3502,10 +3476,8 @@ mod ais_hooks {
                                 },
                                 BotCreateStep::EntryInput => {
                                     // Attach EntryInput (0x1A8 bytes) if not already present.
-                                    let existing_ei = unsafe {
-                                        *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET)
-                                            as *const usize)
-                                    };
+                                    let existing_ei =
+                                        unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
                                     if existing_ei < 0x1_0000 {
                                         let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
                                         if mem >= 0x1_0000 {
@@ -3542,8 +3514,7 @@ mod ais_hooks {
                     shown == display_name
                 ));
             }
-            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed)
-            {
+            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed) {
                 join_scoring(player_ptr);
             }
             if crate::ptr::is_user_ptr(player_ptr) {

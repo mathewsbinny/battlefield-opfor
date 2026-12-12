@@ -260,6 +260,7 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         label: "Derive the BF1943+ era's overlay on BF1943 Vanilla (era-tags --era bf1943plus)",
         era: EraScope::Bf1943Plus,
         deps: &["sync-cache", "bf1943-navmeshes"],
+    },
     StepSpec {
         id: "causeway-navmeshes",
         label: "Bake causeway navmeshes (.cwnav) for every MP level of the installed eras (NAV-CONSOLE-01)",
@@ -817,11 +818,7 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             // the bake format (round CONC-ALL): a cache entry from before every bake carried CONC does not count
             material.push('|');
             material.push_str(crate::suite_cli::CWNAV_CURRENT);
-            outputs.push(crate::suite_cli::SuiteTool::cwnav_path(
-                &opts.opfor,
-                "bfbc2",
-                "mp_001",
-            ));
+            outputs.push(crate::suite_cli::SuiteTool::cwnav_path(&opts.opfor, "bfbc2", "mp_001"));
         }
         _ => {}
     }
@@ -1199,12 +1196,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             crate::stockmp_ai::cmd_mp_bots(&opts.opfor, &a)
         }
         "causeway-navmeshes" => {
-            let mut a = vec![
-                "--opfor".into(),
-                opfor_s,
-                "--era".into(),
-                causeway_eras(opts).join(","),
-            ];
+            let mut a = vec!["--opfor".into(), opfor_s, "--era".into(), causeway_eras(opts).join(",")];
             if opts.repair {
                 a.push("--force".into());
             }
@@ -2028,7 +2020,10 @@ mod tests {
         // an old bake without CONC elsewhere in the install: the step's outputs are not current (it runs)
         write("mp_012gr", cwnav_bytes(5, &[b"CLAS", b"TACT", b"META"]));
         assert!(!outputs_current("causeway-navmeshes", &opts.opfor));
-        assert!(outputs_current("mp-navmeshes", &opts.opfor), "only the causeway step looks at .cwnav files");
+        assert!(
+            outputs_current("mp-navmeshes", &opts.opfor),
+            "only the causeway step looks at .cwnav files"
+        );
         let step = |p: &[PlannedStep]| p.iter().find(|s| s.spec.id == "causeway-navmeshes").unwrap().action;
         let mut cache = StepCache::default();
         for s in plan_install(&opts, &cache).unwrap() {

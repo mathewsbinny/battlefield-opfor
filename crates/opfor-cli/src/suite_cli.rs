@@ -516,10 +516,7 @@ pub fn causeway_levels_for_era(opfor: &Path, era: &str) -> Vec<String> {
         _ => std::collections::BTreeSet::new(),
     };
     if era == "bfbc2" {
-        out.extend(listed(
-            &opfor.join("engine").join("Package").join("levels"),
-            "bc1_",
-        ));
+        out.extend(listed(&opfor.join("engine").join("Package").join("levels"), "bc1_"));
     }
     out.into_iter().collect()
 }
@@ -553,13 +550,10 @@ pub fn cmd_causeway_bakes(root: &Path, args: &[String]) -> Result<(), String> {
             .filter(|e| list.split(',').any(|x| x.trim() == *e))
             .collect(),
     };
-    let only: Option<Vec<String>> =
-        text("--levels").map(|s| s.split(',').map(|x| x.trim().to_owned()).collect());
+    let only: Option<Vec<String>> = text("--levels").map(|s| s.split(',').map(|x| x.trim().to_owned()).collect());
     let threads = text("--threads");
     let Some(tool) = SuiteTool::discover(&opfor, flag_val(args, "--suite-cli")) else {
-        println!(
-            "[causeway] suite binary (bc2tools.exe / bfbc2.exe) not found; skipping the causeway bakes"
-        );
+        println!("[causeway] suite binary (bc2tools.exe / bfbc2.exe) not found; skipping the causeway bakes");
         return Ok(());
     };
     if tool.causeway_exe().is_none() {
@@ -625,10 +619,7 @@ pub fn cmd_causeway_bakes(root: &Path, args: &[String]) -> Result<(), String> {
         failed.len()
     );
     if !failed.is_empty() {
-        println!(
-            "[causeway] Failed (their bots use the .hpd): {}",
-            failed.join(", ")
-        );
+        println!("[causeway] Failed (their bots use the .hpd): {}", failed.join(", "));
     }
     Ok(())
 }
@@ -668,14 +659,32 @@ mod tests {
             std::fs::create_dir_all(&d).unwrap();
             d
         };
-        let cur = fake_cwnav(&lv("bfbc2", "mp_005"), "mp_005.cwnav", 6, &[b"CLAS", b"TILE", b"CONC", b"META"]);
-        let old = fake_cwnav(&lv("bfbc2", "mp_004"), "mp_004.cwnav", 5, &[b"CLAS", b"TILE", b"TACT", b"META"]);
+        let cur = fake_cwnav(
+            &lv("bfbc2", "mp_005"),
+            "mp_005.cwnav",
+            6,
+            &[b"CLAS", b"TILE", b"CONC", b"META"],
+        );
+        let old = fake_cwnav(
+            &lv("bfbc2", "mp_004"),
+            "mp_004.cwnav",
+            5,
+            &[b"CLAS", b"TILE", b"TACT", b"META"],
+        );
         // a 1.5 bake of a level with grass had CONC: current
-        let grass = fake_cwnav(&lv("vietnam", "nam_mp_002cq"), "nam_mp_002cq.cwnav", 5, &[b"CLAS", b"CONC"]);
+        let grass = fake_cwnav(
+            &lv("vietnam", "nam_mp_002cq"),
+            "nam_mp_002cq.cwnav",
+            5,
+            &[b"CLAS", b"CONC"],
+        );
         assert!(cwnav_current(&cur).is_ok());
         assert!(cwnav_current(&grass).is_ok());
         let why = cwnav_current(&old).unwrap_err();
-        assert!(why.contains("stale bake (.cwnav 1.5 without the concealment layer CONC"), "{why}");
+        assert!(
+            why.contains("stale bake (.cwnav 1.5 without the concealment layer CONC"),
+            "{why}"
+        );
         assert!(cwnav_current(&root.join("none.cwnav")).is_err());
         std::fs::write(root.join("junk.cwnav"), b"CWSC").unwrap();
         assert!(cwnav_current(&root.join("junk.cwnav")).is_err());
