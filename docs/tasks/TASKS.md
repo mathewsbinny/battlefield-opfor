@@ -2,19 +2,20 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1093 tasks; the suite at version 0.41.0. Lanes: In progress 3, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
+1094 tasks; the suite at version 0.41.0. Lanes: In progress 4, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (3)
+## In progress (4)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
 | UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
+| CODE-BUGS1 | bfo, suite | repos | Five code bugs DOCS-STD1b found: the patch-site regenerator, controller_prompts with spaces, the CLI banner's encoding, the host's /BASE stated three ways, bot kills never in the career save (C10): 1. bfo's regen_patch_sites.ps1 called the deleted spec/probes/patch_sites.py: the suite gets bc2tools patch-sites --rust (bc2-devtools::patch_sites, the probe's --rust output line for line), the script calls it. 2. ... | code-bugs1 |  |
 
 ## Ready to merge (0)
 
