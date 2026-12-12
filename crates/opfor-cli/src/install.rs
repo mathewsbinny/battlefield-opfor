@@ -113,6 +113,13 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["stage-engine"],
     },
+    // PAD-AIM-ERA-2: optional; skipped (no source) without `--bfbc2-xbox`
+    StepSpec {
+        id: "console-aimers",
+        label: "Read BFBC2's pad aimer from the player's BFBC2 Xbox 360 copy (optional, never shipped)",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
     StepSpec {
         id: "build-hub",
         label: "Build Hub chrome & layout",
@@ -277,6 +284,10 @@ pub struct InstallOpts {
     pub bfbc1_iso: Option<PathBuf>,
     pub bf1943_xbla: Option<PathBuf>,
     pub onslaught_dir: Option<PathBuf>,
+    /// `--bfbc2-xbox <iso|dir|bundle>` (PAD-AIM-ERA-2, optional): the player's BFBC2 Xbox 360 copy, read only for its
+    /// pad aimer (`console-aimers`: `config/opfor_console_aimer.ini`); nothing from it is shipped. Without it BFBC2's
+    /// pads keep the PC aimer, as before.
+    pub bfbc2_xbox: Option<PathBuf>,
     pub bfbc1_mode: String,
     pub ww2_weapon_shaders: String,
     pub enable_vietnam: bool,
@@ -588,6 +599,12 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                 );
             }
         }
+        "console-aimers" => {
+            if let Some(ref x) = opts.bfbc2_xbox {
+                material.push_str(&fingerprint_path(x));
+            }
+            outputs.push(opts.opfor.join("config").join(opfor_vfs::AimerSet::Bfbc2.ini_name()));
+        }
         "bfbc1-port" => {
             material.push_str(&format!("mode={}|", opts.bfbc1_mode));
             if let Some(ref iso) = opts.bfbc1_iso {
@@ -836,6 +853,7 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
         let (input_hash, outputs) = step_hash_and_outputs(spec, opts);
         let action = match spec.era {
             _ if only_skips(spec, &opts.only) => StepAction::SkipOptOut,
+            _ if spec.id == "console-aimers" && opts.bfbc2_xbox.is_none() => StepAction::SkipNoSource,
             EraScope::Bfbc1 if !opts.enable_bfbc1 => StepAction::SkipOptOut,
             EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
             EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
@@ -1001,6 +1019,19 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             Ok(())
         }
         "input-maps" => crate::input_maps::build(&opts.opfor, &crate::input_maps::base_dir(&opts.opfor)).map(|_| ()),
+        "console-aimers" => {
+            // PAD-AIM-ERA-2: an optional input never fails the install; without the set BFBC2's pads keep the PC aimer
+            let hint = opts.bfbc2_xbox.as_deref();
+            match crate::console_aimer::extract_set(&opts.opfor, Some(&opts.bfbc2), opfor_vfs::AimerSet::Bfbc2, hint) {
+                Ok(Some(msg)) => println!("  [console-aimer] {msg}"),
+                Ok(None) => println!(
+                    "  [console-aimer] bfbc2: no Xbox 360 mp_common found in {} (BFBC2's pads keep the PC aimer)",
+                    hint.map_or_else(String::new, |h| h.display().to_string())
+                ),
+                Err(e) => println!("  [console-aimer] bfbc2: warning: {e} (BFBC2's pads keep the PC aimer)"),
+            }
+            Ok(())
+        }
         "build-hub" => crate::cmd_build_hub(&opts.opfor),
         "bfbc2-menus" => {
             let mut eras = vec!["bfbc2"];
@@ -1381,6 +1412,7 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
 
 /// CLI entrypoint:
 /// `opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--host <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>]`
+/// `  [--onslaught-dir <dir>] [--bfbc2-xbox <iso|dir|bundle>]`
 /// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated] [--bf1943plus | --no-bf1943plus]`
 /// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only <era,...>] [--repair] [--dry-run] [--json]`
 /// `opfor-cli install --status [--opfor <dir>] [--json]`
@@ -1457,6 +1489,7 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
     let bfbc1_iso = flag_val(args, "--bfbc1-iso");
     let bf1943_xbla = flag_val(args, "--bf1943-xbla");
     let onslaught_dir = flag_val(args, "--onslaught-dir");
+    let bfbc2_xbox = flag_val(args, "--bfbc2-xbox");
     let bfbc1_mode = flag_val(args, "--bfbc1-mode")
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "all".to_string());
@@ -1471,6 +1504,7 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
         bfbc1_iso,
         bf1943_xbla,
         onslaught_dir,
+        bfbc2_xbox,
         bfbc1_mode,
         ww2_weapon_shaders,
         enable_vietnam: !args.iter().any(|a| a == "--no-vietnam"),
@@ -1589,6 +1623,7 @@ mod tests {
             bfbc1_iso: None,
             bf1943_xbla: None,
             onslaught_dir: None,
+            bfbc2_xbox: None,
             bfbc1_mode: "all".into(),
             ww2_weapon_shaders: "donor".into(),
             enable_vietnam: true,
@@ -1860,6 +1895,45 @@ mod tests {
         assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
         assert!(parse_only("core").is_err());
         assert!(parse_only("").is_err());
+    }
+
+    /// PAD-AIM-ERA-2: `console-aimers` runs only with the player's BFBC2 Xbox 360 copy, and a copy it cannot read
+    /// never fails the install (BFBC2's pads keep the PC aimer).
+    #[test]
+    fn console_aimers_runs_only_with_the_bfbc2_xbox_copy() {
+        let t = tmp("aimers");
+        let mut opts = base_opts(&t.0);
+        let action = |o: &InstallOpts| {
+            plan_install(o, &StepCache::default())
+                .unwrap()
+                .into_iter()
+                .find(|s| s.spec.id == "console-aimers")
+                .unwrap()
+                .action
+        };
+        assert_eq!(action(&opts), StepAction::SkipNoSource);
+        let args: Vec<String> = ["--bfbc2", "C:\\BFBC2", "--bfbc2-xbox", "C:\\bfbc2-x360.iso"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let parsed = parse_install_opts(&t.0, &args).unwrap();
+        assert_eq!(parsed.bfbc2_xbox, Some(PathBuf::from("C:\\bfbc2-x360.iso")));
+        opfor_vfs::cli_spec::check("install", &args).unwrap();
+        opts.bfbc2_xbox = Some(t.0.join("no-such.iso"));
+        assert_eq!(action(&opts), StepAction::Run);
+        // the input changes the step's hash; its output is BFBC2's pad set
+        let spec = INSTALL_GRAPH.iter().find(|s| s.id == "console-aimers").unwrap();
+        let (h1, out) = step_hash_and_outputs(spec, &opts);
+        assert_eq!(out, [opts.opfor.join("config").join("opfor_console_aimer.ini")]);
+        opts.bfbc2_xbox = Some(t.0.join("other.iso"));
+        assert_ne!(step_hash_and_outputs(spec, &opts).0, h1);
+        // --only leaves it out (a core step)
+        opts.only = parse_only("bfbc1").unwrap();
+        assert_eq!(action(&opts), StepAction::SkipOptOut);
+        // nothing readable there: a warning, not a failure
+        fs::create_dir_all(&opts.opfor).unwrap();
+        execute_step("console-aimers", &opts).unwrap();
+        assert!(!opts.opfor.join("config").join("opfor_console_aimer.ini").exists());
     }
 
     #[test]

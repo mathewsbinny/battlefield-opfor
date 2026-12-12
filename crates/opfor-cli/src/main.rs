@@ -278,8 +278,8 @@ fn print_usage() {
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
            opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <bundle|DefaultHaloAimer.dbx> [--set bfbc2|bf1943|onslaught|bfbc1] [--knife <file>] [--out config/<set ini>]\n\
-           opfor-cli extract-console-aimers [--opfor <dir>] [--bfbc2 <dir>] [--bfbc2-xbox <p>] [--bf1943-xbox <p>] [--onslaught-xbox <p>] [--bfbc1-xbox <p>]   (each game's pad aimer from the player's discs)\n\
-           opfor-cli patch-module-aimers [--opfor <dir>] [--bfbc2 <dir>] [--check]   (BF1943 / Onslaught levels take BFBC2 PC's aimer: DICE's patched copy)\n\
+           opfor-cli extract-console-aimers [--opfor <dir>] [--bfbc2 <dir>] [--bfbc2-xbox <iso|dir|bundle>] [--bf1943-xbox <p>] [--onslaught-xbox <p>] [--bfbc1-xbox <p>]   (each game's pad aimer from the player's discs)\n\
+           opfor-cli patch-module-aimers [--opfor <dir>] [--bfbc2 <dir>] [--check]   (BF1943 / Onslaught / BFBC1 levels take BFBC2 PC's aimer: DICE's patched copy)\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
            opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill]
@@ -295,7 +295,7 @@ fn print_usage() {
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli causeway-bakes [--era bfbc2,vietnam,bfbc1,bf1943|all] [--levels a,b] [--force] [--threads <n>] [--keep-prepared] [--opfor <dir>]   (every MP level's causeway bake)\n\
-           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc2-xbox <iso|dir|bundle>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status [--opfor <dir>] [--json]\n\
            opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>] [--dry-run]   (also install --uninstall; all: the folder as before the install)\n\
            opfor-cli sync-cache\n\

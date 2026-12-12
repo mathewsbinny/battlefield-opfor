@@ -11,7 +11,12 @@
 //! - **Mouse**: every level of every era stacks over BFBC2 PC's aimer as stock BFBC2 has it on the player's install.
 //!   DICE's last PC patch serves `DefaultHaloAimer` with yaw = pitch = 5000 from 42 stock level patch bundles
 //!   (`Package/levels/<level>/level-00.fbrb`, SHA-1 59602e7a); [`patch_module_aimers`] puts that same copy in BF1943's
-//!   `ww2_common` and every Onslaught level, which have no patch bundle of their own.
+//!   `ww2_common`, every Onslaught level and every BFBC1 level, which have no patch bundle of their own. BFBC1 joined
+//!   on the user's ruling of 2026-12-12 ("Mouse on BFBC1 should use BFBC2's setting if it will be read and registered
+//!   the same"): BFBC1 runs in the same engine, its weapons point at the same `DefaultHaloAimer` instances (2 of the
+//!   7, by GUID), and no BFBC1 bundle carries a copy of its own, so its mouse read BFBC2's retail copy already.
+//! - **The BFBC2 Xbox copy** may be a disc image: [`extract_set`] copies `mp_common`'s `level-00.fbrb` from it into
+//!   `work\bfbc2\extracted` (never shipped) and reads the set from there (Setup's optional BFBC2 Xbox 360 input).
 
 use std::collections::HashMap;
 use std::fs;
@@ -184,7 +189,8 @@ fn is_bundle(path: &Path) -> bool {
 
 /// `opfor-cli extract-console-aimers [--opfor <dir>] [--bfbc2 <PC dir>] [--bfbc2-xbox <p>] [--bf1943-xbox <p>]
 /// [--onslaught-xbox <p>] [--bfbc1-xbox <p>]`: every set whose console data it finds, each to `config/<its ini>`.
-/// A path may be the bundle or a folder holding the game's extracted levels; without one, the install's `work\`
+/// A path may be the bundle, a folder holding the game's extracted levels or (BFBC2) the disc image; without one, the
+/// install's `work\`
 /// extracts are searched ([`discover_xbox`]). A set named on the command line that fails is an error; a set not
 /// found is listed and skipped.
 pub fn cmd_extract_console_aimers(default_root: &Path, args: &[String]) -> Result<(), String> {
@@ -218,6 +224,11 @@ pub fn extract_set(
     set: AimerSet,
     hint: Option<&Path>,
 ) -> Result<Option<String>, String> {
+    let staged = match hint {
+        Some(h) if is_disc_image(h) => Some(stage_from_disc(set, opfor, h)?),
+        _ => None,
+    };
+    let hint = staged.as_deref().or(hint);
     let Some(xbox) = discover_xbox(set, opfor, hint) else {
         return Ok(None);
     };
@@ -230,6 +241,72 @@ pub fn extract_set(
         xbox.display(),
         out.display()
     )))
+}
+
+/// Where a set's console bundle sits on its Xbox 360 disc (`None`: [`extract_set`] does not read that game's disc
+/// image; its port step extracts it).
+const fn disc_bundle(set: AimerSet) -> Option<&'static str> {
+    match set {
+        AimerSet::Bfbc2 => Some("dist/xenon/levels/mp_common/level-00.fbrb"),
+        AimerSet::Bf1943 | AimerSet::Onslaught | AimerSet::Bfbc1 => None,
+    }
+}
+
+/// Whether `path` is an Xbox 360 disc image (an XDVDFS ISO), not a bundle, partition or decode.
+fn is_disc_image(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    path.is_file()
+        && !matches!(ext.as_str(), "fbrb" | "dbx" | "xml")
+        && crate::preflight::validate_xiso_magic(path).is_ok()
+}
+
+/// Copies the set's console bundle ([`disc_bundle`]) from the player's disc image into the install's
+/// `work\<game>\extracted\` (read-only on the image; never shipped), where [`discover_xbox`] finds it again. A copy of
+/// the same size already there is kept.
+///
+/// # Errors
+/// The set's disc is not read here, the image does not read, or it has no such file.
+fn stage_from_disc(set: AimerSet, opfor: &Path, iso: &Path) -> Result<PathBuf, String> {
+    let rel = disc_bundle(set).ok_or_else(|| {
+        format!(
+            "{}: give the extracted levels folder or the bundle, not a disc image",
+            set.slug()
+        )
+    })?;
+    let idx = crate::bfbc1::index_iso(iso)?;
+    let &(off, size) = idx.files.get(rel).ok_or_else(|| {
+        format!(
+            "{} has no {rel}: is it the {} Xbox 360 disc?",
+            iso.display(),
+            set.slug()
+        )
+    })?;
+    let out = rel
+        .split('/')
+        .fold(opfor.join("work").join(set.slug()).join("extracted"), |p, s| p.join(s));
+    if fs::metadata(&out).is_ok_and(|m| m.len() == size) {
+        return Ok(out);
+    }
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let tmp = out.with_extension("fbrb.part");
+    {
+        let mut fp = fs::File::open(iso).map_err(|e| format!("open {}: {e}", iso.display()))?;
+        let mut dst = fs::File::create(&tmp).map_err(|e| format!("create {}: {e}", tmp.display()))?;
+        crate::bfbc1::copy_iso_range(&mut fp, off, size, &mut dst)?;
+    }
+    fs::rename(&tmp, &out).map_err(|e| format!("{} -> {}: {e}", tmp.display(), out.display()))?;
+    println!(
+        "[console-aimer] {}: copied {rel} from {} ({size} B)",
+        set.slug(),
+        iso.display()
+    );
+    Ok(out)
 }
 
 /// [`extract_set`] for the port steps: never fails the port, prints what it did.
@@ -268,7 +345,8 @@ fn level_roots(base: &Path) -> Vec<PathBuf> {
 
 /// The set's console bundle: `hint` (a bundle, or a folder searched as the install's extracts are), then the
 /// install's `work\<game>\extracted`.
-/// - BFBC2: `mp_common/level-00.fbrb` (no Setup step extracts BFBC2's Xbox disc today: give `--bfbc2-xbox`);
+/// - BFBC2: `mp_common/level-00.fbrb` (Setup's optional BFBC2 Xbox 360 input copies it there from the disc image,
+///   install step `console-aimers`, or give `--bfbc2-xbox`);
 /// - BF1943: `levels-common-00.fbrb`;
 /// - Onslaught: title update u3's `mp2_common/level-00.fbrb`;
 /// - BFBC1: the first level's `level-00.fbrb` that carries the aimer (all 15 carry the same copy).
@@ -490,11 +568,13 @@ fn build_console_aimer_ini(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The mouse: BF1943 and Onslaught carry BFBC2 PC's aimer as DICE's last patch has it (FIX-01, PAD-AIM-ERA)
+// The mouse: BF1943, Onslaught and BFBC1 carry BFBC2 PC's aimer as DICE's last patch has it (FIX-01, PAD-AIM-ERA,
+// PAD-AIM-ERA-2)
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The module bundles that stack over `mp_common` with no DICE patch bundle of their own: BF1943's `ww2_common` (every
-/// BF1943 level stacks over it) and every Onslaught level.
+/// BF1943 level stacks over it), every Onslaught level and every BFBC1 level (its `mp_common` / `sp_common` folders
+/// hold only HUD bundles and are left out: a `level-00.fbrb` there would shadow BFBC2's whole `mp_common`).
 fn module_level_bundles(opfor: &Path, modules: &[&str]) -> Vec<PathBuf> {
     let mods = opfor.join("modules");
     let mut out = Vec::new();
@@ -506,10 +586,23 @@ fn module_level_bundles(opfor: &Path, modules: &[&str]) -> Vec<PathBuf> {
                 .join("level-00.fbrb"),
         );
     }
-    if modules.contains(&"onslaught")
-        && let Ok(rd) = fs::read_dir(mods.join("onslaught").join("levels"))
-    {
-        let mut lv: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("level-00.fbrb")).collect();
+    for module in ["onslaught", "bfbc1"] {
+        if !modules.contains(&module) {
+            continue;
+        }
+        let Ok(rd) = fs::read_dir(mods.join(module).join("levels")) else {
+            continue;
+        };
+        let mut lv: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                !e.file_name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with("_common")
+            })
+            .map(|e| e.path().join("level-00.fbrb"))
+            .collect();
         lv.sort();
         out.extend(lv);
     }
@@ -518,7 +611,7 @@ fn module_level_bundles(opfor: &Path, modules: &[&str]) -> Vec<PathBuf> {
 }
 
 /// The modules [`module_level_bundles`] knows.
-pub const AIMER_MODULES: &[&str] = &["bf1943", "onslaught"];
+pub const AIMER_MODULES: &[&str] = &["bf1943", "onslaught", "bfbc1"];
 
 /// Whether a `DefaultHaloAimer` partition is DICE's patched PC copy: 7 instances, each yaw = pitch = 5000.
 fn is_dice_patched_aimer(dbx: &[u8]) -> bool {
@@ -655,7 +748,7 @@ pub fn cmd_patch_module_aimers(default_root: &Path, args: &[String]) -> Result<(
         }
         if off.is_empty() {
             println!(
-                "[aimer] every BF1943 / Onslaught module bundle carries BFBC2 PC's aimer ({})",
+                "[aimer] every BF1943 / Onslaught / BFBC1 module bundle carries BFBC2 PC's aimer ({})",
                 if src.is_some() {
                     "DICE's patched copy"
                 } else {
@@ -908,6 +1001,110 @@ mod tests {
         assert!(set_pc_aimer_entry(&p, Some(&dice)).unwrap());
         let n = names(&p);
         assert_eq!(n.last().unwrap().0, "Objects/Soldiers/Common/DefaultHaloAimer.dbx");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// PAD-AIM-ERA-2: BFBC1's levels take BFBC2's PC aimer like BF1943's `ww2_common` and Onslaught's levels; its
+    /// `mp_common` / `sp_common` folders (HUD bundles only) never get a `level-00.fbrb` of their own.
+    #[test]
+    fn bfbc1_levels_are_aimer_modules_but_not_their_common_folders() {
+        let dir = std::env::temp_dir().join(format!("opfor-aimer-bc1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let w = |rel: &str| {
+            let p = dir.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, b"x").unwrap();
+            p
+        };
+        let sp = w("modules/bfbc1/levels/sp_01_greenacres/level-00.fbrb");
+        let mp = w("modules/bfbc1/levels/mp_harbour_day1/level-00.fbrb");
+        w("modules/bfbc1/levels/mp_common/level-00.fbrb");
+        w("modules/bfbc1/levels/sp_common/level-00.fbrb");
+        w("modules/bfbc1/levels/mp_ignition_day1/ingame-00.fbrb");
+        let ons = w("modules/onslaught/levels/ons_mp_002/level-00.fbrb");
+        let ww2 = w("modules/bf1943/levels/ww2_common/level-00.fbrb");
+        assert!(AIMER_MODULES.contains(&"bfbc1"));
+        assert_eq!(module_level_bundles(&dir, &["bfbc1"]), [mp.clone(), sp.clone()]);
+        assert_eq!(module_level_bundles(&dir, AIMER_MODULES), [ww2, ons, mp, sp]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A minimal XDVDFS image holding `files` (`/`-separated paths), each directory a chain of one-entry tables.
+    fn fake_disc(files: &[(&str, &[u8])]) -> Vec<u8> {
+        const S: usize = 2048;
+        let mut img = vec![0u8; 33 * S];
+        let entry = |sec: u32, size: u32, dir: bool, name: &[u8]| {
+            let mut e = vec![0u8, 0, 0, 0];
+            e.extend_from_slice(&sec.to_le_bytes());
+            e.extend_from_slice(&size.to_le_bytes());
+            e.push(if dir { 0x10 } else { 0x20 });
+            e.push(u8::try_from(name.len()).unwrap());
+            e.extend_from_slice(name);
+            e
+        };
+        // one file per image is enough for these tests
+        let (path, data) = files[0];
+        let parts: Vec<&str> = path.split('/').collect();
+        let first_table = 33u32;
+        let n = u32::try_from(parts.len()).unwrap();
+        for (k, part) in parts.iter().enumerate() {
+            let k = u32::try_from(k).unwrap();
+            let last = k + 1 == n;
+            let next = first_table + k + 1;
+            let e = if last {
+                entry(next, u32::try_from(data.len()).unwrap(), false, part.as_bytes())
+            } else {
+                entry(next, 64, true, part.as_bytes())
+            };
+            let mut table = e;
+            table.resize(64, 0xFF);
+            img.extend_from_slice(&table);
+            img.resize(img.len().next_multiple_of(S), 0);
+        }
+        img.extend_from_slice(data);
+        img.resize(img.len().next_multiple_of(S), 0);
+        img[32 * S..32 * S + 20].copy_from_slice(b"MICROSOFT*XBOX*MEDIA");
+        img[32 * S + 20..32 * S + 24].copy_from_slice(&first_table.to_le_bytes());
+        img[32 * S + 24..32 * S + 28].copy_from_slice(&64u32.to_le_bytes());
+        img
+    }
+
+    /// PAD-AIM-ERA-2: Setup's BFBC2 Xbox 360 input may be the disc image: `mp_common`'s bundle is copied into
+    /// `work\bfbc2\extracted` (once) and found there; other games' images are refused; bundles are not images.
+    #[test]
+    fn a_bfbc2_disc_image_stages_mp_common_into_work() {
+        let dir = std::env::temp_dir().join(format!("opfor-aimer-iso-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let payload = b"FbRB-not-really-a-bundle".to_vec();
+        let iso = dir.join("bfbc2.iso");
+        fs::write(
+            &iso,
+            fake_disc(&[("dist/xenon/levels/mp_common/level-00.fbrb", &payload)]),
+        )
+        .unwrap();
+        assert!(is_disc_image(&iso));
+        let opfor = dir.join("opfor");
+        let out = stage_from_disc(AimerSet::Bfbc2, &opfor, &iso).unwrap();
+        assert_eq!(
+            out,
+            opfor.join("work/bfbc2/extracted/dist/xenon/levels/mp_common/level-00.fbrb")
+        );
+        assert_eq!(fs::read(&out).unwrap(), payload);
+        assert_eq!(discover_xbox(AimerSet::Bfbc2, &opfor, None), Some(out.clone()));
+        // kept the second time (same size), not copied again
+        let t0 = fs::metadata(&out).unwrap().modified().unwrap();
+        assert_eq!(stage_from_disc(AimerSet::Bfbc2, &opfor, &iso).unwrap(), out);
+        assert_eq!(fs::metadata(&out).unwrap().modified().unwrap(), t0);
+        // a disc without mp_common, another game's image, and a bundle
+        let other = dir.join("other.iso");
+        fs::write(&other, fake_disc(&[("dist/xenon/levels/mp_001/level-00.fbrb", b"x")])).unwrap();
+        let err = stage_from_disc(AimerSet::Bfbc2, &opfor, &other).unwrap_err();
+        assert!(err.contains("is it the bfbc2 Xbox 360 disc"), "{err}");
+        assert!(stage_from_disc(AimerSet::Bf1943, &opfor, &iso).is_err());
+        assert!(!is_disc_image(&out));
+        // extract_set reads the staged copy (it fails later only for the fake bundle / missing PC side)
+        assert!(extract_set(&opfor, None, AimerSet::Bfbc2, Some(&iso)).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }

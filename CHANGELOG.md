@@ -22,8 +22,9 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
   players. Setup builds the navigation data the bots need from your own game files.
 - **Controllers:** Xbox and PlayStation pads, with button prompts that switch between keyboard, Xbox and
   PlayStation as you use them. A pad aims with each game's own console aim (turn speeds, stick curve and aim assist of
-  BFBC2, Onslaught, BF1943 and BFBC1 on Xbox 360), read from your discs; the mouse aims as in BFBC2 in BFBC2, BF1943
-  and Onslaught.
+  BFBC2, Onslaught, BF1943 and BFBC1 on Xbox 360), read from your discs (BFBC2's from an optional BFBC2 Xbox 360
+  disc image you can give Setup; without it BFBC2's pads use the PC aim); the mouse aims as in BFBC2 in BFBC2, BF1943,
+  Onslaught and BFBC1.
 - **Separate saves per game:** each game keeps its own settings, key bindings, career stats and campaign progress,
   under `Documents\Battlefield OPFOR` unless you choose another folder (`[paths] userdata` in `config\opfor.ini`).
 - **Offline by design:** the game engine talks to nothing beyond your own PC. Online sign-in screens are removed.

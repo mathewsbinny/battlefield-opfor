@@ -31,6 +31,9 @@ This page uses `<install>` for your Battlefield OPFOR folder and `<bfbc2>` for y
    | BF1943 | **Enable Battlefield 1943 (XBLA STFS)** | **BF1943 XBLA File** |
    | Onslaught | **Enable Onslaught Co-op module (Xbox DLC)** | **Onslaught Xbox Levels Dir** |
 
+   Optional, for any game: **BFBC2 Xbox 360 ISO (optional, pad aim)** takes your BFBC2 Xbox 360 disc image so a pad
+   aims in BFBC2 as on the console. Setup reads only the aim settings from it.
+
 4. Click **Preview Plan (Dry Run)** to see the steps.
 5. Click **Install & Port**.
 

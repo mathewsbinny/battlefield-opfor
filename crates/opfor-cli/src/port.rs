@@ -1994,7 +1994,10 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         "  era-tags (BC1): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
     );
-    // PAD-AIM-ERA: a pad plays BFBC1 with BFBC1's own Xbox aimer (from the player's level bundles)
+    // PAD-AIM-ERA-2: the mouse plays a BFBC1 level with BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+    // patched copy; BFBC1 reads the same DefaultHaloAimer instances through the same code). PAD-AIM-ERA: a pad plays
+    // BFBC1 with BFBC1's own Xbox aimer (from the player's level bundles)
+    crate::console_aimer::patch_module_aimers(&opfor_dir, &["bfbc1"], Some(bfbc2_dir.as_path()))?;
     crate::console_aimer::extract_set_after_port(
         &opfor_dir,
         Some(bfbc2_dir.as_path()),

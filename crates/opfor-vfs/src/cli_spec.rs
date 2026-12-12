@@ -307,6 +307,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             "--bfbc1-iso",
             "--bf1943-xbla",
             "--onslaught-dir",
+            "--bfbc2-xbox",
             "--bfbc1-mode",
             "--ww2-weapon-shaders",
             "--only",

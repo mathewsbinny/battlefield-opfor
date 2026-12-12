@@ -38,6 +38,7 @@ skipped.
 | `--bf1943-xbla` | file | none | your BF1943 Xbox Live Arcade package |
 | `--ww2-weapon-shaders` | `donor`, `translated` | `donor` | how BF1943's hand-held weapons are drawn; see [config files](config-files.md) |
 | `--onslaught-dir` | folder | none | your Xbox 360 Onslaught levels |
+| `--bfbc2-xbox` | file or folder | none | your BFBC2 Xbox 360 disc image (or its extracted folder), read only for BFBC2's controller aim; without it BFBC2's pads use the PC aim |
 | `--no-vietnam`, `--no-bfbc1`, `--no-bf1943`, `--no-onslaught` | | | leave that game out |
 | `--only` | `vietnam`, `bfbc1`, `bf1943`, `onslaught`, comma-separated | all | run only those games' steps, plus the shared steps they need |
 | `--repair` | | | run every step again, also the ones already done |

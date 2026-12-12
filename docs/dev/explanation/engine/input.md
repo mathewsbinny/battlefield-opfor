@@ -52,7 +52,16 @@ PC's are on another scale than the stick's, because the PC aimer also carries th
 
 BF1943's `objects/soldiers/common/defaulthaloaimer` (4 / 1.5) is a minor copy only the US expack and a leftover sniper
 rifle use. The 13 stock patch bundles without an aimer (`bc1_harvest_day_*`, `bc1_oasis_*`, `mp_sp_002*`,
-`mp_sp_005*`) and every BFBC1 level keep the retail 50 / 105.
+`mp_sp_005*`) keep the retail 50 / 105.
+
+BFBC1 runs in the same engine and reads its mouse aim the same way as BFBC2 (round PAD-AIM-ERA-2, **static only**):
+its Xbox aimer partition is not installed (xenolith keeps console copies of PC-owned partitions out), so its weapons'
+references (`defaulthaloaimer/467d18bb` and `/bf54914a`, from 238 weapon partitions across the installed level
+bundles) resolve to BFBC2 PC's own
+`DefaultHaloAimer` instances, the same `HaloAimerData` class, and the aimer math 0x626540 (called from 0x629E10 and
+0x62A080) reads only the instance's fields, with no game mode or era check. One BFBC1 weapon differs:
+`us_rif_xm8` (in `sp_01_greenacres` only) carries its own inline `HaloAimerData` with Xbox stick values (1.4 / 0.5,
+`SuckUserInputMultiplier` 0.7), which neither the module copy nor the pad swap touches.
 
 BF1943 and BFBC1 also have a prone pose (BFBC2 does not) and their own pad layouts: BF1943 has 8 soldier presets plus
 plane, bombing raid, vehicle and mounted-gun curves; BFBC1 has Xbox and PS3 maps, vehicle and laser-designator inputs,
@@ -101,13 +110,17 @@ string, not an asset swap. `controller_prompts = auto | xbox | ps3` in `config/o
 The mouse aims as BFBC2 PC in every game; a pad aims as each game's console original
 ([decision 0019](../../../decisions/0019-mouse-aims-as-bfbc2-pads-as-each-console-original.md)).
 
-- **Mouse:** BF1943's `ww2_common` and every Onslaught level carry the DICE-patched PC aimer from the player's own
-  `Package/levels` patch bundle (`opfor-cli patch-module-aimers`, run by the BF1943 era parity and the Onslaught port),
-  so they turn as BFBC2's stock levels do.
+- **Mouse:** BF1943's `ww2_common`, every Onslaught level and every BFBC1 level (not its `mp_common` / `sp_common`
+  HUD folders) carry the DICE-patched PC aimer from the player's own `Package/levels` patch bundle
+  (`opfor-cli patch-module-aimers`, run by the BF1943 and BFBC1 era parity and the Onslaught and BFBC1 ports), so
+  they turn as BFBC2's stock levels do.
 - **Pads:** `padaimer.rs` swaps in the console set of the game being played:
   1. Setup writes one ini per console game from the player's disc (`opfor_vfs::AimerSet`; never shipped):
      `config/opfor_console_aimer.ini` (BFBC2 Xbox), `_bf1943.ini`, `_onslaught.ini`, `_bfbc1.ini`. The BF1943,
-     Onslaught and BFBC1 ports call it; `opfor-cli extract-console-aimers` runs every set, and
+     Onslaught and BFBC1 ports call it; BFBC2's set comes from Setup's optional BFBC2 Xbox 360 input (a disc image,
+     an extracted folder or `mp_common`'s bundle; install step `console-aimers`, `opfor-cli install --bfbc2-xbox`),
+     which copies only `mp_common`'s `level-00.fbrb` into `work\bfbc2\extracted`. `opfor-cli extract-console-aimers`
+     runs every set, and
      `extract-console-aimer --set <set>` one. Each `[aimerN]` section is one PC instance with the console values of
      the same GUID. BF1943's knife aimer goes on the PC instance `CE2E9E89`, which BF1943 Vanilla's bayonets and
      Japanese wrench point at (`era-tags`); a GUID BF1943 or BFBC1 lacks takes its primary instance.
@@ -138,10 +151,11 @@ mappings (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cl
   have no PC twin.
 - DICE's patched aimer has the same speeds in all 7 instances, so the live instances are matched to the ini's
   sections by address order (**static only**).
-- Setup has no input for the BFBC2 Xbox disc: `opfor_console_aimer.ini` needs
-  `opfor-cli extract-console-aimers --bfbc2-xbox <path>`.
-- BFBC1's mouse keeps the retail 50 / 105 (no patch bundle on its stack); the ruling covers BFBC2, BF1943 and
-  Onslaught.
+- Without the BFBC2 Xbox 360 copy in Setup, `opfor_console_aimer.ini` is not written and BFBC2's pads (and those of a
+  game whose own set is missing) keep the PC aimer. A Games on Demand or other container form is not read: give the
+  disc image or an extracted folder.
+- BFBC1's XM8 keeps its own inline console aimer with a mouse too (see above): repointing it at
+  `defaulthaloaimer` is the user's call.
 
 ## See also
 - [Input patch sites](../../reference/host-patches/input.md)

@@ -104,6 +104,7 @@ fn opts_for(bfbc2: &Path, opfor: &Path, host: Option<PathBuf>) -> InstallOpts {
         bfbc1_iso: None,
         bf1943_xbla: None,
         onslaught_dir: None,
+        bfbc2_xbox: None,
         bfbc1_mode: "all".into(),
         ww2_weapon_shaders: "donor".into(),
         enable_vietnam: true,

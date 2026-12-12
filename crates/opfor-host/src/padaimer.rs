@@ -54,7 +54,9 @@ const OFF_SUCK_USER_INPUT: usize = 0xA8;
 /// patch bundle (`engine/Package/levels/<level>/level-00.fbrb`, 42 of them, partition SHA-1 59602e7a, the same bytes
 /// as Vietnam's `nam_common` copy): all 7 instances hold `YawSpeed` = `PitchSpeed` = 5000. The retail
 /// `Dist/win32/levels/mp_common` copy (SHA-1 b80b4163) that `extract-console-aimer` reads holds 50 / 105, which only
-/// levels without a patch bundle (BFBC1 ports, BF1943, Onslaught after FIX-01) keep in memory. Live train 6 x02
+/// levels without the patched copy keep in memory (BFBC2's 13 levels whose patch bundle carries none; BF1943,
+/// Onslaught and BFBC1 levels on an install without DICE's patch: PAD-AIM-ERA / PAD-AIM-ERA-2 give their module
+/// bundles the patched copy otherwise). Live train 6 x02
 /// (`Levels/MP_005`): ini loaded, 0 instances found, because only the retail speeds were looked for.
 const DICE_PATCHED_PC_SPEED: f32 = 5000.0;
 
