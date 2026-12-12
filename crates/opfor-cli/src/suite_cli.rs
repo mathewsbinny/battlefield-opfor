@@ -305,6 +305,31 @@ impl SuiteTool {
         ]
     }
 
+    /// Build contracted arguments for `prepare_level <level> --root <root>` (round NAV-BAKE): NavKit's prepare of the
+    /// level (objects, collision, ladders, spawns; a module level's era commons with it) and its terrain unpack, what
+    /// `causeway bake` reads.
+    #[must_use]
+    pub fn prepare_level_args(bfo_root: &Path, level: &str) -> Vec<String> {
+        vec![
+            "prepare_level".into(),
+            level.into(),
+            "--root".into(),
+            bfo_root.display().to_string(),
+        ]
+    }
+
+    /// The `bc2-causeway` binary `causeway ...` forwards to: `BC2_CAUSEWAY_EXE`, else beside the suite binary.
+    #[must_use]
+    pub fn causeway_exe(&self) -> Option<PathBuf> {
+        std::env::var_os("BC2_CAUSEWAY_EXE")
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .or_else(|| {
+                let p = self.exe.with_file_name("bc2-causeway.exe");
+                p.is_file().then_some(p)
+            })
+    }
+
     /// Execute a contracted suite command and return its stdout on exit 0.
     pub fn run(&self, args: &[String]) -> Result<String, String> {
         let out = Command::new(&self.exe)
@@ -364,7 +389,7 @@ pub fn cmd_suite_check(root: &Path, args: &[String]) -> Result<(), String> {
 ///
 /// Bakes the level's causeway nav file (and its `.cwscene`) from the locally prepared level through the suite
 /// (`bc2tools causeway bake`) into `modules/<era>/ai/levels/<level>/`, where the host finds it
-/// (docs/architecture/causeway-navigation.md). Nothing baked is committed: the files come from the user's game data.
+/// (docs/dev/explanation/bot-navigation.md). Nothing baked is committed: the files come from the user's game data.
 pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
     // the level is the first argument (every flag takes a value)
     let level = args
@@ -391,9 +416,283 @@ pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The `.cwnav` format a current bake has (round CONC-ALL): causeway's file 1.6, which writes the concealment
+/// layer (`CONC`) in every bake, empty with its reason (`META` `conc_none`) for a level without ground cover.
+pub const CWNAV_CURRENT: &str = "cwnav-1.6+CONC";
+
+/// Whether a baked `.cwnav` is current (round CONC-ALL): `Err(why)` when it is missing, not a `.cwnav`, or a stale
+/// bake without the concealment layer (`CONC`) - from before every bake carried one, so its missing ground cover
+/// cannot be told from a level without any. A stale bake is re-baked by `causeway-bakes` (and so by the install
+/// step `causeway-navmeshes`), and the host refuses it. Reads the container header and chunk table only
+/// (causeway docs/06-format.md 6.1).
+pub fn cwnav_current(path: &Path) -> Result<(), String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut head = [0u8; 64];
+    f.read_exact(&mut head)
+        .map_err(|e| format!("{}: not a .cwnav ({e})", path.display()))?;
+    let u16_at = |o: usize| u16::from_le_bytes([head[o], head[o + 1]]);
+    let u32_at = |o: usize| u32::from_le_bytes([head[o], head[o + 1], head[o + 2], head[o + 3]]);
+    if &head[0..4] != b"CWNV" || u16_at(4) != 1 || u16_at(10) != 32 || u32_at(20) != 64 {
+        return Err(format!("{}: not a .cwnav 1.x", path.display()));
+    }
+    let count = u32_at(16) as usize;
+    if count > 4096 {
+        return Err(format!("{}: chunk count {count}", path.display()));
+    }
+    let mut table = vec![0u8; count * 32];
+    f.read_exact(&mut table)
+        .map_err(|e| format!("{}: truncated chunk table ({e})", path.display()))?;
+    if table.as_chunks::<32>().0.iter().any(|e| e.starts_with(b"CONC")) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}: stale bake (.cwnav 1.{} without the concealment layer CONC; current is {CWNAV_CURRENT})",
+            path.display(),
+            u16_at(6)
+        ))
+    }
+}
+
+/// The installed bakes (`modules/<era>/ai/levels/<lv>/<lv>.cwnav`) that are not current ([`cwnav_current`]), with
+/// why (round CONC-ALL).
+#[must_use]
+pub fn stale_cwnavs(opfor: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    let Ok(mods) = std::fs::read_dir(opfor.join("modules")) else {
+        return out;
+    };
+    let mut mods: Vec<PathBuf> = mods.flatten().map(|e| e.path()).collect();
+    mods.sort();
+    for m in mods {
+        let Ok(levels) = std::fs::read_dir(m.join("ai").join("levels")) else {
+            continue;
+        };
+        let mut levels: Vec<PathBuf> = levels.flatten().map(|e| e.path()).collect();
+        levels.sort();
+        for l in levels {
+            let Some(name) = l.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let nav = l.join(format!("{name}.cwnav"));
+            if nav.is_file()
+                && let Err(why) = cwnav_current(&nav)
+            {
+                out.push((nav, why));
+            }
+        }
+    }
+    out
+}
+
+/// The eras `causeway-bakes` knows, in install order.
+pub const CAUSEWAY_ERAS: &[&str] = &["bfbc2", "vietnam", "bfbc1", "bf1943"];
+
+/// The installed multiplayer levels of an era whose injected bots navigate on causeway (round NAV-BAKE): every
+/// level the host can load by name, so the bake's folder is the host's slug.
+/// - `bfbc2`: the MP levels of `engine\Dist` and `engine\Package` (`mp_*`, and the Package-only `bc1_*` maps);
+/// - `vietnam`, `bfbc1`: as `mp-navmeshes` finds them;
+/// - `bf1943`: every level of `modules\bf1943\levels` (Wake, Guadalcanal, Iwo Jima, Coral Sea).
+#[must_use]
+pub fn causeway_levels_for_era(opfor: &Path, era: &str) -> Vec<String> {
+    let listed = |dir: &Path, prefix: &str| -> Vec<String> {
+        std::fs::read_dir(dir)
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| e.path().join("level-00.fbrb").is_file())
+                    .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+                    .filter(|n| n.starts_with(prefix) && !n.ends_with("_common"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut out: std::collections::BTreeSet<String> = match era {
+        "bfbc2" | "vietnam" | "bfbc1" => crate::stockmp_ai::discover_mp_levels_for_era(opfor, era)
+            .into_iter()
+            .collect(),
+        "bf1943" => listed(&opfor.join("modules").join("bf1943").join("levels"), "")
+            .into_iter()
+            .collect(),
+        _ => std::collections::BTreeSet::new(),
+    };
+    if era == "bfbc2" {
+        out.extend(listed(&opfor.join("engine").join("Package").join("levels"), "bc1_"));
+    }
+    out.into_iter().collect()
+}
+
+/// CLI entrypoint: `opfor-cli causeway-bakes [--era bfbc2,vietnam,bfbc1,bf1943|all] [--levels a,b] [--force]
+/// [--threads <n>] [--keep-prepared] [--opfor <dir>] [--suite-cli <exe>]` (round NAV-BAKE, NAV-CONSOLE-01).
+///
+/// Bakes the causeway nav file of every installed MP level of the eras (one at a time) into
+/// `modules/<era>/ai/levels/<level>/<level>.cwnav` (with its `.cwscene`), where the host finds it: the level is
+/// prepared (`prepare_level`: NavKit's prepare with the era's own common bundles, and the terrain), baked
+/// (`causeway bake`), and its prepared copy deleted again (as `mp-navmeshes` does). A level with a current bake is
+/// skipped unless `--force`; a stale one (no `CONC`, [`cwnav_current`]; round CONC-ALL) is baked again, and a bake
+/// that comes out without `CONC` counts as failed. Like `mp-navmeshes`, a missing suite binary (or `bc2-causeway.exe` beside it) skips the step,
+/// and a level that fails is reported and the rest go on; the host falls back to the level's `.hpd` there. Nothing
+/// is committed: the files come from the user's own game data.
+pub fn cmd_causeway_bakes(root: &Path, args: &[String]) -> Result<(), String> {
+    let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
+    let force = args.iter().any(|a| a == "--force");
+    let keep = args.iter().any(|a| a == "--keep-prepared");
+    let text = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.trim().to_ascii_lowercase())
+    };
+    let eras: Vec<&str> = match text("--era").as_deref() {
+        None | Some("all") => CAUSEWAY_ERAS.to_vec(),
+        Some(list) => CAUSEWAY_ERAS
+            .iter()
+            .copied()
+            .filter(|e| list.split(',').any(|x| x.trim() == *e))
+            .collect(),
+    };
+    let only: Option<Vec<String>> = text("--levels").map(|s| s.split(',').map(|x| x.trim().to_owned()).collect());
+    let threads = text("--threads");
+    let Some(tool) = SuiteTool::discover(&opfor, flag_val(args, "--suite-cli")) else {
+        println!("[causeway] suite binary (bc2tools.exe / bfbc2.exe) not found; skipping the causeway bakes");
+        return Ok(());
+    };
+    if tool.causeway_exe().is_none() {
+        println!(
+            "[causeway] bc2-causeway.exe not found beside {} (or BC2_CAUSEWAY_EXE); skipping the causeway bakes",
+            tool.exe.display()
+        );
+        return Ok(());
+    }
+    tool.probe_version()?;
+    let work = crate::stockmp_ai::suite_work(&tool.exe, &opfor);
+    let (mut baked, mut skipped, mut failed) = (0usize, 0usize, Vec::<String>::new());
+    let mut restaled = 0usize;
+    for era in eras {
+        for lv in causeway_levels_for_era(&opfor, era) {
+            if only.as_ref().is_some_and(|o| !o.contains(&lv)) {
+                continue;
+            }
+            let out = SuiteTool::cwnav_path(&opfor, era, &lv);
+            if out.is_file() && !force {
+                match cwnav_current(&out) {
+                    Ok(()) => {
+                        skipped += 1;
+                        continue;
+                    }
+                    Err(why) => {
+                        println!("[causeway] ({era}) {lv}: {why}; baking it again");
+                        restaled += 1;
+                    }
+                }
+            }
+            if let Some(dir) = out.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            }
+            println!("[causeway] ({era}) {lv}: preparing and baking ...");
+            let mut bake = SuiteTool::causeway_bake_args(&opfor, era, &lv);
+            if let Some(t) = &threads {
+                bake.extend(["--threads".to_owned(), t.clone()]);
+            }
+            // the gate (round CONC-ALL): a bake without the concealment layer is not a bake
+            let r = tool
+                .run(&SuiteTool::prepare_level_args(&opfor, &lv))
+                .and_then(|_| tool.run(&bake))
+                .and_then(|stdout| cwnav_current(&out).map(|()| stdout));
+            match r {
+                Ok(stdout) => {
+                    print!("{stdout}");
+                    baked += 1;
+                }
+                Err(e) => {
+                    eprintln!("[causeway] ({era}) WARN: {lv}: {e}");
+                    failed.push(format!("{era}/{lv}"));
+                }
+            }
+            // the prepared copy is scratch (hundreds of MB a level): gone again, as mp-navmeshes leaves it
+            if !keep && let Some(w) = &work {
+                let _ = std::fs::remove_dir_all(w.join("levels").join(&lv));
+            }
+        }
+    }
+    println!(
+        "[causeway] Done: baked {baked} ({restaled} of them stale bakes again), skipped {skipped} (current), failed {}.",
+        failed.len()
+    );
+    if !failed.is_empty() {
+        println!("[causeway] Failed (their bots use the .hpd): {}", failed.join(", "));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A container header + chunk table with these chunk ids (what [`cwnav_current`] reads).
+    fn fake_cwnav(dir: &Path, name: &str, minor: u16, ids: &[&[u8; 4]]) -> PathBuf {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"CWNV");
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&minor.to_le_bytes());
+        b.extend_from_slice(&64u16.to_le_bytes());
+        b.extend_from_slice(&32u16.to_le_bytes());
+        b.extend_from_slice(&[1, 1, 0, 0]);
+        b.extend_from_slice(&(ids.len() as u32).to_le_bytes());
+        b.extend_from_slice(&64u32.to_le_bytes());
+        b.resize(64, 0);
+        for id in ids {
+            let mut e = [0u8; 32];
+            e[0..4].copy_from_slice(*id);
+            b.extend_from_slice(&e);
+        }
+        let p = dir.join(name);
+        std::fs::write(&p, b).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_cwnav_without_conc_is_stale_and_found_in_the_install() {
+        let root = std::env::temp_dir().join(format!("opfor-conc-all-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let lv = |era: &str, l: &str| {
+            let d = root.join("modules").join(era).join("ai").join("levels").join(l);
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        };
+        let cur = fake_cwnav(
+            &lv("bfbc2", "mp_005"),
+            "mp_005.cwnav",
+            6,
+            &[b"CLAS", b"TILE", b"CONC", b"META"],
+        );
+        let old = fake_cwnav(
+            &lv("bfbc2", "mp_004"),
+            "mp_004.cwnav",
+            5,
+            &[b"CLAS", b"TILE", b"TACT", b"META"],
+        );
+        // a 1.5 bake of a level with grass had CONC: current
+        let grass = fake_cwnav(
+            &lv("vietnam", "nam_mp_002cq"),
+            "nam_mp_002cq.cwnav",
+            5,
+            &[b"CLAS", b"CONC"],
+        );
+        assert!(cwnav_current(&cur).is_ok());
+        assert!(cwnav_current(&grass).is_ok());
+        let why = cwnav_current(&old).unwrap_err();
+        assert!(
+            why.contains("stale bake (.cwnav 1.5 without the concealment layer CONC"),
+            "{why}"
+        );
+        assert!(cwnav_current(&root.join("none.cwnav")).is_err());
+        std::fs::write(root.join("junk.cwnav"), b"CWSC").unwrap();
+        assert!(cwnav_current(&root.join("junk.cwnav")).is_err());
+        let stale = stale_cwnavs(&root);
+        assert_eq!(stale.len(), 1, "{stale:?}");
+        assert_eq!(stale[0].0, old);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn parses_bfbc2_and_bc2tools_versions_and_enforces_minimum() {

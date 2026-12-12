@@ -2,7 +2,7 @@
 //!
 //! - **Where the data comes from**: `modules/<era>/ai/levels/<level>/<level>.cwnav`, built on the user's machine
 //!   from their own game files by the suite (`bc2tools causeway bake`, run by Setup / `opfor-cli causeway-bake`);
-//!   battlefield-opfor ships the recipe, never the file (docs/architecture/causeway-navigation.md). `[dev] cwnav`
+//!   battlefield-opfor ships the recipe, never the file (docs/dev/explanation/bot-navigation.md). `[dev] cwnav`
 //!   names another file. The `.cwscene` the bake leaves beside it gives the vehicle spawners' seats.
 //! - **Frames**: causeway's BFBC2 bake turns Frostbite's Y-up frame Z-up as `(x, z, y)` (a mirror), the host's
 //!   Nemesis frame is `(x, -z, y)` (`hpd_nav::fb_to_nemesis`). [`SharedNav`] sits between them and mirrors every
@@ -264,6 +264,21 @@ pub fn grass_setting(cfg: &CausewayConfig, settings_ini: Option<&str>) -> (Grass
     match settings_ini.and_then(undergrowth_setting) {
         Some(g) => (g, "settings.ini Undergrowth"),
         None => (GrassSetting::MediumHigh, "default (medium / high)"),
+    }
+}
+
+/// Why a `.cwnav` is a stale bake, if it is (round CONC-ALL): it has no concealment layer (`CONC`). Every bake since
+/// causeway's `.cwnav` 1.6 writes one (empty, with its reason in `META` `conc_none`, when the level has no ground
+/// cover), so a file without it was baked before and its missing ground cover cannot be told from a level without
+/// any. The host refuses it (the level's bots fall back as for a level without a bake) and Setup's
+/// `causeway-navmeshes` step bakes it again (install or repair).
+pub fn stale_bake(nav: &[u8]) -> Option<String> {
+    match causeway_format::nav::NavView::open(nav) {
+        Ok(v) if v.conc.is_none() => Some(format!(
+            "stale bake (.cwnav {}.{} without the concealment layer CONC); run Setup's install or repair to bake it again",
+            v.container.header.major, v.container.header.minor
+        )),
+        _ => None,
     }
 }
 
@@ -720,8 +735,14 @@ fn lock(m: &Mutex<CausewayNav>) -> MutexGuard<'_, CausewayNav> {
 impl NavHandle {
     /// Loads `cwnav` (and the `.cwscene` beside it when present) and builds the bridge: foot / ground / boat classes
     /// from the level, 30 Hz, a tile rebuilder with `rebuild_tiles` tiles per tick.
+    ///
+    /// A stale bake (no `CONC`, [`stale_bake`]; round CONC-ALL) is refused: the level runs as without a bake until
+    /// Setup bakes it again.
     pub fn load(cwnav: &Path, rebuild_tiles: u32) -> Result<Self, String> {
         let bytes = load_static(cwnav)?;
+        if let Some(why) = stale_bake(bytes) {
+            return Err(format!("{}: {why}", cwnav.display()));
+        }
         Self::from_bytes(
             cwnav,
             bytes,
@@ -1021,7 +1042,8 @@ impl NavWorld for SharedNav {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Per-vehicle input calibration: gains and signs between causeway-steer's axes (+ = right / nose up) and what the
-/// game does with them. 1.0 everywhere [E] until the live run identifies them (docs/plans/causeway-live-run.md).
+/// game does with them. 1.0 everywhere [E] until the live run identifies them
+/// (docs/dev/how-to/run-a-live-bot-test.md).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct InputModel {
     pub throttle: f32,

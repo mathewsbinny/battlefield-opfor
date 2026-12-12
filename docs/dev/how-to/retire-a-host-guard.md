@@ -31,7 +31,7 @@ Each module has an `install(mode)` function that installs only the guards the ru
 | `levelfix/diag.rs` | level-load guards and diagnostic probes |
 
 The current list of active guards, their retirement buckets and the converter work each one waits for is the
-[guard retirement manifest](../../engine/host-patching/guard-retirement-manifest.md).
+[guard retirement manifest](../reference/host-patches/guard-retirement.md).
 
 ## How hit counting works
 
@@ -73,7 +73,7 @@ The current list of active guards, their retirement buckets and the converter wo
 5. Remove the site from the tool suite's patch-site table (`<suite>/spec/engine/patch_sites/<module>.toml`, in a suite
    branch). `crates/opfor-host/src/patch_sites.rs` is vendored from that table; regenerate it and commit it with the
    change. `cargo test -p opfor-host patch_sites` compares the host's constants with the vendored table.
-6. Update the [guard retirement manifest](../../engine/host-patching/guard-retirement-manifest.md): the module's active
+6. Update the [guard retirement manifest](../reference/host-patches/guard-retirement.md): the module's active
    count and the guard's row.
 7. Build the 32-bit host and run the checks in [Contributing](../../../CONTRIBUTING.md#checks-before-a-merge). The
    headroom check should show more room than before.
