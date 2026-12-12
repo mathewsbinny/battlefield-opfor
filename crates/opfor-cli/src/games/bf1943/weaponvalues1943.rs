@@ -459,9 +459,9 @@ impl Walk<'_, '_> {
             d.attr(inst, b"guid").map(upper)
         };
         let Some(dg) = start(&mut self.dst, installed) else {
-            self.report.warnings.push(format!(
-                "{installed}: not in the bundle (or no SoldierWeaponData)"
-            ));
+            self.report
+                .warnings
+                .push(format!("{installed}: not in the bundle (or no SoldierWeaponData)"));
             return;
         };
         let Some(sg) = start(&mut self.src, bf1943) else {
@@ -534,15 +534,7 @@ impl Walk<'_, '_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn fields(
-        &mut self,
-        sdoc: &EditDbx,
-        s: NodeId,
-        dpart: &str,
-        d: NodeId,
-        prefix: &str,
-        ctx: &mut FieldCtx<'_>,
-    ) {
+    fn fields(&mut self, sdoc: &EditDbx, s: NodeId, dpart: &str, d: NodeId, prefix: &str, ctx: &mut FieldCtx<'_>) {
         let skids = named_children(sdoc, s);
         let dkids = match self.dst.doc(dpart) {
             Some(doc) => named_children(doc, d),
@@ -585,10 +577,8 @@ impl Walk<'_, '_> {
             if let Some(sr) = sref {
                 // follow a reference both sides make to instances of value types
                 let dr = doc.attr(dc, b"ref").map(<[u8]>::to_vec);
-                if let (Some(st), Some(dt)) = (
-                    ref_target(&sr, ctx.src_part),
-                    dr.and_then(|r| ref_target(&r, dpart)),
-                ) && st.0.starts_with("objects/weapons/")
+                if let (Some(st), Some(dt)) = (ref_target(&sr, ctx.src_part), dr.and_then(|r| ref_target(&r, dpart)))
+                    && st.0.starts_with("objects/weapons/")
                     && dt.0.starts_with("objects/weapons/")
                     && self.is_value_target(&st, &dt)
                 {
@@ -696,10 +686,7 @@ impl Walk<'_, '_> {
         dv: &str,
         class: FieldClass,
     ) -> FieldClass {
-        let k = (
-            (ctx.dst_part.to_string(), ctx.dst_guid.to_vec()),
-            path.to_string(),
-        );
+        let k = ((ctx.dst_part.to_string(), ctx.dst_guid.to_vec()), path.to_string());
         match self.written.get(&k) {
             Some((first, by)) if first.as_slice() != raw => {
                 let by = by.clone();
@@ -715,8 +702,7 @@ impl Walk<'_, '_> {
             }
             Some(_) => class,
             None => {
-                self.written
-                    .insert(k, (raw.to_vec(), ctx.weapon.to_string()));
+                self.written.insert(k, (raw.to_vec(), ctx.weapon.to_string()));
                 if !ctx.compare_only {
                     self.note(ctx, path, sv, dv, class);
                 }
@@ -769,9 +755,9 @@ pub fn vanilla_partitions(entries: &[FbrbEntry]) -> BTreeSet<String> {
         }
         for tp in next {
             let is_value = parts.doc(&tp).is_some_and(|d| {
-                d.instances().into_iter().any(|i| {
-                    is_value_type(&short_type(d, i)) && short_type(d, i) != "SoldierWeaponData"
-                })
+                d.instances()
+                    .into_iter()
+                    .any(|i| is_value_type(&short_type(d, i)) && short_type(d, i) != "SoldierWeaponData")
             });
             if is_value {
                 queue.push(tp);
@@ -786,19 +772,11 @@ pub fn vanilla_partitions(entries: &[FbrbEntry]) -> BTreeSet<String> {
 ///
 /// # Errors
 /// A changed partition does not write.
-pub fn apply_vanilla_values(
-    entries: &mut [FbrbEntry],
-    src: &Source,
-    check: bool,
-) -> Result<ValueReport, String> {
+pub fn apply_vanilla_values(entries: &mut [FbrbEntry], src: &Source, check: bool) -> Result<ValueReport, String> {
     let index: HashMap<String, usize> = entries
         .iter()
         .enumerate()
-        .filter_map(|(i, e)| {
-            key(&e.name)
-                .strip_suffix(".dbx")
-                .map(|p| (p.to_string(), i))
-        })
+        .filter_map(|(i, e)| key(&e.name).strip_suffix(".dbx").map(|p| (p.to_string(), i)))
         .collect();
     let (changed, docs, mut report) = {
         let mut walk = Walk {
@@ -837,9 +815,9 @@ pub fn apply_vanilla_values(
         }
     }
     for p in changed.difference(&touched) {
-        report.warnings.push(format!(
-            "{p}: changed outside the Vanilla partitions (not written)"
-        ));
+        report
+            .warnings
+            .push(format!("{p}: changed outside the Vanilla partitions (not written)"));
     }
     Ok(report)
 }
@@ -847,11 +825,7 @@ pub fn apply_vanilla_values(
 /// Puts back each partition Vanilla may change ([`vanilla_partitions`]) as the level's `.ww2base` (`base`) has it:
 /// BF1943+'s BFBC2-convention values.
 #[must_use]
-pub fn restore_base_values(
-    entries: &mut [FbrbEntry],
-    base: &[FbrbEntry],
-    check: bool,
-) -> ValueReport {
+pub fn restore_base_values(entries: &mut [FbrbEntry], base: &[FbrbEntry], check: bool) -> ValueReport {
     let mut report = ValueReport::default();
     let base_index: HashMap<String, &FbrbEntry> = base.iter().map(|e| (key(&e.name), e)).collect();
     let touched = vanilla_partitions(base);
@@ -871,9 +845,7 @@ pub fn restore_base_values(
                 }
             }
             Some(_) => report.already_ok += 1,
-            None => report
-                .warnings
-                .push(format!("{p}: not in the .ww2base, left as it is")),
+            None => report.warnings.push(format!("{p}: not in the .ww2base, left as it is")),
         }
     }
     report
@@ -1010,10 +982,7 @@ mod tests {
         Element::container(
             f,
             "instance",
-            &[
-                ("guid", guid),
-                ("type", &format!("GameSharedResources.{ty}")),
-            ],
+            &[("guid", guid), ("type", &format!("GameSharedResources.{ty}"))],
             kids,
         )
     }
@@ -1044,12 +1013,7 @@ mod tests {
     /// A firing partition, BF1943's schema (`bf1943`: flat recoil, `ShotLimit`, console trigger weight) or BFBC2's.
     fn firing(bf1943: bool, mags: i32, refill: bool, rof: f32, recoil: f32) -> Vec<u8> {
         let mut f = DbxFile::default();
-        let pf = Element::text(
-            &mut f,
-            "field",
-            &[("name", "PrimaryFire"), ("ref", "AA02")],
-            "",
-        );
+        let pf = Element::text(&mut f, "field", &[("name", "PrimaryFire"), ("ref", "AA02")], "");
         let mut wf_kids = vec![pf];
         if bf1943 {
             wf_kids.push(num(&mut f, "ShotLimit", 0i32.to_be_bytes()));
@@ -1100,10 +1064,7 @@ mod tests {
     }
 
     fn ammo(entries: &[FbrbEntry]) -> (String, String, String, String) {
-        let e = entries
-            .iter()
-            .find(|e| e.name.starts_with(FIRING))
-            .expect("firing");
+        let e = entries.iter().find(|e| e.name.starts_with(FIRING)).expect("firing");
         let d = EditDbx::parse(&e.data).expect("parse");
         let ff = d.of_type(b".FiringFunctionData")[0];
         let get = |path: &[&[u8]], name: &str| {
@@ -1115,15 +1076,9 @@ mod tests {
         };
         (
             get(&[b"Ammo", b"NumberOfMagazines"], "NumberOfMagazines"),
-            get(
-                &[b"Ammo", b"AutoReplenishMagazine"],
-                "AutoReplenishMagazine",
-            ),
+            get(&[b"Ammo", b"AutoReplenishMagazine"], "AutoReplenishMagazine"),
             get(&[b"FireLogic", b"RateOfFire"], "RateOfFire"),
-            get(
-                &[b"FireLogic", b"Recoil", b"MaxRecoilAngleX"],
-                "MaxRecoilAngleX",
-            ),
+            get(&[b"FireLogic", b"Recoil", b"MaxRecoilAngleX"], "MaxRecoilAngleX"),
         )
     }
 
@@ -1138,17 +1093,11 @@ mod tests {
         let rep = apply_vanilla_values(&mut entries, &src, false).expect("apply");
         assert_eq!(rep.updated, 1, "{rep:?}");
         // endless reserves, the gadget refill, BF1943's rate of fire, its flat recoil field in BFBC2's Recoil complex
-        assert_eq!(
-            ammo(&entries),
-            ("-1".into(), "true".into(), "200".into(), "1.5".into())
-        );
+        assert_eq!(ammo(&entries), ("-1".into(), "true".into(), "200".into(), "1.5".into()));
         let class = |path: &str| rep.notes.iter().find(|n| n.path == path).map(|n| n.class);
         assert_eq!(class("Ammo/NumberOfMagazines"), Some(FieldClass::Copied));
         assert_eq!(class("FireLogic/MaxRecoilAngleX"), Some(FieldClass::Copied));
-        assert_eq!(
-            class("FireLogic/TriggerPullWeight"),
-            Some(FieldClass::Platform)
-        );
+        assert_eq!(class("FireLogic/TriggerPullWeight"), Some(FieldClass::Platform));
         assert_eq!(class("ShotLimit"), Some(FieldClass::NoField));
         // the weapon partition's own SoldierWeaponData is followed, never written (its Name stays the installed one)
         assert_eq!(entries[0].data, base[0].data);
@@ -1168,10 +1117,7 @@ mod tests {
     #[test]
     fn vanilla_partitions_are_the_weapons_and_their_firing() {
         let parts = vanilla_partitions(&installed());
-        assert_eq!(
-            parts.into_iter().collect::<Vec<_>>(),
-            vec![key(FIRING), key(WEAPON)]
-        );
+        assert_eq!(parts.into_iter().collect::<Vec<_>>(), vec![key(FIRING), key(WEAPON)]);
     }
 
     #[test]
@@ -1192,11 +1138,7 @@ mod tests {
                     );
                     // no Vietnam / BFBC2 donor beyond the listed stand-ins
                     if k.contains("/vietnam/") || k.contains("nam_") {
-                        assert!(
-                            stand_ins.contains(&k),
-                            "{} is a donor partition",
-                            w.partition
-                        );
+                        assert!(stand_ins.contains(&k), "{} is a donor partition", w.partition);
                     }
                     kit_weapons.insert(k);
                 }

@@ -38,27 +38,19 @@ const TRIE_REMOVE_LOCK_PROLOGUE: [u8; 7] = [0x8B, 0x54, 0x24, 0x08, 0x83, 0xEC, 
 // work: it checks the same pointer, replays both stores and continues at `0x004CF9B1` (round bfo-fix4).
 
 #[cfg(target_arch = "x86")]
-type TrieInsertFn = unsafe extern "fastcall" fn(
-    usize,
-    *mut c_void,
-    *mut c_void,
-    *mut c_void,
-    *const u8,
-) -> *mut c_void;
+type TrieInsertFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_INSERT_LOCK: OnceLock<TrieInsertFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-type TrieFindFn =
-    unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
+type TrieFindFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> *mut c_void;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_FIND_LOCK: OnceLock<TrieFindFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-type TrieRemoveFn =
-    unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> usize;
+type TrieRemoveFn = unsafe extern "fastcall" fn(usize, *mut c_void, *mut c_void, *const u8) -> usize;
 
 #[cfg(target_arch = "x86")]
 static ORIG_TRIE_REMOVE_LOCK: OnceLock<TrieRemoveFn> = OnceLock::new();
@@ -300,8 +292,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 detour_trie_insert_lock as *const c_void,
             )
         } {
-            let _ = ORIG_TRIE_INSERT_LOCK
-                .set(unsafe { std::mem::transmute::<*const c_void, TrieInsertFn>(tramp) });
+            let _ = ORIG_TRIE_INSERT_LOCK.set(unsafe { std::mem::transmute::<*const c_void, TrieInsertFn>(tramp) });
             installed += 1;
         }
         if let Some(tramp) = unsafe {
@@ -311,8 +302,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 detour_trie_find_lock as *const c_void,
             )
         } {
-            let _ = ORIG_TRIE_FIND_LOCK
-                .set(unsafe { std::mem::transmute::<*const c_void, TrieFindFn>(tramp) });
+            let _ = ORIG_TRIE_FIND_LOCK.set(unsafe { std::mem::transmute::<*const c_void, TrieFindFn>(tramp) });
             installed += 1;
         }
         if let Some(tramp) = unsafe {
@@ -322,8 +312,7 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
                 detour_trie_remove_lock as *const c_void,
             )
         } {
-            let _ = ORIG_TRIE_REMOVE_LOCK
-                .set(unsafe { std::mem::transmute::<*const c_void, TrieRemoveFn>(tramp) });
+            let _ = ORIG_TRIE_REMOVE_LOCK.set(unsafe { std::mem::transmute::<*const c_void, TrieRemoveFn>(tramp) });
             installed += 1;
         }
         if !is_bfbc1 {

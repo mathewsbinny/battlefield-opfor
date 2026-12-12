@@ -72,9 +72,7 @@ mod tests {
         let mut emitted = 0;
         for k in 1..=60 * 30 {
             // 30 s at 60 frames per second
-            emitted += f
-                .note("poll", t0 + Duration::from_millis(k * 1000 / 60))
-                .len();
+            emitted += f.note("poll", t0 + Duration::from_millis(k * 1000 / 60)).len();
         }
         assert_eq!(emitted, 3, "one summary per 10 s");
     }

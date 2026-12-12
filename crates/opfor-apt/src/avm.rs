@@ -46,11 +46,7 @@ pub enum Ins {
     /// `DefineFunction` (0x9B) of an anonymous function without parameters.
     Function(Vec<Ins>),
     /// `DefineFunction2` (0x8E) of an anonymous function with register count & flags (`LV3`).
-    Function2 {
-        reg_count: u16,
-        flags: u16,
-        body: Vec<Ins>,
-    },
+    Function2 { reg_count: u16, flags: u16, body: Vec<Ins> },
     /// A branch target: the offset of the next instruction (or the end of the enclosing body).
     Label(usize),
 }
@@ -101,10 +97,7 @@ impl Layout {
                     aligned_operand(at) + 8
                 }
                 Ins::Branch(op, _) => {
-                    if !matches!(
-                        *op,
-                        OP_BRANCH_ALWAYS | OP_BRANCH_IF_TRUE | OP_BRANCH_IF_FALSE
-                    ) {
+                    if !matches!(*op, OP_BRANCH_ALWAYS | OP_BRANCH_IF_TRUE | OP_BRANCH_IF_FALSE) {
                         return Err(format!("opcode {op:#04x} is not a branch"));
                     }
                     aligned_operand(at) + 4
@@ -176,16 +169,11 @@ impl Emitter<'_> {
                 Ins::Op(op) => self.out.push(*op),
                 Ins::Pool(op, idx) => {
                     if usize::from(*idx) >= self.pool_len {
-                        return Err(format!(
-                            "pool index {idx} past the {} pool constants",
-                            self.pool_len
-                        ));
+                        return Err(format!("pool index {idx} past the {} pool constants", self.pool_len));
                     }
                     self.out.extend_from_slice(&[*op, *idx]);
                 }
-                Ins::PushByte(v) => self
-                    .out
-                    .extend_from_slice(&[OP_PUSH_BYTE, v.to_le_bytes()[0]]),
+                Ins::PushByte(v) => self.out.extend_from_slice(&[OP_PUSH_BYTE, v.to_le_bytes()[0]]),
                 Ins::SetRegister(reg) => {
                     self.out.push(OP_SET_REGISTER);
                     self.pad_to(aligned_operand(at));
@@ -239,11 +227,7 @@ impl Emitter<'_> {
                     let size = Self::ptr(self.at() - start)?;
                     self.out[size_at..size_at + 4].copy_from_slice(&size.to_le_bytes());
                 }
-                Ins::Function2 {
-                    reg_count,
-                    flags,
-                    body,
-                } => {
+                Ins::Function2 { reg_count, flags, body } => {
                     self.out.push(OP_DEFINE_FUNCTION2);
                     self.pad_to(aligned_operand(at));
                     let size_at = self.out.len() + 16;
@@ -315,10 +299,7 @@ pub fn assemble(stream: &[Ins], base: usize, pool: &[u32]) -> Result<Assembled, 
     };
     em.emit(stream)?;
     if em.at() != code_end {
-        return Err(format!(
-            "layout ended at {code_end:#x}, emission at {:#x}",
-            em.at()
-        ));
+        return Err(format!("layout ended at {code_end:#x}, emission at {:#x}", em.at()));
     }
     for s in &lay.strings {
         em.out.extend_from_slice(s.as_bytes());
@@ -363,12 +344,7 @@ struct Checker<'a> {
 impl Checker<'_> {
     /// Decode one stream: the top level (`limit` None, ends at End) or a function body
     /// (`[start, limit)`); `pool` is the current pool size inherited at its definition.
-    fn stream(
-        &mut self,
-        start: usize,
-        limit: Option<usize>,
-        mut pool: usize,
-    ) -> Result<(), String> {
+    fn stream(&mut self, start: usize, limit: Option<usize>, mut pool: usize) -> Result<(), String> {
         let a = self.apt;
         let mut starts = HashSet::new();
         let mut branches: Vec<(usize, usize)> = Vec::new();
@@ -406,8 +382,8 @@ impl Checker<'_> {
                     let rel = rd32(a, o)? as i32;
                     let end = o + 4;
                     let target = end as i64 + i64::from(rel);
-                    let target = usize::try_from(target)
-                        .map_err(|_| format!("branch-target: {p:#x} branches before .apt"))?;
+                    let target =
+                        usize::try_from(target).map_err(|_| format!("branch-target: {p:#x} branches before .apt"))?;
                     branches.push((p, target));
                     end
                 }
@@ -516,10 +492,7 @@ mod tests {
         ];
         let asm = checked(&s, 0x100, &[7]);
         // 88 pad pad pad | count | list ; a2 00 1c | 9d | rel (aligned at 0x110) ; 17 ; 00
-        assert_eq!(
-            &asm.bytes[..12],
-            &[0x88, 0, 0, 0, 1, 0, 0, 0, 0x18, 0x01, 0, 0]
-        );
+        assert_eq!(&asm.bytes[..12], &[0x88, 0, 0, 0, 1, 0, 0, 0, 0x18, 0x01, 0, 0]);
         assert_eq!(&asm.bytes[12..16], &[0xA2, 0x00, 0x1C, 0x9D]);
         assert_eq!(i32::from_le_bytes(asm.bytes[16..20].try_into().unwrap()), 1);
         assert_eq!(asm.bytes[20], 0x17);

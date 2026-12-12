@@ -49,14 +49,9 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
     #[cfg(target_arch = "x86")]
     {
         if let Some(tramp) = unsafe {
-            crate::hooks::install_detour(
-                PART_SETUP,
-                &PART_SETUP_PROLOGUE,
-                detour_part_setup as *const c_void,
-            )
+            crate::hooks::install_detour(PART_SETUP, &PART_SETUP_PROLOGUE, detour_part_setup as *const c_void)
         } {
-            let _ = ORIG_PART_SETUP
-                .set(unsafe { std::mem::transmute::<*const c_void, PartSetupFn>(tramp) });
+            let _ = ORIG_PART_SETUP.set(unsafe { std::mem::transmute::<*const c_void, PartSetupFn>(tramp) });
             installed += 1;
         }
     }

@@ -61,8 +61,7 @@ pub trait Mem {
 }
 
 /// Frame labels by `(character, frame count, frame table)`.
-pub type LabelCache =
-    std::sync::Mutex<std::collections::HashMap<(usize, u32, usize), Vec<(u32, String)>>>;
+pub type LabelCache = std::sync::Mutex<std::collections::HashMap<(usize, u32, usize), Vec<(u32, String)>>>;
 
 fn labels_of(m: &impl Mem, character: usize) -> Vec<(u32, String)> {
     let Some(cache) = m.label_cache() else {
@@ -428,8 +427,7 @@ pub fn snapshot_from(m: &impl Mem, root: usize, probe_words: usize) -> Option<Sn
         shown: bool,
     }
     let mut snap = Snapshot::default();
-    let mut labels: std::collections::HashMap<usize, Vec<(u32, String)>> =
-        std::collections::HashMap::new();
+    let mut labels: std::collections::HashMap<usize, Vec<(u32, String)>> = std::collections::HashMap::new();
     let mut stack = vec![Frame {
         item: root,
         parent: None,
@@ -467,9 +465,7 @@ pub fn snapshot_from(m: &impl Mem, root: usize, probe_words: usize) -> Option<Sn
         };
         let (label, focusable) = match (frame, kind) {
             (Some(fr), KIND_SPRITE) => {
-                let ls = labels
-                    .entry(character)
-                    .or_insert_with(|| labels_of(m, character));
+                let ls = labels.entry(character).or_insert_with(|| labels_of(m, character));
                 (
                     ls.iter()
                         .filter(|(at, _)| *at <= fr)
@@ -529,8 +525,7 @@ pub fn finish(snap: &mut Snapshot) {
             let n = &snap.nodes[i];
             let own = fnv(
                 fnv(n.look ^ 0xCBF2_9CE4_8422_2325, n.character as u64),
-                (u64::from(n.kind) << 1 | u64::from(n.shown))
-                    ^ (u64::from(n.frame.unwrap_or(0)) << 8),
+                (u64::from(n.kind) << 1 | u64::from(n.shown)) ^ (u64::from(n.frame.unwrap_or(0)) << 8),
             );
             (n.parent, n.bounds, n.shown, own)
         };
@@ -570,25 +565,15 @@ impl Mem for GameMem {
 #[must_use]
 pub fn is_focus_label(label: &str) -> bool {
     let l = label.to_ascii_lowercase();
-    if l.contains("hilite")
-        || l.contains("highlight")
-        || l.contains("focus")
-        || l.contains("rollover")
-    {
+    if l.contains("hilite") || l.contains("highlight") || l.contains("focus") || l.contains("rollover") {
         return true;
     }
-    if l.starts_with("un")
-        || l.starts_with("de")
-        || l.starts_with("in")
-        || l.contains("off")
-        || l.contains("disabled")
+    if l.starts_with("un") || l.starts_with("de") || l.starts_with("in") || l.contains("off") || l.contains("disabled")
     {
         return false;
     }
     // a long word may lead a state's name (`activeChecked`, `selectedOn`); a short one stands alone
-    ["selected", "active", "hover"]
-        .iter()
-        .any(|w| l.starts_with(w))
+    ["selected", "active", "hover"].iter().any(|w| l.starts_with(w))
         || ["select", "sel", "on", "over", "hi"]
             .iter()
             .any(|w| l == *w || l.starts_with(&format!("{w}_")) || l.ends_with(&format!("_{w}")))
@@ -748,10 +733,7 @@ mod tests {
 
         let s = snapshot_from(&m, root, 0).unwrap();
         let names: Vec<&str> = s.nodes.iter().map(|n| n.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["root", "list", "item0", "bg", "item1", "bg", "hidden", "bg"]
-        );
+        assert_eq!(names, ["root", "list", "item0", "bg", "item1", "bg", "hidden", "bg"]);
         let i1 = names.iter().position(|n| *n == "item1").unwrap();
         assert_eq!(
             s.nodes[i1].bounds,
@@ -765,10 +747,7 @@ mod tests {
         assert_eq!(s.path(i1), "root.list.item1");
         let h = names.iter().position(|n| *n == "hidden").unwrap();
         assert!(!s.nodes[h].shown && s.nodes[h].bounds.is_none());
-        assert!(
-            !s.nodes[h + 1].shown,
-            "a child of a hidden clip is not shown"
-        );
+        assert!(!s.nodes[h + 1].shown, "a child of a hidden clip is not shown");
         // the list's box is the union of its shown items, the hidden clip's adds nothing to the root
         assert_eq!(s.nodes[0].bounds, s.nodes[1].bounds);
     }

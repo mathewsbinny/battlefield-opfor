@@ -61,10 +61,7 @@ pub fn update_for_mode(mode: ModeId) {
         fill(&mut *(&raw mut HUD_NAME), hud);
         fill(&mut *(&raw mut ICON_SET), icons);
         fill(&mut *(&raw mut ICON_DATA), data);
-        ICON_PTRS = [
-            (&raw const ICON_SET) as usize,
-            (&raw const ICON_DATA) as usize,
-        ];
+        ICON_PTRS = [(&raw const ICON_SET) as usize, (&raw const ICON_DATA) as usize];
     }
     if INSTALLED.lock().is_ok_and(|g| *g) {
         crate::log_line(&format!(
@@ -128,12 +125,7 @@ mod tests {
         assert_eq!(bc1.minimap_icons, "menu/minimap/icons_bc10");
         assert_eq!(bc1.minimap_icons_data, "menu/minimap/icons_bc1_data");
         assert_eq!(bc1.game_tips, "Menu/GameTips/bc1_GameTips");
-        for s in [
-            bc1.hud_config,
-            bc1.minimap_icons,
-            bc1.minimap_icons_data,
-            bc1.game_tips,
-        ] {
+        for s in [bc1.hud_config, bc1.minimap_icons, bc1.minimap_icons_data, bc1.game_tips] {
             assert!(!s.contains("nam_") && !s.contains("pacific_"), "{s}");
         }
     }

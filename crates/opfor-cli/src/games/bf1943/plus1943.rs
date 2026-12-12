@@ -27,8 +27,7 @@ use opfor_vfs::kitsets::KitSet;
 /// The recipe's first line.
 pub const MAGIC_LINE: &str = "# bf1943plus-recipe 1";
 /// The shipped recipe (`assets/bf1943plus/recipes/overlay.recipe`).
-pub const SHIPPED_RECIPE: &str =
-    include_str!("../../../../../assets/bf1943plus/recipes/overlay.recipe");
+pub const SHIPPED_RECIPE: &str = include_str!("../../../../../assets/bf1943plus/recipes/overlay.recipe");
 /// The share list, in BF1943+'s module.
 pub const SHARE_LIST: &str = "base.sha256";
 /// The share list's first line.
@@ -72,9 +71,7 @@ impl Recipe {
     /// No magic line, an unknown line or step, a `derive` without steps or given twice, no `base` or `kitset`.
     pub fn parse(text: &str) -> Result<Self, String> {
         if text.lines().next().map(str::trim) != Some(MAGIC_LINE) {
-            return Err(format!(
-                "not a BF1943+ recipe (first line is not `{MAGIC_LINE}`)"
-            ));
+            return Err(format!("not a BF1943+ recipe (first line is not `{MAGIC_LINE}`)"));
         }
         let (mut base, mut kit_set) = (None, None);
         let mut items: Vec<Derive> = Vec::new();
@@ -108,8 +105,7 @@ impl Recipe {
                             // Vanilla's bundle as it is (a step of its own for content BF1943+ adds later)
                             "copy" => {}
                             s => {
-                                let Some((module, from)) =
-                                    s.strip_prefix("values=").and_then(|v| v.split_once(':'))
+                                let Some((module, from)) = s.strip_prefix("values=").and_then(|v| v.split_once(':'))
                                 else {
                                     return Err(format!("line {at}: unknown step `{s}`"));
                                 };
@@ -188,11 +184,8 @@ impl OverlayReport {
 type ShareMap = BTreeMap<String, (String, String, u64)>;
 
 fn hash_file(p: &Path) -> Result<(String, u64), String> {
-    let size = fs::metadata(p)
-        .map_err(|e| format!("{}: {e}", p.display()))?
-        .len();
-    let sha = xenolith_ledger::sha256::file(&p.to_string_lossy())
-        .map_err(|e| format!("hash {}: {e}", p.display()))?;
+    let size = fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?.len();
+    let sha = xenolith_ledger::sha256::file(&p.to_string_lossy()).map_err(|e| format!("hash {}: {e}", p.display()))?;
     Ok((sha, size))
 }
 
@@ -233,8 +226,7 @@ pub fn parse_share(text: &str) -> ShareMap {
     let mut map = ShareMap::new();
     for line in text.lines().filter(|l| !l.starts_with('#')) {
         let mut w = line.splitn(4, ' ');
-        if let (Some(kind), Some(sha), Some(size), Some(rel)) =
-            (w.next(), w.next(), w.next(), w.next())
+        if let (Some(kind), Some(sha), Some(size), Some(rel)) = (w.next(), w.next(), w.next(), w.next())
             && matches!(kind, "share" | "from" | "overlay")
             && let Ok(size) = size.parse()
         {
@@ -271,12 +263,7 @@ pub fn build(opfor: &Path, check: bool) -> Result<OverlayReport, String> {
 ///
 /// # Errors
 /// As [`build`].
-pub fn build_with(
-    opfor: &Path,
-    recipe: &Recipe,
-    check: bool,
-    ledger: bool,
-) -> Result<OverlayReport, String> {
+pub fn build_with(opfor: &Path, recipe: &Recipe, check: bool, ledger: bool) -> Result<OverlayReport, String> {
     let vdir = opfor.join("modules").join(&recipe.base);
     let pdir = module_dir(opfor);
     if !vdir.join("manifest.toml").is_file() {
@@ -285,8 +272,8 @@ pub fn build_with(
             vdir.display()
         ));
     }
-    let set: KitSet = opfor_vfs::kitsets::by_id(&recipe.kit_set)
-        .ok_or_else(|| format!("unknown kit set {}", recipe.kit_set))?;
+    let set: KitSet =
+        opfor_vfs::kitsets::by_id(&recipe.kit_set).ok_or_else(|| format!("unknown kit set {}", recipe.kit_set))?;
     // only the items whose Vanilla bundle is installed (a level not ported is not derived)
     let items: Vec<&Derive> = recipe
         .items
@@ -308,10 +295,7 @@ pub fn build_with(
             continue;
         }
         let h = hash_file(&p)?;
-        if recorded
-            .get(rel)
-            .is_none_or(|(k, sha, _)| k != "from" || *sha != h.0)
-        {
+        if recorded.get(rel).is_none_or(|(k, sha, _)| k != "from" || *sha != h.0) {
             current = false;
             if check {
                 rep.mismatches.push(format!(
@@ -351,13 +335,7 @@ pub fn build_with(
                     .as_ref()
                     .map(|(m, r)| native(&opfor.join("modules").join(m), r));
                 let w = base.as_deref().map(WeaponValues::Base);
-                let k = stamp_bundle(
-                    &p,
-                    Some("PACIFIC"),
-                    true,
-                    d.kits.then_some(&set),
-                    w.as_ref(),
-                )?;
+                let k = stamp_bundle(&p, Some("PACIFIC"), true, d.kits.then_some(&set), w.as_ref())?;
                 rep.ok += k.already_ok;
                 rep.mismatches.extend(k.mismatches);
                 levels.push(p);
@@ -369,10 +347,7 @@ pub fn build_with(
     }
 
     if current {
-        println!(
-            "[bf1943plus] overlay up to date ({} bundles of its own)",
-            items.len()
-        );
+        println!("[bf1943plus] overlay up to date ({} bundles of its own)", items.len());
     } else {
         // 2. rebuild: the old overlay out of the ledger first (its files go), then each bundle copied and derived
         if ledger && owned(opfor)? {
@@ -385,24 +360,16 @@ pub fn build_with(
             let src = native(&vdir, &d.rel);
             let dst = native(&pdir, &d.rel);
             if let Some(parent) = dst.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+                fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
             }
-            fs::copy(&src, &dst)
-                .map_err(|e| format!("copy {} -> {}: {e}", src.display(), dst.display()))?;
+            fs::copy(&src, &dst).map_err(|e| format!("copy {} -> {}: {e}", src.display(), dst.display()))?;
             if d.reads_bundle() {
                 let base = d
                     .values
                     .as_ref()
                     .map(|(m, r)| native(&opfor.join("modules").join(m), r));
                 let w = base.as_deref().map(WeaponValues::Base);
-                stamp_bundle(
-                    &dst,
-                    Some("PACIFIC"),
-                    false,
-                    d.kits.then_some(&set),
-                    w.as_ref(),
-                )?;
+                stamp_bundle(&dst, Some("PACIFIC"), false, d.kits.then_some(&set), w.as_ref())?;
                 levels.push(dst);
             }
             rep.rebuilt += 1;
@@ -501,12 +468,7 @@ fn check_or_apply_screens(
     }
     for d in items.iter().filter(|d| d.weapons) {
         let startup = native(pdir, &d.rel);
-        let w = crate::weapons1943::apply_weapon_presentation_to(
-            &startup,
-            std::slice::from_ref(set),
-            levels,
-            check,
-        )?;
+        let w = crate::weapons1943::apply_weapon_presentation_to(&startup, std::slice::from_ref(set), levels, check)?;
         rep.ok += w.already_ok;
         rep.mismatches.extend(w.mismatches);
         for warning in &w.warnings {
@@ -525,10 +487,8 @@ fn owned(opfor: &Path) -> Result<bool, String> {
 }
 
 fn open_ledger(opfor: &Path) -> Result<xenolith_ledger::ledger::Ledger, String> {
-    let mut led =
-        xenolith_ledger::ledger::Ledger::with_root(opfor, &opfor.join("ledger").join("opfor"));
-    led.recover(false)
-        .map_err(|e| format!("ledger recovery failed: {e}"))?;
+    let mut led = xenolith_ledger::ledger::Ledger::with_root(opfor, &opfor.join("ledger").join("opfor"));
+    led.recover(false).map_err(|e| format!("ledger recovery failed: {e}"))?;
     Ok(led)
 }
 
@@ -542,10 +502,7 @@ mod tests {
         assert_eq!(r.base, "bf1943");
         assert_eq!(r.kit_set, opfor_vfs::kitsets::BF1943_PACIFIC);
         assert_eq!(Some(r.kit_set.as_str()), EraId::Bf1943Plus.kit_set());
-        assert_eq!(
-            Some(r.base.as_str()),
-            EraId::Bf1943Plus.base().map(EraId::slug)
-        );
+        assert_eq!(Some(r.base.as_str()), EraId::Bf1943Plus.base().map(EraId::slug));
         let rels: Vec<&str> = r.items.iter().map(|d| d.rel.as_str()).collect();
         assert_eq!(
             rels,
@@ -569,37 +526,23 @@ mod tests {
             assert!(d.kits && !d.deploy && !d.weapons);
             assert_eq!(
                 d.values,
-                Some((
-                    "bf1943".into(),
-                    format!("levels/{lv}/level-00.fbrb.ww2base")
-                ))
+                Some(("bf1943".into(), format!("levels/{lv}/level-00.fbrb.ww2base")))
             );
         }
         for rel in crate::deploy1943::INGAME_RELS {
             assert!(r.items.iter().any(|d| d.rel == rel && d.deploy && !d.kits));
         }
-        assert!(
-            r.items
-                .iter()
-                .any(|d| d.rel == "async/startup-00.fbrb" && d.weapons)
-        );
+        assert!(r.items.iter().any(|d| d.rel == "async/startup-00.fbrb" && d.weapons));
     }
 
     #[test]
     fn a_recipe_is_checked() {
-        let ok =
-            format!("{MAGIC_LINE}\nbase b\nkitset k\nderive a/x.fbrb kits values=b:a/x.base\n");
+        let ok = format!("{MAGIC_LINE}\nbase b\nkitset k\nderive a/x.fbrb kits values=b:a/x.base\n");
         let r = Recipe::parse(&ok).unwrap();
         assert_eq!(r.items[0].values, Some(("b".into(), "a/x.base".into())));
         assert!(Recipe::parse("base b\nkitset k\n").is_err(), "no magic");
-        assert!(
-            Recipe::parse(&format!("{MAGIC_LINE}\nkitset k\n")).is_err(),
-            "no base"
-        );
-        assert!(
-            Recipe::parse(&format!("{MAGIC_LINE}\nbase b\n")).is_err(),
-            "no kitset"
-        );
+        assert!(Recipe::parse(&format!("{MAGIC_LINE}\nkitset k\n")).is_err(), "no base");
+        assert!(Recipe::parse(&format!("{MAGIC_LINE}\nbase b\n")).is_err(), "no kitset");
         assert!(
             Recipe::parse(&format!("{MAGIC_LINE}\nbase b\nkitset k\nderive a\n")).is_err(),
             "no steps"
@@ -679,12 +622,7 @@ mod tests {
         assert!(!share.contains_key("manifest.toml"));
         // a second run finds it current; a check passes
         assert_eq!(build_with(&root, &recipe, false, false).unwrap().rebuilt, 0);
-        assert!(
-            build_with(&root, &recipe, true, false)
-                .unwrap()
-                .mismatches
-                .is_empty()
-        );
+        assert!(build_with(&root, &recipe, true, false).unwrap().mismatches.is_empty());
         // Vanilla's source changes: the check says so, a build derives again
         put(&v.join(r"levels\wake_island_s\loader-00.fbrb"), b"loader2");
         let c = build_with(&root, &recipe, true, false).unwrap();

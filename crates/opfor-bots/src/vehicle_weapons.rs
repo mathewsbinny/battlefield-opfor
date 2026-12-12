@@ -144,12 +144,7 @@ pub type OwnedGuns = Vec<(u8, VehicleGun)>;
 
 /// Each gun with the seat it belongs to.
 #[must_use]
-pub fn owned_guns(
-    parents: &[Option<u8>],
-    rigs: &[Rig],
-    seat_comps: &[u8],
-    guns: &[VehicleGun],
-) -> OwnedGuns {
+pub fn owned_guns(parents: &[Option<u8>], rigs: &[Rig], seat_comps: &[u8], guns: &[VehicleGun]) -> OwnedGuns {
     guns.iter()
         .filter_map(|g| seat_of_gun(parents, rigs, seat_comps, g.index).map(|s| (s, *g)))
         .collect()
@@ -158,11 +153,7 @@ pub fn owned_guns(
 /// The guns of one seat, the one on `EiaFire` (8) first.
 #[must_use]
 pub fn seat_guns(owned: &[(u8, VehicleGun)], seat_no: u8) -> Vec<VehicleGun> {
-    let mut out: Vec<VehicleGun> = owned
-        .iter()
-        .filter(|(s, _)| *s == seat_no)
-        .map(|(_, g)| *g)
-        .collect();
+    let mut out: Vec<VehicleGun> = owned.iter().filter(|(s, _)| *s == seat_no).map(|(_, g)| *g).collect();
     out.sort_by_key(|g| (g.fire_eia != 8, g.index));
     out
 }
@@ -289,10 +280,7 @@ mod tests {
             .and_then(|s| s.ammo)
             .and_then(|a| a.reading())
             .expect("coax");
-        assert_eq!(
-            (coax.capacity, coax.magazines, coax.infinite),
-            (100, 3, false)
-        );
+        assert_eq!((coax.capacity, coax.magazines, coax.infinite), (100, 3, false));
         // A fire input out of the enum is not a gun.
         m.u32(0x0600_0000 + 3 * 0x1000 + PRIMARY_FIRE_INPUT, 0xFFFF_FFFF);
         assert_eq!(guns(&m, &b).len(), 1);
@@ -363,9 +351,7 @@ mod tests {
             rotor(46, 5),
         ];
         let seats = [21u8, 26, 91, 94];
-        let rigs: Vec<Rig> = (0..4)
-            .map(|s| rig_for_seat(&parents, &r, &seats, s))
-            .collect();
+        let rigs: Vec<Rig> = (0..4).map(|s| rig_for_seat(&parents, &r, &seats, s)).collect();
         let gun = |index: u8, fire_eia: u32| VehicleGun {
             index,
             firing: 0,
@@ -375,11 +361,7 @@ mod tests {
         let idx = |v: Vec<VehicleGun>| v.iter().map(|g| g.index).collect::<Vec<_>>();
         let owned = owned_guns(&parents, &rigs, &seats, &all);
         assert_eq!(owned.len(), 3, "the gun under the chassis is nobody's");
-        assert_eq!(
-            idx(seat_guns(&owned, 0)),
-            vec![44, 45],
-            "the main gun first"
-        );
+        assert_eq!(idx(seat_guns(&owned, 0)), vec![44, 45], "the main gun first");
         assert_eq!(idx(seat_guns(&owned, 1)), vec![30]);
         assert!(seat_guns(&owned, 2).is_empty());
         assert_eq!(seat_of_gun(&parents, &rigs, &seats, 60), None);

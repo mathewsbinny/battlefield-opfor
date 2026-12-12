@@ -51,8 +51,7 @@ impl Sighting {
             self.conc,
             self.stance,
             self.target_seated,
-            self.fill_s
-                .map_or_else(|| "null".to_string(), |f| format!("{f:.2}"))
+            self.fill_s.map_or_else(|| "null".to_string(), |f| format!("{f:.2}"))
         )
     }
 }
@@ -118,12 +117,10 @@ impl AwarenessAudit {
 
     /// Every bot's fire counters summed.
     pub fn totals(&self) -> FireGate {
-        self.fire
-            .values()
-            .fold(FireGate::default(), |a, g| FireGate {
-                fire_ticks: a.fire_ticks.saturating_add(g.fire_ticks),
-                blind_fire: a.blind_fire.saturating_add(g.blind_fire),
-            })
+        self.fire.values().fold(FireGate::default(), |a, g| FireGate {
+            fire_ticks: a.fire_ticks.saturating_add(g.fire_ticks),
+            blind_fire: a.blind_fire.saturating_add(g.blind_fire),
+        })
     }
 
     /// One bot's sightings this step, against `targets` (its enemies); `dist` gives the distance to a target.
@@ -138,9 +135,9 @@ impl AwarenessAudit {
         for t in targets {
             let key = (observer, t.id.index());
             let meter = belief.detection(t.id).map_or(0.0, |d| d.meter);
-            let visible = belief.contacts().any(|c| {
-                c.entity_id == t.id && c.currently_visible && c.source == ContactSource::Visual
-            });
+            let visible = belief
+                .contacts()
+                .any(|c| c.entity_id == t.id && c.currently_visible && c.source == ContactSource::Visual);
             if let Some(fill_s) = self.step_pair(key, meter, visible) {
                 out.push(Sighting {
                     observer,
@@ -258,9 +255,7 @@ mod tests {
             "crouch"
         );
         assert_eq!(
-            stance_name(EntityStateFlags(
-                EntityStateFlags::ALIVE.0 | EntityStateFlags::PRONE.0
-            )),
+            stance_name(EntityStateFlags(EntityStateFlags::ALIVE.0 | EntityStateFlags::PRONE.0)),
             "prone"
         );
     }
@@ -283,7 +278,11 @@ mod tests {
         for _ in 0..30 {
             assert_eq!(step(&mut a, 0.5, false), None);
         }
-        assert_eq!(step(&mut a, 1.0, true), Some(None), "a re-acquisition logged a fill time");
+        assert_eq!(
+            step(&mut a, 1.0, true),
+            Some(None),
+            "a re-acquisition logged a fill time"
+        );
         // Lost until the meter drains, then a new fill of 0.3 s.
         assert_eq!(step(&mut a, 0.2, false), None);
         assert_eq!(step(&mut a, 0.0, false), None);

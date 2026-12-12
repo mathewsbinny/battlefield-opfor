@@ -143,11 +143,7 @@ impl HudDataModel {
 
     /// Translate a PC Frostbite pushed HUD event into console-pull state updates.
     /// Returns any console-expected event name to emit downstream.
-    pub fn translate_pushed_event(
-        &mut self,
-        event_name: &str,
-        args: &[&str],
-    ) -> Option<&'static str> {
+    pub fn translate_pushed_event(&mut self, event_name: &str, args: &[&str]) -> Option<&'static str> {
         match event_name {
             "deathServer" | "deathLocal" => {
                 let killer = args.first().copied().unwrap_or("").to_string();
@@ -195,12 +191,7 @@ impl HudDataModel {
 
     /// Answer a console HUD `extern.*` pull (`HUD_GETTER_ADDR` `0x00777B30`).
     #[must_use]
-    pub fn lookup_hud_extern(
-        &self,
-        key: &str,
-        player_name: &str,
-        player_tag: &str,
-    ) -> Option<ExternValue> {
+    pub fn lookup_hud_extern(&self, key: &str, player_name: &str, player_tag: &str) -> Option<ExternValue> {
         if !matches!(self.mode, ModeId::Bf1943 | ModeId::Bfbc1) {
             return None;
         }
@@ -226,10 +217,7 @@ impl HudDataModel {
                     .score_events
                     .iter()
                     .map(|e| {
-                        ExternValue::Array(vec![
-                            ExternValue::OwnedStr(e.label.clone()),
-                            ExternValue::Int(e.points),
-                        ])
+                        ExternValue::Array(vec![ExternValue::OwnedStr(e.label.clone()), ExternValue::Int(e.points)])
                     })
                     .collect();
                 Some(ExternValue::Array(rows))
@@ -281,22 +269,13 @@ impl HudDataModel {
                 Some(ExternValue::Array(rows))
             }
             "damageLevels" => Some(ExternValue::Array(
-                self.damage_levels
-                    .iter()
-                    .map(|&v| ExternValue::Int(v))
-                    .collect(),
+                self.damage_levels.iter().map(|&v| ExternValue::Int(v)).collect(),
             )),
             "vehWpns" => Some(ExternValue::Array(
-                self.veh_wpns
-                    .iter()
-                    .map(|w| ExternValue::OwnedStr(w.clone()))
-                    .collect(),
+                self.veh_wpns.iter().map(|w| ExternValue::OwnedStr(w.clone())).collect(),
             )),
             "rplWpns" => Some(ExternValue::Array(
-                self.rpl_wpns
-                    .iter()
-                    .map(|w| ExternValue::OwnedStr(w.clone()))
-                    .collect(),
+                self.rpl_wpns.iter().map(|w| ExternValue::OwnedStr(w.clone())).collect(),
             )),
             "actionState" => Some(ExternValue::Int(self.action_state)),
             "autoinject" => Some(ExternValue::Int(i32::from(self.autoinject_ready))),
@@ -415,10 +394,7 @@ mod tests {
                 ExternValue::Int(100),
             ])]))
         );
-        assert_eq!(
-            hud.translate_pushed_event("rankUp", &["Sergeant"]),
-            Some("popupRankup")
-        );
+        assert_eq!(hud.translate_pushed_event("rankUp", &["Sergeant"]), Some("popupRankup"));
         assert_eq!(
             hud.lookup_hud_extern("popupRankup", "Player", "OPFO"),
             Some(ExternValue::OwnedStr("Sergeant".into()))
@@ -454,14 +430,7 @@ mod tests {
             hud.lookup_hud_extern("getGold", "Player", "OPFO"),
             Some(ExternValue::Int(2))
         );
-        for scalar in [
-            "actionState",
-            "ammoCrate",
-            "lmsShow",
-            "hitA",
-            "infAmmo",
-            "vdd",
-        ] {
+        for scalar in ["actionState", "ammoCrate", "lmsShow", "hitA", "infAmmo", "vdd"] {
             assert!(
                 matches!(
                     hud.lookup_hud_extern(scalar, "Player", "OPFO"),

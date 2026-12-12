@@ -79,14 +79,9 @@ pub struct IsoIndex {
 }
 
 pub fn index_iso(iso_path: &Path) -> Result<IsoIndex, String> {
-    let mut fp =
-        File::open(iso_path).map_err(|e| format!("open ISO {}: {e}", iso_path.display()))?;
-    let base = xiso::find_partition(&mut fp).map_err(|e| {
-        format!(
-            "not a recognized Xbox 360 XDVDFS ISO ({e}): {}",
-            iso_path.display()
-        )
-    })?;
+    let mut fp = File::open(iso_path).map_err(|e| format!("open ISO {}: {e}", iso_path.display()))?;
+    let base = xiso::find_partition(&mut fp)
+        .map_err(|e| format!("not a recognized Xbox 360 XDVDFS ISO ({e}): {}", iso_path.display()))?;
     let (root_sector, root_size) = xiso::root(&mut fp, base)
         .map_err(|e| format!("read XDVDFS root: {e}"))?
         .ok_or_else(|| format!("truncated XDVDFS root descriptor: {}", iso_path.display()))?;
@@ -95,30 +90,19 @@ pub fn index_iso(iso_path: &Path) -> Result<IsoIndex, String> {
     let mut files = BTreeMap::new();
     for (raw_path, sector, size) in entries {
         let rel = String::from_utf8_lossy(&raw_path).to_ascii_lowercase();
-        files.insert(
-            rel,
-            (base + u64::from(sector) * xiso::SECTOR, u64::from(size)),
-        );
+        files.insert(rel, (base + u64::from(sector) * xiso::SECTOR, u64::from(size)));
     }
     Ok(IsoIndex { files })
 }
 
-pub(crate) fn copy_iso_range(
-    fp: &mut File,
-    offset: u64,
-    size: u64,
-    out: &mut File,
-) -> Result<(), String> {
-    fp.seek(SeekFrom::Start(offset))
-        .map_err(|e| format!("ISO seek: {e}"))?;
+pub(crate) fn copy_iso_range(fp: &mut File, offset: u64, size: u64, out: &mut File) -> Result<(), String> {
+    fp.seek(SeekFrom::Start(offset)).map_err(|e| format!("ISO seek: {e}"))?;
     let mut remaining = size;
     let mut buf = vec![0u8; 4 * 1024 * 1024];
     while remaining > 0 {
         let want = (remaining as usize).min(buf.len());
-        fp.read_exact(&mut buf[..want])
-            .map_err(|e| format!("ISO read: {e}"))?;
-        out.write_all(&buf[..want])
-            .map_err(|e| format!("write: {e}"))?;
+        fp.read_exact(&mut buf[..want]).map_err(|e| format!("ISO read: {e}"))?;
+        out.write_all(&buf[..want]).map_err(|e| format!("write: {e}"))?;
         remaining -= want as u64;
     }
     Ok(())
@@ -154,9 +138,7 @@ pub(crate) fn write_fbrb(
         },
         entries: entries.to_vec(),
     };
-    let bytes = b
-        .to_bytes()
-        .map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
     if let Some(p) = path.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
     }
@@ -234,9 +216,7 @@ pub(crate) fn build_loc_bin(tag: &[u8], entries: &BTreeMap<u32, Vec<u8>>) -> Vec
 // ---------------------------------------------------------------------------
 
 pub(crate) fn flag_val(args: &[String], flag: &str) -> Option<PathBuf> {
-    args.windows(2)
-        .find(|w| w[0] == flag)
-        .map(|w| PathBuf::from(&w[1]))
+    args.windows(2).find(|w| w[0] == flag).map(|w| PathBuf::from(&w[1]))
 }
 
 // ---------------------------------------------------------------------------
@@ -245,8 +225,7 @@ pub(crate) fn flag_val(args: &[String], flag: &str) -> Option<PathBuf> {
 
 pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), String> {
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
-    let bfbc2 = flag_val(args, "--bfbc2")
-        .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
+    let bfbc2 = flag_val(args, "--bfbc2").unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
     let iso = flag_val(args, "--iso").or_else(|| crate::datapath::bfbc1_iso(default_root));
 
     let xenolith = opfor.join("utility").join("xenolith.exe");
@@ -297,10 +276,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
                 "menu/hud/hud_multiplayer-00.fbrb",
             ),
         ] {
-            let dst_mod = opfor
-                .join("modules")
-                .join("bfbc1")
-                .join(mod_rel.replace('/', "\\"));
+            let dst_mod = opfor.join("modules").join("bfbc1").join(mod_rel.replace('/', "\\"));
             // ported on every run, so a re-port after a xenolith change replaces an old conversion (APT-REPORT-01: the
             // HUDs converted before BF43-FIX-10 kept static text the game cannot draw)
             if let Some(&(off, sz)) = idx.files.get(iso_rel) {
@@ -334,19 +310,13 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
                         String::from_utf8_lossy(&res.stderr)
                     ));
                 }
-                println!(
-                    "[hud] Extracted & ported {iso_rel} -> {}",
-                    dst_mod.display()
-                );
+                println!("[hud] Extracted & ported {iso_rel} -> {}", dst_mod.display());
             }
         }
     }
 
     // 1. Port BFBC1 build_overlay-00.fbrb to PC via xenolith
-    let tmp_ported = std::env::temp_dir().join(format!(
-        "opfor_bfbc1_overlay_pc_{}.fbrb",
-        std::process::id()
-    ));
+    let tmp_ported = std::env::temp_dir().join(format!("opfor_bfbc1_overlay_pc_{}.fbrb", std::process::id()));
     let out = Command::new(&xenolith)
         .args([
             "port-fbrb",
@@ -375,10 +345,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
 
     let bc2_count = bc2_entries.len();
     let mut merged_fonts = bc2_entries;
-    let mut existing_lower: HashSet<String> = merged_fonts
-        .iter()
-        .map(|e| e.name.to_ascii_lowercase())
-        .collect();
+    let mut existing_lower: HashSet<String> = merged_fonts.iter().map(|e| e.name.to_ascii_lowercase()).collect();
     let mut added_fonts = 0usize;
     let mut bfbc1_loc_bin: Option<Vec<u8>> = None;
 
@@ -417,11 +384,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
     // SETUP-G3: fold `bfbc1-fonts-merge` so BFBC1's `Fonts/us_fonts.dbx` keeps all 13 stock proxies
     // plus BFBC1's 4 proxies and `MemoryReportGroup`.
     let stock_startup = [
-        bfbc2
-            .join("Dist")
-            .join("win32")
-            .join("async")
-            .join("startup-00.fbrb"),
+        bfbc2.join("Dist").join("win32").join("async").join("startup-00.fbrb"),
         opfor
             .join("engine")
             .join("Dist")
@@ -452,8 +415,19 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
             )?;
         }
         let stock_dist_fonts = [
-            bfbc2.join("Dist").join("win32").join("menu").join("shared").join("fonts_us-00.fbrb"),
-            opfor.join("engine").join("Dist").join("win32").join("menu").join("shared").join("fonts_us-00.fbrb"),
+            bfbc2
+                .join("Dist")
+                .join("win32")
+                .join("menu")
+                .join("shared")
+                .join("fonts_us-00.fbrb"),
+            opfor
+                .join("engine")
+                .join("Dist")
+                .join("win32")
+                .join("menu")
+                .join("shared")
+                .join("fonts_us-00.fbrb"),
         ]
         .into_iter()
         .find(|p| p.is_file());
@@ -461,9 +435,7 @@ pub fn cmd_bfbc1_ui_parity(default_root: &Path, args: &[String]) -> Result<(), S
             crate::bfbc1_fonts::fix_font_borders_file(&out_bfbc1_fonts, &stock_df, 3, true)?;
         }
     } else {
-        println!(
-            "[fonts] warning: stock Dist/win32/async/startup-00.fbrb not found; skipped bfbc1-fonts-merge"
-        );
+        println!("[fonts] warning: stock Dist/win32/async/startup-00.fbrb not found; skipped bfbc1-fonts-merge");
     }
 
     // 3. Additive merge of BFBC1 English localization strings into cache/overlay-00.fbrb
@@ -560,10 +532,7 @@ pub fn cmd_bfbc1_movies(default_root: &Path, args: &[String]) -> Result<(), Stri
         let name = Path::new(rel).file_name().unwrap();
         let dest = out_dir.join(name);
         if dest.is_file() && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) == sz + 8 {
-            println!(
-                "[movies] SKIP (already up-to-date): {}",
-                name.to_string_lossy()
-            );
+            println!("[movies] SKIP (already up-to-date): {}", name.to_string_lossy());
             extracted += 1;
             continue;
         }
@@ -614,8 +583,7 @@ pub fn wire_bfbc1_sp_loader_movies(opfor: &Path) -> Result<(), String> {
         if !(movie_path.is_file() && loader_path.is_file()) {
             continue;
         }
-        let movie_bytes =
-            fs::read(&movie_path).map_err(|e| format!("read {}: {e}", movie_path.display()))?;
+        let movie_bytes = fs::read(&movie_path).map_err(|e| format!("read {}: {e}", movie_path.display()))?;
         if movie_bytes.len() <= 76 || &movie_bytes[..15] != b"RES\x02BinkTexture" {
             continue;
         }
@@ -626,8 +594,7 @@ pub fn wire_bfbc1_sp_loader_movies(opfor: &Path) -> Result<(), String> {
         let (ver, mut entries) = read_fbrb(&loader_path)?;
         let mut changed = false;
         for e in &mut entries {
-            if e.type_name == "BinkMemory"
-                && (e.data.len() != raw_bink.len() || e.data.get(..16) != raw_bink.get(..16))
+            if e.type_name == "BinkMemory" && (e.data.len() != raw_bink.len() || e.data.get(..16) != raw_bink.get(..16))
             {
                 e.data = raw_bink.to_vec();
                 changed = true;
@@ -769,9 +736,7 @@ pub fn wire_bfbc1_mp_loader_screens(opfor: &Path) -> Result<(), String> {
                 }
             }
         }
-        println!(
-            "[loader] {lv}: native BFBC1 MP loader-00.fbrb ({added_screens} screen assets, 0 donor BinkMemory)"
-        );
+        println!("[loader] {lv}: native BFBC1 MP loader-00.fbrb ({added_screens} screen assets, 0 donor BinkMemory)");
     }
 
     if startup_dirty && let Some((st_ver, st_ents)) = startup_loaded {
@@ -797,12 +762,9 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let iso = flag_val(args, "--iso")
         .or_else(|| crate::datapath::bfbc1_iso(default_root))
-        .ok_or(
-            "usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]",
-        )?;
-    let bfbc2 = flag_val(args, "--bfbc2").ok_or(
-        "usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]",
-    )?;
+        .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
+    let bfbc2 = flag_val(args, "--bfbc2")
+        .ok_or("usage: opfor-cli bfbc1-mainmenu --iso <bfbc1.iso> --bfbc2 <bfbc2_dir> [--opfor <dir>]")?;
     let xenolith = opfor.join("utility").join("xenolith.exe");
     if !xenolith.is_file() {
         return Err(format!("xenolith.exe not found at {}", xenolith.display()));
@@ -852,10 +814,7 @@ pub fn cmd_bfbc1_mainmenu(default_root: &Path, args: &[String]) -> Result<(), St
     let mut out_entries = Vec::with_capacity(entries.len());
     let mut stripped = 0usize;
     for e in entries {
-        if matches!(
-            e.type_name.as_str(),
-            "XenonVertexShader" | "XenonPixelShader"
-        ) {
+        if matches!(e.type_name.as_str(), "XenonVertexShader" | "XenonPixelShader") {
             stripped += 1;
             continue;
         }
@@ -979,8 +938,7 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
     // Bridge every BFBC1 level (SP and MP) that has a converted HPD: replace legacy 8-byte FB 1.0
     // `PathDataDefinition.res` with Frostbite 1.5 `Levels/<lvl>/Precomputed/{Infantry,Vehicle}/SectorOffsets.dbx`
     // (`GameSharedResources.PathdataSectorOffsets`) so `0x00F20A33` opens `/PathData.hpd` (SETUP-G3).
-    let tmp_dbx =
-        std::env::temp_dir().join(format!("opfor_sector_offsets_{}.dbx", std::process::id()));
+    let tmp_dbx = std::env::temp_dir().join(format!("opfor_sector_offsets_{}.dbx", std::process::id()));
     let hpd_levels = bfbc1_levels_with_hpd(&out_base);
     let mut patched_levels = 0usize;
     for target in &hpd_levels {
@@ -990,8 +948,7 @@ pub fn cmd_bfbc1_navmeshes(default_root: &Path, args: &[String]) -> Result<(), S
         let (ver, mut entries) = read_fbrb(level_fbrb)?;
         let before = entries.len();
         entries.retain(|e| {
-            e.type_name != "PathDataDefinition"
-                && !e.name.to_ascii_lowercase().ends_with("/sectoroffsets.dbx")
+            e.type_name != "PathDataDefinition" && !e.name.to_ascii_lowercase().ends_with("/sectoroffsets.dbx")
         });
         let removed = before - entries.len();
 
@@ -1140,21 +1097,19 @@ fn compute_hpd_sector_offsets(hpd_path: &Path) -> Result<(i32, i32), String> {
 /// Matches Frostbite 1.5 `0x0062D8B0` (`async/<level>/cutscene/c_<md5("cutscene_" + lower_name)>`).
 pub fn md5_hex(input: &[u8]) -> String {
     const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
-        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
-        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
-        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
-        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
-        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
-        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
-        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8,
+        0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
+        0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87,
+        0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
+        0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039,
+        0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
+        0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
         0xeb86d391,
     ];
     const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
-        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
-        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14,
+        20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6,
+        10, 15, 21,
     ];
 
     let mut msg = input.to_vec();
@@ -1233,8 +1188,7 @@ pub fn cmd_bfbc1_cutscenes(default_root: &Path, args: &[String]) -> Result<(), S
     let force = args.iter().any(|a| a == "--force");
     let source_dir = flag_val(args, "--source");
     let iso = flag_val(args, "--iso").or_else(|| crate::datapath::bfbc1_iso(default_root));
-    let xenolith = flag_val(args, "--xenolith")
-        .unwrap_or_else(|| opfor.join("utility").join("xenolith.exe"));
+    let xenolith = flag_val(args, "--xenolith").unwrap_or_else(|| opfor.join("utility").join("xenolith.exe"));
     if !xenolith.is_file() {
         return Err(format!("xenolith.exe not found at {}", xenolith.display()));
     }
@@ -1265,10 +1219,7 @@ pub fn cmd_bfbc1_cutscenes(default_root: &Path, args: &[String]) -> Result<(), S
         for (rel, &(off, sz)) in &idx.files {
             if rel.starts_with("dist/xenon/async/cutscene/") && rel.ends_with("-00.fbrb") {
                 let file_name = Path::new(rel).file_name().unwrap().to_string_lossy();
-                let stem = file_name
-                    .strip_suffix("-00.fbrb")
-                    .unwrap_or(&file_name)
-                    .to_string();
+                let stem = file_name.strip_suffix("-00.fbrb").unwrap_or(&file_name).to_string();
                 let tmp_in = tmp_dir.join(file_name.as_ref());
                 let mut out = File::create(&tmp_in).map_err(|e| e.to_string())?;
                 copy_iso_range(&mut fp, off, sz, &mut out)?;

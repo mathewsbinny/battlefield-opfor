@@ -21,8 +21,8 @@ pub mod bc2_795745 {
     pub const TRANSPORT_SELECT: usize = 0x0054_AF2C;
     pub const TRANSPORT_SELECT_END: usize = 0x0054_AF42;
     pub const TRANSPORT_SELECT_BYTES: [u8; 22] = [
-        0x84, 0xDB, 0x74, 0x04, 0x33, 0xED, 0xEB, 0x0E, 0x33, 0xD2, 0x38, 0x54, 0x24, 0x1C, 0x0F,
-        0x95, 0xC2, 0x83, 0xC2, 0x01, 0x8B, 0xEA,
+        0x84, 0xDB, 0x74, 0x04, 0x33, 0xED, 0xEB, 0x0E, 0x33, 0xD2, 0x38, 0x54, 0x24, 0x1C, 0x0F, 0x95, 0xC2, 0x83,
+        0xC2, 0x01, 0x8B, 0xEA,
     ];
 
     // Mode switch (`0x0075FCB0`); gate cave (`0x75FCC0`), labels (`0x75FDA4`), and menu config
@@ -41,21 +41,14 @@ pub mod bc2_795745 {
 
     // UI manager per-frame flag update (`0x0092A160`)
     pub const UI_FLAGS: usize = 0x0092_A160;
-    pub const UI_FLAGS_PROLOGUE: [u8; 10] =
-        [0x56, 0x8B, 0xF1, 0x80, 0xBE, 0x2A, 0x3F, 0x0C, 0x00, 0x00];
+    pub const UI_FLAGS_PROLOGUE: [u8; 10] = [0x56, 0x8B, 0xF1, 0x80, 0xBE, 0x2A, 0x3F, 0x0C, 0x00, 0x00];
 
     // Main-menu FSCommand dispatcher (`0x0077BC10`)
     pub const MAIN_MENU_DISPATCHER: usize = 0x0077_BC10;
     pub const MAIN_MENU_DISPATCHER_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0x08, 0x0A, 0x00, 0x00];
 
     // Offline <4-player scoring minimum checks
-    pub const MIN_PLAYER_CHECKS: [usize; 5] = [
-        0x0086_5F36,
-        0x0086_FD12,
-        0x0084_2E6A,
-        0x0084_2E9A,
-        0x0083_B591,
-    ];
+    pub const MIN_PLAYER_CHECKS: [usize; 5] = [0x0086_5F36, 0x0086_FD12, 0x0084_2E6A, 0x0084_2E9A, 0x0083_B591];
 }
 
 pub struct GameModeState {
@@ -185,22 +178,14 @@ fn boot_settled_now() -> bool {
         .ok()
         .and_then(|g| g.map(|t| now.duration_since(t).as_secs_f32()))
         .unwrap_or(f32::MAX);
-    let since_legal = LEGAL_DONE_AT
-        .get()
-        .map(|t| now.duration_since(*t).as_secs_f32());
-    crate::display_mode::boot_settled(
-        crate::dx_overlay::game_window_visible(),
-        since_legal,
-        since_cmd,
-    )
+    let since_legal = LEGAL_DONE_AT.get().map(|t| now.duration_since(*t).as_secs_f32());
+    crate::display_mode::boot_settled(crate::dx_overlay::game_window_visible(), since_legal, since_cmd)
 }
 
 /// Decide a `changeResolution` (true: the engine must not see it now).
 #[cfg(target_arch = "x86")]
 unsafe fn guard_change_resolution(args: &str) -> bool {
-    use crate::display_mode::{
-        Action, adapter_modes, current_mode, decide, nth_eligible, parse_index,
-    };
+    use crate::display_mode::{Action, adapter_modes, current_mode, decide, nth_eligible, parse_index};
     let requested = parse_index(args).and_then(|i| nth_eligible(&unsafe { adapter_modes() }, i));
     let current = unsafe { current_mode() };
     let booting = !boot_settled_now();
@@ -296,13 +281,7 @@ unsafe fn force_exit_intro_state(reason: &str) -> bool {
         stop_b(screen as *mut c_void, std::ptr::null_mut());
     }
     let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
-    unsafe {
-        send(
-            ui as *mut c_void,
-            std::ptr::null_mut(),
-            b"exitIntroState\0".as_ptr(),
-        )
-    };
+    unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
     crate::log_line(&format!(
         "intro({reason}): ended intro list (index -> {}), sent 'exitIntroState'",
         n + 1
@@ -318,10 +297,7 @@ unsafe fn run_intro_watchdog() {
     let console = STATE
         .try_lock()
         .ok()
-        .and_then(|g| {
-            g.as_ref()
-                .map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1))
-        })
+        .and_then(|g| g.as_ref().map(|s| matches!(s.active, ModeId::Bf1943 | ModeId::Bfbc1)))
         .unwrap_or(false);
     if !console {
         return;
@@ -338,12 +314,9 @@ unsafe fn run_intro_watchdog() {
     };
     let count = list.as_ref().map_or(u32::MAX - 1, |l| l.0);
     let kick = match INTRO_WATCHDOG.try_lock() {
-        Ok(mut g) => g.get_or_insert_with(Watchdog::default).poll(
-            flag,
-            index,
-            count,
-            std::time::Instant::now(),
-        ),
+        Ok(mut g) => g
+            .get_or_insert_with(Watchdog::default)
+            .poll(flag, index, count, std::time::Instant::now()),
         Err(_) => None,
     };
     let Some(kick) = kick else { return };
@@ -404,13 +377,7 @@ unsafe fn run_intro_watchdog() {
                 stop_b(screen as *mut c_void, std::ptr::null_mut());
             }
             let _ = engine::write_u32(ui + engine::INTRO_INDEX, n + 1);
-            unsafe {
-                send(
-                    ui as *mut c_void,
-                    std::ptr::null_mut(),
-                    b"exitIntroState\0".as_ptr(),
-                )
-            };
+            unsafe { send(ui as *mut c_void, std::ptr::null_mut(), b"exitIntroState\0".as_ptr()) };
             crate::log_line(&format!(
                 "intro: forced the end of the list (index -> {}), sent 'exitIntroState'",
                 n + 1
@@ -481,25 +448,26 @@ static AUTOSTART_LEVEL: Mutex<Option<String>> = Mutex::new(None);
 #[cfg(target_arch = "x86")]
 static READY_SIGNALED: AtomicBool = AtomicBool::new(false);
 
-/// Run a main-menu command through the game's dispatcher (the `[dev] start_command` trigger); false before the
-/// main menu has been seen.
+/// Run a main-menu command the way the menu sends it (the `[dev] start_command` trigger): through the host's own
+/// dispatcher detour, so the host's handling applies (the Offline Matches `startFindServer` / quick-match routes, the
+/// console remaps, the list padding) before the game's dispatcher. Calling the game's dispatcher directly skipped
+/// them: `startFindServer` reached the engine's online search and crashed at 0x5FD30A (round PLAY1). False before
+/// the main menu has been seen.
 #[cfg(target_arch = "x86")]
 pub fn run_main_menu_command(name: &str, args: &str) -> bool {
     let menu = live_menu_self();
-    let Some(&orig) = ORIG_MAIN_MENU_DISP.get() else {
+    if ORIG_MAIN_MENU_DISP.get().is_none() {
         return false;
-    };
+    }
     if menu == 0 {
         return false;
     }
     let (Ok(n), Ok(a)) = (std::ffi::CString::new(name), std::ffi::CString::new(args)) else {
         return false;
     };
-    crate::log_line(&format!(
-        "dev trigger: main-menu command '{name}' ('{args}')"
-    ));
+    crate::log_line(&format!("dev trigger: main-menu command '{name}' ('{args}')"));
     unsafe {
-        orig(
+        detour_main_menu_disp(
             menu as *mut c_void,
             std::ptr::null_mut(),
             n.as_ptr().cast(),
@@ -606,11 +574,7 @@ unsafe fn sync_mode_buffers(mode: ModeId, label_8: &[u8; 8]) {
         };
         let bytes = name.as_bytes();
         for i in 0..32 {
-            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() {
-                bytes[i]
-            } else {
-                0
-            };
+            MENU_CONFIG_BUF[i] = if i < 31 && i < bytes.len() { bytes[i] } else { 0 };
         }
         if mode.engine_mode() == 0 {
             crate::log_line(&format!(
@@ -635,12 +599,7 @@ pub unsafe fn install_all() -> usize {
     let mut installed = 0usize;
 
     // 1. Local in-memory multiplayer transport (`0x0054AF2C`)
-    if unsafe {
-        bytes_match(
-            bc2_795745::TRANSPORT_SELECT,
-            &bc2_795745::TRANSPORT_SELECT_BYTES,
-        )
-    } {
+    if unsafe { bytes_match(bc2_795745::TRANSPORT_SELECT, &bc2_795745::TRANSPORT_SELECT_BYTES) } {
         let stub = unsafe {
             win32::VirtualAlloc(
                 std::ptr::null_mut(),
@@ -651,8 +610,8 @@ pub unsafe fn install_all() -> usize {
         };
         if !stub.is_null() {
             let head: [u8; 23] = [
-                0x84, 0xDB, 0x75, 0x18, 0x80, 0x7C, 0x24, 0x18, 0x00, 0x75, 0x11, 0x33, 0xD2, 0x38,
-                0x54, 0x24, 0x1C, 0x0F, 0x95, 0xC2, 0x42, 0x8B, 0xEA,
+                0x84, 0xDB, 0x75, 0x18, 0x80, 0x7C, 0x24, 0x18, 0x00, 0x75, 0x11, 0x33, 0xD2, 0x38, 0x54, 0x24, 0x1C,
+                0x0F, 0x95, 0xC2, 0x42, 0x8B, 0xEA,
             ];
             unsafe {
                 std::ptr::copy_nonoverlapping(head.as_ptr(), stub, head.len());
@@ -680,9 +639,7 @@ pub unsafe fn install_all() -> usize {
 
                 let mut jump = [0x90u8; 22];
                 jump[0] = 0xE9;
-                jump[1..5].copy_from_slice(
-                    &rel32(bc2_795745::TRANSPORT_SELECT, stub as usize).to_le_bytes(),
-                );
+                jump[1..5].copy_from_slice(&rel32(bc2_795745::TRANSPORT_SELECT, stub as usize).to_le_bytes());
                 if write_code(bc2_795745::TRANSPORT_SELECT, &jump) {
                     installed += 1;
                 }
@@ -701,8 +658,7 @@ pub unsafe fn install_all() -> usize {
             set_game_mod_entry as *const c_void,
         )
     } {
-        let _ = ORIG_SET_GAME_MOD
-            .set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
+        let _ = ORIG_SET_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, SetGameModFn>(tramp) });
         installed += 1;
     }
 
@@ -714,8 +670,7 @@ pub unsafe fn install_all() -> usize {
             detour_extern_getter as *const c_void,
         )
     } {
-        let _ = ORIG_EXTERN_GETTER
-            .set(unsafe { std::mem::transmute::<*const c_void, ExternGetterFn>(tramp) });
+        let _ = ORIG_EXTERN_GETTER.set(unsafe { std::mem::transmute::<*const c_void, ExternGetterFn>(tramp) });
         installed += 1;
     }
 
@@ -740,8 +695,7 @@ pub unsafe fn install_all() -> usize {
             detour_parse_game_mod as *const c_void,
         )
     } {
-        let _ = ORIG_PARSE_GAME_MOD
-            .set(unsafe { std::mem::transmute::<*const c_void, ParseGameModFn>(tramp) });
+        let _ = ORIG_PARSE_GAME_MOD.set(unsafe { std::mem::transmute::<*const c_void, ParseGameModFn>(tramp) });
         installed += 1;
     }
 
@@ -753,8 +707,7 @@ pub unsafe fn install_all() -> usize {
             detour_ui_flags as *const c_void,
         )
     } {
-        let _ =
-            ORIG_UI_FLAGS.set(unsafe { std::mem::transmute::<*const c_void, UiFlagsFn>(tramp) });
+        let _ = ORIG_UI_FLAGS.set(unsafe { std::mem::transmute::<*const c_void, UiFlagsFn>(tramp) });
         installed += 1;
     }
 
@@ -766,8 +719,7 @@ pub unsafe fn install_all() -> usize {
             detour_main_menu_disp as *const c_void,
         )
     } {
-        let _ = ORIG_MAIN_MENU_DISP
-            .set(unsafe { std::mem::transmute::<*const c_void, MainMenuDispFn>(tramp) });
+        let _ = ORIG_MAIN_MENU_DISP.set(unsafe { std::mem::transmute::<*const c_void, MainMenuDispFn>(tramp) });
         installed += 1;
     }
 
@@ -890,9 +842,7 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
         .and_then(|g| g.as_ref().map(|s| s.active))
         .unwrap_or(ModeId::Bfbc2);
     // ONS-M1: host-fed Onslaught page commands (BFBC2 era)
-    if active_mode == ModeId::Bfbc2
-        && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) }
-    {
+    if active_mode == ModeId::Bfbc2 && unsafe { crate::onslaught_hud::handle_command(&cname, &cargs) } {
         return;
     }
     // Unified console-menu command registry (XBM2 + LV1 + XBM3) for BF1943 & BFBC1
@@ -979,8 +929,7 @@ fn menu_pointer_frame() {
             g.as_ref().map(|st| {
                 (
                     !st.custom_menu_active()
-                        && (st.scene == crate::ui_state::GameScene::InMenu
-                            || crate::era_ui::is_ingame_menu_open()),
+                        && (st.scene == crate::ui_state::GameScene::InMenu || crate::era_ui::is_ingame_menu_open()),
                     st.input_device == crate::ui_state::InputDevice::KeyboardMouse,
                 )
             })
@@ -1047,9 +996,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
         }
     }
     if let Some(lvl) = deploy_lvl {
-        crate::log_line(&format!(
-            "ui_state: deploying into '{lvl}' from in-game menu"
-        ));
+        crate::log_line(&format!("ui_state: deploying into '{lvl}' from in-game menu"));
         unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
     }
     if let Some(target_era) = switch_era {
@@ -1094,9 +1041,7 @@ unsafe extern "fastcall" fn detour_ui_flags(ui: *mut c_void, edx: *mut c_void) {
                 let direct_lvl = AUTOSTART_LEVEL.lock().ok().and_then(|mut g| g.take());
                 if let Some(lvl) = direct_lvl {
                     crate::ui_state::set_scene(crate::ui_state::GameScene::InMatch);
-                    crate::log_line(&format!(
-                        "UiFlags: direct-to-map launch -> queue_host_local('{lvl}')"
-                    ));
+                    crate::log_line(&format!("UiFlags: direct-to-map launch -> queue_host_local('{lvl}')"));
                     unsafe { crate::server_browser::queue_host_local(ui, &lvl) };
                     let _ = SWITCH_DONE_AT.set(std::time::Instant::now());
                 } else {
@@ -1224,9 +1169,7 @@ unsafe extern "cdecl" fn detour_parse_game_mod(s: *const u8) -> i32 {
         .unwrap_or(ModeId::Bfbc2);
     let tag = read_level_tag(s);
     if tag.is_none() && s.is_null() {
-        return ORIG_PARSE_GAME_MOD
-            .get()
-            .map_or(0, |&orig| unsafe { orig(s) });
+        return ORIG_PARSE_GAME_MOD.get().map_or(0, |&orig| unsafe { orig(s) });
     }
     let era = level_era(tag.as_deref(), session);
     let engine = level_engine_mode(era);
@@ -1312,11 +1255,7 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
                 if from_menu { "menu" } else { "replay" },
                 spec.slug,
                 spec.label,
-                if before == resolved {
-                    ""
-                } else {
-                    " [era changed]"
-                }
+                if before == resolved { "" } else { " [era changed]" }
             ));
         }
     }
@@ -1326,11 +1265,7 @@ unsafe extern "C" fn set_game_mod_impl(ui: *mut c_void, mode: i32, ret: usize) {
 }
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_extern_getter(
-    menu: *mut c_void,
-    edx: *mut c_void,
-    name_ptr: *const u8,
-) -> u32 {
+unsafe extern "fastcall" fn detour_extern_getter(menu: *mut c_void, edx: *mut c_void, name_ptr: *const u8) -> u32 {
     if let Some(name) = unsafe { win32::from_ansi_ptr(name_ptr) } {
         let make_int: MakeIntFn = unsafe { std::mem::transmute(bc2_795745::MAKE_INT) };
         if let Ok(guard) = STATE.lock() {
@@ -1366,8 +1301,7 @@ unsafe extern "fastcall" fn detour_extern_getter(
                         return unsafe { make_int(1) };
                     }
                     _ => {
-                        if let Some(val) = crate::console_menu::lookup_extern_live(st.active, &name)
-                        {
+                        if let Some(val) = crate::console_menu::lookup_extern_live(st.active, &name) {
                             return unsafe { crate::console_menu::extern_to_apt(&val) };
                         }
                     }
@@ -1392,16 +1326,26 @@ unsafe extern "fastcall" fn detour_extern_getter(
 mod tests {
     use super::*;
 
+    /// The `[dev] start_command` trigger runs through the host's dispatcher detour, never straight into the game's
+    /// dispatcher: that skipped the host's Offline Matches routes and `startFindServer` crashed at 0x5FD30A (PLAY1).
+    /// The function is x86-only, so its source is checked.
+    #[test]
+    fn dev_start_command_goes_through_the_host_dispatcher() {
+        let src = include_str!("hooks.rs");
+        let start = src
+            .find("pub fn run_main_menu_command(")
+            .expect("run_main_menu_command");
+        // the function's closing brace is the first one at column 0 (LF or CRLF checkouts alike)
+        let body = &src[start..start + src[start..].find("\n}").expect("end of fn")];
+        assert!(body.contains("detour_main_menu_disp("), "{body}");
+        assert!(!body.contains("orig("), "{body}");
+    }
+
     /// Native eras 0..3: both replays and menu calls map directly to their native era, with
     /// out-of-range values clamped to 0 (`ERA-NAT-2`).
     #[test]
     fn setter_replays_and_menu_codes_use_native_eras() {
-        for era in [
-            ModeId::Bfbc2,
-            ModeId::Vietnam,
-            ModeId::Bf1943,
-            ModeId::Bfbc1,
-        ] {
+        for era in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
             assert_eq!(setter_request(false, era.engine_mode(), era), era);
             assert_eq!(setter_request(false, 0, era), ModeId::Bfbc2);
         }
@@ -1417,14 +1361,8 @@ mod tests {
 
     #[test]
     fn list_requests_always_carry_two_fields() {
-        assert_eq!(
-            pad_list_request("requestLBList", "").as_deref(),
-            Some("0,0")
-        );
-        assert_eq!(
-            pad_list_request("requestFLList", "3").as_deref(),
-            Some("3,0")
-        );
+        assert_eq!(pad_list_request("requestLBList", "").as_deref(), Some("0,0"));
+        assert_eq!(pad_list_request("requestFLList", "3").as_deref(), Some("3,0"));
         assert_eq!(
             pad_list_request("requestLBList", ",7").as_deref(),
             Some("7,0"),

@@ -233,10 +233,7 @@ static VIRTUAL: Mutex<Option<VirtualPad>> = Mutex::new(None);
 fn read_virtual() -> Option<XInputGamepad> {
     let mut g = VIRTUAL.lock().ok()?;
     let vp = g.as_mut()?;
-    if vp
-        .read_at
-        .is_none_or(|t| t.elapsed() >= Duration::from_millis(15))
-    {
+    if vp.read_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(15)) {
         vp.read_at = Some(Instant::now());
         match std::fs::metadata(&vp.path).and_then(|m| m.modified()) {
             Ok(m) if Some(m) == vp.modified => {}
@@ -281,12 +278,9 @@ fn xinput() -> Option<XInputGetStateFn> {
         ] {
             let h = unsafe { crate::win32::LoadLibraryA(dll.as_ptr()) };
             if !h.is_null() {
-                let p =
-                    unsafe { crate::win32::GetProcAddress(h, c"XInputGetState".as_ptr().cast()) };
+                let p = unsafe { crate::win32::GetProcAddress(h, c"XInputGetState".as_ptr().cast()) };
                 if !p.is_null() {
-                    return Some(unsafe {
-                        std::mem::transmute::<*const std::ffi::c_void, XInputGetStateFn>(p)
-                    });
+                    return Some(unsafe { std::mem::transmute::<*const std::ffi::c_void, XInputGetStateFn>(p) });
                 }
             }
         }
@@ -315,10 +309,7 @@ fn read_xinput() -> Option<XInputGamepad> {
         crate::log_line(&format!("pad: XInput slot {i} gone"));
         slot.index = None;
     }
-    if slot
-        .scanned
-        .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
-    {
+    if slot.scanned.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
         return None;
     }
     slot.scanned = Some(Instant::now());
@@ -360,18 +351,11 @@ pub fn init(opfor_root: &Path, ini: &str) {
         LOOK_SPEED.store(v.to_bits(), Ordering::Relaxed);
         crate::log_line(&format!("pad: look speed x{v}"));
     }
-    let env = std::env::var("OPFOR_VIRTUAL_PAD")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-    let cfg =
-        env.or_else(|| crate::ini::get(ini, "dev", "virtual_pad").filter(|v| !v.trim().is_empty()));
+    let env = std::env::var("OPFOR_VIRTUAL_PAD").ok().filter(|v| !v.trim().is_empty());
+    let cfg = env.or_else(|| crate::ini::get(ini, "dev", "virtual_pad").filter(|v| !v.trim().is_empty()));
     if let Some(v) = cfg {
         let p = PathBuf::from(v.trim());
-        let path = if p.is_absolute() {
-            p
-        } else {
-            opfor_root.join(p)
-        };
+        let path = if p.is_absolute() { p } else { opfor_root.join(p) };
         crate::log_line(&format!("pad: virtual pad from {}", path.display()));
         if let Ok(mut g) = VIRTUAL.lock() {
             *g = Some(VirtualPad {
@@ -392,9 +376,7 @@ pub fn init(opfor_root: &Path, ini: &str) {
 /// the player's own file when it is the game's current form (`MapDataVersion` 11 and up), else the install's base
 /// map (`cache\input\base`, from `opfor-cli input-maps`). A file is written only when something changed.
 pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Path>) {
-    use opfor_vfs::inputmap::{
-        Doc, MAP_DATA_VERSION, USER_MAPS, apply_layout, layout_for, retire_rows, retired_for,
-    };
+    use opfor_vfs::inputmap::{Doc, MAP_DATA_VERSION, USER_MAPS, apply_layout, layout_for, retire_rows, retired_for};
     let layout = layout_for(folder);
     let retired = retired_for(folder);
     let base = install_root.map(|r| r.join("cache").join("input").join("base"));
@@ -411,9 +393,7 @@ pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Pa
             Doc::parse(&std::fs::read_to_string(p).ok()?).ok()
         });
         let Some(mut doc) = doc else {
-            crate::log_line(&format!(
-                "pad: no {map} input map to bind (run `opfor-cli input-maps`)"
-            ));
+            crate::log_line(&format!("pad: no {map} input map to bind (run `opfor-cli input-maps`)"));
             continue;
         };
         let retired_rows = retire_rows(&mut doc, map, &retired).unwrap_or_default();
@@ -425,8 +405,7 @@ pub fn install_bindings(input_dir: &Path, folder: &str, install_root: Option<&Pa
             Ok(changes) => {
                 let _ = std::fs::create_dir_all(input_dir);
                 let tmp = path.with_extension("dbx.tmp");
-                let written = std::fs::write(&tmp, doc.to_game_xml())
-                    .and_then(|()| std::fs::rename(&tmp, &path));
+                let written = std::fs::write(&tmp, doc.to_game_xml()).and_then(|()| std::fs::rename(&tmp, &path));
                 match written {
                     Ok(()) => {
                         total += changes.len();
@@ -482,11 +461,7 @@ fn game_frame() -> Option<PadFrame> {
     let focused = src == Source::Virtual || unsafe { *(APP_ACTIVE as *const u8) } != 0;
     #[cfg(not(target_arch = "x86"))]
     let focused = src == Source::Virtual;
-    let gp = if focused {
-        gp
-    } else {
-        XInputGamepad::default()
-    };
+    let gp = if focused { gp } else { XInputGamepad::default() };
     let prev = PREV_BUTTONS.swap(gp.buttons, Ordering::AcqRel);
     let mode = active_mode();
     if crate::controller::gamepad_active(&gp) && !FED.swap(true, Ordering::AcqRel) {
@@ -504,10 +479,7 @@ type PadUpdateFn = unsafe extern "fastcall" fn(*mut std::ffi::c_void, *mut std::
 static ORIG_PAD_UPDATE: OnceLock<PadUpdateFn> = OnceLock::new();
 
 #[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn detour_pad_update(
-    pad: *mut std::ffi::c_void,
-    edx: *mut std::ffi::c_void,
-) {
+unsafe extern "fastcall" fn detour_pad_update(pad: *mut std::ffi::c_void, edx: *mut std::ffi::c_void) {
     if pad.is_null() {
         return;
     }
@@ -557,15 +529,12 @@ pub unsafe fn install() -> usize {
         crate::log_line("pad: the pad update does not match build 795745; pad feed off");
         return 0;
     };
-    let _ = ORIG_PAD_UPDATE
-        .set(unsafe { std::mem::transmute::<*const std::ffi::c_void, PadUpdateFn>(tramp) });
+    let _ = ORIG_PAD_UPDATE.set(unsafe { std::mem::transmute::<*const std::ffi::c_void, PadUpdateFn>(tramp) });
     if unsafe { crate::hooks::patch_verified(NO_DEVICE_JE, &NO_DEVICE_JE_BYTES, &[0x90; 6]) } {
         crate::log_line("pad: pad feed installed (update detoured, no-device branch removed)");
         2
     } else {
-        crate::log_line(
-            "pad: the client input's branch does not match; only a DirectInput pad is fed",
-        );
+        crate::log_line("pad: the client input's branch does not match; only a DirectInput pad is fed");
         1
     }
 }
@@ -583,12 +552,7 @@ mod tests {
 
     #[test]
     fn buttons_land_on_the_idb_order() {
-        let f = frame_from(
-            &gp(xb::A | xb::DPAD_LEFT | xb::BACK | xb::RB),
-            ModeId::Bfbc2,
-            0,
-            false,
-        );
+        let f = frame_from(&gp(xb::A | xb::DPAD_LEFT | xb::BACK | xb::RB), ModeId::Bfbc2, 0, false);
         assert_eq!(f.buttons[idb::RDOWN], 1.0);
         assert_eq!(f.buttons[idb::LLEFT], 1.0);
         assert_eq!(f.buttons[idb::ALT], 1.0);
@@ -630,15 +594,9 @@ mod tests {
         // BF1943 / BFBC1: RB next, LB previous.
         for mode in [ModeId::Bf1943, ModeId::Bfbc1] {
             let f = frame_from(&gp(xb::RB), mode, 0, false);
-            assert_eq!(
-                (f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]),
-                (1.0, 0.0)
-            );
+            assert_eq!((f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]), (1.0, 0.0));
             let f = frame_from(&gp(xb::LB), mode, 0, false);
-            assert_eq!(
-                (f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]),
-                (0.0, 1.0)
-            );
+            assert_eq!((f.buttons[idb::RTOPRIGHT], f.buttons[idb::RTOPLEFT]), (0.0, 1.0));
             let f = frame_from(&gp(xb::Y), mode, 0, false);
             assert_eq!(f.buttons[idb::RTOPRIGHT], 0.0);
         }
@@ -741,10 +699,7 @@ mod tests {
         assert!(first.contains("IDB_Rtrigger"), "fire bound on RT");
         // A second run changes nothing.
         install_bindings(&input, "BFBC2", Some(&dir.join("install")));
-        assert_eq!(
-            std::fs::read_to_string(input.join("infantry.dbx")).unwrap(),
-            first
-        );
+        assert_eq!(std::fs::read_to_string(input.join("infantry.dbx")).unwrap(), first);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

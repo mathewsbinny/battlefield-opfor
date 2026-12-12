@@ -113,10 +113,7 @@ impl EraConvention {
         let low = level_id.to_ascii_lowercase();
         if low.starts_with("nam_") {
             Self::for_mode(ModeId::Vietnam)
-        } else if low.starts_with("ww2_")
-            || low.starts_with("pac_")
-            || low.starts_with("1943_")
-        {
+        } else if low.starts_with("ww2_") || low.starts_with("pac_") || low.starts_with("1943_") {
             Self::for_mode(ModeId::Bf1943)
         } else if low.starts_with("bc1_") {
             Self::for_mode(ModeId::Bfbc1)
@@ -211,9 +208,7 @@ fn copy_tree_files(
             }
             copy_tree_files(src_root, &p, dst_root, hashes, installed)?;
         } else if p.is_file() {
-            let rel = p
-                .strip_prefix(src_root)
-                .map_err(|e| format!("strip_prefix: {e}"))?;
+            let rel = p.strip_prefix(src_root).map_err(|e| format!("strip_prefix: {e}"))?;
             let rel_s = rel.to_string_lossy().replace('\\', "/");
             let low = rel_s.to_ascii_lowercase();
             if !(low.ends_with(".fbrb") || low.ends_with(".res") || low.ends_with(".dbx")) {
@@ -221,8 +216,7 @@ fn copy_tree_files(
             }
             let dest = dst_root.join(rel);
             if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+                fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
             }
             let bytes = fs::read(&p).map_err(|e| format!("read {}: {e}", p.display()))?;
             let h = sha256_hex(&bytes);
@@ -296,10 +290,7 @@ pub fn install_map_export(
         &mut bundles_installed,
     )?;
     if !hashes.contains_key("level-00.fbrb") {
-        return Err(format!(
-            "no level-00.fbrb found in {}",
-            src_level_dir.display()
-        ));
+        return Err(format!("no level-00.fbrb found in {}", src_level_dir.display()));
     }
 
     // 2. Keep stage snapshot for idempotent rebuilds / reverts (AU4-DS-12)
@@ -317,15 +308,19 @@ pub fn install_map_export(
     let ai_dest_base = mod_dir.join("ai").join("levels").join(&spec.level_id);
     for domain in ["infantry", "vehicle", "naval", "air"] {
         let candidates = [
-            stage_dir.join("ai").join("levels").join(&spec.level_id).join(domain).join("pathdata.hpd"),
+            stage_dir
+                .join("ai")
+                .join("levels")
+                .join(&spec.level_id)
+                .join(domain)
+                .join("pathdata.hpd"),
             stage_dir.join("ai").join(domain).join("pathdata.hpd"),
             stage_dir.join(domain).join("pathdata.hpd"),
         ];
         if let Some(src_hpd) = candidates.into_iter().find(|p| p.is_file()) {
             let dst_hpd = ai_dest_base.join(domain).join("pathdata.hpd");
             if let Some(parent) = dst_hpd.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+                fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
             }
             let bytes = fs::read(&src_hpd).map_err(|e| format!("read {}: {e}", src_hpd.display()))?;
             hashes.insert(format!("ai/{domain}/pathdata.hpd"), sha256_hex(&bytes));
@@ -337,9 +332,15 @@ pub fn install_map_export(
     // 4. Write opfor-mapedit-installed.json record with SHA-256 checksums
     let mut rec = String::from("{\n");
     rec.push_str(&format!("  \"level_id\": \"{}\",\n", spec.level_id));
-    rec.push_str(&format!("  \"display_name\": \"{}\",\n", spec.display_name.replace('"', "\\\"")));
+    rec.push_str(&format!(
+        "  \"display_name\": \"{}\",\n",
+        spec.display_name.replace('"', "\\\"")
+    ));
     rec.push_str(&format!("  \"era\": \"{}\",\n", spec.era.slug));
-    rec.push_str(&format!("  \"matchmaking_mod_id\": \"{}\",\n", spec.era.matchmaking_mod_id));
+    rec.push_str(&format!(
+        "  \"matchmaking_mod_id\": \"{}\",\n",
+        spec.era.matchmaking_mod_id
+    ));
     rec.push_str(&format!("  \"gamemode\": \"{}\",\n", spec.gamemode));
     rec.push_str(&format!("  \"max_players\": {},\n", spec.max_players));
     rec.push_str("  \"files\": {\n");
@@ -348,8 +349,7 @@ pub fn install_map_export(
         rec.push_str(&format!("    \"{k}\": \"{v}\"{comma}\n"));
     }
     rec.push_str("  }\n}\n");
-    fs::write(dest_dir.join(RECORD_FILE), rec)
-        .map_err(|e| format!("write {RECORD_FILE}: {e}"))?;
+    fs::write(dest_dir.join(RECORD_FILE), rec).map_err(|e| format!("write {RECORD_FILE}: {e}"))?;
 
     // 5. Ensure era manifest exists so VfsRouter & sync-cache discover the module
     if !mod_dir.join("manifest.toml").is_file() {
@@ -380,11 +380,7 @@ pub fn install_map_export(
 }
 
 /// Remove a previously installed map export (refuses if not a mapedit install).
-pub fn uninstall_map_export(
-    opfor_root: &Path,
-    era: EraConvention,
-    level_id: &str,
-) -> Result<(), String> {
+pub fn uninstall_map_export(opfor_root: &Path, era: EraConvention, level_id: &str) -> Result<(), String> {
     let mod_dir = opfor_root.join("modules").join(era.slug);
     let dest_dir = mod_dir.join("levels").join(level_id);
     if !dest_dir.join(RECORD_FILE).is_file() {
@@ -393,8 +389,7 @@ pub fn uninstall_map_export(
             dest_dir.display()
         ));
     }
-    fs::remove_dir_all(&dest_dir)
-        .map_err(|e| format!("remove {}: {e}", dest_dir.display()))?;
+    fs::remove_dir_all(&dest_dir).map_err(|e| format!("remove {}: {e}", dest_dir.display()))?;
     let ai_dir = mod_dir.join("ai").join("levels").join(level_id);
     if ai_dir.is_dir() {
         let _ = fs::remove_dir_all(&ai_dir);
@@ -524,11 +519,7 @@ pub fn build_spec_from_stage(stage_dir: &Path, args: &[String]) -> Result<MapIns
         .map(|p| p.to_string_lossy().into_owned())
         .or_else(|| json_string_field(&stage_txt, "level_id"))
         .or_else(|| json_string_field(&stage_txt, "level"))
-        .or_else(|| {
-            stage_dir
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-        })
+        .or_else(|| stage_dir.file_name().map(|n| n.to_string_lossy().into_owned()))
         .ok_or("could not determine level id (pass --level <id> or include stage.json)")?;
 
     let era = flag_val(args, "--era")
@@ -620,10 +611,7 @@ pub fn cmd_mapedit_uninstall(default_root: &Path, args: &[String]) -> Result<(),
         .and_then(|p| EraConvention::parse_era(&p.to_string_lossy()))
         .unwrap_or_else(|| EraConvention::infer_from_level_id(&level));
     uninstall_map_export(&opfor, era, &level)?;
-    println!(
-        "[mapedit-uninstall] removed '{}' from era '{}'",
-        level, era.slug
-    );
+    println!("[mapedit-uninstall] removed '{}' from era '{}'", level, era.slug);
     Ok(())
 }
 
@@ -657,7 +645,10 @@ mod tests {
     fn mv0_12_era_conventions_cover_all_four_eras() {
         assert_eq!(EraConvention::parse_era("bfbc2").unwrap().matchmaking_mod_id, "BC2");
         assert_eq!(EraConvention::parse_era("vietnam").unwrap().matchmaking_mod_id, "NAM");
-        assert_eq!(EraConvention::parse_era("bf1943").unwrap().matchmaking_mod_id, "PACIFIC");
+        assert_eq!(
+            EraConvention::parse_era("bf1943").unwrap().matchmaking_mod_id,
+            "PACIFIC"
+        );
         assert_eq!(EraConvention::parse_era("bfbc1").unwrap().matchmaking_mod_id, "BC1");
         assert_eq!(EraConvention::infer_from_level_id("nam_custom_01").slug, "vietnam");
         assert_eq!(EraConvention::infer_from_level_id("ww2_midway").slug, "bf1943");
@@ -698,9 +689,22 @@ mod tests {
         assert_eq!(rep.bundles_installed.len(), 6);
         assert_eq!(rep.navmeshes_installed, vec!["infantry", "vehicle", "naval", "air"]);
         assert!(opfor.join("modules/bf1943/levels/ww2_midway/vo/en-00.fbrb").is_file());
-        assert!(opfor.join("modules/bf1943/levels/ww2_midway/ui/minimap-00.fbrb").is_file());
-        assert!(opfor.join("modules/bf1943/ai/levels/ww2_midway/naval/pathdata.hpd").is_file());
-        assert!(opfor.join("modules/bf1943/levels/ww2_midway").join(RECORD_FILE).is_file());
+        assert!(
+            opfor
+                .join("modules/bf1943/levels/ww2_midway/ui/minimap-00.fbrb")
+                .is_file()
+        );
+        assert!(
+            opfor
+                .join("modules/bf1943/ai/levels/ww2_midway/naval/pathdata.hpd")
+                .is_file()
+        );
+        assert!(
+            opfor
+                .join("modules/bf1943/levels/ww2_midway")
+                .join(RECORD_FILE)
+                .is_file()
+        );
 
         let maps_txt = fs::read_to_string(opfor.join("config/maps.ini")).unwrap();
         assert!(maps_txt.contains("[Levels/ww2_midway]"));

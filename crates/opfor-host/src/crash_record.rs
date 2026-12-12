@@ -37,14 +37,10 @@ pub struct Record {
     pub first_chance: u32,
 }
 
-const REG_NAMES: [&str; 9] = [
-    "Eax", "Ebx", "Ecx", "Edx", "Esi", "Edi", "Ebp", "Esp", "Eip",
-];
+const REG_NAMES: [&str; 9] = ["Eax", "Ebx", "Ecx", "Edx", "Esi", "Edi", "Ebp", "Esp", "Eip"];
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 impl Record {
@@ -114,11 +110,7 @@ pub const GAME_IMAGE: std::ops::Range<u32> = 0x0040_0000..0x01D1_3000;
 /// The module + offset of an address: the game image, the host image (`host_range`), else `other` (a loaded DLL's
 /// name and base, if the address lies in one).
 #[must_use]
-pub fn module_of(
-    addr: u32,
-    host_range: std::ops::Range<u32>,
-    other: Option<(&str, u32)>,
-) -> String {
+pub fn module_of(addr: u32, host_range: std::ops::Range<u32>, other: Option<(&str, u32)>) -> String {
     if GAME_IMAGE.contains(&addr) {
         // the image base is GAME_IMAGE.start (0x00400000), so the offset is the RVA
         return format!("frostbite.bin+0x{:X}", addr - GAME_IMAGE.start);
@@ -135,12 +127,7 @@ pub fn module_of(
 /// The hook in play: for a game address the patch sites within 0x40 bytes (a fault in or just after a patched
 /// range), for a host address the registered detour entry at or below it (`near`, with the distance into it).
 #[must_use]
-pub fn hook_label(
-    addr: u32,
-    in_host: bool,
-    sites: &[(usize, &str)],
-    near: Option<(usize, usize)>,
-) -> Option<String> {
+pub fn hook_label(addr: u32, in_host: bool, sites: &[(usize, &str)], near: Option<(usize, usize)>) -> Option<String> {
     if in_host {
         return near.map(|(site, off)| {
             let id = sites.iter().find(|(a, _)| *a == site).map_or("?", |(_, n)| n);
@@ -182,9 +169,7 @@ mod runtime {
     fn other_module(addr: u32) -> Option<(String, u32)> {
         let mut m: *mut c_void = std::ptr::null_mut();
         // FROM_ADDRESS | UNCHANGED_REFCOUNT
-        if unsafe { GetModuleHandleExW(0x4 | 0x2, addr as usize as *const u16, &mut m) } == 0
-            || m.is_null()
-        {
+        if unsafe { GetModuleHandleExW(0x4 | 0x2, addr as usize as *const u16, &mut m) } == 0 || m.is_null() {
             return None;
         }
         let mut buf = [0u16; 260];
@@ -200,11 +185,7 @@ mod runtime {
         } else {
             other_module(addr)
         };
-        super::module_of(
-            addr,
-            host.clone(),
-            other.as_ref().map(|(n, b)| (n.as_str(), *b)),
-        )
+        super::module_of(addr, host.clone(), other.as_ref().map(|(n, b)| (n.as_str(), *b)))
     }
 
     fn is_code(addr: u32, host: &std::ops::Range<u32>) -> bool {
@@ -214,11 +195,7 @@ mod runtime {
     }
 
     /// Collect the record from the exception pointers (`[record, context]`), every read guarded.
-    unsafe fn collect(
-        ep: *const [usize; 2],
-        source: &'static str,
-        first_chance: u32,
-    ) -> Option<Record> {
+    unsafe fn collect(ep: *const [usize; 2], source: &'static str, first_chance: u32) -> Option<Record> {
         let read = |a: usize| crate::levelfix::seh::read_u32(a);
         let ep = ep as usize;
         let rec = read(ep)? as usize;
@@ -226,8 +203,8 @@ mod runtime {
         let code = read(rec)?;
         let addr = read(rec + 12)?;
         let nparams = read(rec + 16).unwrap_or(0);
-        let access = (code == 0xC000_0005 && nparams >= 2)
-            .then(|| (read(rec + 20).unwrap_or(0), read(rec + 24).unwrap_or(0)));
+        let access =
+            (code == 0xC000_0005 && nparams >= 2).then(|| (read(rec + 20).unwrap_or(0), read(rec + 24).unwrap_or(0)));
         let mut regs = [0u32; 9];
         if ctx != 0 {
             // x86 CONTEXT: edi 0x9C, esi 0xA0, ebx 0xA4, edx 0xA8, ecx 0xAC, eax 0xB0, ebp 0xB4, eip 0xB8, esp 0xC4
@@ -253,28 +230,15 @@ mod runtime {
             }
         }
         let in_host = host.contains(&addr);
-        let sites: Vec<(usize, &str)> = crate::patch_sites::SITES
-            .iter()
-            .map(|s| (s.address, s.id))
-            .collect();
-        let hook = super::hook_label(
-            addr,
-            in_host,
-            &sites,
-            crate::levelfix::hits::hook_near(addr as usize),
-        )
-        .or_else(|| {
-            // a fault in a module or in the game's code under a host hook: the innermost host return address
-            stack.iter().find(|a| host.contains(a)).and_then(|&a| {
-                super::hook_label(
-                    a,
-                    true,
-                    &sites,
-                    crate::levelfix::hits::hook_near(a as usize),
-                )
-                .map(|h| format!("called from {} ({h})", module_of(a, &host)))
-            })
-        });
+        let sites: Vec<(usize, &str)> = crate::patch_sites::SITES.iter().map(|s| (s.address, s.id)).collect();
+        let hook =
+            super::hook_label(addr, in_host, &sites, crate::levelfix::hits::hook_near(addr as usize)).or_else(|| {
+                // a fault in a module or in the game's code under a host hook: the innermost host return address
+                stack.iter().find(|a| host.contains(a)).and_then(|&a| {
+                    super::hook_label(a, true, &sites, crate::levelfix::hits::hook_near(a as usize))
+                        .map(|h| format!("called from {} ({h})", module_of(a, &host)))
+                })
+            });
         Some(Record {
             code,
             addr,
@@ -292,9 +256,7 @@ mod runtime {
     /// `crash mem:` lines: for the access target and each register that is a user-mode address, the region's
     /// `VirtualQuery` facts (allocation base, state, protection, type) and the first 48 bytes there (guarded reads).
     fn memory_lines(r: &Record) -> Vec<String> {
-        const NAMES: [&str; 9] = [
-            "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip",
-        ];
+        const NAMES: [&str; 9] = ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "eip"];
         let mut what: Vec<(String, u32)> = Vec::new();
         if let Some((_, target)) = r.access {
             what.push(("target".into(), target));
@@ -371,10 +333,7 @@ mod runtime {
         }
         let mut t = SystemTime::default();
         unsafe { GetLocalTime(&mut t) };
-        format!(
-            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-            t.y, t.mo, t.d, t.h, t.mi, t.s
-        )
+        format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.y, t.mo, t.d, t.h, t.mi, t.s)
     }
 
     /// Report a crash once per process: `crashreport.xml` and the crash line, written on this thread now (the logger
@@ -382,15 +341,11 @@ mod runtime {
     pub unsafe fn report(ep: *const [usize; 2], source: &'static str, first_chance: u32) -> bool {
         // each way out is logged (VR2's V7: a report that never appeared had to be told apart from one never asked)
         if ep.is_null() {
-            crate::log_line_sync(&format!(
-                "crash record: {source}: no exception pointers - not reported"
-            ));
+            crate::log_line_sync(&format!("crash record: {source}: no exception pointers - not reported"));
             return false;
         }
         if REPORTED.swap(true, Ordering::AcqRel) {
-            crate::log_line_sync(&format!(
-                "crash record: {source}: already reported in this process"
-            ));
+            crate::log_line_sync(&format!("crash record: {source}: already reported in this process"));
             return false;
         }
         let Some(r) = (unsafe { collect(ep, source, first_chance) }) else {
@@ -421,10 +376,7 @@ mod runtime {
             crate::log_line_sync(&l);
         }
         if let Err(e) = &wrote_xml {
-            crate::log_line_sync(&format!(
-                "crash record: {} not written ({e})",
-                xml.display()
-            ));
+            crate::log_line_sync(&format!("crash record: {} not written ({e})", xml.display()));
         }
         if let Err(e) = &wrote_log {
             crate::log_line_sync(&format!("crash record: opfor_crash.log not written ({e})"));
@@ -456,8 +408,7 @@ unsafe extern "system" fn engine_frame_filter(ep: *const [usize; 2]) -> i32 {
             crate::first_chance_count(),
         )
     };
-    let f: unsafe extern "system" fn(*const [usize; 2]) -> i32 =
-        unsafe { std::mem::transmute(ENGINE_CRASH_FILTER) };
+    let f: unsafe extern "system" fn(*const [usize; 2]) -> i32 = unsafe { std::mem::transmute(ENGINE_CRASH_FILTER) };
     let verdict = unsafe { f(ep) };
     // EXCEPTION_EXECUTE_HANDLER: the main loop's handler ends the game through exit(0); the process exit code
     // becomes the exception's (VR3's A2)
@@ -484,13 +435,7 @@ pub unsafe fn install() -> bool {
     let rel = (engine_frame_filter as *const () as usize).wrapping_sub(at + 5) as u32;
     let mut new = [0xE8u8, 0, 0, 0, 0];
     new[1..].copy_from_slice(&rel.to_le_bytes());
-    unsafe {
-        crate::hooks::patch_verified(
-            ENGINE_FRAME_FILTER_CALL,
-            &ENGINE_FRAME_FILTER_CALL_BYTES,
-            &new,
-        )
-    }
+    unsafe { crate::hooks::patch_verified(ENGINE_FRAME_FILTER_CALL, &ENGINE_FRAME_FILTER_CALL_BYTES, &new) }
 }
 
 #[cfg(test)]
@@ -531,13 +476,8 @@ mod tests {
         assert!(x.contains("<categoryid> 0x74EAB3</categoryid>"));
         assert!(x.contains("<stack> 0xFA1ADD 0x920237 0x952657</stack>"));
         assert!(x.contains("<contextdata>registers: Eax 00000030, Ebx 0fa59d80, Ecx 00000000, Edx 00000001, Esi 001ae768, Edi 0fadc178, Ebp 001ae7ec, Esp 001ae730, Eip 0074eab3</contextdata>"));
-        assert!(
-            x.contains("<type>crash</type>")
-                && x.contains("<createtime>2026-11-28 03:30:00</createtime>")
-        );
-        assert!(x.contains(
-            "<opfor_code>0xC0000005</opfor_code><opfor_access>0 0x00000034</opfor_access>"
-        ));
+        assert!(x.contains("<type>crash</type>") && x.contains("<createtime>2026-11-28 03:30:00</createtime>"));
+        assert!(x.contains("<opfor_code>0xC0000005</opfor_code><opfor_access>0 0x00000034</opfor_access>"));
         assert!(x.contains("<opfor_hook>patch site 0x0074EAB3 lf.vo.sp_74eab3_guard</opfor_hook>"));
         // every register name the reader looks for, each followed by 8 hex digits
         for n in REG_NAMES {
@@ -545,21 +485,14 @@ mod tests {
             assert!(x[at..at + 8].bytes().all(|b| b.is_ascii_hexdigit()), "{n}");
         }
         let l = sample().line();
-        assert!(l.starts_with(
-            "CRASH code=0xC0000005 eip=0x0074EAB3 (frostbite.bin+0x34EAB3) rw=0 target=0x00000034"
-        ));
-        assert!(
-            l.contains("ret=[0x00FA1ADD 0x00920237 0x00952657] thread=34452 via top-level filter")
-        );
+        assert!(l.starts_with("CRASH code=0xC0000005 eip=0x0074EAB3 (frostbite.bin+0x34EAB3) rw=0 target=0x00000034"));
+        assert!(l.contains("ret=[0x00FA1ADD 0x00920237 0x00952657] thread=34452 via top-level filter"));
     }
 
     #[test]
     fn modules_and_hooks_are_named() {
         let host = 0x0030_0000..0x003A_6000;
-        assert_eq!(
-            module_of(0x0074_EAB3, host.clone(), None),
-            "frostbite.bin+0x34EAB3"
-        );
+        assert_eq!(module_of(0x0074_EAB3, host.clone(), None), "frostbite.bin+0x34EAB3");
         assert_eq!(module_of(0x0035_70D0, host.clone(), None), "host+0x570D0");
         assert_eq!(
             module_of(0x77BA_1819, host.clone(), Some(("ntdll.dll", 0x77B5_0000))),
