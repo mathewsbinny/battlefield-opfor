@@ -36,7 +36,7 @@ main_popups.apt 13C41 96 00 00 01 00 00 00 BC 64 03 00 -> B5 7F 59 17 59 17 59 1
 # constant (0x55B, as in list 0x364C0). Sharing 0x364C0 crashed the game while loading the menus.
 main_popups.apt 364BC 5A 05 00 00 -> 5B 05 00 00   # PushData list: reg2 -> reg1
 
-# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+# Controller menus (battlefield-opfor's docs/dev/explanation/engine/menus-and-apt.md): the console pad navigation map
 main_popups.apt 16890 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
 # Controller menus: the Player Profile dialog (account dialog, see above) navigates menuTexts then menuCheckboxes
 # with the pad; its checkboxes are off screen (see above), so the list becomes empty. The removed PushData lists

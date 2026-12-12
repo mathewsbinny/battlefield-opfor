@@ -121,12 +121,7 @@ pub struct PreflightOpts {
 pub fn free_disk_bytes(path: &Path) -> Option<u64> {
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetDiskFreeSpaceExW(
-            dir: *const u16,
-            free_avail: *mut u64,
-            total: *mut u64,
-            total_free: *mut u64,
-        ) -> i32;
+        fn GetDiskFreeSpaceExW(dir: *const u16, free_avail: *mut u64, total: *mut u64, total_free: *mut u64) -> i32;
     }
     let mut probe = path.to_path_buf();
     while !probe.exists() {
@@ -232,17 +227,10 @@ pub fn validate_xiso_magic(path: &Path) -> Result<u64, String> {
         0x1830_0000 + 32 * 2048, // XGD1
     ];
     let mut f = File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
-    let len = f
-        .metadata()
-        .map_err(|e| format!("stat {}: {e}", path.display()))?
-        .len();
+    let len = f.metadata().map_err(|e| format!("stat {}: {e}", path.display()))?.len();
     let mut buf = [0u8; 20];
     for &off in OFFSETS {
-        if off + 20 <= len
-            && f.seek(SeekFrom::Start(off)).is_ok()
-            && f.read_exact(&mut buf).is_ok()
-            && buf == SIG
-        {
+        if off + 20 <= len && f.seek(SeekFrom::Start(off)).is_ok() && f.read_exact(&mut buf).is_ok() && buf == SIG {
             return Ok(off);
         }
     }
@@ -274,11 +262,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
     for req in ["Dist", "Package"] {
         let p = opts.bfbc2.join(req);
         if p.is_dir() {
-            rep.push(
-                format!("bfbc2.{req}"),
-                Level::Pass,
-                format!("found {}", p.display()),
-            );
+            rep.push(format!("bfbc2.{req}"), Level::Pass, format!("found {}", p.display()));
         } else {
             rep.push(
                 format!("bfbc2.{req}"),
@@ -295,11 +279,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
         .filter(|m| opts.bfbc2.join(m).is_file())
         .collect();
     if found_rome.is_empty() {
-        rep.push(
-            "bfbc2.clean",
-            Level::Pass,
-            "no Project Rome hook DLLs in stock folder",
-        );
+        rep.push("bfbc2.clean", Level::Pass, "no Project Rome hook DLLs in stock folder");
     } else {
         rep.push(
             "bfbc2.clean",
@@ -361,10 +341,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
             Ok(off) => rep.push(
                 "source.bfbc1_iso",
                 Level::Pass,
-                format!(
-                    "valid Xbox 360 XISO at offset 0x{off:X} ({})",
-                    iso.display()
-                ),
+                format!("valid Xbox 360 XISO at offset 0x{off:X} ({})", iso.display()),
             ),
             Err(e) => rep.push("source.bfbc1_iso", Level::Fail, e),
         }
@@ -380,12 +357,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
             Err(e) => rep.push("source.bf1943_xbla", Level::Fail, e),
         }
         // WW2B4: Pacific War presence checks (Vietnam DLC & BFBC2 sp_01 campaign bundle)
-        let has_vietnam = opts
-            .bfbc2
-            .join("Package")
-            .join("levels")
-            .join("nam_mp_002")
-            .is_dir();
+        let has_vietnam = opts.bfbc2.join("Package").join("levels").join("nam_mp_002").is_dir();
         let has_sp01 = opts
             .bfbc2
             .join("Dist")
@@ -410,10 +382,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
             rep.push(
                 "bf1943.prereqs",
                 Level::Warn,
-                format!(
-                    "WW2B4 prerequisite(s) missing in stock BFBC2: {}",
-                    missing.join(", ")
-                ),
+                format!("WW2B4 prerequisite(s) missing in stock BFBC2: {}", missing.join(", ")),
             );
         }
     }
@@ -441,21 +410,14 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
                 need_disk as f64 / (1024.0 * 1024.0 * 1024.0)
             ),
         ),
-        None => rep.push(
-            "system.disk",
-            Level::Warn,
-            "could not query free disk space",
-        ),
+        None => rep.push("system.disk", Level::Warn, "could not query free disk space"),
     }
 
     match total_ram_bytes() {
         Some(ram) if ram >= MIN_RAM_BYTES => rep.push(
             "system.ram",
             Level::Pass,
-            format!(
-                "{:.1} GiB RAM installed",
-                ram as f64 / (1024.0 * 1024.0 * 1024.0)
-            ),
+            format!("{:.1} GiB RAM installed", ram as f64 / (1024.0 * 1024.0 * 1024.0)),
         ),
         Some(ram) => rep.push(
             "system.ram",
@@ -474,8 +436,7 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
 
 /// CLI entrypoint: `opfor-cli preflight --bfbc2 <dir> [--opfor <dir>] [--xenolith <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--min-disk-gb <n>] [--json]`
 pub fn cmd_preflight(root: &Path, args: &[String]) -> Result<(), String> {
-    let bfbc2 = flag_val(args, "--bfbc2")
-        .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
+    let bfbc2 = flag_val(args, "--bfbc2").unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
     let xenolith = flag_val(args, "--xenolith");
     let bfbc1_iso = flag_val(args, "--bfbc1-iso");
@@ -618,11 +579,7 @@ mod tests {
             min_disk_bytes: Some(1),
         });
         assert!(rep.has_failures());
-        assert!(
-            rep.items
-                .iter()
-                .any(|i| i.id == "bfbc2.exe" && i.level == Level::Fail)
-        );
+        assert!(rep.items.iter().any(|i| i.id == "bfbc2.exe" && i.level == Level::Fail));
         assert!(
             rep.items
                 .iter()

@@ -23,8 +23,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 
 use nemesis_ai::{
-    AgentPerformanceProfile, AgentRole, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
-    SquadAction, TacticalAgentManager, TelemetryMask, ZoneObjective,
+    AgentPerformanceProfile, AgentRole, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier, SquadAction,
+    TacticalAgentManager, TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
 use nemesis_nav::{NavEvent, NavMesh, PolyFlags, PolyId, WaypointGraph};
@@ -32,9 +32,9 @@ use nemesis_nav::{NavEvent, NavMesh, PolyFlags, PolyId, WaypointGraph};
 use crate::causeway_events::{FeedCounters, VehicleTracker};
 use crate::causeway_nav::{Bc2Vehicle, CausewayConfig, NavBackendChoice, NavHandle};
 use nemesis_proto::{
-    Aabb, ActionFlags, AgentCommand, EntityId, EntitySpawn, EntityStateFlags, EntityUpdate,
-    FactionId, HighLevelIntent, HostCapabilities, LocomotionDomain, SeatCommand, Tick, Transform,
-    Vec3, WorldEvent, WorldSeed, WorldStepInput, ZoneId,
+    Aabb, ActionFlags, AgentCommand, EntityId, EntitySpawn, EntityStateFlags, EntityUpdate, FactionId, HighLevelIntent,
+    HostCapabilities, LocomotionDomain, SeatCommand, Tick, Transform, Vec3, WorldEvent, WorldSeed, WorldStepInput,
+    ZoneId,
 };
 
 /// Verified BFBC2 build 795745 `EntryInputState::set` (`bf1943.rs`: `STATE_SET_FN`).
@@ -67,9 +67,7 @@ const AIS_SLOT15_MOVE_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0];
 const AIS_SOLDIER_POSE: usize = 0x0058_DAB0;
 const AIS_SOLDIER_POSE_PROLOGUE: [u8; 5] = [0x8B, 0x49, 0x04, 0x8B, 0x01];
 const AIS_CONQUEST_TICKETS: usize = 0x0068_1A70;
-const AIS_CONQUEST_TICKETS_PROLOGUE: [u8; 10] = [
-    0x56, 0x8B, 0xF1, 0x83, 0xBE, 0x8C, 0x00, 0x00, 0x00, 0x00,
-];
+const AIS_CONQUEST_TICKETS_PROLOGUE: [u8; 10] = [0x56, 0x8B, 0xF1, 0x83, 0xBE, 0x8C, 0x00, 0x00, 0x00, 0x00];
 const AIS_RUSH_LIVES: usize = 0x0068_9200;
 const AIS_RUSH_LIVES_PROLOGUE: [u8; 6] = [0x83, 0xEC, 0x34, 0x56, 0x8B, 0xF1];
 const AIS_RUSH_EVENT: usize = 0x0068_97D0;
@@ -199,9 +197,7 @@ pub fn nemesis_dir_to_fb_yaw_pitch(dir_nem: Vec3) -> (f32, f32) {
 // 2. Nav Reader: pathdata.hpd (v1/v2) + NavKit / Boat-Air Traversal v3
 // ---------------------------------------------------------------------------
 // The route-graph reader lives in `hpd_nav.rs` (round NAV-HPD-FIX); these are its entry points here.
-pub use crate::hpd_nav::{
-    HpdDecodeSummary, HpdLayer, HpdRouteGraph, NavSource, resolve_level_hpds,
-};
+pub use crate::hpd_nav::{HpdDecodeSummary, HpdLayer, HpdRouteGraph, NavSource, resolve_level_hpds};
 
 /// Decodes a Kynogon `pathdata.hpd` (v1 or v2) into a `nemesis_nav::WaypointGraph` (Z up, border copies
 /// merged). Node positions are world space: the level's `SectorOffsets` place the sector grid, not the nodes.
@@ -264,8 +260,7 @@ pub fn decode_traversal_v3_sidefile(text: &str) -> (Vec<NavKitPoly>, Vec<NavKitP
                     continue;
                 };
                 let flags = parts[2];
-                let verts_fb: Vec<[f32; 3]> =
-                    parts[3..].iter().filter_map(|p| parse_vec3(p)).collect();
+                let verts_fb: Vec<[f32; 3]> = parts[3..].iter().filter_map(|p| parse_vec3(p)).collect();
                 if verts_fb.len() >= 3 {
                     polys.push(NavKitPoly {
                         id,
@@ -321,11 +316,7 @@ pub fn build_nemesis_navmesh(
         if poly.water {
             flags |= PolyFlags::WATER.0;
         }
-        let verts: Vec<Vec3> = poly
-            .verts_fb
-            .iter()
-            .map(|&v| fb_to_nemesis(offset_fb(v)))
-            .collect();
+        let verts: Vec<Vec3> = poly.verts_fb.iter().map(|&v| fb_to_nemesis(offset_fb(v))).collect();
         mesh.add_polygon(PolyId(poly.id), verts, PolyFlags(flags));
     }
 
@@ -690,11 +681,7 @@ pub fn steer_output_for(inp: &FrostbiteEntryInputState) -> causeway_steer::Steer
 /// on foot the game reads the level (held while the bot is in reach of its seat), in a seat the press (an edge to
 /// get out). Seat choices other than the game's first free seat are direct calls, not SelectEntry presses.
 #[cfg(target_arch = "x86")]
-pub fn write_entry_input_guarded(
-    state_ptr: usize,
-    input: &FrostbiteEntryInputState,
-    change_vehicle: bool,
-) {
+pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputState, change_vehicle: bool) {
     use std::ffi::c_void;
     if state_ptr < 0x1_0000 {
         return;
@@ -808,12 +795,7 @@ impl std::ops::DerefMut for AdapterSlot {
 }
 
 impl OpforNemesisAdapter {
-    pub fn new(
-        seed: u64,
-        bounds_min_fb: [f32; 3],
-        bounds_max_fb: [f32; 3],
-        default_path: ControlPath,
-    ) -> Self {
+    pub fn new(seed: u64, bounds_min_fb: [f32; 3], bounds_max_fb: [f32; 3], default_path: ControlPath) -> Self {
         let runtime = NemesisRuntime::new(RuntimeConfig {
             seed: WorldSeed(seed),
             capabilities: HostCapabilities {
@@ -823,20 +805,11 @@ impl OpforNemesisAdapter {
                 supports_vehicles: true,
                 ..HostCapabilities::default()
             },
-            replan_budget: WorkBudget {
-                max_items_per_tick: 16,
-            },
+            replan_budget: WorkBudget { max_items_per_tick: 16 },
             record_replay: false,
         });
         let bounds = Aabb::new(fb_to_nemesis(bounds_min_fb), fb_to_nemesis(bounds_max_fb));
-        let mut manager = TacticalAgentManager::new(
-            bounds,
-            2.0,
-            0.5,
-            0.0,
-            bot_sensor(),
-            TelemetryMask::NONE,
-        );
+        let mut manager = TacticalAgentManager::new(bounds, 2.0, 0.5, 0.0, bot_sensor(), TelemetryMask::NONE);
         // Theatre commanders for teams 1 and 2; teams 3 and 4 (Squad Deathmatch) get theirs when their squads are
         // first seen (`sync_squads`; round BOT-SQ1).
         let _ = manager.ensure_commander(FactionId(1));
@@ -915,11 +888,7 @@ impl OpforNemesisAdapter {
                     m.teams.iter().map(|t| t.flags_held).collect::<Vec<_>>(),
                 )
             };
-            if self
-                .manager
-                .mode_state()
-                .is_none_or(|old| key(old) != key(&st))
-            {
+            if self.manager.mode_state().is_none_or(|old| key(old) != key(&st)) {
                 crate::host::log_line(&crate::mode_state::describe(&st));
             }
             self.manager.set_mode_state(Some(st));
@@ -996,10 +965,7 @@ impl OpforNemesisAdapter {
         for cmd in commands {
             let e = cmd.entity_id.index();
             let nav = self.manager.nav_status(cmd.agent_id);
-            let contacts = self
-                .manager
-                .belief_for(cmd.agent_id)
-                .map_or(0, |b| b.contact_count());
+            let contacts = self.manager.belief_for(cmd.agent_id).map_or(0, |b| b.contact_count());
             let threat = self
                 .manager
                 .belief_for(cmd.agent_id)
@@ -1107,19 +1073,17 @@ impl OpforNemesisAdapter {
     /// A human's Ride request (`[dev] human_ride_request`), refreshed at most every 10 s.
     pub fn post_human_ride(&mut self, pid: u32, team_id: u16, pos: Vec3) {
         let now = self.manager.clock_s();
-        if self
-            .human_ride_last
-            .get(&pid)
-            .is_some_and(|&t| now - t < 10.0)
-        {
+        if self.human_ride_last.get(&pid).is_some_and(|&t| now - t < 10.0) {
             return;
         }
         self.human_ride_last.insert(pid, now);
-        let id = self
-            .manager
-            .game_squads_mut()
-            .requests_mut(FactionId(team_id))
-            .post(MemberId(pid), nemesis_ai::RequestKind::Ride, pos, None, now);
+        let id = self.manager.game_squads_mut().requests_mut(FactionId(team_id)).post(
+            MemberId(pid),
+            nemesis_ai::RequestKind::Ride,
+            pos,
+            None,
+            now,
+        );
         crate::host::log_line(&format!(
             r#"{{"ev":"bot_veh","t":{now:.1},"kind":"ride_request","human":{pid},"team":{team_id},"id":{},"pos":[{:.1},{:.1},{:.1}]}}"#,
             id.0, pos.x, pos.y, pos.z
@@ -1138,11 +1102,7 @@ impl OpforNemesisAdapter {
 
     /// Decodes a Kynogon `pathdata.hpd` file and keeps its route graph as one layer of the level's
     /// navigation (used by [`Self::select_nav_source`] when there is no side file).
-    pub fn load_hpd_bytes(
-        &mut self,
-        data: &[u8],
-        layer: HpdLayer,
-    ) -> Result<HpdDecodeSummary, String> {
+    pub fn load_hpd_bytes(&mut self, data: &[u8], layer: HpdLayer) -> Result<HpdDecodeSummary, String> {
         let graph = crate::hpd_nav::decode_hpd_route_graph(data)?;
         let summary = graph.summary();
         self.hpd_layers.push((graph, layer));
@@ -1174,10 +1134,7 @@ impl OpforNemesisAdapter {
             return NavSource::FlatGrid;
         }
         let (mesh, stats) = crate::hpd_nav::build_route_navmesh(&layers);
-        let counts = layers
-            .iter()
-            .map(|(g, l)| (*l, g.nodes.len(), g.edges.len()))
-            .collect();
+        let counts = layers.iter().map(|(g, l)| (*l, g.nodes.len(), g.edges.len())).collect();
         // BOT-39: the infantry graph as the manager's NavWorld (snapped starts and goals, A* over the edges, the
         // leg executor, terrain sight lines); the polygon mesh alone planned only from on top of a 2 m node square,
         // so bots never left their spawn on a level without a causeway bake (every BF1943 and BFBC1 level).
@@ -1229,10 +1186,7 @@ impl OpforNemesisAdapter {
     /// squads takes its squad node's active order from the command graph. The commander plans only from the team's
     /// own reports and what every player sees (`ModeState`), so this is no knowledge a human in that seat lacks.
     pub fn plan_objective_fb(&self, entity_index: u32) -> Option<[f32; 3]> {
-        let agent = self
-            .runtime
-            .agents()
-            .agent_for_entity(EntityId::new(entity_index, 0))?;
+        let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
         let m = &self.manager;
         let pos = if let Some(sq) = m.game_squads().squad_of_agent(agent) {
             sq.order
@@ -1265,11 +1219,7 @@ impl OpforNemesisAdapter {
     }
 
     /// A bot's performance profile, by entity index.
-    pub fn set_agent_performance_profile(
-        &mut self,
-        entity_index: u32,
-        profile: AgentPerformanceProfile,
-    ) {
+    pub fn set_agent_performance_profile(&mut self, entity_index: u32, profile: AgentPerformanceProfile) {
         self.setup_mut(entity_index).profile = Some(profile);
         self.apply_entity_setup();
     }
@@ -1285,16 +1235,12 @@ impl OpforNemesisAdapter {
     }
 
     pub fn import_tactical_memory(&mut self, team_id: u16, bytes: &[u8]) -> Result<(), MemoryError> {
-        self.manager
-            .import_tactical_memory(FactionId(team_id), bytes)
+        self.manager.import_tactical_memory(FactionId(team_id), bytes)
     }
 
     /// World Reader entry point: ingests a complete `FrostbiteWorldSnapshot` (entities, flags,
     /// M-COMs, tickets), steps Nemesis, and returns mapped Path A / Path B outputs.
-    pub fn ingest_world_snapshot(
-        &mut self,
-        snap: &FrostbiteWorldSnapshot,
-    ) -> &[BotControlOutput] {
+    pub fn ingest_world_snapshot(&mut self, snap: &FrostbiteWorldSnapshot) -> &[BotControlOutput] {
         self.tick += 1;
         let mut input = WorldStepInput::empty(Tick(self.tick), snap.dt_seconds.max(1.0 / 120.0));
         let replan = self.tick.is_multiple_of(commander_replan_ticks());
@@ -1346,8 +1292,7 @@ impl OpforNemesisAdapter {
                 setup.role = Some(s.role);
                 // Ensure newly spawned autonomous bots immediately receive an active map objective.
                 if setup.objective.is_none()
-                    && let Some(obj_pos) =
-                        pick_objective_fb(&snap.flags, &snap.mcoms, s.team_id, s.pos_fb, e)
+                    && let Some(obj_pos) = pick_objective_fb(&snap.flags, &snap.mcoms, s.team_id, s.pos_fb, e)
                 {
                     setup.objective = Some(fb_to_nemesis(obj_pos));
                 }
@@ -1385,7 +1330,10 @@ impl OpforNemesisAdapter {
             for v in &snap.vehicles {
                 let id = v.entity_id.index();
                 let pos = fb_to_nemesis(v.pos_fb);
-                let transform = Transform { yaw_rad: v.yaw_nem, ..Transform::from_position(pos) };
+                let transform = Transform {
+                    yaw_rad: v.yaw_nem,
+                    ..Transform::from_position(pos)
+                };
                 let flags = EntityStateFlags(if v.alive { EntityStateFlags::ALIVE.0 } else { 0 });
                 let health = if v.alive { 100.0 } else { 0.0 };
                 if self.vehicles_in_nemesis.insert(id) {
@@ -1467,10 +1415,7 @@ impl OpforNemesisAdapter {
                 .get(cmd.entity_id)
                 .copied()
                 .unwrap_or(LocomotionDomain::Foot);
-            let yaw = components
-                .transforms
-                .get(cmd.entity_id)
-                .map_or(0.0, |t| t.yaw_rad);
+            let yaw = components.transforms.get(cmd.entity_id).map_or(0.0, |t| t.yaw_rad);
             map_command_to_frostbite(cmd, domain, yaw, self.default_path)
         }));
         &self.last_outputs
@@ -1532,11 +1477,7 @@ pub fn foot_linked(nw: &dyn nemesis_nav::NavWorld, points: &[Vec3]) -> Vec<bool>
             .is_some_and(|p| p.waypoints.len() >= 2)
     };
     (0..points.len())
-        .map(|i| {
-            snap[i].is_some_and(|a| {
-                (0..points.len()).any(|j| j != i && snap[j].is_some_and(|b| linked(a, b)))
-            })
-        })
+        .map(|i| snap[i].is_some_and(|a| (0..points.len()).any(|j| j != i && snap[j].is_some_and(|b| linked(a, b)))))
         .collect()
 }
 
@@ -1589,11 +1530,7 @@ pub fn pick_objective_fb(
         .map(|m| m.pos_fb)
         .collect();
     if cands.is_empty() {
-        cands = mcoms
-            .iter()
-            .filter(|m| !m.destroyed)
-            .map(|m| m.pos_fb)
-            .collect();
+        cands = mcoms.iter().filter(|m| !m.destroyed).map(|m| m.pos_fb).collect();
     }
     if cands.is_empty() {
         cands = flags
@@ -1631,8 +1568,7 @@ static BOT_DECIDE_LINES: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_scoring_join` (BOT-MOVE1, default on).
 static BOT_SCORING_JOIN: AtomicBool = AtomicBool::new(true);
 /// The frame each player's pose was last logged at (cw13-live).
-static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> =
-    Mutex::new(std::collections::BTreeMap::new());
+static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> = Mutex::new(std::collections::BTreeMap::new());
 static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
@@ -1882,9 +1818,7 @@ impl FrameBatcher {
         let pids: Vec<u32> = self
             .picked
             .iter()
-            .filter(|(pid, o)| {
-                **o == objective && self.entities.get(pid).is_some_and(|e| e.team_id == team)
-            })
+            .filter(|(pid, o)| **o == objective && self.entities.get(pid).is_some_and(|e| e.team_id == team))
             .map(|(pid, _)| *pid)
             .collect();
         self.retarget.extend(pids);
@@ -1964,7 +1898,11 @@ impl FrameBatcher {
                 let p = [v.matrix[12], v.matrix[13], v.matrix[14]];
                 let vel = v.prev_pos.map_or([0.0; 3], |q| {
                     let d = [(p[0] - q[0]) / dt, (p[1] - q[1]) / dt, (p[2] - q[2]) / dt];
-                    if d.iter().all(|x| x.is_finite() && x.abs() < 150.0) { d } else { [0.0; 3] }
+                    if d.iter().all(|x| x.is_finite() && x.abs() < 150.0) {
+                        d
+                    } else {
+                        [0.0; 3]
+                    }
                 });
                 Some(VehicleSnap {
                     entity_id: v.entity,
@@ -2016,11 +1954,8 @@ impl FrameBatcher {
         if bases_left < 0 || self.static_mcoms.is_empty() {
             return;
         }
-        let per_stage = crate::mode_state::mcoms_per_stage(
-            self.static_mcoms.len(),
-            u32::try_from(base_count).ok(),
-            None,
-        );
+        let per_stage =
+            crate::mode_state::mcoms_per_stage(self.static_mcoms.len(), u32::try_from(base_count).ok(), None);
         let target_alive = (bases_left as usize).saturating_mul(per_stage as usize);
         let active = self.static_mcoms.iter().filter(|m| !m.destroyed).count();
         if active > target_alive {
@@ -2201,11 +2136,7 @@ impl FrameBatcher {
                 ];
                 // Clamp finite-difference velocity to guard against spawn/teleport spikes.
                 let spd_sq = raw_v[0] * raw_v[0] + raw_v[1] * raw_v[1] + raw_v[2] * raw_v[2];
-                entry.vel_fb = if spd_sq <= 120.0 * 120.0 {
-                    raw_v
-                } else {
-                    [0.0; 3]
-                };
+                entry.vel_fb = if spd_sq <= 120.0 * 120.0 { raw_v } else { [0.0; 3] };
             }
             entry.last_pos_fb = p;
             entry.has_pos = true;
@@ -2218,9 +2149,7 @@ impl FrameBatcher {
         if is_ai && alive && (!was_alive || self.retarget.contains(&pid)) {
             let planned = adapter.plan_objective_fb(pid);
             let obj = planned.or_else(|| {
-                live_pos_fb.and_then(|p| {
-                    pick_objective_fb(&self.static_flags, &self.static_mcoms, team_id, p, pid)
-                })
+                live_pos_fb.and_then(|p| pick_objective_fb(&self.static_flags, &self.static_mcoms, team_id, p, pid))
             });
             if let Some(obj) = obj {
                 self.set_objective(adapter, pid, team_id, obj, planned.is_some());
@@ -2246,12 +2175,7 @@ impl FrameBatcher {
     }
 
     /// Flushes all accumulated entities & events into a single `OpforNemesisAdapter` step.
-    pub fn flush_frame(
-        &mut self,
-        adapter: &mut OpforNemesisAdapter,
-        team1_tickets: i32,
-        team2_tickets: i32,
-    ) {
+    pub fn flush_frame(&mut self, adapter: &mut OpforNemesisAdapter, team1_tickets: i32, team2_tickets: i32) {
         if self.entities.is_empty() {
             self.seen_this_frame.clear();
             return;
@@ -2390,11 +2314,9 @@ pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<Mco
         let parts: Vec<&str> = line.split_whitespace().collect();
         match parts.first().copied() {
             Some("FLAG") if parts.len() >= 4 => {
-                if let (Ok(zone_id), Ok(owner), Some(pos_fb)) = (
-                    parts[1].parse::<u32>(),
-                    parts[2].parse::<u16>(),
-                    parse_vec3(parts[3]),
-                ) {
+                if let (Ok(zone_id), Ok(owner), Some(pos_fb)) =
+                    (parts[1].parse::<u32>(), parts[2].parse::<u16>(), parse_vec3(parts[3]))
+                {
                     flags.push(ConquestFlagSnap {
                         zone_id,
                         pos_fb,
@@ -2404,11 +2326,9 @@ pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<Mco
                 }
             }
             Some("MCOM") if parts.len() >= 4 => {
-                if let (Ok(zone_id), Ok(defender_team), Some(pos_fb)) = (
-                    parts[1].parse::<u32>(),
-                    parts[2].parse::<u16>(),
-                    parse_vec3(parts[3]),
-                ) {
+                if let (Ok(zone_id), Ok(defender_team), Some(pos_fb)) =
+                    (parts[1].parse::<u32>(), parts[2].parse::<u16>(), parse_vec3(parts[3]))
+                {
                     mcoms.push(McomSnap {
                         zone_id,
                         pos_fb,
@@ -2498,8 +2418,7 @@ pub fn install_concealment(
         Some(p) => opfor_root.join(p),
         None => level_cwnav.to_path_buf(),
     };
-    let grid = crate::causeway_nav::load_static(&path)
-        .and_then(crate::causeway_nav::concealment_grid);
+    let grid = crate::causeway_nav::load_static(&path).and_then(crate::causeway_nav::concealment_grid);
     let grass_line = format!(
         "grass {grass:?} from {from} (view scale {}, density scale {}; ViewDistance 55 draws to {} m)",
         view.view_distance_scale,
@@ -2604,12 +2523,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     } else {
         ControlPath::HybridOrder
     };
-    let mut adapter = OpforNemesisAdapter::new(
-        795_745,
-        [-2048.0, -256.0, -2048.0],
-        [2048.0, 2048.0, 2048.0],
-        path,
-    );
+    let mut adapter = OpforNemesisAdapter::new(795_745, [-2048.0, -256.0, -2048.0], [2048.0, 2048.0, 2048.0], path);
     adapter.set_squad_lead_to_human(cfg.squad_lead_to_human);
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
@@ -2661,8 +2575,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
                         s.sectors_on_offsets,
                         s.sectors,
                         match (cfg.sector_offsets, s.file_sector_offsets) {
-                            (Some(c), Some(f)) if c != f =>
-                                format!(", differs from [dev] sector_offsets {c:?}"),
+                            (Some(c), Some(f)) if c != f => format!(", differs from [dev] sector_offsets {c:?}"),
                             _ => String::new(),
                         }
                     )),
@@ -2671,10 +2584,9 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
                         full.display()
                     )),
                 },
-                Err(e) => crate::host::log_line(&format!(
-                    "opfor_nemesis: could not read HPD '{}': {e}",
-                    full.display()
-                )),
+                Err(e) => {
+                    crate::host::log_line(&format!("opfor_nemesis: could not read HPD '{}': {e}", full.display()))
+                }
             }
         }
     }
@@ -2807,8 +2719,7 @@ pub fn on_mp_round_finalize() {
     };
 
     // 1. Update & atomically save `bot_roster.toml`.
-    if let (Ok(mut roster_guard), Ok(bots_guard)) =
-        (ACTIVE_ROSTER.lock(), ACTIVE_MATCH_BOTS.lock())
+    if let (Ok(mut roster_guard), Ok(bots_guard)) = (ACTIVE_ROSTER.lock(), ACTIVE_MATCH_BOTS.lock())
         && let Some(roster) = roster_guard.as_mut()
     {
         roster.match_counter = roster.match_counter.saturating_add(1);
@@ -2844,8 +2755,7 @@ pub fn on_mp_round_finalize() {
     {
         for team in [1u16, 2u16] {
             if let Some(bytes) = adapter.export_tactical_memory(team) {
-                let mem_path =
-                    crate::bot_roster::tactical_memory_path(&opfor_root, &era_ns, &map_name, team);
+                let mem_path = crate::bot_roster::tactical_memory_path(&opfor_root, &era_ns, &map_name, team);
                 if let Some(parent) = mem_path.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
@@ -2868,7 +2778,10 @@ static SERVER_PLAYER_UPDATE_S: AtomicU32 = AtomicU32::new(0);
 /// Seconds since the first call (the clock of `SERVER_PLAYER_UPDATE_S`).
 fn update_clock_s() -> f32 {
     static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32().max(1e-3)
+    T0.get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f32()
+        .max(1e-3)
 }
 
 pub(crate) mod lock_diag {
@@ -2932,7 +2845,10 @@ pub(crate) mod lock_diag {
     /// The log line's text: misses by holding site, misses on the holder's own thread, the longest step and its
     /// thread; resets the counters.
     pub fn take_line() -> String {
-        let sites: Vec<String> = MISS_SITE.iter().map(|m| m.swap(0, Ordering::Relaxed).to_string()).collect();
+        let sites: Vec<String> = MISS_SITE
+            .iter()
+            .map(|m| m.swap(0, Ordering::Relaxed).to_string())
+            .collect();
         format!(
             "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{}",
             sites.join(","),
@@ -3009,11 +2925,7 @@ mod ais_hooks {
             },
             None,
         );
-        let ok_h = if crate::ptr::is_user_ptr(holder) {
-            holder
-        } else {
-            0
-        };
+        let ok_h = if crate::ptr::is_user_ptr(holder) { holder } else { 0 };
         let ok_p = if crate::ptr::is_user_ptr(player_mgr) {
             player_mgr
         } else {
@@ -3045,14 +2957,8 @@ mod ais_hooks {
     /// `TeamKitTable` (`*(holder + 0x04)` via `0x006C_9350` -> `0x006D_C280(team, kit_idx)`,
     /// verified in `0x0066_E7B0..0x0066_E7C4`) and assigns it to `player + 0xD24` with `AddRef`.
     /// The index stays inside the team's live kit list ([`crate::bot_squads::team_kit_index`]).
-    fn ensure_virtual_bot_kit(
-        holder: usize,
-        player: usize,
-        team_id: u16,
-        kit_idx: u32,
-    ) -> Result<usize, SpawnSkip> {
-        let existing =
-            guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
+    fn ensure_virtual_bot_kit(holder: usize, player: usize, team_id: u16, kit_idx: u32) -> Result<usize, SpawnSkip> {
+        let existing = guarded_u32(player.wrapping_add(SERVER_PLAYER_KIT_OFFSET)).unwrap_or(0) as usize;
         if crate::ptr::is_user_ptr(existing) {
             return Ok(existing);
         }
@@ -3089,8 +2995,7 @@ mod ais_hooks {
         let _ = crate::host::seh::call(
             || {
                 // `0x006D_C280` returns the kit asset ID; `0x005D_EB30` on `*[0x0156_D500]` resolves it to `SoldierKit*`.
-                let kit_id =
-                    unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit) };
+                let kit_id = unsafe { get_kit_id(tbl, std::ptr::null_mut(), u32::from(team_id), kit) };
                 let kit_reg = unsafe { *(KIT_REGISTRY_GLOBAL as *const usize) };
                 if !crate::ptr::is_user_ptr(kit_reg) {
                     return 1;
@@ -3152,11 +3057,7 @@ mod ais_hooks {
         }
     }
 
-    fn spawn_virtual_bot_once(
-        player: usize,
-        team_id: u16,
-        slot_hint: u32,
-    ) -> Result<(), (SpawnSkip, String)> {
+    fn spawn_virtual_bot_once(player: usize, team_id: u16, slot_hint: u32) -> Result<(), (SpawnSkip, String)> {
         let (holder, _) = server_context_ptrs();
         if holder == 0 {
             return Err((SpawnSkip::NoHolder, String::new()));
@@ -3192,8 +3093,7 @@ mod ais_hooks {
 
         let seh_res = crate::host::seh::call(
             || {
-                let vec_ptr =
-                    unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
+                let vec_ptr = unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team_id)) };
                 if !crate::ptr::is_user_ptr(vec_ptr) {
                     return 1;
                 }
@@ -3286,15 +3186,13 @@ mod ais_hooks {
         if mgr == 0 {
             return;
         }
-        type CreatePlayerFn =
-            unsafe extern "fastcall" fn(usize, *mut c_void, u32, *const EastlStringView) -> usize;
+        type CreatePlayerFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, *const EastlStringView) -> usize;
         type OpNewFn = unsafe extern "cdecl" fn(usize) -> usize;
         type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
         type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
 
-        let create_player: CreatePlayerFn =
-            unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
+        let create_player: CreatePlayerFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
         let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
         let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
         let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
@@ -3312,8 +3210,7 @@ mod ais_hooks {
                 && let Some(adapter) = adapter_guard.as_mut()
             {
                 for team in [1u16, 2u16] {
-                    let mem_path =
-                        crate::bot_roster::tactical_memory_path(root, &era_ns, &map_name, team);
+                    let mem_path = crate::bot_roster::tactical_memory_path(root, &era_ns, &map_name, team);
                     if let Ok(bytes) = std::fs::read(&mem_path)
                         && adapter.import_tactical_memory(team, &bytes).is_ok()
                     {
@@ -3353,13 +3250,10 @@ mod ais_hooks {
             let conn_id = 0x1000u32 + i;
             let _ = crate::host::seh::call(
                 || {
-                    player_ptr = unsafe {
-                        create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
-                    };
+                    player_ptr = unsafe { create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _) };
                     if crate::ptr::is_user_ptr(player_ptr) {
                         // Attach EntryInput (0x1A8 bytes) if not already present.
-                        let existing_ei =
-                            unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
+                        let existing_ei = unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
                         if existing_ei < 0x1_0000 {
                             let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
                             if mem >= 0x1_0000 {
@@ -3374,8 +3268,7 @@ mod ais_hooks {
                 },
                 None,
             );
-            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed)
-            {
+            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed) {
                 join_scoring(player_ptr);
             }
             if crate::ptr::is_user_ptr(player_ptr) {
@@ -3459,8 +3352,7 @@ mod ais_hooks {
     /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
     /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
     fn push_virtual_player_input(player: usize, dt: f32, inp: &FrostbiteEntryInputState, seat: SeatBits) {
-        let entry_input =
-            guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)).unwrap_or(0) as usize;
+        let entry_input = guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)).unwrap_or(0) as usize;
         if !crate::ptr::is_user_ptr(entry_input) {
             return;
         }
@@ -3554,17 +3446,12 @@ mod ais_hooks {
         //   4. `ServerEntryComponent::postInput()` (`0x006C_F8C0`)
         let soldier = call_player_soldier(player);
         let controllable = call_player_controlled_entity(player);
-        if soldier >= 0x1_0000
-            && inp.aim_yaw_rad.is_finite()
-            && inp.aim_pitch_rad.is_finite()
-        {
+        if soldier >= 0x1_0000 && inp.aim_yaw_rad.is_finite() && inp.aim_pitch_rad.is_finite() {
             type SetAimFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32, f32);
             let set_aim: SetAimFn = unsafe { std::mem::transmute(SOLDIER_SET_AIM_FN) };
             let _ = crate::host::seh::call(
                 || {
-                    unsafe {
-                        set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad)
-                    };
+                    unsafe { set_aim(soldier, std::ptr::null_mut(), inp.aim_yaw_rad, inp.aim_pitch_rad) };
                     1
                 },
                 None,
@@ -3590,8 +3477,7 @@ mod ais_hooks {
                 .then(|| probe_seats.single_stepped(controllable))
                 .flatten()
         };
-        let entry_index =
-            guarded_u32(player + crate::bot_seats::PLAYER_CONTROLLED_ENTRY).unwrap_or(0) as i32;
+        let entry_index = guarded_u32(player + crate::bot_seats::PLAYER_CONTROLLED_ENTRY).unwrap_or(0) as i32;
         let f1 = crate::bot_seats::f1_plan(ctype(controllable), stepped, entry_index);
         if !F1_LOGGED.swap(true, Ordering::Relaxed) {
             crate::host::log_line(&format!(
@@ -3605,13 +3491,12 @@ mod ais_hooks {
         }
         // The update may have seated the bot: the controlled entity is read again.
         let controllable = call_player_controlled_entity(player);
-        let target_ent = if f1.process_entry.is_some()
-            && ctype(controllable) == Some(crate::bot_seats::TYPE_SERVER_SOLDIER)
-        {
-            controllable
-        } else {
-            0
-        };
+        let target_ent =
+            if f1.process_entry.is_some() && ctype(controllable) == Some(crate::bot_seats::TYPE_SERVER_SOLDIER) {
+                controllable
+            } else {
+                0
+            };
         if crate::ptr::is_user_ptr(target_ent) {
             type ProcessEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
             let vtable = guarded_u32(target_ent).unwrap_or(0) as usize;
@@ -3621,24 +3506,13 @@ mod ais_hooks {
                 0
             };
             let probe = bot_input_probe_due(player);
-            let before = if probe {
-                read_entity_pos_fb(target_ent)
-            } else {
-                None
-            };
+            let before = if probe { read_entity_pos_fb(target_ent) } else { None };
             let mut called = false;
             if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
-                let process_fn: ProcessEntryInputFn =
-                    unsafe { std::mem::transmute(process_fn_addr) };
+                let process_fn: ProcessEntryInputFn = unsafe { std::mem::transmute(process_fn_addr) };
                 let _ = crate::host::seh::call(
                     || {
-                        unsafe {
-                            process_fn(
-                                target_ent,
-                                std::ptr::null_mut(),
-                                f1.process_entry.unwrap_or(0),
-                            )
-                        };
+                        unsafe { process_fn(target_ent, std::ptr::null_mut(), f1.process_entry.unwrap_or(0)) };
                         called = true;
                         1
                     },
@@ -3740,9 +3614,7 @@ mod ais_hooks {
         let cur = rd(entry_input + 0x1A0) as usize;
         let phys = rd(ent + 0x120) as usize;
         let pb = |o: usize| guarded_u8(phys + o).map_or(-1, i32::from);
-        let input_block: Vec<String> = (0..20)
-            .map(|i| format!("{:.2}", rf(phys + 0x120 + i * 4)))
-            .collect();
+        let input_block: Vec<String> = (0..20).map(|i| format!("{:.2}", rf(phys + 0x120 + i * 4))).collect();
         let d = match (before, after) {
             (Some(a), Some(b)) => ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt(),
             _ => -1.0,
@@ -3812,8 +3684,7 @@ mod ais_hooks {
                     );
                 }
                 for idx in 0..32u32 {
-                    let cp =
-                        unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
+                    let cp = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
                     if !crate::ptr::is_user_ptr(cp) {
                         break;
                     }
@@ -3823,15 +3694,10 @@ mod ais_hooks {
                         // A team's base point (owned by it and takeable only by it) is nobody's objective; any other
                         // point starts owned by its initial owner.
                         let data = guarded_u32(cp + 0x0C).unwrap_or(0) as usize;
-                        let side = |v: Option<u32>| {
-                            v.and_then(|t| u16::try_from(t).ok())
-                                .filter(|t| (1..=2).contains(t))
-                        };
+                        let side =
+                            |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=2).contains(t));
                         let (initial, only_by) = if crate::ptr::is_user_ptr(data) {
-                            (
-                                side(guarded_u32(data + 0x120)),
-                                side(guarded_u32(data + 0x84)),
-                            )
+                            (side(guarded_u32(data + 0x120)), side(guarded_u32(data + 0x84)))
                         } else {
                             (None, None)
                         };
@@ -3850,7 +3716,8 @@ mod ais_hooks {
                         });
                         // A squad order names its target entity: the point is zone idx + 1 (BOT-SQ1).
                         if let Ok(mut g) = SQUAD_POLLER.try_lock() {
-                            g.get_or_insert_with(SquadPoller::new).set_target(cp as u32, idx + 1, pos_fb);
+                            g.get_or_insert_with(SquadPoller::new)
+                                .set_target(cp as u32, idx + 1, pos_fb);
                         }
                     }
                 }
@@ -3895,9 +3762,7 @@ mod ais_hooks {
                 owner_team: None,
                 contested: true,
             });
-            crate::host::log_line(
-                "opfor_nemesis: 0 ServerCapturePointEntity found; seeded fallback central objective",
-            );
+            crate::host::log_line("opfor_nemesis: 0 ServerCapturePointEntity found; seeded fallback central objective");
         } else {
             crate::host::log_line(&format!(
                 "opfor_nemesis: discovered {} live Conquest capture point(s) (first={:?})",
@@ -3906,7 +3771,8 @@ mod ais_hooks {
             ));
         }
 
-        let live = !LIVE_FLAGS_FOUND.load(Ordering::Relaxed) && flags.first().is_some_and(|f| f.pos_fb != FALLBACK_FLAG_FB);
+        let live =
+            !LIVE_FLAGS_FOUND.load(Ordering::Relaxed) && flags.first().is_some_and(|f| f.pos_fb != FALLBACK_FLAG_FB);
         if let Ok(mut guard) = FRAME_BATCHER.try_lock()
             && let Some(batcher) = guard.as_mut()
             && (batcher.static_flags.is_empty() || live)
@@ -4069,17 +3935,12 @@ mod ais_hooks {
             return;
         };
         super::SERVER_PLAYER_UPDATE_S.store(super::update_clock_s().to_bits(), Ordering::Relaxed);
-        let human = !ps.is_ai
-            && !VIRTUAL_BOT_PLAYERS
-                .try_lock()
-                .is_ok_and(|s| s.contains(&player));
+        let human = !ps.is_ai && !VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
         if let Ok(mut g) = SQUAD_POLLER.try_lock() {
             g.get_or_insert_with(SquadPoller::new)
                 .observe(&LiveMemory, player, ps.pid, human);
         }
-        let is_virtual_bot = VIRTUAL_BOT_PLAYERS
-            .try_lock()
-            .is_ok_and(|s| s.contains(&player));
+        let is_virtual_bot = VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
         if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
         }
@@ -4095,8 +3956,7 @@ mod ais_hooks {
         {
             // BC1-BOT-02: the era's kit table, read at spawn time (the mode table is live by then); BFBC2's map for
             // every era but BFBC1
-            preferred_kit =
-                crate::bot_roster::kit_index_for_role(bot.preferred_role, active_kit_count());
+            preferred_kit = crate::bot_roster::kit_index_for_role(bot.preferred_role, active_kit_count());
             if ps.alive {
                 bot.ticks_alive = bot.ticks_alive.saturating_add(1);
             } else if bot.prev_alive {
@@ -4150,12 +4010,8 @@ mod ais_hooks {
         };
         // BOT-42: deaths drop kit bags (`crate::scavenge`); each bot's primary is checked once a life.
         if let Ok(mut g) = SCAVENGE.try_lock() {
-            g.get_or_insert_with(Default::default).observe(
-                seat_clock_s(),
-                ps.pid,
-                ps.alive,
-                ps.pos_fb,
-            );
+            g.get_or_insert_with(Default::default)
+                .observe(seat_clock_s(), ps.pid, ps.alive, ps.pos_fb);
         }
         if is_virtual_bot {
             primary_check(player, &ps);
@@ -4170,7 +4026,9 @@ mod ais_hooks {
             if is_virtual_bot {
                 adapter.set_weapon_reading(
                     ps.pid,
-                    weapons.as_ref().and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
+                    weapons
+                        .as_ref()
+                        .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
                 );
                 aim_target = adapter
                     .combat_state(ps.pid)
@@ -4257,12 +4115,18 @@ mod ais_hooks {
                 Some(BotControlOutput::DirectInput(i)) if is_virtual_bot => Some(i),
                 _ => None,
             };
-            combat_observe(player, &ps, is_virtual_bot, now, inp.as_ref(), weapons.as_ref(), aim_target);
+            combat_observe(
+                player,
+                &ps,
+                is_virtual_bot,
+                now,
+                inp.as_ref(),
+                weapons.as_ref(),
+                aim_target,
+            );
         }
 
-        if is_virtual_bot
-            && let Some(BotControlOutput::DirectInput(mut inp)) = maybe_out
-        {
+        if is_virtual_bot && let Some(BotControlOutput::DirectInput(mut inp)) = maybe_out {
             if ps.alive && !ps.in_vehicle {
                 hands_step(&mut inp, ps.pid, now);
                 if let Some(w) = weapons.as_ref() {
@@ -4294,9 +4158,7 @@ mod ais_hooks {
 
     // ---- Seats (round BOT-LIVE1, `crate::bot_seats`) --------------------------------------------------------
 
-    use crate::bot_seats::{
-        SeatAct, SeatCalls, SeatDriver, SeatEvent, SeatGoal, SeatInfo, SeatProbe, SeatView,
-    };
+    use crate::bot_seats::{SeatAct, SeatCalls, SeatDriver, SeatEvent, SeatGoal, SeatInfo, SeatProbe, SeatView};
 
     /// Every virtual bot's seat state machine.
     static SEAT_DRIVERS: Mutex<BTreeMap<usize, SeatDriver>> = Mutex::new(BTreeMap::new());
@@ -4320,11 +4182,7 @@ mod ais_hooks {
     /// Humans first (BOT-16): the vehicle of the human's team (or nobody's) a human on foot walks to is held for
     /// them; the scan marks its first free human seat taken, so no bot plans it.
     fn human_vehicle_intent(ps: &PlayerSnapRaw) {
-        let pos = if ps.alive && ps.seat.is_none() {
-            ps.pos_fb
-        } else {
-            None
-        };
+        let pos = if ps.alive && ps.seat.is_none() { ps.pos_fb } else { None };
         let vehicles: Vec<(usize, [f32; 3])> = PLANNER_VEHICLES.try_lock().map_or_else(
             |_| Vec::new(),
             |g| {
@@ -4369,9 +4227,7 @@ mod ais_hooks {
 
     fn seat_clock_s() -> f32 {
         static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-        T0.get_or_init(std::time::Instant::now)
-            .elapsed()
-            .as_secs_f32()
+        T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32()
     }
 
     fn live_seats(vehicle: usize) -> Vec<SeatInfo> {
@@ -4385,20 +4241,13 @@ mod ais_hooks {
         {
             return Some(ptr);
         }
-        FRAME_BATCHER
-            .try_lock()
-            .ok()?
-            .as_mut()?
-            .tracker_mut()
-            .ptr_of(e)
+        FRAME_BATCHER.try_lock().ok()?.as_mut()?.tracker_mut().ptr_of(e)
     }
 
     /// Per (vehicle, seat): the turret rig (`crate::turret`), refreshed every few seconds.
-    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), (f32, crate::turret::Rig, bool)>> =
-        Mutex::new(BTreeMap::new());
+    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), (f32, crate::turret::Rig, bool)>> = Mutex::new(BTreeMap::new());
     /// Per bot: (vehicle, seat, its aim loops).
-    static TURRET_AIM: Mutex<BTreeMap<usize, (usize, u8, crate::turret::TurretAim, u32)>> =
-        Mutex::new(BTreeMap::new());
+    static TURRET_AIM: Mutex<BTreeMap<usize, (usize, u8, crate::turret::TurretAim, u32)>> = Mutex::new(BTreeMap::new());
 
     /// The seat's turret rig: the seat component's block, its rotation children, the seat's own (logged once).
     fn turret_rig(vehicle: usize, seat_no: u8) -> crate::turret::Rig {
@@ -4419,7 +4268,8 @@ mod ais_hooks {
             let rotors = crate::turret::rotors(&LiveMemory, &b);
             // Every seat's component index (by seat number), so a seat's rig leaves the others' guns alone.
             let seats = live_seats(vehicle);
-            let mut seat_comps = vec![crate::turret::NO_PARENT; seats.iter().map(|s| usize::from(s.index) + 1).max().unwrap_or(0)];
+            let mut seat_comps =
+                vec![crate::turret::NO_PARENT; seats.iter().map(|s| usize::from(s.index) + 1).max().unwrap_or(0)];
             for s in &seats {
                 if let Some(c) = guarded_u8(s.ptr + crate::turret::COMPONENT_INDEX) {
                     seat_comps[usize::from(s.index)] = c;
@@ -4437,14 +4287,10 @@ mod ais_hooks {
             if !logged {
                 crate::host::log_line(&format!(
                     r#"{{"ev":"bot_veh","t":{now:.1},"kind":"rig","vehicle":"{vehicle:#x}","seat":{seat_no},"components":{n_comp},"rotors":{n_rotors},"traverse":{},"elevation":{}}}"#,
-                    rig.traverse.map_or("null".into(), |r| format!(
-                        r#"{{"i":{},"eia":{}}}"#,
-                        r.index, r.eia
-                    )),
-                    rig.elevation.map_or("null".into(), |r| format!(
-                        r#"{{"i":{},"eia":{}}}"#,
-                        r.index, r.eia
-                    )),
+                    rig.traverse
+                        .map_or("null".into(), |r| format!(r#"{{"i":{},"eia":{}}}"#, r.index, r.eia)),
+                    rig.elevation
+                        .map_or("null".into(), |r| format!(r#"{{"i":{},"eia":{}}}"#, r.index, r.eia)),
                 ));
             }
             g.insert((vehicle, seat_no), (now, rig, true));
@@ -4569,23 +4415,13 @@ mod ais_hooks {
         kind: Option<crate::bot_seats::SeatKind>,
     ) -> (Option<[(usize, f32); 8]>, bool) {
         let mut zero = [NO_AXIS; 8];
-        for (i, e) in [
-            EIA_THROTTLE,
-            EIA_STRAFE,
-            EIA_BRAKE,
-            EIA_YAW,
-            EIA_PITCH,
-            EIA_ROLL,
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, e) in [EIA_THROTTLE, EIA_STRAFE, EIA_BRAKE, EIA_YAW, EIA_PITCH, EIA_ROLL]
+            .into_iter()
+            .enumerate()
         {
             zero[i] = (e, 0.0);
         }
-        let gun = GUNS
-            .try_lock()
-            .ok()
-            .is_some_and(|g| g.contains_key(&seat.0));
+        let gun = GUNS.try_lock().ok().is_some_and(|g| g.contains_key(&seat.0));
         let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) {
             crate::turret::Rig::default()
         } else {
@@ -4609,9 +4445,9 @@ mod ais_hooks {
         let Ok(mut g) = TURRET_AIM.try_lock() else {
             return (Some(axes), true);
         };
-        let st =
-            g.entry(player)
-                .or_insert((seat.0, seat.1, crate::turret::TurretAim::default(), 0));
+        let st = g
+            .entry(player)
+            .or_insert((seat.0, seat.1, crate::turret::TurretAim::default(), 0));
         if (st.0, st.1) != seat {
             *st = (seat.0, seat.1, crate::turret::TurretAim::default(), 0);
         }
@@ -4690,14 +4526,9 @@ mod ais_hooks {
             .map(|mut d| d.entry(player).or_default().step(goal, &view))
             .unwrap_or((SeatAct::None, None));
         let kind = ps.seat.and_then(|(v, s)| cached_seat_kind(v, s));
-        let (axes, hold_fire) = ps
-            .seat
-            .map_or((None, false), |s| seat_axes(player, s, inp, kind));
+        let (axes, hold_fire) = ps.seat.map_or((None, false), |s| seat_axes(player, s, inp, kind));
         let bits = SeatBits {
-            change_vehicle: matches!(
-                act,
-                SeatAct::HoldChangeVehicle | SeatAct::PressChangeVehicle
-            ),
+            change_vehicle: matches!(act, SeatAct::HoldChangeVehicle | SeatAct::PressChangeVehicle),
             axes,
         };
         (bits, act, event, hold_fire)
@@ -4718,12 +4549,7 @@ mod ais_hooks {
                 } else {
                     // BOT-16: name the refusal by the game's own tests (crate::bot_seats::refusal_reason).
                     if let Some(e) = event.as_mut() {
-                        e.reason = crate::bot_seats::refusal_reason(
-                            &LiveMemory,
-                            vehicle,
-                            &live_seats(vehicle),
-                            seat,
-                        );
+                        e.reason = crate::bot_seats::refusal_reason(&LiveMemory, vehicle, &live_seats(vehicle), seat);
                     }
                     Some(false)
                 }
@@ -4767,9 +4593,7 @@ mod ais_hooks {
         let found = if let Some((veh, cur)) = ps.seat {
             (0..8u8)
                 .filter(|&n| n != cur)
-                .find(|&n| {
-                    probe.input_pressed(player, crate::bot_seats::EIA_SELECT_ENTRY0 + i32::from(n))
-                })
+                .find(|&n| probe.input_pressed(player, crate::bot_seats::EIA_SELECT_ENTRY0 + i32::from(n)))
                 .and_then(|n| crate::bot_seats::takeover_select(veh, &live_seats(veh), n, &is_bot))
                 .map(|t| (t, true))
         } else {
@@ -4788,11 +4612,7 @@ mod ais_hooks {
                     b.tracker_mut()
                         .vehicles()
                         .filter(|v| {
-                            let d = [
-                                v.matrix[12] - pos[0],
-                                v.matrix[13] - pos[1],
-                                v.matrix[14] - pos[2],
-                            ];
+                            let d = [v.matrix[12] - pos[0], v.matrix[13] - pos[1], v.matrix[14] - pos[2]];
                             forced || d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
                         })
                         .map(|v| v.ptr),
@@ -4802,11 +4622,7 @@ mod ais_hooks {
                 near.extend(
                     g.iter()
                         .filter(|(_, s)| {
-                            let d = [
-                                s.pos_fb[0] - pos[0],
-                                s.pos_fb[1] - pos[1],
-                                s.pos_fb[2] - pos[2],
-                            ];
+                            let d = [s.pos_fb[0] - pos[0], s.pos_fb[1] - pos[1], s.pos_fb[2] - pos[2]];
                             forced || d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 100.0
                         })
                         .map(|(&p, _)| p),
@@ -4814,7 +4630,11 @@ mod ais_hooks {
             }
             near.into_iter()
                 // Only vehicles a bot sits in get the seat table (its entry-point calls run engine code).
-                .filter(|&v| crate::bot_seats::occupants(&LiveMemory, v).into_iter().any(|o| o != 0 && is_bot(o)))
+                .filter(|&v| {
+                    crate::bot_seats::occupants(&LiveMemory, v)
+                        .into_iter()
+                        .any(|o| o != 0 && is_bot(o))
+                })
                 .find_map(|v| {
                     let seats = live_seats(v);
                     // The test aid stands the human at the first seat's entry point (the reach rule is unit-tested).
@@ -4834,12 +4654,7 @@ mod ais_hooks {
         if let Ok(mut m) = TAKEOVER_LAST.try_lock() {
             m.insert(player, now);
         }
-        let outcome = crate::bot_seats::run_takeover(
-            &mut crate::bot_seats::live::LiveSeats,
-            &t,
-            player,
-            seated,
-        );
+        let outcome = crate::bot_seats::run_takeover(&mut crate::bot_seats::live::LiveSeats, &t, player, seated);
         let bot_pid = guarded_u32(t.bot + PLAYER_ID_OFFSET).unwrap_or(u32::MAX);
         crate::host::log_line(&format!(
             r#"{{"ev":"bot_veh","t":{now:.1},"kind":"takeover","human":{},"bot":{bot_pid},"vehicle":"{:#x}","seat":{},"bot_to":{},"outcome":"{outcome}"}}"#,
@@ -4861,11 +4676,7 @@ mod ais_hooks {
 
     /// The scan's other vehicles: one-seat guns become emplacements (stable ids, occupant, team, DICE's seat flags);
     /// the planner's vehicles get their forbidden seats marked taken (U3).
-    fn scan_guns_and_seats(
-        found: &[usize],
-        tracker: &mut VehicleTracker,
-        frame: u32,
-    ) -> Vec<nemesis_ai::Emplacement> {
+    fn scan_guns_and_seats(found: &[usize], tracker: &mut VehicleTracker, frame: u32) -> Vec<nemesis_ai::Emplacement> {
         let probe = crate::bot_seats::live::LiveSeats;
         let mut guns = BTreeMap::new();
         let mut planner_now = Vec::new();
@@ -4942,9 +4753,7 @@ mod ais_hooks {
                     pos_fb: [m[12], m[13], m[14]],
                     matrix: m,
                     team: probe.team_of(v).and_then(crate::bot_squads::team_from_raw),
-                    occupant_pid: (occ >= 0x1_0000)
-                        .then(|| guarded_u32(occ + PLAYER_ID_OFFSET))
-                        .flatten(),
+                    occupant_pid: (occ >= 0x1_0000).then(|| guarded_u32(occ + PLAYER_ID_OFFSET)).flatten(),
                     usable: !seats[0].forbidden_for_bots(),
                 },
             );
@@ -4964,10 +4773,7 @@ mod ais_hooks {
         }
         if let Ok(mut g) = GUNS.try_lock() {
             if g.len() != guns.len() {
-                crate::host::log_line(&format!(
-                    "bot_seats: {} stationary gun(s) on the level",
-                    guns.len()
-                ));
+                crate::host::log_line(&format!("bot_seats: {} stationary gun(s) on the level", guns.len()));
             }
             *g = guns;
         }
@@ -5004,10 +4810,7 @@ mod ais_hooks {
 
     /// Every live `ServerVehicleEntity` of the server level (TypeInfo `0x01BF_2400`, the entity manager's iterator
     /// as `discover_live_capture_points` uses it; INF-5: that the iterator lists this class's instances is inferred).
-    fn scan_vehicles(
-        tracker: &mut VehicleTracker,
-        frame: u32,
-    ) -> (usize, Vec<nemesis_ai::Emplacement>) {
+    fn scan_vehicles(tracker: &mut VehicleTracker, frame: u32) -> (usize, Vec<nemesis_ai::Emplacement>) {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
         type IterNextFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -5052,7 +4855,9 @@ mod ais_hooks {
         let mut n = 0;
         let guns = scan_guns_and_seats(&found, tracker, frame);
         for v in found {
-            let (Some(sid), Some(m)) = (read_entity_name_sid(v), read_entity_matrix_fb(v)) else { continue };
+            let (Some(sid), Some(m)) = (read_entity_name_sid(v), read_entity_matrix_fb(v)) else {
+                continue;
+            };
             if Bc2Vehicle::from_name_sid(&sid).is_none() {
                 continue;
             }
@@ -5060,9 +4865,18 @@ mod ais_hooks {
             // of the other side, so a 0 here sent bots to enemy vehicles that vt+0x104 then refused (live, BOT-LIVE1).
             let team = {
                 use crate::bot_seats::SeatProbe as _;
-                crate::bot_seats::live::LiveSeats.team_of(v).and_then(crate::bot_squads::team_from_raw).unwrap_or(0)
+                crate::bot_seats::live::LiveSeats
+                    .team_of(v)
+                    .and_then(crate::bot_squads::team_from_raw)
+                    .unwrap_or(0)
             };
-            tracker.see(crate::causeway_events::VehicleSighting { ptr: v, name_sid: sid, team, matrix: m, alive: true });
+            tracker.see(crate::causeway_events::VehicleSighting {
+                ptr: v,
+                name_sid: sid,
+                team,
+                matrix: m,
+                alive: true,
+            });
             n += 1;
         }
         (n, guns)
@@ -5091,9 +4905,12 @@ mod ais_hooks {
             };
             batcher.end_vehicle_tick(dt);
             if cfg.events {
-                if let Some(mm) = crate::causeway_events::live::ensure_registered(cfg.state_from_component, cfg.event_log)
+                if let Some(mm) =
+                    crate::causeway_events::live::ensure_registered(cfg.state_from_component, cfg.event_log)
                 {
-                    crate::host::log_line(&format!("causeway: channel-0x23 listener registered with message manager {mm:#010X}"));
+                    crate::host::log_line(&format!(
+                        "causeway: channel-0x23 listener registered with message manager {mm:#010X}"
+                    ));
                     CAUSEWAY_LOGGED_REGISTER.store(true, Ordering::Relaxed);
                 }
                 let reports = crate::causeway_events::live::drain();
@@ -5163,7 +4980,10 @@ mod ais_hooks {
                 .filter(|&v| crate::ptr::is_user_ptr(v))
                 .unwrap_or(ent);
             let seat = guarded_u32(player.wrapping_add(crate::causeway_events::PLAYER_SEATED_SEAT)).unwrap_or(0);
-            if let (Some(sid), Some(m)) = (read_entity_name_sid(seated_vehicle), read_entity_matrix_fb(seated_vehicle)) {
+            if let (Some(sid), Some(m)) = (
+                read_entity_name_sid(seated_vehicle),
+                read_entity_matrix_fb(seated_vehicle),
+            ) {
                 batcher.tracker_mut().see(crate::causeway_events::VehicleSighting {
                     ptr: seated_vehicle,
                     name_sid: sid,
@@ -5304,9 +5124,7 @@ mod ais_hooks {
         let fire_level = server_player
             .then(|| guarded_u32(player.wrapping_add(SERVER_PLAYER_ENTRY_INPUT_OFFSET)))
             .flatten()
-            .and_then(|ei| {
-                guarded_u32((ei as usize).wrapping_add(ENTRY_INPUT_CURRENT_STATE_OFFSET))
-            })
+            .and_then(|ei| guarded_u32((ei as usize).wrapping_add(ENTRY_INPUT_CURRENT_STATE_OFFSET)))
             .and_then(|st| guarded_u32((st as usize).wrapping_add(ENTRY_STATE_FIRE_LEVEL_OFFSET)))
             .map(f32::from_bits);
         let spotted_kind = guarded_u32(ent.wrapping_add(CONTROLLABLE_SPOT_KIND_OFFSET));
@@ -5392,9 +5210,7 @@ mod ais_hooks {
         } else {
             None
         };
-        let role = soldier_sid
-            .as_deref()
-            .map_or(AgentRole::Rifleman, classify_agent_role);
+        let role = soldier_sid.as_deref().map_or(AgentRole::Rifleman, classify_agent_role);
         let cues = if alive {
             read_cues(player, ent, guarded_u32(player) == Some(SERVER_PLAYER_VTABLE))
         } else {
@@ -5621,10 +5437,7 @@ mod ais_hooks {
             if kind != mw::IE_ARM_SDK && kind != mw::IE_DEFUSE_SDK {
                 return;
             }
-            let (Some(flags), Some(pos_fb)) = (
-                guarded_u8(e + mw::ENTITY_FLAGS_OFFSET),
-                read_entity_pos_fb(e),
-            ) else {
+            let (Some(flags), Some(pos_fb)) = (guarded_u8(e + mw::ENTITY_FLAGS_OFFSET), read_entity_pos_fb(e)) else {
                 return;
             };
             out.push(mw::InteractionRead {
@@ -5641,25 +5454,17 @@ mod ais_hooks {
 
     /// Dispatches a Nemesis `BotControlOutput` directly to a live Frostbite AI input object
     /// using the verified original trampolines (avoiding detour re-entrancy) under SEH.
-    fn apply_nemesis_output(
-        input_obj: usize,
-        pos_fb: Option<[f32; 3]>,
-        in_vehicle: bool,
-        output: &BotControlOutput,
-    ) {
+    fn apply_nemesis_output(input_obj: usize, pos_fb: Option<[f32; 3]>, in_vehicle: bool, output: &BotControlOutput) {
         match output {
             BotControlOutput::HybridOrder(ord) => {
                 let tramp = unsafe { TRAMP_SLOT15 };
                 if tramp != 0 && ord.target_pos_fb.iter().all(|v| v.is_finite()) {
-                    type Slot15Fn =
-                        unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const [f32; 3]);
+                    type Slot15Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const [f32; 3]);
                     let f: Slot15Fn = unsafe { std::mem::transmute(tramp) };
                     let target = ord.target_pos_fb;
                     let _ = crate::host::seh::call(
                         || {
-                            unsafe {
-                                f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
-                            };
+                            unsafe { f(input_obj as *mut c_void, std::ptr::null_mut(), &target) };
                             0
                         },
                         None,
@@ -5681,17 +5486,11 @@ mod ais_hooks {
                         let dz = cy * inp.move_forward - sy * inp.move_strafe;
                         let target = [p[0] + dx * 3.0, p[1], p[2] + dz * 3.0];
                         if target.iter().all(|v| v.is_finite()) {
-                            type Slot15Fn = unsafe extern "fastcall" fn(
-                                *mut c_void,
-                                *mut c_void,
-                                *const [f32; 3],
-                            );
+                            type Slot15Fn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const [f32; 3]);
                             let f: Slot15Fn = unsafe { std::mem::transmute(tramp15) };
                             let _ = crate::host::seh::call(
                                 || {
-                                    unsafe {
-                                        f(input_obj as *mut c_void, std::ptr::null_mut(), &target)
-                                    };
+                                    unsafe { f(input_obj as *mut c_void, std::ptr::null_mut(), &target) };
                                     0
                                 },
                                 None,
@@ -5772,7 +5571,11 @@ mod ais_hooks {
                                 // Slot 3 takes BOT-CTL-3's table indices: 0 throttle, 1 strafe, 2 brake, 3 yaw,
                                 // 4 pitch, 5 roll (BOT-07-RE side finding: the indices were steer 0, pitch 1,
                                 // throttle 2, brake 3, yaw 4). Cars and tanks steer with yaw; aircraft also roll.
-                                let yaw = if inp.vehicle_yaw.abs() > 1e-3 { inp.vehicle_yaw } else { inp.vehicle_steer };
+                                let yaw = if inp.vehicle_yaw.abs() > 1e-3 {
+                                    inp.vehicle_yaw
+                                } else {
+                                    inp.vehicle_steer
+                                };
                                 f(input_obj as *mut c_void, std::ptr::null_mut(), 0, throttle_or_coll);
                                 f(input_obj as *mut c_void, std::ptr::null_mut(), 2, inp.vehicle_brake);
                                 f(input_obj as *mut c_void, std::ptr::null_mut(), 3, yaw);
@@ -5792,10 +5595,7 @@ mod ais_hooks {
                 write_entry_input_guarded(
                     input_obj.wrapping_add(0x28),
                     inp,
-                    matches!(
-                        inp.seat_command,
-                        SeatCommand::Mount { .. } | SeatCommand::Dismount
-                    ),
+                    matches!(inp.seat_command, SeatCommand::Mount { .. } | SeatCommand::Dismount),
                 );
             }
         }
@@ -5885,17 +5685,14 @@ mod ais_hooks {
         };
 
         // Only apply control outputs to AI bots; human players are observation-only.
-        if ps.is_ai && let Some(out) = maybe_out {
+        if ps.is_ai
+            && let Some(out) = maybe_out
+        {
             apply_nemesis_output(input_obj, ps.pos_fb, ps.in_vehicle, &out);
         }
     }
 
-    unsafe extern "cdecl" fn on_slot2_action(
-        input_obj: usize,
-        action_idx: i32,
-        value: i32,
-        ret_addr: usize,
-    ) {
+    unsafe extern "cdecl" fn on_slot2_action(input_obj: usize, action_idx: i32, value: i32, ret_addr: usize) {
         let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
         probe_log(|| {
             format!(
@@ -5905,12 +5702,7 @@ mod ais_hooks {
         });
     }
 
-    unsafe extern "cdecl" fn on_slot3_analog(
-        input_obj: usize,
-        index: i32,
-        level_bits: u32,
-        ret_addr: usize,
-    ) {
+    unsafe extern "cdecl" fn on_slot3_analog(input_obj: usize, index: i32, level_bits: u32, ret_addr: usize) {
         let level = f32::from_bits(level_bits);
         let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
         probe_log(|| {
@@ -5921,12 +5713,7 @@ mod ais_hooks {
         });
     }
 
-    unsafe extern "cdecl" fn on_slot4_aim(
-        input_obj: usize,
-        yaw_bits: u32,
-        pitch_bits: u32,
-        ret_addr: usize,
-    ) {
+    unsafe extern "cdecl" fn on_slot4_aim(input_obj: usize, yaw_bits: u32, pitch_bits: u32, ret_addr: usize) {
         let yaw = f32::from_bits(yaw_bits);
         let pitch = f32::from_bits(pitch_bits);
         let (pid, is_ai) = read_input_player(input_obj).map_or((0, false), |p| (p.pid, p.is_ai));
@@ -5972,26 +5759,16 @@ mod ais_hooks {
     }
 
     unsafe extern "cdecl" fn on_soldier_pose(iface_obj: usize, pose: i32, ret_addr: usize) {
-        probe_log(|| {
-            format!("ais_rest2: pose iface={iface_obj:#010X} pose={pose} ret={ret_addr:#010X}")
-        });
+        probe_log(|| format!("ais_rest2: pose iface={iface_obj:#010X} pose={pose} ret={ret_addr:#010X}"));
     }
 
-    unsafe extern "cdecl" fn on_conquest_tickets(
-        counter_obj: usize,
-        new_val_bits: u32,
-        ret_addr: usize,
-    ) {
+    unsafe extern "cdecl" fn on_conquest_tickets(counter_obj: usize, new_val_bits: u32, ret_addr: usize) {
         let val = f32::from_bits(new_val_bits);
         if val.is_finite() {
             let team = entity_data(counter_obj).and_then(|d| guarded_u32(d + 0xA0));
             record_team_tickets(team, val.round() as i32);
         }
-        probe_log(|| {
-            format!(
-                "ais_rest2: tickets obj={counter_obj:#010X} val={val:.2} ret={ret_addr:#010X}"
-            )
-        });
+        probe_log(|| format!("ais_rest2: tickets obj={counter_obj:#010X} val={val:.2} ret={ret_addr:#010X}"));
     }
 
     unsafe extern "cdecl" fn on_rush_lives(counter_obj: usize, amount: i32, ret_addr: usize) {
@@ -6000,9 +5777,7 @@ mod ais_hooks {
         let team = entity_data(counter_obj).and_then(|d| guarded_u32(d + 0xD4));
         record_team_tickets(team, cur.saturating_sub(amount).max(0));
         probe_log(|| {
-            format!(
-                "ais_rest2: rush_lives obj={counter_obj:#010X} cur={cur} delta={amount} ret={ret_addr:#010X}"
-            )
+            format!("ais_rest2: rush_lives obj={counter_obj:#010X} cur={cur} delta={amount} ret={ret_addr:#010X}")
         });
     }
 
@@ -6347,8 +6122,9 @@ mod ais_hooks {
         let outside = outside_players(now).iter().any(|o| o.0 == player);
         let picked = batcher.picked_objective(ps.pid);
         let was_blocked = picked.is_some_and(|o| batcher.guard_mut().is_blocked(ps.team_id, o));
-        let crate::area_guard::GuardAction::ReturnTo(goal) =
-            batcher.guard_mut().observe(now, ps.pid, ps.team_id, pos, outside, picked)
+        let crate::area_guard::GuardAction::ReturnTo(goal) = batcher
+            .guard_mut()
+            .observe(now, ps.pid, ps.team_id, pos, outside, picked)
         else {
             return;
         };
@@ -6544,8 +6320,7 @@ mod ais_hooks {
         let Some(bp) = crate::loadout::kit_weapon(&LiveMemory, kit, 0) else {
             return "none (no kit primary)".into();
         };
-        let name =
-            crate::loadout::asset_name(&LiveMemory, bp).unwrap_or_else(|| format!("{bp:#010X}"));
+        let name = crate::loadout::asset_name(&LiveMemory, bp).unwrap_or_else(|| format!("{bp:#010X}"));
         let Some(id) = weapon_id(bp) else {
             return format!("{name} (no registry id: not set)");
         };
@@ -6553,8 +6328,7 @@ mod ais_hooks {
         let begin = ids.as_ptr() as usize;
         let src: [usize; 4] = [begin, begin + 4, begin + 4, 0];
         type SetFn = unsafe extern "thiscall" fn(usize, *const usize);
-        let f: SetFn =
-            unsafe { std::mem::transmute(crate::loadout::PLAYER_SET_WEAPON_SELECTION_FN) };
+        let f: SetFn = unsafe { std::mem::transmute(crate::loadout::PLAYER_SET_WEAPON_SELECTION_FN) };
         let ok = crate::host::seh::call(
             || {
                 unsafe { f(player, src.as_ptr()) };
@@ -6639,8 +6413,7 @@ mod ais_hooks {
             let Ok(mut g) = SCAVENGE.try_lock() else {
                 return;
             };
-            g.get_or_insert_with(Default::default)
-                .step(now, ps.pid, pos, dry)
+            g.get_or_insert_with(Default::default).step(now, ps.pid, pos, dry)
         };
         if let Ok(mut last) = SCAVENGE_GOAL.try_lock() {
             match goal {
@@ -6808,8 +6581,10 @@ mod ais_hooks {
                         2 => 1,
                         _ => continue,
                     };
-                    if matches!(c.kind, crate::mode_state::CounterKind::Tickets | crate::mode_state::CounterKind::Lives)
-                        && tickets[slot] < 0
+                    if matches!(
+                        c.kind,
+                        crate::mode_state::CounterKind::Tickets | crate::mode_state::CounterKind::Lives
+                    ) && tickets[slot] < 0
                     {
                         tickets[slot] = c.value.round() as i32;
                     }
@@ -6849,10 +6624,10 @@ mod ais_hooks {
             m.remove(&ps.pid);
         }
         let fire = counters.unwrap_or_default();
-        let state = GLOBAL_ADAPTER.try_lock().ok().and_then(|g| {
-            g.as_ref()
-                .map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid)))
-        });
+        let state = GLOBAL_ADAPTER
+            .try_lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid))));
         let (state, facing) = state.unwrap_or((None, None));
         let near = FRAME_BATCHER
             .try_lock()
@@ -6883,10 +6658,7 @@ mod ais_hooks {
                 st.visible,
                 st.threat.map_or("null".to_string(), |t| t.0.to_string()),
                 // a threat with no known position is -1 too (an infinite distance is not JSON)
-                st.threat
-                    .map(|t| t.1)
-                    .filter(|d| d.is_finite())
-                    .unwrap_or(-1.0)
+                st.threat.map(|t| t.1).filter(|d| d.is_finite()).unwrap_or(-1.0)
             ),
             None => "\"intent\":null".to_string(),
         };
@@ -6930,7 +6702,10 @@ mod ais_hooks {
             g.get_or_insert_with(crate::combat_log::CombatLog::new).note_kill(
                 seat_clock_s(),
                 vpid,
-                crate::combat_log::KillReport { killer_pid, killer_team },
+                crate::combat_log::KillReport {
+                    killer_pid,
+                    killer_team,
+                },
             );
         }
     }
@@ -6963,7 +6738,11 @@ mod ais_hooks {
         }
         let mut n = 0;
         if let Some(t) = unsafe {
-            crate::host::install_detour(PLAYER_KILLED, &PLAYER_KILLED_PROLOGUE, player_killed_entry as *const c_void)
+            crate::host::install_detour(
+                PLAYER_KILLED,
+                &PLAYER_KILLED_PROLOGUE,
+                player_killed_entry as *const c_void,
+            )
         } {
             unsafe { TRAMP_PLAYER_KILLED = t as usize };
             n += 1;
@@ -6993,8 +6772,7 @@ mod ais_hooks {
 
     /// Whether the pass runs for this soldier (non-zero) or is skipped for a bot (zero).
     unsafe extern "cdecl" fn on_variant_pass(soldier: usize) -> u32 {
-        let player =
-            guarded_u32(soldier.wrapping_add(crate::loadout::SOLDIER_PLAYER)).unwrap_or(0) as usize;
+        let player = guarded_u32(soldier.wrapping_add(crate::loadout::SOLDIER_PLAYER)).unwrap_or(0) as usize;
         let runs = crate::loadout::variant_pass_runs(&BOT_PLAYERS_LOCKFREE, player);
         let n = if runs {
             VARIANT_RUNS.fetch_add(1, Ordering::Relaxed)
@@ -7041,15 +6819,11 @@ mod ais_hooks {
                 variant_pass_entry as *const c_void,
             )
         }) else {
-            crate::host::log_line(
-                "opfor_nemesis: variant pass hook 0x006BD480 NOT installed (prologue mismatch)",
-            );
+            crate::host::log_line("opfor_nemesis: variant pass hook 0x006BD480 NOT installed (prologue mismatch)");
             return 0;
         };
         unsafe { TRAMP_VARIANT_PASS = t as usize };
-        crate::host::log_line(
-            "opfor_nemesis: variant pass hook 0x006BD480 installed (bots keep their kit's weapon)",
-        );
+        crate::host::log_line("opfor_nemesis: variant pass hook 0x006BD480 installed (bots keep their kit's weapon)");
         1
     }
 
@@ -7058,11 +6832,7 @@ mod ais_hooks {
         install_variant_pass_hook();
         let mut installed = 0usize;
         if let Some(t) = unsafe {
-            crate::host::install_detour(
-                AIS_SLOT7_PUSH,
-                &AIS_SLOT7_PUSH_PROLOGUE,
-                slot7_entry as *const c_void,
-            )
+            crate::host::install_detour(AIS_SLOT7_PUSH, &AIS_SLOT7_PUSH_PROLOGUE, slot7_entry as *const c_void)
         } {
             unsafe { TRAMP_SLOT7 = t as usize };
             installed += 1;
@@ -7087,13 +6857,9 @@ mod ais_hooks {
             unsafe { TRAMP_SLOT3 = t as usize };
             installed += 1;
         }
-        if let Some(t) = unsafe {
-            crate::host::install_detour(
-                AIS_SLOT4_AIM,
-                &AIS_SLOT4_AIM_PROLOGUE,
-                slot4_entry as *const c_void,
-            )
-        } {
+        if let Some(t) =
+            unsafe { crate::host::install_detour(AIS_SLOT4_AIM, &AIS_SLOT4_AIM_PROLOGUE, slot4_entry as *const c_void) }
+        {
             unsafe { TRAMP_SLOT4 = t as usize };
             installed += 1;
         }
@@ -7212,8 +6978,7 @@ pub fn observe_local_human_player(player_ptr: usize) {
     let Some(ps) = ais_hooks::read_player_snapshot(player_ptr) else {
         return;
     };
-    if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
-        (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
+    if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) = (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
         && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
     {
         lock_diag::held(2);
@@ -7318,17 +7083,12 @@ mod tests {
         a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
         assert!(matches!(
             a.select_nav_source(Some((&side_polys, &[])), 0.0, 0.0),
-            NavSource::TraversalSideFile {
-                polys: 1,
-                portals: 0
-            }
+            NavSource::TraversalSideFile { polys: 1, portals: 0 }
         ));
         let mut a = new_adapter();
         a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
         let src = a.select_nav_source(Some((&[], &[])), 0.0, 0.0);
-        assert!(
-            matches!(&src, NavSource::HpdRouteGraph { layers, .. } if layers == &[(HpdLayer::Infantry, 2, 1)])
-        );
+        assert!(matches!(&src, NavSource::HpdRouteGraph { layers, .. } if layers == &[(HpdLayer::Infantry, 2, 1)]));
         let mut a = new_adapter();
         assert_eq!(a.select_nav_source(None, 0.0, 0.0), NavSource::FlatGrid);
 
@@ -7580,40 +7340,67 @@ mod tests {
             mem.insert(base + bs::PLAYER_ORDER_ATTACK_OFFSET, 0);
             poller.observe(&SquadMem(mem.clone()), base, pid, pid == 0);
         }
-        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 50.0, 100.0], ControlPath::DirectInput);
+        let mut adapter = OpforNemesisAdapter::new(
+            1,
+            [-100.0, -10.0, -100.0],
+            [100.0, 50.0, 100.0],
+            ControlPath::DirectInput,
+        );
         let actions = adapter.sync_squads(&poller, 0.0);
         let gs = adapter.manager().game_squads();
-        assert_eq!(gs.teams().count(), 4, "a commander and squads for each of the four teams");
+        assert_eq!(
+            gs.teams().count(),
+            4,
+            "a commander and squads for each of the four teams"
+        );
         for t in 1..=4u16 {
             assert!(gs.commander(FactionId(t)).is_some());
         }
         // The squadless bot joins team 1's squad 0; the human in team 1's squad takes the lead (B2); the bot
         // squads get their first bot as leader.
-        assert!(actions.contains(&SquadAction::Join { member: MemberId(3), team: FactionId(1), squad: 0 }));
-        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(0), team: FactionId(1), squad: 0 }));
-        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(12), team: FactionId(4), squad: 0 }));
+        assert!(actions.contains(&SquadAction::Join {
+            member: MemberId(3),
+            team: FactionId(1),
+            squad: 0
+        }));
+        assert!(actions.contains(&SquadAction::MakeLeader {
+            member: MemberId(0),
+            team: FactionId(1),
+            squad: 0
+        }));
+        assert!(actions.contains(&SquadAction::MakeLeader {
+            member: MemberId(12),
+            team: FactionId(4),
+            squad: 0
+        }));
         // B2's switch off: the bot leader of a squad a human joins keeps the lead.
-        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 50.0, 100.0], ControlPath::DirectInput);
+        let mut adapter = OpforNemesisAdapter::new(
+            1,
+            [-100.0, -10.0, -100.0],
+            [100.0, 50.0, 100.0],
+            ControlPath::DirectInput,
+        );
         adapter.set_squad_lead_to_human(false);
         let actions = adapter.sync_squads(&poller, 0.0);
-        assert!(actions.contains(&SquadAction::MakeLeader { member: MemberId(1), team: FactionId(1), squad: 0 }));
-        assert!(!actions.iter().any(|a| matches!(a, SquadAction::MakeLeader { member: MemberId(0), .. })));
+        assert!(actions.contains(&SquadAction::MakeLeader {
+            member: MemberId(1),
+            team: FactionId(1),
+            squad: 0
+        }));
+        assert!(!actions.iter().any(|a| matches!(
+            a,
+            SquadAction::MakeLeader {
+                member: MemberId(0),
+                ..
+            }
+        )));
     }
 
     // BOT-18: the server reads (stance, fire input, spot kind) as nemesis protocol 0.3 state flags.
     #[test]
     fn soldier_cues_map_to_protocol_0_3_state_flags() {
         let on_foot = |pose: Option<u8>, firing: bool, spotted: bool| {
-            entity_state_flags(
-                true,
-                false,
-                &SoldierCues {
-                    pose,
-                    firing,
-                    spotted,
-                },
-            )
-            .0
+            entity_state_flags(true, false, &SoldierCues { pose, firing, spotted }).0
         };
         assert_eq!(on_foot(Some(0), false, false), EntityStateFlags::ALIVE.0);
         assert_eq!(
@@ -7664,10 +7451,7 @@ mod tests {
         assert_eq!(fire_hold(0.0, Some(1.0), 0.033), FIRE_KEEP_S);
         assert!((fire_hold(FIRE_KEEP_S, Some(0.0), 0.5) - 1.5).abs() < 1e-6);
         assert_eq!(fire_hold(0.2, None, 0.5), 0.0);
-        assert_eq!(
-            fire_hold(0.2, Some(f32::NAN), 0.1).max(0.0),
-            fire_hold(0.2, None, 0.1)
-        );
+        assert_eq!(fire_hold(0.2, Some(f32::NAN), 0.1).max(0.0), fire_hold(0.2, None, 0.1));
     }
 
     #[test]
@@ -7736,7 +7520,12 @@ mod tests {
     #[test]
     fn mode_state_reaches_the_commander_on_replan_steps() {
         use crate::mode_state::{CounterKind, CounterRead, FlagRead, GameModeSnapshot};
-        let mut adapter = OpforNemesisAdapter::new(1, [-100.0, -10.0, -100.0], [100.0, 120.0, 100.0], ControlPath::HybridOrder);
+        let mut adapter = OpforNemesisAdapter::new(
+            1,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
         let counter = |team, value| CounterRead {
             kind: CounterKind::Tickets,
             team,
@@ -7749,7 +7538,11 @@ mod tests {
         let mode = GameModeSnapshot {
             era: "bc2".into(),
             counters: vec![counter(1, 40.0), counter(2, 180.0)],
-            flags: vec![FlagRead { zone_id: 2, owner: Some(2), captured: true }],
+            flags: vec![FlagRead {
+                zone_id: 2,
+                owner: Some(2),
+                captured: true,
+            }],
             capture_points: 5,
             mcoms: Vec::new(),
         };
@@ -7774,7 +7567,10 @@ mod tests {
         assert_eq!(st, crate::mode_state::mode_state(&mode).unwrap());
         assert_eq!(st.mode, "bc2/conquest");
         assert_eq!(st.team(FactionId(2)).unwrap().flags_held, Some(1));
-        let _ = adapter.ingest_world_snapshot(&FrostbiteWorldSnapshot { dt_seconds: 1.0 / 30.0, ..FrostbiteWorldSnapshot::default() });
+        let _ = adapter.ingest_world_snapshot(&FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            ..FrostbiteWorldSnapshot::default()
+        });
         assert_eq!(adapter.manager().mode_state(), Some(&st), "kept between replans");
     }
 
@@ -7785,23 +7581,58 @@ mod tests {
         use crate::mode_state::{CounterKind, CounterRead, GameModeSnapshot};
         let mut batcher = FrameBatcher::new();
         let mcoms: Vec<McomSnap> = (0..8)
-            .map(|i| McomSnap { zone_id: 10 + i, pos_fb: [i as f32, 0.0, 0.0], defender_team: 2, armed: false, destroyed: false, in_play: true })
+            .map(|i| McomSnap {
+                zone_id: 10 + i,
+                pos_fb: [i as f32, 0.0, 0.0],
+                defender_team: 2,
+                armed: false,
+                destroyed: false,
+                in_play: true,
+            })
             .collect();
         batcher.set_objectives(Vec::new(), mcoms);
         batcher.sync_rush_bases_left(4, 4);
-        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 0, "all four stages left");
+        assert_eq!(
+            batcher.static_mcoms.iter().filter(|m| m.destroyed).count(),
+            0,
+            "all four stages left"
+        );
         batcher.sync_rush_bases_left(3, 4);
-        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 2, "stage 1's two M-COMs");
+        assert_eq!(
+            batcher.static_mcoms.iter().filter(|m| m.destroyed).count(),
+            2,
+            "stage 1's two M-COMs"
+        );
         assert!(batcher.static_mcoms[0].destroyed && batcher.static_mcoms[1].destroyed);
         batcher.set_mode_snapshot(GameModeSnapshot {
             era: "bc1".into(),
             counters: vec![
-                CounterRead { kind: CounterKind::Lives, team: 1, value: 50.0, start: Some(75.0), attacker: true, bases_left: None, base_count: None },
-                CounterRead { kind: CounterKind::Lives, team: 2, value: 1500.0, start: Some(1500.0), attacker: false, bases_left: Some(2), base_count: Some(4) },
+                CounterRead {
+                    kind: CounterKind::Lives,
+                    team: 1,
+                    value: 50.0,
+                    start: Some(75.0),
+                    attacker: true,
+                    bases_left: None,
+                    base_count: None,
+                },
+                CounterRead {
+                    kind: CounterKind::Lives,
+                    team: 2,
+                    value: 1500.0,
+                    start: Some(1500.0),
+                    attacker: false,
+                    bases_left: Some(2),
+                    base_count: Some(4),
+                },
             ],
             ..GameModeSnapshot::default()
         });
-        assert_eq!(batcher.static_mcoms.iter().filter(|m| m.destroyed).count(), 4, "the read synced stage 2 too");
+        assert_eq!(
+            batcher.static_mcoms.iter().filter(|m| m.destroyed).count(),
+            4,
+            "the read synced stage 2 too"
+        );
         let snap = batcher.mode.clone().expect("held for the next step");
         let st = crate::mode_state::mode_state(&snap).unwrap();
         assert_eq!(st.mode, "bc1/rush");
@@ -7834,13 +7665,24 @@ mod tests {
     }
 
     fn flag(zone_id: u32, x: f32) -> ConquestFlagSnap {
-        ConquestFlagSnap { zone_id, pos_fb: [x, 0.0, 0.0], owner_team: None, contested: true }
+        ConquestFlagSnap {
+            zone_id,
+            pos_fb: [x, 0.0, 0.0],
+            owner_team: None,
+            contested: true,
+        }
     }
 
     #[test]
     fn flags_no_soldier_can_walk_to_are_nobodys_objective() {
         // MP_005 (BOT-38): three middle flags joined by foot paths, two base flags on ground no path reaches.
-        let flags = vec![flag(1, 0.0), flag(2, 2000.0), flag(3, 100.0), flag(4, 200.0), flag(5, 3000.0)];
+        let flags = vec![
+            flag(1, 0.0),
+            flag(2, 2000.0),
+            flag(3, 100.0),
+            flag(4, 200.0),
+            flag(5, 3000.0),
+        ];
         let pts: Vec<Vec3> = flags.iter().map(|f| fb_to_nemesis(f.pos_fb)).collect();
         let linked = foot_linked(&Islands, &pts);
         // the two far flags reach each other, so both count as linked; a lone one does not
@@ -7917,13 +7759,7 @@ mod tests {
             }),
             None
         );
-        assert_eq!(
-            mission_position(&M::SuppressArea {
-                target: q,
-                from_pos: p
-            }),
-            None
-        );
+        assert_eq!(mission_position(&M::SuppressArea { target: q, from_pos: p }), None);
     }
 
     /// Round BOT-37: a bot starts on the fallback objective (no plan for it yet), then takes its squad's objective
@@ -7970,11 +7806,7 @@ mod tests {
         for &(pid, team, _) in &bots {
             assert!(!b.objective_from_plan(pid));
             let o = b.picked_objective(pid).expect("a fallback objective");
-            assert!(
-                flags
-                    .iter()
-                    .any(|f| f.pos_fb == o && f.owner_team != Some(team))
-            );
+            assert!(flags.iter().any(|f| f.pos_fb == o && f.owner_team != Some(team)));
         }
         let poller = squads_of(&bots);
         let _ = a.sync_squads(&poller, 0.0);
@@ -7986,17 +7818,11 @@ mod tests {
             let plan = a
                 .plan_objective_fb(members[0])
                 .expect("the commander planned for the squad");
-            assert!(
-                flags.iter().any(|f| same_objective(f.pos_fb, plan)),
-                "a flag: {plan:?}"
-            );
+            assert!(flags.iter().any(|f| same_objective(f.pos_fb, plan)), "a flag: {plan:?}");
             for pid in members {
                 assert!(b.objective_from_plan(pid), "pid {pid} follows the plan");
                 let o = b.picked_objective(pid).unwrap();
-                assert!(
-                    same_objective(o, plan),
-                    "pid {pid}: {o:?} vs the squad's {plan:?}"
-                );
+                assert!(same_objective(o, plan), "pid {pid}: {o:?} vs the squad's {plan:?}");
                 assert!(same_objective(a.agent_objective_fb(pid).unwrap(), plan));
             }
         }
@@ -8013,10 +7839,7 @@ mod tests {
             [100.0, 50.0, 100.0],
             ControlPath::DirectInput,
         );
-        b.set_objectives(
-            vec![flag(1, -60.0), flag(2, 0.0), flag(3, 60.0)],
-            Vec::new(),
-        );
+        b.set_objectives(vec![flag(1, -60.0), flag(2, 0.0), flag(3, 60.0)], Vec::new());
         bot_frame(&mut b, &mut a, &[(1, 1, [-50.0, 0.0, 0.0])]);
         b.retarget.clear();
         let read = |zone_id, owner, captured| FlagRead {
@@ -8026,20 +7849,13 @@ mod tests {
         };
         b.set_mode_snapshot(GameModeSnapshot {
             era: "bc2".into(),
-            flags: vec![
-                read(1, Some(1), true),
-                read(2, Some(2), false),
-                read(3, None, false),
-            ],
+            flags: vec![read(1, Some(1), true), read(2, Some(2), false), read(3, None, false)],
             capture_points: 5,
             ..GameModeSnapshot::default()
         });
         assert_eq!(b.static_flags[0].owner_team, Some(1), "captured by team 1");
         assert!(!b.static_flags[0].contested);
-        assert_eq!(
-            b.static_flags[1].owner_team, None,
-            "progress only: nobody's yet"
-        );
+        assert_eq!(b.static_flags[1].owner_team, None, "progress only: nobody's yet");
         assert!(b.retarget.contains(&1), "the bot picks again");
         // Team 1 loses it.
         assert!(b.sync_flag_owners(&[read(1, Some(1), false)]));
@@ -8092,8 +7908,7 @@ mod tests {
         assert_eq!(b.static_mcoms.iter().filter(|m| m.in_play).count(), 2);
         assert!(b.static_mcoms[0].armed);
         // The fallback takes an M-COM in play, never the next stage's.
-        let o =
-            pick_objective_fb(&b.static_flags, &b.static_mcoms, 1, [55.0, 0.0, 0.0], 0).unwrap();
+        let o = pick_objective_fb(&b.static_flags, &b.static_mcoms, 1, [55.0, 0.0, 0.0], 0).unwrap();
         assert!(o[0] <= 20.0, "an M-COM in play: {o:?}");
         // The mode state: Rush with the armed charge.
         let lives = |team, attacker| CounterRead {
@@ -8122,12 +7937,7 @@ mod tests {
         assert_eq!(st.objectives.len(), 4);
         // The step's snapshot: no base flags, the M-COMs; only the ones in play become zone objectives.
         bot_frame(&mut b, &mut a, &[(1, 1, [0.0, 0.0, 0.0])]);
-        let zones: Vec<u32> = b
-            .static_mcoms
-            .iter()
-            .filter(|m| m.in_play)
-            .map(|m| m.zone_id)
-            .collect();
+        let zones: Vec<u32> = b.static_mcoms.iter().filter(|m| m.in_play).map(|m| m.zone_id).collect();
         assert_eq!(zones.len(), 2);
     }
 }

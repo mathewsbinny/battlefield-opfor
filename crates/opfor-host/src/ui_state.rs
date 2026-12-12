@@ -390,8 +390,7 @@ impl InGameUiState {
             Bf1943Modal::MatchSetup { .. } => match self.modal_cursor {
                 0 => {
                     let n = PacificModeFilter::ALL.len() as i32;
-                    self.popup_mode_idx =
-                        (self.popup_mode_idx as i32 + delta).rem_euclid(n) as usize;
+                    self.popup_mode_idx = (self.popup_mode_idx as i32 + delta).rem_euclid(n) as usize;
                     self.popup_map_idx = 0;
                 }
                 1 => {
@@ -463,9 +462,8 @@ impl InGameUiState {
             Bf1943Modal::DirectIp => match self.modal_cursor {
                 0 => {}
                 1 => {
-                    self.direct_ip_status = Some(
-                        "DIRECT IP MULTIPLAYER NOT YET AVAILABLE — USE OFFLINE MATCHES OR HOST PRIVATE MATCH",
-                    );
+                    self.direct_ip_status =
+                        Some("DIRECT IP MULTIPLAYER NOT YET AVAILABLE — USE OFFLINE MATCHES OR HOST PRIVATE MATCH");
                 }
                 _ => {
                     self.modal = Bf1943Modal::None;
@@ -535,8 +533,7 @@ impl InGameUiState {
 }
 
 pub static UI_STATE: Mutex<Option<InGameUiState>> = Mutex::new(None);
-static CUSTOM_MENU_ENABLED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static CUSTOM_MENU_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn init(initial_era: ModeId) {
     let mut st = InGameUiState::new();
@@ -551,10 +548,7 @@ fn custom_menu_in(txt: &str) -> bool {
     txt.lines().any(|raw| {
         raw.split_once('=').is_some_and(|(k, v)| {
             k.trim().eq_ignore_ascii_case("custom_menu")
-                && matches!(
-                    v.split(';').next().unwrap_or("").trim(),
-                    "1" | "true" | "yes"
-                )
+                && matches!(v.split(';').next().unwrap_or("").trim(), "1" | "true" | "yes")
         })
     })
 }
@@ -563,9 +557,7 @@ fn custom_menu_in(txt: &str) -> bool {
 #[test]
 fn custom_menu_is_read_with_or_without_spaces() {
     assert!(custom_menu_in("custom_menu=1"));
-    assert!(custom_menu_in(
-        "[ui]\ncustom_menu = true ; the GDI+ overlay"
-    ));
+    assert!(custom_menu_in("[ui]\ncustom_menu = true ; the GDI+ overlay"));
     assert!(!custom_menu_in("custom_menu = 0"));
     assert!(!custom_menu_in("; custom_menu = 1"));
     assert!(!custom_menu_in("my_custom_menu = 1"));
@@ -574,9 +566,7 @@ fn custom_menu_is_read_with_or_without_spaces() {
 /// Optional `custom_menu=1` override in `config/opfor.ini` (defaults to `false` so BFBC1 & BF1943
 /// render their native APT `mainmenu-00.fbrb` directly instead of the GDI+ overlay).
 pub fn init_custom_menu_pref(opfor_root: &std::path::Path) {
-    let enabled = custom_menu_in(&crate::ini::read(
-        &opfor_root.join("config").join("opfor.ini"),
-    ));
+    let enabled = custom_menu_in(&crate::ini::read(&opfor_root.join("config").join("opfor.ini")));
     CUSTOM_MENU_ENABLED.store(enabled, std::sync::atomic::Ordering::Release);
     crate::log_line(&format!(
         "ui_state: custom GDI+ MenuCanvas overlay enabled={enabled} (native APT mainmenu active={})",
@@ -699,8 +689,7 @@ pub fn poll_gamepad() {
     } else {
         0
     };
-    let active =
-        b != 0 || stick_y != 0 || stick_x != 0 || gp.left_trigger > 30 || gp.right_trigger > 30;
+    let active = b != 0 || stick_y != 0 || stick_x != 0 || gp.left_trigger > 30 || gp.right_trigger > 30;
 
     let mut dirty = false;
     let mut pad_took_over = false;
@@ -708,8 +697,8 @@ pub fn poll_gamepad() {
     let mut in_match = false;
     if let Ok(mut g) = UI_STATE.lock() {
         if let Some(st) = g.as_mut() {
-            console_menu = !st.custom_menu_active()
-                && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
+            console_menu =
+                !st.custom_menu_active() && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
             in_match = st.scene == GameScene::InMatch && !st.custom_menu_active();
             let rising = b & !st.prev_pad_buttons;
             st.prev_pad_buttons = b;
@@ -767,8 +756,7 @@ pub fn poll_gamepad() {
                     crate::dx_overlay::play_ui_sfx("ui_backwards.wav");
                     dirty = true;
                 }
-                if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions
-                {
+                if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions {
                     st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
                     crate::dx_overlay::play_ui_sfx("ui_tick.wav");
                     dirty = true;

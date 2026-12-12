@@ -1,0 +1,29 @@
+# docs-check configuration (tools/docs-check; docs/dev/how-to/write-docs.md).
+# Run: cargo run --locked -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check
+
+# Markdown that follows the standard: front matter, one H1 equal to the title, kebab-case names, no forbidden folders.
+standard = ["docs", "tools/docs-check/README.md"]
+
+# Player pages: audience player only, and links only to other player pages.
+player = ["docs/user"]
+
+# Folders never allowed under docs/: plans and defects are tasks in the registry; research becomes reference or
+# explanation, or it is deleted.
+forbidden-dirs = ["research", "plans", "goals", "issues", "archive", "rounds", "procedures", "deliverables"]
+
+# Written by a tool and never edited by hand. The banner must stay in the first lines; links are still checked.
+[generated]
+"docs/tasks/TASKS.md" = "**Generated** by the suite's `bc2tools tasks`"
+
+# Pages a later round brings under the standard. Until then the standard's rules skip them and their link
+# problems are warnings. Remove an entry when its round lands; an entry that names no file is an error.
+[pending]
+"README.md" = "DOCS-STD1b"
+"docs/engine/" = "DOCS-STD1b"
+"docs/eras/" = "DOCS-STD1b"
+"docs/architecture/" = "DOCS-STD1b"
+"docs/decisions/README.md" = "DOCS-STD1b"
+"docs/research/bfbc/" = "DOCS-STD1b"
+"docs/decisions/map-editor.md" = "DOCS-STD2"
+"docs/research/suite/" = "DOCS-STD2"
+"docs/tasks/spec-task-notes.md" = "DOCS-STD2"

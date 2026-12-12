@@ -1,6 +1,6 @@
 # Battlefield 1943: the Pacific War (era 2)
 
-**Status:** written; checked 2026-11-28 (KB1).
+**Status:** written; checked 2026-11-28 (KB1); eras split 2026-12-07 (BF43-ERA).
 
 ## In short (2026-11-28)
 - **project-opfor-bfbc2 (where the port was built).**
@@ -77,8 +77,8 @@
       levels) and copies every value field BF1943's instance has under the same path (BF1943's flat `FireLogic`
       recoil fields are BFBC2's `FireLogic.Recoil`). Kept by rule: presentation tied to the installed meshes, effects
       and materials; the PC platform's input (`UseAutoAiming`, `ZoomType`, `TriggerPullWeight`, rumble); BF1943
-      fields BFBC2 has no field for. With the BF1943+ set, era-tags puts each of those partitions back from the
-      level's `.ww2base`, so the two sets switch both ways byte for byte. BFBC2's engine honours -1 reserves on a
+      fields BFBC2 has no field for. BF1943+'s overlay copy of each level gets each of those partitions back from
+      the level's `.ww2base` (the rebuild's BFBC2-convention values; BF43-ERA-02). BFBC2's engine honours -1 reserves on a
       finite magazine (its M1A2 cannon and Huey rocket pods are 1 x -1 and 4 x -1).
     - The kit bags are BF1943's own already (`DynamicWeaponPickupEntityData`: automatic ammo pickup, 2.5 m, 45 s).
     - `opfor-cli bf1943-weapon-audit <level-00.fbrb> [--source <levels-common-00.fbrb>] [--json <file>]` reports
@@ -99,8 +99,9 @@
     for an Allied player, which the same team check refused: there is no second refusing check.
   - `[dev] deploy_kit = N` (with `deploy_delay_ms`) makes the host itself select kit N and deploy once the deploy
     screen has been up for the delay (up to three tries), for unattended runs that cannot hold the window's focus.
-  - BF43-SETUP-03 (2026-12-04): **two kit sets**, chosen in Setup (BF1943 Vanilla by default) and recorded as
-    `kit_set` in `modules/bf1943/manifest.toml` (written through the install ledger by `write-manifests`):
+  - BF43-SETUP-03 (2026-12-04): **two kit sets**, at first chosen in Setup and recorded as `kit_set` in
+    `modules/bf1943/manifest.toml`. Since BF43-ERA (2026-12-07) each set belongs to one era, with no choice: see
+    "Two eras" below.
     - `bf1943-vanilla`: BF1943's original three kits, shown by BF1943's own deploy screen (`Menu/igm_mp_cq` laid
       over `Menu/igm_mp`).
     - `bf1943-pacific` (BF1943+): the retired Pacific War's four kits a side (`KIT_ASSAULT_NAM`, `KIT_ENGINEER_NAM`,
@@ -128,15 +129,28 @@
         resends its commands every frame" on the mode, so on BF1943+ it waited for a resend that never came; it now
         follows the installed screen and is also checked every frame, whatever the host's scene says (a main-menu
         command landing during the level load leaves the scene at InMenu for the whole match).
-    - `opfor-cli era-tags --kitset <id>` writes a set into the BF1943 levels (kits), the two BF1943 ingame bundles
-      (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; both ways, idempotent,
-      `--check` aware. Without `--kitset` it keeps the installed set (`sync-cache` and `era-ui-input-parity` do the
-      same), so a repair keeps the choice. A manifest from before kit sets with `kit_count = 4` counts as the
-      Pacific set. The host's `opforKitCount` and the launcher's kit list follow the installed set.
+    - `opfor-cli era-tags --era bf1943` writes Vanilla's set into the BF1943 levels (kits), the two BF1943 ingame
+      bundles (deploy screen, `crates/opfor-cli/src/games/bf1943/deploy1943.rs`) and the manifest; idempotent,
+      `--check` aware. `--kitset` is gone (BF43-ERA-01): a level still holding the Pacific set goes back to Vanilla.
     - A fresh install still lacks the Pacific set's content: its soldier partitions (`Objects/Soldiers/WW2_US|JP/*`
       as the Pacific War built them), the WW2 weapons and the Vietnam donor gadgets come from the WW2 rebuild,
-      which BF43-SETUP-01 ports; until then `era-tags --kitset bf1943-pacific` stops with "not in the bundle" on
-      a level without them.
+      which BF43-SETUP-01 ports; until then BF1943+'s overlay build stops with "not in the bundle" on a level
+      without them.
+- **Two eras (BF43-ERA, 2026-12-07).** `bf1943` is BF1943 Vanilla everywhere (kits, weapon values, deploy screen,
+  menus, bots); Setup and the Hub no longer offer a variant. `bf1943plus` (BF1943+) is an era of its own on the same
+  engine mode (`opfor_vfs::EraId`, `crates/opfor-vfs/src/modes.rs`):
+  - **Module:** `modules/bf1943plus/` holds only what BF1943+ changes, built by `opfor-cli era-tags --era bf1943plus`
+    (or Setup's `bf1943plus-overlay` step, `crates/opfor-cli/src/games/bf1943/plus1943.rs`) from Vanilla's installed
+    bundles by the recipe `assets/bf1943plus/recipes/overlay.recipe`: the four `level-00` (Pacific kits, the
+    `.ww2base` weapon values), the two ingame bundles (BFBC2's 4-card deploy screen) and the startup (weapon
+    presentation). Every other bundle is Vanilla's, read through the router (BF1943+ first, then Vanilla) and
+    recorded by hash in `modules/bf1943plus/base.sha256`. Building or removing BF1943+ never writes a Vanilla file.
+  - **Install:** optional, not installed by default; Setup offers it as an extra era ("Also install BF1943+").
+    The install ledger owns its manifest (`opfor:bf1943plus`) and its overlay files and share list
+    (`opfor:bf1943plus:overlay`); `opfor-cli install --uninstall --era bf1943plus` removes exactly those.
+    `cache/package-bf1943plus.mft` is written when the module is there.
+  - **Play:** its own Hub blade and launcher title (BATTLEFIELD 1943+), `mode=bf1943plus` in `launch.ini`, server
+    rows titled `OPFOR 1943+`, and a career of its own (`user/bf1943plus/stats.txt`, separate from Vanilla's).
 - **Requires the Vietnam DLC** (the user, 2026-11-28). The WW2 kits are built on Vietnam's kit data (the NAM_US /
   NAM_NVA kits, the M2, the 870, the PPSh, the TT-33, the icons), so Setup offers the Pacific War only when the
   Vietnam DLC is installed. The presence check is round WW2B4 (waits on XM5).
@@ -252,6 +266,23 @@ throttle, and the out-of-bounds shelling.
 - **The console list screens** (leaderboards, awards, dog tags) are plans LS4 / LS5. The user's decision for LV3:
   keep achievements and quick match, and hide leaderboards and dog tags until LS4 / LS7 land
   ([../plans/bfo-phase.md](../plans/bfo-phase.md)).
+- **BF1943 Vanilla's content (the user's rulings of 2026-12-06, round BF43-FRESH).** Vanilla is built from the
+  player's own files through xenolith's producers and the recipes (BF43-SETUP-04). It differs from the BF1943+
+  (Pacific) set as follows:
+  - Minimap: Vanilla keeps the rebuild's minimap edge repair (the vignette fill and sea beyond the texture, for
+    BFBC2's pause-menu map). This is a documented difference from BF1943, which has no such fill.
+  - Pause-menu music: BF1943's own. BF1943's in-match bundles hold no music wave (its only menu track,
+    `BMUS_Menu_001`, is in the main-menu bundle), so its pause menu is silent. Vanilla's is silent too: in
+    `Sound/NAM_SoundStates`, the `Menu` state's `BypassSound` is null, as in DICE's own `Default` state
+    (`xenolith bf1943-made --no-vietnam-donor`). The Vietnam donor partition `NAM_InGame_Menu_01` is not
+    re-pointed. BF1943+ keeps that donor, which plays BF1943's menu music.
+  - Pictures: the 254 BF1943+ weapon pictures (BFBC2-style loadout pictures) and the Pacific/Vietnam kit cards stay
+    out of Vanilla. BF1943's deploy screen has its own art.
+  - BF1943+-only content also stays out of Vanilla (the BF43-FRESH round's audit): the Vietnam donor weapons and
+    gadgets, the Pacific War custom weapons, Wake's Vietnam sea mist and splashes, the Isla Inocentes bombardment
+    and shoreline sounds, and the SP_01 Japanese chatter.
+  - Until the Vanilla recipe set lands (it needs the level build, BF43-PORT-12), an install assembles the BF1943+
+    recipes; the Vanilla producers are ready in xenolith.
 - In project-opfor-bfbc2 the Pacific War is a third mode on BFBC2's own menu (the PACIFIC WAR button under VIETNAM,
   2026-11-06; [WW2_MENU.md](../research/opfor/WW2_MENU.md), [WW2_THIRD_MODE.md](../research/opfor/WW2_THIRD_MODE.md)).
 
@@ -270,6 +301,8 @@ Ported: the menu music, the stings, the voice-over and the ambience. The hand-he
 - Planes are single-seaters for bot routing (2026-11-16).
 - Four kit classes a side; Setup requires the Vietnam DLC; the source assets committed, the LCVP photo pending
   (2026-11-28).
+- BF1943 Vanilla (2026-12-06): the minimap edge repair kept, as a documented difference; the pause menu silent, as
+  BF1943's, with no Vietnam donor; the 254 BF1943+ weapon pictures and kit cards left out.
 
 See [../goals/pacific-war.md](../goals/pacific-war.md) and [../decisions/README.md](../decisions/README.md).
 

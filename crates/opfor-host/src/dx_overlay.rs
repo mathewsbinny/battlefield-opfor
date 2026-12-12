@@ -13,9 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use crate::menu_canvas::{
-    CANVAS_H, CANVAS_W, HitRect, MenuCanvas, MenuClickAction, RENDER_H, RENDER_W,
-};
+use crate::menu_canvas::{CANVAS_H, CANVAS_W, HitRect, MenuCanvas, MenuClickAction, RENDER_H, RENDER_W};
 use crate::ui_state::{Bf1943Modal, Bf1943Screen, PACIFIC_MAPS, UI_STATE};
 use crate::win32::{self, HWND, LPARAM, WPARAM};
 
@@ -256,12 +254,7 @@ pub fn init(opfor_root: &PathBuf) {
     let _ = ANIM_CLOCK.get_or_init(Instant::now);
     let sfx_dir = opfor_root.join("modules").join("bf1943").join("sfx");
     let mut map = HashMap::new();
-    for fname in [
-        "ui_scroll.wav",
-        "ui_forward.wav",
-        "ui_backwards.wav",
-        "ui_tick.wav",
-    ] {
+    for fname in ["ui_scroll.wav", "ui_forward.wav", "ui_backwards.wav", "ui_tick.wav"] {
         if let Ok(bytes) = std::fs::read(sfx_dir.join(fname)) {
             map.insert(fname, bytes);
         }
@@ -312,9 +305,7 @@ pub unsafe fn on_game_window_created(hwnd: HWND) {
         if prev != 0 {
             let _ = ORIG_WNDPROC.set(unsafe { std::mem::transmute::<isize, WndProcFn>(prev) });
             crate::controller::register_raw_input(hwnd);
-            crate::log_line(&format!(
-                "dx_overlay: subclassed game WndProc on hwnd={hwnd:p}"
-            ));
+            crate::log_line(&format!("dx_overlay: subclassed game WndProc on hwnd={hwnd:p}"));
         }
         unsafe { install_dx11_present_hook(hwnd) };
     }
@@ -392,10 +383,7 @@ unsafe fn install_dx11_present_hook(_game_hwnd: HWND) {
             format: DXGI_FORMAT_B8G8R8A8_UNORM,
             ..Default::default()
         },
-        sample_desc: DxgiSampleDesc {
-            count: 1,
-            quality: 0,
-        },
+        sample_desc: DxgiSampleDesc { count: 1, quality: 0 },
         buffer_usage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
         buffer_count: 1,
         output_window: dummy_hwnd,
@@ -539,12 +527,8 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
     }
 
     // CreateTexture2D = vtable[5]
-    type CreateTexFn = unsafe extern "system" fn(
-        *mut c_void,
-        *const D3d11Tex2dDesc,
-        *const c_void,
-        *mut *mut c_void,
-    ) -> i32;
+    type CreateTexFn =
+        unsafe extern "system" fn(*mut c_void, *const D3d11Tex2dDesc, *const c_void, *mut *mut c_void) -> i32;
     let create_tex: CreateTexFn = unsafe { std::mem::transmute(*dvtbl.add(5)) };
     let tdesc = D3d11Tex2dDesc {
         width: RENDER_W,
@@ -552,10 +536,7 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
         mip_levels: 1,
         array_size: 1,
         format: DXGI_FORMAT_B8G8R8A8_UNORM,
-        sample_desc: DxgiSampleDesc {
-            count: 1,
-            quality: 0,
-        },
+        sample_desc: DxgiSampleDesc { count: 1, quality: 0 },
         usage: 0, // DEFAULT
         bind_flags: D3D11_BIND_SHADER_RESOURCE,
         cpu_access_flags: 0,
@@ -567,8 +548,7 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
     }
 
     // CreateShaderResourceView = vtable[7]
-    type CreateSrvFn =
-        unsafe extern "system" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32;
+    type CreateSrvFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32;
     let create_srv: CreateSrvFn = unsafe { std::mem::transmute(*dvtbl.add(7)) };
     let mut srv = std::ptr::null_mut();
     if unsafe { create_srv(dev, texture, std::ptr::null(), &mut srv) } < 0 || srv.is_null() {
@@ -589,13 +569,8 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
     let (ps_p, ps_l) = unsafe { blob_ptr_len(ps_blob) };
 
     // CreateVertexShader = vtable[12], CreatePixelShader = vtable[15]
-    type CreateShaderFn = unsafe extern "system" fn(
-        *mut c_void,
-        *const u8,
-        usize,
-        *mut c_void,
-        *mut *mut c_void,
-    ) -> i32;
+    type CreateShaderFn =
+        unsafe extern "system" fn(*mut c_void, *const u8, usize, *mut c_void, *mut *mut c_void) -> i32;
     let create_vs: CreateShaderFn = unsafe { std::mem::transmute(*dvtbl.add(12)) };
     let create_ps: CreateShaderFn = unsafe { std::mem::transmute(*dvtbl.add(15)) };
     let mut vs = std::ptr::null_mut();
@@ -611,8 +586,7 @@ unsafe fn ensure_blitter(swapchain: *mut c_void) -> bool {
     }
 
     // CreateSamplerState = vtable[23]
-    type CreateSampFn =
-        unsafe extern "system" fn(*mut c_void, *const D3d11SamplerDesc, *mut *mut c_void) -> i32;
+    type CreateSampFn = unsafe extern "system" fn(*mut c_void, *const D3d11SamplerDesc, *mut *mut c_void) -> i32;
     let create_samp: CreateSampFn = unsafe { std::mem::transmute(*dvtbl.add(23)) };
     let sdesc = D3d11SamplerDesc {
         filter: 0x15, // MIN_MAG_MIP_LINEAR
@@ -674,9 +648,8 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
         .lock()
         .ok()
         .and_then(|g| {
-            g.as_ref().map(|st| {
-                st.active_era != opfor_vfs::ModeId::Bfbc1 || st.pending_deploy_level.is_some()
-            })
+            g.as_ref()
+                .map(|st| st.active_era != opfor_vfs::ModeId::Bfbc1 || st.pending_deploy_level.is_some())
         })
         .unwrap_or(false);
     let now = Instant::now();
@@ -706,17 +679,9 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
                     hr.extend_from_slice(&canvas.hit_rects);
                 }
                 // ID3D11DeviceContext::UpdateSubresource = vtable[48]
-                type UpdateSubFn = unsafe extern "system" fn(
-                    *mut c_void,
-                    *mut c_void,
-                    u32,
-                    *const c_void,
-                    *const u8,
-                    u32,
-                    u32,
-                );
-                let upd: UpdateSubFn =
-                    unsafe { std::mem::transmute(*com_vtable(b.context).add(48)) };
+                type UpdateSubFn =
+                    unsafe extern "system" fn(*mut c_void, *mut c_void, u32, *const c_void, *const u8, u32, u32);
+                let upd: UpdateSubFn = unsafe { std::mem::transmute(*com_vtable(b.context).add(48)) };
                 unsafe {
                     upd(
                         b.context,
@@ -733,13 +698,10 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
     }
 
     // IDXGISwapChain::GetBuffer(0, IID_ID3D11Texture2D) = vtable[9]
-    type GetBufFn =
-        unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
+    type GetBufFn = unsafe extern "system" fn(*mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
     let get_buf: GetBufFn = unsafe { std::mem::transmute(*com_vtable(swapchain).add(9)) };
     let mut backbuf = std::ptr::null_mut();
-    if unsafe { get_buf(swapchain, 0, &IID_ID3D11_TEXTURE2D, &mut backbuf) } < 0
-        || backbuf.is_null()
-    {
+    if unsafe { get_buf(swapchain, 0, &IID_ID3D11_TEXTURE2D, &mut backbuf) } < 0 || backbuf.is_null() {
         return;
     }
 
@@ -753,10 +715,7 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
         mip_levels: 1,
         array_size: 1,
         format: 0,
-        sample_desc: DxgiSampleDesc {
-            count: 1,
-            quality: 0,
-        },
+        sample_desc: DxgiSampleDesc { count: 1, quality: 0 },
         usage: 0,
         bind_flags: 0,
         cpu_access_flags: 0,
@@ -765,12 +724,10 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
     unsafe { get_desc(backbuf, &mut bb_desc) };
 
     // ID3D11Device::CreateRenderTargetView = vtable[9]
-    type CreateRtvFn =
-        unsafe extern "system" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32;
+    type CreateRtvFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32;
     let create_rtv: CreateRtvFn = unsafe { std::mem::transmute(*com_vtable(b.device).add(9)) };
     let mut rtv = std::ptr::null_mut();
-    let rtv_ok =
-        unsafe { create_rtv(b.device, backbuf, std::ptr::null(), &mut rtv) } >= 0 && !rtv.is_null();
+    let rtv_ok = unsafe { create_rtv(b.device, backbuf, std::ptr::null(), &mut rtv) } >= 0 && !rtv.is_null();
     unsafe { com_release(backbuf) };
     if !rtv_ok {
         return;
@@ -797,8 +754,7 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
     type RsSetStateFn = unsafe extern "system" fn(*mut c_void, *mut c_void);
     type IaSetLayoutFn = unsafe extern "system" fn(*mut c_void, *mut c_void);
     type DrawFn = unsafe extern "system" fn(*mut c_void, u32, u32);
-    type OmGetRtvFn =
-        unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void, *mut *mut c_void);
+    type OmGetRtvFn = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void, *mut *mut c_void);
     type RsGetVpFn = unsafe extern "system" fn(*mut c_void, *mut u32, *mut D3d11Viewport);
 
     // The game's output-merger targets and viewports, restored after the blit: the overlay must
@@ -838,12 +794,7 @@ unsafe fn draw_overlay(swapchain: *mut c_void) {
 
         om_set_rtv(b.context, 1, &rtv, std::ptr::null_mut());
         rs_set_vp(b.context, 1, &vp);
-        om_set_blend(
-            b.context,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            0xFFFF_FFFF,
-        );
+        om_set_blend(b.context, std::ptr::null_mut(), std::ptr::null(), 0xFFFF_FFFF);
         om_set_depth(b.context, std::ptr::null_mut(), 0);
         rs_set_state(b.context, std::ptr::null_mut());
         ia_set_layout(b.context, std::ptr::null_mut());
@@ -889,12 +840,7 @@ fn try_ui<R>(f: impl FnOnce(&mut crate::ui_state::InGameUiState) -> R) -> Option
 /// never wait for anything the render thread may hold while it is inside DXGI: every lock here is
 /// taken with `try_lock` (a contended one passes the message on unchanged, or drops one menu
 /// input), it makes no D3D / DXGI call, and swap-chain work stays in the `Present` detour.
-unsafe extern "system" fn hook_wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> isize {
+unsafe extern "system" fn hook_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> isize {
     if let Some(what) = crate::wndthread::closing_message(msg, wparam) {
         // the game's window procedure (0x0056AB20) turns these into PostQuitMessage, which ends the main loop
         crate::log_line(&format!(
@@ -920,8 +866,7 @@ unsafe extern "system" fn hook_wndproc(
             .unwrap_or(opfor_vfs::ModeId::Bfbc2);
         let view = try_ui(|st| (st.scene, st.input_device));
         if let Some((scene, device)) = view {
-            let in_menu =
-                scene == crate::ui_state::GameScene::InMenu || crate::era_ui::is_ingame_menu_open();
+            let in_menu = scene == crate::ui_state::GameScene::InMenu || crate::era_ui::is_ingame_menu_open();
             match cursor_choice(active_mode, in_menu, custom_menu, device) {
                 CursorChoice::Hidden => {
                     unsafe { SetCursor(std::ptr::null_mut()) };
@@ -1000,8 +945,7 @@ unsafe extern "system" fn hook_wndproc(
                                 }
                             }
                         }
-                        Some(MenuClickAction::ModalRowActivate(r))
-                        | Some(MenuClickAction::ModalCycle(r, _))
+                        Some(MenuClickAction::ModalRowActivate(r)) | Some(MenuClickAction::ModalCycle(r, _))
                             if st.modal_cursor != r =>
                         {
                             st.modal_cursor = r;
@@ -1135,28 +1079,17 @@ unsafe extern "system" fn hook_wndproc(
         let active_mode = try_with(&crate::hooks::STATE, |g| g.as_ref().map(|s| s.active))
             .flatten()
             .unwrap_or(opfor_vfs::ModeId::Bfbc2);
-        if matches!(
-            active_mode,
-            opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943
-        ) {
+        if matches!(active_mode, opfor_vfs::ModeId::Bfbc1 | opfor_vfs::ModeId::Bf1943) {
             let (in_menu, in_match) = try_ui(|st| {
                 (
-                    st.scene == crate::ui_state::GameScene::InMenu
-                        || crate::era_ui::is_ingame_menu_open(),
+                    st.scene == crate::ui_state::GameScene::InMenu || crate::era_ui::is_ingame_menu_open(),
                     st.scene == crate::ui_state::GameScene::InMatch,
                 )
             })
             .unwrap_or((false, false));
             let _ = crate::console_input::handle_wnd_msg(active_mode, in_menu, msg, wparam, lparam);
             // BF43-FIX-16: Tab in a BF1943 match is the console HUD's Back (scoreboard held); the game still gets it
-            let _ = crate::console_input::handle_hud_key(
-                active_mode,
-                in_match,
-                in_menu,
-                msg,
-                wparam,
-                lparam,
-            );
+            let _ = crate::console_input::handle_hud_key(active_mode, in_match, in_menu, msg, wparam, lparam);
         }
     }
 

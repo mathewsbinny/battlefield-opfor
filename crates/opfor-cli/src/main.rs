@@ -31,7 +31,10 @@ mod stext_guard;
 mod suite_cli;
 mod verify_module;
 
-pub(crate) use games::bf1943::{bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, recipe_cli, recolour1943, weaponicon1943, weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9};
+pub(crate) use games::bf1943::{
+    bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943,
+    weapons1943, weaponvalues1943, ww2_assets, xbm5, xbm9,
+};
 
 pub(crate) use games::bfbc1::{bfbc1, bfbc1_fonts, bfbc1_ui, level_gamemode};
 pub(crate) use games::bfbc2::{bfbc2_menus, stockmp_ai};
@@ -145,16 +148,12 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
                 .filter(|a| !a.starts_with("--"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"));
-            let sources =
-                engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
+            let sources = engine_stage::BinarySources::discover(root, bfbc1::flag_val(args, "--host"));
             cmd_setup_engine(root, &src, &sources)
         }
         "version" => {
             // what Setup compares with its own before it runs this CLI (SETUP-09)
-            println!(
-                "{}",
-                opfor_vfs::cli_spec::identity_line(env!("CARGO_PKG_VERSION"))
-            );
+            println!("{}", opfor_vfs::cli_spec::identity_line(env!("CARGO_PKG_VERSION")));
             Ok(())
         }
         "sync-cache" => cmd_sync_cache(root),
@@ -229,6 +228,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mapedit-list" => mapedit_install::cmd_mapedit_list(root, &args[1..]),
         "input-maps" => input_maps::cmd_input_maps(root, &args[1..]),
         "install" => install::cmd_install(root, &args[1..]),
+        "uninstall" => install::cmd_uninstall(root, &args[1..]),
         other => Err(format!("unknown command `{other}`")),
     }
 }
@@ -252,7 +252,7 @@ fn print_usage() {
            opfor-cli bfbc1-mp-loaders\n\
            opfor-cli bfbc1-navmeshes --iso <bfbc1.iso> [--opfor <dir>]\n\
            opfor-cli bfbc1-level-gamemode [--check] [--opfor <dir>]\n\
-           opfor-cli era-tags [--check] [--era bfbc1|bf1943] [--kitset bf1943-vanilla|bf1943-pacific] [--opfor <dir>]\n\
+           opfor-cli era-tags [--check] [--era bfbc1|bf1943|bf1943plus] [--opfor <dir>]   (bf1943plus: build BF1943+'s overlay on Vanilla)\n\
            opfor-cli kitset-capture --bundle <level-00.fbrb> [--id <id>] [--team <TeamData partition>]...   (the kit set a level holds, as a .kits file)\n\
            opfor-cli gm3-data [--check] [--opfor <dir>]\n\
            opfor-cli era-ui-input-parity --era <bfbc1|bf1943> --opfor <dir>\n\
@@ -279,7 +279,7 @@ fn print_usage() {
            opfor-cli drop-module-aimers [--opfor <dir>] [--check]   (FIX-01: ww2_common / Onslaught levels leave the aimer to mp_common)\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
-           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b]
+           opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill]
            opfor-cli bf1943-weapon-audit <level-00.fbrb> [--source <levels-common-00.fbrb>] [--json <file>]   (BF1943 Vanilla weapons vs BF1943's own values)
            opfor-cli verify-module <module> [--module-dir <dir>] [--cache-dir <dir>] [--oracles <dir>] [--json <file>] [--detail]\n\
            opfor-cli capture-baseline <module> [--module-dir <dir>] [--out <oracles_dir>]\n\
@@ -292,18 +292,15 @@ fn print_usage() {
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
-           opfor-cli install --status|--uninstall [--era vietnam|bfbc1|bf1943|core|all] [--opfor <dir>] [--dry-run] [--json]\n\
+           opfor-cli install --status [--opfor <dir>] [--json]\n\
+           opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>] [--dry-run]   (also install --uninstall; all: the folder as before the install)\n\
            opfor-cli sync-cache\n\
            opfor-cli build-hub\n\
            opfor-cli apt-info <SwfMovie.res>"
     );
 }
 
-fn cmd_setup_engine(
-    root: &Path,
-    src: &Path,
-    sources: &engine_stage::BinarySources,
-) -> Result<(), String> {
+fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySources) -> Result<(), String> {
     if !src.join("BFBC2Game.exe").is_file() {
         return Err(format!("BFBC2Game.exe not found in {}", src.display()));
     }
@@ -358,23 +355,18 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     fs::write(&ledger_path, ledger).map_err(|e| e.to_string())?;
 
-    let stock_mft = root
-        .join("engine")
-        .join("Dist")
-        .join("win32")
-        .join("package.mft");
+    let stock_mft = root.join("engine").join("Dist").join("win32").join("package.mft");
     let cache_mft = root.join("cache").join("package.mft");
     if stock_mft.is_file() {
-        let (base, added) =
-            merge_package_mft(&stock_mft, &modules, &cache_mft).map_err(|e| e.to_string())?;
+        let (base, added) = merge_package_mft(&stock_mft, &modules, &cache_mft).map_err(|e| e.to_string())?;
         println!("Merged cache/package.mft: {base} stock sources + {added} module sources.");
     } else {
         println!("Skipped cache/package.mft (engine/Dist/win32/package.mft not yet installed).");
     }
     // the modules' base layers (served as Dist\win32) in the engine's Dist bundle list, as package.mft's
     // `BundleTarget game:` lines name them (MENU-09: the Onslaught bases)
-    let bm_added = merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules)
-        .map_err(|e| e.to_string())?;
+    let bm_added =
+        merge_bundle_manifest(&root.join("cache").join("bundleManifest"), &modules).map_err(|e| e.to_string())?;
     if bm_added > 0 {
         println!("cache/bundleManifest: registered {bm_added} module base-layer bundle(s).");
     }
@@ -386,7 +378,7 @@ pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     }
     // Always ensure MatchmakingModID (PACIFIC / BC1) is stamped onto all console level descriptions
     // in cache/startup-00.fbrb and per-era startup bundles (even after fresh registration or --repair).
-    let tag_rep = era_tags::stamp_root(root, None, false, None)?;
+    let tag_rep = era_tags::stamp_root(root, None, false)?;
     if tag_rep.entries_updated > 0 {
         println!(
             "era-tags: stamped {} level description(s) across startup/level bundles.",
@@ -418,11 +410,7 @@ pub(crate) fn cmd_build_hub(root: &Path) -> Result<(), String> {
 fn cmd_apt_info(path: &Path) -> Result<(), String> {
     let raw = fs::read(path).map_err(|e| e.to_string())?;
     let entries = opfor_apt::bigf::parse(&raw)?;
-    println!(
-        "{}: BIGF archive ({} entries)",
-        path.display(),
-        entries.len()
-    );
+    println!("{}: BIGF archive ({} entries)", path.display(), entries.len());
     let apt_len = entries
         .iter()
         .find(|e| e.name.to_ascii_lowercase().ends_with(".apt"))
@@ -436,11 +424,7 @@ fn cmd_apt_info(path: &Path) -> Result<(), String> {
         {
             println!(
                 "    -> endian={}, movie_offset=0x{:x}, constants={}",
-                if ci.big_endian {
-                    "BE (Xbox 360)"
-                } else {
-                    "LE (PC)"
-                },
+                if ci.big_endian { "BE (Xbox 360)" } else { "LE (PC)" },
                 ci.movie_offset,
                 ci.count
             );
@@ -510,10 +494,7 @@ mod cli_spec_tests {
     /// `flag_str`, `has_flag`, `a == "--x"`, `w[0] == "--x"`.
     fn parsed_options() -> BTreeMap<String, BTreeSet<String>> {
         let mut files = Vec::new();
-        rust_files(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut files,
-        );
+        rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
         let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for f in files {
             let text = std::fs::read_to_string(&f).unwrap();
@@ -547,9 +528,7 @@ mod cli_spec_tests {
                     while let Some(i) = rest.find(pat) {
                         let lit = &rest[i + pat.len() - 2..];
                         let end = lit[1..].find('"').map_or(lit.len(), |e| e + 1);
-                        out.entry(func.clone())
-                            .or_default()
-                            .insert(lit[..end].to_string());
+                        out.entry(func.clone()).or_default().insert(lit[..end].to_string());
                         rest = &lit[end..];
                     }
                 }
@@ -563,10 +542,7 @@ mod cli_spec_tests {
         let arms = dispatch_arms();
         let names: BTreeSet<&str> = arms.iter().map(|(n, _)| n.as_str()).collect();
         for (name, _) in &arms {
-            assert!(
-                cli_spec::spec(name).is_some(),
-                "`{name}` has no cli_spec entry"
-            );
+            assert!(cli_spec::spec(name).is_some(), "`{name}` has no cli_spec entry");
         }
         for c in COMMANDS {
             assert!(

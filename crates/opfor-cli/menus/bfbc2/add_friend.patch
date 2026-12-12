@@ -1,4 +1,4 @@
 # add_friend.res - OPFOR menu patch (applied by build_menus.bat to the pristine bundle)
 
-# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+# Controller menus (battlefield-opfor's docs/dev/explanation/engine/menus-and-apt.md): the console pad navigation map
 add_friend.apt 11C54 AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched

@@ -71,48 +71,21 @@ impl WeaponShaders {
     }
 }
 
-/// BF1943's kit set (BF43-SETUP-03): BF1943's original kits (the default) or the retired Pacific War's four.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bf1943KitSet {
-    Vanilla,
-    Pacific,
+/// Whether BF1943+ (`bf1943plus`, BF43-ERA-02) is installed under `opfor`: its module's manifest is there and
+/// enabled, so a repair keeps it.
+fn bf1943plus_installed(opfor: &Path) -> bool {
+    let dir = opfor.join("modules").join(opfor_vfs::EraId::Bf1943Plus.slug());
+    std::fs::read_to_string(dir.join("manifest.toml"))
+        .ok()
+        .and_then(|t| opfor_vfs::ModuleManifest::parse_str(&t, dir).ok())
+        .is_some_and(|m| m.enabled)
 }
 
-impl Bf1943KitSet {
-    const fn as_arg(self) -> &'static str {
-        match self {
-            Self::Vanilla => opfor_vfs::kitsets::BF1943_VANILLA,
-            Self::Pacific => opfor_vfs::kitsets::BF1943_PACIFIC,
-        }
-    }
-
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Vanilla => "BF1943 Vanilla kits: BF1943's original 3 kits a side (default)",
-            Self::Pacific => "Pacific War kits (BF1943+): 4 BFBC2-style kits a side",
-        }
-    }
-
-    /// What the choice needs that a fresh install does not build yet.
-    const fn note(self) -> &'static str {
-        match self {
-            Self::Vanilla => "",
-            Self::Pacific => {
-                "Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 rebuild). A fresh \
-                 install does not build them yet (BF43-SETUP-01), so this choice works on an install that has them."
-            }
-        }
-    }
-
-    /// The kit set installed under `opfor` (its BF1943 manifest), so a repair keeps it.
-    fn installed(opfor: &Path) -> Self {
-        if opfor_vfs::kitsets::installed_bf1943(opfor) == opfor_vfs::kitsets::BF1943_PACIFIC {
-            Self::Pacific
-        } else {
-            Self::Vanilla
-        }
-    }
-}
+/// What BF1943+ needs that a fresh install does not build yet.
+const BF1943PLUS_NOTE: &str = "An extra era on BF1943 Vanilla: the Pacific War's 4 BFBC2-style kits a side, BFBC2-style \
+     weapon values and deploy screen, its own career. It stores only the bundles it changes (about 1 GB) and \
+     shares the rest with Vanilla. Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 \
+     rebuild's recipes, BF43-SETUP-01).";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UninstallScope {
@@ -120,6 +93,7 @@ enum UninstallScope {
     Vietnam,
     Bfbc1,
     Bf1943,
+    Bf1943Plus,
     Onslaught,
 }
 
@@ -130,6 +104,7 @@ impl UninstallScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Bf1943Plus => "bf1943plus",
             Self::Onslaught => "onslaught",
         }
     }
@@ -140,6 +115,7 @@ impl UninstallScope {
             Self::Vietnam => "Vietnam",
             Self::Bfbc1 => "BFBC1",
             Self::Bf1943 => "BF1943",
+            Self::Bf1943Plus => "BF1943+",
             Self::Onslaught => "Onslaught",
         }
     }
@@ -168,8 +144,12 @@ struct SetupApp {
     enable_onslaught: bool,
     bfbc1_mode: Bfbc1Mode,
     weapon_shaders: WeaponShaders,
-    bf1943_kit_set: Bf1943KitSet,
+    /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
+    enable_bf1943plus: bool,
     uninstall_scope: UninstallScope,
+    /// Uninstall of All Eras keeps the player's settings and saves (`--keep-settings`, UNINSTALL-RESTORE); off: the
+    /// folder goes back exactly to what it was before the install.
+    keep_settings: bool,
     launch_after: bool,
     auto_launched: bool,
     progress: Arc<Mutex<SharedProgress>>,
@@ -192,8 +172,7 @@ impl Default for SetupApp {
         .map(|s| (*s).to_owned())
         .unwrap_or_default();
 
-        let bf1943_default =
-            r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
+        let bf1943_default = r"C:\Games\Battlefield 1943\945CD965D6B2B2584A9C06CE16F38A075A6D390558";
         let bf1943_xbla = if Path::new(bf1943_default).is_file() {
             bf1943_default.to_owned()
         } else {
@@ -212,8 +191,9 @@ impl Default for SetupApp {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: Bf1943KitSet::installed(&exe_dir),
+            enable_bf1943plus: bf1943plus_installed(&exe_dir),
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: true,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress {
@@ -244,10 +224,7 @@ fn cli_identity_problem(cli: &Path, ran: Result<(bool, String), String>) -> Opti
          (from source: cargo build --release -p opfor-setup -p opfor-cli, and copy both). Setup expects cli-spec {want}."
     );
     match ran {
-        Err(e) => Some(format!(
-            "{}: could not run `version` ({e}). {fix}",
-            cli.display()
-        )),
+        Err(e) => Some(format!("{}: could not run `version` ({e}). {fix}", cli.display())),
         Ok((ok, stdout)) => match opfor_vfs::cli_spec::parse_identity(&stdout) {
             Some(got) if ok && got == want => None,
             Some(got) => Some(format!(
@@ -270,12 +247,7 @@ fn check_cli_identity(cli: &Path) -> Result<(), String> {
         .arg("version")
         .stdin(Stdio::null())
         .output()
-        .map(|o| {
-            (
-                o.status.success(),
-                String::from_utf8_lossy(&o.stdout).into_owned(),
-            )
-        })
+        .map(|o| (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()))
         .map_err(|e| e.to_string());
     cli_identity_problem(cli, ran).map_or(Ok(()), Err)
 }
@@ -295,6 +267,23 @@ fn parse_step_progress(line: &str) -> Option<(f32, String)> {
 }
 
 impl SetupApp {
+    /// The Uninstall button's arguments: `install --uninstall --era <scope>`, with `--keep-settings` when All Eras is
+    /// uninstalled and the box is ticked.
+    fn uninstall_args(&self) -> Vec<String> {
+        let mut args = vec![
+            "install".to_owned(),
+            "--uninstall".to_owned(),
+            "--era".to_owned(),
+            self.uninstall_scope.as_arg().to_owned(),
+            "--opfor".to_owned(),
+            self.opfor_dir.trim().to_owned(),
+        ];
+        if self.uninstall_scope == UninstallScope::All && self.keep_settings {
+            args.push("--keep-settings".to_owned());
+        }
+        args
+    }
+
     fn build_install_args(&self, repair: bool, dry_run: bool) -> Vec<String> {
         let mut args = vec![
             "install".to_owned(),
@@ -323,8 +312,12 @@ impl SetupApp {
                 args.push("--bf1943-xbla".to_owned());
                 args.push(self.bf1943_xbla.trim().to_owned());
             }
-            args.push("--bf1943-kitset".to_owned());
-            args.push(self.bf1943_kit_set.as_arg().to_owned());
+            // BF1943+ is its own era on Vanilla, installed on request only (BF43-ERA-02)
+            args.push(if self.enable_bf1943plus {
+                "--bf1943plus".to_owned()
+            } else {
+                "--no-bf1943plus".to_owned()
+            });
         }
         if !self.enable_onslaught {
             args.push("--no-onslaught".to_owned());
@@ -346,10 +339,7 @@ impl SetupApp {
     fn validate_install_paths(&self) -> Result<(), String> {
         let bfbc2 = PathBuf::from(self.bfbc2_dir.trim());
         if self.bfbc2_dir.trim().is_empty() || !bfbc2.is_dir() {
-            return Err(format!(
-                "Stock BFBC2 directory not found: {}",
-                self.bfbc2_dir.trim()
-            ));
+            return Err(format!("Stock BFBC2 directory not found: {}", self.bfbc2_dir.trim()));
         }
         if self.enable_bfbc1 {
             let p = PathBuf::from(self.bfbc1_iso.trim());
@@ -360,27 +350,20 @@ impl SetupApp {
         if self.enable_bf1943 {
             let p = PathBuf::from(self.bf1943_xbla.trim());
             if self.bf1943_xbla.trim().is_empty() || !p.is_file() {
-                return Err(
-                    "BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned(),
-                );
+                return Err("BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned());
             }
         }
         if self.enable_onslaught {
             let p = PathBuf::from(self.onslaught_dir.trim());
             if self.onslaught_dir.trim().is_empty() || !p.is_dir() {
-                return Err(
-                    "Onslaught is enabled but Xbox Onslaught levels directory is empty or missing."
-                        .to_owned(),
-                );
+                return Err("Onslaught is enabled but Xbox Onslaught levels directory is empty or missing.".to_owned());
             }
         }
         Ok(())
     }
 
     fn spawn_cli(&mut self, title: &str, args: Vec<String>, is_install_run: bool) {
-        if is_install_run
-            && let Err(msg) = self.validate_install_paths()
-        {
+        if is_install_run && let Err(msg) = self.validate_install_paths() {
             if let Ok(mut p) = self.progress.lock() {
                 p.running = false;
                 p.done = true;
@@ -392,9 +375,7 @@ impl SetupApp {
             return;
         }
         let opfor_dir = self.opfor_dir.trim().to_owned();
-        let opfor_cli = PathBuf::from(&opfor_dir)
-            .join("utility")
-            .join("opfor-cli.exe");
+        let opfor_cli = PathBuf::from(&opfor_dir).join("utility").join("opfor-cli.exe");
         let progress = Arc::clone(&self.progress);
         let title_owned = title.to_owned();
         self.auto_launched = false;
@@ -473,9 +454,7 @@ impl SetupApp {
     fn launch_hub(&self) {
         let exe = PathBuf::from(self.opfor_dir.trim()).join("OPFOR.exe");
         if exe.is_file() {
-            let _ = Command::new(&exe)
-                .current_dir(self.opfor_dir.trim())
-                .spawn();
+            let _ = Command::new(&exe).current_dir(self.opfor_dir.trim()).spawn();
         }
     }
 }
@@ -526,8 +505,7 @@ impl eframe::App for SetupApp {
             .unwrap_or_default();
 
         if running {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
         }
         if done && succeeded && is_install_run && self.launch_after && !self.auto_launched {
             self.auto_launched = true;
@@ -578,8 +556,7 @@ impl eframe::App for SetupApp {
                         ui.label("BFBC2 PC Folder (read-only):");
                         ui.add(egui::TextEdit::singleline(&mut self.bfbc2_dir).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) =
-                                pick_folder("Select Battlefield: Bad Company 2 installation")
+                            && let Some(p) = pick_folder("Select Battlefield: Bad Company 2 installation")
                         {
                             self.bfbc2_dir = p;
                         }
@@ -599,14 +576,9 @@ impl eframe::App for SetupApp {
                         ui.end_row();
 
                         ui.label("BF1943 XBLA File (optional):");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0),
-                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.bf1943_xbla).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) = pick_file(
-                                "Select BF1943 XBLA STFS Package",
-                                "All Files (*.*)|*.*",
-                            )
+                            && let Some(p) = pick_file("Select BF1943 XBLA STFS Package", "All Files (*.*)|*.*")
                         {
                             self.bf1943_xbla = p;
                             self.enable_bf1943 = true;
@@ -614,13 +586,9 @@ impl eframe::App for SetupApp {
                         ui.end_row();
 
                         ui.label("Onslaught Xbox Levels Dir (optional):");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.onslaught_dir)
-                                .desired_width(480.0),
-                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.onslaught_dir).desired_width(480.0));
                         if ui.button("Browse...").clicked()
-                            && let Some(p) =
-                                pick_folder("Select extracted Xbox Onslaught levels folder")
+                            && let Some(p) = pick_folder("Select extracted Xbox Onslaught levels folder")
                         {
                             self.onslaught_dir = p;
                             self.enable_onslaught = true;
@@ -638,26 +606,10 @@ impl eframe::App for SetupApp {
                     egui::ComboBox::from_id_salt("bfbc1_mode")
                         .selected_text(self.bfbc1_mode.label())
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::Oasis,
-                                Bfbc1Mode::Oasis.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::MpAll,
-                                Bfbc1Mode::MpAll.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::SpAll,
-                                Bfbc1Mode::SpAll.label(),
-                            );
-                            ui.selectable_value(
-                                &mut self.bfbc1_mode,
-                                Bfbc1Mode::Full,
-                                Bfbc1Mode::Full.label(),
-                            );
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Oasis, Bfbc1Mode::Oasis.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::MpAll, Bfbc1Mode::MpAll.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::SpAll, Bfbc1Mode::SpAll.label());
+                            ui.selectable_value(&mut self.bfbc1_mode, Bfbc1Mode::Full, Bfbc1Mode::Full.label());
                         });
                 });
                 ui.horizontal(|ui| {
@@ -677,29 +629,20 @@ impl eframe::App for SetupApp {
                             );
                         });
                 });
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(self.enable_bf1943, |ui| {
-                        ui.label("BF1943 kit set:");
-                        egui::ComboBox::from_id_salt("bf1943_kit_set")
-                            .selected_text(self.bf1943_kit_set.label())
-                            .show_ui(ui, |ui| {
-                                for k in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
-                                    ui.selectable_value(&mut self.bf1943_kit_set, k, k.label());
-                                }
-                            });
-                    });
+                ui.add_enabled_ui(self.enable_bf1943, |ui| {
+                    ui.checkbox(
+                        &mut self.enable_bf1943plus,
+                        "Also install BF1943+ (optional extra era on BF1943 Vanilla)",
+                    );
                 });
-                if self.enable_bf1943 && !self.bf1943_kit_set.note().is_empty() {
+                if self.enable_bf1943 && self.enable_bf1943plus {
                     ui.label(
-                        egui::RichText::new(self.bf1943_kit_set.note())
+                        egui::RichText::new(BF1943PLUS_NOTE)
                             .small()
                             .color(egui::Color32::from_rgb(220, 170, 60)),
                     );
                 }
-                ui.checkbox(
-                    &mut self.enable_onslaught,
-                    "Enable Onslaught Co-op module (Xbox DLC)",
-                );
+                ui.checkbox(&mut self.enable_onslaught, "Enable Onslaught Co-op module (Xbox DLC)");
                 ui.checkbox(
                     &mut self.launch_after,
                     "Launch OPFOR.exe (Hub) automatically after Install",
@@ -707,17 +650,14 @@ impl eframe::App for SetupApp {
             });
 
             ui.add_space(12.0);
-            let can_run =
-                !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
+            let can_run = !running && !self.bfbc2_dir.trim().is_empty() && !self.opfor_dir.trim().is_empty();
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         can_run,
-                        egui::Button::new(
-                            egui::RichText::new("Install & Port").strong().size(15.0),
-                        )
-                        .fill(egui::Color32::from_rgb(224, 168, 46))
-                        .min_size(egui::vec2(145.0, 32.0)),
+                        egui::Button::new(egui::RichText::new("Install & Port").strong().size(15.0))
+                            .fill(egui::Color32::from_rgb(224, 168, 46))
+                            .min_size(egui::vec2(145.0, 32.0)),
                     )
                     .clicked()
                 {
@@ -728,8 +668,7 @@ impl eframe::App for SetupApp {
                 if ui
                     .add_enabled(
                         can_run,
-                        egui::Button::new("Preview Plan (Dry Run)")
-                            .min_size(egui::vec2(145.0, 32.0)),
+                        egui::Button::new("Preview Plan (Dry Run)").min_size(egui::vec2(145.0, 32.0)),
                     )
                     .clicked()
                 {
@@ -738,10 +677,7 @@ impl eframe::App for SetupApp {
                 }
 
                 if ui
-                    .add_enabled(
-                        can_run,
-                        egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)),
-                    )
+                    .add_enabled(can_run, egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)))
                     .clicked()
                 {
                     let args = self.build_install_args(true, false);
@@ -775,22 +711,27 @@ impl eframe::App for SetupApp {
                             );
                             ui.selectable_value(
                                 &mut self.uninstall_scope,
+                                UninstallScope::Bf1943Plus,
+                                UninstallScope::Bf1943Plus.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
                                 UninstallScope::Onslaught,
                                 UninstallScope::Onslaught.label(),
                             );
                         });
+                    if self.uninstall_scope == UninstallScope::All {
+                        ui.checkbox(&mut self.keep_settings, "Keep settings & saves")
+                            .on_hover_text(
+                                "Uninstalling all eras returns the folder to how it was before Setup ran. \
+                                 Ticked: config\\*.ini and user\\ (profile, stats, era saves) stay.",
+                            );
+                    }
                     if ui
                         .add(egui::Button::new("Uninstall").min_size(egui::vec2(80.0, 32.0)))
                         .clicked()
                     {
-                        let args = vec![
-                            "install".to_owned(),
-                            "--uninstall".to_owned(),
-                            "--era".to_owned(),
-                            self.uninstall_scope.as_arg().to_owned(),
-                            "--opfor".to_owned(),
-                            self.opfor_dir.trim().to_owned(),
-                        ];
+                        let args = self.uninstall_args();
                         let scope_label = self.uninstall_scope.label();
                         self.spawn_cli(&format!("Uninstall ({scope_label})"), args, false);
                     }
@@ -868,8 +809,9 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
-            bf1943_kit_set: Bf1943KitSet::Vanilla,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
@@ -884,8 +826,8 @@ mod tests {
         assert!(args.contains(&"--dry-run".to_string()));
 
         assert!(
-            !args.contains(&"--bf1943-kitset".to_string()),
-            "no kit set without BF1943"
+            !args.iter().any(|a| a.contains("bf1943plus")),
+            "no BF1943+ choice without BF1943"
         );
 
         app.enable_bfbc1 = false;
@@ -893,25 +835,20 @@ mod tests {
         assert!(args2.contains(&"--no-bfbc1".to_string()));
         assert!(!args2.contains(&"--bfbc1-iso".to_string()));
 
-        // BF1943's kit set goes to install and repair alike (BF43-SETUP-03)
+        // BF1943+ goes to install and repair alike, off unless chosen (BF43-ERA-02)
         app.enable_bf1943 = true;
         for repair in [false, true] {
             let a = app.build_install_args(repair, false);
-            let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
-            assert_eq!(a[i + 1], "bf1943-vanilla");
+            assert!(a.contains(&"--no-bf1943plus".to_string()), "{a:?}");
+            assert!(!a.contains(&"--bf1943plus".to_string()));
         }
-        app.bf1943_kit_set = Bf1943KitSet::Pacific;
+        app.enable_bf1943plus = true;
         let a = app.build_install_args(true, false);
-        let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
-        assert_eq!(a[i + 1], "bf1943-pacific");
-        assert!(!Bf1943KitSet::Pacific.note().is_empty());
-        assert_eq!(
-            Bf1943KitSet::installed(Path::new("no/such/root")),
-            Bf1943KitSet::Vanilla
-        );
+        assert!(a.contains(&"--bf1943plus".to_string()), "{a:?}");
+        assert!(!bf1943plus_installed(Path::new("no/such/root")));
     }
 
-    fn app(kit_set: Bf1943KitSet) -> SetupApp {
+    fn app(plus: bool) -> SetupApp {
         SetupApp {
             opfor_dir: r"C:\OPFOR".into(),
             bfbc2_dir: r"C:\BFBC2".into(),
@@ -924,20 +861,20 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: kit_set,
+            enable_bf1943plus: plus,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
         }
     }
 
-    /// SETUP-09: the BF1943+ switch is a Repair with the Pacific War's kit set; the CLI gets it as
-    /// `--bf1943-kitset bf1943-pacific`, an option its table accepts. opfor-cli's
-    /// `setups_bf1943_plus_switch_stamps_the_pacific_kit_set` runs this same list on a fake install.
+    /// BF43-ERA-02: choosing BF1943+ is a Repair with `--bf1943plus`, an option the CLI's table accepts. opfor-cli's
+    /// `bf1943_plus_is_an_overlay_era_installed_and_removed_through_the_ledger` runs this same list on a fake install.
     #[test]
-    fn the_bf1943_plus_switch_reaches_the_cli_with_its_kit_set() {
-        let args = app(Bf1943KitSet::Pacific).build_install_args(true, false);
+    fn bf1943_plus_reaches_the_cli_as_its_own_era() {
+        let args = app(true).build_install_args(true, false);
         assert_eq!(
             args,
             [
@@ -954,8 +891,7 @@ mod tests {
                 "--no-bfbc1",
                 "--bf1943-xbla",
                 r"C:\bf1943.xbla",
-                "--bf1943-kitset",
-                "bf1943-pacific",
+                "--bf1943plus",
                 "--no-onslaught",
                 "--repair",
             ]
@@ -967,8 +903,8 @@ mod tests {
     #[test]
     fn every_argument_list_setup_builds_is_accepted_by_the_cli() {
         let mut n = 0;
-        for kit_set in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
-            let mut a = app(kit_set);
+        for plus in [false, true] {
+            let mut a = app(plus);
             for mask in 0..16u8 {
                 a.enable_vietnam = mask & 1 != 0;
                 a.enable_bfbc1 = mask & 2 != 0;
@@ -979,31 +915,33 @@ mod tests {
                 } else {
                     String::new()
                 };
-                a.onslaught_dir = if mask & 8 != 0 {
-                    r"C:\ons".into()
-                } else {
-                    String::new()
-                };
+                a.onslaught_dir = if mask & 8 != 0 { r"C:\ons".into() } else { String::new() };
                 for (repair, dry_run) in [(false, false), (false, true), (true, false)] {
                     let args = a.build_install_args(repair, dry_run);
                     assert_eq!(args[0], "install");
-                    opfor_vfs::cli_spec::check("install", &args[1..])
-                        .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+                    opfor_vfs::cli_spec::check("install", &args[1..]).unwrap_or_else(|e| panic!("{args:?}: {e}"));
                     n += 1;
                 }
             }
         }
         assert_eq!(n, 96);
-        // the Uninstall button's list
-        let uninstall = [
-            "--uninstall",
-            "--era",
-            UninstallScope::Bf1943.as_arg(),
-            "--opfor",
-            r"C:\OPFOR",
-        ]
-        .map(str::to_owned);
-        opfor_vfs::cli_spec::check("install", &uninstall).unwrap();
+        // the Uninstall button's lists (UNINSTALL-RESTORE: All Eras with or without --keep-settings)
+        let mut a = app(false);
+        a.opfor_dir = r"C:\OPFOR".into();
+        for scope in [UninstallScope::All, UninstallScope::Bf1943Plus] {
+            for keep in [false, true] {
+                a.uninstall_scope = scope;
+                a.keep_settings = keep;
+                let args = a.uninstall_args();
+                assert_eq!(args[..2], ["install", "--uninstall"]);
+                assert_eq!(
+                    args.iter().any(|x| x == "--keep-settings"),
+                    keep && scope == UninstallScope::All,
+                    "{args:?}"
+                );
+                opfor_vfs::cli_spec::check("install", &args[1..]).unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            }
+        }
     }
 
     /// SETUP-09: Setup runs only a CLI that names its own option table.
@@ -1011,10 +949,7 @@ mod tests {
     fn a_stale_or_foreign_cli_is_refused() {
         let cli = Path::new(r"C:\OPFOR\utility\opfor-cli.exe");
         let own = opfor_vfs::cli_spec::identity_line("0.1.0");
-        assert_eq!(
-            cli_identity_problem(cli, Ok((true, format!("{own}\n")))),
-            None
-        );
+        assert_eq!(cli_identity_problem(cli, Ok((true, format!("{own}\n")))), None);
         // the Dec 3 CLI: no `version` command (`error: unknown command` on stderr, exit 1, nothing on stdout)
         let stale = cli_identity_problem(cli, Ok((false, String::new()))).unwrap();
         assert!(
@@ -1022,19 +957,10 @@ mod tests {
             "{stale}"
         );
         // a CLI with another option table
-        let other = cli_identity_problem(
-            cli,
-            Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into())),
-        )
-        .unwrap();
-        assert!(
-            other.contains("another build (cli-spec 0123456789abcdef)"),
-            "{other}"
-        );
-        assert!(
-            other.contains(&opfor_vfs::cli_spec::fingerprint()),
-            "{other}"
-        );
+        let other =
+            cli_identity_problem(cli, Ok((true, "opfor-cli 0.1.0 cli-spec 0123456789abcdef\n".into()))).unwrap();
+        assert!(other.contains("another build (cli-spec 0123456789abcdef)"), "{other}");
+        assert!(other.contains(&opfor_vfs::cli_spec::fingerprint()), "{other}");
         // one that cannot run
         assert!(cli_identity_problem(cli, Err("not found".into())).is_some());
         // a missing file is refused too (Command fails)
@@ -1055,8 +981,9 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: Bf1943KitSet::Vanilla,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
+            keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
@@ -1067,18 +994,12 @@ mod tests {
         let tmp = std::env::temp_dir();
         app.bfbc2_dir = tmp.to_string_lossy().into_owned();
         let err_bc1 = app.validate_install_paths().unwrap_err();
-        assert!(
-            err_bc1.contains("BFBC1"),
-            "expected BFBC1 ISO error, got: {err_bc1}"
-        );
+        assert!(err_bc1.contains("BFBC1"), "expected BFBC1 ISO error, got: {err_bc1}");
 
         app.enable_bfbc1 = false;
         app.enable_bf1943 = true;
         let err_43 = app.validate_install_paths().unwrap_err();
-        assert!(
-            err_43.contains("BF1943"),
-            "expected BF1943 XBLA error, got: {err_43}"
-        );
+        assert!(err_43.contains("BF1943"), "expected BF1943 XBLA error, got: {err_43}");
 
         app.enable_bf1943 = false;
         app.enable_onslaught = true;

@@ -215,8 +215,7 @@ pub const TWO_PART_HUD_COMMANDS: [&str; 6] = [
 /// True when a two-part HUD command's argument has fewer than two non-empty comma-separated parts.
 #[must_use]
 pub fn is_short_two_part(name: &str, args: &str) -> bool {
-    TWO_PART_HUD_COMMANDS.contains(&name)
-        && args.split(',').filter(|p| !p.trim().is_empty()).count() < 2
+    TWO_PART_HUD_COMMANDS.contains(&name) && args.split(',').filter(|p| !p.trim().is_empty()).count() < 2
 }
 
 /// Classify an ingame `FSCommand` for the given active era.
@@ -229,20 +228,14 @@ pub fn classify_fscommand(mode: ModeId, name: &str) -> ShimAction {
 #[must_use]
 pub fn classify_fscommand_args(mode: ModeId, name: &str, args: &str) -> ShimAction {
     match mode {
-        ModeId::Bfbc1 | ModeId::Bf1943 if is_short_two_part(name, args) => {
-            ShimAction::HandleShortArgs
-        }
+        ModeId::Bfbc1 | ModeId::Bf1943 if is_short_two_part(name, args) => ShimAction::HandleShortArgs,
         ModeId::Bfbc1 | ModeId::Bf1943 => match name {
-            "setArray" | "setArrayCount" | "setArrayIndex" | "refreshArray" => {
-                ShimAction::HandleArray
-            }
+            "setArray" | "setArrayCount" | "setArrayIndex" | "refreshArray" => ShimAction::HandleArray,
             "clearDeathMessages" | "clearLocalDeathMessages" => ShimAction::BridgeClearMessages,
-            "selectSpawnPoint" if mode == ModeId::Bf1943 && args.trim() == "-1" => {
-                ShimAction::Bf1943AutoSpawnPoint
-            }
+            "selectSpawnPoint" if mode == ModeId::Bf1943 && args.trim() == "-1" => ShimAction::Bf1943AutoSpawnPoint,
             "setActiveAwardInRound" if mode == ModeId::Bfbc1 => ShimAction::HandleAward,
-            "popupRequest" | "requestFLEntry" | "setFLListPageNr" | "setLBListPageNr"
-            | "startMusic" | "startTutorial"
+            "popupRequest" | "requestFLEntry" | "setFLListPageNr" | "setLBListPageNr" | "startMusic"
+            | "startTutorial"
                 if mode == ModeId::Bf1943 =>
             {
                 ShimAction::HandleBf1943Legacy
@@ -537,7 +530,11 @@ pub struct IdleKickGuard {
 impl IdleKickGuard {
     #[must_use]
     pub const fn new() -> Self {
-        Self { field: 0, frame: 0, zeroed: 0 }
+        Self {
+            field: 0,
+            frame: 0,
+            zeroed: 0,
+        }
     }
 
     /// Whether this frame should look at the timeout: every frame until the field is found, then every
@@ -729,7 +726,11 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         if name == "selectSpawnPoint" {
             SCREEN_POINT.store(true, Ordering::Relaxed);
         }
-    } else if marks_deploy_screen(name, args, deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed))) {
+    } else if marks_deploy_screen(
+        name,
+        args,
+        deploy_screen_resends(mode, BF1943_BFBC2_DEPLOY_SCREEN.load(Ordering::Relaxed)),
+    ) {
         // the screen opened without a kit / spawn command (Rush attackers): its HUD object only when none is known
         if !SCREEN_SEEN.swap(true, Ordering::Relaxed) {
             crate::log_line(&format!(
@@ -775,7 +776,9 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     if !resends && !SCREEN_POINT.load(Ordering::Relaxed) {
         // BFBC2's doSpawn takes the screen's chosen spawn point (HUD +0x271F4): pick the team's own first.
         let read = read_spawn_teams();
-        let picked = read.as_ref().and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));
+        let picked = read
+            .as_ref()
+            .and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));
         crate::log_line(&format!(
             "era_ui: [dev] deploy_kit: spawn point {picked:?} (spawner teams {:?})",
             read.as_ref().map(|(t, team)| (t.clone(), *team))
@@ -788,18 +791,22 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         }
     }
     unsafe {
-        detour_ingame_fscommand(
-            hud_self,
-            edx,
-            c"selectKit".as_ptr().cast(),
-            kit_c.as_ptr().cast(),
-        );
-        detour_ingame_fscommand(
-            hud_self,
-            edx,
-            c"doSpawn".as_ptr().cast(),
-            c"".as_ptr().cast(),
-        );
+        // BF43-TR2: BFBC2's deploy screen keeps a weapon choice per slot (HUD +0x27200, `selectWeapon`) for the kit
+        // card it shows first, and doSpawn (0x764020) sends that choice whatever kit is selected: with the aid's
+        // `selectKit` alone every BF1943+ kit spawned with kit 0's M1 Garand (train 2). The screen's own
+        // `clearKitConfiguration` (0x776B36 -> 0x749710) empties the choice first, so the server keeps the selected
+        // kit's own weapons (`SoldierEntityData.Weapons`), as for a player who picks that card and changes nothing.
+        if !resends {
+            detour_ingame_fscommand(
+                hud_self,
+                edx,
+                c"clearKitConfiguration".as_ptr().cast(),
+                c"".as_ptr().cast(),
+            );
+            crate::log_line("era_ui: [dev] deploy_kit: clearKitConfiguration (the kit's own weapons)");
+        }
+        detour_ingame_fscommand(hud_self, edx, c"selectKit".as_ptr().cast(), kit_c.as_ptr().cast());
+        detour_ingame_fscommand(hud_self, edx, c"doSpawn".as_ptr().cast(), c"".as_ptr().cast());
     }
     IN_DEPLOY.store(false, Ordering::Relaxed);
 }
@@ -838,8 +845,8 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
     // Track ingame pause/spawn menu state for WM_SETCURSOR cursor visibility
     match name.as_str() {
         "pauseGame" | "enterMenu" => INGAME_MENU_OPEN.store(true, Ordering::Release),
-        "unpauseGame" | "enableGameInput" | "doContinueMission" | "doRestartLevel"
-        | "doLastSavePoint" | "doExitLevel" | "selectSpawnPoint" | "doSpawn" => {
+        "unpauseGame" | "enableGameInput" | "doContinueMission" | "doRestartLevel" | "doLastSavePoint"
+        | "doExitLevel" | "selectSpawnPoint" | "doSpawn" => {
             INGAME_MENU_OPEN.store(false, Ordering::Release);
         }
         // the shared dispatcher's `quit` (id 0xDB) and `quitgame` set the quit flag 0x0155CFEC: the frame then
@@ -947,15 +954,11 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
             let picked = read
                 .as_ref()
                 .and_then(|(teams, team)| pick_auto_spawn_index(teams, *team));
-            let point =
-                picked.map_or_else(|| BF1943_AUTO_SPAWN_POINT.to_owned(), |i| i.to_string());
+            let point = picked.map_or_else(|| BF1943_AUTO_SPAWN_POINT.to_owned(), |i| i.to_string());
             let should_log = UI_STATE
                 .lock()
                 .ok()
-                .and_then(|mut g| {
-                    g.as_mut()
-                        .map(|s| s.logged_cmds.insert(format!("{name}->{point}")))
-                })
+                .and_then(|mut g| g.as_mut().map(|s| s.logged_cmds.insert(format!("{name}->{point}"))))
                 .unwrap_or(false);
             if should_log {
                 let seen = read.as_ref().map_or_else(
@@ -980,9 +983,7 @@ unsafe extern "fastcall" fn detour_ingame_fscommand(
                 .and_then(|mut g| g.as_mut().map(|s| s.apply_bf1943_legacy(&name, &args)))
                 .unwrap_or(false);
             if should_log {
-                crate::log_line(&format!(
-                    "era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"
-                ));
+                crate::log_line(&format!("era_ui({mode:?}): shimmed FSCommand:{name}('{args}')"));
             }
         }
     }
@@ -1008,8 +1009,7 @@ pub unsafe fn install(initial_mode: ModeId) -> (usize, usize) {
             detour_ingame_fscommand as *const c_void,
         )
     } {
-        let _ = ORIG_INGAME_FSCMD
-            .set(unsafe { std::mem::transmute::<*const c_void, IngameFsCmdFn>(tramp) });
+        let _ = ORIG_INGAME_FSCMD.set(unsafe { std::mem::transmute::<*const c_void, IngameFsCmdFn>(tramp) });
         crate::log_line(&format!(
             "era_ui({initial_mode:?}): detour HudFSCommandDispatcher @ 0x007764F0 installed"
         ));
@@ -1054,10 +1054,16 @@ mod tests {
     fn rush_attacker_screen_arms_the_deploy_fallback_on_game_input_off() {
         assert!(marks_deploy_screen("selectKit", "0", false));
         assert!(marks_deploy_screen("selectSpawnPoint", "1", true));
-        assert!(marks_deploy_screen("enableGameInput", "0", false), "BFBC2's screen opening");
+        assert!(
+            marks_deploy_screen("enableGameInput", "0", false),
+            "BFBC2's screen opening"
+        );
         assert!(marks_deploy_screen("enableGameInput", " 0 ", false));
         assert!(!marks_deploy_screen("enableGameInput", "1", false), "back in the game");
-        assert!(!marks_deploy_screen("enableGameInput", "0", true), "resending screens keep their own commands");
+        assert!(
+            !marks_deploy_screen("enableGameInput", "0", true),
+            "resending screens keep their own commands"
+        );
         assert!(!marks_deploy_screen("enterMenu", "1", false), "pause menus send it too");
     }
 
@@ -1097,16 +1103,10 @@ mod tests {
     #[test]
     fn classifies_bfbc1_fscommands() {
         for c in ["setArray", "setArrayCount", "setArrayIndex", "refreshArray"] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bfbc1, c),
-                ShimAction::HandleArray
-            );
+            assert_eq!(classify_fscommand(ModeId::Bfbc1, c), ShimAction::HandleArray);
         }
         for c in ["clearDeathMessages", "clearLocalDeathMessages"] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bfbc1, c),
-                ShimAction::BridgeClearMessages
-            );
+            assert_eq!(classify_fscommand(ModeId::Bfbc1, c), ShimAction::BridgeClearMessages);
         }
         assert_eq!(
             classify_fscommand(ModeId::Bfbc1, "setActiveAwardInRound"),
@@ -1124,26 +1124,17 @@ mod tests {
             "selectSpawnPoint",
             "enterMenu",
         ] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bfbc1, c),
-                ShimAction::PassThrough
-            );
+            assert_eq!(classify_fscommand(ModeId::Bfbc1, c), ShimAction::PassThrough);
         }
     }
 
     #[test]
     fn classifies_bf1943_fscommands() {
         for c in ["setArray", "setArrayCount", "setArrayIndex", "refreshArray"] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bf1943, c),
-                ShimAction::HandleArray
-            );
+            assert_eq!(classify_fscommand(ModeId::Bf1943, c), ShimAction::HandleArray);
         }
         for c in ["clearDeathMessages", "clearLocalDeathMessages"] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bf1943, c),
-                ShimAction::BridgeClearMessages
-            );
+            assert_eq!(classify_fscommand(ModeId::Bf1943, c), ShimAction::BridgeClearMessages);
         }
         for c in [
             "popupRequest",
@@ -1153,16 +1144,10 @@ mod tests {
             "startMusic",
             "startTutorial",
         ] {
-            assert_eq!(
-                classify_fscommand(ModeId::Bf1943, c),
-                ShimAction::HandleBf1943Legacy
-            );
+            assert_eq!(classify_fscommand(ModeId::Bf1943, c), ShimAction::HandleBf1943Legacy);
         }
         // BFBC2 mode passes everything through untouched
-        assert_eq!(
-            classify_fscommand(ModeId::Bfbc2, "setArray"),
-            ShimAction::PassThrough
-        );
+        assert_eq!(classify_fscommand(ModeId::Bfbc2, "setArray"), ShimAction::PassThrough);
     }
 
     #[test]
@@ -1218,12 +1203,7 @@ mod tests {
 
     #[test]
     fn dev_deploy_waits_for_the_deploy_screens_own_commands() {
-        for c in [
-            "selectKit",
-            "selectSpawnPoint",
-            "selectSquadSpawn",
-            "selectWeapon",
-        ] {
+        for c in ["selectKit", "selectSpawnPoint", "selectSquadSpawn", "selectWeapon"] {
             assert!(is_deploy_screen_command(c));
         }
         for c in ["doSpawn", "pauseGame", "isInParty", ""] {

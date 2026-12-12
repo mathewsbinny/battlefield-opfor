@@ -124,11 +124,7 @@ pub fn split_triggers(left: u8, right: u8, threshold: u8) -> (f32, f32) {
 
 /// `INP6`: Apply stick and button presets to a live [`XInputGamepad`] snapshot.
 #[must_use]
-pub fn remap_gamepad(
-    mut gp: XInputGamepad,
-    stick: StickPreset,
-    button: ButtonPreset,
-) -> XInputGamepad {
+pub fn remap_gamepad(mut gp: XInputGamepad, stick: StickPreset, button: ButtonPreset) -> XInputGamepad {
     match stick {
         StickPreset::Default => {}
         StickPreset::Southpaw => {
@@ -235,9 +231,7 @@ pub fn init(opfor_root: &Path) {
 /// `INP6`: Drive XInput motor vibration (`0..=65535`); automatically silenced if rumble is disabled
 /// or keyboard/mouse is the active input device.
 pub fn set_rumble(user_index: u32, left_motor: u16, right_motor: u16, device: InputDevice) -> bool {
-    let (l, r) = if !RUMBLE_ENABLED.load(Ordering::Acquire)
-        || matches!(device, InputDevice::KeyboardMouse)
-    {
+    let (l, r) = if !RUMBLE_ENABLED.load(Ordering::Acquire) || matches!(device, InputDevice::KeyboardMouse) {
         (0u16, 0u16)
     } else {
         (left_motor, right_motor)
@@ -250,11 +244,7 @@ pub fn set_rumble(user_index: u32, left_motor: u16, right_motor: u16, device: In
             right: u16,
         }
         type SetStateFn = unsafe extern "system" fn(u32, *const XInputVibration) -> u32;
-        for dll in [
-            b"xinput1_4.dll\0".as_slice(),
-            b"xinput1_3.dll\0",
-            b"xinput9_1_0.dll\0",
-        ] {
+        for dll in [b"xinput1_4.dll\0".as_slice(), b"xinput1_3.dll\0", b"xinput9_1_0.dll\0"] {
             let h = unsafe { crate::win32::LoadLibraryA(dll.as_ptr()) };
             if !h.is_null() {
                 let p = unsafe { crate::win32::GetProcAddress(h, b"XInputSetState\0".as_ptr()) };
@@ -286,20 +276,12 @@ mod tests {
 
     #[test]
     fn inp3_inp4_inp5_per_era_profiles_and_kbm_zero_assist() {
-        let kbm = EraInputProfile::for_era(
-            ModeId::Bfbc1,
-            InputSchemeMode::Faithful,
-            InputDevice::KeyboardMouse,
-        );
+        let kbm = EraInputProfile::for_era(ModeId::Bfbc1, InputSchemeMode::Faithful, InputDevice::KeyboardMouse);
         assert!(!kbm.pad_aim_assist);
         assert!(kbm.bfbc1_weapon_cycle);
         assert!(!kbm.allow_prone);
 
-        let std_bc1 = EraInputProfile::for_era(
-            ModeId::Bfbc1,
-            InputSchemeMode::Standard,
-            InputDevice::GamepadXbox,
-        );
+        let std_bc1 = EraInputProfile::for_era(ModeId::Bfbc1, InputSchemeMode::Standard, InputDevice::GamepadXbox);
         assert!(std_bc1.pad_aim_assist);
         assert!(!std_bc1.bfbc1_weapon_cycle);
 
@@ -336,10 +318,7 @@ mod tests {
         );
         assert_eq!(leg.buttons, BTN_B);
 
-        assert_eq!(
-            parse_scheme("[input]\nscheme = standard\n"),
-            InputSchemeMode::Standard
-        );
+        assert_eq!(parse_scheme("[input]\nscheme = standard\n"), InputSchemeMode::Standard);
         assert_eq!(
             parse_stick_preset("[input]\nstick_preset = southpaw\n"),
             StickPreset::Southpaw

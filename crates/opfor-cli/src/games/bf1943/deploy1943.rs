@@ -28,9 +28,7 @@ use opfor_apt::patch;
 use opfor_vfs::kitsets::BF1943_PACIFIC;
 
 use crate::bfbc1::{FbrbEntry, read_fbrb, write_fbrb};
-use crate::era_parity::{
-    BF1943_HUD_ALIASES, alias_atlas, drop_atlas, renamed_movie_members, same_entries,
-};
+use crate::era_parity::{BF1943_HUD_ALIASES, alias_atlas, drop_atlas, renamed_movie_members, same_entries};
 use crate::recolour1943::{palette_from_atlas, recolour_texture};
 
 /// BF1943's deploy screen's atlas texture, the palette's source.
@@ -39,19 +37,22 @@ const PALETTE_SOURCE: &str = "Menu/igm_mp_cq_textures_Win32/atlas0.res";
 /// The BF1943 ingame bundles holding a deploy screen, under `opfor`.
 #[must_use]
 pub fn ingame_bundles(opfor: &Path) -> Vec<PathBuf> {
-    ["mp_common", "ww2_common"]
+    ingame_bundles_in(&opfor.join("modules").join("bf1943"))
+}
+
+/// The BF1943 ingame bundles (`levels/mp_common`, `levels/ww2_common`) under a module folder (Vanilla's, or the
+/// BF1943+ overlay's, BF43-ERA-02).
+#[must_use]
+pub fn ingame_bundles_in(module_dir: &Path) -> Vec<PathBuf> {
+    INGAME_RELS
         .iter()
-        .map(|c| {
-            opfor
-                .join("modules")
-                .join("bf1943")
-                .join("levels")
-                .join(c)
-                .join("ingame-00.fbrb")
-        })
+        .map(|rel| module_dir.join(rel.replace('/', "\\")))
         .filter(|p| p.is_file())
         .collect()
 }
+
+/// The BF1943 ingame bundles a kit set's deploy screen is written into, module-relative.
+pub const INGAME_RELS: [&str; 2] = ["levels/mp_common/ingame-00.fbrb", "levels/ww2_common/ingame-00.fbrb"];
 
 /// BFBC2's stock `mp_common` ingame bundle (the Pacific War's deploy screen), under `opfor`.
 #[must_use]
@@ -99,10 +100,7 @@ fn put_movie(entries: &mut Vec<FbrbEntry>, dst: &str, want: Vec<ScreenEntry>) ->
     let mut changed = false;
     for (ext, type_name, flags, data) in want {
         let name = format!("{dst}{ext}");
-        match entries
-            .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(&name))
-        {
+        match entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(&name)) {
             Some(e) if e.data == data && e.type_name == type_name && e.flags == flags => {}
             Some(e) => {
                 e.data = data;
@@ -177,11 +175,7 @@ fn reversed_patch(text: &str) -> String {
             let member = f.next()?;
             let offset = f.next()?;
             let expected: Vec<&str> = f.collect();
-            Some(format!(
-                "{member} {offset} {} -> {}",
-                new.trim(),
-                expected.join(" ")
-            ))
+            Some(format!("{member} {offset} {} -> {}", new.trim(), expected.join(" ")))
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -195,10 +189,7 @@ fn reversed_patch(text: &str) -> String {
 fn bfbc2_root_patches(entries: &mut [FbrbEntry], on: bool) -> Result<bool, String> {
     let mut changed = false;
     for (entry, file, text) in BFBC2_ROOT_PATCHES {
-        let Some(e) = entries
-            .iter_mut()
-            .find(|e| e.name.eq_ignore_ascii_case(entry))
-        else {
+        let Some(e) = entries.iter_mut().find(|e| e.name.eq_ignore_ascii_case(entry)) else {
             continue;
         };
         let back = reversed_patch(text);
@@ -234,11 +225,10 @@ pub fn set_deploy_screen(
 ) -> Result<bool, String> {
     let mut changed = false;
     if kit_set == BF1943_PACIFIC {
-        let stock = stock
-            .ok_or("the Pacific War's deploy screen needs BFBC2's stock mp_common ingame bundle")?;
+        let stock = stock.ok_or("the Pacific War's deploy screen needs BFBC2's stock mp_common ingame bundle")?;
         for (src, dst) in BF1943_HUD_ALIASES {
-            let want = movie(stock, dst, dst)?
-                .ok_or_else(|| format!("BFBC2's mp_common ingame has no {dst}.res / .dbx"))?;
+            let want =
+                movie(stock, dst, dst)?.ok_or_else(|| format!("BFBC2's mp_common ingame has no {dst}.res / .dbx"))?;
             changed |= put_movie(entries, dst, want);
             changed |= stock_atlas(entries, stock, src, dst);
         }
@@ -274,12 +264,20 @@ pub struct DeployReport {
 ///
 /// # Errors
 /// A bundle that does not read or write, or the Pacific set without BFBC2's stock `mp_common` ingame bundle.
-pub fn apply_deploy_screens(
+pub fn apply_deploy_screens(opfor: &Path, kit_set: &str, check: bool) -> Result<DeployReport, String> {
+    apply_deploy_screens_to(opfor, &ingame_bundles(opfor), kit_set, check)
+}
+
+/// [`apply_deploy_screens`] on the ingame bundles `bundles` (the BF1943+ overlay's copies, BF43-ERA-02).
+///
+/// # Errors
+/// As [`apply_deploy_screens`].
+pub fn apply_deploy_screens_to(
     opfor: &Path,
+    bundles: &[PathBuf],
     kit_set: &str,
     check: bool,
 ) -> Result<DeployReport, String> {
-    let bundles = ingame_bundles(opfor);
     let mut rep = DeployReport::default();
     if bundles.is_empty() {
         return Ok(rep);
@@ -295,18 +293,14 @@ pub fn apply_deploy_screens(
         None
     };
     for path in bundles {
-        let (ver, mut entries) = read_fbrb(&path)?;
-        if set_deploy_screen(&mut entries, kit_set, stock.as_deref())
-            .map_err(|e| format!("{}: {e}", path.display()))?
-        {
+        let (ver, mut entries) = read_fbrb(path)?;
+        if set_deploy_screen(&mut entries, kit_set, stock.as_deref()).map_err(|e| format!("{}: {e}", path.display()))? {
             rep.updated += 1;
             if check {
-                rep.mismatches.push(format!(
-                    "{}: deploy screen is not kit set {kit_set}'s",
-                    path.display()
-                ));
+                rep.mismatches
+                    .push(format!("{}: deploy screen is not kit set {kit_set}'s", path.display()));
             } else {
-                write_fbrb(&path, ver, &entries, true)?;
+                write_fbrb(path, ver, &entries, true)?;
             }
         } else {
             rep.already_ok += 1;
@@ -356,15 +350,9 @@ mod tests {
             e("Menu/igm_mp_cq.res", b"bf1943 screen"),
             e("Menu/igm_mp_cq.dbx", b"bf1943 dbx"),
         ];
-        b.extend(atlas(
-            "Menu/hud_root_cq",
-            [[10, 20, 30, 255], [1, 2, 3, 255]],
-        ));
+        b.extend(atlas("Menu/hud_root_cq", [[10, 20, 30, 255], [1, 2, 3, 255]]));
         // BF1943's paper and brown, and a red accent
-        b.extend(atlas(
-            "Menu/igm_mp_cq",
-            [[30, 45, 60, 255], [200, 230, 242, 255]],
-        ));
+        b.extend(atlas("Menu/igm_mp_cq", [[30, 45, 60, 255], [200, 230, 242, 255]]));
         b.push(e("Menu/hud_root.res", b"old"));
         b.push(e("Menu/igm_mp.res", b"old"));
         b.push(e("Menu/hud_root.dbx", b"old"));
@@ -381,10 +369,7 @@ mod tests {
             e("Menu/igm_mp.dbx", b"bfbc2 dbx"),
         ];
         // BFBC2's grey and orange
-        s.extend(atlas(
-            "Menu/igm_mp",
-            [[128, 128, 128, 255], [0, 160, 255, 9]],
-        ));
+        s.extend(atlas("Menu/igm_mp", [[128, 128, 128, 255], [0, 160, 255, 9]]));
         s
     }
 
@@ -418,38 +403,23 @@ mod tests {
         // BF1943+: BFBC2's pair; its HUD root has no atlas; its deploy atlas recoloured, after igm_mp_cq's
         assert!(set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
         assert_eq!(find(&b, "Menu/hud_root.res").unwrap().data, b"bfbc2 hud");
-        assert_eq!(
-            find(&b, "Menu/hud_root.dbx").unwrap().data,
-            b"bfbc2 hud dbx"
-        );
+        assert_eq!(find(&b, "Menu/hud_root.dbx").unwrap().data, b"bfbc2 hud dbx");
         assert_eq!(find(&b, "Menu/igm_mp.res").unwrap().data, b"bfbc2 screen");
-        assert!(
-            !names(&b)
-                .iter()
-                .any(|n| n.starts_with("Menu/hud_root_textures"))
-        );
+        assert!(!names(&b).iter().any(|n| n.starts_with("Menu/hud_root_textures")));
         let n = names(&b);
         let cq = n
             .iter()
             .position(|n| *n == "Menu/igm_mp_cq_textures_Win32/atlas_meta.dbx")
             .unwrap();
         assert_eq!(n[cq + 1], "Menu/igm_mp_textures_Win32/atlas0.res");
-        let t = &find(&b, "Menu/igm_mp_textures_Win32/atlas0.res")
-            .unwrap()
-            .data;
-        let s = &find(&stock, "Menu/igm_mp_textures_Win32/atlas0.res")
-            .unwrap()
-            .data;
+        let t = &find(&b, "Menu/igm_mp_textures_Win32/atlas0.res").unwrap().data;
+        let s = &find(&stock, "Menu/igm_mp_textures_Win32/atlas0.res").unwrap().data;
         assert_eq!(t[..92], s[..92], "header kept");
         assert_ne!(t[92..96], s[92..96], "grey recoloured");
         assert_eq!(t[99], 9, "alpha kept");
         assert_eq!(
-            find(&b, "Menu/igm_mp_textures_Win32/atlas0.dbx")
-                .unwrap()
-                .data,
-            find(&stock, "Menu/igm_mp_textures_Win32/atlas0.dbx")
-                .unwrap()
-                .data
+            find(&b, "Menu/igm_mp_textures_Win32/atlas0.dbx").unwrap().data,
+            find(&stock, "Menu/igm_mp_textures_Win32/atlas0.dbx").unwrap().data
         );
         assert!(!set_deploy_screen(&mut b, BF1943_PACIFIC, Some(&stock)).unwrap());
         // and so for the entries as a written bundle reads them back (with their header sizes)
@@ -499,16 +469,8 @@ mod tests {
         let xh = bf1943_movie("hud_crosshair", 0x1234A, &[0x12, 0x9D, 0x0C, 0, 0, 0]);
         let pp = bf1943_movie("hud_popups", 0x5C22, &[0x12, 0x9D, 0x90, 0x01, 0, 0]);
         let mut b = vanilla_bundle();
-        b.push(FbrbEntry::new(
-            "Menu/hud_crosshair.res",
-            "SwfMovie",
-            xh.clone(),
-        ));
-        b.push(FbrbEntry::new(
-            "Menu/hud_popups.res",
-            "SwfMovie",
-            pp.clone(),
-        ));
+        b.push(FbrbEntry::new("Menu/hud_crosshair.res", "SwfMovie", xh.clone()));
+        b.push(FbrbEntry::new("Menu/hud_popups.res", "SwfMovie", pp.clone()));
         let before = b.clone();
         // Vanilla: the movies as built
         assert!(!set_deploy_screen(&mut b, BF1943_VANILLA, None).unwrap());

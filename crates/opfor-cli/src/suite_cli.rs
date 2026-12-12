@@ -39,9 +39,7 @@ impl SuiteVersion {
             .find(|l| !l.is_empty())
             .ok_or("suite CLI --version produced empty output")?;
         let mut parts = first.split_whitespace();
-        let bin = parts
-            .next()
-            .ok_or("suite CLI --version missing binary name")?;
+        let bin = parts.next().ok_or("suite CLI --version missing binary name")?;
         let ver = parts
             .next()
             .ok_or_else(|| format!("suite CLI --version missing semver in `{first}`"))?;
@@ -154,17 +152,8 @@ impl SuiteTool {
 
     /// Build contracted arguments for `navkit sample <level> --offline [--vehicle] --root <root>`.
     #[must_use]
-    pub fn navkit_sample_offline_args(
-        opfor_root: &Path,
-        level: &str,
-        vehicle: bool,
-    ) -> Vec<String> {
-        let mut a = vec![
-            "navkit".into(),
-            "sample".into(),
-            level.into(),
-            "--offline".into(),
-        ];
+    pub fn navkit_sample_offline_args(opfor_root: &Path, level: &str, vehicle: bool) -> Vec<String> {
+        let mut a = vec!["navkit".into(), "sample".into(), level.into(), "--offline".into()];
         if vehicle {
             a.push("--vehicle".into());
         }
@@ -331,11 +320,7 @@ impl SuiteTool {
                 args.join(" "),
                 out.status.code(),
                 stderr.trim(),
-                if stderr.trim().is_empty() {
-                    stdout.trim()
-                } else {
-                    ""
-                }
+                if stderr.trim().is_empty() { stdout.trim() } else { "" }
             ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -388,8 +373,7 @@ pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
         .ok_or("usage: opfor-cli causeway-bake <level> [--era <era>] [--opfor <dir>] [--suite-cli <exe>]")?
         .to_ascii_lowercase();
     let opfor = flag_val(args, "--opfor").unwrap_or_else(|| root.to_path_buf());
-    let era =
-        flag_val(args, "--era").map_or_else(|| "bfbc2".to_owned(), |p| p.display().to_string());
+    let era = flag_val(args, "--era").map_or_else(|| "bfbc2".to_owned(), |p| p.display().to_string());
     let tool = SuiteTool::discover(&opfor, flag_val(args, "--suite-cli")).ok_or_else(|| {
         format!(
             "suite CLI (bfbc2.exe / bc2tools.exe) not found in {}\\utility (or pass --suite-cli)",
@@ -435,17 +419,9 @@ mod tests {
     #[test]
     fn builds_the_causeway_bake_args_and_the_cwnav_path() {
         let root = Path::new(r"C:fo");
-        let nav = [
-            r"C:fo",
-            "modules",
-            "bfbc2",
-            "ai",
-            "levels",
-            "mp_005",
-            "mp_005.cwnav",
-        ]
-        .iter()
-        .collect::<PathBuf>();
+        let nav = [r"C:fo", "modules", "bfbc2", "ai", "levels", "mp_005", "mp_005.cwnav"]
+            .iter()
+            .collect::<PathBuf>();
         assert_eq!(SuiteTool::cwnav_path(root, "bfbc2", "mp_005"), nav);
         assert_eq!(
             SuiteTool::causeway_bake_args(root, "bfbc2", "mp_005"),
@@ -486,15 +462,7 @@ mod tests {
         );
         assert_eq!(
             SuiteTool::stockmp_all_args(root, "mp_002", 8),
-            [
-                "stockmp",
-                "all",
-                "mp_002",
-                "--bots",
-                "8",
-                "--work",
-                r"C:\OPFOR"
-            ]
+            ["stockmp", "all", "mp_002", "--bots", "8", "--work", r"C:\OPFOR"]
         );
         assert_eq!(
             SuiteTool::stockmp_validate_args(root, "mp_002"),
@@ -512,7 +480,15 @@ mod tests {
         let root = Path::new(r"C:\bfo");
         assert_eq!(
             SuiteTool::navvehicle_build_args(root, "wake_island_s"),
-            ["navvehicle", "build", "wake_island_s", "--sectors", "all", "--root", r"C:\bfo"]
+            [
+                "navvehicle",
+                "build",
+                "wake_island_s",
+                "--sectors",
+                "all",
+                "--root",
+                r"C:\bfo"
+            ]
         );
         assert_eq!(
             SuiteTool::navkit_where_args(root),
@@ -523,7 +499,10 @@ mod tests {
             SuiteTool::work_of(line),
             Some(PathBuf::from(r"D:\data\work\prepared-levels\bfo"))
         );
-        assert_eq!(SuiteTool::work_of(r#"{"work": "caf\u00e9"}"#), Some(PathBuf::from("café")));
+        assert_eq!(
+            SuiteTool::work_of(r#"{"work": "caf\u00e9"}"#),
+            Some(PathBuf::from("café"))
+        );
         assert_eq!(SuiteTool::work_of("usage: navkit ..."), None);
         assert_eq!(SuiteTool::work_of(r#"{"work":""}"#), None);
     }

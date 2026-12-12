@@ -36,17 +36,13 @@ pub fn validate_bfbc1_3d_minimap_bundle(entries: &[FbrbEntry]) -> Result<usize, 
     for e in entries {
         let nl = e.name.to_ascii_lowercase().replace('\\', "/");
         if nl.contains("minimap") {
-            if matches!(
-                e.type_name.as_str(),
-                "RigidMeshSet" | "CompositeMeshSet" | "MeshData"
-            ) {
+            if matches!(e.type_name.as_str(), "RigidMeshSet" | "CompositeMeshSet" | "MeshData") {
                 mesh_count += 1;
             }
             if nl.ends_with("minimap_final.dbx") || nl.ends_with("minimap_raw.dbx") {
                 has_scene = true;
             }
-            if nl.ends_with("minimap_final/shaders.dbx") || nl.ends_with("minimap_raw/shaders.dbx")
-            {
+            if nl.ends_with("minimap_final/shaders.dbx") || nl.ends_with("minimap_raw/shaders.dbx") {
                 has_shaders = true;
             }
         }
@@ -60,11 +56,7 @@ pub fn validate_bfbc1_3d_minimap_bundle(entries: &[FbrbEntry]) -> Result<usize, 
     if !has_shaders {
         errors.push("missing minimap_final/shaders.dbx / minimap_raw/shaders.dbx".into());
     }
-    if errors.is_empty() {
-        Ok(mesh_count)
-    } else {
-        Err(errors)
-    }
+    if errors.is_empty() { Ok(mesh_count) } else { Err(errors) }
 }
 
 /// Crops a 4x4-aligned sub-rectangle `(sx, sy, sw, sh)` from a 512x1024 BC3/DXT5 `ITexture`
@@ -72,10 +64,7 @@ pub fn validate_bfbc1_3d_minimap_bundle(entries: &[FbrbEntry]) -> Result<usize, 
 /// `RES\x02ITexture` (64-byte `RES\x02` wrapper + 92-byte `ITexture` header + 524,288 bytes)
 /// suitable for `async/ondemand_awards-00.fbrb` kit-selection cards (`CV10b` U7).
 #[must_use]
-pub fn crop_bc3_kit_portrait(
-    atlas_res: &[u8],
-    rect: (usize, usize, usize, usize),
-) -> Option<Vec<u8>> {
+pub fn crop_bc3_kit_portrait(atlas_res: &[u8], rect: (usize, usize, usize, usize)) -> Option<Vec<u8>> {
     const W: usize = 512;
     const H: usize = 1024;
     const BW: usize = W / 4; // 128 blocks
@@ -139,10 +128,7 @@ pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
         ("jp_medic", "vc_medic", (392, 480, 96, 216)),
         ("jp_recon", "vc_recon", (320, 0, 136, 204)),
     ];
-    let hud_cq = mod_dir
-        .join("menu")
-        .join("hud")
-        .join("hud_multiplayer_cq-00.fbrb");
+    let hud_cq = mod_dir.join("menu").join("hud").join("hud_multiplayer_cq-00.fbrb");
     let awards = mod_dir.join("async").join("ondemand_awards-00.fbrb");
     if !hud_cq.is_file() || !awards.is_file() {
         return Ok(());
@@ -165,13 +151,7 @@ pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
         };
         let pac_res = format!("awards/images/kitselection/pacific/{pac_key}.res");
         let nam_res = format!("awards/images/kitselection/vietnam/{nam_key}.res");
-        upsert_fbrb(
-            &mut aw_entries,
-            pac_res,
-            "ITexture".into(),
-            0x10000,
-            tex.clone(),
-        );
+        upsert_fbrb(&mut aw_entries, pac_res, "ITexture".into(), 0x10000, tex.clone());
         upsert_fbrb(&mut aw_entries, nam_res, "ITexture".into(), 0x10000, tex);
         written += 1;
     }
@@ -191,9 +171,7 @@ pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
     let template_dbx = st_entries
         .iter()
         .find(|e| {
-            e.name
-                .to_ascii_lowercase()
-                .contains("awards/images/kitselection/")
+            e.name.to_ascii_lowercase().contains("awards/images/kitselection/")
                 && e.name.to_ascii_lowercase().ends_with(".dbx")
         })
         .map(|e| e.data.clone());
@@ -277,9 +255,7 @@ pub fn patch_bf1943_kit_portraits(mod_dir: &Path) -> Result<(), String> {
                     break;
                 };
                 let rest = &xml[pos + old_prefix.len()..];
-                let end_rel = rest
-                    .find(['"', '<', ' ', '\t', '\r', '\n'])
-                    .unwrap_or(rest.len());
+                let end_rel = rest.find(['"', '<', ' ', '\t', '\r', '\n']).unwrap_or(rest.len());
                 xml.replace_range(pos..pos + old_prefix.len() + end_rel, new_ref);
                 changed = true;
             }
@@ -306,11 +282,7 @@ pub fn validate_bf1943_hud_parity(entries: &[FbrbEntry]) -> Result<(), Vec<Strin
         .iter()
         .map(|e| e.name.to_ascii_lowercase().replace('\\', "/"))
         .collect();
-    for req in [
-        "menu/hud_root.res",
-        "menu/hud_root.dbx",
-        "menu/minimap/icons_data.dbx",
-    ] {
+    for req in ["menu/hud_root.res", "menu/hud_root.dbx", "menu/minimap/icons_data.dbx"] {
         if !names.contains(req) {
             errors.push(format!("missing native BF1943 HUD entry: {req}"));
         }
@@ -321,9 +293,7 @@ pub fn validate_bf1943_hud_parity(entries: &[FbrbEntry]) -> Result<(), Vec<Strin
             && let Ok(d) = x360_frostbite::dbx::parse(&e.data)
             && crate::icons1943::leftover_bf43_classes(&d) != 0
         {
-            errors.push(
-                "menu/minimap/icons_data.dbx still contains unconverted BF1943 icon classes".into(),
-            );
+            errors.push("menu/minimap/icons_data.dbx still contains unconverted BF1943 icon classes".into());
         }
         // BF43-FIX-10: a static text record the game cannot draw crashes it at 0x01305620 / 0x012F9CF2 (a console
         // movie converted by xenolith before BF43-FIX-10; the fix is a re-port, not a patch of the output)
@@ -344,15 +314,10 @@ pub fn validate_bf1943_hud_parity(entries: &[FbrbEntry]) -> Result<(), Vec<Strin
             && let Ok(xml) = crate::dbxio::to_xml(&e.data)
             && xml.contains("nam_hudConfig")
         {
-            errors
-                .push("menu/hudconfig.dbx still references Vietnam stand-in nam_hudConfig".into());
+            errors.push("menu/hudconfig.dbx still references Vietnam stand-in nam_hudConfig".into());
         }
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors)
-    }
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
 #[cfg(test)]
@@ -384,12 +349,10 @@ mod tests {
             ]
         };
         assert!(validate_bf1943_hud_parity(&with(opfor_apt::stext::sample_res(false))).is_ok());
-        let errs =
-            validate_bf1943_hud_parity(&with(opfor_apt::stext::sample_res(true))).unwrap_err();
+        let errs = validate_bf1943_hud_parity(&with(opfor_apt::stext::sample_res(true))).unwrap_err();
         assert_eq!(errs.len(), 1, "{errs:?}");
         assert!(
-            errs[0]
-                .starts_with("menu/hud_crosshair.res: 1 of 1 static text records cannot be drawn"),
+            errs[0].starts_with("menu/hud_crosshair.res: 1 of 1 static text records cannot be drawn"),
             "{errs:?}"
         );
     }
@@ -402,18 +365,9 @@ mod tests {
         let cropped = crop_bc3_kit_portrait(&atlas, (140, 464, 132, 200)).unwrap();
         assert_eq!(cropped.len(), 64 + 92 + 524_288);
         assert_eq!(&cropped[0..12], b"RES\x02ITexture");
-        assert_eq!(
-            u32::from_le_bytes(cropped[0x48..0x4C].try_into().unwrap()),
-            2
-        );
-        assert_eq!(
-            u32::from_le_bytes(cropped[0x50..0x54].try_into().unwrap()),
-            512
-        );
-        assert_eq!(
-            u32::from_le_bytes(cropped[0x54..0x58].try_into().unwrap()),
-            1024
-        );
+        assert_eq!(u32::from_le_bytes(cropped[0x48..0x4C].try_into().unwrap()), 2);
+        assert_eq!(u32::from_le_bytes(cropped[0x50..0x54].try_into().unwrap()), 512);
+        assert_eq!(u32::from_le_bytes(cropped[0x54..0x58].try_into().unwrap()), 1024);
         let d_off = 156 + (103 * 128 + 47) * 16;
         assert_eq!(&cropped[d_off..d_off + 16], &[0xAB; 16]);
         assert_eq!(&cropped[156..172], &[0u8; 16]);

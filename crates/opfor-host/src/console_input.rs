@@ -107,10 +107,7 @@ pub const fn vk_to_apt_pad(vk: usize) -> Option<u32> {
 /// True if `code` is a directional D-pad code that should allow keyboard auto-repeat.
 #[must_use]
 pub const fn is_dpad_code(code: u32) -> bool {
-    matches!(
-        code,
-        APT_PAD_UP | APT_PAD_DOWN | APT_PAD_LEFT | APT_PAD_RIGHT
-    )
+    matches!(code, APT_PAD_UP | APT_PAD_DOWN | APT_PAD_LEFT | APT_PAD_RIGHT)
 }
 
 /// Translated action(s) to emit to `0x00F82020` for one Win32 window message.
@@ -125,13 +122,7 @@ pub enum PadAction {
 /// Pure translation of a Win32 input message for a console-era front-end menu (`XBM7`).
 /// Returns `None` for non-console eras, non-menu scenes, or unmapped messages.
 #[must_use]
-pub fn translate_wnd_msg(
-    mode: ModeId,
-    in_menu: bool,
-    msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> Option<PadAction> {
+pub fn translate_wnd_msg(mode: ModeId, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> Option<PadAction> {
     if !in_menu || !matches!(mode, ModeId::Bfbc1 | ModeId::Bf1943) {
         return None;
     }
@@ -194,27 +185,12 @@ pub fn translate_hud_key(
 
 /// [`translate_hud_key`] sent to the HUD movie (no UI sound: it is not a menu press).
 #[cfg(target_arch = "x86")]
-pub fn handle_hud_key(
-    mode: ModeId,
-    in_match: bool,
-    in_menu: bool,
-    msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> bool {
-    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam)
-        .is_some_and(|evt| unsafe { send_pad_event(evt) })
+pub fn handle_hud_key(mode: ModeId, in_match: bool, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
+    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam).is_some_and(|evt| unsafe { send_pad_event(evt) })
 }
 
 #[cfg(not(target_arch = "x86"))]
-pub fn handle_hud_key(
-    mode: ModeId,
-    in_match: bool,
-    in_menu: bool,
-    msg: u32,
-    wparam: usize,
-    lparam: isize,
-) -> bool {
+pub fn handle_hud_key(mode: ModeId, in_match: bool, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
     translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam).is_some()
 }
 
@@ -225,13 +201,7 @@ static HUD_PAD_PREV: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16
 /// HUD ignores (see [`translate_hud_key`]). Only Back is forwarded; the state is remembered in every scene so a menu
 /// closing with Back held sends no stray press.
 #[must_use]
-pub fn hud_pad_edges(
-    mode: ModeId,
-    in_match: bool,
-    in_menu: bool,
-    prev: u16,
-    cur: u16,
-) -> Option<AptPadEvent> {
+pub fn hud_pad_edges(mode: ModeId, in_match: bool, in_menu: bool, prev: u16, cur: u16) -> Option<AptPadEvent> {
     const BACK: u16 = 0x0020;
     if mode != ModeId::Bf1943 || !in_match || in_menu || (prev ^ cur) & BACK == 0 {
         return None;
@@ -293,10 +263,7 @@ pub fn send_edge(mode: ModeId, evt: AptPadEvent) -> bool {
         }
         // BF1943's pristine Xbox "Press Start" screen listens for START (0x12C) in addition
         // to / instead of A (0x12E); mirror A -> START until `startPressed` fires.
-        if mode == ModeId::Bf1943
-            && evt.code == APT_PAD_A
-            && !crate::console_menu::is_bf1943_menu_ready()
-        {
+        if mode == ModeId::Bf1943 && evt.code == APT_PAD_A && !crate::console_menu::is_bf1943_menu_ready() {
             let _ = send_pad_event(AptPadEvent::new(APT_PAD_START, evt.state == 1));
         }
         send_pad_event(evt)
@@ -381,10 +348,7 @@ mod tests {
         let e = pad_edges(0, 0x1000 | 0x0002);
         assert_eq!(
             e,
-            vec![
-                AptPadEvent::new(APT_PAD_DOWN, true),
-                AptPadEvent::new(APT_PAD_A, true)
-            ]
+            vec![AptPadEvent::new(APT_PAD_DOWN, true), AptPadEvent::new(APT_PAD_A, true)]
         );
         let e = pad_edges(0x1000 | 0x0002, 0x0002);
         assert_eq!(e, vec![AptPadEvent::new(APT_PAD_A, false)]);
@@ -427,10 +391,7 @@ mod tests {
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_A, true)))
         );
         // MENU-06: the left button is the pointer's, not a pad A
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bf1943, true, WM_LBUTTONDOWN, 0, 0),
-            None
-        );
+        assert_eq!(translate_wnd_msg(ModeId::Bf1943, true, WM_LBUTTONDOWN, 0, 0), None);
         assert_eq!(
             translate_wnd_msg(ModeId::Bfbc1, true, WM_RBUTTONDOWN, 0, 0),
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_B, true)))
@@ -457,18 +418,9 @@ mod tests {
             Some(PadAction::Edge(AptPadEvent::new(APT_PAD_DOWN, true)))
         );
         // Never fires in-round or in PC BFBC2/Vietnam
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bfbc1, false, WM_KEYDOWN, VK_RETURN, 0),
-            None
-        );
-        assert_eq!(
-            translate_wnd_msg(ModeId::Bfbc2, true, WM_KEYDOWN, VK_RETURN, 0),
-            None
-        );
-        assert_eq!(
-            translate_wnd_msg(ModeId::Vietnam, true, WM_LBUTTONDOWN, 0, 0),
-            None
-        );
+        assert_eq!(translate_wnd_msg(ModeId::Bfbc1, false, WM_KEYDOWN, VK_RETURN, 0), None);
+        assert_eq!(translate_wnd_msg(ModeId::Bfbc2, true, WM_KEYDOWN, VK_RETURN, 0), None);
+        assert_eq!(translate_wnd_msg(ModeId::Vietnam, true, WM_LBUTTONDOWN, 0, 0), None);
     }
 
     /// BF43-FIX-16: Tab and pad Back reach BF1943's console HUD as Back (key 300) in a match, only there.
@@ -514,10 +466,7 @@ mod tests {
                 "{vk:#X} untouched"
             );
         }
-        assert_eq!(
-            hud_pad_edges(ModeId::Bf1943, true, false, 0, 0x0020),
-            Some(down)
-        );
+        assert_eq!(hud_pad_edges(ModeId::Bf1943, true, false, 0, 0x0020), Some(down));
         assert_eq!(
             hud_pad_edges(ModeId::Bf1943, true, false, 0x0020 | 0x1000, 0x1000),
             Some(up)

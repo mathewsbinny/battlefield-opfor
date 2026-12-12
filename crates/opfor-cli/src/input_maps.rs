@@ -20,18 +20,14 @@ pub fn base_dir(opfor: &Path) -> PathBuf {
 }
 
 /// The partition `name` (`BFBC2SoldierInputConcepts`) from the first bundle that holds it.
-fn partition_xml(
-    bundles: &[(PathBuf, Vec<crate::bfbc1::FbrbEntry>)],
-    name: &str,
-) -> Result<Doc, String> {
+fn partition_xml(bundles: &[(PathBuf, Vec<crate::bfbc1::FbrbEntry>)], name: &str) -> Result<Doc, String> {
     let want = format!("input/{}.dbx", name.to_ascii_lowercase());
     for (path, entries) in bundles {
         if let Some(e) = entries
             .iter()
             .find(|e| e.name.to_ascii_lowercase() == want && !e.data.is_empty())
         {
-            let xml = crate::dbxio::to_xml(&e.data)
-                .map_err(|err| format!("{}: {name}: {err}", path.display()))?;
+            let xml = crate::dbxio::to_xml(&e.data).map_err(|err| format!("{}: {name}: {err}", path.display()))?;
             return Doc::parse(&xml).map_err(|err| format!("{}: {name}: {err}", path.display()));
         }
     }
@@ -46,11 +42,7 @@ pub fn build(opfor: &Path, out: &Path) -> Result<Vec<PathBuf>, String> {
     let engine = opfor.join("engine");
     let candidates = [
         engine.join("Package").join("async").join("startup-00.fbrb"),
-        engine
-            .join("Dist")
-            .join("win32")
-            .join("async")
-            .join("startup-00.fbrb"),
+        engine.join("Dist").join("win32").join("async").join("startup-00.fbrb"),
     ];
     let mut bundles = Vec::new();
     for p in candidates {
@@ -77,8 +69,7 @@ pub fn build(opfor: &Path, out: &Path) -> Result<Vec<PathBuf>, String> {
             inputmap::user_map_from_partitions(&main, Some(&shared))?
         };
         let path = out.join(format!("{map}.dbx"));
-        fs::write(&path, doc.to_game_xml())
-            .map_err(|e| format!("write {}: {e}", path.display()))?;
+        fs::write(&path, doc.to_game_xml()).map_err(|e| format!("write {}: {e}", path.display()))?;
         written.push(path);
     }
     Ok(written)

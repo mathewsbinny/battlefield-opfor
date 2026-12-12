@@ -87,14 +87,10 @@ pub fn cmd_extract_console_aimer(root: &Path, args: &[String]) -> Result<(), Str
     if let Some(parent) = out_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
-    fs::write(&out_path, ini.as_bytes())
-        .map_err(|e| format!("write {}: {e}", out_path.display()))?;
+    fs::write(&out_path, ini.as_bytes()).map_err(|e| format!("write {}: {e}", out_path.display()))?;
 
     let count = parse_halo_aimer_instances(&pc_xml).len();
-    println!(
-        "Wrote {count} console HaloAimerData profiles -> {}",
-        out_path.display()
-    );
+    println!("Wrote {count} console HaloAimerData profiles -> {}", out_path.display());
     Ok(())
 }
 
@@ -108,9 +104,7 @@ fn load_halo_aimer_xml(path: &Path) -> Result<String, String> {
 
     match ext.as_str() {
         "xml" => Ok(String::from_utf8_lossy(&raw).into_owned()),
-        "dbx" => {
-            crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display()))
-        }
+        "dbx" => crate::dbxio::to_xml(&raw).map_err(|e| format!("dbx parse {}: {e}", path.display())),
         "fbrb" => load_halo_aimer_from_fbrb(path),
         _ => {
             // Auto-detect: XML starts with '<', FbRB starts with "FbRB", otherwise try DBX.
@@ -135,12 +129,7 @@ fn load_halo_aimer_from_fbrb(path: &Path) -> Result<String, String> {
                 .to_ascii_lowercase()
                 .ends_with(HALO_AIMER_DBX_SUFFIX)
         })
-        .ok_or_else(|| {
-            format!(
-                "{HALO_AIMER_DBX_SUFFIX} not found inside {}",
-                path.display()
-            )
-        })?;
+        .ok_or_else(|| format!("{HALO_AIMER_DBX_SUFFIX} not found inside {}", path.display()))?;
     crate::dbxio::to_xml(&entry.data).map_err(|e| format!("dbx parse {}: {e}", entry.name))
 }
 
@@ -207,12 +196,7 @@ fn build_console_aimer_ini(pc_xml: &str, xbox_xml: &str) -> Result<String, Strin
     if pc.is_empty() {
         return Err("no GameSharedResources.HaloAimerData instances found in PC input".to_string());
     }
-    if pc.len() != xb.len()
-        || pc
-            .iter()
-            .zip(&xb)
-            .any(|(p, c)| !p.guid.eq_ignore_ascii_case(&c.guid))
-    {
+    if pc.len() != xb.len() || pc.iter().zip(&xb).any(|(p, c)| !p.guid.eq_ignore_ascii_case(&c.guid)) {
         return Err(format!(
             "PC ({}) and Xbox ({}) HaloAimerData instance GUIDs differ",
             pc.len(),
@@ -221,7 +205,8 @@ fn build_console_aimer_ini(pc_xml: &str, xbox_xml: &str) -> Result<String, Strin
     }
 
     let mut lines = vec![
-        "; OPFOR import: console aimer tuning from your Xbox 360 data (DefaultHaloAimer). Generated - do not edit.".to_string(),
+        "; OPFOR import: console aimer tuning from your Xbox 360 data (DefaultHaloAimer). Generated - do not edit."
+            .to_string(),
         "[aimers]".to_string(),
         format!("count={}", pc.len()),
     ];
@@ -272,10 +257,7 @@ fn module_level_bundles(opfor: &Path, modules: &[&str]) -> Vec<PathBuf> {
     if modules.contains(&"onslaught")
         && let Ok(rd) = fs::read_dir(mods.join("onslaught").join("levels"))
     {
-        let mut lv: Vec<PathBuf> = rd
-            .flatten()
-            .map(|e| e.path().join("level-00.fbrb"))
-            .collect();
+        let mut lv: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("level-00.fbrb")).collect();
         lv.sort();
         out.extend(lv);
     }
@@ -291,11 +273,7 @@ pub fn drop_pc_owned_partitions(path: &Path) -> Result<Vec<String>, String> {
     use x360_frostbite::bundle_port::is_pc_owned_partition;
     use x360_frostbite::fbrb::{Bundle, entries_path};
     let header = entries_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !header
-        .entries
-        .iter()
-        .any(|e| is_pc_owned_partition(&e.name))
-    {
+    if !header.entries.iter().any(|e| is_pc_owned_partition(&e.name)) {
         return Ok(Vec::new());
     }
     let raw = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -309,9 +287,7 @@ pub fn drop_pc_owned_partitions(path: &Path) -> Result<Vec<String>, String> {
         }
         !pc
     });
-    let bytes = b
-        .to_bytes()
-        .map_err(|e| format!("encode {}: {e}", path.display()))?;
+    let bytes = b.to_bytes().map_err(|e| format!("encode {}: {e}", path.display()))?;
     let tmp = path.with_extension("fbrb.fix01tmp");
     fs::write(&tmp, bytes).map_err(|e| format!("write {}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("{} -> {}: {e}", tmp.display(), path.display()))?;
@@ -328,10 +304,7 @@ pub fn drop_module_aimers(opfor: &Path, modules: &[&str]) -> Result<usize, Strin
     for p in module_level_bundles(opfor, modules) {
         let gone = drop_pc_owned_partitions(&p)?;
         if !gone.is_empty() {
-            println!(
-                "[FIX-01] {}: {gone:?} left to BFBC2 PC's mp_common",
-                p.display()
-            );
+            println!("[FIX-01] {}: {gone:?} left to BFBC2 PC's mp_common", p.display());
             changed += 1;
         }
     }
@@ -341,13 +314,11 @@ pub fn drop_module_aimers(opfor: &Path, modules: &[&str]) -> Result<usize, Strin
 /// `opfor-cli drop-module-aimers [--opfor <dir>] [--check]`: FIX-01 on an existing install (idempotent). With
 /// `--check`, lists the bundles that still carry one and fails if any does.
 pub fn cmd_drop_module_aimers(default_root: &Path, args: &[String]) -> Result<(), String> {
-    let opfor =
-        crate::bfbc1::flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
+    let opfor = crate::bfbc1::flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     if args.iter().any(|a| a == "--check") {
         let mut left = Vec::new();
         for p in module_level_bundles(&opfor, AIMER_MODULES) {
-            let h = x360_frostbite::fbrb::entries_path(&p)
-                .map_err(|e| format!("{}: {e}", p.display()))?;
+            let h = x360_frostbite::fbrb::entries_path(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             if h.entries
                 .iter()
                 .any(|e| x360_frostbite::bundle_port::is_pc_owned_partition(&e.name))
@@ -359,9 +330,7 @@ pub fn cmd_drop_module_aimers(default_root: &Path, args: &[String]) -> Result<()
             println!("[FIX-01] no module bundle carries its own DefaultHaloAimer");
             return Ok(());
         }
-        return Err(format!(
-            "[FIX-01] still carrying a DefaultHaloAimer: {left:?}"
-        ));
+        return Err(format!("[FIX-01] still carrying a DefaultHaloAimer: {left:?}"));
     }
     let n = drop_module_aimers(&opfor, AIMER_MODULES)?;
     println!("[FIX-01] {n} bundle(s) changed");
@@ -450,10 +419,7 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            [
-                "Levels/X/X.dbx",
-                "Objects/Soldiers/Common/DefaultKnifeHaloAimer.dbx"
-            ]
+            ["Levels/X/X.dbx", "Objects/Soldiers/Common/DefaultKnifeHaloAimer.dbx"]
         );
         assert!(drop_pc_owned_partitions(&p).unwrap().is_empty());
         assert_eq!(fs::read(&p).unwrap(), after);

@@ -137,15 +137,9 @@ mod tests {
         // exit with fire held
         assert!(g.step(SOLDIER, false, true));
         for _ in 1..GATE_MIN_FRAMES {
-            assert!(
-                g.step(SOLDIER, false, false),
-                "held for the minimum even when released"
-            );
+            assert!(g.step(SOLDIER, false, false), "held for the minimum even when released");
         }
-        assert!(
-            g.step(SOLDIER, false, true),
-            "still down past the minimum: held"
-        );
+        assert!(g.step(SOLDIER, false, true), "still down past the minimum: held");
         assert!(g.step(SOLDIER, false, true));
         assert!(!g.step(SOLDIER, false, false), "released: open");
         assert!(!g.step(SOLDIER, false, true), "a fresh press fires");

@@ -31,20 +31,9 @@ pub fn log_line(msg: &str) {
 ///
 /// # Safety
 /// Patches code at `target`; as the host's.
-pub unsafe fn install_detour(
-    target: usize,
-    expected_prologue: &[u8],
-    detour: *const c_void,
-) -> Option<*const c_void> {
+pub unsafe fn install_detour(target: usize, expected_prologue: &[u8], detour: *const c_void) -> Option<*const c_void> {
     let h = HOST.get()?;
-    let t = unsafe {
-        (h.install_detour)(
-            target,
-            expected_prologue.as_ptr(),
-            expected_prologue.len(),
-            detour,
-        )
-    };
+    let t = unsafe { (h.install_detour)(target, expected_prologue.as_ptr(), expected_prologue.len(), detour) };
     (!t.is_null()).then_some(t)
 }
 
@@ -101,14 +90,9 @@ pub fn active_mode() -> Option<ModeId> {
 /// `ModeId as u32` back to the era.
 #[must_use]
 pub fn mode_from_u32(v: u32) -> Option<ModeId> {
-    [
-        ModeId::Bfbc2,
-        ModeId::Vietnam,
-        ModeId::Bf1943,
-        ModeId::Bfbc1,
-    ]
-    .into_iter()
-    .find(|m| *m as u32 == v)
+    [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1]
+        .into_iter()
+        .find(|m| *m as u32 == v)
 }
 
 /// A path from UTF-16 (the boundary's path encoding).
@@ -135,10 +119,7 @@ pub mod seh {
 
     /// Run `f` under the host's SEH guard: `Err(())` when it faulted. Without a host, `f` runs unguarded.
     #[cfg(target_arch = "x86")]
-    pub fn call<F: FnMut() -> usize>(
-        mut f: F,
-        filter: Option<(Filter, *mut c_void)>,
-    ) -> Result<usize, ()> {
+    pub fn call<F: FnMut() -> usize>(mut f: F, filter: Option<(Filter, *mut c_void)>) -> Result<usize, ()> {
         unsafe extern "C" fn body<F: FnMut() -> usize>(ctx: *mut c_void) -> usize {
             unsafe { (*ctx.cast::<F>())() }
         }
@@ -147,11 +128,7 @@ pub mod seh {
         };
         let (flt, fctx) = filter.map_or((None, std::ptr::null_mut()), |(a, b)| (Some(a), b));
         let r = unsafe { (h.seh_call)(body::<F>, (&raw mut f).cast(), flt, fctx) };
-        if (r >> 32) != 0 {
-            Err(())
-        } else {
-            Ok(r as u32 as usize)
-        }
+        if (r >> 32) != 0 { Err(()) } else { Ok(r as u32 as usize) }
     }
 
     /// Copy a printable C string (at most `max` bytes) from game memory; `None` on a fault.
@@ -188,12 +165,7 @@ mod tests {
 
     #[test]
     fn modes_round_trip_through_the_boundary() {
-        for m in [
-            ModeId::Bfbc2,
-            ModeId::Vietnam,
-            ModeId::Bf1943,
-            ModeId::Bfbc1,
-        ] {
+        for m in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bf1943, ModeId::Bfbc1] {
             assert_eq!(mode_from_u32(m as u32), Some(m));
         }
         assert_eq!(mode_from_u32(u32::MAX), None);
