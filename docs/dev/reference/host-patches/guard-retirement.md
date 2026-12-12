@@ -1,6 +1,19 @@
-# Levelfix Guard Retirement Manifest (`HK-R1-R7`)
+---
+title: "Host patches: level-fix guard retirement"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guard retirement
 
-Status: **251 obsolete guards retired (`2ce86a9` + `753b270`, 2026-12-01/02; BFBC1 292 → 41, BF1943 39 → 15, BFBC2/Vietnam 12; 15/15 BFBC1 + 4/4 BF1943 levels verified); remaining 25 BFBC1-only guards actively firing pending Frostbite 1.0 → 1.5 converter fixes**
+The level-fix guards still installed, the retirement bucket (`HK-R1` to `HK-R7`) each belongs to, and the rule for
+retiring one. Use it with [retire a host guard](../../how-to/retire-a-host-guard.md).
+
+251 guards are retired (BFBC1 292 to 41, BF1943 39 to 15, BFBC2 and Vietnam 12). The 25 BFBC1-only guards left still
+fire until the Frostbite 1.0 to 1.5 converter fixes land.
 
 All `opfor-host/src/levelfix/` guards are instrumented with `levelfix/hits.rs` (`opfor_guard_hit` / `note_hit` / `report_lines`). No guard may be deleted until its owning converter fix is staged and live run **`L3`** reports **0 hits** for that site across BFBC2, Vietnam, BF1943, and BFBC1.
 

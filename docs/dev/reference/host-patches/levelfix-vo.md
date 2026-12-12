@@ -1,6 +1,17 @@
-# Level-fix guards: voice-over, blueprints, AI, animation, sound, resources (vo.rs)
+---
+title: "Host patches: level-fix guards for voice-over and BFBC1 data"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards for voice-over and BFBC1 data
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 148 sites: 116 retire, 14 fix, 9 replace, 9 keep.
+Covers: level-fix guards: voice-over, blueprints, AI, animation, sound, resources (vo.rs).
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 148 sites: 116 retire, 14 fix, 9 replace, 9 keep.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
@@ -208,15 +219,14 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 7 per DC0: the VO walk recursion itself (20 call sites), 0x6DBFE0 kit list walk, 0x6E0520 array walk, 0x6E84C0, 0x6E8550, 0x6EAD40, 0x6ED920
 - **Why it exists:** root cause **data**: crashes.md row 0x006EA3F0 / LOAD-PART-4: a blueprint whose Object is null (WW2 kits, Onslaught console ports).
 - **The fix that would retire it:** the WW2 / Onslaught installers: every kit blueprint must carry its Object (LOAD-PART-4)
-- **Evidence:** spec rules LOAD-PART-4 (`<suite>/spec/engine/loading.md`), MOD-FIX-1 (`<suite>/spec/engine/module.md`); crashes.md: 0x006EA3F0 voice-over walk, a blueprint whose Object is null (LOAD-PART-4); commit 70e84e2 moved it to every era to match OPFOR; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** src/dll/levelfix.cpp:378-433 VoWalkDetour: same address, same prologue, same test; OPFOR also logs and wraps in __try - differs
+- **Evidence:** spec rules LOAD-PART-4 (`<suite>/spec/engine/loading.md`), MOD-FIX-1 (`<suite>/spec/engine/module.md`); crashes.md: 0x006EA3F0 voice-over walk, a blueprint whose Object is null (LOAD-PART-4); commit 70e84e2 moved it to every era to match the retired OPFOR DLL; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs). OPFOR logs up to 20 skipped references with names; ours logs nothing.
-  - Also skips when the blueprint pointer itself is null, which OPFOR does not (harmless widening, but undocumented).
-  - No SEH around the type / is-kind-of calls on a possibly dangling object (OPFOR wraps them in __try).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs). The retired OPFOR DLL logs up to 20 skipped references with names; ours logs nothing.
+  - Also skips when the blueprint pointer itself is null, which the retired OPFOR DLL does not (harmless widening, but undocumented).
+  - No SEH around the type / is-kind-of calls on a possibly dangling object (the retired OPFOR DLL wraps them in __try).
 - **How it is verified:** static: done (prologue, cdecl, no relative bytes); live: an Onslaught console-port load with a log line added; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); changed 2026-11-27 70e84e2 install moved to every era (OPFOR parity, Onslaught console ports); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); changed 2026-11-27 70e84e2 install moved to every era (the retired OPFOR DLL parity, Onslaught console ports); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
 - **Code:** `crates/opfor-host/src/levelfix/vo.rs:4336`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.vo_walk`.
 
 <a id="lf-vo-vo_walk_list"></a>
@@ -234,9 +244,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BF1943 / BFBC1 kit converters: no null object references in kit lists
 - **A better hook:** fold into VO_WALK's detour (the only caller) or check the field at the 0x6EA340 call site
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); DC0: single caller 0x6EA340; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BF1943 / BFBC1 load with a hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -256,9 +265,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: crashes.md 0x006EFF8A / 0x006EFCA4: a placement whose blueprint was not created or a null LevelData.Objects item (LOAD-CSUM-1, REF-RES-5).
 - **The fix that would retire it:** BFBC1 level converter: every ReferenceObjectData must resolve its blueprint (REF-RES-5)
 - **Evidence:** spec rules LOAD-CSUM-1 (`<suite>/spec/engine/loading.md`), NET-VER-4 (`<suite>/spec/engine/network.md`), REF-RES-5 (`<suite>/spec/model/references.md`); crashes.md rows 0x006EFCA4 / 0x006EFF8A; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Skipped objects are silently left out of the level MD5; harmless offline only because server and client run the same skip.
 - **How it is verified:** static: done; live: BFBC1 SP load with a hit counter after the converter fix; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -279,9 +287,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: crashes.md 0x006EFCA4: a placement whose blueprint was not created (LOAD-CSUM-1, CSUM-CHK-3, REF-RES-5).
 - **The fix that would retire it:** BFBC1 level converter: blueprint references must resolve
 - **Evidence:** spec rules CSUM-CHK-3 (`<suite>/spec/model/registration.md`), LOAD-CSUM-1 (`<suite>/spec/engine/loading.md`), REF-RES-5 (`<suite>/spec/model/references.md`); crashes.md row 0x006EFCA4; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** as REF_OBJ_BP; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -301,9 +308,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: An object of the kind checked at 0x6EAC57 (type 0x1BFF46C) with a null +0xD8 member: converted BFBC1 data missing that reference.
 - **The fix that would retire it:** BFBC1 converter: fill the +0xD8 reference (identify the field from type 0x1BFF46C)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -323,9 +329,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null item / null +0x2C in a converted list walked by the VO set-up.
 - **The fix that would retire it:** BFBC1 converter: no null list items
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Overlaps GET_ARRAY_18 (which already turns a null owner into an empty array); one of the two is redundant.
 - **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -346,9 +351,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Placement whose blueprint was not created (REF-RES-5).
 - **The fix that would retire it:** BFBC1 level converter: resolve blueprints
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** static: done; live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -368,10 +372,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A forest / middlegrowth entity data item with a null +0x2C reference (BFBC1 vegetation data).
 - **The fix that would retire it:** BFBC1 level converter: forest / middlegrowth entity data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Misnamed: not a level-list walk but forest / model-group construction (0x6F38B0 <- ServerForestEntity / ClientForestEntity).
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -392,7 +395,6 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** the converter fix for whichever caller hits it (log the return address to find it)
 - **A better hook:** the specific caller(s): log the return address once, then guard those call sites (as VO_WALK_SUB / LEVEL_LIST_WALK already do) and remove the blanket hook
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Blanket guard on a 41-caller helper: hides every null owner in every BFBC1 system without a trace.
   - EMPTY_REF_ARRAY's 8 vtable slots are all a 2-register fastcall returning 0 with no stack cleanup; a caller using any slot that takes stack arguments (element access) would unbalance the stack. Viewed callers only call slot 0 (size).
@@ -415,9 +417,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 auto-team / spawn entry with no +0x88 data.
 - **The fix that would retire it:** BFBC1 converter: auto-team entity data (GMD-SW rules cite this function)
 - **Evidence:** spec rules GMD-SW-1 (`<suite>/spec/engine/gamemodes.md`), GMD-SW-2 (`<suite>/spec/engine/gamemodes.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -437,7 +438,6 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **unknown**: Which caller passes a null name pointer is not recorded; decide with one live run logging the return address.
 - **A better hook:** the caller that passes the null pointer (find it by logging the return address), or the resource-load function 0x4594F0 path if it is a missing asset name
 - **Evidence:** spec rules ERA-MOD-2 (`<suite>/spec/engine/gamemodes.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Blanket guard on a 110-caller thunk with no logging.
 - **How it is verified:** live BFBC1 SP run logging the return address of each null-name call; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -459,9 +459,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 vehicle-spawn / blueprint entry with a null +0xD8 reference.
 - **The fix that would retire it:** BFBC1 converter: vehicle spawn data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - [ebx+0xC] itself (0x717032) is not checked.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -483,9 +482,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 vehicle converter: component data references
 - **A better hook:** one check in the vehicle component constructors (0x68BBC0 / 0x7EB090), or none after the data fix
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Leaves [this+0x10] null, which is why INGAME_COMP_UPDATE and INGAME_COMP_QUERY exist (a guard chain).
 - **How it is verified:** live BFBC1 SP run with a hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -506,9 +504,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Same family as INGAME_COMP_INIT: child component with null data.
 - **The fix that would retire it:** BFBC1 vehicle converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -528,9 +525,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Consequence of INGAME_COMP_INIT skipping the init (null component data).
 - **The fix that would retire it:** BFBC1 vehicle converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -550,9 +546,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Consequence of INGAME_COMP_INIT (null component data).
 - **The fix that would retire it:** BFBC1 vehicle converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -572,9 +567,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null item in a kit / object array (LOAD-PART-4 family).
 - **The fix that would retire it:** BFBC1 converter: no null array items
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -594,9 +588,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: SND-NULL-1: a sampler whose wave map entry resolves to no wave (hidden by a deleted marker or an on-demand wave out of its bundle).
 - **The fix that would retire it:** BFBC1 install / bundle pipeline: every wave a loaded sound names must resolve (SND-NULL-1, PREC-ORD-1)
 - **Evidence:** spec rules SND-NULL-1 (`<suite>/spec/engine/audio.md`); audio.md SND-NULL-1 (0xFF2AC2); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - The skip writes 0 into the slot without releasing a previous entry the normal path releases (0xFF2AEB vtable+4): a reference leak if the slot was filled.
   - ebp is left 0 on the skip path (only a loop temporary; restored by the epilogue).
 - **How it is verified:** live BFBC1 SP load with a hit counter after the sound fix; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -618,9 +611,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: SND-NULL-1 family: null wave entry.
 - **The fix that would retire it:** as SOUND_BANK_ITEM_GUARD
 - **Evidence:** spec rules SND-NULL-1 (`<suite>/spec/engine/audio.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 9 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Skips the selection bookkeeping ([esi+0x30] counter, entry +0xC) - benign.
 - **How it is verified:** as SOUND_BANK_ITEM_GUARD; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -641,10 +633,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 weather / sky item with no +0x60 data object.
 - **The fix that would retire it:** BFBC1 level converter: weather / sky data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 10 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Misnamed: the function is WeatherSystem 0x1015310 (DC0), not an audio mixer.
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 load, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -664,9 +655,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 sound entity whose data +0xA0 (sound asset) is null.
 - **The fix that would retire it:** BFBC1 sound conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -686,9 +676,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 helicopter rotor component with null data.
 - **The fix that would retire it:** BFBC1 vehicle converter: rotor component data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 8 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Null path leaves [this+4] and [this+8] unset (the normal path sets them), so later users of the rotor component see uninitialised fields.
 - **How it is verified:** live BFBC1 SP run with a helicopter, hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -710,7 +699,6 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** console DBX converters: write the ref value (LOAD-PART-2)
 - **A better hook:** already superseded: levelfix/diag.rs hooks 0x4EB4B0 itself in every era, answers exactly this case (flags & 8 with no ref value) as null and logs it, so this mid-function guard is never reached for it
 - **Evidence:** spec rules LOAD-PART-2 (`<suite>/spec/engine/loading.md`); crashes.md row 0x004EB538; diag.rs:195 detour_ref_read, rules::reference_without_ref; sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Redundant with diag.rs REF_READ (0x4EB4B0, same condition, logged); two hooks in one function.
 - **How it is verified:** static: diag hook installs first and returns before 0x4EB52A for a missing ref; confirm no hit with a counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -732,9 +720,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null item in a BFBC1 object array.
 - **The fix that would retire it:** BFBC1 converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -753,9 +740,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** as SP_BP_ENTRY_GUARD
 - **Why it exists:** root cause **engine**: Engine fragility: 0x5AC6F8 clears esi for a non-matching / null +0x50 then 0x5AC704 dereferences it; only reachable when an item's +0x50 is null or not of type 0x1BFCA60 - which the BFBC1 data triggers.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -776,9 +762,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 8 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -799,9 +784,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -822,9 +806,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -845,9 +828,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -868,9 +850,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** remove the cause (SP_AI_PATHDATA_GUARD) or gate the Kynapse world update once instead of per member
 - **Evidence:** spec rules BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -890,9 +871,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null item in a BFBC1 level object list read by the AI path-data set-up.
 - **The fix that would retire it:** BFBC1 level converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -912,9 +892,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: An animation-related resource that does not resolve in the BFBC1 data.
 - **The fix that would retire it:** BFBC1 animation / cutscene conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: ['00F6808E call 0xf36b80']; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -934,9 +913,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Anim set-up passes a null object (0xF6BF70 chain from 0x82DD10 <- cutscene vehicle 0x62A770).
 - **The fix that would retire it:** BFBC1 animation / cutscene conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -956,9 +934,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null item in the BFBC1 level object list.
 - **The fix that would retire it:** BFBC1 level converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -978,9 +955,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 cutscene vehicle whose data +0xC8 (animation asset) is null.
 - **The fix that would retire it:** BFBC1 cutscene / animation conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - The exit leaks the 0xC0-byte object just allocated at 0x62A7B2 and returns with the rest of the constructor (0x62A7D5 on) not run.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1001,9 +977,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Same cutscene / animation chain.
 - **The fix that would retire it:** BFBC1 animation conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1023,9 +998,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Same cutscene / animation chain.
 - **The fix that would retire it:** BFBC1 animation conversion
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: ['00F6C17D call 0xf36b80']; CONT/SKIP constants checked against the exe: CONT = target + 8 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Whether 0xF57E60 accepts a null argument was not checked.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1047,9 +1021,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1070,10 +1043,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Forest / model-group object with a null +0x14 member (BFBC1 vegetation).
 - **The fix that would retire it:** BFBC1 level converter: forest / middlegrowth data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Misnamed: not terrain; forest / model-group construction.
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1093,9 +1065,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: ServerForestEntity created with null data at +0x44 (BFBC1 forest data).
 - **The fix that would retire it:** BFBC1 level converter: forest entity data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 10 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1116,9 +1087,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 8 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1138,9 +1108,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: As SP_ENT44_FLAG_GUARD.
 - **The fix that would retire it:** BFBC1 forest data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1161,9 +1130,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 9 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1183,9 +1151,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: As SP_ENT44_FLAG_GUARD (likely ServerMiddlegrowthModelGroupEntity, whose method SP_ENT44_C0_B guards the same field).
 - **The fix that would retire it:** BFBC1 forest / middlegrowth data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 10 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - DC0 has no containing function for 0x53E5F7 (not defined region): flagged.
 - **How it is verified:** live hit counter; define the function in DC0; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1207,9 +1174,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1231,9 +1197,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1255,9 +1220,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - A 0.0 budget means the pass does no work: the guard silently disables that AI stage.
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1278,9 +1242,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Middlegrowth entity with null +0x44 data.
 - **The fix that would retire it:** BFBC1 forest / middlegrowth data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1301,9 +1264,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1323,9 +1285,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Empty array / null last item in BFBC1 static model group data; the engine assumes non-empty.
 - **The fix that would retire it:** BFBC1 level converter: static model group data
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1345,9 +1306,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Static model group member +8 null (BFBC1).
 - **The fix that would retire it:** BFBC1 level converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1368,9 +1328,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** remove the cause (SP_AI_PATHDATA_GUARD) or gate the Kynapse world update once instead of per member
 - **Evidence:** spec rules BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1390,9 +1349,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Member +8 null in a BFBC1 model group object.
 - **The fix that would retire it:** BFBC1 level converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Null path returns eax = [this+4]+0x18 + arg instead of a defined value; the vcall result the caller expects is missing.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1413,9 +1371,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Object with a null +0x80 data reference (BFBC1).
 - **The fix that would retire it:** BFBC1 level converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1436,9 +1393,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** remove the cause (SP_AI_PATHDATA_GUARD) or gate the Kynapse world update once instead of per member
 - **Evidence:** spec rules BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1459,9 +1415,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** remove the cause (SP_AI_PATHDATA_GUARD) or gate the Kynapse world update once instead of per member
 - **Evidence:** spec rules BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1482,10 +1437,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** remove the cause (SP_AI_PATHDATA_GUARD) or gate the Kynapse world update once instead of per member
 - **Evidence:** spec rules BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Null path returns with eax holding whatever the caller left (the original returns a vcall result); it should zero eax (xor eax,eax before ret 4).
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
 - **Verdict (HK0):** **fix**, confidence medium.
 - **Status (HK1b):** fixed (HK1b).
@@ -1507,9 +1461,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - With no subtraction the cutoff becomes "now", so every remembered event expires each step (a behaviour change, not a crash).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1529,9 +1482,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 per DC0: 0xFDBF50, 0xFDCB10 (sound code region)
 - **Why it exists:** root cause **unknown**: Which caller passes null, and why, is not established; decide with a live run logging the return address.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run logging the return address; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence low.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1552,9 +1504,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** BFBC1 install pipeline: ship a complete PC `AI/Settings` (and `AI/Difficulty`, `AI/Behaviours` ...) whose references resolve, e.g. reuse BFBC2 PC sp_common AI partitions; then retire every SP_AI_MGR guard
 - **A better hook:** one load-time check after AI_init_difficulty 0x5B33C0 (log and either supply defaults or keep AI off for the level) instead of 13 scattered guards
 - **Evidence:** spec rules AI-START-2 (`<suite>/spec/engine/ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-4 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live BFBC1 SP run with a one-shot log of [0x018903E8] and its +0x18/+0x6C/+0x7C/+0x80 after 0x5B33C0; static read of the BFBC1 install's AI/Settings partition; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1574,9 +1525,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Null owner object passed to getArray_0x10 (BFBC1 soldier / kit data).
 - **The fix that would retire it:** BFBC1 converter for the owner (identify from 0x6BD350's caller ServerSoldierEntity 0x6C0EB0)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Uses a 0x1000 threshold where every other guard uses 0x10000.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1597,10 +1547,9 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Soldier slot table with null entries (BFBC1 kit / weapon data).
 - **The fix that would retire it:** BFBC1 kit converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Misnamed: the owner is the soldier (ServerSoldierEntity path), not a vehicle.
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1620,9 +1569,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: As SP_VEH_SLOT_GUARD.
 - **The fix that would retire it:** BFBC1 kit / vehicle converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1642,9 +1590,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: BFBC1 soldier data with a null +0xBC sub-object (same getter as SP_AI_SUB14).
 - **The fix that would retire it:** BFBC1 soldier / kit converter
 - **Evidence:** spec rules BOT-CTL-6 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-2 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: ['00594EDE jne 0x59504e']; CONT/SKIP constants checked against the exe: CONT = target + 10 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - The null path skips the transform reset the engine's own no-soldier path does (0x594E6C-0x594EC7).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1664,9 +1611,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 per DC0 (orphan; real containing function unknown)
 - **Why it exists:** root cause **unknown**: The code comment calls it an engine bug, but esi is already used as `this` at 0x5ACE50 on the other path, so a null esi means a null AI object (data) rather than a branch bug; decide by a live run logging esi's origin.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - DC0 containing function is an orphan (prologue scan, no references): flagged.
 - **How it is verified:** live hit counter; fix the DC0 function boundary; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -1687,9 +1633,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: AI record built from a null object / transform (BFBC1 AI chain).
 - **The fix that would retire it:** downstream of the AI / path-data gaps
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1710,9 +1655,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** the callers 0xE6B210 / 0xF108E0 are already guarded (SP_AI_EBX24 / SP_AI_NAV); keep at most one point
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - Null-this guard on a 5-caller helper.
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1733,9 +1677,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: AI proxy / record without its array (BFBC1 AI chain).
 - **The fix that would retire it:** downstream of the AI / path-data gaps
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1755,9 +1698,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Kynapse world members (+0x38, +0x3DC, +0x3E4 of the world / path-data world) are null because the BFBC1 .hpd path data is never registered: our own SP_AI_PATHDATA_GUARD (0xEFB240) returns before registration, so the downstream Kynapse objects are never built. This guard is a consequence of that skip.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 7 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1777,9 +1719,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Same null soldier +0xBC sub-object as SP_AI_OBJ20.
 - **The fix that would retire it:** BFBC1 soldier / kit converter
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
   - DC0 containing function is an orphan: flagged.
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1800,9 +1741,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Kynapse world members (+0x38, +0x3DC, +0x3E4 of the world / path-data world) are null because the BFBC1 .hpd path data is never registered: our own SP_AI_PATHDATA_GUARD (0xEFB240) returns before registration, so the downstream Kynapse objects are never built. This guard is a consequence of that skip.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 6 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** after the path-data converter lands: live BFBC1 SP run with SP_AI_PATHDATA_GUARD removed and a hit counter on this guard (expect 0); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1823,7 +1763,6 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **The fix that would retire it:** suite AI toolkit / NavKit: rebuild BFBC1 levels' path data in the BFBC2 PC .hpd format (HPD rules), drop SP_AI_PATHDATA_GUARD, then retire this guard
 - **A better hook:** either the converter fix, or one explicit "no AI for this level" gate at AI_server_level_load (level +0x3AE / Server.IsAiEnabled, AI-START-1) instead of disabling registration and then guarding every consumer
 - **Evidence:** spec rules AI-CRASH-4 (`<suite>/spec/engine/ai.md`), AI-START-1 (`<suite>/spec/engine/ai.md`), HPD-NODE-2 (`<suite>/spec/formats/hpd.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
   - Not a guard but a feature kill-switch with no log; it creates the nulls a dozen downstream guards then hide.
 - **How it is verified:** static: the BFBC1 .hpd header vs PC; live: BFBC1 SP run with converted path data and this patch off; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -1845,9 +1784,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: AI query on an object without its +4 member (AI chain).
 - **The fix that would retire it:** downstream of the AI / path-data gaps
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1867,9 +1805,8 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Player / soldier tracked by the AI without its +4 member (BFBC1 soldier data).
 - **The fix that would retire it:** BFBC1 soldier converter
 - **Evidence:** spec rules BOT-GS-2 (`<suite>/spec/engine/bot_ai.md`), BOT-RT-3 (`<suite>/spec/engine/bot_ai.md`); sites_raw: bytes match, ends on boundary: True, relative in copied bytes: none; CONT/SKIP constants checked against the exe: CONT = target + 5 or a documented later re-implemented point.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 port; src/dll has no hook at this address)
 - **Risks and defects found by HK0:**
-  - Silent: no log or hit counter, so the data defect it hides is invisible (OPFOR's VO walk guard logs).
+  - Silent: no log or hit counter, so the data defect it hides is invisible (the retired OPFOR DLL's VO walk guard logs).
 - **How it is verified:** live hit counter; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; BFBC1 SP port); changed 2026-11-27 911dea4 moved from levelfix.rs into levelfix/vo.rs (modularize levelfix); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
@@ -1889,8 +1826,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: 0x013F24F0 only stores arg1+0xC into a stack local and returns that local; the fault needs a null arg1 (emitter created without its data object, e.g. converted BFBC1 audio data with a missing reference; Audio.ValueRef does not exist in BFBC2Game.exe).
 - **The fix that would retire it:** BFBC1 audio conversion: no emitter without its data object
 - **A better hook:** Test arg1 ([ebp+8], or [eax]-0xC) < 0x10000 at the same site.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax] ; mov ecx, dword ptr [eax + 0xc] ; mov edx, dword ptr [eax + 0x10]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax] ; mov ecx, dword ptr [eax + 0xc] ; mov edx, dword ptr [eax + 0x10]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - eax is always a stack address (the local filled by 0x013F24F0), so `cmp eax, 0x01000000; jb` takes the fallback on any thread whose stack lies below 16 MB (the main thread usually does): [esi+0xC6] and [esi+0x98] are zeroed for every emitter, not only broken ones.
   - [eax] = arg1+0xC is also rejected below 0x01000000, which includes valid low heap addresses.
@@ -1913,8 +1849,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (virtual)
 - **Why it exists:** root cause **data**: Same pattern as the ServerSoldierEntity slot read at 0x006C370A: a soldier with no entry in the selected slot nor slot 0.
 - **The fix that would retire it:** BFBC1 kit and weapon conversion (5 kits onto BFBC2's 4): every soldier's weapon slot table needs a weapon in slot 0
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 0x14] ; cmp eax, ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 0x14] ; cmp eax, ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: SKIP 0x006B69F4 equals the je target at 0x006B6980. Live: count hits on BFBC1 maps after the kit conversion fix.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1935,8 +1870,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Source physics data with a null descriptor at +0x44; the same field is read 9 more times in this function (covered by SP_B025EE / SP_B02651).
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
 - **A better hook:** One check at 0x00B025D1 that writes all the fallback fields and jumps to 0x00B02633 / the epilogue would replace the three B025 guards.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; call 0xd40b70; relative branch in replaced bytes: 00B025D4 call 0xd40b70 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; call 0xd40b70; relative branch in replaced bytes: 00B025D4 call 0xd40b70 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: 0x00D40B70 bytes 8B 41 10 C3. Live: hit count per BFBC1 map.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1957,8 +1891,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: As SP_B025D1.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
 - **A better hook:** Merge with SP_B025D1 (one check).
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [edi + 0x44] ; fld dword ptr [edx + 0x2c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [edi + 0x44] ; fld dword ptr [edx + 0x2c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: compare skipped stores with the fallback stores.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -1979,8 +1912,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: As SP_B025D1.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
 - **A better hook:** Merge with SP_B025D1.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; fld dword ptr [ecx + 0x50]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi + 0x44] ; fld dword ptr [ecx + 0x50]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: epilogue bytes.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -2001,8 +1933,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: Anim init data whose asset pointer [ebx] is null.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
 - **A better hook:** One check at the start of 0x00F6BF70 on [ebx] (it is read at 0x00F6C0D1, 0x00F6C112, 0x00F6C17A) instead of three guards.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ebx] ; cmp dword ptr [eax + 0x54], edi; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ebx] ; cmp dword ptr [eax + 0x54], edi; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - SKIP 0x00F6C112 is itself detoured (SP_ANIM_INIT1, part A), which tests only [ebx]==0; a small non-zero [ebx] (1..0xFFFF) passes this guard's skip and still faults at cmp [edx+0x5C] there. Use the same test in both.
 - **How it is verified:** Static: SP_ANIM_INIT1_GUARD = 0x00F6C112 in vo.rs:273.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2023,8 +1954,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 3 callers per DC0; 0x00A35800, 0x00A52710, 0x00A5CFD9 (anim system)
 - **Why it exists:** root cause **data**: Anim call made with a null resource (missing BFBC1 anim asset).
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count after the anim conversion fix.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2044,8 +1974,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 10571 callers per DC0; 10571 callers: the engine's main free wrapper (EaString, containers, everything)
 - **Why it exists:** root cause **unknown**: Some BFBC1 path frees a corrupt pointer; the guard does not say which caller.
 - **A better hook:** Log the return address once per distinct caller with the guard in place, then guard that caller (or fix its data) and drop the global check.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 10571-caller allocator path: hides double frees and heap corruption for the whole era.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked, not freed.
@@ -2069,8 +1998,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 5 callers per DC0; 5 callers: 0x00B928E0, 0x00BAC790, 0x00BB5F50, 0x00F68050 ... (anim)
 - **Why it exists:** root cause **data**: Anim object missing (also reached from SP_ANIM_INIT2 at 0x00F6C17A).
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x10] ; ret ; int3; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x10] ; ret ; int3; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2090,8 +2018,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 4 callers per DC0; 4 callers incl. 0x00A35830 (anim lookup wrapper used by 0x00F5CBA0, 0x00F68890, 0x00F68AA0, 0x00F6BF70)
 - **Why it exists:** root cause **data**: The 0 it returns flows out of 0x00A35830 and is then caught again by SP_F6C449, SP_F689F9 and SP_F68CC4: one missing asset, four guards.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; mov eax, dword ptr [eax + 4] ; ret; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; mov eax, dword ptr [eax + 4] ; ret; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2111,8 +2038,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00A5C820
 - **Why it exists:** root cause **data**: As SP_A4F800.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 4] ; mov ecx, dword ptr [edx + 0x24]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 4] ; mov ecx, dword ptr [edx + 0x24]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2132,8 +2058,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x0082DD10
 - **Why it exists:** root cause **data**: Null from 0x00A35830 (see SP_A4EF90).
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi + 0x18] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi + 0x18] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: no add esp after 0x00F6C453.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2152,8 +2077,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Re-implements the function and drops the char when cur >= end-1 (room kept for the terminator). yes.
 - **Callers and reach:** unknown (DC0 has no function here)
 - **Why it exists:** root cause **engine**: The builder (init 0x00507F90 stores begin/cur/end) never checks end; long BFBC1 names overflow 0x200-byte stack buffers such as the one in 0x004B2D40.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 4] ; mov dl, byte ptr [esp + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 4] ; mov dl, byte ptr [esp + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Silent truncation: a cut resource name then fails its lookup with no log line.
   - DC0 defines no function at 0x00507F80: flagged.
@@ -2174,8 +2098,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Faithful plus bound. yes.
 - **Callers and reach:** 15 callers per DC0; 15 callers incl. resource-name builders 0x004490D0, 0x00449170, 0x00449210
 - **Why it exists:** root cause **engine**: As SP_STRBUF_7F80.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov dl, byte ptr [esp + 4] ; mov eax, ecx; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov dl, byte ptr [esp + 4] ; mov eax, ecx; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Silent truncation, no log.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2195,8 +2118,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Faithful plus bound; saves edi/ebx. yes.
 - **Callers and reach:** 44 callers per DC0; 44 callers incl. 0x0042D7E0, 0x004490D0, 0x00449170, 0x00449210, 0x004B2D40
 - **Why it exists:** root cause **engine**: As SP_STRBUF_7F80.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, ecx ; mov ecx, dword ptr [esp + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, ecx ; mov ecx, dword ptr [esp + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - A source below 0x10000 returns without writing the terminator (the original would fault; harmless).
   - Silent truncation, no log.
@@ -2218,8 +2140,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00F62B70
 - **Why it exists:** root cause **data**: Anim controller with no anim data at +0x28.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx] ; mov ecx, dword ptr [edx + 0x3c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx] ; mov ecx, dword ptr [edx + 0x3c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: epilogue 0x00F5CC1F.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2239,8 +2160,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00F6B4C0, 0x00F6B9C0
 - **Why it exists:** root cause **data**: As SP_F5CC10 (same field, same object, called just before).
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [eax] ; mov eax, dword ptr [edx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [eax] ; mov eax, dword ptr [edx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2260,8 +2180,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00F6B640, 0x00F6B9C0
 - **Why it exists:** root cause **data**: As SP_F5CC10.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; cmp byte ptr [ecx + 0x7c], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; cmp byte ptr [ecx + 0x7c], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2281,8 +2200,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 3 callers per DC0; 3 callers 0x00F69D70, 0x00F6BB00, 0x00F6BF70
 - **Why it exists:** root cause **data**: Null from 0x00A35830.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 4] ; add dword ptr [0x18a4bb0], eax; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax + 4] ; add dword ptr [0x18a4bb0], eax; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2302,8 +2220,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00A35870, 0x00A4F080
 - **Why it exists:** root cause **data**: As SP_A4F800.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; push edi ; mov edi, dword ptr [esp + 0xc]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; push edi ; mov edi, dword ptr [esp + 0xc]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2323,8 +2240,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 4 callers per DC0; 4 callers 0x007B0F10, 0x00F69D70, 0x00F6BB00, 0x00F6BF70
 - **Why it exists:** root cause **data**: Null from 0x00A35830.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 0x20] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 0x20] ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2344,8 +2260,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00F62610, 0x00F68D10
 - **Why it exists:** root cause **data**: Anim asset object whose referenced data (via 0x013E4450, this+0x18) is null.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov edx, dword ptr [ecx] ; mov eax, dword ptr [edx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov edx, dword ptr [ecx] ; mov eax, dword ptr [edx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2366,8 +2281,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **unknown**: arg5 arrives bad from the caller; the 0x200-byte name builder in the same function cannot reach it (it would need 0x820 bytes), so it is not the STRBUF overflow.
 - **The fix that would retire it:** identify the BFBC1 resource name / reference that reaches the resource manager bad (log the caller once); likely a converted field typed as a pointer or a reference to one of the 3 classes BFBC2Game.exe lacks
 - **A better hook:** Find the caller passing the bad arg5 (0x004B7E90 or 0x004B55A0) and guard / fix there.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esp + 0x850] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esp + 0x850] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
@@ -2390,8 +2304,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 7 callers per DC0; 7 callers 0x00F68F00, 0x00F69030, 0x00F6A110, 0x00F6A170 ...
 - **Why it exists:** root cause **data**: As SP_F42EEA (same 0x013E4430 / 0x013E4450 accessor pair).
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov edx, dword ptr [ecx] ; mov eax, dword ptr [edx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov edx, dword ptr [ecx] ; mov eax, dword ptr [edx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The 0x20-byte entry allocated at 0x00F68D72 (edi) is leaked on the skip (xor edi,edi at SKIP).
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2412,8 +2325,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 7 callers per DC0; 7 callers (see SP_F68D8C)
 - **Why it exists:** root cause **data**: Anim entry list with null entries.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ebp] ; mov ecx, dword ptr [edx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ebp] ; mov ecx, dword ptr [edx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2433,8 +2345,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 126 callers per DC0; 126 callers (EaString users)
 - **Why it exists:** root cause **unknown**: A corrupt string span reaches append; no caller identified.
 - **A better hook:** Log the return address on a hit and guard the caller.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; sub esp, 8; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; sub esp, 8; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 126-caller string helper; the 1 MB cap is arbitrary.
   - No logging.
@@ -2456,8 +2367,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 7 callers per DC0; 7 callers (see SP_F68D8C)
 - **Why it exists:** root cause **data**: As SP_F68E90.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [edx] ; cmp dword ptr [edi + 0x14], ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [edx] ; cmp dword ptr [edi + 0x14], ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2477,8 +2387,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00F6AC50
 - **Why it exists:** root cause **data**: Anim source without its buffer.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ebx + 0x38] ; mov ecx, dword ptr [eax + 0xc] ; mov edx, dword ptr [eax + 0x10]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ebx + 0x38] ; mov ecx, dword ptr [eax + 0xc] ; mov edx, dword ptr [eax + 0x10]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Long skip; depth equality at 0x00F69731 from the site is unverified.
 - **How it is verified:** Static: simulate esp along 0x00F691CC..0x00F69714.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2499,8 +2408,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00F69030
 - **Why it exists:** root cause **data**: As SP_F691CC.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi] ; mov ecx, dword ptr [ecx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi] ; mov ecx, dword ptr [ecx + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2520,8 +2428,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 74 callers per DC0; 74 callers
 - **Why it exists:** root cause **unknown**: As SP_FREE_41B8B0.
 - **A better hook:** As SP_FREE_41B8B0: log callers, guard the one at fault.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push esi ; mov esi, dword ptr [esp + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Blanket guard on a shared free wrapper.
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. Those blocks are leaked.
@@ -2544,8 +2451,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x0087F820, 0x00F84510
 - **Why it exists:** root cause **data**: Audio / client object created without its target object.
 - **The fix that would retire it:** BFBC1 audio conversion (missing referenced objects)
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi] ; mov edx, dword ptr [ecx] ; mov edx, dword ptr [edx + 0xc]; SP scope: unknown (audio / client object).; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edi] ; mov edx, dword ptr [ecx] ; mov edx, dword ptr [edx + 0xc]; SP scope: unknown (audio / client object).; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -2565,8 +2471,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 71 callers per DC0; 71 callers (string concatenation, incl. resource manager 0x004B7E90)
 - **Why it exists:** root cause **unknown**: A corrupt EaString pointer reaches concat; no caller identified.
 - **A better hook:** Log the return address and guard the caller.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push edi ; mov edi, dword ptr [esp + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push edi ; mov edi, dword ptr [esp + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
@@ -2588,8 +2493,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Replaced bytes hold a relative je: re-implemented (found -> DONE 0x0046531C, the original target; else CONT 0x00465316). The loop back-edge 0x0046531A re-enters the guard each node. Bad node -> edi=esi (not found). yes.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x0047A520, 0x004B7D90 (resource registration)
 - **Why it exists:** root cause **unknown**: A corrupt node in a locked resource list: heap corruption or a stale node.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [edi + 8], ebx ; je 0x46531c; relative branch in replaced bytes: 00465314 je 0x46531c (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [edi + 8], ebx ; je 0x46531c; relative branch in replaced bytes: 00465314 je 0x46531c (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Here it runs per node while the list lock is held.
@@ -2613,8 +2517,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00837EC0
 - **Why it exists:** root cause **data**: Client entity created without its data object.
 - **The fix that would retire it:** BFBC1 entity data conversion (missing referenced data)
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [edi + 0x68], 0 ; je 0x8745fc; relative branch in replaced bytes: 008745DA je 0x8745fc (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [edi + 0x68], 0 ; je 0x8745fc; relative branch in replaced bytes: 008745DA je 0x8745fc (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2634,8 +2537,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x008BE620 (ClientSoldierEntity method)
 - **Why it exists:** root cause **data**: Soldier whose data / kit object at +0x80 is null (also SP_6CA0B0).
 - **The fix that would retire it:** BFBC1 kit and weapon conversion (5 kits onto BFBC2's 4): every soldier's weapon slot table needs a weapon in slot 0
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x80]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x80]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2655,8 +2557,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 3 callers per DC0; 3 callers 0x004B85C0, 0x004B8870, 0x004B9C20
 - **Why it exists:** root cause **unknown**.
 - **The fix that would retire it:** identify the BFBC1 resource name / reference that reaches the resource manager bad (log the caller once); likely a converted field typed as a pointer or a reference to one of the 3 classes BFBC2Game.exe lacks
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esi + 8] ; push eax ; mov ecx, ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esi + 8] ; push eax ; mov ecx, ebp; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits.
@@ -2680,8 +2581,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **unknown**.
 - **The fix that would retire it:** identify the BFBC1 resource name / reference that reaches the resource manager bad (log the caller once); likely a converted field typed as a pointer or a reference to one of the 3 classes BFBC2Game.exe lacks
 - **A better hook:** Validate arg1 once in 0x004B85C0 (the only caller) and log it.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 0x630] ; mov ecx, eax; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 0x630] ; mov ecx, eax; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad. A suffix on the main-thread stack is skipped, so the path is built wrong and the lookup fails silently.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
@@ -2704,8 +2604,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (virtual)
 - **Why it exists:** root cause **data**: The engine itself makes eax=0 for an empty weapon list or null first weapon ([esi+0x260], 0x008BE743 / 0x008BE752) and then reads [eax+0x9C]: it assumes every soldier has a weapon (commit 9b5e489: SvSoldier NULL-weapon).
 - **The fix that would retire it:** BFBC1 kit and weapon conversion (5 kits onto BFBC2's 4): every soldier's weapon slot table needs a weapon in slot 0
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2725,8 +2624,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (virtual)
 - **Why it exists:** root cause **data**: As SP_6B697B: a soldier with an empty weapon slot table.
 - **The fix that would retire it:** BFBC1 kit and weapon conversion (5 kits onto BFBC2's 4): every soldier's weapon slot table needs a weapon in slot 0
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: test eax, eax ; jne 0x6c3710 ; mov eax, dword ptr [ecx]; relative branch in replaced bytes: 006C370C jne 0x6c3710 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: test eax, eax ; jne 0x6c3710 ; mov eax, dword ptr [ecx]; relative branch in replaced bytes: 006C370C jne 0x6c3710 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2746,8 +2644,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x0068E4B0
 - **Why it exists:** root cause **data**: Physics component without its body.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 0x9c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2767,8 +2664,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 9 callers per DC0; 9 callers 0x00B04090, 0x00B09390, 0x00B109B0, 0x00B10BE0 ...
 - **Why it exists:** root cause **data**: Physics object missing.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2788,8 +2684,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00B095B0
 - **Why it exists:** root cause **data**: As SP_CCC220.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx] ; mov eax, dword ptr [eax + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx] ; mov eax, dword ptr [eax + 0x38]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2808,8 +2703,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Relative je re-implemented (-> ZERO 0x005AFA77, original target); null eax -> epilogue 0x005AFA6E. yes.
 - **Callers and reach:** 0 callers per DC0; none (DC0 function 0x005AF7CD found by orphan scan, odd start: likely a mis-split function)
 - **Why it exists:** root cause **unknown**: Getter 0x006DE2A0 on the object from 0x006979B0 returned null.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [eax + 0x14], 0 ; je 0x5afa77; relative branch in replaced bytes: 005AFA4E je 0x5afa77 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [eax + 0x14], 0 ; je 0x5afa77; relative branch in replaced bytes: 005AFA4E je 0x5afa77 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - DC0 function boundaries here are doubtful (orphan, unaligned start 0x005AF7CD).
 - **How it is verified:** Re-split the function in DC0; live hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2829,8 +2723,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Fallback ret matches the function. yes.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x0068CD70, 0x0087CEB0
 - **Why it exists:** root cause **data**: Component whose owner [ecx+4] or owner+0x14 is null.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 4] ; mov ecx, dword ptr [ecx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [ecx + 4] ; mov ecx, dword ptr [ecx + 0x14]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live: hit count.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -2849,8 +2742,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** CONT 0x0078EDC8 = target+8: the entry also does the untouched mov ecx,[ecx+0x14] at 0x0078EDC5 and skips it. yes.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x006CF4C0, 0x007C5BF0
 - **Why it exists:** root cause **data**: As SP_78FA37.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, ecx ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, ecx ; mov ecx, dword ptr [eax + 4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -2870,8 +2762,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x006C46A0, 0x008C3730
 - **Why it exists:** root cause **data**: Physics component without its body.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -2891,8 +2782,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00B12800
 - **Why it exists:** root cause **data**: Body wrapper without its Havok body.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [edi + 8] ; mov ecx, dword ptr [eax + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [edi + 8] ; mov ecx, dword ptr [eax + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The skip also skips releasing [edi+4]'s reference (a leak; [edi+4] may be valid).
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -2913,8 +2803,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00B12800
 - **Why it exists:** root cause **data**: As SP_B11870.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -2934,8 +2823,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00B12800
 - **Why it exists:** root cause **data**: As SP_B11870.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp word ptr [ecx + 4], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -2954,8 +2842,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** SKIP 0x00F2CC41 skips one pushed arg + callee-cleanup vcall. yes.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00F2E120, 0x00F2E780
 - **Why it exists:** root cause **data**: Object never got its +0x3E4 sub-object at creation (audio/render).
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi + 0x3e4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi + 0x3e4]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -2974,8 +2861,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Replays the 10-byte prologue; null this -> ret 4. yes.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00F2CC00 (same teardown as SP_F2CC2D, ecx = [esi+0x3DC])
 - **Why it exists:** root cause **data**: As SP_F2CC2D.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebx ; mov ebx, ecx ; push edi ; mov edi, dword ptr [ebx + 0x64c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebx ; mov ebx, ecx ; push edi ; mov edi, dword ptr [ebx + 0x64c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -2995,8 +2881,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (function named by spec as HUD root accessor, found by orphan scan)
 - **Why it exists:** root cause **data**.
 - **The fix that would retire it:** BFBC1 HUD SWF / APT port: send BFBC2's ready fscommand and supply the HUD config assets (nam_hudConfig etc., an open defect in docs/eras/bfbc1.md)
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ebx, dword ptr [eax + 4] ; mov ebp, dword ptr [eax]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ebx, dword ptr [eax + 4] ; mov ebp, dword ptr [eax]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Returns an EaString with a null buffer (see SP_45AE5D): consumers may fault later.
 - **How it is verified:** Live.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -3017,8 +2902,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00FA8D80
 - **Why it exists:** root cause **data**.
 - **The fix that would retire it:** BFBC1 HUD SWF / APT port: send BFBC2's ready fscommand and supply the HUD config assets (nam_hudConfig etc., an open defect in docs/eras/bfbc1.md)
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax] ; mov eax, dword ptr [eax + 0x7c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [eax] ; mov eax, dword ptr [eax + 0x7c]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3038,8 +2922,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 5 callers per DC0; 5 callers 0x00449450, 0x004495E0, 0x00459180, 0x00464EC0 ...
 - **Why it exists:** root cause **unknown**.
 - **The fix that would retire it:** identify the BFBC1 resource name / reference that reaches the resource manager bad (log the caller once); likely a converted field typed as a pointer or a reference to one of the 3 classes BFBC2Game.exe lacks
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi] ; mov eax, dword ptr [edx + 0xc]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi] ; mov eax, dword ptr [edx + 0xc]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - EXIT skips `or byte [esi+0x25], 0x10` at 0x00449001, which every engine failure path sets: the resource is never marked resolved and is retried on every call.
   - Hard-coded image ranges (vtable 0x01400000-0x01800000, code 0x00401000-0x01400000): true for this exe (.rdata 0x01405000-0x014EF10F) but rejects any object whose vtable lives outside it.
@@ -3063,8 +2946,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A BFBC1 resource name that resolves to nothing.
 - **The fix that would retire it:** missing BFBC1 resources / names (see bundle and router defects in docs/eras/bfbc1.md)
 - **A better hook:** Same site, but run the decrement (TlsSetValue(idx, TlsGetValue(idx)-1), idx at 0x0154C474) before the epilogue.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov al, byte ptr [esi + 0x24] ; movzx ecx, al; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov al, byte ptr [esi + 0x24] ; movzx ecx, al; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The function adds 1 to a TLS counter at entry (0x004B85C6-0x004B85E5) and subtracts it at 0x004B86D9-0x004B86F2 before 0x004B884B; SKIP 0x004B885B jumps past the subtract, so every hit leaks +1 on this thread's load-depth counter for the rest of the session.
 - **How it is verified:** Static: disassembly 0x004B85C0-0x004B8867.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
@@ -3086,8 +2968,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 5 callers per DC0; 5 callers 0x004594F0, 0x00459530, 0x004655D0, 0x00465610 ...
 - **Why it exists:** root cause **data**: Missing BFBC1 resource; the engine assumes the factory never fails.
 - **The fix that would retire it:** missing BFBC1 resources
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov dword ptr [esi + 4], eax ; mov edx, dword ptr [eax]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov dword ptr [esi + 4], eax ; mov edx, dword ptr [eax]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: 0x0043D5A6 compares the same sentinel.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -3107,8 +2988,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x004905F0, 0x00490680
 - **Why it exists:** root cause **unknown**: A subscription node without its subscriber.
 - **A better hook:** Skip to 0x00487C55 (successor computation) so the walk continues.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [ebp + 0x1c] ; lea edx, [edi + 0x10]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [ebp + 0x1c] ; lea edx, [edi + 0x10]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Stops at the first null subscriber, leaving every later subscription registered (dangling callbacks after the owner dies).
 - **How it is verified:** Static: loop structure 0x00487BC0-0x00487C9D.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
@@ -3130,8 +3010,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 350 callers per DC0; 350 callers
 - **Why it exists:** root cause **data**: Proxies left null by a failed load path.
 - **The fix that would retire it:** missing BFBC1 resources
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi + 4] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [esi + 4] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - On a 350-caller helper, but the test is a single compare on the path that would fault anyway.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -3152,8 +3031,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 146 callers per DC0; 146 callers
 - **Why it exists:** root cause **unknown**: Some caller passes a bad string (commit b69dc20).
 - **A better hook:** Log the caller once and guard it.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 8] ; push esi; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esp + 8] ; push esi; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Blanket guard on a 146-caller string compare.
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. This is a hot path.
@@ -3175,8 +3053,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x008BF720
 - **Why it exists:** root cause **data**: As SP_6C9E40.
 - **The fix that would retire it:** BFBC1 kit and weapon conversion (5 kits onto BFBC2's 4): every soldier's weapon slot table needs a weapon in slot 0
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [eax + 0x1c], 0 ; je 0x6ca0ea; relative branch in replaced bytes: 006CA0B4 je 0x6ca0ea (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [eax + 0x1c], 0 ; je 0x6ca0ea; relative branch in replaced bytes: 006CA0B4 je 0x6ca0ea (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3196,8 +3073,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (virtual)
 - **Why it exists:** root cause **data**: Physics component without its bodies.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: sub esp, 8 ; push ebx ; push esi ; mov esi, ecx; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: sub esp, 8 ; push ebx ; push esi ; mov esi, ecx; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static: function ends 0x00AF85E4 ret.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3218,8 +3094,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: String bytes freed as a pointer: a converted field interpreted with the wrong type.
 - **The fix that would retire it:** find the structure (log the caller) and fix its conversion
 - **A better hook:** Log the caller once and guard / fix that one.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx + 4] ; test dl, 2; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx + 4] ; test dl, 2; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Calls IsBadReadPtr/IsBadWritePtr for every pointer at or above 0x60000000, which in this LAA process is ordinary heap: slow, and it swallows guard-page hits. Runs on every pool free of such pointers.
   - No logging.
@@ -3241,8 +3116,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00F67B50, 0x00F67BA0
 - **Why it exists:** root cause **data**: Anim graph with null nodes.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edx + esi*4] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [edx + esi*4] ; mov eax, dword ptr [ecx]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3262,8 +3136,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 3 callers per DC0; 3 callers 0x008989E0, 0x00AECC10, 0x00AECC50
 - **Why it exists:** root cause **data**: Entity without physics.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: push ebp ; mov ebp, esp ; and esp, 0xfffffff0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3284,8 +3157,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**: A missing / failed BFBC1 resource never sets the loaded bit [esi+0x25]&4.
 - **The fix that would retire it:** missing BFBC1 resources
 - **A better hook:** Same site, but bound by time (seconds, not 15 ms) and only give up when the resource is failed / has no pending request; log the name.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp byte ptr [esp + 0x15], 0 ; je 0x4b86c7; relative branch in replaced bytes: 004B86B8 je 0x4b86c7 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp byte ptr [esp + 0x15], 0 ; je 0x4b86c7; relative branch in replaced bytes: 004B86B8 je 0x4b86c7 (entry never runs the trampoline; re-implemented); Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Every synchronous load in BFBC1 mode now waits at most about 15-235 ms (15 x SleepEx(1)); a slow legitimate load is returned unloaded: DONE sees the bit clear and skips the 0x00448F30 resolve, so callers get an unresolved resource as if it were loaded (a plausible source of later null-deref guards).
   - No logging of the timed-out resource.
@@ -3308,8 +3180,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x00F69030
 - **Why it exists:** root cause **data**: ANT asset with a null resource.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov ecx, dword ptr [ecx + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov ecx, dword ptr [eax] ; mov ecx, dword ptr [ecx + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - The one caller must accept null; not verified.
 - **How it is verified:** Check 0x00F69030 handles a null return.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -3330,8 +3201,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 4 callers per DC0; 4 callers 0x00F6A9D0, 0x00F6AA20, 0x00F6AC50, 0x00F6AE70
 - **Why it exists:** root cause **data**: As SP_F67AD6.
 - **The fix that would retire it:** BFBC1 ANT animation conversion (xenolith -> suite): every animation asset the soldier / vehicle anim controllers reference must be emitted or remapped to a BFBC2 asset; refuse the build on an unresolved anim reference, then retire the anim guard chain
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [edi + eax*4] ; mov ecx, dword ptr [eax + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [edi + eax*4] ; mov ecx, dword ptr [eax + 8]; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3352,8 +3222,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **data**.
 - **The fix that would retire it:** BFBC1 HUD SWF / APT port: send BFBC2's ready fscommand and supply the HUD config assets (nam_hudConfig etc., an open defect in docs/eras/bfbc1.md)
 - **A better hook:** Count frames in the guard itself (or only act when the counter started at 0xF4240).
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp byte ptr [eax + 0x272bc], 0; SP scope: no (UIIngame is used by SP and MP); found on SP_01.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp byte ptr [eax + 0x272bc], 0; SP scope: no (UIIngame is used by SP and MP); found on SP_01.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Assumes the counter started at 0xF4240 (set at 0x00956939); 0x009567F2 sets it to 4, and on that path the guard forces the ready byte on the first frame.
   - Writes UIIngame's ready byte permanently, so a later real ready signal is indistinguishable.
@@ -3375,8 +3244,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x005AB6C0
 - **Why it exists:** root cause **data**: SP AI object without its component.
 - **The fix that would retire it:** BFBC1 SP AI data conversion
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx + 0x18] ; mov ecx, dword ptr [0x1894260]; SP scope: likely SP-mission-only in practice (AI; BFBC1 MP bots are still open).; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [ecx + 0x18] ; mov ecx, dword ptr [0x1894260]; SP scope: likely SP-mission-only in practice (AI; BFBC1 MP bots are still open).; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3396,8 +3264,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 0 callers per DC0; none in DC0 (pointer-called)
 - **Why it exists:** root cause **unknown**.
 - **The fix that would retire it:** identify the BFBC1 resource name / reference that reaches the resource manager bad (log the caller once); likely a converted field typed as a pointer or a reference to one of the 3 classes BFBC2Game.exe lacks
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; mov eax, dword ptr [eax + 0x10]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [esp + 4] ; mov eax, dword ptr [eax + 0x10]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Addresses below 0x00400000 are valid here (main-thread stack and early Win32 heaps sit there per OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md 4.1); the guard treats them as bad.
   - The process is large-address-aware (host linked /LARGEADDRESSAWARE, frostbite.bin characteristics 0x123), so heap pointers at or above 0x7FFF0000 are valid; the cap rejects them.
@@ -3419,8 +3286,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **What it must preserve:** Re-does mov/cmp so the jne at CONT sees its flags; the back-edge 0x009C407F re-enters the guard; fallback restores esi=this as 0x009C40B6 does and exits at 0x009C40C8, the engine's empty-tree exit. yes.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x009C8120
 - **Why it exists:** root cause **unknown**: Tree iterator produced a null node.
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [ebx + 0x10] ; cmp dword ptr [ecx - 8], edi; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edi, dword ptr [ebx + 0x10] ; cmp dword ptr [ecx - 8], edi; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - Name / address mismatch (SP_9C4055_GUARD = 0x009C4058).
   - The engine's unguarded not-found case (esi=0 read at 0x009C4085) remains.
@@ -3442,8 +3308,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 3 callers per DC0; 3 callers 0x00496850, 0x0049CED0, 0x004B6530
 - **Why it exists:** root cause **unknown**: Iterator produced a null node (tree corruption).
 - **A better hook:** Jump to 0x004493E2 (loop exit, which unlocks via 0x00508EA0).
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [esi + 0x10], 0 ; mov ecx, esi; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: cmp dword ptr [esi + 0x10], 0 ; mov ecx, esi; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:**
   - SKIP 0x004493D6 runs call 0x004BCB90 (tree successor, thiscall on ecx) but the guard sets ecx=esi only on the good path; on the bad path ecx is whatever the callback at 0x00449399 left, so the successor walks a garbage pointer. With esi null there is no successor anyway.
 - **How it is verified:** Static: 0x004BCB90 reads [ecx+8] first.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
@@ -3465,8 +3330,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 1 callers per DC0; 1 caller 0x005AF5F0
 - **Why it exists:** root cause **data**: Object list (from 0x013A5660) with null entries.
 - **The fix that would retire it:** BFBC1 level / entity list conversion: no null list entries
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi] ; mov eax, dword ptr [esp + 0x14]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address.
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov edx, dword ptr [esi] ; mov eax, dword ptr [esp + 0x14]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -3486,8 +3350,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x00567DF0, 0x00829B00
 - **Why it exists:** root cause **data**: LevelData.Objects item that is null or names no instance (LEVEL-OBJ-2).
 - **The fix that would retire it:** Run DbxEdit check (LEVEL-OBJ-2, rust/bc2-formats/src/dbxedit/check.rs:317-343) on every converted BFBC1 level and fix the converter until it passes
-- **Evidence:** spec rules LEVEL-OBJ-2 (`<suite>/spec/model/level.md`), LOAD-CSUM-1 (`<suite>/spec/engine/loading.md`), LOAD-CSUM-2 (`<suite>/spec/engine/loading.md`), REF-DEL-2 (`<suite>/spec/model/references.md`); replaced: mov eax, dword ptr [esi + 0x10] ; sub eax, dword ptr [esi + 0xc]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; OPFOR C++ has no guard at this address (levelfix.cpp:513-521 only logs crashes at the sibling 0x006EFCA4).
-- **OPFOR:** absent (no OPFOR C++ guard at this address)
+- **Evidence:** spec rules LEVEL-OBJ-2 (`<suite>/spec/model/level.md`), LOAD-CSUM-1 (`<suite>/spec/engine/loading.md`), LOAD-CSUM-2 (`<suite>/spec/engine/loading.md`), REF-DEL-2 (`<suite>/spec/model/references.md`); replaced: mov eax, dword ptr [esi + 0x10] ; sub eax, dword ptr [esi + 0xc]; Imported in the initial workspace commit 68d3323 (2026-11-26, already named SP_); generic code path, not SP-mission-only.; the retired OPFOR DLL has no guard at this address (levelfix.cpp:513-521 only logs crashes at the sibling 0x006EFCA4).
 - **Risks and defects found by HK0:**
   - A skipped entry changes the level checksum; both ends run the same exe so offline play agrees.
 - **How it is verified:** Run DbxEdit check over the BFBC1 levels.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -3499,5 +3362,5 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/levelfix_vo.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

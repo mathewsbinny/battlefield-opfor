@@ -1,12 +1,23 @@
-# The network guard: loopback only, by import address
+---
+title: "Host patches: network guard"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: network guard
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 20 sites: 19 keep, 1 fix.
+Covers: the network guard: loopback only, by import address.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 20 sites: 19 keep, 1 fix.
 
 The network guard (`net_guard.rs`, `[patches] offline_network_guard`, on by default) routes the exe's network imports
 to wrappers that allow loopback only (NET-*, MOD-IMP-1). Since bfo-fix3 it matches an import by its **resolved
 address**, so the WS2_32 imports the exe takes by ordinal are caught (MV0's top finding, fixed).
 
-**HK0's findings.** The set matches OPFOR's (15 Winsock functions, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress).
+**HK0's findings.** The set matches the retired OPFOR DLL's (15 Winsock functions, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress).
 The exe imports 41 WS2_32 functions (mostly by ordinal), 10 WinHTTP, 5 iphlpapi and Netbios; no wsock32, icmp,
 dnsapi or wininet. Gaps: `IcmpSendEcho` (not the 2 variant) is unguarded, and the FLEXnet code at 0x11D743B looks it
 up by name in icmp.dll; an IPv6 bind to `::` is not rewritten to loopback (latent). WSARecv, WSARecvFrom and WSAIoctl
@@ -80,7 +91,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -100,7 +110,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:**
   - Only AF_INET with len >= 16 is rewritten; an AF_INET6 bind to :: passes untouched and would expose the server on IPv6 (the exe only creates AF_INET sockets as far as seen, so latent).
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
@@ -121,7 +130,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -141,7 +149,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -161,7 +168,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -181,7 +187,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -201,7 +206,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -221,7 +225,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -241,7 +244,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -261,7 +263,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -281,7 +282,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -301,7 +301,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -321,7 +320,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -341,7 +339,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -361,7 +358,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -381,7 +377,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -401,7 +396,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -421,7 +415,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:**
   - IcmpSendEcho (the non-2 variant) is not guarded: the FLEXnet code at 0x11D743B resolves icmp.dll!IcmpSendEcho by GetProcAddress (string 0x152CC3C), which forwards to iphlpapi!IcmpSendEcho - the guard only logs that lookup.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
@@ -442,7 +435,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -462,7 +454,6 @@ only `127.0.0.1:38920`, and no new prompt appears.
 - **Callers and reach:** the exe's import slot and any GetProcAddress lookup
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/net.cpp:403-421 - same set (15 Winsock, 2 WinHTTP, IcmpSendEcho2, Netbios, GetProcAddress); bfo matches by resolved address, OPFOR by name (missed the ordinal imports)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** unit test ordinal_imports_match_the_guarded_addresses; live: 'network guard: N import slots routed by address'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -473,5 +464,5 @@ only `127.0.0.1:38920`, and no new prompt appears.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/network.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

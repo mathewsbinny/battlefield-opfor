@@ -46,6 +46,7 @@ This is the home of battlefield-opfor's documentation. Players start under "Play
 | [Retire a host guard](dev/how-to/retire-a-host-guard.md) | remove a level-fix guard that never fires |
 | [Start a level directly](dev/how-to/start-a-level-directly.md) | the `[dev]` start trigger |
 | [Run a live bot test](dev/how-to/run-a-live-bot-test.md) | bake navigation data and measure bots in a session |
+| [Run the game-data tests](dev/how-to/run-the-game-data-tests.md) | run the tests that need a real install (`BFO_ROOT`) |
 | [Write docs](dev/how-to/write-docs.md) | the documentation standard: page types, front matter, style, the checker |
 
 ### Reference
@@ -57,20 +58,21 @@ This is the home of battlefield-opfor's documentation. Players start under "Play
 | [BF1943 gameplay systems](dev/reference/bf1943-gameplay-systems.md) | air raid, repair stations, landing gear, voice-over, loading screens |
 | [BF1943 as shipped](dev/reference/bf1943-as-shipped.md) | the Xbox 360 game the BF1943 port follows |
 | [BFBC1 as shipped](dev/reference/bfbc1-as-shipped.md) | the Xbox 360 game the BFBC1 port follows |
-| [Bots](dev/reference/bots.md) | the bot specification (moves to `dev/reference/` in the next docs round) |
-| [Host patches](dev/reference/host-patches/README.md) | every site the engine host patches, per module (moves to `dev/reference/host-patches/`) |
+| [Bots](dev/reference/bots.md) | the bot specification |
+| [Host patches](dev/reference/host-patches/README.md) | every site the engine host patches, per module |
 
 ### Explanation
 | Page | What |
 |---|---|
 | [Product scope](dev/explanation/product-scope.md) | what bfo is, what v1 holds, what comes later |
 | [Repositories](dev/explanation/repositories.md) | the five repositories and how bfo depends on them |
-| [Architecture](dev/explanation/architecture.md) | the hub, Setup, the engine host and the modules (moves to `dev/explanation/`) |
-| [Bot navigation](dev/explanation/bot-navigation.md) | causeway navigation data for the bots (moves to `dev/explanation/`) |
+| [Architecture](dev/explanation/architecture.md) | the hub, Setup, the engine host and the modules |
+| [Bot navigation](dev/explanation/bot-navigation.md) | causeway navigation data for the bots |
 | [The BFBC2 engine](dev/explanation/engine/README.md) | one page per engine topic: audio, bundles, eras, menus, network, persistence, rendering |
 | [Shader databases](dev/explanation/shader-databases.md) | how ported content gets PC shaders |
 | [BFBC2](dev/explanation/eras/bfbc2.md), [Vietnam](dev/explanation/eras/vietnam.md), [Onslaught](dev/explanation/eras/onslaught.md) | the eras built on the stock game |
-| [BFBC1](dev/explanation/eras/bfbc1.md), [BF1943](dev/explanation/eras/bf1943.md), [all eras](dev/explanation/eras/README.md) | the ported eras (move to `dev/explanation/eras/`) |
+| [BFBC1](dev/explanation/eras/bfbc1.md), [BF1943](dev/explanation/eras/bf1943.md), [all eras](dev/explanation/eras/README.md) | the ported eras |
+| [Input](dev/explanation/engine/input.md), [rendering ported content](dev/explanation/engine/rendering-ported-content.md) | pads and aiming per era; how ported content is drawn on the PC engine |
 
 ### Decisions
 Decision records, one ruling each. A superseded record stays, marked `superseded`.
@@ -91,8 +93,12 @@ Decision records, one ruling each. A superseded record stays, marked `superseded
 | [0012](decisions/0012-never-ship-ea-content.md) | bfo never ships EA content; it ships recipes |
 | [0013](decisions/0013-never-bypass-ownership-checks.md) | bfo never bypasses ownership or copy-protection checks |
 | [0014](decisions/0014-bots-coordinate-the-same-in-every-game.md) | bots coordinate the same way in every game; what they show follows the game |
+| [0015](decisions/0015-uninstall-restores-the-pre-install-state.md) | a full uninstall restores the folder as it was before the install |
+| [0016](decisions/0016-bot-protocol-0-4.md) | new bot action flags bump the bot protocol to 0.4 |
+| [0017](decisions/0017-render-sync-fix-in-every-era.md) | the render dispatch deadlock fix is installed in every era |
+| [0018](decisions/0018-the-opfor-repository-is-retired.md) | the OPFOR repository is retired |
 
-The older rulings log, [decisions/README.md](decisions/README.md), is being split into these records.
+[The decision records' index](decisions/README.md) says how to add one.
 
 ### Generated
 Files written by tools. Never edit them by hand.

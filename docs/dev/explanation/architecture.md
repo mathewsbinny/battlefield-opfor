@@ -1,68 +1,123 @@
-# battlefield-opfor
+---
+title: Architecture
+type: explanation
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Architecture
 
-**Status:** written; checked 2026-11-28 (KB1).
+This page explains how battlefield-opfor (bfo) is put together: the programs it builds, how a match starts, how the
+engine host runs BFBC2's engine, and why it is built this way. Read it before you change a crate boundary, the install
+layout or the host's loader.
 
-**Current truth (2026-11-28, main 38085e2).** A pure-Rust workspace that builds a four-era client: BF1943, BFBC2
-Vietnam, BFBC1 and BFBC2, run in the BFBC2 PC engine (Frostbite 1.5, build 795745). First commit 2026-11-26. MIT
-(`LICENSE` and `CREDITS.md` since bfo-fix3, 2026-11-27).
+## The problem
+bfo runs five games (BFBC2, Vietnam, BFBC1, BF1943 and Onslaught) on one engine: the BFBC2 PC executable,
+`BFBC2Game.exe` build 795745 (Frostbite 1.5). BFBC1 (2008) and BF1943 (2009) are Xbox 360 games on earlier Frostbite
+versions. Their data shares the engine's lineage: the same reflection classes for almost every type, the same APT
+menu runtime, the same 147-bone skeleton. So converted console data can run on the PC engine, as long as something
+routes each game's files, fixes what the engine lacks, and keeps the games apart.
 
-## Binaries and crates
-| Crate | Binary | Bits | What |
+That something cannot change the player's BFBC2 install, cannot ship EA's files, and cannot go online.
+
+## How it works
+
+### The programs
+| Program | Crate | Bits | Role |
 |---|---|---|---|
-| `opfor-launcher` | `OPFOR.exe` | 64 | the 4-blade hub (egui, `ui_hub()`), art in `modules/hub` |
-| `opfor-setup` | `Setup.exe` | 64 | the setup and porting wizard (native Win32 dialogs); stages BFBC2 read-only (Rome's DLLs no longer staged, bfo-fix3), ports BFBC1 and BF1943, deploys the host |
-| `opfor-cli` | `opfor-cli.exe` | 64 | staging, porting, UI / input parity, cache and hub tools, stock-MP AI authoring; links xenolith's MIT crates |
-| `opfor-host` | `OPFOREngine.exe` | 32 | the engine host: maps BFBC2Game.exe, import overrides (VFS, network guard, user data), menus, prompts, aimer, air raid, SP launcher, the start-queue hook, `levelfix/` guards |
-| ~~`opfor-dll`~~ | ~~`dinput8.dll`~~ | 32 | **retired** (round HK1a, 2026-11-28): removed from the workspace; Setup deletes a deployed copy, and the host loads the system's DINPUT8 ([trail](../../engine/host-patching/opfor-dll.md)) |
-| `opfor-vfs` | (library) | - | the per-era path router, the 4-mode table, the `package.mft` merger |
-| `opfor-apt` | (library) | - | the APT BIGF reader / writer, big- to little-endian `.const` conversion, the hub generator |
+| `Setup.exe` | `opfor-setup` | 64 | the installer GUI; builds and runs `opfor-cli install` command lines |
+| `opfor-cli.exe` | `opfor-cli` | 64 | the install steps: stage the BFBC2 runtime, port the console games, write manifests and caches |
+| `xenolith.exe` | (xenolith repository) | 64 | the Xbox 360 to PC conversion kit, run by `opfor-cli` as a separate process |
+| `OPFOR.exe` | `opfor-launcher` | 64 | the hub: a tile per game, settings, profile; writes `config/launch.ini` and starts the engine host |
+| `OPFOREngine.exe` | `opfor-host` | 32 | the engine host: maps `BFBC2Game.exe` into its own process and runs it |
+| `opfor_bots.dll` | `opfor-bots` | 32 | the bot code, loaded by the engine host from its own folder |
 
-Also in the repository: `config/` (the tracked ini defaults; XM1's branch untracks `launch.ini` and ships
-`launch.ini.example`), `docs/` (this knowledge base) and `tools/docs_check.py` (the KB's link, anchor and hygiene
-checker, KB1).
+Two libraries are shared: `opfor-vfs` (the per-game file router, the mode table, the manifest merge, config reading;
+no external dependencies, so it builds for both targets) and `opfor-bots-abi` (the boundary between the host and the
+bot DLL). `opfor-apt` reads and writes the engine's APT menu files. [Crates](../reference/crates.md) lists them all.
 
-## Folders at run time (not committed)
-`config/` (opfor.ini, display.ini, launch.ini, maps.ini), `user/` (profile, stats, logs), `cache/` (merged
-`package.mft`, `bundleManifest`, startup and overlay bundles), `ledger/` (module state, the install ledger, the
-step cache and `pre-install.tsv`, the folder as it was before the first install: `opfor-cli uninstall --era all`
-returns the folder to it, `--keep-settings` keeping `config/*.ini` and `user/` but its logs; README, "Uninstall"),
-`engine/` (the staged stock
-engine and data), `modules/<era>/`, `utility/` (`opfor-cli.exe`, `xenolith.exe`). The game's own user data
-(settings, key bindings, screenshots) goes to `<Documents>/Battlefield OPFOR/<BFBC2 | BFBC1 | BF1943>` (bfo-fix3).
-The `.gitignore` keeps all of these, every binary and every game format out of the repository.
+### The install
+```text
+<install>/
+  Setup.exe  OPFOR.exe  OPFOREngine.exe
+  utility/      opfor-cli.exe, xenolith.exe
+  config/       opfor.ini, display.ini, maps.ini, launch.ini (written by the hub)
+  engine/       the staged BFBC2 runtime: frostbite.bin (the game's exe, unmodified), Dist/, Output/, Package/
+  modules/<era>/  each game's converted or separated files (bfbc1, bf1943, vietnam, onslaught, hub, ...)
+  cache/        the merged package.mft, bundleManifest, startup and overlay bundles
+  ledger/       the install ledger, the step cache, pre-install.tsv
+  user/         profile, stats, logs
+```
 
-## What the README claims, and what is true
-The README describes the target state. Checked against the code and the research on 2026-11-28:
+Setup copies what the engine needs from the player's BFBC2 folder into `engine/` and never writes to that folder. Every
+file an install step writes is recorded in the ledger (`xenolith-ledger`), with the bytes it replaced, so a repair or
+uninstall can put each file back. The game's own settings and key bindings go to
+`<documents>/Battlefield OPFOR/<game>`, through the host's user-data redirect (`crates/opfor-host/src/userdata.rs`).
 
-| README claim | Finding | State | Source |
-|---|---|---|---|
-| per-era save isolation through the Documents redirect | bfo-fix3 (7de94c9) redirects `SHGetSpecialFolderPathA` / `SHGetFolderPathW`, the `ROME\Game` registry key and the `BFBC2...` named objects per era (`crates/opfor-host/src/userdata.rs`). The README still names `imports.rs` and `Documents\Project OPFOR\`; the folder is now `Battlefield OPFOR` | **fixed**; README text stale | MV0, bfo-fix3 |
-| BF1943 runs its native APT main menu | the default BF1943 bundle was BFBC2's movie set re-skinned; bfo-fix routed the native Xbox menu (switchable) | **fixed** | XBM0 K2, bfo-fix |
-| era-gated guards, 272 / 272 on BFBC1 | the guards pass; bfo-fix3 added OPFOR's missing guards; the three-repo plan still asks for a triage of all of them | triage **queued** | three-repo plan, HK0 |
-| network isolation | the Winsock imports are by ordinal, so the name-matched hooks never installed; bfo-fix3 (5c978fd) matches every import by its resolved address | **fixed** | MV0, bfo-fix3 |
-| BFBC1 Gunrack staged | its shaders are donors and its meshes still Xbox format, so it draws nothing | open: SC1 **issued**, GRK0-GRK4 queued | CA0, XB3D0 |
+### Starting a match
+```text
+OPFOR.exe --writes--> config/launch.ini (game, mode, level, profile)
+    |
+    +--starts--> OPFOREngine.exe
+                   1. loads opfor_bots.dll
+                   2. reads launch.ini, sets up logging and the file router
+                   3. maps engine/frostbite.bin at 0x00400000 and resolves its imports, with bfo's overrides
+                   4. installs the patches for the chosen game
+                   5. jumps to the game's entry point
+```
 
-See [../issues/README.md](../issues/README.md) and [../issues/contradictions.md](../issues/contradictions.md) (K2).
+### The engine host
+`BFBC2Game.exe` has no relocations, so it runs only at its fixed base, 0x00400000. It has no SafeSEH table, nine bytes
+of static TLS and no TLS callbacks, and it links the CRT dynamically (`MSVCR80`). That makes it a clean target for
+manual mapping. The host (`crates/opfor-host/src/pe_loader.rs`) reserves the game's range, copies its sections in,
+fills its import table and sets each section's protection, all before the game runs one instruction.
 
-## Recent work
-| Round | State | What |
-|---|---|---|
-| bfo-fix | merged 56599de (2026-11-27) | the mouse hit-test rebuilt, BF1943's native Xbox menu routed, BF1943 fonts with textures, Setup deploys the host, DICE's BIGF layout, the BF1943 `changeResolution` deadlock |
-| bfo-fix2 | merged a44eb3c | boot resolution deferred and the window thread's queue pumped, BFBC1's NaN loop guard and a no-mouse variant, the intro watchdog and console handshake, dispatcher logging, CA0's fixes |
-| KB0 | merged c0750e6 | this knowledge base, and project-opfor-bfbc2's documents moved in |
-| bfo-fix3 | merged 4036e32 | MV0's safety list: the network guard by resolved address (ordinals included), per-era user data, CREDITS / LICENSE, the start-queue hook at 0x951E00 and the `[dev]` trigger, OPFOR's missing engine guards, CA0's leftovers, small fixes; the licence logic deferred |
-| XM0 | merged 631ab54 | docs only (the KB's suite version, the README's xenolith link) |
-| DOC1 | merged b5cd19f | KB character fixes, links to the KB's own copies, the `<private>` placeholder |
-| HK0 | merged 38085e2 | the host-patching trail ([../engine/host-patching/README.md](../reference/host-patches/README.md)) and its report; the suite half (the patch-site table) is on the suite's unmerged `hk0` branch |
-| bfo-fix4 | **issued** | the window thread on the engine's own message pump (BFBC1's InMenu hang), the display mode read as f32, exit diagnostics, BF1943's own HUD config and icons, a nested guard dropped |
-| HK1 | **issued** | HK0's fix plan: the UI frame hook, the level-era parser, the era setter's caller check; the `opfor-dll` crate removed |
-| XM1 | **issued** | CI, the toolchain pin (Rust 1.100.0, i686), the lock without the local patch, `launch.ini` as a template, router tests on a temp root |
-| SC1 (`bfo-shaders`) | **issued** | shader databases built by xenolith in the install (work in progress), with xenolith's `sc1` branch |
-| DA0 | **issued** | `opfor-cli` finds the BFBC1 disc image through the suite's data root |
+The host links at `/BASE:0x00100000` with `/FIXED`, `/DYNAMICBASE:NO`, `/LARGEADDRESSAWARE` and `/SAFESEH:NO`
+(`crates/opfor-host/build.rs`). Its code and statics sit below 0x00400000; a BSS arena covers the game's range. The
+room left below the game's image is checked by `crates/opfor-host/tools/host_headroom.ps1` in CI. The bot code lives
+in `opfor_bots.dll` (preferred base 0x10000000) so the host stays small.
 
-## Sources
-- `README.md`, `Cargo.toml`, `.gitignore`, `crates/*` (this repository).
-- `git log` of main and the round branches (2026-11-26 to 2026-11-28).
-- [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md), [HK0 report](../research/rounds/HK0_REPORT_2026-11-27.md).
-- [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).
-- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](architecture.md).
+The import overrides are where bfo takes control:
+- file calls go through the `opfor-vfs` router, which serves each game's files from `modules/<era>/` and `cache/`
+  in front of `engine/`;
+- network calls go through the offline network guard (`net_guard.rs`), which keeps every socket on the loopback
+  address ([offline network](engine/offline-network.md#the-network-guard));
+- window creation gets bfo's icon and title;
+- the user-data lookups go to the per-game folders.
+
+After the imports, the host patches engine code: era menus, input and aim assist, persistence, the start queue, and
+the level-fix guards that keep converted data from crashing the engine. Every patched address is listed in
+[host patches](../reference/host-patches/README.md).
+
+### The retired proxy
+Before the host mapped the game itself, an injected `dinput8.dll` proxy (the `opfor-dll` crate) did this work from
+inside stock `BFBC2Game.exe`. It is retired and gone from the workspace. The host now loads `DINPUT8` only from the
+system folder (`pe_loader::loads_from_system32`), and Setup deletes a deployed proxy when, and only when, it is bfo's
+own build (`crates/opfor-cli/src/engine_stage.rs`).
+
+## Design choices
+- **Map the game, don't inject into it.** A proxy DLL only reacts after the game owns startup, its window and its
+  boot order, so every change fights the game's timing. Mapping the exe gives bfo the process from the first
+  instruction, and keeps the renderer, physics, destruction and audio untouched.
+- **No recompilation.** Rewriting or relinking the 19 MB exe is years of work; mapping it keeps every known address
+  valid.
+- **32-bit host, 64-bit tools.** The game is 32-bit code, so its host must be too. Everything that converts data runs
+  in 64-bit programs with no memory ceiling.
+- **Per-game modules over shared files.** Each game's files sit in their own module and the router serves them by
+  game, so games never overwrite each other and a game can be removed alone.
+- **xenolith as a separate process.** Its XMA2 decoder is LGPL; running it as its own program keeps bfo MIT
+  ([decision 0011](../../decisions/0011-mit-licence-with-an-lgpl-process-boundary.md)).
+
+See also [decision 0001](../../decisions/0001-bfo-builds-its-own-install-from-the-players-files.md) and
+[decision 0005](../../decisions/0005-the-hub-may-go-online-the-engine-stays-offline.md).
+
+## Limits
+- The engine is the PC build only: a console feature the PC engine lacks needs a host patch or stays missing.
+- The host's image must fit below 0x00400000; code that grows it moves to `opfor_bots.dll`.
+
+## See also
+- [Repositories](repositories.md)
+- [The BFBC2 engine](engine/README.md)
+- [Build and test](../tutorials/build-and-test.md)

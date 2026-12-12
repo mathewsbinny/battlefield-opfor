@@ -1,6 +1,17 @@
-# Level-fix guards: what they are, why they exist, how they retire
+---
+title: "Host patches: level-fix guards"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards
 
-**Status:** **written** (round HK0, 2026-11-27; static audit). 275 sites in `crates/opfor-host/src/levelfix/`:
+Covers: level-fix guards: what they are, why they exist, how they retire.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 275 sites in `crates/opfor-host/src/levelfix/`:
 retire 203, fix 47, replace 15, keep 10. The sites, one by one:
 [levelfix-vo.md](levelfix-vo.md) (148), [levelfix-havok.md](levelfix-havok.md) (53),
 [levelfix-net.md](levelfix-net.md) (32), [levelfix-trie.md](levelfix-trie.md) (28),
@@ -85,8 +96,8 @@ The L2 run reads these lines: a guard retires when an L3 run of the same levels 
    (`status = "retired"`) and its trail section, with the retirement in its history.
 
 ## Sources
-- `<suite>/spec/engine/module.md` MOD-FIX-1 (OPFOR's guards), MOD-FIX-2 (these), MOD-SITE-1 (the table);
+- `<suite>/spec/engine/module.md` MOD-FIX-1 (the retired OPFOR DLL's guards), MOD-FIX-2 (these), MOD-SITE-1 (the table);
   `<suite>/spec/engine/crashes.md`; `<suite>/spec/engine/loading.md` (LOAD-PART-4), `rendering.md` (RNDR-DRAW-6/7),
   `levels.md` (LEVEL-MG-3, LEVEL-OBJ-2).
 - The table: `<suite>/spec/engine/patch_sites/levelfix_*.toml`.
-- [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- ../../research/rounds/HK0_REPORT_2026-11-27.md.

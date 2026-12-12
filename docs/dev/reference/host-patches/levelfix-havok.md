@@ -1,11 +1,22 @@
-# Level-fix guards: Havok physics, destruction, model groups (havok.rs)
+---
+title: "Host patches: level-fix guards for Havok and model groups"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards for Havok and model groups
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 53 sites: 37 retire, 12 fix, 4 replace.
+Covers: level-fix guards: Havok physics, destruction, model groups (havok.rs).
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 53 sites: 37 retire, 12 fix, 4 replace.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
 
-`levelfix/havok.rs` holds 53 guards: the static-model-group part set-up 0x8F4720 (every era, OPFOR's Nelson Bay
+`levelfix/havok.rs` holds 53 guards: the static-model-group part set-up 0x8F4720 (every era, the retired OPFOR DLL's Nelson Bay
 guard) and 52 BFBC1-only guards over the character physics, Havok bodies, destruction and mesh LOD settings. The
 `is_console_port` test before the early return is redundant: BF1943 gets none of the 52.
 
@@ -22,7 +33,7 @@ guard) and 52 BFBC1-only guards over the character physics, Havok bodies, destru
 **Bugs (HK0).** 0x8F9357 passes a null on to 0x5D2070, which faults at 0x459534 instead; 0x5F6354, 0xB2BD80 and
 0xB2BD0A reject valid pointers above 2 GB; 0xAA75B0 reports a null body's velocity as (1, 0, 0); 0xAA84D0 zeroes half
 its output box; 0x80065C leaks a 0xA0-byte object; 0xAA72E0, 0xA9F0D0 and 0xCB22B0 are blanket guards on shared
-helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither logs nor catches faults.
+helpers; 0x8F4720 skips the engine's type check and, unlike the retired OPFOR DLL's, neither logs nor catches faults.
 
 ## Hooks DC0 shows we need but do not have
 
@@ -105,10 +116,9 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: The engine reads [[part+0x50]+0x44] of the looked-up part unchecked; client-side group physics that lack the member's bodies (a PC client level used as an AI level) give a null part (AI-CRASH-3, LOAD-MG-1).
 - **The fix that would retire it:** ONS-PORT-4: build console levels on the Linux server level (bfbc2-tool-suite rust/bc2-install/src/onslaught/linux.rs); add a suite check that every static-group member index resolves to a physics part
 - **Evidence:** spec rules AI-CRASH-3 (`<suite>/spec/engine/ai.md`), LOAD-MG-1 (`<suite>/spec/engine/loading.md`), MOD-FIX-1 (`<suite>/spec/engine/module.md`), ONS-PORT-4 (`<suite>/spec/engine/onslaught.md`); AI-CRASH-3, LOAD-MG-1, ONS-PORT-4, MOD-FIX-1; engine checks the data+0x60 type against 0x1C084E4 at 0x8F473B before the lookup; crashes.md row 0x008F4720.
-- **OPFOR:** levelfix.cpp:32 PartSetupDetour: same hook; differs (C++ skips only when the lookup returns 0, SEH-guarded, logs; Rust also requires [part+0x50] and checks the vtable)
 - **Risks and defects found by HK0:**
   - The detour calls the owner's part lookup for any data+0x60 object, while the engine only does so when that object's type is 0x1C084E4; the lookup runs on data the engine never looks up for.
-  - No log or count of skipped members, unlike OPFOR C++ (levelfix.cpp logs the first 20); a data fault is silently hidden.
+  - No log or count of skipped members, unlike the retired OPFOR DLL (levelfix.cpp logs the first 20); a data fault is silently hidden.
   - No fault protection around the reads (C++ used __try); a garbage owner vtable faults inside the detour.
 - **How it is verified:** static: compare detour conditions with 0x8F4726-0x8F4760; live: Nelson Bay console port load with a skip counter logged; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
@@ -130,7 +140,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** skip the whole iteration: jump to 0x8F936C (the loop step) when edx is null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x5D2070: lea ecx,[edi+0xC] with edi = first argument, then call 0x459530; 0x459530: mov edx,[eax] on that argument.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The guard does not prevent the crash: eax=0 is pushed as the first argument of 0x5D2070, which takes [arg+0xC] and passes it to 0x459530, which reads [0xC] - the fault moves from 0x8F935D to 0x459534.
 - **How it is verified:** static: disassembly 0x8F9360-0x8F936C and 0x5D2070; live: a BFBC1 level with the null element (log it); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: static (the exe addresses re-read: the targets above); live L2: the site's hit line, and no new CRASH at its function
@@ -153,7 +162,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Same null part/mesh as SMG_MESH_GUARD: an unresolved mesh in converted BFBC1 static models.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); skip target 0x8F728D is the engine's own loop increment.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converter check finds no null part meshes; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -175,7 +183,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** guard at the two call sites 0xAF7126 / 0xAF7183 (test esi) - equivalent, and documents why
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); call rel32 scan: 0xAF7128, 0xAF7185 -> 0xAAEE20.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - DC0 call graph misses its two real callers (0xAF7128, 0xAF7185); the region is not defined in DC0.
 - **How it is verified:** static: done; live: count null bodies on a BFBC1 level; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -197,7 +204,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: The create call returns null for a vehicle whose PhysicsData packfile did not convert; crashes.md lists 0x61084D as "not explained yet".
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); crashes.md: "a load-test crash at 0x61084D with no recorded cause".
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Silent: the vehicle continues without physics and needs PHYS_QUERY / CLIENT_IMPULSE / CLIENT_PHYS_CB downstream; no log.
 - **How it is verified:** live: log the vehicle blueprint on skip; retire once the Havok port has no skipped packfiles; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -220,7 +226,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** the create sites (0x8EA0C1, 0x7192D5): one guard there skips both the setter and the next use
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); callers per DC0 --info 0xA9F0D0.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Blanket null-this guard on a 15-caller setter: hides every null body in every subsystem in BFBC1 mode.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -243,7 +248,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** test before the allocation at 0x80063A, or free ebp on the skip path
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); allocation 0x80063F (0x420DB0, 0xA0 bytes) precedes the site.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skip path leaks the 0xA0-byte object allocated at 0x80063F (ebp is never freed or constructed).
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -265,7 +269,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Cascade of PHYS_CREATE_GUARD: the vehicle body was never created.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); je 0x6A0B9B at 0x6A0A03 is the engine's own skip.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -287,7 +290,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** the few callers that see a null body (0xACDE4E after PHYS_BODY_A0, 0x873EA0)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); DC0 --info 0xAA72E0: 51 callers.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Blanket guard on a 51-caller getter in BFBC1 mode.
   - Returns a pointer into a read-only Rust static: a caller that writes through it faults with a confusing address.
@@ -310,7 +312,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Unresolved mesh of a converted BFBC1 static model.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); reads at 0x8F7179-0x8F71A7 stay within the 64-byte buffer.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -331,7 +332,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Null body from a failed create; the function itself reads [this+0x88]+0x1C (the part table), the same field PHYS_SET_PART checks.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0xAA8505-0xAA8525: seven float stores up to out+0x18.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The output is a 32-byte AABB (the engine writes +0x00..+0x08 and +0x10..+0x18) but the detour types it [f32;4] and zeroes only the first 16 bytes; the max corner is left uninitialised.
   - Only a null this is caught; a body whose part table [this+0x88] is null still faults at 0xAA84FF.
@@ -354,7 +354,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Member with an unresolved mesh (LOAD-MG-1 / LEVEL-MG-3 family) in converted BFBC1 groups.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); LOAD-MG-1, LEVEL-MG-3.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Checks more than the replaced bytes fault on ([ecx+0x70]); the engine reads +0x4C later, so the extra test is the real guard - fine, but undocumented.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -377,7 +376,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** one guard at 0x8EA0C1 covering the setter call at 0x8EA0CD too (which now relies on PHYS_USERDATA_GUARD)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); create 0x8EA0BD, store 0x8EA0C1, setter 0x8EA0CD.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -398,7 +396,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Cascade of PHYS_ENT_INIT.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8E2129 je 0x8E214E.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -419,7 +416,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Mesh resource missing a sub-object: mesh conversion / resolution.
 - **The fix that would retire it:** mesh set resolution: bfbc2-tool-suite rust/bc2-install/src/levelbuild/closure.rs (RNDR-DRAW-7 closure: every partition a mesh set names, its LOD settings included, must be in a bundle the level loads) run on BFBC1 output; xenolith bundle_port MeshSet / bfbc1 upgrade_mesh_header for skipped meshes
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8FC0D2 cmp esi,ebp; 0x8FC0E0 je 0x8FC12F.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -440,7 +436,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Member with an unresolved mesh.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); LOAD-MG-1.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -462,7 +457,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** skip to 0xB9C051 (the local buffer clean-up) instead of 0xB9C06D
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0xB9BF2C test eax,eax on the same field.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Skipping to 0xB9C06D bypasses the free of the local buffer at 0xB9C051-0xB9C06C: a small leak per entity.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -484,7 +478,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: CompositeMeshEntityData mesh (+0x78) null in converted data.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); locals destroyed at 0xB9B9C6 / 0xB9B9CF before the site.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -506,7 +499,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** patch the vtable slot at 0x1477168 to point at the guard (no code bytes touched)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); pointer scan.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -528,7 +520,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** patch the vtable slot at 0x1476EE8 to point at the guard (no code bytes touched)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); pointer scan.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -549,7 +540,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: This is the RNDR-DRAW-7 fault 0x8D59FB: a mesh set's LOD settings partition present in no loaded bundle.
 - **The fix that would retire it:** mesh set resolution: bfbc2-tool-suite rust/bc2-install/src/levelbuild/closure.rs (RNDR-DRAW-7 closure: every partition a mesh set names, its LOD settings included, must be in a bundle the level loads) run on BFBC1 output; xenolith bundle_port MeshSet / bfbc1 upgrade_mesh_header for skipped meshes
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); RNDR-DRAW-7; crashes.md row 0x008D59FB.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Misnamed: it is the client mesh set-up LOD read, not destruction.
   - A 0.0 radius changes LOD / culling of the mesh silently.
@@ -573,7 +563,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** vtable slot 0x1477164
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); body: [ecx+0x50] -> [+0x44] -> seven float copies.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The function also dereferences [[this+0x50]+0x44] (the mesh's bounds object), which the detour does not check; a mesh without it still faults at 0xB9351C.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -596,7 +585,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **A better hook:** vtable slot 0x1476EE4
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); body: [ecx+0x50] -> [+0x44] -> seven float copies.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The function also dereferences [[this+0x50]+0x44] (the mesh's bounds object), which the detour does not check; a mesh without it still faults at 0xB92B0C.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -618,7 +606,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Null body from a failed create.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); phys_get_vel_guard_entry: lea eax,[IDENTITY_MAT4].
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The fallback is IDENTITY_MAT4, whose first 16 bytes are (1,0,0,0): a null body reports a velocity of 1 along x instead of zero.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -641,7 +628,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** mesh set resolution: bfbc2-tool-suite rust/bc2-install/src/levelbuild/closure.rs (RNDR-DRAW-7 closure: every partition a mesh set names, its LOD settings included, must be in a bundle the level loads) run on BFBC1 output; xenolith bundle_port MeshSet / bfbc1 upgrade_mesh_header for skipped meshes
 - **A better hook:** test the index (0xFF) before the load at 0x5F6346, which already reads [mesh+0x43C] for index 0xFF
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); opfor-host build.rs: /LARGEADDRESSAWARE; frostbite.bin LAA flag set.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The pointer range check (0x02000000 to 0x7FFF0000) rejects valid pointers: the host is /LARGEADDRESSAWARE (heaps above 2 GB) and low heaps below 32 MB exist; such meshes are silently not drawn.
   - Misnamed PHYS_*: this is the render-side mesh LOD path, not physics.
@@ -664,7 +650,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Unresolved mesh in converted data.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x8946C4 je 0x894790.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -685,7 +670,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Cascade of a vehicle / physics entity without its body.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); epilogue 0x87E250.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - eax is left unspecified on the skip path (the function's return value is not traced).
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -707,7 +691,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: The vehicle form of RNDR-DRAW-7: LOD settings partition not loaded.
 - **The fix that would retire it:** mesh set resolution: bfbc2-tool-suite rust/bc2-install/src/levelbuild/closure.rs (RNDR-DRAW-7 closure: every partition a mesh set names, its LOD settings included, must be in a bundle the level loads) run on BFBC1 output; xenolith bundle_port MeshSet / bfbc1 upgrade_mesh_header for skipped meshes
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); same chain as 0x8D59F0.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Misnamed (mesh LOD, not destruction).
 - **How it is verified:** closure check; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -729,7 +712,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Same mesh LOD data as PHYS_SLOT_NULL_GUARD (inferred).
 - **The fix that would retire it:** mesh set resolution: bfbc2-tool-suite rust/bc2-install/src/levelbuild/closure.rs (RNDR-DRAW-7 closure: every partition a mesh set names, its LOD settings included, must be in a bundle the level loads) run on BFBC1 output; xenolith bundle_port MeshSet / bfbc1 upgrade_mesh_header for skipped meshes
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); decompiled flow: record allocated only for LOD type 0.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The handle returned by 0xC44A40 is dropped on the skip path (possible leak).
 - **How it is verified:** live log of the LOD type on skip; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -752,7 +734,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** test [ebp+8] once at function entry 0x873EA0
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0x873EF0 mov edi,[ebp+8].
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Only one branch is guarded: the other branch at 0x873EF0 also dereferences [ebp+8] (mov edi,[ebp+8] ... ) unchecked.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -774,7 +755,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Body object never created (Havok packfile).
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); epilogue 0xACDE82-0xACDE8C.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skipped tail leaves [esi+0x50..0x58] unset.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -797,7 +777,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** a single check at the factory 0xB12330 / constructor entry: no character without physics data (or substitute the default data)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2; 0xB11189 mov [esi+0x9C],eax.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - This guard creates the cascade: ~17 later guards (SP_PHYS_*) exist only because construction continues with +0x9C null.
 - **How it is verified:** check the converted SoldierEntityData.CharacterPhysics; live: log on null; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -819,7 +798,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: LEVEL-MG-3 / LOAD-MG-1: a null PhysicsData or MeshEntityType on a model group, member, forest or tree member.
 - **The fix that would retire it:** bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs:247-259 (LEVEL-MG-3 check) and rust/bc2-install/src/levelbuild/gates.rs run on BFBC1 output; xenolith bfbc1 dbx.rs dangling-ref clearing is the likely source
 - **Evidence:** spec rules LOAD-MG-1 (`<suite>/spec/engine/loading.md`); LEVEL-MG-3; crashes.md row 0x00AF7144.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Not in DC0 (outside any defined function): flagged.
   - Name is misleading (SP_*): it is the model-group factory of LOAD-MG-1.
@@ -844,7 +822,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -866,7 +843,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -888,7 +864,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -910,7 +885,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Null-this guard on a 5-caller shared helper; which caller passes null is not recorded.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -933,7 +907,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules SOLD-PHYS-2 (`<suite>/spec/engine/soldier.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -955,7 +928,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -977,7 +949,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -999,7 +970,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1021,7 +991,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1043,7 +1012,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The skip joins the success path 0xB116C6; the engine's own null result takes the error path at 0xB11647, and the store of eax to [esp+0x30] (0xB11634) is skipped.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -1066,7 +1034,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1088,7 +1055,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1110,7 +1076,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1132,7 +1097,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** SoldierEntityData.CharacterPhysics of the converted BFBC1 soldiers is null or incomplete: xenolith engines/frostbite/src/bfbc1/dbx.rs must map BFBC1 soldier physics to a CharacterPhysicsData with Poses and all nine States (SOLD-PHYS-1/2), or point it at BFBC2's Objects/Soldiers/Common/DefaultSoldierPhysics; add a suite check that every SoldierEntityData.CharacterPhysics resolves
 - **A better hook:** retire with the cluster; if a guard stays, the one at the CharacterEntity factory 0xB12330
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); SOLD-PHYS-1, SOLD-PHYS-2: CharacterPhysicsData +0x6C States, +0x80 MaxAscendAngle; state builder 0xB08CE0; context +0x44.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The unused trampoline holds a copied rel32 call that would land at a wrong address; harmless only while nothing calls it.
 - **How it is verified:** static: done; retire after the converted soldiers have a CharacterPhysicsData (live: BFBC1 SP_01 spawn with the cluster disabled); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -1155,7 +1119,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** test [esi] for null only
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); opfor-host build.rs /LARGEADDRESSAWARE.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - The range checks (0x01000000 to 0x7FFF0000 on esi and [esi]) reject valid pointers under the /LARGEADDRESSAWARE host (heap above 2 GB) and low heaps: valid bodies are silently skipped.
 - **How it is verified:** static; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -1178,7 +1141,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** test eax for null only, after the original store
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); 0xB2BD0E mov [esi],eax.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Same false range checks as SP_PHYS_BD80 on esi and [esp+0x18].
   - When esi is "out of range" the new body is not stored to [esi] at all: the slot keeps a stale value and the body leaks.
@@ -1202,7 +1164,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/havok.rs (port_havok_461_to_550_pc) and middleware/havok port: 5 of 226 BFBC1 packfiles fail and bundle_port.rs passes them through unconverted (EntryStatus::Skipped); make a failed port fatal or replace the asset with a BFBC2 donor, and gate the BFBC1 install on it
 - **A better hook:** one guard at 0x7192D5 covering the setter as well
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); create 0x7192D1, store 0x7192D5.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - Misnamed SP_*: explosion pack, not soldier physics.
 - **How it is verified:** live: place C4 on a BFBC1 level with the guard logging; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -1224,7 +1185,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **unknown**: Which object is null at 0x631960 is not traced; likely a missing body (cascade).
 - **A better hook:** guard at the caller 0x631960
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); ret 0xC at 0xABCC33.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live log of the caller; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence low.
@@ -1245,7 +1205,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **unknown**: A bad world pointer here is a use-after-free or a world never created; on BFBC1 the character cascade passes [[char+0x58]+0xA230]+0x20 while its proxy was never built (not traced).
 - **A better hook:** guard the specific caller (0xB0F5B3 / the character tear-down) on a precise condition
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); commit b69dc20 "Guard hkpWorld::removeEntity (0x00CB22B0)".
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:**
   - IsBadWritePtr / IsBadReadPtr on every call of a hot, shared Havok function: racy, can consume guard pages, and hides use-after-free instead of reporting it.
   - It tests the world (ecx), not the entity argument.
@@ -1268,7 +1227,6 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 - **Why it exists:** root cause **data**: Converted BFBC1 weapon with an unresolved mesh.
 - **The fix that would retire it:** xenolith engines/frostbite/src/bfbc1/dbx.rs (DbxSchemaRules::bfbc1_to_fb15, clear_dangling_refs) leaves null mesh / physics references; resolve them (or donor-substitute), then run the suite gates on BFBC1 output: bfbc2-tool-suite rust/bc2-formats/src/dbxedit/check.rs (LEVEL-MG-3) and rust/bc2-install/src/levelbuild/closure.rs (every partition a mesh set names is in a loaded bundle)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); epilogue 0x7D49F5-0x7D49FC.
-- **OPFOR:** absent (no OPFOR C++ equivalent; OPFOR C++ has no BFBC1 mode)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -1279,5 +1237,5 @@ helpers; 0x8F4720 skips the engine's type check and, unlike OPFOR's, neither log
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/levelfix_havok.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

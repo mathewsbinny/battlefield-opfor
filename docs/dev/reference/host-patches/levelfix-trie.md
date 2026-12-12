@@ -1,6 +1,17 @@
-# Level-fix guards: the name trie, pools and the allocator (trie.rs)
+---
+title: "Host patches: level-fix guards for the name trie and pools"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards for the name trie and pools
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 28 sites: 16 retire, 12 fix.
+Covers: level-fix guards: the name trie, pools and the allocator (trie.rs).
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 28 sites: 16 retire, 12 fix.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
@@ -71,7 +82,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0xc] / test ecx, ecx; DC0: containing function 0x004BCBE0, 23 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Dead code: 0x4BCBE7 is never executed (see callers).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: the HK1c table test (no host constant at the address); live L2: levelfix 274/274 on BFBC1, 37/37 on BF1943
@@ -94,7 +104,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: No engine race was shown: DICE locks the registry trie with its own reader/writer lock (0x50EC30 shared / 0x50EC70 exclusive around 0x4C89B0 / 0x4C8950 in 0x449210); the corruption signatures point at overwritten memory (TRIE_RC).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: sub esp, 0x10 / push ebx / mov ebx, dword ptr [esp + 0x20]; DC0: containing function 0x004C36D0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - One global lock for all trie instances, a busy spin with no yield (std::hint::spin_loop): a preempted holder stalls every other thread at full CPU.
   - Masks nothing a race would cause; if the root is memory corruption the lock only changes timing.
@@ -117,7 +126,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: Small-block pool free lists (0x41A150 / 0x41A270 pop, 0x4273A0 count + collect when trimming) holding non-pointers: heap corruption written by something else (the same ASCII patterns as the trie guards). The pool itself is DICE's, used by every allocation; stock BFBC2 never faults.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edi, dword ptr [esi + 0x20] / mov eax, dword ptr [edi]; DC0: containing function 0x0041A150, 3 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - Blocks on the dropped list are leaked; the corruption that caused it goes on unreported.
@@ -141,7 +149,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: Small-block pool free lists (0x41A150 / 0x41A270 pop, 0x4273A0 count + collect when trimming) holding non-pointers: heap corruption written by something else (the same ASCII patterns as the trie guards). The pool itself is DICE's, used by every allocation; stock BFBC2 never faults.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi + 0x20] / mov ecx, dword ptr [eax]; DC0: containing function 0x0041A270, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - The 1 MB / 0x0101 heuristic can reject a valid next pointer (a list spanning two slabs more than 1 MB apart whose bytes 1-2 are 01 01).
@@ -164,7 +171,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: Small-block pool free lists (0x41A150 / 0x41A270 pop, 0x4273A0 count + collect when trimming) holding non-pointers: heap corruption written by something else (the same ASCII patterns as the trie guards). The pool itself is DICE's, used by every allocation; stock BFBC2 never faults.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [eax] / add ebp, 1; DC0: containing function 0x004273A0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
   - Must stay identical to POOL_COLLECT_GUARD's predicate or the collect overruns the counted array (they are identical today, but IsBadWritePtr can change between the two walks).
@@ -187,7 +193,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: Small-block pool free lists (0x41A150 / 0x41A270 pop, 0x4273A0 count + collect when trimming) holding non-pointers: heap corruption written by something else (the same ASCII patterns as the trie guards). The pool itself is DICE's, used by every allocation; stock BFBC2 never faults.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov dword ptr [ecx], eax / mov eax, dword ptr [eax] / add ecx, 4; DC0: containing function 0x004273A0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The host is linked /LARGEADDRESSAWARE (build.rs), so valid heap may lie at or above 0x7FFF0000 (and between 0x01D31000 and 0x02000000); those slabs are treated as corrupt and their free lists dropped (a leak that grows each pop).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -209,7 +214,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [eax + 4] / cmp dword ptr [eax + 4], esi; DC0: containing function 0x004C3600, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Skipping leaves the parent's sibling chain still pointing at esi, which the function then clears (+4, +0xC zeroed): a dangling/garbled subtree instead of a crash.
   - A cyclic sibling chain that never reaches esi still loops forever.
@@ -232,7 +236,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, edi / mov eax, ebp / sub edx, ebp; DC0: containing function 0x004C3A80, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -253,7 +256,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, ebx / mov dword ptr [esp + 0x10], ebx; DC0: containing function 0x004C36D0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Upper bound 0x7FFF0000 rejects valid key strings in the LAA host's upper 2 GB: inserts would then add duplicate nodes.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -275,7 +277,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **engine**: DICE's 0x4BCBE0 / 0x4BCB30 never check the end pointer the callers pass (latent overflow) and recurse without a depth limit; with sane data neither matters.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 4] / push esi / mov esi, ecx; DC0: containing function 0x004BCBE0, 23 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - trie_node_valid rejects nodes at or above 0x7FFF0000 (LAA host) and probes nodes above 0x60000000 with IsBadWritePtr on every node: valid high nodes cut the path short, giving a wrong (truncated) name with no log.
   - A legal chain deeper than 64 nodes is silently truncated.
@@ -299,7 +300,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov dword ptr [eax + 0xc], edi / mov eax, dword ptr [eax + 4]; DC0: containing function 0x004C3600, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Wrong skip target: should end the loop at 0x4C3682 (relink the parent) instead of 0x4C36AC; as written the new node is never linked in and the old one stays referenced by its parent.
   - Accepts only 0x02000000..0x50000000: any valid node above 0x50000000 (possible once the address space fills, and anywhere in the LAA upper half) is called corrupt and the tree is damaged by the guard itself.
@@ -323,7 +323,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 004C3AA2 je 0x4c3afa (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: cmp esi, ebx / je 0x4c3afa / test byte ptr [esi + 8], 1; DC0: containing function 0x004C3A80, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Nodes below 0x01000000 are rejected without a probe; the LAA host can place heap there only below the mapped image, so low risk.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -345,7 +344,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, ecx / and eax, 0xfffffffc / mov ecx, dword ptr [eax + 8]; DC0: containing function 0x004BCB90, 29 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns 0, not an end sentinel: callers compare the result with the trie's end node and then read [result+0x10], so 0 is taken as a found node and faults one step later.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -367,7 +365,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [ecx + 0xc] / test edx, edx; DC0: containing function 0x004BCB90, 29 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Longer cycles still loop forever.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -389,7 +386,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 004C37A4 jne 0x4c37ab (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: test byte ptr [ebp + 8], 1 / jne 0x4c37ab; DC0: containing function 0x004C36D0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Upper bound 0x7FFF0000 rejects valid LAA nodes: the scan stops early and a duplicate key is inserted.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -411,7 +407,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [ecx] / mov eax, edx / lea esi, [eax + 1]; DC0: containing function 0x004BCB30, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Dead code: installed before TRIE_APPEND_KEY_GUARD replaces the whole function; never executed.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines); HK1b: as lf.trie.trie_parent_cycle
@@ -434,7 +429,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **engine**: DICE's appendKey ignores the end pointer (latent overflow).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: test byte ptr [ecx + 8], 1 / push esi; DC0: containing function 0x004BCB30, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - trie_node_valid rejects nodes at or above 0x7FFF0000: a valid high node writes an empty key (wrong names, no log).
   - Keys longer than 512 chars are cut silently.
@@ -457,7 +451,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: No engine race was shown: DICE locks the registry trie with its own reader/writer lock (0x50EC30 shared / 0x50EC70 exclusive around 0x4C89B0 / 0x4C8950 in 0x449210); the corruption signatures point at overwritten memory (TRIE_RC).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: sub esp, 8 / push ebx / push ebp; DC0: containing function 0x004C3A80, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As TRIE_INSERT_LOCK.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -479,7 +472,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: No engine race was shown: DICE locks the registry trie with its own reader/writer lock (0x50EC30 shared / 0x50EC70 exclusive around 0x4C89B0 / 0x4C8950 in 0x449210); the corruption signatures point at overwritten memory (TRIE_RC).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [esp + 8] / sub esp, 8; DC0: containing function 0x004C3B10, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As TRIE_INSERT_LOCK.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -501,7 +493,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi + 0xc] / test eax, eax; DC0: containing function 0x00496880, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The rest of the list is not visited (reference counts not dropped: leaks).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -523,7 +514,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 004CF9A4 je 0x4cf9b1 (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: test eax, eax / je 0x4cf9b1 / mov ecx, dword ptr [eax - 8]; DC0: containing function 0x004CF980, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns the corrupt end pointer as the insert's iterator: the caller dereferences it.
   - Its 7-byte patch covers 0x4CF9A2-0x4CF9A8, so SP_4CF9A6_GUARD (installed later at 0x4CF9A6) never matches its bytes and never installs.
@@ -546,7 +536,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 8] / sub esp, 0x400; DC0: containing function 0x004C8950, 16 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - DICE's wrapper also copies the name into a 1024-byte stack buffer with no bound; a name of 1024+ chars overflows the stack, which this guard does not cover.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -568,7 +557,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 4] / sub esp, 0x400; DC0: containing function 0x004C89B0, 28 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns 0, while callers compare with the trie's end node (e.g. 0x449282 cmp eax,[esi+0x1C]); 0 is taken as found and [0+0x10] is read.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -590,7 +578,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 4] / sub esp, 0x400; DC0: containing function 0x004C8A10, 10 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -611,7 +598,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esp + 4] / sub esp, 0x400; DC0: containing function 0x004C8A70, 0 callers, status ok, confirmed False.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Hooks a function nothing references: dead.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: as lf.trie.trie_parent_cycle
@@ -634,7 +620,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: sub esp, 0xc / push ebx / push esi / mov esi, ecx; DC0: containing function 0x004C8AD0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The naked sp_trie_4c8ad0_guard_entry written for this site is unused; the Rust detour is installed instead.
   - Global spin lock (TRIE_INSERT_LOCK issues).
@@ -657,7 +642,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: ecx = 0x38: a caller passes &null->trie (the trie at +0x38 of an absent object; e.g. 0x9AF51B / 0x9B008E take [vector element]+0x38 in the shader-database layer, 0x9ADE3D [esi+0x38]). The owning object is missing for BFBC1 levels whose PC databases are unreferenced (bfbc1.md).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / install: reference the PC (Dx9/10/11) databases from every BFBC1 level so the shader-database objects exist
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: sub esp, 0xf4; DC0: containing function 0x004C8C80, 7 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The naked sp_trie_4c8c80_guard_entry is unused.
   - Global spin lock.
@@ -680,7 +664,6 @@ whole), two unused entries.
 - **Why it exists:** root cause **data**: The trie functions are DICE's shared radix trie (resource registry 0x449210 under its reader/writer lock at +0x2C; the shader databases 0x9C3A30 / 0x9C3F60 / 0x9C4490 / 0x9D3D70). Stock BFBC2 never faults here. The faults appear only with BFBC1 data and carry ASCII ("obje", "data") and 0x0101 patterns in pointers: overwritten memory, not a race. Likely causes: names overflowing DICE's unbounded path build (0x4BCBE0 -> 0x4BCB30 ignore the end pointer) and misread databases (bfbc1.md: mp_beachhead_day1 keeps the Xbox shaders partition, two big-endian Xbox databases typed Dx9).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [eax - 8] / mov dword ptr [eax], ecx; DC0: containing function 0x004CF980, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Never installs: 0x4CF9A6 lies inside SP_POOL_4CF9_GUARD's 7-byte patch (0x4CF9A2-0x4CF9A8), installed first, so bytes_match fails; the install count is short by one on every console-era start.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
@@ -692,5 +675,5 @@ whole), two unused entries.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/levelfix_trie.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

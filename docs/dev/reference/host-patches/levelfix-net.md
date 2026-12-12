@@ -1,6 +1,17 @@
-# Level-fix guards: network, ghosts, entities and components (net.rs)
+---
+title: "Host patches: level-fix guards for network and entities"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards for network and entities
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 32 sites: 28 retire, 4 fix.
+Covers: level-fix guards: network, ghosts, entities and components (net.rs).
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 32 sites: 28 retire, 4 fix.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
@@ -17,9 +28,9 @@ nothing calls or points to it: probably unreachable.
 
 ## Hooks DC0 shows we need but do not have
 
-- **OPFOR's per-draw texture binding report (srvcheck_rules.h: program guid, empty slots, the texture each parameter block names)** PS_BIND / VS_BIND entries: the only trace from a 0xFFFFFFFF slot to the shader DB entry and texture that cause it; the Rust guard empties slots silently
+- **The retired OPFOR DLL's per-draw texture binding report (srvcheck_rules.h: program guid, empty slots, the texture each parameter block names)** PS_BIND / VS_BIND entries: the only trace from a 0xFFFFFFFF slot to the shader DB entry and texture that cause it; the Rust guard empties slots silently
 - **Null checks on the sibling getters 0x6CDD60 (+0x80) and 0x6CDD70 (+0x8C) and the forwarder 0x78EDC0 (vfunc 0x84)** same null chains as ENT_GET_*_GUARD / ENT_COMP14_GUARD: only if the converter fix is not made: the same data faults one call later
-- **A default-texture substitution for the unresolved texture handle 0xFFFFFFFF** where parameter-block texture records become state-cache slots (OPFOR notes 0x9B5CA0): narrower and cheaper than scanning every bound view per draw
+- **A default-texture substitution for the unresolved texture handle 0xFFFFFFFF** where parameter-block texture records become state-cache slots (the retired OPFOR DLL notes 0x9B5CA0): narrower and cheaper than scanning every bound view per draw
 - **A hit counter / one log line per guard** all net / trie / render guards: the retire rule (zero hits after the converter fix) needs counts; most guards are silent
 
 ## The sites
@@ -75,7 +86,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The factory reads the blueprint at +0x78 unchecked after the isKindOf test at 0x82E50C; DICE's data always sets it. A converted ReferenceObjectData with an unresolved Blueprint reference gives null.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve every ReferenceObjectData.Blueprint or drop the object (REF-RES rules); a check that no converted ReferenceObjectData has a null Blueprint
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ebx + 0x78] / mov ecx, dword ptr [eax + 0x50]; DC0: containing function 0x0082E4E0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - No log of which object had no blueprint, so the data fault stays hidden.
 - **How it is verified:** static: done (stack depth and skip target checked); live: run a BFBC1 level with the guard counting hits, then with the converter fix and zero hits; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -97,7 +107,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The part component's +0x10 object (its owning entity / part) is null only for converted part data that references nothing.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x10] / mov edx, dword ptr [ecx]; DC0: containing function 0x007B4300, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Silent; no hit counter.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -119,7 +128,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The component's mesh reference is null: a converted component naming a mesh that did not convert or resolve.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [ebx] / cmp dword ptr [ecx + 0xc], 1; DC0: containing function 0x007EA760, 6 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Skips the whole remaining set-up (0x7EA7A4-0x7EA905), so the component is left half initialised.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -141,7 +149,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Parent or data pointer null for converted weapon/entity data.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [ecx + 0x40] / add ecx, 0x170; DC0: containing function 0x006F1780, 4 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Only ecx is tested: when [ecx+0x40] is null the guard stores 0x170 into [esi+0xC] and continues (a wild pointer instead of a crash).
   - The skip path runs "add ecx,0x170" before testing edx, so on the edx-null path it stores the computed value; on the ecx-null path it stores 0. Neither matches what later code expects.
@@ -164,7 +171,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: WeaponFiringEffects with no +0x10 object (its firing data / effect owner): converted weapon firing effects data with a null reference.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x10] / mov eax, dword ptr [ecx]; DC0: containing function 0x006EF420, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Silent.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -186,7 +192,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The entity's +8 owner/data pointer is null for converted soldier/weapon data.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 006DD5AC je 0x6dd685 (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: cmp dword ptr [eax + 0x40], edx / je 0x6dd685; DC0: containing function 0x006DD580, 7 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -207,7 +212,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Same null +8 / +0x40 chain as ENT_OWNER_GUARD (soldier/weapon data without its +0x40 object).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ecx + 8] / mov ecx, dword ptr [eax + 0x40]; DC0: containing function 0x006CDD80, 7 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The neighbouring getters 0x6CDD60 (+0x80) and 0x6CDD70 (+0x8C) read the same chain unguarded.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -229,7 +233,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_GET_FLOAT90_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ecx + 8] / mov ecx, dword ptr [eax + 0x40]; DC0: containing function 0x006CDD50, 10 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Same unguarded siblings (0x6CDD60, 0x6CDD70).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -251,7 +254,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The lookup returns 0 for a data class with no factory (SCR-EVT-3); DICE's data never uses such a class. BFBC1 data uses classes BFBC2 lacks or never registers (bfbc1.md: Audio.ValueRef, LevelReferencedAssetsData, RegroupOrderEntityData missing).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): map or drop data classes that have no BFBC2 server factory (SCR-EVT-3 list), reported at conversion time
 - **Evidence:** spec rules SCR-EVT-3 (`<suite>/spec/engine/scripting.md`); replaced bytes: mov edx, dword ptr [esi] / mov eax, dword ptr [edx + 8]; DC0: containing function 0x0071DD00, 41 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - No log of the data class, which is exactly what the converter fix needs.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -273,7 +275,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Client vehicle without its +0x124 object (converted vehicle data missing a component).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ebp + 0x124]; DC0: containing function 0x008BC110, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -294,7 +295,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The looked-up sub-object is absent for converted data.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ebx, dword ptr [eax + 0x10] / mov ecx, dword ptr [edi + 4]; DC0: containing function 0x008ABFD0, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Flags read as 0 give "not bl" = 0xFF downstream, a value DICE never sees; behaviour of the following branch is assumed, not checked.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -316,7 +316,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Null +4 data for converted entities.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [esi + 4] / mov eax, dword ptr [edx + 0xc]; DC0: containing function 0x0082CD40, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -337,7 +336,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: ServerWorldInteractionComponent without its +0x2C sub-component.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [ecx + 0x2c] / mov eax, dword ptr [ecx]; DC0: containing function 0x0068D2E0, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -358,7 +356,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: ClientVehicleComponent without its +0x3C object.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov edx, dword ptr [ecx]; DC0: containing function 0x007BEE70, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -379,7 +376,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Same +8 / +0x40 chain as ENT_OWNER_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: push ecx / push esi / mov esi, ecx / cmp dword ptr [esi + 0x7c], 0; DC0: containing function 0x006E6D20, 8 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Also skips the child-component loop at 0x6E6DC8 that DICE runs even when the update itself is skipped.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -401,7 +397,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: ClientWeaponFiringEffects without its +0x10 object.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [esi + 0x10] / mov ecx, dword ptr [edx + 0x40]; DC0: containing function 0x00832790, 11 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The 0x100-byte block allocated at 0x83292C is leaked on the skip path (not freed, pointer dropped).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -423,7 +418,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_COMP2C_NULL_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: push ebx / push esi / mov esi, ecx / mov ecx, dword ptr [esi + 0x2c]; DC0: containing function 0x006B8BC0, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -444,7 +438,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As CLIENT_ENT_F10_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi + 0x10] / fstp dword ptr [esi + 0x670]; DC0: containing function 0x00832790, 11 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -465,7 +458,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Rotor component without its +8 object (converted helicopter rotor data).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 8] / fstp dword ptr [esp + 4]; DC0: containing function 0x0078F3B0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns with eax = the data pointer from 0x78F3B9, not the setter's result; harmless only if every caller ignores the return value (not checked).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -487,7 +479,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_COMP08_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 8] / mov edx, dword ptr [ecx]; DC0: containing function 0x007992E0, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -508,7 +499,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_COMP08_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 8] / fstp dword ptr [esp + 8]; DC0: containing function 0x007A0870, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -529,7 +519,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: ClientWeaponComponent without its +0x3C object.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov edx, dword ptr [esp + 0x18]; DC0: containing function 0x007D0840, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -550,7 +539,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Null +4 / +0x40 chain for converted entities.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 4] / mov eax, dword ptr [ecx + 0x40]; DC0: containing function 0x0081D050, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -571,7 +559,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As CLIENT_ENT3C_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [esp + 0x1c]; DC0: containing function 0x007D4A40, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -592,7 +579,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_COMP3C_NULL_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [ecx]; DC0: containing function 0x007BEEF0, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -613,7 +599,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As ENT_COMP3C_NULL_GUARD.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0x3c] / mov eax, dword ptr [ecx]; DC0: containing function 0x007E0240, 0 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -634,7 +619,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The spawner's +0xAC lookup (0x72A6F0) finds nothing: a converted spawner whose spawned blueprint / template is absent.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): every spawner's referenced blueprint must resolve; drop or remap spawners whose template is console-only
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edi, eax / mov eax, dword ptr [edi + 0x3c]; DC0: containing function 0x0072B730, 3 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returns al = 1 (spawned) for a spawn that did not happen; callers will treat a missing soldier/vehicle as present.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -656,7 +640,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: The soldier's +0x2B8 per-slot table (indexed by 0x6CE960) has no entry and no slot 0: a soldier whose kit/weapon slot objects were not created from converted data.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): every soldier kit must create a slot-0 entry (cf. the Wake kit fix at 0x5DEB30)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 0069F304 jne 0x69f308 (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: test esi, esi / jne 0x69f308 / mov esi, dword ptr [ecx]; DC0: containing function 0x0069F2C0, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The bit count (1 + 3) is asserted in a comment, not derived: 0x6CE670 (the bits skipped) and the reader 0x7F03D0 / 0x50BF20 were not shown to agree for every state; a mismatch desyncs the rest of the packet.
 - **How it is verified:** static: decode 0x6CE670 (writer) and 0x7F03D0 + 0x50BF20 (reader) and count bits for the null case; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -678,7 +661,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: As SP_69F302_GUARD.
 - **The fix that would retire it:** As SP_69F302_GUARD.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); relative branch in the replaced bytes: 0069F258 jne 0x69f25c (re-implemented by the naked entry; the trampoline is not executed); replaced bytes: test edi, edi / jne 0x69f25c / mov edi, dword ptr [ecx]; DC0: containing function 0x0069F1F0, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - As SP_69F302_GUARD: the skipped writer 0x6D7770 is variable-length; 6 bits only matches the reader when it decodes state 0 (claimed, not verified).
 - **How it is verified:** static: decode 0x6D7770 and the reader 0x8026D0 / 0x50BE90 for the null case; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -701,7 +683,6 @@ nothing calls or points to it: probably unreachable.
 - **The fix that would retire it:** fix the writer/reader asymmetry (verify the 69F guards' bit counts; keep client guards out of ghost read paths); no converter fix by itself
 - **A better hook:** none needed once the asymmetry is fixed; meanwhile a log-only probe
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: push ebx / mov ebx, dword ptr [esp + 8] / push ebp; DC0: containing function 0x00BEDF50, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Returning 1 keeps a desynced packet: every ghost after the mismatch in that packet was decoded from the wrong bits and applied to entities (wrong positions/states), silently.
   - Logs only the first 8 failures per process.
@@ -724,7 +705,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Wheel/track components without their +0x14 object (see ENT_COMP14_B_GUARD).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, ecx / mov ecx, dword ptr [eax + 4].
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - DC0 has no function at 0x78EDA0 and no reference to it was found: the guard may never run.
   - Returns eax = this/garbage instead of the vfunc result; harmless only for void callers.
@@ -749,7 +729,6 @@ nothing calls or points to it: probably unreachable.
 - **Why it exists:** root cause **data**: Wheel/track-wheel component whose owner (+4) has no +0x14 object (converted vehicle chassis data).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): resolve or drop every reference field the PC component reads; add a parity check that flags converted component/entity data whose reference fields are null where DICE's BFBC2 instances of the same class are never null
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi + 8] / mov edx, dword ptr [ecx]; DC0: containing function 0x0078F9E0, 4 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - [this+4] itself is read at 0x78FA0A before the guard and is not checked.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -761,5 +740,5 @@ nothing calls or points to it: probably unreachable.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/levelfix_net.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

@@ -1,11 +1,22 @@
-# The user-data redirect: folders, registry and mutex names per era
+---
+title: "Host patches: user-data redirect"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: user-data redirect
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 9 sites: 9 keep.
+Covers: the user-data redirect: folders, registry and mutex names per era.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 9 sites: 9 keep.
 
 The user-data redirect (`userdata.rs`, `[paths] userdata`, separated by default) points the exe's Documents folder,
 registry keys and mutex names at the host's per-era user folder, by import override (MOD-IMP-1).
 
-**HK0's findings.** No behavioural redirect OPFOR has is missing (OPFOR's extra slots only log). The named pipe
+**HK0's findings.** No behavioural redirect the retired OPFOR DLL has is missing (the retired OPFOR DLL's extra slots only log). The named pipe
 `\\.\pipe\rome_snowroller` (CreateNamedPipeA) is not renamed (low risk: one host at a time). The VFS does not cover
 FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 
@@ -38,7 +49,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:**
   - A path not representable in the ANSI code page falls back to the shared Documents folder (logged) - the base game's settings are then shared silently except for one log line.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
@@ -59,7 +69,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -79,7 +88,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -99,7 +107,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -110,7 +117,7 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 
 ### `ud.userdata.createmutexa`: 0x01405118 (iat)
 
-**What it is.** BFBC2* names get '-OPFOR' (single-instance mutex BFBC2-6A8D82A8-... 0x14097C4)
+**What it is.** BFBC2* names get '-the retired OPFOR DLL' (single-instance mutex BFBC2-6A8D82A8-... 0x14097C4)
 
 - **Site:** import `KERNEL32.dll!CreateMutexA`; patch: import slot resolved to the host's hook (by name).
 - **Gate:** [paths] userdata (default separated; 'shared' = trace only) (era `all`).
@@ -119,7 +126,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -139,7 +145,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -159,7 +164,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -179,7 +183,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -199,7 +202,6 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 - **Callers and reach:** the exe's import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/userdata.cpp:441-451 - same redirects; OPFOR's extra 3 + 13 + 5 slots are trace-only logging
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: import names present (pefile); live: 'userdata: Documents (...) ->' line
 - **Verdict (HK0):** **keep**, confidence high.
@@ -210,5 +212,5 @@ FindFirstFile, CopyFile, MoveFile, DeleteFile or CreateDirectory.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/userdata.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

@@ -1,6 +1,17 @@
-# Eras and menus: the era setter, the level parser, the menu config, the HUD and tips
+---
+title: "Host patches: eras and menus"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: eras and menus
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 16 sites: 10 keep, 4 fix, 1 replace, 1 move.
+Covers: eras and menus: the era setter, the level parser, the menu config, the HUD and tips.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 16 sites: 10 keep, 4 fix, 1 replace, 1 move.
 
 How one engine runs four eras: the game-mod setter (0x75FCB0) and its sign-in gate and redeem popup patches, the
 `BFBC2Nam` label pushes, the level-era parser (0x8FF330), the menu config name (0x75AEA1), the main menu's value
@@ -8,12 +19,12 @@ getter (0x76EC30), the intro watchdog's list read, era_ui's in-game command hook
 Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 
 **HK0's findings.**
-- The sign-in gate (0x75FCC9) and redeem-popup (0x75FE35) patches are applied in every era; OPFOR gated them on
+- The sign-in gate (0x75FCC9) and redeem-popup (0x75FE35) patches are applied in every era; the retired OPFOR DLL gated them on
   `[patches] vietnam`, and ERA-LIC-2 keeps the redeem range (0x75FE32 + 5) untouched. Gating them naively would stop
   BF1943 and BFBC1 switching (they ride engine mod 1): the fix has to know the era (GM2's gate cave, or an event
   filter).
 - The era setter reads every caller's argument as a menu code; its second caller (the presence re-apply, 0x94E990 at
-  0x94EB3F) passes an engine mod. OPFOR told them apart by the return address 0x77D87F; restore that.
+  0x94EB3F) passes an engine mod. The retired OPFOR DLL told them apart by the return address 0x77D87F; restore that.
 - The level-era parser returns the session's era for every level, so a level of another era loads on the wrong base
   (ERA-OPF-2).
 - era_ui hooks 0x753540, the loading screen's handler (vtable 0x142B210, slot +0x30); the HUD's handler is 0x7764F0
@@ -34,7 +45,7 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **engine event filter** 0x00929A70 / 0x009299B0: drops or renames engine-sent presence, couch, invite, veteran and redeem events per era (XB3D0 E2), e.g. showNamRedeemPopup for eras 2 / 3 instead of the 0x75FE35 byte patch; the host's own sends must call the trampoline so they are not filtered DC0: both confirmed: SendMenuEvent (309 bytes, 64 callers), QueueMenuEvent (184 bytes, 36 callers). Round: HK2 (LV1).
 - **requestLBList / requestFLList argument over-read** 0x0077C16F / 0x0077C20E: a shim in the existing 0x77BC10 detour: an argument without a comma (BF1943 sends "") is answered by the host list service or rewritten to a full pair before the original runs DC0: case bodies inside the confirmed main-menu dispatcher 0x77BC10. Round: HK1 (small correctness fix).
 - **HUD command handler (era_ui move target)** 0x007764F0: the console HUD shims era_ui meant to apply (list protocol, clearDeathMessages, setActiveAwardInRound, the BF1943 legacy set), if the callback registry is not done first DC0: not defined in DC0 (no function at the address); referenced only by the HUD vtable slot 0x142B7D0. Round: HK1 (move) or folded into HK2.
-- **OPFOR browser redirects not ported** 0x00956C2F / 0x0095178F / 0x009421F0: Conquest / Air Superiority share CONQUEST, digitless WW2 level names stay in the catalogue, Onslaught records and era order in the maps list (MOD-BRWS-1) DC0: inside AddServerRow 0x956A80, BuildLevelCatalog 0x951480, and the multiplayerMaps builder 0x9421F0 (all confirmed). Round: HK2 (onslaught family).
+- **The retired OPFOR DLL's browser redirects, not ported** 0x00956C2F / 0x0095178F / 0x009421F0: Conquest / Air Superiority share CONQUEST, digitless WW2 level names stay in the catalogue, Onslaught records and era order in the maps list (MOD-BRWS-1) DC0: inside AddServerRow 0x956A80, BuildLevelCatalog 0x951480, and the multiplayerMaps builder 0x9421F0 (all confirmed). Round: HK2 (onslaught family).
 
 ## The sites
 
@@ -66,14 +77,13 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 **What it is.** Skips the EA sign-in request 0x920C00 (posts message 0x25 when there is no online session) so the game-mod switch runs offline, for every engine mode.
 
 - **Site:** in DC0's function 0x0075FCB0 (SetGameMod), 386 bytes, +0x19; original `75 16`; patch: EB 23.
-- **Gate:** always (OPFOR: ini [patches] vietnam, default 1; spec: the user's Vietnam opt-in) (era `all`).
+- **Gate:** always (retired OPFOR DLL: ini [patches] vietnam, default 1; spec: the user's Vietnam opt-in) (era `all`).
 - **Convention:** mid-function branch (flags from cmp [ui+0xC38D4],0 at 0x75FCC0).
 - **What it must preserve:** a pure branch retarget: jne 0x75FCE1 becomes jmp 0x75FCEE, the switch itself; nothing else changes
 - **Callers and reach:** SetGameMod has 2 callers per DC0: the main-menu dispatcher (changeGameMod, call at 0x77D87A) and the presence-connected handler 0x94E990 (re-apply at 0x94EB3F); a third call from the UI message body 0x964E4A is in a DC0 orphan body
 - **Why it exists:** root cause **engine**: the setter treats any mod change without an online session as needing a sign-in first; offline the request never completes
 - **A better hook:** GM2's gate cave (ERA-NAT-4) at 0x75FCC0+15: eras 2 and 3 always pass, era 1 (Vietnam) passes only with the opt-in flag
 - **Evidence:** spec rules MOD-PATCH-1 (`<suite>/spec/engine/module.md`), ERA-LIC-1 (`<suite>/spec/engine/gamemodes.md`), ERA-NAT-4 (`<suite>/spec/engine/eras.md`); exe 0x75FCC0-0x75FCEE: cmp [ui+0xC38D4],0 / jne 0x75FCE1 / mode!=0 -> 0x920C00(1) and return; spec eras.md:155-161 and 494, module.md:129; XB3D0 section D "Flagged".
-- **OPFOR:** src/dll/patches.cpp:99-110 PatchVietnamOffline: same bytes, behind [patches] vietnam
 - **Risks and defects found by HK0:**
   - Applied unconditionally: the Vietnam ruling and module.md MOD-PATCH-1 make the era-1 path an opt-in (`[patches] vietnam`); the host has no such key (XB3D0 flagged this).
   - BF1943 and BFBC1 ride engine mode 1, so today they need this patch to switch at all; gating it naively would break them - the gate must be era-aware (the GM2 cave).
@@ -89,14 +99,13 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 **What it is.** Stops the setter sending `showNamRedeemPopup` (0x929A70) after a switch to engine mode 1, so Vietnam, BF1943 and BFBC1 do not open the Vietnam code-redeem dialog.
 
 - **Site:** in DC0's function 0x0075FCB0 (SetGameMod), 386 bytes, +0x185; original `75 10`; patch: EB 10.
-- **Gate:** always (OPFOR: ini [patches] vietnam, default 1) (era `all`).
+- **Gate:** always (retired OPFOR DLL: ini [patches] vietnam, default 1) (era `all`).
 - **Convention:** mid-function branch after cmp ebp,1 at 0x75FE32 (ebp = the new engine mode).
 - **What it must preserve:** same target (0x75FE47), only the condition goes: the showNamRedeemPopup send at 0x75FE37-0x75FE42 is never reached; registers and stack unchanged
 - **Callers and reach:** as SetGameMod (above)
 - **Why it exists:** root cause **engine**: engine mode 1 is Vietnam's, so every era riding it inherits Vietnam's ownership pop-up
 - **A better hook:** an era-aware branch (GM2 / ERA-N tables): skip the event for eras 2 and 3 (their own value), keep DICE's test for era 1 unless the Vietnam opt-in is set; or drop the event in the 0x929A70 event filter by era
 - **Evidence:** spec rules MOD-PATCH-1 (`<suite>/spec/engine/module.md`), ERA-LIC-2 (`<suite>/spec/engine/eras.md`), ERA-NAT-5 (`<suite>/spec/engine/eras.md`); exe 0x75FE32: cmp ebp,1 / jne 0x75FE47 / push "showNamRedeemPopup" / call 0x929A70; spec probes/gamemodes.py KEEP_SITES redeem 0x75FE32+5; XB3D0 section D.
-- **OPFOR:** src/dll/patches.cpp:99-110: same bytes, behind [patches] vietnam
 - **Risks and defects found by HK0:**
   - ERA-LIC-2 lists the redeem test (kept range 0x75FE32+5) among Vietnam's ownership checks that no patch may touch; this 2-byte write sits inside that kept range and is unconditional.
   - The XB3D0 report names hooks.rs:314-315 for this; the code is now hooks.rs:487-488 (same patches).
@@ -119,7 +128,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **engine**: the exe holds only two labels (BFBC2, BFBC2Nam); a third era needs its own
 - **A better hook:** GM2's push thunk that pushes DICE's own pointers for era 1 (eras.md:180-185); today the host copy is equivalent for era 1
 - **Evidence:** spec rules ERA-NEW-2 (`<suite>/spec/engine/gamemodes.md`), ERA-NAT-5 (`<suite>/spec/engine/eras.md`), MENU-HUD-5 (`<suite>/spec/engine/menus.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x75FDB2-0x75FDC5; string 0x142B26C BFBC2Nam, 0x142B274 its end.
-- **OPFOR:** src/dll/gamemode.cpp (label buffer, MOD-MODE-1): same idea
 - **Risks and defects found by HK0:**
   - LABEL_BUF is 9 bytes and the end pointer is fixed at +8: a label shorter than 8 characters keeps the trailing bytes (the copy always writes 8 bytes, padded by the mode table), fine today, but the length is not derived from the label.
 - **How it is verified:** static: bytes; live: gameModChange label in the menu log per era
@@ -140,15 +148,14 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Callers and reach:** 2 per DC0 (main-menu dispatcher changeGameMod at 0x77D87A; presence handler 0x94E990, re-apply at 0x94EB3F) plus the UI message body 0x964E4A (DC0 orphan)
 - **Why it exists:** root cause **engine**: the engine knows two mods; the host maps four eras onto them
 - **Evidence:** spec rules ERA-MOD-1 (`<suite>/spec/engine/gamemodes.md`), ERA-LIC-1 (`<suite>/spec/engine/gamemodes.md`), ERA-NEW-1 (`<suite>/spec/engine/gamemodes.md`), GAME-MODE-6 (`<suite>/spec/engine/gameplay.md`), MENU-RT-8 (`<suite>/spec/engine/menus.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x75FCDE / 0x75FE62 ret 4; exe 0x94EB2E-0x94EB3F re-apply when +0xC8C90 != +0xC8C8C; exe 0x77D87A call, return 0x77D87F; spec module.md:146.
-- **OPFOR:** src/dll/gamemode.cpp: hooks the same setter but tells the menu's call (return address 0x77D87F) from a replay; the host does not
 - **Risks and defects found by HK0:**
-  - The argument is read as a menu code for every caller: the presence re-apply (0x94EB3F) and the UI message (0x964E4A) pass the engine value, and engine value 1 maps to Vietnam, so a re-apply during a BF1943 or BFBC1 session would switch the host to Vietnam (OPFOR checked the return address 0x77D87F).
+  - The argument is read as a menu code for every caller: the presence re-apply (0x94EB3F) and the UI message (0x964E4A) pass the engine value, and engine value 1 maps to Vietnam, so a re-apply during a BF1943 or BFBC1 session would switch the host to Vietnam (the retired OPFOR DLL checked the return address 0x77D87F).
   - Menu codes disagree in three places (XBM0 K5: ModeId 2/3, menu_code 3/4, hub layout), so a console menu sending changeGameMod("2") selects BF1943 while its menu_code() answers 3.
   - The log line runs on every call, including replays (harmless).
 - **How it is verified:** static: check the caller return address in the detour; live: BF1943 session after a presence answer keeps BF1943; HK1a: cargo test opfor-host hooks::tests::setter_replays_keep_the_era_that_rides_the_engine_mod; exe 0x77D87A call 0x75FCB0 (return 0x77D87F), 0x94EB3F push [esi+0xC8C90]; live L1: a BF1943 / BFBC1 session after a presence answer logs 'SetGameMod: replay request=1 ... mode=bf1943|bfbc1' with no [era changed]
 - **Verdict (HK0):** **fix**, confidence medium.
 - **Status (HK1a):** fixed (HK1a).
-- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the naked entry set_game_mod_entry passes the caller's return address; only the menu's changeGameMod (return 0x77D87F, OPFOR's kMenuSetterReturn) is read as a menu code; a replay (presence re-apply 0x94EB3F, UI message 0x964E4A) carries the engine mod, which keeps an era that rides it and otherwise moves the era to base 0 / 1 (hooks::setter_request); the log line names menu / replay and the caller.
+- **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0; changed 2026-11-28 by HK1a: the naked entry set_game_mod_entry passes the caller's return address; only the menu's changeGameMod (return 0x77D87F, the retired OPFOR DLL's kMenuSetterReturn) is read as a menu code; a replay (presence re-apply 0x94EB3F, UI message 0x964E4A) carries the engine mod, which keeps an era that rides it and otherwise moves the era to base 0 / 1 (hooks::setter_request); the log line names menu / replay and the caller.
 - **Code:** `crates/opfor-host/src/hooks.rs:516`. **Table record:** `<suite>/spec/engine/patch_sites/era_menus.toml`, id `era.hooks.set_game_mod`.
 
 <a id="era-hooks-menu_extern_getter"></a>
@@ -165,7 +172,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **engine**: the PC getter has no case for host or console names; offline the stats come from EA's holder that is absent
 - **A better hook:** keep it as the screen-level part of XBM0's value registry, and add the generic getter 0x95A1B0 and the HUD getter 0x777B30 (missing_hooks)
 - **Evidence:** spec rules APT-LOAD-3 (`<suite>/spec/formats/apt.md`), GAME-AWARD-1 (`<suite>/spec/engine/gameplay.md`), MENU-EVT-3 (`<suite>/spec/engine/menus.md`), MOD-PERS-1 (`<suite>/spec/engine/module.md`); exe ret 4 only; vtable 0x142B4E8: +0x18 0x764790 update, +0x2C 0x76EC30, +0x30 0x77BC10.
-- **OPFOR:** src/dll/gamemode.cpp and stats_screens.cpp: same getter
 - **Risks and defects found by HK0:**
   - opforActiveMode returns the ModeId discriminant, opforGameMod the menu code: two numberings for one fact (XBM0 K5).
   - stats_screens unlockGrid marks every item unlocked, SPECACT kits and promo weapons included (stats_screens.rs:281 comment), against the licence ruling.
@@ -187,7 +193,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Callers and reach:** 1 per DC0: spec_loading_screen 0x772DD0 (the level's era string, "VIETNAM" -> 1)
 - **Why it exists:** root cause **n/a**: a host design error, not an engine fault: 0x8FF330 is the level's era parser (ERA-MOD-2), not a profile parser
 - **Evidence:** spec rules ERA-MOD-2 (`<suite>/spec/engine/gamemodes.md`), ERA-MOD-3 (`<suite>/spec/engine/gamemodes.md`), ERA-NEW-1 (`<suite>/spec/engine/gamemodes.md`), ERA-NEW-2 (`<suite>/spec/engine/gamemodes.md`), ERA-OPF-2 (`<suite>/spec/engine/gamemodes.md`), GAME-MODE-6 (`<suite>/spec/engine/gameplay.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); spec gamemodes.md:514-528 ERA-OPF-2; XBM0 K4.
-- **OPFOR:** src/dll/gamemode.cpp: parses the level string and maps the era tags (PACIFIC -> 1); the host differs
 - **Risks and defects found by HK0:**
   - Returns the active era's engine value for every level, ignoring the string: a BFBC2 level in a Vietnam / BF1943 / BFBC1 session loads as mode 1 (Vietnam HUD config and icon set on a BFBC2 common bundle) and a Vietnam level in a BFBC2 session as 0 (ERA-OPF-2).
   - Calls sync_mode_buffers (and logs) on every level load.
@@ -211,9 +216,8 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **engine**: one mode-1 asset name in the exe
 - **The fix that would retire it:** an era bundle could carry its own nam_menuConfig instance under DICE's name, which removes the patch (XBM5 per-era bundles)
 - **Evidence:** spec rules ERA-MOD-1 (`<suite>/spec/engine/gamemodes.md`), ERA-RES-1 (`<suite>/spec/engine/gamemodes.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x75AEA1-0x75AEB7; string 0x142B164 nam_menuConfig.
-- **OPFOR:** src/dll/gamemode.cpp: same push, marker file gated
 - **Risks and defects found by HK0:**
-  - OPFOR gated the Pacific music on a marker file (mainmenu-00.fbrb.opfor-pacific-music); the host always redirects, so a missing asset in an era bundle is silent.
+  - The retired OPFOR DLL gated the Pacific music on a marker file (mainmenu-00.fbrb.opfor-pacific-music); the host always redirects, so a missing asset in an era bundle is silent.
 - **How it is verified:** static; live: menu music per era
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
@@ -234,7 +238,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **The fix that would retire it:** the console menu staging (XBM5 / XBM6) should give the root an intro list whose movies exist on PC
 - **A better hook:** a pointer walk instead of MENU_SELF: ui = [0x19A4CA8]; screen = [ui + 0x82B24] (the main-menu screen, 0x1D50 bytes, built by 0x783560 from 0x951D30, deleted by 0x909710 which nulls the field), check [screen] == 0x142B4E8; list = eastl vector at screen + 0x114 (begin) / + 0x118 (end), entries 12 bytes (0x760310 reads entry word 0 as the movie for 0x75FE70); index = dword ui + 0x82CC8, flag = byte ui + 0x82CCC (set by the legalDone case)
 - **Evidence:** spec rules MENU-RT-8 (`<suite>/spec/engine/menus.md`); exe 0x760291-0x7603B2; exe 0x951D8F store, 0x90974B clear; vtable 0x142B4E8: +0x18 0x764790 (calls 0x760270 at 0x7647C2).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - MENU_SELF can be stale or another screen; the walk above is exact and needs no capture.
   - When the list is unreadable the count is u32::MAX - 1, so the done test (index > count) never fires and only the Force path (which then refuses) ends it.
@@ -258,7 +261,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **The fix that would retire it:** MC0: rename / remove at conversion (clearDeathMessages etc.) where the movie can be rewritten
 - **A better hook:** the HUD command handler 0x7764F0 (HUD vtable 0x142B7A0 slot +0x30 = 0x142B7D0; prologue 81 EC B4 00 00 00, thiscall ret 8; DC0 has no function there (not defined), so define it in DC0 first), or better the menu callback 0xFA5380 (pointer 0x1BEAAF8) as XBM0's one registry
 - **Evidence:** spec rules MENU-EVT-1 (`<suite>/spec/engine/menus.md`), MENU-RT-7 (`<suite>/spec/engine/menus.md`); exe 0x753579-0x7535AD: name -> id (0x929C40), ids 0 and 0xF dropped, else 0x95E680; spec menus.md MENU-RT-7 table; XBM0 K6, L4.
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Wrong handler (XBM0 K6): 0x753540 is the loading screen's; in-game HUD commands go to 0x7764F0, so none of the shims run in a match.
   - INGAME_MENU_OPEN (pauseGame / enterMenu) is therefore never set, so the WM_SETCURSOR cursor logic in dx_overlay never sees the pause menu.
@@ -282,7 +284,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **data**: BFBC1's converted HUD bundles carry Menu/hudConfig, not nam_hudConfig, and the HUD loader does not check for a missing asset (CA0 #1 / #3)
 - **The fix that would retire it:** the BFBC1 HUD conversion could publish its config as nam_hudConfig (or the era-name thunk of ERA-SITE-2 takes over); then retire
 - **Evidence:** spec rules ERA-NEW-1 (`<suite>/spec/engine/gamemodes.md`), ERA-NEW-2 (`<suite>/spec/engine/gamemodes.md`), ERA-RES-1 (`<suite>/spec/engine/gamemodes.md`); exe 0x7584A1-0x7584B7: cmp [ui+0xC8C8C],1 / jne / push nam_hudConfig.
-- **OPFOR:** absent (CA0 leftover)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live: BFBC1 HUD loads
 - **Verdict (HK0):** **keep**, confidence high.
@@ -303,7 +304,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **data**: BFBC1 content ships menu/minimap/icons0 / icons_data, mode 1 asks for icons_nam0 / icons_nam_data
 - **The fix that would retire it:** publish the BFBC1 icon set under the mode-1 names, or the ERA-SITE name thunk; then retire
 - **Evidence:** spec rules ERA-NEW-1 (`<suite>/spec/engine/gamemodes.md`), ERA-NEW-2 (`<suite>/spec/engine/gamemodes.md`), ERA-RES-1 (`<suite>/spec/engine/gamemodes.md`), ERA-MOD-1 (`<suite>/spec/engine/gamemodes.md`); exe 0x775D16-0x775D32; globals 0x150A27C -> 0x142A20C, 0x150A278 -> 0x142A228 (string pointers).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - The containing function is not defined in DC0 (region 0x775BFF-0x776435): no caller or convention proof.
 - **How it is verified:** DC0: define the region; live: BFBC1 minimap icons
@@ -325,9 +325,8 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **data**: mode 1 hard-codes Menu/GameTips/nam_GameTips and the tips path 0x751C10 does not check for a missing asset
 - **The fix that would retire it:** the WW2 and BFBC1 bundles could carry their tips as nam_GameTips (era-isolated), which retires the patch
 - **Evidence:** spec rules MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x751BC2-0x751BD5; strings 0x142ADCC nam_GameTips, 0x142ADB4 GameTips.
-- **OPFOR:** src/dll/gamemode.cpp: same sites, behind a marker file
 - **Risks and defects found by HK0:**
-  - Unlike OPFOR there is no marker check, so an era whose tips asset is missing gets a silent empty tips path.
+  - Unlike the retired OPFOR DLL there is no marker check, so an era whose tips asset is missing gets a silent empty tips path.
 - **How it is verified:** live: loading-screen tips per era
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
@@ -340,14 +339,13 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 **What it is.** Skips the minimap's second quad (the combat-area overlay) on Pacific levels.
 
 - **Site:** in DC0's function 0x00921680, 4937 bytes, +0x677; original `8B 0D A8 4C 9A 01`; patch: E9 <rel32 to a stub> + 1 x 90; stub: pushfd / pushad / save FPU (fxsave, 16-aligned) / call should_hide_map_overlay / restore / test al / popad / popfd / jmp 0x921E29 when set, else the trampoline.
-- **Gate:** era: bf1943 (pacific_active), every level of the session (OPFOR: [debug] map_overlay_bypass=1) (era `dev`).
+- **Gate:** era: bf1943 (pacific_active), every level of the session (retired OPFOR DLL: [debug] map_overlay_bypass=1) (era `dev`).
 - **Convention:** mid-function in the minimap draw (esi = minimap, edi = packet, ebx live).
 - **What it must preserve:** all registers, flags and FPU/SSE state saved; the skipped range 0x921CF7-0x921E28 is stack-balanced (every push feeds a thiscall) and 0x921E29 re-derives edi before use: yes
 - **Callers and reach:** 1 per DC0: 0x94F4E0
 - **Why it exists:** root cause **data**: the converted WW2 levels' combat-area overlay (shader at minimap +0x264C4) draws wrong or has no WW2 counterpart
 - **The fix that would retire it:** the WW2 level converter should emit a proper combat-area overlay (or none in the minimap description); then retire
 - **Evidence:** spec rules MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x921CF7-0x921E29 (overlay packet built and submitted through 0xFA0660).
-- **OPFOR:** src/dll/gamemode.cpp: same skip, ini-gated
 - **Risks and defects found by HK0:**
   - Gated on the session era, not the level: a non-Pacific level hosted in a BF1943 session also loses its overlay.
 - **How it is verified:** live: Wake minimap with and without the hook
@@ -362,14 +360,13 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 **What it is.** Binds a host-built shader state for Systems/UI/Shaders/PacificMinimap_Wake to the minimap image packet (+0xC4) for the Wake ocean.
 
 - **Site:** in DC0's function 0x00921680, 4937 bytes, +0x65B; original `8B 0D A8 4C 9A 01`; patch: E9 <rel32 to a stub> + 1 x 90; stub saves all state, calls configure_wake_map_image(packet = edi, minimap = esi), restores, then the trampoline.
-- **Gate:** era: bf1943 (OPFOR: [debug] map_ocean=1) (era `dev`).
+- **Gate:** era: bf1943 (retired OPFOR DLL: [debug] map_ocean=1) (era `dev`).
 - **Convention:** mid-function before the image packet's submit (push edi / push 1 / 0xF7A5A0 / 0xF7C070 / 0xFA0660).
 - **What it must preserve:** full register / flag / FPU save; argument order (edi first, esi second as cdecl) correct
 - **Callers and reach:** as above
 - **Why it exists:** root cause **data**: the minimap image material cannot name a level-specific shader
 - **The fix that would retire it:** the WW2 converter could give the Wake minimap texture / UI material that already carries the ocean look; then retire
 - **Evidence:** spec rules MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x921CC5-0x921CF2; renderer getter 0xF82BC0 and lookup site 0x9214B4 verified.
-- **OPFOR:** src/dll/gamemode.cpp: same
 - **Risks and defects found by HK0:**
   - The shader state is created once and cached by (renderer, manager) address and never released; after a device re-create at the same address (changeResolution) the cached state may be stale.
   - Looks up shader manager vtable slot 7 and renderer slot 8 by index with no type check.
@@ -392,7 +389,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **data**: the award sounds are named in BFBC2's HUD / award data
 - **The fix that would retire it:** the WW2 award data (Pacific career) could name the stings directly; then retire
 - **Evidence:** spec rules MENU-HUD-4 (`<suite>/spec/engine/menus.md`), MENU-RT-6 (`<suite>/spec/engine/menus.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`), PERS-WW2-4 (`<suite>/spec/engine/persistence.md`); exe ret 8; [esp+0x28] after the prologue = the String*.
-- **OPFOR:** src/dll/gamemode.cpp: same, marker gated
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live: an award in a Pacific match
 - **Verdict (HK0):** **keep**, confidence high.
@@ -413,7 +409,6 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 - **Why it exists:** root cause **data**: as play_ui_sound
 - **The fix that would retire it:** as play_ui_sound
 - **Evidence:** spec rules MENU-HUD-4 (`<suite>/spec/engine/menus.md`), MOD-CNT-1 (`<suite>/spec/engine/module.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0x73ED22 ret 0x18; vtable 0x142B764: 0x783550, 0x731EB0, 0x73E950, 0x73E980, 0x73EB90 ....
-- **OPFOR:** src/dll/gamemode.cpp: same slot
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live: a rank-up in a Pacific match
 - **Verdict (HK0):** **keep**, confidence high.
@@ -424,5 +419,5 @@ Pacific War's tips, minimap and sound sites (GM*, ERA-*, MENU-*).
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/era_menus.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

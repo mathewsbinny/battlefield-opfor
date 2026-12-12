@@ -1,24 +1,35 @@
-# Level-fix guards: texture binding, shaders, mesh LOD, string compare, the fault helpers
+---
+title: "Host patches: level-fix guards for rendering and UI"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: level-fix guards for rendering and UI
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 14 sites: 6 retire, 5 fix, 2 replace, 1 keep.
+Covers: level-fix guards: texture binding, shaders, mesh LOD, string compare, the fault helpers.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 14 sites: 6 retire, 5 fix, 2 replace, 1 keep.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
 
 The render guards (`levelfix/render.rs`: the pixel and vertex shader resource bindings 0x9BC68E / 0x9BC661 in every
-era, and 8 BFBC1-only shader, post-effect and mesh LOD guards), the UI guards (`levelfix/ui.rs`: OPFOR's string
+era, and 8 BFBC1-only shader, post-effect and mesh LOD guards), the UI guards (`levelfix/ui.rs`: the retired OPFOR DLL's string
 compare 0x4304D0 that makes "onslaught" and "airsuperiority" equal "conquest", and an allocator guard), the pointer
 helpers (`levelfix/mod.rs`: IsBadReadPtr / IsBadWritePtr based) and the fault handling.
 
-**The texture-binding root cause (HK0).** In OPFOR's log the "dead view" is almost always 0xFFFFFFFF (752 of 802 slot
+**The texture-binding root cause (HK0).** In the retired OPFOR DLL's log the "dead view" is almost always 0xFFFFFFFF (752 of 802 slot
 lines), the engine's handle for a texture it never resolved: a shader-database parameter block naming a texture no
 loaded bundle holds, from the WW2 / console shader database staging. Fix: check each program's texture records
-against the level's textures (`program_lookup.py` already maps the guids). The Rust port dropped OPFOR's per-draw
+against the level's textures (`program_lookup.py` already maps the guids). The Rust port dropped the retired OPFOR DLL's per-draw
 report (program guid and texture name) and its check that a view's QueryInterface lies in the D3D module: restore the
 report so a run can name the texture.
 
 **The fault handling.** The vectored exception handler lives in `main.rs`, not `seh.rs` (`seh.rs` is a frame-based
-try/except helper, which does resume after a handled fault). The handler is registered first (OPFOR's last), so it
+try/except helper, which does resume after a handled fault). The handler is registered first (the retired OPFOR DLL's last), so it
 logs every first-chance fault as a CRASH line, including each IsBad*Ptr probe that hits bad memory; it formats
 strings and writes a file inside the handler (unsafe on a stack overflow or a corrupt heap). Register it last and
 write from a preallocated buffer. The IsBad*Ptr helpers are racy and swallow guard pages: replace them with the
@@ -56,18 +67,17 @@ bad, and that memory is later freed through another allocator.
 **What it is.** Before PSSetShaderResources, empties each slot in the dirty range whose view is not a live Direct3D (or RenderDoc) view.
 
 - **Site:** in DC0's function 0x009BC230 (spec_state_flush), 1429 bytes, +0x45E; original `8B 17 8B 52 20`; patch: E9 <rel32 to ps_bind_entry>.
-- **Gate:** always (every era, as OPFOR) (era `all`).
+- **Gate:** always (every era, as in the retired OPFOR DLL) (era `all`).
 - **Convention:** mid-function in the state flush 0x9BC230 (ebx = state cache, edi = context, esi = program record); entry pushad/pushfd, calls opfor_check_views(ebx, 0x144, 0x214, 0x21C), restores, jumps to the trampoline.
 - **What it must preserve:** yes: all registers and flags restored; trampoline (mov edx,[edi] / mov edx,[edx+0x20]) has no relative branch and is executed
 - **Callers and reach:** 1 (0x9CEF10): every draw's state flush (hot path, render thread)
-- **Why it exists:** root cause **data**: OPFOR's draw log (game\logs\opfor.log: 752 "released view FFFFFFFF" slot lines, 56 per-draw lines all FFFFFFFF; only one burst of 50 dangling-pointer lines, in the main menu) shows the "dead view" is almost always 0xFFFFFFFF, the engine's handle for a texture it never resolved, not a released view. A program's parameter block names a texture (slots 1, 8, 10, 11) that no loaded bundle holds: translated or donor-cloned shader DB entries of the WW2 / console installs whose texture records do not match the level's textures.
+- **Why it exists:** root cause **data**: the retired OPFOR DLL's draw log (game\logs\opfor.log: 752 "released view FFFFFFFF" slot lines, 56 per-draw lines all FFFFFFFF; only one burst of 50 dangling-pointer lines, in the main menu) shows the "dead view" is almost always 0xFFFFFFFF, the engine's handle for a texture it never resolved, not a released view. A program's parameter block names a texture (slots 1, 8, 10, 11) that no loaded bundle holds: translated or donor-cloned shader DB entries of the WW2 / console installs whose texture records do not match the level's textures.
 - **The fix that would retire it:** WW2 / console shader DB staging (wake_install / the suite's bc2_install shader-DB step): check every program's texture records against the level's and the common bundles' textures, using program_lookup.py's guid map; fix or re-point the entries
-- **A better hook:** where the program's texture records become slot values (OPFOR notes 0x9B5CA0 reads the blocks): substitute a default texture for the 0xFFFFFFFF handle once, instead of a per-draw scan
+- **A better hook:** where the program's texture records become slot values (the retired OPFOR DLL notes 0x9B5CA0 reads the blocks): substitute a default texture for the 0xFFFFFFFF handle once, instead of a per-draw scan
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), RNDR-CRASH-2 (`<suite>/spec/engine/rendering.md`); replaced bytes: mov edx, dword ptr [edi] / mov edx, dword ptr [edx + 0x20]; DC0: containing function 0x009BC230 (spec_state_flush), 1 callers, status ok, confirmed True.
-- **OPFOR:** levelfix.cpp PsBindEntry / VsBindEntry + CheckViews (kPsBind 0x9BC68E / kVsBind 0x9BC661): same hook; differs (OPFOR logs each distinct draw with program guid, empty slots and the texture names, srvcheck_rules.h; checks QueryInterface lies in the same d3d module; SEH instead of IsBadReadPtr)
 - **Risks and defects found by HK0:**
-  - Regression from OPFOR: the per-draw report (program guid, empty slots, the texture each parameter block names; srvcheck_rules.h) was not ported, so the data fault can no longer be traced.
-  - view_looks_live accepts any vtable inside the first d3d1x module seen and skips OPFOR's check that QueryInterface lies in the same module; a freed view whose memory was reused by another D3D object passes.
+  - Regression from the retired OPFOR DLL: the per-draw report (program guid, empty slots, the texture each parameter block names; srvcheck_rules.h) was not ported, so the data fault can no longer be traced.
+  - view_looks_live accepts any vtable inside the first d3d1x module seen and skips the retired OPFOR DLL's check that QueryInterface lies in the same module; a freed view whose memory was reused by another D3D object passes.
   - IsBadReadPtr on every bound view of every flush in every era; when the probe faults, the host VEH (registered first) logs it as a CRASH line.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **fix**, confidence high.
@@ -81,15 +91,14 @@ bad, and that memory is later freed through another allocator.
 **What it is.** As PS_BIND for the vertex shader slots.
 
 - **Site:** in DC0's function 0x009BC230 (spec_state_flush), 1429 bytes, +0x431; original `8B 17 8B 52 64`; patch: E9 <rel32 to vs_bind_entry>.
-- **Gate:** always (every era, as OPFOR) (era `all`).
+- **Gate:** always (every era, as in the retired OPFOR DLL) (era `all`).
 - **Convention:** as PS_BIND (opfor_check_views(ebx, 0xC4, 0x210, 0x218); VSSetShaderResources).
 - **What it must preserve:** yes
 - **Callers and reach:** as PS_BIND
-- **Why it exists:** root cause **data**: OPFOR's draw log (game\logs\opfor.log: 752 "released view FFFFFFFF" slot lines, 56 per-draw lines all FFFFFFFF; only one burst of 50 dangling-pointer lines, in the main menu) shows the "dead view" is almost always 0xFFFFFFFF, the engine's handle for a texture it never resolved, not a released view. A program's parameter block names a texture (slots 1, 8, 10, 11) that no loaded bundle holds: translated or donor-cloned shader DB entries of the WW2 / console installs whose texture records do not match the level's textures.
+- **Why it exists:** root cause **data**: the retired OPFOR DLL's draw log (game\logs\opfor.log: 752 "released view FFFFFFFF" slot lines, 56 per-draw lines all FFFFFFFF; only one burst of 50 dangling-pointer lines, in the main menu) shows the "dead view" is almost always 0xFFFFFFFF, the engine's handle for a texture it never resolved, not a released view. A program's parameter block names a texture (slots 1, 8, 10, 11) that no loaded bundle holds: translated or donor-cloned shader DB entries of the WW2 / console installs whose texture records do not match the level's textures.
 - **The fix that would retire it:** WW2 / console shader DB staging (wake_install / the suite's bc2_install shader-DB step): check every program's texture records against the level's and the common bundles' textures, using program_lookup.py's guid map; fix or re-point the entries
 - **A better hook:** as PS_BIND
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), RNDR-CRASH-2 (`<suite>/spec/engine/rendering.md`); replaced bytes: mov edx, dword ptr [edi] / mov edx, dword ptr [edx + 0x64]; DC0: containing function 0x009BC230 (spec_state_flush), 1 callers, status ok, confirmed True.
-- **OPFOR:** levelfix.cpp PsBindEntry / VsBindEntry + CheckViews (kPsBind 0x9BC68E / kVsBind 0x9BC661): same hook; differs (OPFOR logs each distinct draw with program guid, empty slots and the texture names, srvcheck_rules.h; checks QueryInterface lies in the same d3d module; SEH instead of IsBadReadPtr)
 - **Risks and defects found by HK0:**
   - As PS_BIND.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -111,7 +120,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: A static model entity whose MeshAsset is null: converted data naming a mesh that did not convert or resolve.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): every StaticModelEntityData.Mesh resolves (or the entity is dropped)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: cmp dword ptr [esp + 0xc], 1 / push esi / push edi; DC0: containing function 0x005D2070, 3 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Leaves [this+0] (the mesh resource normally set by 0x459530) and the +0x22..+0x24 flags uninitialised; later users test [this] for null (MESH_SET_LOD_GUARD) and fault on a garbage non-null value.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -133,7 +141,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: The mesh asset names a .res mesh that no loaded bundle holds.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): every converted MeshAsset's mesh resource is staged in a bundle the level loads
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [esi] / mov ecx, dword ptr [eax + 0xc]; DC0: containing function 0x005D2070, 3 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -155,7 +162,6 @@ bad, and that memory is later freed through another allocator.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): give every mesh part a program for its own layout and its instanced layout (SHDB-LVL-2), as wake_install does for WW2
 - **A better hook:** skip the draw (no record) in the caller 0x9C8400 when [state+8] is null, instead of building a record with a null program
 - **Evidence:** spec rules RNDR-DRAW-6 (`<suite>/spec/engine/rendering.md`), SHDB-LVL-1 (`<suite>/spec/formats/shaderdb.md`), SHDB-LVL-2 (`<suite>/spec/formats/shaderdb.md`); replaced bytes: mov eax, dword ptr [esp + 0x18] / movups xmm1, xmmword ptr [eax + 0x10] / movups xmm0, xmmword ptr [edx + 8]; DC0: containing function 0x0098BCE0 (spec_draw_record_builder), 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The record is built with a null program and zero vectors; whatever later reads the program from the record is not protected.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -177,7 +183,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: The level's shader database lacks the table for this lookup (BFBC1 levels with Xbox-typed or unreferenced databases).
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): stage PC databases for every BFBC1 level
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov ecx, dword ptr [esi + 0xc] / or edx, eax.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - DC0 has no function at 0x9C28A9 (its start 0x9C26B0 is missing from the database): flagged.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -199,7 +204,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: A post-process / UI texture that did not resolve for the converted level.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): stage the textures the level's post-process data names
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov edx, dword ptr [ecx] / mov eax, dword ptr [edx + 0x20]; DC0: containing function 0x00BDDA10, 2 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -220,7 +224,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: RNDR-DRAW-7: a mesh set whose LOD settings resolve nowhere.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion): every mesh set's LodSettings partition is in a bundle the level loads (or re-pointed to DefaultMeshLodSettings)
 - **Evidence:** spec rules RNDR-DRAW-7 (`<suite>/spec/engine/rendering.md`); replaced bytes: mov eax, dword ptr [esp + 4] / mov ecx, dword ptr [eax + 0x40]; DC0: containing function 0x00975DF0, 3 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - DICE returns 0 for a one-level mesh (count 1) without reading +0x58; the guard returns 0xFF for it when +0x58 is null, hiding a mesh the engine would draw.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -242,7 +245,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: A render bucket without its item array, for converted meshes.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion)
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: xor esi, esi / cmp dword ptr [edx], esi / mov dword ptr [esp + 0x1c], esi; DC0: containing function 0x00970CC0, 1 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - Also skips a table with a non-zero count and null +0x10, which DICE would walk (the meaning of +0x10 is assumed).
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
@@ -264,7 +266,6 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **data**: As MESH_MODEL_INIT (MeshModel with no mesh).
 - **The fix that would retire it:** As MESH_MODEL_INIT
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ecx] / mov edx, dword ptr [eax + 0x44]; DC0: containing function 0x005CA970, 8 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **retire**, confidence high.
@@ -278,16 +279,15 @@ bad, and that memory is later freed through another allocator.
 **What it is.** "onslaught" and "airsuperiority" compare equal to the "conquest" literal (flag HUD, loading text).
 
 - **Site:** in DC0's function 0x004304D0 (spec_OPFOR_s), 187 bytes, at its start; original `8B 4C 24 08 8B C1`; patch: E9 <rel32 to detour_str_eq> + 1 x 90.
-- **Gate:** always (every era; OPFOR installs it only if 0x142ABD8 reads "conquest", the Rust does not check) (era `all`).
+- **Gate:** always (every era; the retired OPFOR DLL installs it only if 0x142ABD8 reads "conquest", the Rust does not check) (era `all`).
 - **Convention:** cdecl(EaString*, const char*) -> bool; detour cdecl - matches.
 - **What it must preserve:** yes: trampoline copies mov ecx,[esp+8] / mov eax,ecx (no relative branch)
 - **Callers and reach:** 95 per DC0 (341 direct call sites): the engine's string == C-string compare; the 7 UiManager sites pass the "conquest" literal
 - **Why it exists:** root cause **n/a**: Not a fault guard: a mode-name mapping (ONS-MODE-3).
 - **Evidence:** spec rules GMD-NEW-2 (`<suite>/spec/engine/gamemodes.md`), GMD-SW-1 (`<suite>/spec/engine/gamemodes.md`), MENU-HUD-4 (`<suite>/spec/engine/menus.md`), MOD-FIX-1 (`<suite>/spec/engine/module.md`), ONS-MODE-1 (`<suite>/spec/engine/onslaught.md`), ONS-MODE-3 (`<suite>/spec/engine/onslaught.md`); replaced bytes: mov ecx, dword ptr [esp + 8] / mov eax, ecx; DC0: containing function 0x004304D0 (spec_OPFOR_s), 105 callers, status ok, confirmed True.
-- **OPFOR:** levelfix.cpp StrEqDetour (kStrEq 0x4304D0): same hook; differs (OPFOR gates on the literal and uses __try)
 - **Risks and defects found by HK0:**
-  - The Rust does not check that 0x142ABD8 reads "conquest" before installing, as OPFOR does.
-  - Reads the string bytes without fault protection (OPFOR used __try); a dangling EaString faults inside the detour.
+  - The Rust does not check that 0x142ABD8 reads "conquest" before installing, as the retired OPFOR DLL does.
+  - Reads the string bytes without fault protection (the retired OPFOR DLL used __try); a dangling EaString faults inside the detour.
 - **How it is verified:** static: entry vs replaced bytes and CONT/SKIP checked against the disassembly; live: count hits on a BFBC1 level before and after the converter fix (a guard with zero hits after the fix is retired); HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 68d3323 2026-11-26 Initial Battlefield OPFOR Rust workspace: host, VFS, launcher, Setup.exe, and pure-Rust BFBC1/BF1943 CLI toolchain; changed 911dea4 2026-11-27 Port runtime features, Stock-MP Bots Layer, console aimer CLI, modularize levelfix, and wire MIT xenolith crates; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - not counted: an extension (Onslaught / Air Superiority compare as Conquest), not a guard.
@@ -308,7 +308,6 @@ bad, and that memory is later freed through another allocator.
 - **The fix that would retire it:** the BFBC1 conversion pipeline (battlefield-opfor BFBC1 CLI toolchain, DBX conversion) / shader DB staging: no big-endian or Xbox database typed as a PC one; resource and shader names within DICE's lengths; then prove with a build where these guards count zero hits
 - **A better hook:** none: find the overwrite (the trie / pool corruption root cause) instead
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced bytes: mov eax, dword ptr [ecx] / mov eax, dword ptr [eax] / jmp eax; DC0: containing function 0x0040A410, 28 callers, status ok, confirmed True.
-- **OPFOR:** absent (OPFOR C++ has no BFBC1 / console-port guards)
 - **Risks and defects found by HK0:**
   - The block comes from a different allocator than the one that will free it (through the same garbage allocator pointer or a repaired one): heap corruption later.
   - The alignment argument is ignored.
@@ -329,12 +328,11 @@ bad, and that memory is later freed through another allocator.
 - **Gate:** always (seh: when a diag guard runs; VEH: installed at host start) (era `all`).
 - **Convention:** levelfix/seh.rs is NOT a vectored handler: it is a frame-based SEH guard (an EXCEPTION_REGISTRATION pushed on fs:[0], handler listed with .safeseh) used by levelfix/diag.rs (seh::call, read_u32, read_cstr). The vectored handler is main.rs:260 veh_logger (AddVectoredExceptionHandler(1, ...), registered first)..
 - **What it must preserve:** seh::call: saves ebx/esi/edi/ebp, unwinds the frames above with RtlUnwind, resumes after the call with edx = 1; Rust frames between are not dropped (documented)
-- **Callers and reach:** seh::call / read_u32 / read_cstr: levelfix/diag.rs only (the six OPFOR level-load guards / probes). veh_logger: every exception in the process.
+- **Callers and reach:** seh::call / read_u32 / read_cstr: levelfix/diag.rs only (the six level-load guards / probes taken from the retired OPFOR DLL). veh_logger: every exception in the process.
 - **Why it exists:** root cause **n/a**: Infrastructure, not a fault guard.
-- **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`); main.rs:260 AddVectoredExceptionHandler(1, veh_logger); OPFOR levelfix.cpp:827 AddVectoredExceptionHandler(0, &CrashLogger) // last among the vectored handlers.
-- **OPFOR:** levelfix.cpp CrashLogger: AddVectoredExceptionHandler(0, ...) - registered LAST among vectored handlers; GuardEnter/GuardLeave = seh::enter/leave. The Rust VEH differs: registered first.
+- **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`); main.rs:260 AddVectoredExceptionHandler(1, veh_logger); the retired OPFOR DLL levelfix.cpp:827 AddVectoredExceptionHandler(0, &CrashLogger) // last among the vectored handlers.
 - **Risks and defects found by HK0:**
-  - veh_logger is registered first (AddVectoredExceptionHandler(1, ...)), so it logs first-chance faults that a frame handler would handle: every IsBadReadPtr / IsBadWritePtr probe that hits bad memory (PS/VS_BIND views, trie / pool / list guards) and any engine or driver __try fault is written as a "CRASH" line. OPFOR registers last (0).
+  - veh_logger is registered first (AddVectoredExceptionHandler(1, ...)), so it logs first-chance faults that a frame handler would handle: every IsBadReadPtr / IsBadWritePtr probe that hits bad memory (PS/VS_BIND views, trie / pool / list guards) and any engine or driver __try fault is written as a "CRASH" line. The retired OPFOR DLL registers last (0).
   - veh_logger formats strings, allocates and appends to opfor_crash.log inside the handler: on 0xC00000FD (stack overflow) there is no stack for that, and on 0xC0000374 or a fault inside the heap with its lock held the allocation can deadlock.
   - veh_logger reads 64 stack words and, at 0x49EA77, [edi+4] and its name pointer without fault protection: a fault inside the handler re-enters exception dispatch.
   - seh::call resuming after a fault in an engine call abandons any engine lock taken by the unwound frames (engine C++ does not release them on SEH unwind): a later deadlock instead of a crash.
@@ -359,14 +357,13 @@ bad, and that memory is later freed through another allocator.
 - **Why it exists:** root cause **n/a**: Helpers.
 - **A better hook:** seh::read_u32-style frame-guarded reads (already in seh.rs) instead of IsBad*Ptr
 - **Evidence:** spec rules RNDR-CRASH-2 (`<suite>/spec/engine/rendering.md`); mod.rs:45-155; crates/opfor-host/build.rs:44 /LARGEADDRESSAWARE.
-- **OPFOR:** levelfix.cpp ViewLooksLive / ViewLooksLiveSlow (SEH, QueryInterface-in-same-module check, up to 4 module ranges); no IsBad* use
 - **Risks and defects found by HK0:**
   - IsBadWritePtr tests by writing back the bytes it reads (a read-modify-write probe): on a pool header or trie node another thread is writing, it can undo that write.
   - IsBad*Ptr touching a PAGE_GUARD page consumes the guard (a wild pointer into another thread's stack guard page breaks that stack's growth later); Microsoft documents both functions as unsafe and obsolete.
   - They only detect unmapped pages: freed-but-committed heap passes, so use-after-free is not caught - the corruption they react to is mostly in committed memory.
   - Each probe that faults is logged as a CRASH by the first-registered VEH (lf.seh.seh).
   - The callers' own range tests disagree (0x01000000, 0x02000000, 0x50000000, 0x60000000, 0x7FFF0000) and several reject the LAA host's upper 2 GB outright.
-  - view_looks_live: fast path trusts any vtable in the first cached module and skips OPFOR's QueryInterface-in-module check; only one module range is kept.
+  - view_looks_live: fast path trusts any vtable in the first cached module and skips the retired OPFOR DLL's QueryInterface-in-module check; only one module range is kept.
 - **How it is verified:** static: done; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines; HK1b: cargo test opfor-host levelfix::ptr::tests; live L2: no guard hit for valid memory above 0x7FFF0000 (the hit lines)
 - **Verdict (HK0):** **replace**, confidence high.
 - **History:** added 2026-11-26 68d3323 initial battlefield-opfor Rust workspace; changed 2026-11-27 911dea4 modularize levelfix; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counters - the helpers count nothing themselves: each guard counts its own reject; changed 2026-11-28 by HK1b: the pointer test is levelfix::ptr's large-address-aware rule (PTR_MIN 0x10000 .. PTR_END 0xFFFE0000): the old 0x7FFF0000 cap and the 0x400000 / 0x01000000 / 0x02000000 floors are gone, and no range below 0x60000000 is trusted without the readable check (opfor_is_bad_* or, where the guard had none, opfor_ptr_bad_slot).
@@ -376,5 +373,5 @@ bad, and that memory is later freed through another allocator.
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/levelfix_render_ui.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

@@ -1,6 +1,17 @@
-# Host core: the mapping, the frame hook, the menu dispatcher, the start queue
+---
+title: "Host patches: host core"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: host core
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 25 sites: 18 keep, 4 fix, 3 retire.
+Covers: host core: the mapping, the frame hook, the menu dispatcher, the start queue.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 25 sites: 18 keep, 4 fix, 3 retire.
 
 The host's own machinery: the image mapping and TLS index, the in-memory transport, the scoring minimum, the UI
 manager's per-frame flag update (0x92A160, the host's frame callback), the main-menu FSCommand dispatcher (0x77BC10),
@@ -8,7 +19,7 @@ the start-request queue (0x951E00), the engine functions the host calls by addre
 that are not the network guard or the user-data redirect (the VFS's file functions, OutputDebugStringA,
 SwitchToThread, the Bink open, CreateWindowExA).
 
-**HK0's findings.** The transport stub and the five scoring-minimum patches are byte for byte OPFOR's and correct.
+**HK0's findings.** The transport stub and the five scoring-minimum patches are byte for byte the retired OPFOR DLL's and correct.
 The frame hook's main-menu pointer is never cleared, though 0x909710 deletes that screen and nulls UI +0x82B24 when a
 level loads: read [UI + 0x82B24] each frame and check its vtable (0x142B4E8) instead. The quit path calls
 `process::exit` mid-frame, which skips the persistence save. The TLS index write makes the exe's 9 TLS bytes share
@@ -56,15 +67,14 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 **What it is.** With the session's local flag set, the client picks the in-memory link (mode 0) instead of a socket transport, so the offline multiplayer host runs inside one process.
 
 - **Site:** in DC0's function 0x0054AEE0 (spec_createClient), 207 bytes, +0x4C; original `84 DB 74 04 33 ED EB 0E 33 D2 38 54 24 1C 0F 95 C2 83 C2 01 8B EA`; patch: E9 <rel32 to a 33-byte VirtualAlloc stub> + 17 x 90; the stub: test bl,bl / jnz inmem / cmp byte [esp+18h],0 / jnz inmem / xor edx,edx / cmp [esp+1Ch],dl / setnz dl / inc edx / mov ebp,edx / jmp 0x54AF42; inmem: xor ebp,ebp / jmp 0x54AF42.
-- **Gate:** always (OPFOR: ini [patches] local_inmemory_transport=1, default 1) (era `all`).
+- **Gate:** always (retired OPFOR DLL: ini [patches] local_inmemory_transport=1, default 1) (era `all`).
 - **Convention:** mid-function in Session::createClient (registers live: ebx = single-player byte, ebp = the transport mode being chosen, esp-relative flags at +0x18 (local, session +0xD4) and +0x1C (+0xD5)).
 - **What it must preserve:** ebp gets the transport mode, edx is left as the original leaves it on each path; esp unchanged (jmp, not call). `inc edx` instead of `add edx,1` leaves CF untouched, and nothing at 0x54AF42 reads flags. The replaced bytes hold two rel8 branches, but they are re-implemented in the stub, not copied: correct.
 - **Callers and reach:** 1 per DC0: Session::startLocalSession 0x565450
 - **Why it exists:** root cause **engine**: the PC client only offers a socket transport for a hosted MP session; the in-memory mode exists (single player uses it) but only behind the single-player byte
 - **Evidence:** spec rules MOD-HOST-1 (`<suite>/spec/engine/module.md`), NET-SES-3 (`<suite>/spec/engine/network.md`); DC0 0x54AEE0 spec_createClient, sole caller 0x565450; bytes verified equal in frostbite.bin; spec network.md NET-SES-3 lines 52-60.
-- **OPFOR:** src/dll/patches.cpp:42-72 PatchLocalTransport: same stub byte for byte; OPFOR gates it on the ini key
 - **Risks and defects found by HK0:**
-  - No ini opt-out: OPFOR and MOD-HOST-1 document `[patches] local_inmemory_transport`; the host applies it unconditionally (low impact, it is always wanted offline).
+  - No ini opt-out: the retired OPFOR DLL and MOD-HOST-1 document `[patches] local_inmemory_transport`; the host applies it unconditionally (low impact, it is always wanted offline).
 - **How it is verified:** static: disassemble the stub bytes in hooks.rs:448-471 against the original; live: offline host log shows a local session with no socket bind
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace; no round named); audited 2026-11-27 by HK0.
@@ -77,16 +87,15 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 **What it is.** Removes the "fewer than 4 clients: no scoring / stats" rule so offline matches with bots score as a full server.
 
 - **Site:** in DC0's function 0x00865D70 (spec_join_handler), 494 bytes, +0x1C6; original `83 F8 04 73`; patch: 83 F8 00 73 at each (cmp eax,0 makes the unsigned jae always taken).
-- **Gate:** always (OPFOR: ini [patches] offline_scoring=1) (era `all`).
+- **Gate:** always (retired OPFOR DLL: ini [patches] offline_scoring=1) (era `all`).
 - **Convention:** mid-function, after call 0x53F430 (client count); flags only.
 - **What it must preserve:** flags-only change, operand byte only: yes
 - **Callers and reach:** 0x865F36 in 0x865D70 (caller 0x653930); 0x86FD12 in 0x86FAD0 (0 static callers); 0x842E6A in 0x842E50 and 0x842E9A in 0x842E80 (0 static callers each, vtable use); 0x83B591 lies outside any DC0 function
 - **Why it exists:** root cause **engine**: the server counts only network clients (bots are not clients), so offline it always sees 1
 - **A better hook:** one patch at the count 0x53F430's callers is what it is; an alternative is answering the count with clients + bots, but that changes other readers
 - **Evidence:** spec rules MOD-PATCH-1 (`<suite>/spec/engine/module.md`); exe: each site is call 0x53F430 / cmp eax,4 / jae; spec module.md:131.
-- **OPFOR:** src/dll/patches.cpp:123-135 PatchOfflineScoring: same bytes, ini-gated
 - **Risks and defects found by HK0:**
-  - No ini opt-out (OPFOR's offline_scoring).
+  - No ini opt-out (the retired OPFOR DLL's offline_scoring).
   - `installed += 1` is counted when all five bytes match, even if a write fails (patch_verified results are dropped).
   - Duplicated in crates/opfor-dll/src/gamemode.rs (the proxy DLL).
   - 0x83B591 is in no DC0 function: flag for DC0.
@@ -108,7 +117,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** 1 per DC0: 0x959900 (the UI manager update, main thread)
 - **Why it exists:** root cause **n/a**: a scheduling anchor, not a fix
 - **Evidence:** spec rules MOD-BRWS-1 (`<suite>/spec/engine/module.md`); exe 0x909710-0x90974B: virtual delete of [ui+0x82B24], then +0x82B24 = 0; exe 0x951D8F: the screen (0x1D50 bytes, vtable 0x142B4E8) stored at ui+0x82B24; UiFlags itself tests ui+0x82B24 at 0x92A1A1.
-- **OPFOR:** src/dll/ui_frame.cpp (same anchor)
 - **Risks and defects found by HK0:**
   - MENU_SELF (the main-menu screen captured in the dispatcher) is never cleared: 0x909710 deletes that screen and nulls ui+0x82B24 on level load, so the per-frame era-switch dispatch, the held changeResolution, the intro watchdog and run_main_menu_command can call 0x77BC10 / 0x7438B0 on a freed object. Read [ui+0x82B24] (vtable 0x142B4E8) each frame instead.
   - Exit from the custom menu calls std::process::exit(0) inside the engine frame: no engine shutdown, no persistence save, and the async logger thread may drop the last lines.
@@ -133,7 +141,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **n/a**: command routing anchor
 - **A better hook:** XBM0 / MC0: the menu callback 0xFA5380 (pointer 0x1BEAAF8) sees every movie's commands before the screens; the per-era command table should move there, keeping this detour only for main-menu cases
 - **Evidence:** spec rules MENU-HUD-5 (`<suite>/spec/engine/menus.md`), MENU-RT-7 (`<suite>/spec/engine/menus.md`), MENU-RT-8 (`<suite>/spec/engine/menus.md`), MOD-BRWS-1 (`<suite>/spec/engine/module.md`), NET-SES-1 (`<suite>/spec/engine/network.md`); exe ret 8; exe 0x77C17B-0x77C1DC and 0x77C21A-0x77C278: split on "," (0x5175F0), then reads the second element without a count check.
-- **OPFOR:** src/dll/server_browser.cpp / profile.cpp: same dispatcher
 - **Risks and defects found by HK0:**
   - requestLBList / requestFLList with an empty or comma-less argument over-read the split result at 0x77C16F / 0x77C20E (XB3D0 C); the detour is the place to shim them and does not yet.
   - MENU_SELF is captured here but never released (see core.hooks.ui_flags).
@@ -157,7 +164,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **data**: the console eras' intro list holds an entry that never reports finished (a missing PC movie, or the background movie BF1943 starts before legal)
 - **The fix that would retire it:** stage the console menus with the PC intro list entries that exist (or none), so the list ends by itself; then retire the forced path
 - **Evidence:** spec rules MENU-RT-8 (`<suite>/spec/engine/menus.md`); exe 0x76038E-0x7603B2: stop_a(screen), stop_b(screen), index += 1, send exitIntroState.
-- **OPFOR:** absent (new in battlefield-opfor 2c46139)
 - **Risks and defects found by HK0:**
   - Called with MENU_SELF, which can be a freed screen (see core.hooks.ui_flags); read ui+0x82B24 instead.
 - **How it is verified:** live: L-MC1 (watch ui+0x82CC8 after legalDone on BF1943)
@@ -179,7 +185,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **data**: as stop_movies_a
 - **The fix that would retire it:** as stop_movies_a
 - **Evidence:** spec rules MENU-RT-8 (`<suite>/spec/engine/menus.md`); exe 0x760395.
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Same stale-screen risk (MENU_SELF).
 - **How it is verified:** live: L-MC1
@@ -201,7 +206,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **n/a**: the engine's own event path
 - **A better hook:** factor every host sender (server_browser, onslaught_hud, stats_screens, hooks) into one event module (XBM0 1.3 step 3)
 - **Evidence:** spec rules MENU-EVT-1 (`<suite>/spec/engine/menus.md`), MENU-EVT-2 (`<suite>/spec/engine/menus.md`), MOD-HOST-1 (`<suite>/spec/engine/module.md`); exe ret 4, prologue sub esp,0Ch / push ebp / mov ebp,ecx.
-- **OPFOR:** src/dll/bc2.h:96 (same function)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static
 - **Verdict (HK0):** **keep**, confidence high.
@@ -221,7 +225,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** 62 per DC0 (the menu getters)
 - **Why it exists:** root cause **n/a**: engine value constructor
 - **Evidence:** spec rules MENU-EVT-4 (`<suite>/spec/engine/menus.md`), MOD-MODE-1 (`<suite>/spec/engine/module.md`); exe 0xF7C5D0: jmp 0x12F1F90.
-- **OPFOR:** src/dll/gamemode.cpp: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static
 - **Verdict (HK0):** **keep**, confidence high.
@@ -241,7 +244,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** 1 per DC0: 0x959900 (UI update, main thread, every frame)
 - **Why it exists:** root cause **n/a**: the one place every start passes
 - **Evidence:** spec rules BOT-DIF-4 (`<suite>/spec/engine/bot_ai.md`), CAMP-SAVE-1 (`<suite>/spec/engine/campaign.md`), MOD-HOST-1 (`<suite>/spec/engine/module.md`), NET-SES-1 (`<suite>/spec/engine/network.md`), SET-BIN-1 (`<suite>/spec/engine/settings.md`); exe 0x95253C plain ret.
-- **OPFOR:** src/dll/opfor.cpp:249-292 NoteQueuedStarts + dev trigger: same, but OPFOR also applies the per-level licence decision here
 - **Risks and defects found by HK0:**
   - The per-level licence decision (WW2 licence items only on WW2 levels) is deliberately deferred (TODO); until then persistence.rs grants licences globally (MV0 finding 3).
   - F9 uses GetAsyncKeyState bit 0 (the "pressed since last call" bit, shared process-wide), which can miss or double a press.
@@ -263,7 +265,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** host, from the extern getter detour
 - **Why it exists:** root cause **engine**: the PC stats screens read EA's online holder
 - **Evidence:** spec rules MOD-PERS-1 (`<suite>/spec/engine/module.md`), MENU-EVT-4 (`<suite>/spec/engine/menus.md`); exe 0x90CAC0: the engine's own list builder calls MakeArray(7, row) per row, then MakeArray(n, rows).
-- **OPFOR:** src/dll/stats_screens.cpp: same
 - **Risks and defects found by HK0:**
   - unlockGrid answers every item unlocked, SPECACT and promo weapons included (licence ruling).
   - Reads the online singleton 0x15713D8 +0x54 -> +0x2860 (veteran) with only a null check.
@@ -286,7 +287,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **engine**: a console menu sends changeResolution during boot; DXGI then waits on the window thread, which spins on the render job
 - **The fix that would retire it:** the BF1943 menu staging could drop its boot-time changeResolution
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`); exe 0x95B892: mov ecx,[0x1572A60] / call [vtable+0xA4].
-- **OPFOR:** absent (new; fixes the BF1943 boot hang with wndthread)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live: BF1943 boot with a stored resolution
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -306,7 +306,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** 4 call sites in the exe, all job waits: 0x508C95, 0x508CD1, 0x508D15, 0x508D51 (and an unused import thunk 0xC5529E)
 - **Why it exists:** root cause **engine**: the main thread owns the window but spins on the render job while Present waits on that thread
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`); IAT slot 0x1405268 users: only the four waits.
-- **OPFOR:** absent
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** live: changeResolution during the BF1943 boot
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -327,7 +326,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **n/a**: host overlay; not an exe site
 - **A better hook:** the engine's own present call (the render job) or the XBM0 console-menu route that makes the overlay unnecessary
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`); dx_overlay.rs:482-596; HOOK_INSTALLED guards a second install.
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Writes a slot of dxgi.dll's shared vtable from a throw-away D3D11 device created inside the engine's CreateWindowEx: every other swap chain (and other overlays' hooks) goes through it.
   - Never reached on the Dx9 renderer, so the custom menus are invisible there.
@@ -350,7 +348,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Why it exists:** root cause **n/a**: manual mapping has no loader TLS setup
 - **A better hook:** give the exe a block of its own: place FROSTBITE_TLS_SLOT0 first in .tls (a .tls$AAA section) or hook the one user 0x5185F0 to call GetCurrentProcessorNumber directly
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`); frostbite.bin TLS directory: AddressOfIndex 0x187AC7C, template 9 bytes, callbacks 0; exe 0x5185F0-0x51863F; OPFOREngine.exe (engine dir build) TLS template: 00x8 FF FF FF FF ....
-- **OPFOR:** n/a (OPFOR runs in the real exe)
 - **Risks and defects found by HK0:**
   - Slot 0 is the host's whole TLS block, whose first bytes are Rust's thread locals, not FROSTBITE_TLS_SLOT0 (the main.rs comment claims .tls$AAA; nothing places it there). The built OPFOREngine.exe template has FF FF FF FF at +8, so the exe reads "initialised" with a null pointer and gets processor 0; any host write to bytes +4..+8 makes the exe call that value as a function.
   - Latent: 0x5185F0 has no static reference, so it may be dead code; prove it before relying on that.
@@ -373,7 +370,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** none found statically (HK0); possibly dead code, replaced either way.
 - **Why it exists:** root cause **n/a**: the host maps the exe by hand, so the exe gets no TLS block; its `_tls_index` (0x187AC7C) stays 0, the host's own block, whose first bytes are Rust's thread locals (see `core.main.tls_index`).
 - **Evidence:** exe 0x5185F0 - 0x518642: `fs:[0x2C][_tls_index]`, +8 an "initialised" byte, +4 the cached GetProcAddress(kernel32, GetCurrentProcessorNumber), called when non-null, else 0.
-- **OPFOR:** n/a (OPFOR runs in the real exe).
 - **Risks and defects:** none known; the processor number is what the original returns once its cache is filled.
 - **How it is verified:** static: the prologue match (host log `exe TLS: the TLS user 0x005185F0 replaced (GetCurrentProcessorNumber): true`); the HK1c table test checks the address and prologue.
 - **Verdict (HK1a):** **keep**, confidence medium.
@@ -393,7 +389,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** main.rs:339, before every hook
 - **Why it exists:** root cause **n/a**: the host design
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`); frostbite.bin: no BASERELOC, no LOAD_CONFIG, no delay imports, TLS 9 bytes, .rsrc 0x1849000.
-- **OPFOR:** n/a
 - **Risks and defects found by HK0:**
   - Nothing checks that the arena actually spans 0x400000-0x1D13000: VirtualProtect succeeds on any host page, so a linker change would map the exe over host data silently (main.rs only logs the arena address).
   - The header page stays PAGE_READWRITE.
@@ -417,7 +412,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** userdata.cpp traces CreateFileA; VFS is new
 - **Risks and defects found by HK0:**
   - A redirected target is passed back to CreateFileA as UTF-8 bytes (CString from to_string_lossy): a non-ASCII install or Documents path opens the wrong file; call CreateFileW with the wide target instead.
   - from_ansi_ptr decodes the game's ANSI path as UTF-8 (lossy) before routing: non-ASCII game paths do not match the router.
@@ -439,7 +433,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -459,7 +452,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Same UTF-8-to-ANSI target problem as CreateFileA.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
@@ -480,7 +472,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - BFBC2Game.exe does not import GetFileAttributesW: the override never matches (dead).
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
@@ -501,7 +492,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Not imported by the exe: dead override.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
@@ -522,9 +512,8 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** levelfix.cpp import slot (logged with callers)
 - **Risks and defects found by HK0:**
-  - MOD-FIX-1 lists 0x140533C as a levelfix diag slot (logged with callers) in OPFOR; in bfo levelfix::diag does not claim it, so this one wins - fine, but the caller address OPFOR logged is lost.
+  - MOD-FIX-1 lists 0x140533C as a levelfix diag slot (logged with callers) in the retired OPFOR DLL; in bfo levelfix::diag does not claim it, so this one wins - fine, but the caller address the retired OPFOR DLL logged is lost.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
@@ -543,7 +532,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -563,7 +551,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-BFO-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Era read at each call from hooks::STATE (fine); returns null for skipped movies - the caller must accept a failed open (it does for missing files).
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
@@ -584,7 +571,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
 - **Verdict (HK0):** **keep**, confidence high.
@@ -604,7 +590,6 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Callers and reach:** the exe's calls through the import slot
 - **Why it exists:** root cause **n/a**.
 - **Evidence:** spec rules MOD-IMP-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** absent
 - **Risks and defects found by HK0:**
   - Not imported by the exe: dead override.
 - **How it is verified:** static: the exe's import table (pefile); live: host log 'overrides'
@@ -616,5 +601,5 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/host_core.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).

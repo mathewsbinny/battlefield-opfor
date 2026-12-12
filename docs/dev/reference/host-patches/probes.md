@@ -1,6 +1,17 @@
-# Probes: diagnostics, kill probes, the pathfinder counters, force_ai
+---
+title: "Host patches: probes"
+type: reference
+audience: developer
+status: current
+owner: host
+last-reviewed: 2026-12-12
+applies-to: BFBC2Game.exe 795745
+---
+# Host patches: probes
 
-**Status:** **written** (round HK0, 2026-11-27; static audit, no live run). 24 sites: 14 keep, 7 retire, 2 fix, 1 replace.
+Covers: probes: diagnostics, kill probes, the pathfinder counters, force_ai.
+
+**Static only:** checked against the executable and its decompiled database, not in a live run. 24 sites: 14 keep, 7 retire, 2 fix, 1 replace.
 
 What the host measures and the diagnostic hooks it keeps: `levelfix/diag.rs`'s six level-load hooks (the AI sphere
 query, the reference reader, the asset user, the partition load, the kit lookup, the team kit), the kill probes,
@@ -59,9 +70,8 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **n/a**: diagnostic
 - **A better hook:** the match count is the return value of the one call inside 0x637770; a call-site redirect there would avoid a function detour, but the gain is nil for a dev probe
 - **Evidence:** spec rules MOD-WW2-1 (`<suite>/spec/engine/module.md`), SND-EVT-3 (`<suite>/spec/engine/audio.md`); MOD-WW2-1 row: [debug] vo_probe=0.
-- **OPFOR:** src/dll/voprobe.cpp MatchDetour: same
 - **Risks and defects found by HK0:**
-  - The probe log line omits the caller (OPFOR logs _ReturnAddress), which was the useful part for finding who raises an event.
+  - The probe log line omits the caller (the retired OPFOR DLL logs _ReturnAddress), which was the useful part for finding who raises an event.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
@@ -81,10 +91,9 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **n/a**: diagnostic
 - **A better hook:** the game-message manager subscription (game context 0x547BF0 +0x18, vfunc +8, as airraid.rs's listener) could observe events without a code detour
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-GS-2 (`<suite>/spec/engine/bot_ai.md`); bc2tools exedb 0x870070: 'No function at or named 0x870070'; call 0x870070 at 0x87164B.
-- **OPFOR:** src/dll/killprobe.cpp: same address and bytes
 - **Risks and defects found by HK0:**
   - DC0 coverage gap: the dispatcher 0x870070 (about 0x1190 bytes, ret 4 at 0x8711F6) is not a DC0 function although spec rules cite it - add it to DC0.
-  - safe_read_u32 only range-checks, it does not guard a fault (OPFOR used __try).
+  - safe_read_u32 only range-checks, it does not guard a fault (the retired OPFOR DLL used __try).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
@@ -103,7 +112,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** 0 per DC0; called from the dispatcher case at 0x870121
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-CTL-1 (`<suite>/spec/engine/bot_ai.md`), BOT-SCO-1 (`<suite>/spec/engine/bot_ai.md`), BOT-SCO-3 (`<suite>/spec/engine/bot_ai.md`), PERS-AWD-4 (`<suite>/spec/engine/persistence.md`), PERS-AWD-6 (`<suite>/spec/engine/persistence.md`); ret 0x18.
-- **OPFOR:** src/dll/killprobe.cpp: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence high.
@@ -123,7 +131,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** 1 per DC0: 0x86DC90
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-SCO-1 (`<suite>/spec/engine/bot_ai.md`), BOT-SCO-2 (`<suite>/spec/engine/bot_ai.md`), PERS-SCORE-1 (`<suite>/spec/engine/persistence.md`), SND-EVT-4 (`<suite>/spec/engine/audio.md`); ret 0x1C x2.
-- **OPFOR:** src/dll/killprobe.cpp: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence high.
@@ -143,9 +150,8 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** 2 per DC0: 0x86C070, 0x86D750
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-NEED-5 (`<suite>/spec/engine/ai.md`), BOT-SCO-2 (`<suite>/spec/engine/bot_ai.md`), PERS-SCORE-1 (`<suite>/spec/engine/persistence.md`), PERS-SCORE-2 (`<suite>/spec/engine/persistence.md`); ret 8.
-- **OPFOR:** src/dll/killprobe.cpp: same
 - **Risks and defects found by HK0:**
-  - The key string is read through from_ansi_ptr without a fault guard (OPFOR __try).
+  - The key string is read through from_ansi_ptr without a fault guard (the retired OPFOR DLL __try).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence high.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
@@ -166,7 +172,6 @@ and check the child index in 0x56C4E0 instead).
 - **The fix that would retire it:** the Stock-MP bots layer / level install could set HasAI in the level's LevelData DBX (bc2-install level build) so no code write is needed
 - **A better hook:** a data patch of the level (HasAI = true) instead of a code hook
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-START-1 (`<suite>/spec/engine/ai.md`), LVL-RT-1 (`<suite>/spec/engine/levels.md`); branch-target scan of 0x574FB0: no branch into 0x575047..0x57504C.
-- **OPFOR:** src/dll/forceai.cpp: same address and effect; differs: OPFOR runs it as an observer of the [debug] probes table (needs probes=1) and also logs Server.IsAiEnabled; ours is a standalone hook
 - **Risks and defects found by HK0:**
   - Logs on every level load (fine for dev).
 - **How it is verified:** static done; live: [dev] force_ai=1 on a stock MP map logs 'force_ai: level ... +0x3AE = 0 -> 1' and bots spawn
@@ -178,7 +183,7 @@ and check the child index in 0x56C4E0 instead).
 
 ### `probe.ai_runtime.set_ai_active`: 0x005958F0 (data_write)
 
-**What it is.** Writes HasAI = 1 again on AI set active (a confirmation; OPFOR found this site alone too late on stock MP).
+**What it is.** Writes HasAI = 1 again on AI set active (a confirmation; the retired OPFOR DLL found this site alone too late on stock MP).
 
 - **Site:** original `B8 01 00 00 00`; patch: E9 <rel32 to force_ai_set_active_entry>; entry reads arg1 at [esp+40] after pushad+pushfd, on_force_ai(arg1, 0).
 - **Gate:** ini [dev] force_ai (era `dev`).
@@ -188,7 +193,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: as has_ai_test
 - **The fix that would retire it:** as has_ai_test
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-START-1 (`<suite>/spec/engine/ai.md`); forceai.cpp header: acting only at 0x5958F0 was too late.
-- **OPFOR:** src/dll/forceai.cpp: same (observer)
 - **Risks and defects found by HK0:**
   - Redundant once 0x575046 has run: 0x5958F0 is reached only after the HasAI test passed.
 - **How it is verified:** static done
@@ -210,7 +214,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: Napisal's PC Onslaught ports ship no <level>/Precomputed/<kind>/SectorOffsets asset; the loader then returns a default object
 - **The fix that would retire it:** the navmesh / path-data pipeline should emit a SectorOffsets asset for every level it ships path data for
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-KY-1 (`<suite>/spec/engine/ai.md`), HPD-USE-2 (`<suite>/spec/formats/hpd.md`); pushad frame: saved eax at [esp+28], +4 for pushfd = [esp+32] - correct.
-- **OPFOR:** src/dll/sectoroffsets.cpp: same address and register use (observer; needs [debug] probes=1)
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done; retire after the converter emits SectorOffsets and an ONS level loads with the expected offsets
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -231,7 +234,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: as take_sector_x
 - **The fix that would retire it:** as take_sector_x
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`), AI-KY-1 (`<suite>/spec/engine/ai.md`), HPD-USE-2 (`<suite>/spec/formats/hpd.md`).
-- **OPFOR:** src/dll/sectoroffsets.cpp: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** as take_sector_x
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -252,9 +254,8 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **n/a**: diagnostic
 - **A better hook:** the pathfinder objects' own state (+0x110 failure code, +0x3BA result, +0x10C) could be sampled per interval from the Kynapse manager [0x1894718]+0x10 instead of nine mid-function hooks
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`); ret 0xC x2.
-- **OPFOR:** src/dll/unitcounters.cpp (observer of probes 0x0107FE80): same address, same pathfinder register (ecx)
 - **Risks and defects found by HK0:**
-  - UNITS map is unbounded (OPFOR caps at 512).
+  - UNITS map is unbounded (the retired OPFOR DLL caps at 512).
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
 - **History:** added 2026-11-27 911dea4; audited 2026-11-27 by HK0.
@@ -274,7 +275,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **n/a**: diagnostic
 - **A better hook:** the result is stored in [esi+3BAh] / [esi+3BCh] by the next instructions - readable from the pathfinder object
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** unitcounters.cpp + probes.cpp 0x010B1C07: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -294,7 +294,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** Flat_compute is called by 0x107FE80
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`); branch-target scan of 0x107F620-0x107FE75.
-- **OPFOR:** probes.cpp / unitcounters.cpp: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -314,7 +313,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as pf_compute_false
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -334,7 +332,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as above
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -354,7 +351,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as above
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:**
   - Start-not-in and dest-not-in share kind 4, so the two causes cannot be told apart in the dump.
 - **How it is verified:** static done
@@ -375,7 +371,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as above
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -395,7 +390,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as above
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -415,7 +409,6 @@ and check the child index in 0x56C4E0 instead).
 - **Callers and reach:** as above
 - **Why it exists:** root cause **n/a**: diagnostic
 - **Evidence:** spec rules MOD-DEV-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** static done
 - **Verdict (HK0):** **keep**, confidence medium.
@@ -437,7 +430,6 @@ and check the child index in 0x56C4E0 instead).
 - **The fix that would retire it:** the console level converter's cull-tree rebuild (CULL-SLOT-3) - once every shipped level's cull tree is rebuilt, the swallow can go
 - **A better hook:** the walk 0x56C4E0 itself (a bounds check on the child index) would be narrower than swallowing any fault in the whole query
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), AI-CRASH-1 (`<suite>/spec/engine/ai.md`), ONS-CAP-2 (`<suite>/spec/engine/onslaught.md`); AI-CRASH-1 (console Nelson Bay crash 2026-10-29).
-- **OPFOR:** src/dll/levelfix.cpp SphereQueryDetour: same (also logs 200 always)
 - **Risks and defects found by HK0:**
   - Blanket swallow of every fault in a 3-caller query, with the engine left mid-walk (RtlUnwind of engine frames) - can hide real corruption.
   - 200 query lines are logged on every play session; the trace is a diagnostic and should be behind [debug].
@@ -460,7 +452,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: console input data (action maps) in PC levels carries reference elements without a ref attribute (Valparaiso / Nelson Bay Onslaught ports)
 - **The fix that would retire it:** the console-to-PC level converter must give such seats PC input or emit ref="null"; then retire
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), LOAD-PART-2 (`<suite>/spec/engine/loading.md`), XCONS-STG-2 (`<suite>/spec/transforms/console.md`); LOAD-PART-2.
-- **OPFOR:** src/dll/levelfix.cpp RefReadDetour: same
 - **Risks and defects found by HK0:**
   - Reads flags as a u32 from a u8 pointer (harmless over-read).
 - **How it is verified:** retire once no shipped level logs 'reference without ref attribute'
@@ -483,7 +474,6 @@ and check the child index in 0x56C4E0 instead).
 - **The fix that would retire it:** the level builder's bundle-completeness check (every referenced asset resolves)
 - **A better hook:** the host's vectored crash logger already sees the fault; the object pointer is in a register there, so this per-call SEH frame could be folded into the crash logger
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), LOAD-PART-3 (`<suite>/spec/engine/loading.md`), XCONS-STG-2 (`<suite>/spec/transforms/console.md`); LOAD-PART-3.
-- **OPFOR:** src/dll/levelfix.cpp AssetUserDetour: same
 - **Risks and defects found by HK0:**
   - A per-call SEH frame on every call, in play installs, for a log line.
 - **How it is verified:** static done
@@ -505,7 +495,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: LOAD-PART-1: streamed wave data placed in a level bundle is read as a partition
 - **The fix that would retire it:** bc2-install level build keeps streamed waves out of level bundles (SND-STRM-1)
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`), LOAD-PART-1 (`<suite>/spec/engine/loading.md`); call at 0x4B5F7F, return 0x4B5F84.
-- **OPFOR:** src/dll/levelfix.cpp PartitionLoadDetour: same
 - **Risks and defects found by HK0:**
   - The frame layout (+0x228 name buffer, +0x80 name pointer, +0x2C) is that of the caller 0x4B56A0 (call at 0x4B5F7F) only; a fault reached from the other three callers logs garbage - check the return address (0x4B5F84) before reading the frame.
 - **How it is verified:** static done
@@ -527,9 +516,8 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: Wake's spawn list carries empty kit entries (the WW2 kit data), which the kit menu and spawn request look up with a null key
 - **The fix that would retire it:** the WW2 kits / wake_level spawn-list conversion should not emit empty kit slots; then retire
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`); 0x7785D2 call 0x5DEB30 -> 0x7785D7; 0x752451 call -> 0x752456 mov ebx,[eax+64h].
-- **OPFOR:** src/dll/levelfix.cpp KitLookupDetour: same (return-address test)
 - **Risks and defects found by HK0:**
-  - EMPTY_KIT_ENTRY is one shared writable static; if a caller writes into the returned entry the next caller sees it (same in OPFOR).
+  - EMPTY_KIT_ENTRY is one shared writable static; if a caller writes into the returned entry the next caller sees it (same in the retired OPFOR DLL).
   - DC0 region around 0x7785D7 is an orphan fragment (0x777C37, 'found by orphan') - flag for DC0.
 - **How it is verified:** retire once Wake logs no 'kit lookup with no key'
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -550,7 +538,6 @@ and check the child index in 0x56C4E0 instead).
 - **Why it exists:** root cause **data**: Wake's WW2 kits' SoldierAsset objects not registered in [0x156D500]
 - **The fix that would retire it:** the WW2 soldier / kit conversion registering each kit's soldier
 - **Evidence:** spec rules MOD-FIX-1 (`<suite>/spec/engine/module.md`).
-- **OPFOR:** src/dll/levelfix.cpp TeamKitDetour: same
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** retire once no 'has no registered soldier' line on WW2 levels
 - **Verdict (HK0):** **retire**, confidence medium.
@@ -561,5 +548,5 @@ and check the child index in 0x56C4E0 instead).
 
 - `<suite>/spec/engine/module.md` (MOD-SITE-1 - MOD-SITE-4, MOD-FIX-1, MOD-FIX-2, MOD-BFO-1 and the MOD-* tables), `<suite>/spec/engine/crashes.md`.
 - The table: `<suite>/spec/engine/patch_sites/probes.toml`; checked by `python <suite>/spec/probes/patch_sites.py --check --bfo <this checkout>`.
-- The HK0 report: [../../research/rounds/HK0_REPORT_2026-11-27.md](../../research/rounds/HK0_REPORT_2026-11-27.md).
+- The HK0 report: ../../research/rounds/HK0_REPORT_2026-11-27.md.
 - DC0, the private decompiled database: `<suite>/tools/exedb/README.md` (addresses only are quoted here).
