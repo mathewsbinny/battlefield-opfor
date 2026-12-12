@@ -8,7 +8,7 @@ When BF1943's Wake Island was first drawn by BFBC2's renderer, almost every visu
 causes, each a place where the port kept something of the BFBC2 donor that did not fit BF1943's code or data. This
 article lists those classes once, with the rule that now prevents each one, and the state of every symptom the
 user reported. The dated reports stay as the sources, with their numbers and evidence. The renderer itself and the
-translator are described in [rendering-shaders.md](rendering-shaders.md).
+translator are described in [rendering-shaders.md](rendering-and-shaders.md).
 
 States: **seen fixed** (the user saw it fixed in game), **built** (installed and checked offline, never seen in
 game), **open**, **superseded** (later work replaced the approach).
@@ -29,7 +29,7 @@ game), **open**, **superseded** (later work replaced the approach).
 | C10 | Particle atlases | Wake shipped mp_005's emitter atlases, but its emitters were authored against 13 other atlases (361 of 441 pointed elsewhere). | One merged atlas pair and the emitters re-pointed, proven image by image (`emitteratlas`, 2026-11-09). | built 2026-11-09 |
 | C11 | Address-register timing | `MAXA` / `MAXAS` set a0 before the co-issued half read it: the first-person arms drew as shards, the flags' corners spiked, the Sherman's tracks tore. | Suite `7fc8903` (2026-11-15). | built 2026-11-15 (offline per-bone test palette) |
 | C12 | Shared decals | The shared VehicleDecals layer printed lettering on the Willys' road-wheel rims. | A wheel-part mask on the one Willys metal entry (Dx10 / 11). | built 2026-11-11 |
-| C13 | UI map passes | The combat-area overlay blacked out the pause map outside the play area; the image's clamped edges streaked. | The host's overlay skip (0x921CF7) and the Wake ocean state (0x921CDB), both in [rendering-shaders.md](rendering-shaders.md#3-host-side-render-patches); the ocean shader rebuilt as an `AlphaTexture` clone on 2026-11-13. | seen working 2026-11-13 (unattended check) |
+| C13 | UI map passes | The combat-area overlay blacked out the pause map outside the play area; the image's clamped edges streaked. | The host's overlay skip (0x921CF7) and the Wake ocean state (0x921CDB), both in [rendering-shaders.md](rendering-and-shaders.md#3-host-side-render-patches); the ocean shader rebuilt as an `AlphaTexture` clone on 2026-11-13. | seen working 2026-11-13 (unattended check) |
 
 The pattern behind all of them is the conversion-depth rule: every repair lives in its producer, and
 `fidelity_checks.py`, the last step of OPFOR's `rebuild_all`, rejects each class's known bad state before any hash is
@@ -50,7 +50,7 @@ recorded ([CONVERSION_RECURRENCE_PREVENTION_2026-11-12.md](../research/opfor/CON
   are unconfirmed in game.
 - **Effects BFBC2 cannot express:** BF1943's aircraft-only flak proximity list (`VehicleDetonationTargets`), the
   emitters' `ClipScaleAlphaThreshold` and `OnCollisionSpeedThreshold`.
-- **Dx9** draws donors in OPFOR's pipeline (see [rendering-shaders.md](rendering-shaders.md#24-the-dx9-port)).
+- **Dx9** draws donors in OPFOR's pipeline (see [rendering-shaders.md](rendering-and-shaders.md#24-the-dx9-port)).
   GFX-01 / GFX-01b (2026-12-07, the user's ruling: the setting stays `auto`): the BFBC1 and BF1943 era folders'
   `settings.ini` keep `DxVersion=auto`, which the game resolves to Dx11, then Dx10, then Dx9 (renderer start-up
   0x5EF3B0: `SelectedRenderer_None` and `Dx11` try the Dx11 renderer 0x5EED40, then Dx10 0x5EEF60, then Dx9
@@ -76,7 +76,7 @@ Later work replaced these; the reviews still say the older thing.
 | The Kurogane is DICE's native vehicle | Built from BF1943's own data | 2026-11-13 |
 | The sky is Laguna Alta's panorama with Atacama's cloud planes | BF1943's own dome and translated programs (C9) | 2026-11-12 / 15 |
 | The air-raid bunker spawner is omitted | The air raid is on its own branch, on hold in the Pacific War queue | 2026-11-19 (priority order) |
-| Dx9 is not part of any update | Still true in OPFOR's pipeline; battlefield-opfor's install carries an out-of-tree Dx9 translation ([rendering-shaders.md](rendering-shaders.md#23-who-built-the-installed-databases)) | 2026-11-26 |
+| Dx9 is not part of any update | Still true in OPFOR's pipeline; battlefield-opfor's install carries an out-of-tree Dx9 translation ([rendering-shaders.md](rendering-and-shaders.md#23-who-built-the-installed-databases)) | 2026-11-26 |
 
 The hashes, test counts and `work/ww2/...` evidence folders the reviews cite are historical: the folders were deleted
 on 2026-11-13 by the user's call, and the levels have been rebuilt many times since (WW2-ORC1, 2026-11-23).
@@ -117,7 +117,7 @@ third-person eye joints and eye mask), [WAKE_ALL_VEHICLE_POSE_AUDIT_2026-11-12.m
 [WAKE_SEAT_ALIGNMENT_REANALYSIS_2026-11-12.md](../research/opfor/WAKE_SEAT_ALIGNMENT_REANALYSIS_2026-11-12.md)
 (seated but misaligned) and [WAKE_MACHINE_GUN_EXIT_REVIEW_2026-11-12.md](../research/opfor/WAKE_MACHINE_GUN_EXIT_REVIEW_2026-11-12.md)
 (the .30 cal's null input concept; exits present). Their current state is in
-[../eras/bf1943-pacific-war.md](../eras/bf1943-pacific-war.md) and the gap analysis.
+[../eras/bf1943-pacific-war.md](../eras/bf1943.md) and the gap analysis.
 
 ## Sources
 - The reports in section 4 (frozen; each carries a KB1 note on what is no longer true).

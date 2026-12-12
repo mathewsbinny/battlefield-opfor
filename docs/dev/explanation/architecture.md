@@ -13,7 +13,7 @@ Vietnam, BFBC1 and BFBC2, run in the BFBC2 PC engine (Frostbite 1.5, build 79574
 | `opfor-setup` | `Setup.exe` | 64 | the setup and porting wizard (native Win32 dialogs); stages BFBC2 read-only (Rome's DLLs no longer staged, bfo-fix3), ports BFBC1 and BF1943, deploys the host |
 | `opfor-cli` | `opfor-cli.exe` | 64 | staging, porting, UI / input parity, cache and hub tools, stock-MP AI authoring; links xenolith's MIT crates |
 | `opfor-host` | `OPFOREngine.exe` | 32 | the engine host: maps BFBC2Game.exe, import overrides (VFS, network guard, user data), menus, prompts, aimer, air raid, SP launcher, the start-queue hook, `levelfix/` guards |
-| ~~`opfor-dll`~~ | ~~`dinput8.dll`~~ | 32 | **retired** (round HK1a, 2026-11-28): removed from the workspace; Setup deletes a deployed copy, and the host loads the system's DINPUT8 ([trail](../engine/host-patching/opfor-dll.md)) |
+| ~~`opfor-dll`~~ | ~~`dinput8.dll`~~ | 32 | **retired** (round HK1a, 2026-11-28): removed from the workspace; Setup deletes a deployed copy, and the host loads the system's DINPUT8 ([trail](../../engine/host-patching/opfor-dll.md)) |
 | `opfor-vfs` | (library) | - | the per-era path router, the 4-mode table, the `package.mft` merger |
 | `opfor-apt` | (library) | - | the APT BIGF reader / writer, big- to little-endian `.const` conversion, the hub generator |
 
@@ -53,7 +53,7 @@ See [../issues/README.md](../issues/README.md) and [../issues/contradictions.md]
 | bfo-fix3 | merged 4036e32 | MV0's safety list: the network guard by resolved address (ordinals included), per-era user data, CREDITS / LICENSE, the start-queue hook at 0x951E00 and the `[dev]` trigger, OPFOR's missing engine guards, CA0's leftovers, small fixes; the licence logic deferred |
 | XM0 | merged 631ab54 | docs only (the KB's suite version, the README's xenolith link) |
 | DOC1 | merged b5cd19f | KB character fixes, links to the KB's own copies, the `<private>` placeholder |
-| HK0 | merged 38085e2 | the host-patching trail ([../engine/host-patching/README.md](../engine/host-patching/README.md)) and its report; the suite half (the patch-site table) is on the suite's unmerged `hk0` branch |
+| HK0 | merged 38085e2 | the host-patching trail ([../engine/host-patching/README.md](../reference/host-patches/README.md)) and its report; the suite half (the patch-site table) is on the suite's unmerged `hk0` branch |
 | bfo-fix4 | **issued** | the window thread on the engine's own message pump (BFBC1's InMenu hang), the display mode read as f32, exit diagnostics, BF1943's own HUD config and icons, a nested guard dropped |
 | HK1 | **issued** | HK0's fix plan: the UI frame hook, the level-era parser, the era setter's caller check; the `opfor-dll` crate removed |
 | XM1 | **issued** | CI, the toolchain pin (Rust 1.100.0, i686), the lock without the local patch, `launch.ini` as a template, router tests on a temp root |
@@ -65,4 +65,4 @@ See [../issues/README.md](../issues/README.md) and [../issues/contradictions.md]
 - `git log` of main and the round branches (2026-11-26 to 2026-11-28).
 - [MV0 report](../research/rounds/MV0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md), [HK0 report](../research/rounds/HK0_REPORT_2026-11-27.md).
 - [XM0 report](../research/rounds/XM0_REPORT_2026-11-27.md).
-- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](../research/bfbc/OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md).
+- [OPFOR_REHOSTED_ENGINE_ARCHITECTURE.md](architecture.md).

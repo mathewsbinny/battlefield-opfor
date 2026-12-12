@@ -5,7 +5,7 @@ how the host loads it, the engine events it feeds back, vehicles and seats, stee
 navigation.
 
 **Status:** written (CW13, 2026-12-04); offline only. The live run on three levels is planned in
-[../plans/causeway-live-run.md](../plans/causeway-live-run.md) and not yet done.
+[../plans/causeway-live-run.md](../how-to/run-a-live-bot-test.md) and not yet done.
 
 ## The pieces
 | Piece | Where | What |

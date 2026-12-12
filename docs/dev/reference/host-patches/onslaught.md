@@ -5,7 +5,7 @@
 The BFBC2-era Onslaught ports: the server browser's row mode text (0x956C61, ONSLAUGHT / AIR SUPERIORITY), the
 browser's engine calls, and the Onslaught stopwatch's HUD events (ONS-*). All three are correct; the row stub calls
 0x12FBB40, the real target behind the 0xF7C5C0 thunk. OPFOR's two browser redirects (0x956C2F, 0x95178F) and its
-`multiplayerMaps` builder hook (0x9421F0) are not ported: see [opfor-only.md](opfor-only.md).
+`multiplayerMaps` builder hook (0x9421F0) are not ported: see [opfor-only.md](sites-to-port.md).
 
 ## The sites
 

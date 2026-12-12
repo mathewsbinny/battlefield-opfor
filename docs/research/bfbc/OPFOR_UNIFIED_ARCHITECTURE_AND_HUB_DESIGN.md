@@ -14,16 +14,16 @@
 > BFBC1 and `BC1_Oasis` in BFBC2 (K7, settled 2026-11-28). The hub's menus follow the console-menu ruling (2026-11-27:
 > Xbox Live buttons removed, EA sign-in gates removed but never ownership checks, the native list screens fed, the
 > Gunrack and BFBC1's 3D minimap implemented, rounds GRK and MMAP) and the online-features ruling of 2026-11-28. The
-> UI rounds UI4-UI7 shrink to UI7 (review decision). Current truth: [../../eras/bfbc1.md](../../eras/bfbc1.md),
-> [../../engine/menus-apt.md](../../engine/menus-apt.md).
+> UI rounds UI4-UI7 shrink to UI7 (review decision). Current truth: [../../eras/bfbc1.md](../../dev/explanation/eras/bfbc1.md),
+> [../../engine/menus-apt.md](../../dev/explanation/engine/menus-and-apt.md).
 
 **Document version:** 1.0  
 **Date:** 2026-11-24  
 **Scope:** Architectural synthesis for unifying **Battlefield 1943**, **Battlefield: Bad Company 2 – Vietnam**, **Battlefield: Bad Company 1**, and **Battlefield: Bad Company 2** inside a single modular `project-opfor-bfbc2` PC client (`BFBC2Game.exe`, Frostbite 1.5, build 795745).  
 **Companion Specifications:**
 - [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) — Binary-verified Frostbite 1.0 spec, asset/schema diffs, terrain tile math, and BFBC1 porting roadmap
-- [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md) — Binary-verified 85-bundle XBLA spec, Frostbite 1.x trilogy matrix, and Pacific War port gap & accuracy audit
-- [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md) — v1.0 BFBC1 behavioral & gameplay specification
+- [BF1943_SOFTWARE_SPECIFICATION_AND_PORT_GAPS.md](../../dev/reference/bf1943-as-shipped.md) — Binary-verified 85-bundle XBLA spec, Frostbite 1.x trilogy matrix, and Pacific War port gap & accuracy audit
+- [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](../../dev/reference/bfbc1-as-shipped.md) — v1.0 BFBC1 behavioral & gameplay specification
 
 ---
 

@@ -26,7 +26,7 @@ in the campaign and Onslaught stays untouched.
 ## Consequences
 - `opfor-bots` must gate which players it drives, so DICE's AI players are left alone: `ONS-BOT-01`.
 - The retirement of NavKit and k-navbuild is `NAV-02`.
-- See [bot navigation](../architecture/causeway-navigation.md) and [DICE AI](../dev/explanation/engine/dice-ai.md).
+- See [bot navigation](../dev/explanation/bot-navigation.md) and [DICE AI](../dev/explanation/engine/dice-ai.md).
 
 ## Alternatives considered
 - Rebuild `.hpd` for every level and drive all bots through DICE's AI: rejected. Parity with DICE's builder was

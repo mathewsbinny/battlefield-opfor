@@ -5,7 +5,7 @@
 Controller support as the host does it today: the button-prompt platform string (0x95B7D4), the pad aimer's
 HaloAimerData scan, raw input for Sony pads, and the XInput override. OPFOR's pad update (0x7CC4A0), stick scale
 setters (0x7CC820 / 0x7CC840), menu pad (0xF82020 / 0xF82050) and key names (0x59F6C0 / 0x758800) are not ported
-(see [opfor-only.md](opfor-only.md)); in game the pad is still read through DirectInput, so the XInput and Sony paths
+(see [opfor-only.md](sites-to-port.md)); in game the pad is still read through DirectInput, so the XInput and Sony paths
 never reach it.
 
 **HK0's findings.**

@@ -100,7 +100,7 @@ uses `GAME_BUTTON_EVENTS`, the console pad codes the host's pad bridge sends. `e
 
 The same files empty the Player Profile dialog's `menuCheckboxes` list: its Remember me and Auto login boxes are off
 screen, so pad navigation must skip them. The removed `PushData` lists stay unreferenced, and `checkboxValues` (sent
-on submit) is unchanged. The device prompts and the pad bridge are in [input](../../../engine/input.md).
+on submit) is unchanged. The device prompts and the pad bridge are in [input](input.md).
 
 ### The console menus (BFBC1, BF1943)
 `opfor-cli console-menus --game bfbc1|bf1943 --in <Xbox menu or HUD .fbrb> [--out <file>] [--report <json>]`
@@ -160,5 +160,5 @@ share a `Name` share the text, so a ported weapon needs its own entry (MENU-WPN-
   (HUD-*), `<suite>/spec/engine/loading.md` (LOAD-*).
 - Code: `crates/opfor-apt/src/`, `crates/opfor-cli/menus/`, `crates/opfor-host/src/console_menu.rs`,
   `crates/opfor-host/src/console_menu_hooks.rs`.
-- [Offline network](offline-network.md), [input](../../../engine/input.md),
+- [Offline network](offline-network.md), [input](input.md),
   [level reachability](../../reference/level-reachability.md).

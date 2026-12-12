@@ -51,7 +51,7 @@ levels where DICE shipped none.
 - **Known AI crashes** (AI-CRASH-1 to AI-CRASH-4): the AI's sphere query walks the static cull tree (0x56C4E0); the
   AI start can wait for a resource that never loads; an AI level needs the server's static-group physics; unsorted
   path data crashes the game on exit (fault 0x401090). The host's guards for them are listed in
-  [host patching](../../../engine/host-patching/README.md).
+  [host patching](../../reference/host-patches/README.md).
 
 ### What an AI level holds
 DICE drives its AI through orders in the level data. There are fifteen order classes (`AreaOrderEntityData`,
@@ -100,7 +100,7 @@ KYRT-DYN-2).
 
 The steps are in `crates/opfor-cli/src/install.rs`. The NavKit-style builder (`k-navbuild`) is being replaced by
 causeway, which builds the navigation data for bfo's own bots; see
-[bot navigation](../../../architecture/causeway-navigation.md).
+[bot navigation](../bot-navigation.md).
 
 ### The stock-multiplayer bot layer
 `opfor-cli` authors DICE AI into stock multiplayer levels without touching `engine/`. The suite's rules for the layer
@@ -124,12 +124,12 @@ All of it runs in process through xenolith's `x360-frostbite` crate (`crates/opf
 | `unit_counters_dump = true` | logs per-pathfinder requests, successes, failures and distance to `user/logs/opfor_host.log` every `unit_counters_interval_s` seconds (default 60) |
 
 The patch-site table marks the two `force_ai` sites for retirement, because a data patch of the level does the same
-([probes](../../../engine/host-patching/probes.md)).
+([probes](../../reference/host-patches/probes.md)).
 
 ## Design choices
 - **DICE's AI where DICE used it.** The campaign, Onslaught and BFBC1 keep DICE's AI and DICE's (or converted) path
   data, because that is the faithful behaviour. bfo's own bots, with their own decision layer, run where DICE shipped
-  no AI; see [bots](../../../engine/bots.md).
+  no AI; see [bots](../../reference/bots.md).
 - **Data patches over code patches.** Turning the AI on through the level's data (`HasAI`, spawners, orders) is
   preferred to forcing it at run time. The `[dev]` switches are for research only.
 - **No Kynapse generator.** The generator needs a developer licence. bfo never bypasses a licence check, so path data
@@ -152,4 +152,4 @@ The patch-site table marks the two `force_ai` sites for retirement, because a da
   `<suite>/spec/transforms/stockmp.md` (XSMP-*).
 - Code: `crates/opfor-bots/src/ai_runtime.rs`, `crates/opfor-bots/src/hpd_nav.rs`,
   `crates/opfor-cli/src/games/bfbc2/stockmp_ai.rs`, `crates/opfor-cli/src/install.rs`.
-- [Bots](../../../engine/bots.md), [bot navigation](../../../architecture/causeway-navigation.md).
+- [Bots](../../reference/bots.md), [bot navigation](../bot-navigation.md).

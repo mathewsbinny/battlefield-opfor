@@ -6,7 +6,7 @@ each era and game mode, how the host connects them to the game, and what is buil
 How bots behave in general (perception, aim, squads, the commander, learning) is specified engine-neutrally in
 Nemesis's `BEHAVIOUR_SPEC.md` (in the nemesis repository). This page adds
 what is specific to OPFOR and its games. DICE's own AI (Kynapse, `.hpd` path data, area orders) is covered in
-[ai-navkit.md](ai-navkit.md).
+[ai-navkit.md](../explanation/engine/dice-ai.md).
 
 ---
 
@@ -327,7 +327,7 @@ line in the host log, and the game runs without bots.
 | BC1-BOT-02 | BFBC1 roles map to all five kits | built (§3.4 Kits by era) | |
 | ONS-BOT-01 | Friendly bots fill Onslaught's co-op squad beside DICE's enemies | planned (later) | 17 h |
 
-The task registry ([../tasks/TASKS.md](../tasks/TASKS.md)) is the source of truth for scope and estimates; this
+The task registry ([../tasks/TASKS.md](../../tasks/TASKS.md)) is the source of truth for scope and estimates; this
 table summarises it.
 
 ---

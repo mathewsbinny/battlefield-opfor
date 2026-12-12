@@ -8,14 +8,14 @@
 > - **Milestone 1** says "all 4 eras" and lists three; the fourth is BFBC1 (K9).
 > - **Guards:** "187 / 187 on BFBC1, 6 / 6 on BF1943, 2 / 2 on BFBC2 / Vietnam" (section 7) is the 2026-11-26 count.
 >   HK0 (2026-11-27) counts 275 level-fix sites on main: 7 in every era, 29 more in BF1943 and BFBC1, 239 more in
->   BFBC1 alone ([../../engine/host-patching/levelfix.md](../../engine/host-patching/levelfix.md); K3).
+>   BFBC1 alone ([../../engine/host-patching/levelfix.md](../../dev/reference/host-patches/levelfix.md); K3).
 > - **Saves:** the per-era folders are now `<Documents>\Battlefield OPFOR\<era>\`, through the game's real lookup
 >   `SHGetSpecialFolderPathA` (bfo-fix3, 7de94c9), not `Documents\Project OPFOR\`.
 > - **The proxy:** `opfor-dll` (`dinput8.dll`) is still in main but is being removed by HK1 (**issued**).
 > - **TLS:** HK1 (HK1a-5) removes the TLS index write at 0x187AC7C that this design prescribes.
 >
-> Current truth: [../../architecture/battlefield-opfor.md](../../architecture/battlefield-opfor.md),
-> [../../engine/host-patching/README.md](../../engine/host-patching/README.md).
+> Current truth: [../../architecture/battlefield-opfor.md](../../dev/explanation/architecture.md),
+> [../../engine/host-patching/README.md](../../dev/reference/host-patches/README.md).
 
 > **KB3 (2026-11-28):** pointers brought to tonight's state. bfo-fix3 is merged (4036e32: the network guard by
 > address, the per-era user-data redirect, the start-queue hook at 0x951E00, the engine guards). The proxy's removal
@@ -24,7 +24,7 @@
 > host checking itself against the patch-site table). Milestone 4 (the entity factory) is merged into the EP1-EP4
 > rounds, with the BF1943 air-raid classes under AIRRAID, now a bfo host round (review decisions BFBC-M4, AIRRAID).
 > Licensing is deferred to the end of the project (the user, 2026-11-27). Current truth:
-> [../../engine/host-patching/README.md](../../engine/host-patching/README.md),
+> [../../engine/host-patching/README.md](../../dev/reference/host-patches/README.md),
 > [../../issues/README.md](../../issues/README.md).
 
 > **Status:** Architecture & Engineering Design Specification (Binary-Verified against `BFBC2Game.exe` PC Build 795745)

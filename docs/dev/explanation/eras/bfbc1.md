@@ -49,7 +49,7 @@ bundles draw terrain and lit objects.
   (InputMapping references injected, `CameraEntityData` dropped, the HPD C-portal null fixed, the Xbox
   `WorldRenderSettings` dropped, `ResultAnimTreeData` / `SoldierAnimTree3P` upgraded, `RegroupOrderEntityData` mapped to
   `AreaOrderEntityData`, `GoldNuggets` to `Consumables`), and 251 obsolete level guards were retired. The
-  [guard-retirement manifest](../engine/host-patching/guard-retirement-manifest.md) records **15/15 BFBC1 and 4/4 BF1943
+  [guard-retirement manifest](../../reference/host-patches/guard-retirement.md) records **15/15 BFBC1 and 4/4 BF1943
   levels verified** live under its zero-hit protocol, with 25 BFBC1-only guards still firing (two converter gaps).
 - **Not re-verified by the audit:** no live run was made on 2026-12-03. The next live block should confirm the 15
   BFBC1 levels load into gameplay, menu input, and the hang after `startPressed`.
@@ -113,7 +113,7 @@ implemented in xenolith (`engines/frostbite/src/bfbc1/terrain.rs`).
 - Guards: HK0 (2026-11-27) counts 275 level-fix sites on main, all installed when the host starts in BFBC1 (7 in every
   era, 29 shared with BF1943, 239 BFBC1 only), most added on 2026-11-26 while bringing up SP_01. 246 of them trace to
   our converted data, so each is a converter fix to make; the README's "272 / 272" is the older count
-  ([../engine/host-patching/levelfix.md](../engine/host-patching/levelfix.md)).
+  ([../engine/host-patching/levelfix.md](../../reference/host-patches/levelfix.md)).
 - 6,320 English strings merged into the overlay; era-isolated fonts (bfo-fix2 merged its `us_fonts` proxies onto the
   stock font map).
 - Names: since bfo-fix3 (c85202f) the host's mode table gives BFBC1 BFBC2's stock `hudConfig`, `icons0` /
@@ -145,7 +145,7 @@ implemented in xenolith (`engines/frostbite/src/bfbc1/terrain.rs`).
 
 ## Sources
 - Round results of 2026-11-28, by round name: VR3, FIX7b, XBM6-0, XBM34-0, AUD-CV1, AUD-FIX1.
-- [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](../research/bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) (v2.1, 2026-11-26), [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](../research/bfbc/BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md) (v1.0, 2026-11-23).
+- [BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md](../research/bfbc/BFBC1_PORTING_SPECIFICATION_AND_VIABILITY.md) (v2.1, 2026-11-26), [BATTLEFIELD_BAD_COMPANY_SOFTWARE_SPECIFICATION.md](../../reference/bfbc1-as-shipped.md) (v1.0, 2026-11-23).
 - `README.md` (this repository's); battlefield-opfor commits of 2026-11-26 and 2026-11-27 (bfo-fix, bfo-fix2, bfo-fix3:
   c85202f, 7de94c9); fix round 4's branch (6d1784d).
 - [CA0 report](../research/rounds/CA0_REPORT_2026-11-27.md), [XBM0 report](../research/rounds/XBM0_REPORT_2026-11-27.md), [MC0 report](../research/rounds/MC0_REPORT_2026-11-27.md), [XB3D0 report](../research/rounds/XB3D0_REPORT_2026-11-27.md), [EP0 report](../research/rounds/EP0_REPORT_2026-11-27.md), [HK0 report](../research/rounds/HK0_REPORT_2026-11-27.md) (2026-11-27).

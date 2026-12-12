@@ -71,4 +71,4 @@ the game reads the w lanes is unknown; the converters write DICE's values either
 ## See also
 - Spec: `<suite>/spec/engine/materials.md` (MAT-GRID-*, MAT-SLOT-*, MAT-PEN-*, MAT-FX-*),
   `<suite>/spec/formats/havok.md` (HAVOK-RUN-*, HAVOK-AABBW-1), `<suite>/spec/formats/collision.md` (COLL-MG-1).
-- [Rendering of ported content](../../../engine/rendering-ported-content.md) for the visual side of the same objects.
+- [Rendering of ported content](rendering-ported-content.md) for the visual side of the same objects.

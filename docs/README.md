@@ -57,20 +57,20 @@ This is the home of battlefield-opfor's documentation. Players start under "Play
 | [BF1943 gameplay systems](dev/reference/bf1943-gameplay-systems.md) | air raid, repair stations, landing gear, voice-over, loading screens |
 | [BF1943 as shipped](dev/reference/bf1943-as-shipped.md) | the Xbox 360 game the BF1943 port follows |
 | [BFBC1 as shipped](dev/reference/bfbc1-as-shipped.md) | the Xbox 360 game the BFBC1 port follows |
-| [Bots](engine/bots.md) | the bot specification (moves to `dev/reference/` in the next docs round) |
-| [Host patches](engine/host-patching/README.md) | every site the engine host patches, per module (moves to `dev/reference/host-patches/`) |
+| [Bots](dev/reference/bots.md) | the bot specification (moves to `dev/reference/` in the next docs round) |
+| [Host patches](dev/reference/host-patches/README.md) | every site the engine host patches, per module (moves to `dev/reference/host-patches/`) |
 
 ### Explanation
 | Page | What |
 |---|---|
 | [Product scope](dev/explanation/product-scope.md) | what bfo is, what v1 holds, what comes later |
 | [Repositories](dev/explanation/repositories.md) | the five repositories and how bfo depends on them |
-| [Architecture](architecture/battlefield-opfor.md) | the hub, Setup, the engine host and the modules (moves to `dev/explanation/`) |
-| [Bot navigation](architecture/causeway-navigation.md) | causeway navigation data for the bots (moves to `dev/explanation/`) |
+| [Architecture](dev/explanation/architecture.md) | the hub, Setup, the engine host and the modules (moves to `dev/explanation/`) |
+| [Bot navigation](dev/explanation/bot-navigation.md) | causeway navigation data for the bots (moves to `dev/explanation/`) |
 | [The BFBC2 engine](dev/explanation/engine/README.md) | one page per engine topic: audio, bundles, eras, menus, network, persistence, rendering |
 | [Shader databases](dev/explanation/shader-databases.md) | how ported content gets PC shaders |
 | [BFBC2](dev/explanation/eras/bfbc2.md), [Vietnam](dev/explanation/eras/vietnam.md), [Onslaught](dev/explanation/eras/onslaught.md) | the eras built on the stock game |
-| [BFBC1](eras/bfbc1.md), [BF1943](eras/bf1943-pacific-war.md), [all eras](eras/README.md) | the ported eras (move to `dev/explanation/eras/`) |
+| [BFBC1](dev/explanation/eras/bfbc1.md), [BF1943](dev/explanation/eras/bf1943.md), [all eras](dev/explanation/eras/README.md) | the ported eras (move to `dev/explanation/eras/`) |
 
 ### Decisions
 Decision records, one ruling each. A superseded record stays, marked `superseded`.

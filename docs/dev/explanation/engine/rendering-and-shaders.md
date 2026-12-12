@@ -11,7 +11,7 @@ last-reviewed: 2026-12-11
 This page explains how BFBC2's PC renderer (build 795745; Direct3D 9, 10 and 11) draws a level, how content ported
 from the Xbox 360 gets shader code the PC can draw, and how the graphics API is chosen. The build steps for the ported
 databases are in [shader databases](../shader-databases.md); what went wrong on the first ported levels is in
-[rendering of ported content](../../../engine/rendering-ported-content.md).
+[rendering of ported content](rendering-ported-content.md).
 
 ## The problem
 A BFBC2 level draws only through compiled PC shader programs in its own databases. The Xbox 360 games ship Xenos
@@ -89,7 +89,7 @@ The host patches the minimap draw (0x921680) for BF1943 (`crates/opfor-host/src/
 - **0x921CDB** binds a host-built state for `Systems/UI/Shaders/PacificMinimap_Wake`, which continues the sea past
   the minimap image's edge. The map pass is `AlphaTexture` (the map at t0, the alpha map at t1).
 
-The site records are in [era menus](../../../engine/host-patching/era-menus.md).
+The site records are in [era menus](../../reference/host-patches/era-menus.md).
 
 ### The graphics API
 The engine picks Direct3D 9, 10 or 11 at start-up from `[Graphics] DxVersion` in the era's `settings.ini` (`auto`,
@@ -119,4 +119,4 @@ games is later work (`GFX-02`).
 - Spec: `<suite>/spec/engine/rendering.md` (RNDR-*), `<suite>/spec/engine/lighting.md` (LIGHT-*),
   `<suite>/spec/engine/weather.md` (WTH-*), `<suite>/spec/formats/shaderdb.md` (SHDB-*),
   `<suite>/spec/transforms/shaders.md` (XSH-*), `<suite>/spec/engine/crashes.md`.
-- [Shader databases](../shader-databases.md), [rendering of ported content](../../../engine/rendering-ported-content.md).
+- [Shader databases](../shader-databases.md), [rendering of ported content](rendering-ported-content.md).

@@ -27,7 +27,7 @@ squad rules, and on 2026-12-07 confirmed the BF1943 Vanilla case.
 - The display choice is `BOT-14`; the coordination work is `BOT-11` and `BOT-12`.
 - Bot behaviour must stay believable: bots are never perfect and never know what they could not see (`BOT-19` to
   `BOT-26`).
-- See [bots](../engine/bots.md).
+- See [bots](../dev/reference/bots.md).
 
 ## Alternatives considered
 - Show nothing and skip coordination in the console games: rejected. Bots would play worse there than in BFBC2.
