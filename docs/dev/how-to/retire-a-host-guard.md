@@ -93,9 +93,7 @@ removed, the level loads and plays, and no new crash record appears in `<install
 
 ## Limits
 
-- `crates/opfor-host/tools/regen_patch_sites.ps1`, the script that vendors the table, still calls the tool suite's
-  retired Python probe (`spec/probes/patch_sites.py`), so it does not run today. Until it has a Rust replacement, edit
-  `patch_sites.rs` to match the suite's table and let `cargo test -p opfor-host patch_sites` confirm it.
-  **static only**: the replacement is not tracked under its own task yet.
+- After the table record changes, run `crates/opfor-host/tools/regen_patch_sites.ps1` (it calls the suite's
+  `bc2tools patch-sites --rust`) and let `cargo test -p opfor-host patch_sites` confirm the host against it.
 - The diagnostic movie probe and the render dispatch's lock-order fix are reported with the hit counts but are not
   guards. They are never retired this way.

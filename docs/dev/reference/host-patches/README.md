@@ -53,9 +53,9 @@ reads every `install_detour` / `patch_verified` / `bytes_match` call in the host
 byte constants, and fails when a detour or patch is not at an applied table site, when its bytes disagree with the
 site's original bytes, or when an applied site is no longer named in the host (`patch_sites_check.rs`).
 
-**Limit:** `crates/opfor-host/tools/regen_patch_sites.ps1` regenerates `patch_sites.rs` through the suite's Python
-probe `spec/probes/patch_sites.py`, which the suite has deleted. Until a replacement exists, edit `patch_sites.rs`
-together with the table record by hand.
+`crates/opfor-host/tools/regen_patch_sites.ps1` regenerates `patch_sites.rs` with the suite's
+`bc2tools patch-sites --rust`. **Limit:** the retired probe's other checks (the table against the executable and
+the host's code locations) have no Rust replacement yet.
 
 **When you add, change or retire a site:** change the code, then its table record (bytes, function, gate, verdict,
 `issues`), then its section here (risks, how it is verified), then `patch_sites.rs`, and run `patch_sites_check`.
