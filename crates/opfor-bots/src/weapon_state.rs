@@ -214,10 +214,118 @@ impl SidearmSwitch {
     }
 }
 
+/// One shot the human fired, as [`ShotTally::step`] counts it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct CountedShot {
+    /// The slot in hand (0: primary, 1: sidearm, 2+: gadgets).
+    pub slot: u32,
+    /// Rounds the magazine dropped by since the last reading (one per shot at the host's update rate).
+    pub rounds: u32,
+    /// The magazine after the shot.
+    pub in_mag: u32,
+    /// The slot's capacity (`None`: no magazine).
+    pub capacity: Option<u32>,
+    /// This slot's shots so far.
+    pub total: u32,
+}
+
+/// Counts a soldier's shots from the magazine in hand (`[dev] human_trace`, BF43-TR2): a drop of the magazine with
+/// the same slot in hand is a shot; a slot change, a reload (the magazine grows) or a death only re-reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShotTally {
+    last: Option<(u32, u32)>,
+    shots: [u32; MAX_SLOTS],
+}
+
+impl ShotTally {
+    /// Reads the weapons now (`None`: dead, in a vehicle or unreadable); returns the shot fired since the last
+    /// reading, if any.
+    pub fn step(&mut self, w: Option<&SoldierWeapons>) -> Option<CountedShot> {
+        let Some((slot, ammo)) = w.and_then(|w| w.slot(w.current).map(|a| (w.current, a))) else {
+            self.last = None;
+            return None;
+        };
+        let (s0, m0) = self.last.replace((slot, ammo.in_mag))?;
+        if s0 != slot || ammo.in_mag >= m0 {
+            return None;
+        }
+        let total = self.shots.get_mut(slot as usize).map_or(0, |n| {
+            *n += 1;
+            *n
+        });
+        Some(CountedShot {
+            slot,
+            rounds: m0 - ammo.in_mag,
+            in_mag: ammo.in_mag,
+            capacity: ammo.capacity,
+            total,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    fn hand(current: u32, mags: &[u32]) -> SoldierWeapons {
+        SoldierWeapons {
+            current,
+            slots: mags
+                .iter()
+                .map(|&m| {
+                    Some(SlotAmmo {
+                        in_mag: m,
+                        reserve: 20,
+                        capacity: Some(5),
+                        magazines: Some(5),
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn shot_tally_counts_magazine_drops_in_hand_only() {
+        let mut t = ShotTally::default();
+        assert_eq!(
+            t.step(Some(&hand(0, &[5, 7]))),
+            None,
+            "the first reading is no shot"
+        );
+        let s = t.step(Some(&hand(0, &[4, 7]))).expect("a shot");
+        assert_eq!(
+            (s.slot, s.rounds, s.in_mag, s.capacity, s.total),
+            (0, 1, 4, Some(5), 1)
+        );
+        assert_eq!(t.step(Some(&hand(0, &[4, 7]))), None, "no change");
+        assert_eq!(t.step(Some(&hand(0, &[5, 7]))), None, "a reload");
+        assert_eq!(
+            t.step(Some(&hand(1, &[5, 7]))),
+            None,
+            "a slot change only re-reads"
+        );
+        assert_eq!(
+            t.step(Some(&hand(1, &[5, 6]))).map(|s| (s.slot, s.total)),
+            Some((1, 1))
+        );
+        assert_eq!(
+            t.step(Some(&hand(0, &[3, 6]))),
+            None,
+            "back to the primary: re-read"
+        );
+        assert_eq!(
+            t.step(Some(&hand(0, &[2, 6]))).map(|s| (s.slot, s.total)),
+            Some((0, 2))
+        );
+        assert_eq!(t.step(None), None, "dead");
+        assert_eq!(
+            t.step(Some(&hand(0, &[1, 6]))),
+            None,
+            "after a gap: re-read"
+        );
+        assert_eq!(t.step(Some(&hand(0, &[0, 6]))).map(|s| s.total), Some(3));
+    }
 
     #[derive(Default)]
     struct Blob(BTreeMap<usize, u8>);

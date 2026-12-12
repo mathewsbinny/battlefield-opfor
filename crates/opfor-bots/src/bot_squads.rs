@@ -77,6 +77,27 @@ pub fn team_for_bot(index: u32, team_count: u16) -> u16 {
     (index % n) as u16 + 1
 }
 
+/// [`team_for_bot`] with the human counted on `human_team`'s side (`[dev] human_team`, BF43-TR2): the deal starts
+/// with the other teams and ends with the human's, so an odd bot goes to another side and the human's team has one
+/// bot fewer. The server's auto team join (0x573FC0) puts a joining player on the smaller team even over a
+/// requested one: with 31 bots dealt 16 / 15 the human asking for team 1 landed on team 2 (train 2, t1c).
+/// `human_team` 0 or outside 1..=`team_count` deals as [`team_for_bot`].
+pub fn team_for_bot_beside_human(index: u32, team_count: u16, human_team: u16) -> u16 {
+    let n = team_count.clamp(1, MAX_TEAMS);
+    if !(1..=n).contains(&human_team) {
+        return team_for_bot(index, n);
+    }
+    // the deal order without the human's team, then the human's team last
+    let k = (index % u32::from(n)) as u16;
+    if k + 1 == n {
+        human_team
+    } else if k + 1 < human_team {
+        k + 1
+    } else {
+        k + 2
+    }
+}
+
 /// One player's squad fields.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct PlayerSquadFields {
@@ -550,6 +571,31 @@ mod tests {
         );
         assert_eq!(team_for_bot(5, 9), 2, "clamped to four teams");
         assert_eq!(team_for_bot(5, 0), 1);
+        // the human's side is dealt last, so with an odd count it has one bot fewer (train 2, t1c)
+        let deal = |bots: u32, teams: u16, human: u16| {
+            let mut n = [0u32; 5];
+            for i in 0..bots {
+                n[usize::from(team_for_bot_beside_human(i, teams, human))] += 1;
+            }
+            n
+        };
+        assert_eq!(deal(31, 2, 1), [0, 15, 16, 0, 0]);
+        assert_eq!(deal(31, 2, 2), [0, 16, 15, 0, 0]);
+        assert_eq!(deal(16, 2, 1), [0, 8, 8, 0, 0]);
+        assert_eq!(deal(16, 2, 2), [0, 8, 8, 0, 0]);
+        assert_eq!(
+            deal(31, 2, 0),
+            [0, 16, 15, 0, 0],
+            "no human_team: as before"
+        );
+        assert_eq!(deal(31, 2, 3), [0, 16, 15, 0, 0], "out of range: as before");
+        assert_eq!(deal(7, 4, 2), [0, 2, 1, 2, 2]);
+        assert_eq!(
+            (0..4)
+                .map(|i| team_for_bot_beside_human(i, 4, 2))
+                .collect::<Vec<_>>(),
+            [1, 3, 4, 2]
+        );
         assert!(is_playing_team(4) && !is_playing_team(5) && !is_playing_team(0));
     }
 
