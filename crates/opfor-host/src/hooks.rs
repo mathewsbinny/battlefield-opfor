@@ -776,6 +776,29 @@ pub unsafe fn install_tls_user_fix() -> bool {
     .is_some()
 }
 
+/// The main menu's boot-sequence commands (the BF1943 / BFBC1 front end sends them while it comes up).
+#[must_use]
+pub fn is_menu_boot_command(cname: &str) -> bool {
+    matches!(
+        cname,
+        "loadEulaFonts" | "startBackgroundMovie" | "legalDone" | "readyToLogin" | "enableAttraction" | "startPressed"
+    )
+}
+
+/// FIX-T6-MISC fix16: whether a boot command (a menu already captured) puts the scene back to `InMenu`. Not once a
+/// match has started: a level started early (`[dev] autostart`, or a fast player) can join (`Client::sendJoin`
+/// sets `InMatch`) while the front end is still running its boot sequence, and its late `readyToLogin` then flipped
+/// the scene back to `InMenu` for the whole match (live train 6, f16 Wake: InMenu -> InMatch at sendJoin, InMatch ->
+/// InMenu at readyToLogin, menuSelf dropped by the level load right after). The host then treated the match as the
+/// front end: Tab and the pad went through the menu paths (every mapped key and pad button sent as a menu press, the
+/// keys swallowed from the game's window procedure, the pointer planner running) and the HUD's Back paths
+/// (`console_input::handle_hud_key` / `feed_hud_pad`) never ran. The level load frees the menu screen, and the next
+/// menu captured after the match sets `InMenu` again (the `prev == 0` branch).
+#[must_use]
+pub fn boot_command_sets_menu(cname: &str, scene: crate::ui_state::GameScene) -> bool {
+    is_menu_boot_command(cname) && scene != crate::ui_state::GameScene::InMatch
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_main_menu_disp(
     menu_self: *mut c_void,
@@ -805,17 +828,17 @@ unsafe extern "fastcall" fn detour_main_menu_disp(
             crate::log_line(&format!(
                 "MainMenuDispatcher: captured live menuSelf={menu_self:p} on cmd='{cname}'"
             ));
-        } else if matches!(
-            cname.as_str(),
-            "loadEulaFonts"
-                | "startBackgroundMovie"
-                | "legalDone"
-                | "readyToLogin"
-                | "enableAttraction"
-                | "startPressed"
-        ) {
-            crate::ui_state::set_scene(crate::ui_state::GameScene::InMenu);
-            crate::dx_overlay::mark_dirty();
+        } else if is_menu_boot_command(&cname) {
+            let scene = crate::ui_state::current_scene();
+            if boot_command_sets_menu(&cname, scene) {
+                crate::ui_state::set_scene(crate::ui_state::GameScene::InMenu);
+                crate::dx_overlay::mark_dirty();
+            } else {
+                crate::log_line(&format!(
+                    "MainMenuDispatcher: '{cname}' after the match started: scene kept {scene:?} (the level load drops \
+                     the menu)"
+                ));
+            }
         }
     }
     if let Ok(mut g) = LAST_MENU_CMD_AT.lock() {
@@ -1325,6 +1348,35 @@ unsafe extern "fastcall" fn detour_extern_getter(menu: *mut c_void, edx: *mut c_
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FIX-T6-MISC fix16: a boot command after the match started keeps `InMatch` (train 6 f16: a late `readyToLogin`
+    /// after `Client::sendJoin` left the whole Wake match in `InMenu`); before that it still shows the menu.
+    #[test]
+    fn late_boot_command_keeps_the_match_scene() {
+        use crate::ui_state::GameScene;
+        for cmd in [
+            "loadEulaFonts",
+            "startBackgroundMovie",
+            "legalDone",
+            "readyToLogin",
+            "enableAttraction",
+            "startPressed",
+        ] {
+            assert!(is_menu_boot_command(cmd));
+            assert!(!boot_command_sets_menu(cmd, GameScene::InMatch), "{cmd}");
+            assert!(boot_command_sets_menu(cmd, GameScene::Booting), "{cmd}");
+            assert!(boot_command_sets_menu(cmd, GameScene::InMenu), "{cmd}");
+        }
+        for cmd in ["enableAnalog", "startFindServer", "quit", ""] {
+            assert!(!is_menu_boot_command(cmd));
+            assert!(!boot_command_sets_menu(cmd, GameScene::Booting), "{cmd}");
+        }
+        // the dispatcher detour asks this function (x86-only code: its source is checked)
+        let src = include_str!("hooks.rs");
+        let disp = &src[src.find("fn detour_main_menu_disp").expect("detour")..];
+        let body = &disp[..disp.find("\n}").expect("end")];
+        assert!(body.contains("boot_command_sets_menu(&cname, scene)"), "{body}");
+    }
 
     /// The `[dev] start_command` trigger runs through the host's dispatcher detour, never straight into the game's
     /// dispatcher: that skipped the host's Offline Matches routes and `startFindServer` crashed at 0x5FD30A (PLAY1).

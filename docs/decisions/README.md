@@ -34,7 +34,7 @@ Read the records before you change something they cover.
 | [0017](0017-render-sync-fix-in-every-era.md) | the render dispatch deadlock fix is installed in every era |
 | [0018](0018-the-opfor-repository-is-retired.md) | the OPFOR repository is retired |
 
-The map editor's rulings are in [map-editor.md](map-editor.md) until they move to the tool suite.
+The map editor's rulings are the suite's decision records 0005 to 0008 (`<suite>/docs/decisions/`).
 
 ## Add a record
 

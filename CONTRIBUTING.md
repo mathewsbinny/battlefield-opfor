@@ -40,6 +40,7 @@ before you ask for a merge.
 | Clippy on the host and bots (32-bit) | `cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots` | reported, not yet gating |
 | Tests | `cargo test --locked --workspace` | yes |
 | Documentation | `cargo run --locked -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check` | yes |
+| Release LGPL notices (the check `release.yml` runs, against good and bad bundles) | `./tools/release_notices.ps1 -SelfTest` | yes |
 
 The workflow file is the source of truth: if this table and `checks.yml` disagree, `checks.yml` wins, and this table
 needs a fix.
@@ -101,6 +102,11 @@ This repository is public.
   and `xenolith.exe` from the exact xenolith revision pinned in `crates/opfor-cli/Cargo.toml`.
 - `xenolith.exe` is built with XMA audio support, which is LGPL-2.1-or-later. It ships as a separate program, and its
   licence text is bundled under `THIRD_PARTY_LICENSES/`. The rest of bfo is MIT.
+- `utility/bfbc2.exe` from the tool suite's latest release is optional. It statically links the same decoder, so it is
+  bundled only when that release carries its `LGPL-2.1.txt` and `THIRD-PARTY-NOTICES.txt` and its SHA-256 matches.
+- The zip's `THIRD-PARTY-NOTICES.txt` has one section per program that links the decoder: the decoder, its licence,
+  the exact source URL and commit, and the relinking note. `tools/release_notices.ps1 -Stage` fails the release if a
+  bundled program lacks them.
 
 No release tag exists yet. Before you tag a release, add the release's section to [CHANGELOG.md](CHANGELOG.md): move
 the "Unreleased" entries under a heading with the new version and date.
