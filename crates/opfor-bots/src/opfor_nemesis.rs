@@ -3028,6 +3028,41 @@ pub(crate) fn bot_online_identity(name: &str) -> OnlineIdentity {
     ident
 }
 
+/// One step of making a virtual bot after `create_player` (BOT-NAMES, FIX-T5-BOTS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BotCreateStep {
+    /// The `OnlineIdentity` (`0x0053_1F00`): the name the scoreboard rows print.
+    OnlineId,
+    /// A fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`).
+    EntryInput,
+    /// The team (`0x0053_2F60`).
+    Team,
+}
+
+/// The order of [`BotCreateStep`]s, each in its own SEH guard. The identity goes first: DICE's
+/// join (`0x0065_3930`) sets it before the scoring join (`0x0086_5D70`), whose rows carry the
+/// name from then on, and LIVE-TRAIN-5 showed the team call faulting after it stored the team
+/// (`0x0053_2F60` reads its argument as a pointer, `[team + 0x30]`): the identity that came after
+/// it in the same guard was never set (431 of 431 bots blank at creation).
+pub(crate) const BOT_CREATE_STEPS: [BotCreateStep; 3] = [
+    BotCreateStep::OnlineId,
+    BotCreateStep::EntryInput,
+    BotCreateStep::Team,
+];
+
+/// Runs every step of [`BOT_CREATE_STEPS`] in order through `run` (true when the step finished,
+/// false when its guard caught a fault); a fault ends only its own step. Returns the steps that
+/// faulted.
+pub(crate) fn run_bot_create_steps(
+    mut run: impl FnMut(BotCreateStep) -> bool,
+) -> Vec<BotCreateStep> {
+    BOT_CREATE_STEPS
+        .iter()
+        .copied()
+        .filter(|&s| !run(s))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
 // 6. Live AIS-rest2 x86 Detour Hooks (BFBC2 build 795745)
 // ---------------------------------------------------------------------------
@@ -3482,6 +3517,7 @@ mod ais_hooks {
         }
 
         let mut created = 0u32;
+        let mut create_faults = 0u32;
         for i in 0..count {
             let entry = selected.get(i as usize);
             let display_name = bot_display_name(entry.map(|e| e.name.as_str()), i);
@@ -3503,26 +3539,52 @@ mod ais_hooks {
                     player_ptr = unsafe {
                         create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _)
                     };
-                    if crate::ptr::is_user_ptr(player_ptr) {
-                        // Attach EntryInput (0x1A8 bytes) if not already present.
-                        let existing_ei =
-                            unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
-                        if existing_ei < 0x1_0000 {
-                            let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
-                            if mem >= 0x1_0000 {
-                                let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
-                                unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
-                            }
-                        }
-                        // Deal the bots round-robin over the playing teams (1..=bot_teams).
-                        unsafe { set_team(player_ptr, std::ptr::null_mut(), i32::from(team)) };
-                        // The scoreboard prints the OnlineIdentity's name, not +0xC2C.
-                        unsafe { set_online_id(player_ptr, std::ptr::null_mut(), &identity) };
-                    }
                     1
                 },
                 None,
             );
+            if crate::ptr::is_user_ptr(player_ptr) {
+                // Each step in its own guard, the identity first (BOT_CREATE_STEPS): the
+                // scoreboard prints the OnlineIdentity's name, not +0xC2C.
+                let faulted = run_bot_create_steps(|step| {
+                    crate::host::seh::call(
+                        || {
+                            match step {
+                                BotCreateStep::OnlineId => unsafe {
+                                    set_online_id(player_ptr, std::ptr::null_mut(), &identity);
+                                },
+                                BotCreateStep::EntryInput => {
+                                    // Attach EntryInput (0x1A8 bytes) if not already present.
+                                    let existing_ei = unsafe {
+                                        *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET)
+                                            as *const usize)
+                                    };
+                                    if existing_ei < 0x1_0000 {
+                                        let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
+                                        if mem >= 0x1_0000 {
+                                            let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
+                                            unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
+                                        }
+                                    }
+                                }
+                                // Deal the bots round-robin over the playing teams (1..=bot_teams).
+                                BotCreateStep::Team => unsafe {
+                                    set_team(player_ptr, std::ptr::null_mut(), i32::from(team));
+                                },
+                            }
+                            1
+                        },
+                        None,
+                    )
+                    .is_ok()
+                });
+                if !faulted.is_empty() {
+                    create_faults += 1;
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot create slot={i} player={player_ptr:#010X} faulted={faulted:?}"
+                    ));
+                }
+            }
             if crate::ptr::is_user_ptr(player_ptr) {
                 let shown = read_online_id_name(player_ptr);
                 if let Ok(mut names) = BOT_NAMES.lock() {
@@ -3582,7 +3644,7 @@ mod ais_hooks {
             }
         }
         crate::host::log_line(&format!(
-            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X})"
+            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X}) create_faults={create_faults}"
         ));
     }
 
@@ -7428,6 +7490,35 @@ mod tests {
         assert_eq!(std::mem::offset_of!(OnlineIdentity, name), 8);
         assert!(std::mem::size_of::<OnlineIdentity>() >= 8 + 0x81);
         assert_eq!(ONLINE_ID_NAME_LEN, 0x81);
+    }
+
+    /// FIX-T5-BOTS: LIVE-TRAIN-5 made every bot with a blank name (431 of 431 `online_id_name=''`):
+    /// the team call faulted, and the identity that came after it in the same guard never ran.
+    #[test]
+    fn a_bot_gets_its_identity_first_even_when_the_team_call_faults() {
+        let pos = |s| BOT_CREATE_STEPS.iter().position(|&x| x == s).unwrap();
+        assert_eq!(pos(BotCreateStep::OnlineId), 0, "the identity goes first");
+        assert!(pos(BotCreateStep::OnlineId) < pos(BotCreateStep::Team));
+        // The team call faults (as 0x532F60 did with an integer team): only it is lost.
+        let mut done = Vec::new();
+        let faulted = run_bot_create_steps(|s| {
+            if s == BotCreateStep::Team {
+                return false;
+            }
+            done.push(s);
+            true
+        });
+        assert_eq!(faulted, vec![BotCreateStep::Team]);
+        assert_eq!(done, vec![BotCreateStep::OnlineId, BotCreateStep::EntryInput]);
+        // Any one step faulting leaves every other step done.
+        for &bad in &BOT_CREATE_STEPS {
+            let mut ran = 0;
+            let f = run_bot_create_steps(|s| {
+                ran += 1;
+                s != bad
+            });
+            assert_eq!((f, ran), (vec![bad], BOT_CREATE_STEPS.len()));
+        }
     }
 
     #[test]
