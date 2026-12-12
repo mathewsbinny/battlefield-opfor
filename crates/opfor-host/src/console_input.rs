@@ -201,15 +201,110 @@ pub fn translate_hud_key(
     }
 }
 
-/// [`translate_hud_key`] sent to the HUD movie (no UI sound: it is not a menu press).
-#[cfg(target_arch = "x86")]
-pub fn handle_hud_key(mode: ModeId, in_match: bool, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
-    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam).is_some_and(|evt| unsafe { send_pad_event(evt) })
+/// FIX-T6-MISC fix16: the HUD's Back held by Tab ([`HUD_BACK_KEY`]) and / or the pad's Back ([`HUD_BACK_PAD`]).
+pub const HUD_BACK_KEY: u8 = 1;
+/// See [`HUD_BACK_KEY`].
+pub const HUD_BACK_PAD: u8 = 2;
+
+/// Which sources hold the HUD's Back now (their physical state, kept in every scene).
+static HUD_BACK_HELD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// FIX-T6-MISC fix16: one source's Back going down or up, merged with the other source: (the held bits after it, the
+/// edge the HUD gets). The console HUD has one Back (key 300): pressed when the first source goes down, released when
+/// the last one goes up. Each source used to send its own edges, so Tab and the pad's Back overlapping gave the movie
+/// two presses and an early release (live train 6, f16: press, press, release before the 1.5 s capture, release:
+/// no scoreboard while the pad's Back was still held), and a stray Tab key-up an unmatched release (press 7 / release
+/// 8). A source's repeated down or an up it never pressed changes nothing.
+#[must_use]
+pub const fn merge_hud_back(held: u8, source: u8, down: bool) -> (u8, Option<bool>) {
+    let next = if down { held | source } else { held & !source };
+    let edge = if (held == 0) == (next == 0) {
+        None
+    } else {
+        Some(next != 0)
+    };
+    (next, edge)
 }
 
-#[cfg(not(target_arch = "x86"))]
+/// [`merge_hud_back`] on the shared state (the window procedure and the pad poll run on different threads).
+/// Returns whether the source's own state changed, and the HUD's edge.
+fn hud_back_edge(source: u8, down: bool) -> (bool, Option<bool>) {
+    use std::sync::atomic::Ordering;
+    let (mut changed, mut edge) = (false, None);
+    let _ = HUD_BACK_HELD.try_update(Ordering::AcqRel, Ordering::Acquire, |held| {
+        let (next, e) = merge_hud_back(held, source, down);
+        changed = next != held;
+        edge = e;
+        Some(next)
+    });
+    (changed, edge)
+}
+
+/// Whether the HUD's Back goes to the movie now: a BF1943 match with no menu open.
+#[must_use]
+pub fn hud_back_live(mode: ModeId, in_match: bool, in_menu: bool) -> bool {
+    mode == ModeId::Bf1943 && in_match && !in_menu
+}
+
+/// One source's Back change: the merged edge sent to the HUD movie when [`hud_back_live`], logged with its source.
+fn hud_back_change(mode: ModeId, in_match: bool, in_menu: bool, source: u8, down: bool) -> bool {
+    let (changed, edge) = hud_back_edge(source, down);
+    let live = hud_back_live(mode, in_match, in_menu);
+    if mode == ModeId::Bf1943 && in_match {
+        crate::log_line(&format!(
+            "console_input: HUD Back {} {} -> {}",
+            if source == HUD_BACK_KEY { "Tab" } else { "pad" },
+            if down { "down" } else { "up" },
+            match (changed, edge, live) {
+                (_, Some(true), true) => "press",
+                (_, Some(false), true) => "release",
+                (_, Some(_), false) => "not sent (a menu is open)",
+                (true, None, _) => "merged (the other source holds Back)",
+                (false, None, _) => "ignored (no change)",
+            }
+        ));
+    }
+    match edge {
+        Some(pressed) if live => {
+            #[cfg(target_arch = "x86")]
+            return unsafe { send_pad_event(AptPadEvent::new(APT_PAD_BACK, pressed)) };
+            #[cfg(not(target_arch = "x86"))]
+            {
+                let _ = pressed;
+                true
+            }
+        }
+        _ => false,
+    }
+}
+
+const WM_KILLFOCUS: u32 = 0x0008;
+
+/// Tab's state for the HUD's Back from one window message, in every BF1943 scene: down on Tab's first key-down,
+/// up on its key-up, and up when the window loses the keyboard (`WM_KILLFOCUS`: a key let go in another window never
+/// sends its key-up here, which kept the board up).
+#[must_use]
+pub fn hud_key_change(mode: ModeId, msg: u32, wparam: usize, lparam: isize) -> Option<bool> {
+    if mode == ModeId::Bf1943 && msg == WM_KILLFOCUS {
+        return Some(false);
+    }
+    translate_hud_key(mode, true, false, msg, wparam, lparam).map(|evt| evt.pressed())
+}
+
+/// [`hud_key_change`]'s Tab, merged with the pad's Back ([`merge_hud_back`]) and sent to the HUD movie (no UI
+/// sound: it is not a menu press). The state follows the key everywhere (a menu closing with Tab held sends no stray
+/// press later); only a match with no menu open sends.
 pub fn handle_hud_key(mode: ModeId, in_match: bool, in_menu: bool, msg: u32, wparam: usize, lparam: isize) -> bool {
-    translate_hud_key(mode, in_match, in_menu, msg, wparam, lparam).is_some()
+    match hud_key_change(mode, msg, wparam, lparam) {
+        // a focus loss with Tab up is nothing (no line)
+        Some(false)
+            if msg == WM_KILLFOCUS && HUD_BACK_HELD.load(std::sync::atomic::Ordering::Acquire) & HUD_BACK_KEY == 0 =>
+        {
+            false
+        }
+        Some(down) => hud_back_change(mode, in_match, in_menu, HUD_BACK_KEY, down),
+        None => false,
+    }
 }
 
 static HUD_PAD_PREV: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
@@ -220,21 +315,20 @@ static HUD_PAD_PREV: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16
 /// closing with Back held sends no stray press.
 #[must_use]
 pub fn hud_pad_edges(mode: ModeId, in_match: bool, in_menu: bool, prev: u16, cur: u16) -> Option<AptPadEvent> {
-    const BACK: u16 = 0x0020;
-    if mode != ModeId::Bf1943 || !in_match || in_menu || (prev ^ cur) & BACK == 0 {
+    if !hud_back_live(mode, in_match, in_menu) || (prev ^ cur) & PAD_BACK_BIT == 0 {
         return None;
     }
-    Some(AptPadEvent::new(APT_PAD_BACK, cur & BACK != 0))
+    Some(AptPadEvent::new(APT_PAD_BACK, cur & PAD_BACK_BIT != 0))
 }
 
-/// [`hud_pad_edges`] fed from the pad poll.
+/// XInput's Back button.
+pub const PAD_BACK_BIT: u16 = 0x0020;
+
+/// The pad's Back from the pad poll, merged with Tab ([`merge_hud_back`]).
 pub fn feed_hud_pad(mode: ModeId, in_match: bool, in_menu: bool, buttons: u16) {
     let prev = HUD_PAD_PREV.swap(buttons, std::sync::atomic::Ordering::AcqRel);
-    if let Some(evt) = hud_pad_edges(mode, in_match, in_menu, prev, buttons) {
-        #[cfg(target_arch = "x86")]
-        let _ = unsafe { send_pad_event(evt) };
-        #[cfg(not(target_arch = "x86"))]
-        let _ = evt;
+    if (prev ^ buttons) & PAD_BACK_BIT != 0 {
+        let _ = hud_back_change(mode, in_match, in_menu, HUD_BACK_PAD, buttons & PAD_BACK_BIT != 0);
     }
 }
 
@@ -500,6 +594,107 @@ mod tests {
         );
         assert_eq!(hud_pad_edges(ModeId::Bf1943, true, true, 0, 0x0020), None);
         assert_eq!(hud_pad_edges(ModeId::Bfbc2, true, false, 0, 0x0020), None);
+    }
+
+    /// Replays (source, down) changes through [`merge_hud_back`]: the HUD's edges, in order.
+    fn replay_hud_back(changes: &[(u8, bool)]) -> Vec<bool> {
+        let mut held = 0;
+        let mut sent = Vec::new();
+        for &(source, down) in changes {
+            let (next, edge) = merge_hud_back(held, source, down);
+            held = next;
+            sent.extend(edge);
+        }
+        sent
+    }
+
+    /// FIX-T6-MISC fix16: Tab and the pad's Back are one Back for the HUD: one press when the first goes down, one
+    /// release when the last goes up; a repeated down or a stray up sends nothing.
+    #[test]
+    fn hud_back_merges_tab_and_pad_into_one_hold() {
+        let (k, p) = (HUD_BACK_KEY, HUD_BACK_PAD);
+        assert_eq!(merge_hud_back(0, p, true), (p, Some(true)));
+        assert_eq!(
+            merge_hud_back(p, k, true),
+            (p | k, None),
+            "the other source already holds Back"
+        );
+        assert_eq!(merge_hud_back(p | k, k, false), (p, None), "the pad still holds Back");
+        assert_eq!(merge_hud_back(p, p, false), (0, Some(false)));
+        assert_eq!(merge_hud_back(0, k, false), (0, None), "a stray key-up");
+        assert_eq!(merge_hud_back(k, k, true), (k, None), "a repeated down");
+        // train 6 f16's pad hold with a Tab press and release inside it (press, press, release at < 1.5 s,
+        // release): now the board stays up until the pad lets go
+        assert_eq!(
+            replay_hud_back(&[(p, true), (k, true), (k, false), (p, false)]),
+            vec![true, false]
+        );
+        // f16's Tab tap (key-down, key-up, a second key-up, key-down, key-up): the stray up is dropped, so presses
+        // and releases pair up
+        assert_eq!(
+            replay_hud_back(&[(k, true), (k, false), (k, false), (k, true), (k, false)]),
+            vec![true, false, true, false]
+        );
+        // Tab held across a pad tap: one hold
+        assert_eq!(
+            replay_hud_back(&[(k, true), (p, true), (p, false), (k, false)]),
+            vec![true, false]
+        );
+        // any sequence: presses == releases once both sources are up, and edges alternate
+        let seq = [
+            (p, true),
+            (k, true),
+            (p, false),
+            (p, true),
+            (k, false),
+            (k, false),
+            (p, false),
+            (k, true),
+            (k, false),
+        ];
+        let sent = replay_hud_back(&seq);
+        assert!(sent.windows(2).all(|w| w[0] != w[1]), "{sent:?}");
+        assert_eq!(
+            sent.iter().filter(|&&d| d).count(),
+            sent.iter().filter(|&&d| !d).count()
+        );
+    }
+
+    /// Tab's state for the HUD follows the key in every BF1943 scene (the send is gated separately) and lets go when
+    /// the window loses the keyboard.
+    #[test]
+    fn hud_key_change_tracks_tab_and_focus_loss() {
+        assert_eq!(hud_key_change(ModeId::Bf1943, WM_KEYDOWN, VK_TAB, 0), Some(true));
+        assert_eq!(hud_key_change(ModeId::Bf1943, WM_KEYUP, VK_TAB, 0), Some(false));
+        assert_eq!(
+            hud_key_change(ModeId::Bf1943, WM_KEYDOWN, VK_TAB, 1 << 30),
+            None,
+            "auto-repeat"
+        );
+        assert_eq!(hud_key_change(ModeId::Bf1943, WM_KILLFOCUS, 0, 0), Some(false));
+        assert_eq!(hud_key_change(ModeId::Bf1943, WM_KEYDOWN, 0x57, 0), None, "W");
+        for m in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bfbc1] {
+            assert_eq!(hud_key_change(m, WM_KEYDOWN, VK_TAB, 0), None, "{m:?}");
+            assert_eq!(hud_key_change(m, WM_KILLFOCUS, 0, 0), None, "{m:?}");
+        }
+        // Tab held, focus lost (its key-up goes elsewhere), the pad's Back pressed later: the board opens again
+        let (k, p) = (HUD_BACK_KEY, HUD_BACK_PAD);
+        assert_eq!(
+            replay_hud_back(&[(k, true), (k, false), (p, true), (p, false)]),
+            vec![true, false, true, false]
+        );
+    }
+
+    /// The HUD's Back is live only in a BF1943 match with no menu open (the pad edge helper follows it).
+    #[test]
+    fn hud_back_live_only_in_a_bf1943_match_without_a_menu() {
+        assert!(hud_back_live(ModeId::Bf1943, true, false));
+        assert!(!hud_back_live(ModeId::Bf1943, true, true));
+        assert!(!hud_back_live(ModeId::Bf1943, false, false));
+        for m in [ModeId::Bfbc2, ModeId::Vietnam, ModeId::Bfbc1] {
+            assert!(!hud_back_live(m, true, false), "{m:?}");
+        }
+        assert_eq!(PAD_BACK_BIT, 0x0020);
     }
 
     /// FIX-SMALL-2: a press is state 0 and a release state 1, as the engine's own listeners send them.
