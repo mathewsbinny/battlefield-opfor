@@ -1138,6 +1138,10 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     )?;
     println!("{msg}");
 
+    // FIX-01: an Onslaught level leaves the DefaultHaloAimer to BFBC2 PC's mp_common (levels staged from the old
+    // build carry Vietnam's 5000 copy)
+    crate::console_aimer::drop_module_aimers(&opfor_dir, &["onslaught"])?;
+
     // Enrich newly staged Onslaught loader-00.fbrb / ingame-00.fbrb bundles on fresh installs
     // (stage-engine runs before onslaught-port creates modules/onslaught/levels/ons_mp_*).
     if let Err(e) = enrich_onslaught_loader_ingame(&bfbc2_dir, &opfor_dir) {
