@@ -2159,6 +2159,8 @@ struct LiveEntityState {
     is_ai: bool,
     cues: SoldierCues,
     fire_hold_s: f32,
+    /// The soldier's last health read (0..100), alive and on foot; `None` when not read.
+    health: Option<f32>,
 }
 
 impl Default for LiveEntityState {
@@ -2177,6 +2179,7 @@ impl Default for LiveEntityState {
             is_ai: false,
             cues: SoldierCues::default(),
             fire_hold_s: 0.0,
+            health: None,
         }
     }
 }
@@ -2528,6 +2531,27 @@ impl FrameBatcher {
         };
     }
 
+    /// Records an entity's health read for this frame (after `observe_and_maybe_step`): Nemesis gets the health in
+    /// the snapshot and a `DamageTaken` for every drop of at least [`crate::shot_stats::MIN_DROP`] while alive
+    /// (FIX-T5-BOTS: before, only death sent one and the health was always 100, so no living bot was ever under
+    /// fire: LIVE-TRAIN-5 MP_005 / MP_012GR logged in-cover and open fire time 0 s with 71 / 103 enemy kills).
+    /// `None` (dead, seated, or no read) forgets the last read.
+    pub fn observe_health(&mut self, pid: u32, health: Option<f32>) {
+        let entry = self.entities.entry(pid).or_default();
+        let now = health.filter(|h| h.is_finite() && entry.alive).map(|h| h.clamp(0.0, 100.0));
+        if let (Some(prev), Some(h)) = (entry.health, now)
+            && prev - h >= crate::shot_stats::MIN_DROP
+        {
+            self.pending_events.push(WorldEvent::DamageTaken {
+                victim: EntityId::new(pid, 0),
+                attacker: None,
+                amount: prev - h,
+                impact_pos: fb_to_nemesis(entry.last_pos_fb),
+            });
+        }
+        entry.health = now;
+    }
+
     /// Records a live entity observation (AI or human). If `pid` was already seen in the current
     /// frame, flushes the accumulated frame to `adapter` first (1 Nemesis step per server frame).
     #[allow(clippy::too_many_arguments)]
@@ -2666,7 +2690,7 @@ impl FrameBatcher {
                 role: ent.role,
                 pos_fb,
                 vel_fb: ent.vel_fb,
-                health: if ent.alive { 100.0 } else { 0.0 },
+                health: if ent.alive { ent.health.unwrap_or(100.0) } else { 0.0 },
                 max_health: 100.0,
                 alive: ent.alive,
                 is_ai: ent.is_ai,
@@ -4894,6 +4918,14 @@ mod ais_hooks {
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
             );
             batcher.observe_cues(ps.pid, ps.cues);
+            batcher.observe_health(
+                ps.pid,
+                if ps.alive && !ps.in_vehicle {
+                    read_soldier_health(call_player_soldier(player))
+                } else {
+                    None
+                },
+            );
             if is_virtual_bot {
                 seat_eye_step(adapter, &ps);
                 craft_step(adapter, &ps);
@@ -8734,6 +8766,68 @@ mod tests {
             .tactical_memory_mut(FactionId(1))
             .human_route_heat_at(fb_to_nemesis([1.0, 0.0, 0.0]));
         assert!(heat > 0.0, "human movement should heat Phoenix human-route memory");
+    }
+
+    /// FIX-T5-BOTS (BOT-44): a living bot that loses health is under fire. LIVE-TRAIN-5 logged in-cover and open
+    /// fire time 0 s on MP_005 and MP_012GR: the batcher sent health 100 and a `DamageTaken` only on death.
+    #[test]
+    fn a_health_drop_while_alive_is_damage_taken() {
+        let mut batcher = FrameBatcher::new();
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let dt = 1.0 / 30.0;
+        let see = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, alive: bool, health: Option<f32>| {
+            let _ = b.observe_and_maybe_step(
+                a,
+                7,
+                1,
+                true,
+                alive,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([3.0, 0.0, 4.0]),
+                dt,
+                100,
+                100,
+            );
+            b.observe_health(7, health);
+        };
+        let damage = |b: &FrameBatcher| -> Vec<f32> {
+            b.pending_events
+                .iter()
+                .filter_map(|e| match *e {
+                    WorldEvent::DamageTaken { victim, amount, .. } if victim == EntityId::new(7, 0) => {
+                        Some(amount)
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        see(&mut batcher, &mut adapter, true, Some(100.0));
+        assert!(damage(&batcher).is_empty(), "the first read is no hit");
+        batcher.pending_events.clear();
+        see(&mut batcher, &mut adapter, true, Some(70.0));
+        assert_eq!(damage(&batcher), vec![30.0], "a 30-point drop while alive");
+        assert_eq!(batcher.entities[&7].health, Some(70.0));
+        batcher.pending_events.clear();
+        // Healing and a drop under MIN_DROP are no hits.
+        see(&mut batcher, &mut adapter, true, Some(90.0));
+        see(&mut batcher, &mut adapter, true, Some(89.8));
+        assert!(damage(&batcher).is_empty());
+        // Seated (no read), then on foot again: the first read after the gap is no hit.
+        see(&mut batcher, &mut adapter, true, None);
+        see(&mut batcher, &mut adapter, true, Some(40.0));
+        assert!(damage(&batcher).is_empty());
+        // Dead: the read is dropped; death's own DamageTaken is the batcher's alive -> dead event.
+        batcher.pending_events.clear();
+        see(&mut batcher, &mut adapter, false, Some(0.0));
+        assert_eq!(damage(&batcher), vec![100.0], "only the death event");
+        assert_eq!(batcher.entities[&7].health, None);
     }
 
     #[test]
