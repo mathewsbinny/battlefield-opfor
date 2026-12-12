@@ -27,6 +27,39 @@ concurrency:
   cancel-in-progress: true                 # a newer push to the same branch replaces a running check
 
 jobs:
+  docs:
+    # The documentation standard (docs/dev/how-to/write-docs.md): tools/docs-check, a dependency-free crate, checks
+    # links and anchors, public-text hygiene, front matter, file names, forbidden folders, control characters and
+    # the generated TASKS.md banner (.docs-check.toml). Its own clippy and tests run here too.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --component clippy --target x86_64-pc-windows-msvc
+          cargo --version
+
+      - name: docs-check clippy -D warnings and tests
+        run: |
+          cargo clippy --locked -p docs-check --all-targets -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked -p docs-check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: docs-check (links, hygiene, the documentation standard)
+        run: cargo run --locked -q -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check
+
   checks:
     runs-on: windows-latest
     timeout-minutes: 60

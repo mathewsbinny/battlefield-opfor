@@ -7,21 +7,25 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use opfor_vfs::{ModeId, ModeTable, discover_modules, merge_package_mft};
+use opfor_vfs::{EraId, ModeId, ModeTable, discover_modules, merge_package_mft};
 
 use crate::bfbc1::flag_val;
 
-/// Render a canonical `modules/<slug>/manifest.toml` directly from [`ModeTable`]. BF1943's names its kit set
-/// `kit_set` (`bf1943-vanilla` or `bf1943-pacific`, BF43-SETUP-03) and takes that set's kit count; other modes
-/// ignore it.
+/// Render a canonical `modules/<slug>/manifest.toml` directly from [`ModeTable`] for an engine mode's own era.
 #[must_use]
-pub fn render_mode_manifest(mode: ModeId, enabled: bool, kit_set: &str) -> String {
+pub fn render_mode_manifest(mode: ModeId, enabled: bool) -> String {
+    render_era_manifest(EraId::of_mode(mode), enabled)
+}
+
+/// Render an era's `modules/<slug>/manifest.toml` (BF43-ERA-02: BF1943+ has its own, on BF1943's engine mode). An
+/// era with a kit set names it (`kit_set`: BF1943 Vanilla's for `bf1943`, the Pacific War's for `bf1943plus`) and
+/// takes its kit count; an overlay era names its base (`base`).
+#[must_use]
+pub fn render_era_manifest(era: EraId, enabled: bool) -> String {
+    let mode = era.mode();
     let mut table = ModeTable::new(0x0F);
-    let set = (mode == ModeId::Bf1943)
-        .then(|| opfor_vfs::kitsets::by_id(kit_set).unwrap_or_else(opfor_vfs::kitsets::bf1943_vanilla));
-    if let Some(set) = &set {
-        table.set_kit_count(mode, set.kit_count());
-    }
+    table.apply_era(era);
+    let set = era.kit_set().and_then(opfor_vfs::kitsets::by_id);
     let spec = table.spec(mode);
     let label = spec.label;
     let era_order = ModeId::HUB_ORDER
@@ -41,8 +45,8 @@ pub fn render_mode_manifest(mode: ModeId, enabled: bool, kit_set: &str) -> Strin
          hud_config = \"{}\"\r\n\
          game_tips = \"{}\"\r\n\
          kit_count = {}\r\n",
-        spec.slug,
-        spec.display_name,
+        era.slug(),
+        era.display_name(),
         era_order,
         enabled,
         spec.matchmaking_mod_id,
@@ -53,6 +57,9 @@ pub fn render_mode_manifest(mode: ModeId, enabled: bool, kit_set: &str) -> Strin
         spec.game_tips,
         spec.kit_count,
     ) + &set.map_or_else(String::new, |s| format!("kit_set = \"{}\"\r\n", s.id))
+        + &era
+            .base()
+            .map_or_else(String::new, |b| format!("base = \"{}\"\r\n", b.slug()))
 }
 
 /// Atomically write `modules/<slug>/manifest.toml` for `mode`.
@@ -62,8 +69,7 @@ pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<P
     let dir = root.join("modules").join(slug);
     fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let path = dir.join("manifest.toml");
-    // the kit set the install records stays (BF43-SETUP-03)
-    let text = render_mode_manifest(mode, enabled, opfor_vfs::kitsets::installed_bf1943(root));
+    let text = render_mode_manifest(mode, enabled);
     xenolith_ledger::atomic::write(&path, &[text.as_bytes()])
         .map_err(|e| format!("write {}: {e}", path.display()))?;
     Ok(path)

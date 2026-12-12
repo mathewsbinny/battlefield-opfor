@@ -71,48 +71,23 @@ impl WeaponShaders {
     }
 }
 
-/// BF1943's kit set (BF43-SETUP-03): BF1943's original kits (the default) or the retired Pacific War's four.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bf1943KitSet {
-    Vanilla,
-    Pacific,
+/// Whether BF1943+ (`bf1943plus`, BF43-ERA-02) is installed under `opfor`: its module's manifest is there and
+/// enabled, so a repair keeps it.
+fn bf1943plus_installed(opfor: &Path) -> bool {
+    let dir = opfor
+        .join("modules")
+        .join(opfor_vfs::EraId::Bf1943Plus.slug());
+    std::fs::read_to_string(dir.join("manifest.toml"))
+        .ok()
+        .and_then(|t| opfor_vfs::ModuleManifest::parse_str(&t, dir).ok())
+        .is_some_and(|m| m.enabled)
 }
 
-impl Bf1943KitSet {
-    const fn as_arg(self) -> &'static str {
-        match self {
-            Self::Vanilla => opfor_vfs::kitsets::BF1943_VANILLA,
-            Self::Pacific => opfor_vfs::kitsets::BF1943_PACIFIC,
-        }
-    }
-
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Vanilla => "BF1943 Vanilla kits: BF1943's original 3 kits a side (default)",
-            Self::Pacific => "Pacific War kits (BF1943+): 4 BFBC2-style kits a side",
-        }
-    }
-
-    /// What the choice needs that a fresh install does not build yet.
-    const fn note(self) -> &'static str {
-        match self {
-            Self::Vanilla => "",
-            Self::Pacific => {
-                "Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 rebuild). A fresh \
-                 install does not build them yet (BF43-SETUP-01), so this choice works on an install that has them."
-            }
-        }
-    }
-
-    /// The kit set installed under `opfor` (its BF1943 manifest), so a repair keeps it.
-    fn installed(opfor: &Path) -> Self {
-        if opfor_vfs::kitsets::installed_bf1943(opfor) == opfor_vfs::kitsets::BF1943_PACIFIC {
-            Self::Pacific
-        } else {
-            Self::Vanilla
-        }
-    }
-}
+/// What BF1943+ needs that a fresh install does not build yet.
+const BF1943PLUS_NOTE: &str = "An extra era on BF1943 Vanilla: the Pacific War's 4 BFBC2-style kits a side, BFBC2-style \
+     weapon values and deploy screen, its own career. It stores only the bundles it changes (about 1 GB) and \
+     shares the rest with Vanilla. Needs the Pacific War's soldiers and weapons in the BF1943 levels (the WW2 \
+     rebuild's recipes, BF43-SETUP-01).";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UninstallScope {
@@ -120,6 +95,7 @@ enum UninstallScope {
     Vietnam,
     Bfbc1,
     Bf1943,
+    Bf1943Plus,
     Onslaught,
 }
 
@@ -130,6 +106,7 @@ impl UninstallScope {
             Self::Vietnam => "vietnam",
             Self::Bfbc1 => "bfbc1",
             Self::Bf1943 => "bf1943",
+            Self::Bf1943Plus => "bf1943plus",
             Self::Onslaught => "onslaught",
         }
     }
@@ -140,6 +117,7 @@ impl UninstallScope {
             Self::Vietnam => "Vietnam",
             Self::Bfbc1 => "BFBC1",
             Self::Bf1943 => "BF1943",
+            Self::Bf1943Plus => "BF1943+",
             Self::Onslaught => "Onslaught",
         }
     }
@@ -168,7 +146,8 @@ struct SetupApp {
     enable_onslaught: bool,
     bfbc1_mode: Bfbc1Mode,
     weapon_shaders: WeaponShaders,
-    bf1943_kit_set: Bf1943KitSet,
+    /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
+    enable_bf1943plus: bool,
     uninstall_scope: UninstallScope,
     launch_after: bool,
     auto_launched: bool,
@@ -212,7 +191,7 @@ impl Default for SetupApp {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: Bf1943KitSet::installed(&exe_dir),
+            enable_bf1943plus: bf1943plus_installed(&exe_dir),
             uninstall_scope: UninstallScope::All,
             launch_after: true,
             auto_launched: false,
@@ -323,8 +302,12 @@ impl SetupApp {
                 args.push("--bf1943-xbla".to_owned());
                 args.push(self.bf1943_xbla.trim().to_owned());
             }
-            args.push("--bf1943-kitset".to_owned());
-            args.push(self.bf1943_kit_set.as_arg().to_owned());
+            // BF1943+ is its own era on Vanilla, installed on request only (BF43-ERA-02)
+            args.push(if self.enable_bf1943plus {
+                "--bf1943plus".to_owned()
+            } else {
+                "--no-bf1943plus".to_owned()
+            });
         }
         if !self.enable_onslaught {
             args.push("--no-onslaught".to_owned());
@@ -677,21 +660,15 @@ impl eframe::App for SetupApp {
                             );
                         });
                 });
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(self.enable_bf1943, |ui| {
-                        ui.label("BF1943 kit set:");
-                        egui::ComboBox::from_id_salt("bf1943_kit_set")
-                            .selected_text(self.bf1943_kit_set.label())
-                            .show_ui(ui, |ui| {
-                                for k in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
-                                    ui.selectable_value(&mut self.bf1943_kit_set, k, k.label());
-                                }
-                            });
-                    });
+                ui.add_enabled_ui(self.enable_bf1943, |ui| {
+                    ui.checkbox(
+                        &mut self.enable_bf1943plus,
+                        "Also install BF1943+ (optional extra era on BF1943 Vanilla)",
+                    );
                 });
-                if self.enable_bf1943 && !self.bf1943_kit_set.note().is_empty() {
+                if self.enable_bf1943 && self.enable_bf1943plus {
                     ui.label(
-                        egui::RichText::new(self.bf1943_kit_set.note())
+                        egui::RichText::new(BF1943PLUS_NOTE)
                             .small()
                             .color(egui::Color32::from_rgb(220, 170, 60)),
                     );
@@ -772,6 +749,11 @@ impl eframe::App for SetupApp {
                                 &mut self.uninstall_scope,
                                 UninstallScope::Bf1943,
                                 UninstallScope::Bf1943.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.uninstall_scope,
+                                UninstallScope::Bf1943Plus,
+                                UninstallScope::Bf1943Plus.label(),
                             );
                             ui.selectable_value(
                                 &mut self.uninstall_scope,
@@ -868,7 +850,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
-            bf1943_kit_set: Bf1943KitSet::Vanilla,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,
@@ -884,8 +866,8 @@ mod tests {
         assert!(args.contains(&"--dry-run".to_string()));
 
         assert!(
-            !args.contains(&"--bf1943-kitset".to_string()),
-            "no kit set without BF1943"
+            !args.iter().any(|a| a.contains("bf1943plus")),
+            "no BF1943+ choice without BF1943"
         );
 
         app.enable_bfbc1 = false;
@@ -893,25 +875,20 @@ mod tests {
         assert!(args2.contains(&"--no-bfbc1".to_string()));
         assert!(!args2.contains(&"--bfbc1-iso".to_string()));
 
-        // BF1943's kit set goes to install and repair alike (BF43-SETUP-03)
+        // BF1943+ goes to install and repair alike, off unless chosen (BF43-ERA-02)
         app.enable_bf1943 = true;
         for repair in [false, true] {
             let a = app.build_install_args(repair, false);
-            let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
-            assert_eq!(a[i + 1], "bf1943-vanilla");
+            assert!(a.contains(&"--no-bf1943plus".to_string()), "{a:?}");
+            assert!(!a.contains(&"--bf1943plus".to_string()));
         }
-        app.bf1943_kit_set = Bf1943KitSet::Pacific;
+        app.enable_bf1943plus = true;
         let a = app.build_install_args(true, false);
-        let i = a.iter().position(|x| x == "--bf1943-kitset").unwrap();
-        assert_eq!(a[i + 1], "bf1943-pacific");
-        assert!(!Bf1943KitSet::Pacific.note().is_empty());
-        assert_eq!(
-            Bf1943KitSet::installed(Path::new("no/such/root")),
-            Bf1943KitSet::Vanilla
-        );
+        assert!(a.contains(&"--bf1943plus".to_string()), "{a:?}");
+        assert!(!bf1943plus_installed(Path::new("no/such/root")));
     }
 
-    fn app(kit_set: Bf1943KitSet) -> SetupApp {
+    fn app(plus: bool) -> SetupApp {
         SetupApp {
             opfor_dir: r"C:\OPFOR".into(),
             bfbc2_dir: r"C:\BFBC2".into(),
@@ -924,7 +901,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: kit_set,
+            enable_bf1943plus: plus,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,
@@ -932,12 +909,11 @@ mod tests {
         }
     }
 
-    /// SETUP-09: the BF1943+ switch is a Repair with the Pacific War's kit set; the CLI gets it as
-    /// `--bf1943-kitset bf1943-pacific`, an option its table accepts. opfor-cli's
-    /// `setups_bf1943_plus_switch_stamps_the_pacific_kit_set` runs this same list on a fake install.
+    /// BF43-ERA-02: choosing BF1943+ is a Repair with `--bf1943plus`, an option the CLI's table accepts. opfor-cli's
+    /// `bf1943_plus_is_an_overlay_era_installed_and_removed_through_the_ledger` runs this same list on a fake install.
     #[test]
-    fn the_bf1943_plus_switch_reaches_the_cli_with_its_kit_set() {
-        let args = app(Bf1943KitSet::Pacific).build_install_args(true, false);
+    fn bf1943_plus_reaches_the_cli_as_its_own_era() {
+        let args = app(true).build_install_args(true, false);
         assert_eq!(
             args,
             [
@@ -954,8 +930,7 @@ mod tests {
                 "--no-bfbc1",
                 "--bf1943-xbla",
                 r"C:\bf1943.xbla",
-                "--bf1943-kitset",
-                "bf1943-pacific",
+                "--bf1943plus",
                 "--no-onslaught",
                 "--repair",
             ]
@@ -967,8 +942,8 @@ mod tests {
     #[test]
     fn every_argument_list_setup_builds_is_accepted_by_the_cli() {
         let mut n = 0;
-        for kit_set in [Bf1943KitSet::Vanilla, Bf1943KitSet::Pacific] {
-            let mut a = app(kit_set);
+        for plus in [false, true] {
+            let mut a = app(plus);
             for mask in 0..16u8 {
                 a.enable_vietnam = mask & 1 != 0;
                 a.enable_bfbc1 = mask & 2 != 0;
@@ -998,7 +973,7 @@ mod tests {
         let uninstall = [
             "--uninstall",
             "--era",
-            UninstallScope::Bf1943.as_arg(),
+            UninstallScope::Bf1943Plus.as_arg(),
             "--opfor",
             r"C:\OPFOR",
         ]
@@ -1055,7 +1030,7 @@ mod tests {
             enable_onslaught: false,
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
-            bf1943_kit_set: Bf1943KitSet::Vanilla,
+            enable_bf1943plus: false,
             uninstall_scope: UninstallScope::All,
             launch_after: false,
             auto_launched: false,

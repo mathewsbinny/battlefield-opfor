@@ -1905,9 +1905,9 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     "[era-parity]",
                 );
                 patch_bf1943_kit_portraits(&mod_dir)?;
-                // the deploy screen of the installed kit set: the overlay above lays BF1943's own over
-                // `Menu/igm_mp`; the Pacific War's set takes BFBC2's 4-card screen back (BF43-SETUP-03)
-                let kit_set = opfor_vfs::kitsets::installed_bf1943(&opfor);
+                // Vanilla's deploy screen: the overlay above lays BF1943's own over `Menu/igm_mp` (BF1943 is
+                // Vanilla only, BF43-ERA-01; BF1943+'s 4-card screen is in its own module, BF43-ERA-02)
+                let kit_set = opfor_vfs::kitsets::BF1943_VANILLA;
                 let d = crate::deploy1943::apply_deploy_screens(&opfor, kit_set, false)?;
                 println!(
                     "[era-parity] deploy screen of kit set {kit_set}: {} ingame bundle(s) updated",

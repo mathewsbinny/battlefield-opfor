@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::modes::ModeId;
+use crate::modes::{EraId, ModeId};
 
 /// Parsed `modules/<id>/manifest.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,9 +81,16 @@ impl ModuleManifest {
         Ok(m)
     }
 
+    /// The engine mode of the module's era (BF1943+'s module runs on BF1943's), or `None` for an era-neutral module.
     #[must_use]
     pub fn mode_id(&self) -> Option<ModeId> {
-        ModeId::from_id(&self.id)
+        self.era_id().map(EraId::mode)
+    }
+
+    /// The module's era (`bf1943plus` is its own, BF43-ERA-02), or `None` for an era-neutral module.
+    #[must_use]
+    pub fn era_id(&self) -> Option<EraId> {
+        EraId::from_id(&self.id)
     }
 
     /// True if this module has at least one `.fbrb` bundle in its directory tree.
@@ -170,15 +177,40 @@ pub fn merge_package_mft(
     }
     fs::write(out_cache_mft, merged)?;
     let dir = out_cache_mft.parent().unwrap_or_else(|| Path::new("."));
-    for era in ModeId::HUB_ORDER {
-        let ms: Vec<&ModuleManifest> = all
-            .iter()
-            .copied()
-            .filter(|m| m.mode_id().is_none_or(|id| id == era))
-            .collect();
-        fs::write(dir.join(era_mft_name(era)), merged_text(&stock_text, &ms).0)?;
+    for era in EraId::ALL {
+        // an overlay era (BF1943+) only when its module is there; it registers its base era's modules too
+        if era.base().is_some() && !all.iter().any(|m| m.era_id() == Some(era)) {
+            let _ = fs::remove_file(dir.join(era_id_mft_name(era)));
+            continue;
+        }
+        let ms = era_modules(&all, era);
+        fs::write(
+            dir.join(era_id_mft_name(era)),
+            merged_text(&stock_text, &ms).0,
+        )?;
     }
     Ok(counts)
+}
+
+/// The modules era `era` registers: its own layers' (an overlay era's, then its base's, BF43-ERA-02) and the
+/// era-neutral ones, in that order.
+fn era_modules<'a>(all: &[&'a ModuleManifest], era: EraId) -> Vec<&'a ModuleManifest> {
+    let layers = era.layers();
+    if layers.len() == 1 {
+        // a plain era: its module and the era-neutral ones in discovery order, as before BF43-ERA-02
+        return all
+            .iter()
+            .copied()
+            .filter(|m| m.era_id().is_none_or(|e| e == era))
+            .collect();
+    }
+    let mut out: Vec<&ModuleManifest> = Vec::new();
+    // the base era's module first, so a bundle both hold is registered under the base's stacking rules
+    for layer in layers.iter().rev() {
+        out.extend(all.iter().copied().filter(|m| m.era_id() == Some(*layer)));
+    }
+    out.extend(all.iter().copied().filter(|m| m.era_id().is_none()));
+    out
 }
 
 /// Register every enabled module's base layer ([`DIST_LAYER_DIR`], served as `Dist/win32/<rel>`) in
@@ -237,14 +269,21 @@ pub fn bundle_manifest_additions(text: &str, modules: &[ModuleManifest]) -> Vec<
     add.into_iter().collect()
 }
 
-/// The per-era manifest's file name in `cache/`.
+/// The per-era manifest's file name in `cache/` (an engine mode's default era's).
 #[must_use]
 pub const fn era_mft_name(era: ModeId) -> &'static str {
+    era_id_mft_name(EraId::of_mode(era))
+}
+
+/// The per-era manifest's file name in `cache/` (BF1943+ has its own, BF43-ERA-02).
+#[must_use]
+pub const fn era_id_mft_name(era: EraId) -> &'static str {
     match era {
-        ModeId::Bfbc2 => "package-bfbc2.mft",
-        ModeId::Vietnam => "package-vietnam.mft",
-        ModeId::Bf1943 => "package-bf1943.mft",
-        ModeId::Bfbc1 => "package-bfbc1.mft",
+        EraId::Bfbc2 => "package-bfbc2.mft",
+        EraId::Vietnam => "package-vietnam.mft",
+        EraId::Bf1943 => "package-bf1943.mft",
+        EraId::Bf1943Plus => "package-bf1943plus.mft",
+        EraId::Bfbc1 => "package-bfbc1.mft",
     }
 }
 
@@ -326,7 +365,7 @@ fn merged_text(stock_text: &str, modules: &[&ModuleManifest]) -> (String, (usize
 
         // WW2 (BF1943) maps require ww2_common + mp_common mounted alongside each level bundle,
         // and mp1_common VO target for vo/en-00.fbrb.
-        if mod_id == "bf1943"
+        if (mod_id == "bf1943" || mod_id == "bf1943plus")
             && rel_lower.starts_with("levels/")
             && !rel_lower.starts_with("levels/ww2_common/")
         {
@@ -620,6 +659,58 @@ mod tests {
         assert!(bc1.contains("mp_harbour_day1") && !bc1.contains("ww2_common"));
         assert!(all.contains("ww2_common") && all.contains("mp_harbour_day1"));
         assert_eq!(to_crlf("a\nb\r\nc"), "a\r\nb\r\nc");
+    }
+
+    /// BF43-ERA-02: BF1943+'s manifest registers Vanilla's bundles and its own (the same names, stacked by BF1943's
+    /// rules); Vanilla's never names the BF1943+ module, and without that module there is no BF1943+ manifest.
+    #[test]
+    fn bf1943_plus_gets_its_own_manifest_on_vanillas() {
+        let dir = std::env::temp_dir().join(format!("opfor-mft-plus-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mk = |id: &str, rels: &[&str]| {
+            let root = dir.join("modules").join(id);
+            for rel in rels {
+                let p = root.join(rel.replace('/', "\\"));
+                fs::create_dir_all(p.parent().unwrap()).unwrap();
+                fs::write(&p, b"x").unwrap();
+            }
+            ModuleManifest::parse_str(&format!("id = \"{id}\"\nenabled = true\n"), root).unwrap()
+        };
+        let vanilla = mk(
+            "bf1943",
+            &[
+                "levels/wake_island_s/level-00.fbrb",
+                "levels/wake_island_s/terrain-00.fbrb",
+            ],
+        );
+        let plus = mk("bf1943plus", &["levels/wake_island_s/level-00.fbrb"]);
+        assert_eq!(plus.era_id(), Some(EraId::Bf1943Plus));
+        assert_eq!(plus.mode_id(), Some(ModeId::Bf1943));
+        let stock = dir.join("package.mft");
+        fs::write(&stock, "BundleSource game:levels/mp_001/level-00.fbrb\n").unwrap();
+        let out = dir.join("cache").join("package.mft");
+        let read = |n: &str| fs::read_to_string(dir.join("cache").join(n)).ok();
+
+        merge_package_mft(&stock, std::slice::from_ref(&vanilla), &out).unwrap();
+        let only_vanilla = read(era_id_mft_name(EraId::Bf1943)).unwrap();
+        assert!(read(era_id_mft_name(EraId::Bf1943Plus)).is_none());
+
+        merge_package_mft(&stock, &[vanilla, plus], &out).unwrap();
+        let v = read(era_id_mft_name(EraId::Bf1943)).unwrap();
+        let p = read(era_id_mft_name(EraId::Bf1943Plus)).unwrap();
+        assert_eq!(
+            v, only_vanilla,
+            "installing BF1943+ leaves Vanilla's manifest alone"
+        );
+        // the same bundle names, each once, stacked on ww2_common as BF1943's levels are
+        assert_eq!(p, v);
+        assert_eq!(
+            p.matches("BundleSource game:levels/wake_island_s/level-00.fbrb")
+                .count(),
+            1
+        );
+        assert!(p.contains("BundleTarget package:levels/ww2_common/level-00.fbrb"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

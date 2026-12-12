@@ -13,7 +13,7 @@ main_root.apt 18E1A A2 32 87 00 00 00 04 00 00 00 17 59 87 00 02 00 00 00 17 -> 
 main_root.apt 18E2D 96 00 00 01 00 00 00 54 04 03 00 -> B5 7F 59 17 59 17 59 17 59 4A 17
 main_root.apt 30454 67 17 00 00 -> 68 17 00 00   # PushData list: reg2 -> reg1 (one PushData per list)
 
-# Controller menus (battlefield-opfor's docs/plans/opfor/CONTROLLER_PLAN.md): the console pad navigation map
+# Controller menus (battlefield-opfor's docs/dev/explanation/engine/menus-and-apt.md): the console pad navigation map
 main_root.apt 13B6C AF 07 -> AF 05   # dice.Joystick: button map from this.eventDispatcher (always set), not this.isLive -> GAME_BUTTON_EVENTS (console pad codes); extern.isLive itself untouched
 # Controller menus: the Player Profile dialog (account dialog, see above) navigates menuTexts then menuCheckboxes
 # with the pad; its checkboxes are off screen (see above), so the list becomes empty. The removed PushData lists
