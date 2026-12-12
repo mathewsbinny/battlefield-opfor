@@ -261,6 +261,12 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Bf1943Plus,
         deps: &["sync-cache", "bf1943-navmeshes"],
     },
+    StepSpec {
+        id: "causeway-navmeshes",
+        label: "Bake causeway navmeshes (.cwnav) for every MP level of the installed eras (NAV-CONSOLE-01)",
+        era: EraScope::Core,
+        deps: &["mp-navmeshes", "bf1943-navmeshes"],
+    },
 ];
 
 #[derive(Debug, Clone)]
@@ -290,6 +296,12 @@ pub struct InstallOpts {
     pub json: bool,
 }
 
+/// Whether a step's outputs are current (round CONC-ALL): `causeway-navmeshes` is not while any `.cwnav` in the
+/// install is a stale bake (no `CONC`), so an install or repair bakes those again; every other step is.
+fn outputs_current(step: &str, opfor: &Path) -> bool {
+    step != "causeway-navmeshes" || crate::suite_cli::stale_cwnavs(opfor).is_empty()
+}
+
 /// Whether `--only` leaves `step` out (see [`InstallOpts::only`]).
 fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
     if only.is_empty() {
@@ -299,6 +311,10 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
         EraScope::Core => match step.id {
             "preflight" | "gm3-data" | "console-movies" | "sync-cache" => false,
             "mp-navmeshes" => !only.contains(&EraScope::Bfbc1),
+            // a re-ported era's levels get their bakes again (round NAV-BAKE)
+            "causeway-navmeshes" => !only
+                .iter()
+                .any(|e| matches!(e, EraScope::Vietnam | EraScope::Bfbc1 | EraScope::Bf1943)),
             _ => true,
         },
         era => !only.contains(&era),
@@ -797,6 +813,13 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                     .join("level-00.fbrb"),
             );
         }
+        "causeway-navmeshes" => {
+            material.push_str(&causeway_eras(opts).join(","));
+            // the bake format (round CONC-ALL): a cache entry from before every bake carried CONC does not count
+            material.push('|');
+            material.push_str(crate::suite_cli::CWNAV_CURRENT);
+            outputs.push(crate::suite_cli::SuiteTool::cwnav_path(&opts.opfor, "bfbc2", "mp_001"));
+        }
         _ => {}
     }
 
@@ -823,11 +846,13 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
             _ => {
                 let dep_rerunning = spec.deps.iter().any(|d| will_run.contains(d));
                 let outputs_present = !outputs.is_empty() && outputs.iter().all(|p| p.exists());
+                let outputs_current = outputs_current(spec.id, &opts.opfor);
                 let cached_ok = !opts.repair
                     && !dep_rerunning
                     && spec.id != "preflight"
                     && cache.entries.get(spec.id) == Some(&input_hash)
-                    && outputs_present;
+                    && outputs_present
+                    && outputs_current;
                 if cached_ok {
                     StepAction::SkipCached
                 } else {
@@ -1170,8 +1195,35 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             }
             crate::stockmp_ai::cmd_mp_bots(&opts.opfor, &a)
         }
+        "causeway-navmeshes" => {
+            let mut a = vec!["--opfor".into(), opfor_s, "--era".into(), causeway_eras(opts).join(",")];
+            if opts.repair {
+                a.push("--force".into());
+            }
+            crate::suite_cli::cmd_causeway_bakes(&opts.opfor, &a)
+        }
         other => Err(format!("unknown install step `{other}`")),
     }
+}
+
+/// The eras whose MP levels the `causeway-navmeshes` step bakes (round NAV-BAKE): BFBC2 and every enabled era, or
+/// with `--only` the listed (enabled) eras alone.
+fn causeway_eras(opts: &InstallOpts) -> Vec<&'static str> {
+    let wanted = |e: EraScope| opts.only.is_empty() || opts.only.contains(&e);
+    let mut eras = Vec::new();
+    if opts.only.is_empty() {
+        eras.push("bfbc2");
+    }
+    if opts.enable_vietnam && wanted(EraScope::Vietnam) {
+        eras.push("vietnam");
+    }
+    if opts.enable_bfbc1 && wanted(EraScope::Bfbc1) {
+        eras.push("bfbc1");
+    }
+    if opts.enable_bf1943 && wanted(EraScope::Bf1943) {
+        eras.push("bf1943");
+    }
+    eras
 }
 
 /// Uninstall one or all eras through `xenolith-ledger`, clearing their step-cache entries and
@@ -1933,6 +1985,61 @@ mod tests {
         assert!(!c2.entries.contains_key("bfbc1-port"));
         assert!(!c2.entries.contains_key("sync-cache"));
         assert!(c2.entries.contains_key("build-hub"));
+    }
+
+    /// A `.cwnav` container header and chunk table with these chunk ids (what `suite_cli::cwnav_current` reads).
+    fn cwnav_bytes(minor: u16, ids: &[&[u8; 4]]) -> Vec<u8> {
+        let mut b = b"CWNV".to_vec();
+        for v in [1u16, minor, 64, 32] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        b.extend_from_slice(&[1, 1, 0, 0]);
+        b.extend_from_slice(&(ids.len() as u32).to_le_bytes());
+        b.extend_from_slice(&64u32.to_le_bytes());
+        b.resize(64, 0);
+        for id in ids {
+            let mut e = [0u8; 32];
+            e[0..4].copy_from_slice(*id);
+            b.extend_from_slice(&e);
+        }
+        b
+    }
+
+    #[test]
+    fn a_stale_cwnav_in_the_install_reruns_the_causeway_step() {
+        // round CONC-ALL: a bake without the concealment layer (CONC) never counts as cached
+        let t = tmp("conc");
+        let opts = base_opts(&t.0);
+        let lv = opts.opfor.join("modules/bfbc2/ai/levels");
+        let write = |name: &str, body: Vec<u8>| {
+            fs::create_dir_all(lv.join(name)).unwrap();
+            fs::write(lv.join(name).join(format!("{name}.cwnav")), body).unwrap();
+        };
+        write("mp_001", cwnav_bytes(6, &[b"CLAS", b"CONC", b"META"]));
+        assert!(outputs_current("causeway-navmeshes", &opts.opfor));
+        // an old bake without CONC elsewhere in the install: the step's outputs are not current (it runs)
+        write("mp_012gr", cwnav_bytes(5, &[b"CLAS", b"TACT", b"META"]));
+        assert!(!outputs_current("causeway-navmeshes", &opts.opfor));
+        assert!(
+            outputs_current("mp-navmeshes", &opts.opfor),
+            "only the causeway step looks at .cwnav files"
+        );
+        let step = |p: &[PlannedStep]| p.iter().find(|s| s.spec.id == "causeway-navmeshes").unwrap().action;
+        let mut cache = StepCache::default();
+        for s in plan_install(&opts, &cache).unwrap() {
+            cache.entries.insert(s.spec.id.to_string(), s.input_hash.clone());
+        }
+        assert_eq!(step(&plan_install(&opts, &cache).unwrap()), StepAction::Run);
+        // re-baked current: current again
+        write("mp_012gr", cwnav_bytes(6, &[b"CLAS", b"TACT", b"CONC", b"META"]));
+        assert!(outputs_current("causeway-navmeshes", &opts.opfor));
+        // the step's cache key names the bake format, so an entry made before CONC-ALL does not match it
+        let (hash, _) = step_hash_and_outputs(
+            INSTALL_GRAPH.iter().find(|s| s.id == "causeway-navmeshes").unwrap(),
+            &opts,
+        );
+        assert_ne!(Some(&hash), Some(&"from-nav-bake".to_owned()));
+        assert_eq!(cache.entries.get("causeway-navmeshes"), Some(&hash));
     }
 
     #[test]

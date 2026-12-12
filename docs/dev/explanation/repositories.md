@@ -54,7 +54,7 @@ The suite is for authors and for proof:
 ### causeway and nemesis
 causeway and nemesis are game-agnostic libraries. Anything specific to BFBC2 stays in bfo: the glue lives in
 `crates/opfor-bots`, which reads the engine's state, feeds causeway and nemesis, and applies their decisions. See
-[bot navigation](../../architecture/causeway-navigation.md) and [bots](../../engine/bots.md).
+[bot navigation](bot-navigation.md) and [bots](../reference/bots.md).
 
 ## How bfo depends on them
 ```text
@@ -99,5 +99,5 @@ nemesis depends on bfo or the suite.
 
 ## See also
 - [Product scope](product-scope.md)
-- [Architecture](../../architecture/battlefield-opfor.md): bfo's own processes and crates.
+- [Architecture](architecture.md): bfo's own processes and crates.
 - [Crates](../reference/crates.md): every crate in this workspace.

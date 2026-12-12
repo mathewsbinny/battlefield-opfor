@@ -360,7 +360,7 @@ BF1943's pictures are 2:1; BFBC2's are 16:9.
 ## See also
 
 - [BF1943 as shipped](bf1943-as-shipped.md): the levels, modes and rules of the shipped game.
-- [The BF1943 era](../../eras/bf1943-pacific-war.md).
-- [Host patches](../../engine/host-patching/README.md): the host's patch sites.
+- [The BF1943 era](../explanation/eras/bf1943.md).
+- [Host patches](host-patches/README.md): the host's patch sites.
 - Spec rules `MOD-WW2-1` (`<suite>/spec/engine/module.md`), `B43-DBX-1` and `B43-LVL-1`
   (`<suite>/spec/formats/bf1943.md`), `MAT-WW2-5` (`<suite>/spec/engine/materials.md`).

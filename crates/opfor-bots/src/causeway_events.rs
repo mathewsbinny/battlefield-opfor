@@ -12,7 +12,7 @@
 //!   and +0xC58 seat) into `SeatOccupancy` / `VehicleGone` events and stable vehicle entity ids.
 //!
 //! Status of each fact (doc 07): **observed** in the code unless marked; the inferred ones run behind a `[dev]`
-//! switch and are listed for the live run in docs/plans/causeway-live-run.md (`INF-*`).
+//! switch and are listed for the live run in docs/dev/how-to/run-a-live-bot-test.md (`INF-*`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
