@@ -70,9 +70,12 @@ The current list of active guards, their retirement buckets and the converter wo
 4. Delete the guard in its module: the detour function, its naked entry if it has one, its constants, and the
    `install_detour` call in `install(mode)`. If the function then installs nothing for an era, keep the era check
    simple rather than leaving dead branches.
-5. Remove the site from the tool suite's patch-site table (`<suite>/spec/engine/patch_sites/<module>.toml`, in a suite
-   branch). `crates/opfor-host/src/patch_sites.rs` is vendored from that table; regenerate it and commit it with the
-   change. `cargo test -p opfor-host patch_sites` compares the host's constants with the vendored table.
+5. Retire the site in the tool suite's patch-site table (`<suite>/spec/engine/patch_sites/<module>.toml`, in a suite
+   branch): set its `status = "retired"` and add a `retired` line saying when, in which commit or round and why (and
+   `superseded_by` when another site replaces it). Keep the record; never edit `patch_sites.rs` by hand.
+   `crates/opfor-host/src/patch_sites.rs` is vendored from that table; regenerate it and commit it with the change.
+   `cargo test -p opfor-host patch_sites` compares the host's constants with the vendored table, and the suite's CI
+   (`bc2tools patch-sites --check --bfo`) fails when the vendored file and the table disagree.
 6. Update the [guard retirement manifest](../reference/host-patches/guard-retirement.md): the module's active
    count and the guard's row.
 7. Build the 32-bit host and run the checks in [Contributing](../../../CONTRIBUTING.md#checks-before-a-merge). The

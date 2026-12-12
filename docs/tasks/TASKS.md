@@ -2,13 +2,13 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1094 tasks; the suite at version 0.41.0. Lanes: In progress 4, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
+1095 tasks; the suite at version 0.41.0. Lanes: In progress 5, Ready to merge 0, Queued next 130, Queued: battlefield-opfor's phase 7, Queued later 72, On hold 6, Done 723, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (4)
+## In progress (5)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -16,6 +16,7 @@
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
 | UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
 | CODE-BUGS1 | bfo, suite | repos | Five code bugs DOCS-STD1b found: the patch-site regenerator, controller_prompts with spaces, the CLI banner's encoding, the host's /BASE stated three ways, bot kills never in the career save (C10): 1. bfo's regen_patch_sites.ps1 called the deleted spec/probes/patch_sites.py: the suite gets bc2tools patch-sites --rust (bc2-devtools::patch_sites, the probe's --rust output line for line), the script calls it. 2. ... | code-bugs1 |  |
+| PATCH-TABLE-SYNC | bfo, suite | repos | The patch-site table follows battlefield-opfor's guard retirements; bc2tools patch-sites --check [--bfo] in CI: The table applied 393 records (325 SITES lines) while bfo's vendored patch_sites.rs held 89: bfo retired 254 guards by hand (2ce86a9, 753b270, badf9ee) and added 21 (2ce86a9, 7fce269) without the table. Now each ... | patch-table-sync |  |
 
 ## Ready to merge (0)
 
