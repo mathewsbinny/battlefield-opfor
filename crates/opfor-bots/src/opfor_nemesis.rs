@@ -86,6 +86,15 @@ const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
 const SERVER_PLAYER_SET_TEAM_ID: usize = 0x0053_2F60;
+/// The player's own online identity setter (thiscall(player, &identity), `ret 4`): copies the
+/// `OnlineIdentity` into `player + 0x18`. The human's join sets it (call at `0x0065_3A99`); the
+/// scoreboard-stats builder `0x0086_14E0` copies `player + 0x18` into each row record at
+/// `0x0086_1628`, and the client scoreboard rows (`0x0094_1440`, `0x0095_9530`) print that
+/// record's name. `player + 0xC2C` (set by create_player via `0x0056_4AE0`) is not what they read,
+/// so a virtual player made only through create_player shows a blank row.
+const SERVER_PLAYER_SET_ONLINE_ID: usize = 0x0053_1F00;
+/// `player + 0x18`: `OnlineIdentity` (u64 id at +0, NUL-terminated name at +8, 0x81 bytes).
+const SERVER_PLAYER_ONLINE_ID_OFFSET: usize = 0x18;
 /// The server's scoring join (thiscall on `*(ServerGameContext + 0x48)`, argument the player): creates the
 /// player's scoring record (0x8634E0 into the scorer's `+8[player id]`) and stats object, as the client-join path
 /// (0x653930, at 0x653C31) does for every joining human. A player made with 0x575570 skips it, and every score award
@@ -1433,6 +1442,34 @@ pub struct BotCombatState {
     pub threat: Option<(u32, f32)>,
 }
 
+/// Round BOT-DETECT: the `bot_detect_human` log line when bot `bot` first has human `threat` as its visible primary
+/// threat this life (`seen` holds the (bot, human) pairs already logged; a dead bot's pairs are cleared, so each life
+/// logs again). `t` is the host clock, seconds; `dist_m` the live distance between them.
+pub fn first_human_sight(
+    seen: &mut BTreeSet<(u32, u32)>,
+    bot: u32,
+    bot_alive: bool,
+    st: Option<BotCombatState>,
+    is_human: impl Fn(u32) -> bool,
+    dist_m: impl Fn(u32) -> Option<f32>,
+    t: f32,
+) -> Option<String> {
+    if !bot_alive {
+        seen.retain(|&(b, _)| b != bot);
+        return None;
+    }
+    let st = st.filter(|s| s.visible > 0)?;
+    let (human, threat_m) = st.threat.filter(|&(h, _)| is_human(h))?;
+    if !seen.insert((bot, human)) {
+        return None;
+    }
+    let d = dist_m(human).unwrap_or(threat_m);
+    Some(format!(
+        r#"{{"ev":"bot_detect_human","t":{t:.2},"pid":{bot},"human":{human},"dist_m":{d:.1},"intent":"{:?}","firing":{}}}"#,
+        st.intent, st.firing
+    ))
+}
+
 /// The facing (Nemesis yaw) a command gives its bot: where it aims, else where it moves; `None` without either
 /// (round BOT-38: the soldier turns to the aim it is given, `0x006A_6460`).
 pub fn facing_yaw(cmd: &AgentCommand) -> Option<f32> {
@@ -1569,6 +1606,8 @@ static BOT_DECIDE_LINES: AtomicU32 = AtomicU32::new(0);
 static BOT_SCORING_JOIN: AtomicBool = AtomicBool::new(true);
 /// The frame each player's pose was last logged at (cw13-live).
 static POSE_LOG_LAST: Mutex<std::collections::BTreeMap<u32, u64>> = Mutex::new(std::collections::BTreeMap::new());
+/// The (bot, human) pairs whose first sight this life was logged (round BOT-DETECT, [`first_human_sight`]).
+static HUMAN_SIGHTS: Mutex<BTreeSet<(u32, u32)>> = Mutex::new(BTreeSet::new());
 static CAUSEWAY_CFG: Mutex<Option<CausewayConfig>> = Mutex::new(None);
 static AIS_PROBE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static AIS_PROBE_LINES: AtomicU32 = AtomicU32::new(0);
@@ -1703,7 +1742,11 @@ pub fn classify_agent_role(name_sid: &str) -> AgentRole {
 
 #[derive(Copy, Clone)]
 struct LiveEntityState {
+    /// In Nemesis, with the side it was spawned on (`spawned_team`). Nemesis takes an entity's side only at its
+    /// spawn (an `EntityUpdate` carries none), so an entity joins Nemesis once it is on a playing team, and a team
+    /// change is a despawn then a fresh spawn (round BOT-DETECT).
     spawned: bool,
+    spawned_team: u16,
     has_pos: bool,
     last_pos_fb: [f32; 3],
     last_move_target_fb: [f32; 3],
@@ -1722,6 +1765,7 @@ impl Default for LiveEntityState {
     fn default() -> Self {
         Self {
             spawned: false,
+            spawned_team: 0,
             has_pos: false,
             last_pos_fb: [0.0; 3],
             last_move_target_fb: [0.0; 3],
@@ -1864,6 +1908,11 @@ impl FrameBatcher {
         let pa = self.entities.get(&a).filter(|e| e.alive && e.has_pos)?.last_pos_fb;
         let pb = self.entities.get(&b).filter(|e| e.alive && e.has_pos)?.last_pos_fb;
         Some(((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2) + (pa[2] - pb[2]).powi(2)).sqrt())
+    }
+
+    /// Whether `pid` is a human player observed this match (not a virtual bot).
+    pub fn is_human(&self, pid: u32) -> bool {
+        self.entities.get(&pid).is_some_and(|e| !e.is_ai)
     }
 
     /// The vehicle and seat tracker (fed by the live hooks between frames).
@@ -2218,9 +2267,18 @@ impl FrameBatcher {
                 in_vehicle: ent.in_vehicle,
                 cues: ent.cues,
             };
-            if !ent.spawned {
-                ent.spawned = true;
-                snap.spawns.push(rec);
+            // Round BOT-DETECT: a human's ServerPlayer ticks for some seconds on team 0 before it joins a side (live
+            // train 5, nav-bake probe: 146-366 frames); spawned then, it stayed of no side and no bot ever saw it.
+            if ent.spawned && ent.spawned_team != ent.team_id {
+                // Despawns come after spawns in a Nemesis step: the fresh spawn waits for the next frame.
+                ent.spawned = false;
+                snap.despawns.push(rec.entity_id);
+            } else if !ent.spawned {
+                if crate::bot_squads::is_playing_team(ent.team_id) {
+                    ent.spawned = true;
+                    ent.spawned_team = ent.team_id;
+                    snap.spawns.push(rec);
+                }
             } else {
                 snap.updates.push(rec);
             }
@@ -2439,7 +2497,7 @@ pub fn install_concealment(
         Ok(None) => {
             adapter.set_concealment(None);
             format!(
-                "'{}' has no CONC layer (bake it with ground cover); bots see through grass; {grass_line}",
+                "'{}' has no CONC layer: a stale bake (run Setup's install or repair); bots see through grass; {grass_line}",
                 path.display()
             )
         }
@@ -2872,6 +2930,92 @@ pub fn step_global(snap: &FrostbiteWorldSnapshot) -> Vec<BotControlOutput> {
 }
 
 // ---------------------------------------------------------------------------
+// 5b. Bot names: the player's OnlineIdentity (what the scoreboard prints)
+// ---------------------------------------------------------------------------
+
+/// Bytes of `OnlineIdentity`'s name field: 0x80 characters and the NUL (`0x0053_1F00` copies
+/// `8 + 0x80 + 1` bytes; `0x0084_1930` fills it with `strncpy(.., 0x80)`).
+pub(crate) const ONLINE_ID_NAME_LEN: usize = 0x81;
+
+/// BFBC2's `OnlineIdentity` as `0x0053_1F00` copies it into `player + 0x18`: a 64-bit online id
+/// (two dwords) and a NUL-terminated name.
+#[repr(C)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OnlineIdentity {
+    pub id_lo: u32,
+    pub id_hi: u32,
+    pub name: [u8; ONLINE_ID_NAME_LEN],
+}
+
+impl OnlineIdentity {
+    /// The name up to its NUL.
+    #[must_use]
+    pub fn name_str(&self) -> &str {
+        let end = self.name.iter().position(|&b| b == 0).unwrap_or(ONLINE_ID_NAME_LEN);
+        std::str::from_utf8(&self.name[..end]).unwrap_or("")
+    }
+}
+
+/// The name a virtual bot plays under: its roster name, kept to what the engine's 8-bit `char`
+/// name fields can show (printable ASCII, at most 0x80 bytes, trimmed), else `Nemesis_NN`.
+#[must_use]
+pub(crate) fn bot_display_name(roster_name: Option<&str>, index: u32) -> String {
+    let cleaned: String = roster_name
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(ONLINE_ID_NAME_LEN - 1)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        format!("Nemesis_{:02}", index + 1)
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// The identity a virtual bot gets: online id 0 (no online account; the id test `0x0053_0960`
+/// reads it as unset, so no online lookup is made for it) and `name` NUL-terminated.
+#[must_use]
+pub(crate) fn bot_online_identity(name: &str) -> OnlineIdentity {
+    let mut ident = OnlineIdentity {
+        id_lo: 0,
+        id_hi: 0,
+        name: [0; ONLINE_ID_NAME_LEN],
+    };
+    let bytes = name.as_bytes();
+    let n = bytes.len().min(ONLINE_ID_NAME_LEN - 1);
+    ident.name[..n].copy_from_slice(&bytes[..n]);
+    ident
+}
+
+/// One step of making a virtual bot after `create_player` (BOT-NAMES, FIX-T5-BOTS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BotCreateStep {
+    /// The `OnlineIdentity` (`0x0053_1F00`): the name the scoreboard rows print.
+    OnlineId,
+    /// A fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`).
+    EntryInput,
+    /// The team (`0x0053_2F60`).
+    Team,
+}
+
+/// The order of [`BotCreateStep`]s, each in its own SEH guard. The identity goes first: DICE's
+/// join (`0x0065_3930`) sets it before the scoring join (`0x0086_5D70`), whose rows carry the
+/// name from then on, and LIVE-TRAIN-5 showed the team call faulting after it stored the team
+/// (`0x0053_2F60` reads its argument as a pointer, `[team + 0x30]`): the identity that came after
+/// it in the same guard was never set (431 of 431 bots blank at creation).
+pub(crate) const BOT_CREATE_STEPS: [BotCreateStep; 3] =
+    [BotCreateStep::OnlineId, BotCreateStep::EntryInput, BotCreateStep::Team];
+
+/// Runs every step of [`BOT_CREATE_STEPS`] in order through `run` (true when the step finished,
+/// false when its guard caught a fault); a fault ends only its own step. Returns the steps that
+/// faulted.
+pub(crate) fn run_bot_create_steps(mut run: impl FnMut(BotCreateStep) -> bool) -> Vec<BotCreateStep> {
+    BOT_CREATE_STEPS.iter().copied().filter(|&s| !run(s)).collect()
+}
+
+// ---------------------------------------------------------------------------
 // 6. Live AIS-rest2 x86 Detour Hooks (BFBC2 build 795745)
 // ---------------------------------------------------------------------------
 
@@ -3176,6 +3320,62 @@ mod ais_hooks {
         if crate::ptr::is_user_ptr(out) { out } else { 0 }
     }
 
+    /// Each virtual bot's player and the name it plays under (BOT-NAMES).
+    static BOT_NAMES: Mutex<BTreeMap<usize, String>> = Mutex::new(BTreeMap::new());
+
+    /// BOT-NAMES: re-reads every virtual bot's `OnlineIdentity` name, puts back any that is not
+    /// its name (`0x0053_1F00`), and logs the count.
+    fn check_bot_names() {
+        let Ok(names) = BOT_NAMES.try_lock() else {
+            return;
+        };
+        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
+        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
+        let (mut ok, mut repaired) = (0usize, 0usize);
+        for (&player, name) in names.iter() {
+            if read_online_id_name(player) == *name {
+                ok += 1;
+                continue;
+            }
+            let identity = bot_online_identity(name);
+            let _ = crate::host::seh::call(
+                || {
+                    unsafe { set_online_id(player, std::ptr::null_mut(), &identity) };
+                    1
+                },
+                None,
+            );
+            if read_online_id_name(player) == *name {
+                repaired += 1;
+            }
+        }
+        crate::host::log_line(&format!(
+            "opfor_nemesis: bot names check: named={ok}/{} repaired={repaired}",
+            names.len()
+        ));
+    }
+
+    /// Reads back the name of `player + 0x18`'s `OnlineIdentity` (the name the scoreboard rows
+    /// print), for the log's evidence.
+    fn read_online_id_name(player: usize) -> String {
+        let mut buf = [0u8; ONLINE_ID_NAME_LEN];
+        let src = player.wrapping_add(SERVER_PLAYER_ONLINE_ID_OFFSET + 8);
+        let ok = crate::host::seh::call(
+            || {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(src as *const u8, buf.as_mut_ptr(), ONLINE_ID_NAME_LEN);
+                }
+                1
+            },
+            None,
+        );
+        if ok.is_err() {
+            return String::new();
+        }
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(ONLINE_ID_NAME_LEN);
+        String::from_utf8_lossy(&buf[..end]).into_owned()
+    }
+
     /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
     /// into `ServerPlayerManager` (`0x0057_5570`), populated from the per-era persistent `BotRoster`
     /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
@@ -3191,7 +3391,9 @@ mod ais_hooks {
         type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
         type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
         type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
+        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
 
+        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
         let create_player: CreatePlayerFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
         let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
         let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
@@ -3233,12 +3435,19 @@ mod ais_hooks {
         if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
             bg.clear();
         }
+        if let Ok(mut names) = BOT_NAMES.lock() {
+            names.clear();
+        }
 
         let mut created = 0u32;
+        let mut create_faults = 0u32;
         for i in 0..count {
             let entry = selected.get(i as usize);
-            let display_name = entry.map_or_else(|| format!("Nemesis_{:02}", i + 1), |e| e.name.clone());
+            let display_name = bot_display_name(entry.map(|e| e.name.as_str()), i);
+            // create_player copies the view into `player + 0xC2C` (`0x0056_4AE0` -> assign
+            // `0x0042_45B0`), so `name_str` may drop after the call.
             let name_str = format!("{display_name}\0");
+            let identity = bot_online_identity(&display_name);
             let bytes = name_str.as_bytes();
             let view = EastlStringView {
                 begin: bytes.as_ptr(),
@@ -3251,23 +3460,60 @@ mod ais_hooks {
             let _ = crate::host::seh::call(
                 || {
                     player_ptr = unsafe { create_player(mgr, std::ptr::null_mut(), conn_id, &view as *const _) };
-                    if crate::ptr::is_user_ptr(player_ptr) {
-                        // Attach EntryInput (0x1A8 bytes) if not already present.
-                        let existing_ei = unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
-                        if existing_ei < 0x1_0000 {
-                            let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
-                            if mem >= 0x1_0000 {
-                                let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
-                                unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
-                            }
-                        }
-                        // Deal the bots round-robin over the playing teams (1..=bot_teams).
-                        unsafe { set_team(player_ptr, std::ptr::null_mut(), i32::from(team)) };
-                    }
                     1
                 },
                 None,
             );
+            if crate::ptr::is_user_ptr(player_ptr) {
+                // Each step in its own guard, the identity first (BOT_CREATE_STEPS): the
+                // scoreboard prints the OnlineIdentity's name, not +0xC2C.
+                let faulted = run_bot_create_steps(|step| {
+                    crate::host::seh::call(
+                        || {
+                            match step {
+                                BotCreateStep::OnlineId => unsafe {
+                                    set_online_id(player_ptr, std::ptr::null_mut(), &identity);
+                                },
+                                BotCreateStep::EntryInput => {
+                                    // Attach EntryInput (0x1A8 bytes) if not already present.
+                                    let existing_ei =
+                                        unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
+                                    if existing_ei < 0x1_0000 {
+                                        let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
+                                        if mem >= 0x1_0000 {
+                                            let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
+                                            unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
+                                        }
+                                    }
+                                }
+                                // Deal the bots round-robin over the playing teams (1..=bot_teams).
+                                BotCreateStep::Team => unsafe {
+                                    set_team(player_ptr, std::ptr::null_mut(), i32::from(team));
+                                },
+                            }
+                            1
+                        },
+                        None,
+                    )
+                    .is_ok()
+                });
+                if !faulted.is_empty() {
+                    create_faults += 1;
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot create slot={i} player={player_ptr:#010X} faulted={faulted:?}"
+                    ));
+                }
+            }
+            if crate::ptr::is_user_ptr(player_ptr) {
+                let shown = read_online_id_name(player_ptr);
+                if let Ok(mut names) = BOT_NAMES.lock() {
+                    names.insert(player_ptr, display_name.clone());
+                }
+                crate::host::log_line(&format!(
+                    "opfor_nemesis: bot name slot={i} player={player_ptr:#010X} name='{display_name}' online_id_name='{shown}' match={}",
+                    shown == display_name
+                ));
+            }
             if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed) {
                 join_scoring(player_ptr);
             }
@@ -3316,7 +3562,7 @@ mod ais_hooks {
             }
         }
         crate::host::log_line(&format!(
-            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X})"
+            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X}) create_faults={create_faults}"
         ));
     }
 
@@ -3793,6 +4039,7 @@ mod ais_hooks {
     static REDISCOVER_TICKS: AtomicU32 = AtomicU32::new(0);
 
     static SPAWN_COOLDOWN_TICKS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+    static NAME_CHECK_TICKS: AtomicU32 = AtomicU32::new(0);
 
     // ---- Game squads (round BOT-SQ1) -------------------------------------------------------------------------
 
@@ -3923,6 +4170,11 @@ mod ais_hooks {
             DISCOVERY_MISSES.store(0, Ordering::Relaxed);
             discover_live_capture_points();
         }
+        // BOT-NAMES: about every 60 s, check that each virtual bot's OnlineIdentity still carries its
+        // name (the scoreboard rows print it) and put it back if anything cleared it.
+        if want_bots > 0 && NAME_CHECK_TICKS.fetch_add(1, Ordering::Relaxed) % 24_000 == 23_999 {
+            check_bot_names();
+        }
         // cw13-live: retry the capture points about every 10 s (server ticks of all players) until live ones exist.
         if want_bots > 0
             && !LIVE_FLAGS_FOUND.load(Ordering::Relaxed)
@@ -4030,10 +4282,23 @@ mod ais_hooks {
                         .as_ref()
                         .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
                 );
-                aim_target = adapter
-                    .combat_state(ps.pid)
+                let st = adapter.combat_state(ps.pid);
+                aim_target = st
                     .and_then(|st| st.threat)
                     .map(|(t, d)| (t, batcher.distance_between(ps.pid, t).unwrap_or(d)));
+                if let Ok(mut seen) = super::HUMAN_SIGHTS.try_lock()
+                    && let Some(line) = super::first_human_sight(
+                        &mut seen,
+                        ps.pid,
+                        ps.alive,
+                        st,
+                        |h| batcher.is_human(h),
+                        |h| batcher.distance_between(ps.pid, h),
+                        seat_clock_s(),
+                    )
+                {
+                    crate::host::log_line(&line);
+                }
             }
             let out = batcher.observe_and_maybe_step(
                 adapter,
@@ -4955,8 +5220,8 @@ mod ais_hooks {
                     f.ambiguous,
                 ));
             }
-            // Live-run telemetry (docs/plans/causeway-live-run.md): every occupied vehicle's pose twice a second;
-            // speeds, rates and braking come from consecutive lines offline.
+            // Live-run telemetry (docs/dev/how-to/run-a-live-bot-test.md): every occupied vehicle's pose twice a
+            // second; speeds, rates and braking come from consecutive lines offline.
             if cfg.event_log && frame.is_multiple_of(15) {
                 for v in batcher.tracker_mut().vehicles().filter(|v| !v.seats.is_empty()) {
                     crate::host::log_line(&format!(
@@ -7021,6 +7286,89 @@ mod tests {
     use super::*;
 
     #[test]
+    fn online_identity_matches_the_engines_layout() {
+        // 0x531F00 copies 8 id bytes then 0x81 name bytes from the argument.
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, id_lo), 0);
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, id_hi), 4);
+        assert_eq!(std::mem::offset_of!(OnlineIdentity, name), 8);
+        assert!(std::mem::size_of::<OnlineIdentity>() >= 8 + 0x81);
+        assert_eq!(ONLINE_ID_NAME_LEN, 0x81);
+    }
+
+    /// FIX-T5-BOTS: LIVE-TRAIN-5 made every bot with a blank name (431 of 431 `online_id_name=''`):
+    /// the team call faulted, and the identity that came after it in the same guard never ran.
+    #[test]
+    fn a_bot_gets_its_identity_first_even_when_the_team_call_faults() {
+        let pos = |s| BOT_CREATE_STEPS.iter().position(|&x| x == s).unwrap();
+        assert_eq!(pos(BotCreateStep::OnlineId), 0, "the identity goes first");
+        assert!(pos(BotCreateStep::OnlineId) < pos(BotCreateStep::Team));
+        // The team call faults (as 0x532F60 did with an integer team): only it is lost.
+        let mut done = Vec::new();
+        let faulted = run_bot_create_steps(|s| {
+            if s == BotCreateStep::Team {
+                return false;
+            }
+            done.push(s);
+            true
+        });
+        assert_eq!(faulted, vec![BotCreateStep::Team]);
+        assert_eq!(done, vec![BotCreateStep::OnlineId, BotCreateStep::EntryInput]);
+        // Any one step faulting leaves every other step done.
+        for &bad in &BOT_CREATE_STEPS {
+            let mut ran = 0;
+            let f = run_bot_create_steps(|s| {
+                ran += 1;
+                s != bad
+            });
+            assert_eq!((f, ran), (vec![bad], BOT_CREATE_STEPS.len()));
+        }
+    }
+
+    #[test]
+    fn bot_identity_carries_the_roster_name() {
+        let id = bot_online_identity("Kowalski");
+        assert_eq!(id.name_str(), "Kowalski");
+        assert_eq!((id.id_lo, id.id_hi), (0, 0), "no online account");
+        assert_eq!(id.name[8], 0, "NUL-terminated");
+        assert!(id.name[9..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn bot_identity_name_is_capped_and_terminated() {
+        let long = "A".repeat(300);
+        let id = bot_online_identity(&long);
+        assert_eq!(id.name_str().len(), ONLINE_ID_NAME_LEN - 1);
+        assert_eq!(id.name[ONLINE_ID_NAME_LEN - 1], 0);
+    }
+
+    #[test]
+    fn bot_display_name_uses_the_roster_or_the_fallback() {
+        assert_eq!(bot_display_name(Some("Vance"), 0), "Vance");
+        assert_eq!(bot_display_name(Some("  Mercer "), 2), "Mercer");
+        assert_eq!(bot_display_name(None, 0), "Nemesis_01");
+        assert_eq!(bot_display_name(None, 11), "Nemesis_12");
+        assert_eq!(bot_display_name(Some(""), 3), "Nemesis_04");
+        // the engine's name fields are 8-bit chars: non-ASCII is dropped, not mangled
+        assert_eq!(bot_display_name(Some("Lindqvïst"), 0), "Lindqvst");
+        assert_eq!(bot_display_name(Some("Ωμέγα"), 4), "Nemesis_05");
+        assert_eq!(bot_display_name(Some("Tab\tName"), 0), "TabName");
+    }
+
+    #[test]
+    fn every_default_roster_name_reaches_the_identity_unchanged() {
+        for era in ["bfbc2", "bf1943", "bfbc1"] {
+            let roster = crate::bot_roster::BotRoster::default_for_era(era);
+            let picked = roster.select_for_match(32);
+            assert!(!picked.is_empty(), "{era}: roster has bots");
+            for (i, e) in picked.iter().enumerate() {
+                let shown = bot_display_name(Some(&e.name), i as u32);
+                assert_eq!(shown, e.name.trim(), "{era}: roster name kept as is");
+                assert_eq!(bot_online_identity(&shown).name_str(), shown, "{era}");
+            }
+        }
+    }
+
+    #[test]
     fn yup_zup_conversion_roundtrips_and_preserves_right_handedness() {
         let fb = [12.5, 85.0, -40.0];
         let nem = fb_to_nemesis(fb);
@@ -7290,6 +7638,171 @@ mod tests {
             .tactical_memory_mut(FactionId(1))
             .human_route_heat_at(fb_to_nemesis([1.0, 0.0, 0.0]));
         assert!(heat > 0.0, "human movement should heat Phoenix human-route memory");
+    }
+
+    /// Frames (30 Hz) until bot pid 1 (team 1, at the origin, facing +x) sees the human (pid 0, as live) as its
+    /// visible primary threat; `None` within 3 s. The human is observed first for `team0_frames` frames dead on team
+    /// 0 (a ServerPlayer before it joins a side), then alive on `team` at `human_fb`, standing still.
+    fn frames_to_see_human(team0_frames: u32, team: u16, human_fb: [f32; 3], cover: Option<f32>) -> Option<u32> {
+        let mut adapter = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        if let Some(density) = cover {
+            let mut g = nemesis_ai::ConcealmentGrid::new([-200.0, -200.0], 2.0);
+            g.add_volume(nemesis_ai::FoliageVolume {
+                base: fb_to_nemesis(human_fb),
+                radius: 2.0,
+                height: 2.5,
+                density,
+                opaque: false,
+            });
+            adapter.set_concealment(Some(g));
+        }
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let obs = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, pid, team, ai, alive, pos| {
+            b.observe_and_maybe_step(
+                a,
+                pid,
+                team,
+                ai,
+                alive,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                pos,
+                dt,
+                100,
+                100,
+            )
+        };
+        for _ in 0..team0_frames {
+            obs(&mut b, &mut adapter, 1, 1, true, true, Some([0.0, 0.0, 0.0]));
+            obs(&mut b, &mut adapter, 0, 0, false, false, None);
+        }
+        for f in 0..90 {
+            obs(&mut b, &mut adapter, 1, 1, true, true, Some([0.0, 0.0, 0.0]));
+            obs(&mut b, &mut adapter, 0, team, false, true, Some(human_fb));
+            if adapter
+                .combat_state(1)
+                .is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0))
+            {
+                return Some(f);
+            }
+        }
+        None
+    }
+
+    /// Round BOT-DETECT ("the bots can't detect me at all"): the human's ServerPlayer ticks on team 0 before it joins a
+    /// side; spawned into Nemesis then, it had no side for the whole match and no bot ever saw it (live train 5: 0
+    /// `bot_aware` on the human, 0 bot threats on it, with it in view at 3-60 m). In the open, in range and in
+    /// front, a bot now sees it within a believable reaction time; far or in cover it takes longer (never omniscient).
+    #[test]
+    fn a_human_who_joins_a_side_late_is_seen_in_the_open_and_cover_still_slows_it() {
+        let near = frames_to_see_human(30, 2, [20.0, 0.0, 0.0], None);
+        let near = near.expect("a human 20 m in front in the open, after 1 s on team 0, is never seen");
+        assert!(
+            (2..=30).contains(&near),
+            "seen after {near} frames (want 2..=30: not instant, under 1 s)"
+        );
+        // Joined at once: the same.
+        assert_eq!(frames_to_see_human(0, 2, [20.0, 0.0, 0.0], None), Some(near));
+        // Far: still seen, more slowly.
+        let far = frames_to_see_human(0, 2, [110.0, 0.0, 0.0], None).expect("110 m in the open: seen within 3 s");
+        assert!(far > near, "110 m ({far} frames) must take longer than 20 m ({near})");
+        let covered = frames_to_see_human(30, 2, [20.0, 0.0, 0.0], Some(0.5));
+        assert!(
+            covered.is_none_or(|c| c > near),
+            "in foliage ({covered:?} frames) must take longer than in the open ({near})"
+        );
+        // Behind the bot: not seen at all.
+        assert_eq!(frames_to_see_human(30, 2, [-20.0, 0.0, 0.0], None), None);
+        // Teammate: never a threat.
+        assert_eq!(frames_to_see_human(30, 1, [20.0, 0.0, 0.0], None), None);
+    }
+
+    #[test]
+    fn a_bots_first_sight_of_a_human_is_logged_once_a_life() {
+        let st = |visible, threat| {
+            Some(BotCombatState {
+                intent: HighLevelIntent::Engage,
+                firing: false,
+                contacts: 1,
+                visible,
+                threat: Some((threat, 20.0)),
+            })
+        };
+        let human = |h: u32| h == 0;
+        let dist = |_| Some(19.5);
+        let mut seen = BTreeSet::new();
+        // Heard, not seen: no line; a bot as the threat: no line.
+        assert!(first_human_sight(&mut seen, 1, true, st(0, 0), human, dist, 1.0).is_none());
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 5), human, dist, 1.0).is_none());
+        let line = first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 2.0).expect("first sight");
+        assert!(line.contains(r#""ev":"bot_detect_human""#) && line.contains(r#""human":0"#) && line.contains("19.5"));
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 3.0).is_none());
+        // A new life logs again.
+        assert!(first_human_sight(&mut seen, 1, false, None, human, dist, 4.0).is_none());
+        assert!(first_human_sight(&mut seen, 1, true, st(1, 0), human, dist, 5.0).is_some());
+    }
+
+    #[test]
+    fn a_human_who_changes_team_is_seen_on_the_new_side() {
+        let mut adapter = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let mut seen = None;
+        for f in 0..120u32 {
+            // On the bot's own team for 1 s, then switches to the other side.
+            let team = if f < 30 { 1 } else { 2 };
+            let _ = b.observe_and_maybe_step(
+                &mut adapter,
+                1,
+                1,
+                true,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([0.0, 0.0, 0.0]),
+                dt,
+                100,
+                100,
+            );
+            let _ = b.observe_and_maybe_step(
+                &mut adapter,
+                0,
+                team,
+                false,
+                true,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([20.0, 0.0, 0.0]),
+                dt,
+                100,
+                100,
+            );
+            let st = adapter.combat_state(1);
+            if f < 30 {
+                assert!(
+                    st.is_none_or(|s| s.threat.is_none()),
+                    "a teammate is a threat at frame {f}"
+                );
+            } else if seen.is_none() && st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)) {
+                seen = Some(f - 30);
+            }
+        }
+        let seen = seen.expect("a human who switched to the enemy side is never seen");
+        assert!(seen <= 30, "seen {seen} frames after the switch (want under 1 s)");
     }
 
     #[test]

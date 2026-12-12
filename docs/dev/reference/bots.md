@@ -1,0 +1,324 @@
+---
+title: Bots
+type: reference
+audience: developer
+status: current
+owner: bots
+last-reviewed: 2026-12-12
+---
+# Bots
+
+This page is bfo's bot specification: the rulings bots follow, how they behave in each era and game mode, how the
+host connects them to the game, and which tasks track the open work.
+
+How bots behave in general (perception, aim, squads, the commander, learning) is specified engine-neutrally in
+nemesis's `BEHAVIOUR_SPEC.md` (in the nemesis repository). This page adds what is specific to bfo and its games.
+DICE's own AI (Kynapse, `.hpd` path data, area orders) is covered in [DICE's AI](../explanation/engine/dice-ai.md);
+the navigation data in [bot navigation](../explanation/bot-navigation.md).
+
+---
+
+## 1. Rulings
+
+These rulings hold until the project changes them.
+
+### 1.1 Behaviour
+- **Never perfect, never omniscient.** Reaction time, aim and tactical skill vary per bot and per
+  difficulty, but never reach aimbot accuracy. A bot never knows where an enemy or the player is unless a human in
+  its seat could know it, and never sees through walls or opaque cover. Adaptive difficulty only moves skill within
+  human-like limits.
+- **No lasering through grass.** Bots are hidden by grass and foliage the same way a human is
+  (BOT-17, BOT-18).
+- **Believable play:** personalities, human-like aim, hearing and investigating, moving like a player,
+  using destruction like a player, voice callouts in each era's own soldier voices, learning on every map, and honest
+  difficulty (BOT-19 to BOT-26).
+- **Advanced techniques:**
+  - for v1: probability maps for unseen enemies, team knowledge passed only by voice, attack tokens with first-shot
+    fairness, and fire and manoeuvre with overwatch, timing and suppression (BOT-27 to BOT-30);
+  - for the medium term: learning from the human's own play, the commander as pacing director, and camouflage and
+    lighting in spotting (BOT-31 to BOT-33).
+- **The commander is the pacing director.** Each team's commander is simulated in Nemesis; it is not a
+  bot or a player character. It paces only its own team and knows only what its team knows (BOT-32).
+- **Behaviour depends on the game mode,** not only the objective plan (BOT-34).
+
+### 1.2 Squads, orders and display
+See also [decision 0014](../../decisions/0014-bots-coordinate-the-same-in-every-game.md).
+
+- **B1, display in BFBC1 and BF1943 Vanilla.** Two styles, chosen in Setup and in the Hub (BOT-14):
+  - **Faithful** (the default): bots coordinate internally and nothing the original game lacked is shown.
+  - **BFBC2-style:** orders, the request wheel and spot markers are shown.
+
+  BF1943+ may use either style. BFBC2 always shows its own UI.
+- **B2:** a bot squad leader hands the lead to a human who joins the squad. An `opfor.ini` switch turns this off.
+- **B3:** only a squad's own leader can give it orders, as in BFBC2.
+- **B4:** release acceptance runs at DICE's full round lengths, plus one shortened smoke pass.
+- **B5:** in Air Superiority, spare bots man the carrier's anti-aircraft guns.
+
+### 1.3 Scope
+- **Onslaught and the campaigns.** The enemies stay DICE's own AI (Kynapse); Nemesis and the host leave them
+  untouched and only observe them. Nemesis bots are only the human's friendly squadmates (ONS-BOT-01 adds the gate:
+  today the host drives every AI-flagged player).
+- **Seats.** A human may take any seat from a bot, including the driver's (BOT-07).
+
+---
+
+## 2. Behaviour by era and mode
+
+BOT-12 gives each mode its objective model (what to capture, arm, defend or destroy). BOT-34 gives each mode and
+its state a behaviour profile: how individual bots and squads play inside that plan. Behaviour that depends on
+information obeys each mode's own information rules.
+
+| Mode | Eras | How bots play |
+|---|---|---|
+| Conquest | BFBC2, BFBC1, BF1943 | Spread over the flags, take undefended flags behind the lines, react to the ticket
+bleed. |
+| Rush | BFBC2 | Attackers value their limited tickets and push in coordinated waves. Defenders fortify, mine the
+approaches, defuse armed M-COMs and fall back to the next base. |
+| Squad Rush, Squad Deathmatch | BFBC2 | Small-team survival: careful play, tight squads. In SDM the vehicle is a prize.
+|
+| Gold Rush | BFBC1 | Rush-style waves, with heavy use of destruction to reach and expose the crates. |
+| Air Superiority | BF1943 | Dogfighting; spare bots man the anti-aircraft guns (B5). |
+| Onslaught | BFBC2 | Friendly bots stay with the human, revive them and protect the shared lives. Enemies are DICE's AI
+(§1.3). |
+
+**Mode state** changes the profile during a match: the last M-COM or very few tickets left make bots more desperate,
+and a large lead makes them hold.
+
+**Hardcore (BFBC2)** has no 3D spot markers or minimap cues, so bots get none either. Hearing (BOT-21), probability
+maps (BOT-27) and callouts (BOT-28) must not use them there, and the honesty audit (BOT-26) checks this per mode.
+
+---
+
+## 3. How the host drives bots
+
+The bot code (`crates/opfor-bots`, built as `opfor_bots.dll` beside `OPFOREngine.exe`) links nemesis and runs it in
+the host's process once per game tick. The host loads the DLL above the game's image and talks to it through one
+version-checked table each way (`crates/opfor-bots-abi`); a missing DLL or one from another build is an
+`ERROR: bots off` line in the host log, and the game runs without bots.
+
+**Protocol.** The bot code speaks nemesis protocol 0.4 (`nemesis_proto::CURRENT_PROTOCOL_VERSION`; the pinned revs
+and the version are asserted in `crates/opfor-bots/src/contract_tests.rs`). 0.4 adds the action flags
+`FIRE_COUNTERMEASURE` (16), `GEAR_UP` (17) and `MELEE` (18). The bot code does not emit or read them yet: it tests
+each known flag on its own, so bits 16 to 18 map to no game input.
+
+### 3.1 Commanders and squads
+- `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
+  so the human's squad and the bots' squads share one plan. The host supports teams 1 and 2.
+- Bot leaders receive the commander's ranked objectives; human leaders' orders override them. Objectives that score
+  the same (every neutral flag at a Conquest round's start) rank nearest-first from the team's squads, so each side
+  takes the flags on its own half first (BOT-39).
+- **Each bot's objective is its squad's (BOT-37).** The host gives a bot the objective the team's commander gave its
+  squad: the squad's current order (the commander's planned mission, or its human leader's order), else its planned
+  mission, else the plan's task for it; a bot outside the game squads takes its squad node's order. The host checks
+  every 10 steps and moves a bot when its squad's objective moves. Only a bot with no plan yet (just spawned, no
+  squad, no objectives) gets the fallback: the nearest flag its team does not hold, or the nearest M-COM in play,
+  spread over the three nearest.
+- **Live match state (BOT-37).** On each commander replan the host reads every flag's owner (capture point owner +0x94
+  while its captured flag +0xAC is set; type object 0x01BF3478), so captures and losses reach the plan. Rush's M-COMs
+  are read from their arm and defuse interactions (`ServerInteractionEntity`, type object 0x01BF2668;
+  `InteractionEntityType` data +0xAC, `TeamId` data +0xA0; enabled bit +0x26 bit 3). The level's event graph switches
+  the pair: arming enables the defuse and disables the arm, defusing the reverse, the M-COM's destruction disables both,
+  and its stage's start enables the arm. So an M-COM is in play while either is enabled, armed while only the defuse is,
+  and destroyed once both are off after it was in play. The commander gets the charges (`ChargeState::Armed` /
+  `Destroyed`) in its mode state; only M-COMs in play are objectives, and Rush's two capture points (the bases) never
+  are. All of it is on every player's HUD: the markers of the M-COMs in play, a planted charge's blinking marker and
+  voice-over to both teams, the minimap's flag colours. The commander still knows of enemies only what its own team
+  reported.
+- **Owner changes only (BOT-41).** The host tells Nemesis a flag's owner only when it changes: Nemesis takes each
+  report as a change and clears every squad's order, so re-sending every owner each step would defeat the 20 s order
+  hysteresis.
+- **Commitment (BOT-42).** The commander's nearest-unit allocation would move a squad whenever two objectives'
+  scores crossed, so Nemesis keeps a
+  squad on its way to its objective (not yet within 30 m, for up to 120 s) unless the new one scores at least 25%
+  higher or the current one is gone; captures, losses and urgent orders still move it at once (nemesis
+  BEHAVIOUR_SPEC §8.1, scenario test `phase13_game_squads`).
+- **Urgent-defence hold (BOT-16).** The commander's reserve commit to a threatened own flag is urgent and skips the
+  hysteresis; as the threat flickers, the ordinary re-plan would take the squad away again. Nemesis holds an urgent
+  defend order for
+  45 s after the last tick it was still urgent (`GameSquadConfig::urgent_hold_s`; BEHAVIOUR_SPEC §8.1).
+
+### 3.2 Perception inputs (BOT-17, BOT-18)
+- **Concealment grid.** Built per level from causeway's data plus the level's ground cover (from its `Visual.res`)
+  and foliage volumes.
+- **Grass setting.** Bots assume the same grass draw distance as the human: by default the human's `settings.ini`
+  `[Graphics] Undergrowth`, or `[dev] bot_grass` (`low`, `medium`, `high`, `enhanced`, or a view-distance scale).
+  Hiding then works the same in both directions.
+- **Live cues read from the game:** each soldier's stance, whether they are firing, and whether they are spotted.
+  These feed Nemesis's detection meter.
+- **Sight (BOT-38).** A bot sees up to 120 m, in the direction it last aimed or moved; the line to the target's head
+  must be clear of the level's terrain and buildings (causeway's TACT layer through `NavWorld::visible`). The meter
+  still fills more slowly with distance and off the view centre. On a level without a causeway bake (BFBC1, BF1943 and
+  the other console levels; §3.4) the line is checked against the ground of the level's HPD route graph instead, sampled
+  every 4 m: hills and ridges block it, walls and buildings do not yet (BOT-39).
+- **Hands (BOT-38).** A gadget a bot asks for (ammo box, medkit, repair tool) is taken out, used once and put away
+  (`EiaSwitchPrimaryWeapon`), then not again for 20 s; a bot with an enemy to shoot keeps its gun out.
+- **Bot updates and the bot lock (BOT-40).** Every bot gets its input in the server's player update, which takes
+  the bot state only if it is free (it never waits). The server's update also observes the human, so the client's
+  input hook stands in only when no server player update has run for a second: stepping Nemesis on the client's
+  thread would hold the bot state while the server updates the bots, and a bot whose update finds it taken gets no
+  input for that frame. The combat log writes a `bot_lock` line (updates that found the
+  state taken, by holder; the longest Nemesis step) every period.
+- **Weapons from the game (BOT-40).** Each bot's weapon slots are read from its soldier (slot vector +0x2B8/+0x2BC,
+  slot in hand at the weapons component +0x2B4 then +0x14C; per slot the firing state at +0x10: rounds in the
+  magazine +0x7C, reserve +0x80, capacity override +0x98, unlimited bit +0xA8 bit 3, firing data +0xC with capacity
+  +0x14 and magazine count +0x10). Nemesis fires and reloads by the game's magazine (§5 of its spec): it reloads an
+  empty magazine, holds fire with a dry weapon, tops up a part-empty one with no enemy in sight, and does not spend
+  limited ammunition past 75 m. A bot whose primary is dry and whose sidearm is loaded draws the sidearm through
+  the soldier's slot select (0x0068E1C0, slot 1); it goes back to the primary when that is loaded and it is not
+  fighting (at most one switch per 1.5 s). `EiaSwitchPrimaryWeapon` cannot do this: from a dry primary it went to
+  a gadget slot.
+- **Primary weapon (BOT-42).** A human's deploy screen sends the chosen weapons' asset ids into the player's selection
+  (`ServerPlayer` +0xD88, through 0x6590F0); the game applies it at spawn (0x706AF0). Nothing sends a bot's choice, so
+  without the host a bot would spawn with an unlock (the Saiga-12 or USAS-12, 6 rounds x 6 magazines) instead of its
+  kit's default. The host sets each bot's selection to its kit's default primary (`Weapons[0]`, kit data: count +0x1B8,
+  elements at *(+0x1C0)) before it spawns; `SPAWNED` lines name it (`primary=... set=true`) and the combat log writes
+  one `bot_primary` line per life (the weapon's id and name, and whether it is the kit default). Not yet live-proven.
+- **The variant pass (BOT-43).** The selection alone is not enough. After the selection is applied (0x706AF0) the
+  soldier's set-player (0x6C0FD0; it writes the player to soldier+0x220 first, so the soldier always has an unlock
+  owner) calls 0x6BD480, its only caller. That pass places every `WeaponUnlock` that is neither selectable nor bundled
+  with a selectable (+9 / +8 both 0) when 0x6C97D0 says the player owns it: a null `Persistence` or `WeaponType` 0
+  always counts as owned, otherwise bit `BitIndex` (+0x4C) of the player's unlock bits (word pointer +0x16C, count
+  +0x174). The host grants every player all progression by default, bots included, so the pass would place variant
+  unlocks such as the USAS-12 Slug over the kit's default. The host hooks 0x6BD480 and skips it for bot players only
+  (`loadout::BotPlayers`, a lock-free set); humans keep it. `bot_variant` lines log the first runs and skips with the
+  player's unlock-bit count. No weapon is swapped after spawn: a post-spawn swap crashed at eip 0x7EF0F0 (from 0x785DAD)
+  after a vehicle entry.
+- **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
+  (`NumberOfMagazines` -1) and refills its gadgets by itself; on that data no bot runs dry. The installed BF1943 carries
+  BFBC2-convention magazines (Garand 8 x 6, Thompson 30 x 4, pistols 7 x 4) and its kits drop a bag at death that
+  refills a soldier who walks over it (`HasAutomaticAmmoPickup`, 2.5 m, 45 s). Riflemen and the Japanese kits have no
+  sidearm. A BF1943 bot with every firearm dry walks to the nearest fresh bag (under 45 s old, within 60 m) of a death
+  it was within 40 m of, stands on it for 1.5 s, and gives a bag up after 20 s; it never knows of bags it could not have
+  seen or heard (`scavenge.rs`, `bot_scavenge` lines). Other eras' bags refill nothing by walking (spec ANIM-KIT-3), so
+  this runs on BF1943 only.
+- **Aim (BOT-40).** Bots raise their sights (`EiaZoom`) past 12 m and fire 0.3 s after; they aim from their eye at the
+  target's body by its posture, and lead at bullet speed. Human-like aim error stays BOT-20's.
+
+### 3.3 Vehicles (BOT-07)
+- Bots board natively first and choose a seat while respecting the per-seat AI restrictions; stationary guns are
+  claimed, manned and left.
+- A human may take any seat (§1.3); the bot moves to another seat or gets out.
+- A bot far from its objective asks for a ride, and a friendly driver answers it.
+- A vehicle that moves less than 5 m in 15 s gets its bots out (a passenger seat nobody drives, a driver stuck on
+  something); they walk for 60 s before planning with vehicles again (BOT-38).
+- **Turret aim (BOT-16).** DICE's turret control (0xE78A50) reads AI action 5 (`EiaRoll`) for traverse and
+  action 4 (`EiaPitch`) for elevation, not `EiaYaw`. The host finds the seat's rotors (`ChildRotationBodyData`:
+  `RotationInput` +0x38, `RotationAxis` +0x1C) among the seat component's ancestors in the vehicle's component
+  block (count byte +0xE; record i at block+(i+1)*0x10, parent byte +0xD; transforms after the records), reads
+  the rotor's world transform, and closes the loop on the gun's real yaw and pitch (`turret.rs`). A seat aims the
+  shallowest traverse rotor in its own subtree: the first ancestor below the vehicle's root holding one (MP_005's
+  tank: the gunner's seat 26 sits under plain child 25 of the main turret 23, beside its own ring 27 with elevation
+  28). The driver's seat without one lays the shallowest traverse rotor no other seat owns (the tank's main gun);
+  other seats without one aim nothing. Each axis learns its input's sign from the gun's own motion against the
+  direction it asked for (two contrary 10-tick windows flip it); learning from the error alone is unstable, because
+  a moving aim grows the error whatever the gun does. A rotor driven hard that stands still for six
+  windows tries the other sign (an elevation that had learnt the wrong sign on a moving hull sat at its stop,
+  where no motion could teach it back; unit-tested, not yet live-proven). A gunner fires only within
+  0.08 rad of its aim. Aim error stays BOT-20's: no aim help. A seated bot with nothing to fight sweeps its view
+  (nemesis `Aimer::sweep`, 0.5 rad/s).
+- **Seat refusals (BOT-16).** vt+0x104 (0x6A75D0) refuses a seat through 0x697CF0 (seat index, destroyed, team,
+  occupant, remote claims, `AIData.ForbiddenForHuman` (+0x24, applied to every non-AI player, our bots
+  included), lock mode +0xA0 with `EntryClass` +0xB8) and then its own tests (flags +0x26 bit 3, seat +0x110 /
+  +0x111, entry block +0xE0, and `MaxPlayersInVehicle` at vehicle data +0x20C counted against occupied seats).
+  The host names each refusal by these tests (`bot_seats::refusal_reason`, `bot_seat` lines), marks
+  `ForbiddenForHuman` seats closed to bots, and marks a vehicle's free seats taken once it holds its
+  `MaxPlayersInVehicle`, so no bot walks to a seat the game will refuse.
+- **Humans first (BOT-16).** A human on foot closing on a vehicle of their team (or nobody's) within 35 m, or
+  standing within 6 m of it, holds that vehicle for 6 s after they stop closing: its first free seat a human may
+  take reads taken to the planner, so no bot boards the seat the human is walking to (`bot_seats::HumanIntent`,
+  `bot_veh` `human_hold` lines). Taking a seat a bot already holds is BOT-07's takeover and needs the user's
+  decision for the rest of its rules (skipped in BOT-16).
+- **Seated sight (BOT-45).** causeway's sight field holds the solid a vehicle sits in (its own hull, a gun nest, crushed
+  cover), so a sight line from a seat can be blocked at 0 m. The host hands each seated bot's eye to nemesis
+  (`SeatEye`): the seat's gun (the rig's elevation rotor origin, 0.4 m up, facing the gun's yaw, so the view cone turns
+  with the turret), else 1.8 m over the vehicle's origin, or 1.2 m over a passenger who keeps his own weapon (`bot_veh`
+  `eye` lines). Nemesis starts a seated ray where it leaves that solid (within 4 m) and ends a ray to a seated target
+  where it enters its hull; solid after open air still blocks.
+- **Vehicle value (BOT-45).** By time alone, bots would walk whenever walking was a few seconds faster. causeway's
+  `MmOptions::class_time_permille` counts time aboard at a share of walking time: heavy vehicles (tanks, APCs) 600,
+  light vehicles and boats 800, helicopters 900 (`causeway_nav::vehicle_values`); the saving grows with the distance
+  driven, so far objectives favour vehicles. Plans still report true times.
+- **Seated aim.** nemesis aims a seated agent from its seat eye, and a crew that stops to fight is exempt from the
+  15 s stall rule.
+- **Open:** kills from vehicle seats and seats 2 and 3 are not yet seen live; a level without a causeway bake
+  (Harbour, the other console levels) gives its bots no vehicle plans.
+
+### 3.4 Navigation
+- Paths come from causeway's navmesh through Nemesis's `NavWorld`. Grass (BOT-18) and destruction state feed it
+  ([bot navigation](../explanation/bot-navigation.md)).
+- **Levels without a causeway bake (BOT-39).** Only a few BFBC2 levels have a `.cwnav` yet; every console-era level
+  (BFBC1, BF1943) falls back to the level's DICE HPD route graph. The host hands Nemesis a
+  `NavWorld` over the infantry graph (`hpd_world.rs`): it snaps the bot (40 m) and the goal (60 m) to graph nodes near
+  their height, runs A* priced by the cost overlay, and, where the graph is split by water (Wake's two carrier decks
+  are 170–180 m from the island), plans walk–swim–walk legs through the closest node pair of the two parts (at most
+  300 m of water, only from a smaller part towards a larger one, never back onto a deck). A soldier whose nearest node
+  is more than 6 m above it (in the sea at a deck's side) is planned as a swimmer, to a node it can climb onto. Bots
+  off a deck fall into the sea; the fall watch (BOT-38) opens chutes on the higher drops. Boats and other vehicles
+  there wait for causeway bakes of those levels.
+- A capture point no foot path joins to any other point is nobody's objective (BOT-38; for example MP_005's two
+  base flags). The central fallback objective is seeded only after three
+  discoveries found no capture point.
+- **Falls (BOT-38).** A bot falling faster than 9 m/s for 0.3 s holds its parachute key (`EiaToggleParachute`):
+  MP_012GR's attacker spawn is about 105 m up.
+- **Combat area (BOT-38).** Rush moves each side's combat area as bases fall; the game kills a player who stays
+  outside it past its countdown, scored as a suicide. The host reads each combat area's list of players outside it
+  and walks a bot on it back towards its own base (else to where it last stood inside); its team's objective there
+  is held back to that point until the area moves (`[dev] bot_area_guard`, on by default).
+- **Combat log (BOT-38).** `[dev] bot_combat_log = N` writes each death with its cause (enemy, team kill, combat area,
+  vehicle, fall, own explosive), a line per minute (deaths, kills, tickets or lives) and each bot's fight state
+  every N seconds. Every era runs the same engine, so the same kill handler (0x0086DC90) logs BFBC1 and BF1943
+  deaths too (BOT-39); `[dev] kill_probe` hooks the same function and must be off while the log runs.
+  Each bot's line carries its slot in hand and every slot's magazine, reserve, capacity and magazine count
+  (BOT-40); `bot_weapon` lines record sidearm switches; every 6 periods a `bot_aim` line gives shots and hits per
+  range band (a shot is a magazine drop, a hit is the target's health dropping within 0.5 s).
+- **Kits by era (BOT-10, BC1-BOT-02).** A bot's role picks a kit from its side's list. BFBC2, Vietnam and BF1943
+  keep BFBC2's map (Rifleman 0, Engineer and AntiArmor 1, Medic 2, Support 3; clamped to BF1943's three kits).
+  BFBC1 has five kits and each role gets its own: Rifleman Assault (0), AntiArmor Demolition (1), Support Recon (2,
+  the mortar strike), Engineer Specialist (3), Medic Support (4, the medkit). The roster's role cycle gives each
+  side of 12 bots all five.
+
+---
+
+## 4. Tasks
+
+The bot work is tracked by these task codes. Their status, scope and estimates are in the task registry
+([TASKS.md](../../tasks/TASKS.md)); this page never states them.
+
+| Task | Subject |
+|---|---|
+| `BOT-03` | targeting per vehicle seat and hand-held weapon |
+| `BOT-07` | seat path, seat takeover, stationary guns, rides |
+| `BOT-08` | Rush objectives found from the level |
+| `BOT-09` | object part index against causeway's bake ordinal |
+| `BOT-10` | bot kit choice clamped to the era's kit set |
+| `BOT-11` | bots issue and follow orders and requests |
+| `BOT-12` | every game mode's objective model |
+| `BOT-13` | the v1 acceptance gate: a live matrix per era, mode and vehicle class |
+| `BOT-14` | Faithful or BFBC2-style display |
+| `BOT-15` | flying and sailing |
+| `BOT-16` | vehicle follow-ups: turrets, passenger seats, vehicle choice |
+| `BOT-17`, `BOT-18` | concealment: the detection meter, grass and foliage, live cues |
+| `BOT-19` to `BOT-26` | believable play: personalities, aim, hearing, movement, destruction, callouts, learning, honest
+difficulty |
+| `BOT-27` to `BOT-30` | probability maps, team knowledge by voice, attack tokens, fire and manoeuvre |
+| `BOT-31` to `BOT-33` | learning from the human's play, the commander as pacing director, camouflage and lighting |
+| `BOT-34` | mode-aware behaviour |
+| `BOT-35`, `BOT-36` | the commander: force-ratio allocation, reserve, match state |
+| `BOT-37` | bots follow the commander's plan; live flag owners; M-COM state |
+| `BOT-38` to `BOT-43` | fighting, sight, falls, the combat area, weapons and magazines, squad commitment, the variant
+pass |
+| `BOT-45` | seated sight and vehicle value |
+| `BF43-BOT-03` | BF1943 bots spawn |
+| `BC1-BOT-01`, `BC1-BOT-02` | BFBC1 bots; BFBC1 roles map to all five kits |
+| `ONS-BOT-01` | friendly bots in Onslaught's co-op squad beside DICE's enemies |
+
+---
+
+## 5. Acceptance
+
+- **Simulation:** Nemesis scenarios for each behaviour, with fixed seeds and identical replays.
+- **Honesty audit:** every bot input must be observable to a human in that seat under the mode's rules (BOT-26).
+- **Live (B4):** each mode in each era at DICE's full round lengths, plus one shortened smoke pass. Checks include:
+  - bots do not see through grass;
+  - a human's time-to-death stays within the range seen in human-versus-human play;
+  - bots follow their leader's orders and hand the lead to a joining human.

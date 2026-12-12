@@ -14,12 +14,12 @@
 //! cannot follow (a branch target, an opcode it does not model) clears it, so a site is either resolved exactly or
 //! reported as dynamic, never guessed.
 //!
-//! Every edit is append-only and offset-preserving (spec APT-CODE rules, `docs/engine/menus-apt.md`): a new string
-//! is appended to its member on a 4-byte boundary and one pointer word (an inline operand in `.apt`, a constant's
-//! value in `.const`) or one `PushData` / `ConstantPool` list entry is repointed; a new constant is added by
-//! appending a copy of the `.const` entry table with one more entry and repointing the header's count and table
-//! offset, so every existing constant keeps its index and value. A pool slot is repointed only when every use of that
-//! slot is the same command's push.
+//! Every edit is append-only and offset-preserving (spec APT-CODE rules,
+//! `docs/dev/explanation/engine/menus-and-apt.md`): a new string is appended to its member on a 4-byte boundary
+//! and one pointer word (an inline operand in `.apt`, a constant's value in `.const`) or one `PushData` /
+//! `ConstantPool` list entry is repointed; a new constant is added by appending a copy of the `.const` entry table
+//! with one more entry and repointing the header's count and table offset, so every existing constant keeps its index
+//! and value. A pool slot is repointed only when every use of that slot is the same command's push.
 
 use std::collections::{BTreeMap, BTreeSet};
 

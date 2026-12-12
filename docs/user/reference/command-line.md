@@ -65,7 +65,7 @@ the other games need.
 Checks your sources, free disk space and memory before an install, and changes nothing.
 
 ```powershell
-.\utility\opfor-cli.exe preflight --bfbc2 "<bfbc2>" [--bfbc1-iso <file>] [--bf1943-xbla <file>] [--min-disk-gb <n>] [--json]
+.\utility\opfor-cli.exe preflight --bfbc2 "<bfbc2>" [--bfbc1-iso <file>] [--bf1943-xbla <file or folder>] [--min-disk-gb <n>] [--json]
 ```
 
 Each check prints `PASS`, `WARN` or `FAIL`.
