@@ -820,7 +820,10 @@ mod tests {
         for s in INSTALL_GRAPH {
             let captured = capture_spec(s.id).is_some()
                 || super::super::restore::capture_spec(s.id).is_some()
-                || ["preflight", "write-manifests", "bf1943plus-overlay"].contains(&s.id);
+                || ["preflight", "write-manifests", "bf1943plus-overlay"].contains(&s.id)
+                // PAD-AIM-ERA-2: writes only config/opfor_console_aimer.ini, a player setting (SETTINGS_FILES) that
+                // uninstall keeps, so it is not a ledger write
+                || s.id == "console-aimers";
             assert!(captured, "{} writes outside the ledger", s.id);
         }
     }
