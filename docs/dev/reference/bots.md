@@ -253,7 +253,8 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   contact in live sight at 1.0: never at a remembered, heard, hit-by or called-out one, and a squad's suppress order
   no longer fires blind at the area. With `[dev] bot_combat_log` the host checks it live: each `bot_combat` line
   carries the threat's `threat_aw` / `threat_src` and the bot's `fire_ticks` / `blind_fire` (cumulative;
-  `blind_fire` must stay 0), and each new sighting writes a `bot_aware` line (`dist_m`, `conc`, `stance`,
+  `blind_fire` must stay 0; the threat is the contact the bot fights, its target choice, which need not be the
+  perception's top threat: BOT-BLINDFIRE), and each new sighting writes a `bot_aware` line (`dist_m`, `conc`, `stance`,
   `human`, `fill_s`; at most 6,000 a session).
 - **Sight (BOT-38).** A bot sees up to 120 m, in the direction it last aimed or moved; the line to the target's head
   must be clear of the level's terrain and buildings (causeway's TACT layer through `NavWorld::visible`). The meter
