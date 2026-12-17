@@ -67,6 +67,29 @@ Each step's input hash (kept in `ledger/step-cache.json`) includes the fingerpri
 running `opfor-cli.exe`. A new build of either tool therefore re-runs every planned step; an unchanged tool lets a step
 with unchanged inputs be skipped as `SKIP (cached)`.
 
+### BFBC1 levels: the per-level cache
+
+`port-bfbc1` (run by the `bfbc1-port` step, or by hand) keeps its own cache, `ledger\level-cache.json` (round ISK-2):
+- Each level's parts (`terrain`, `vo`, and the group of level-00, the ui bundles, loader/ingame and its description in
+  `cache\startup-00.fbrb`) and the streaming bundle are keyed on the **content** of their inputs (the disc entries,
+  BFBC2's files, the Havok template, the registered description, the shader donors) and on the **stage versions** of
+  what writes them: xenolith's from `xenolith contract`, opfor-cli's own from `level_cache::OWN_STAGES`. No path or
+  file time is part of a key, so copying or moving the install keeps the cache.
+- A xenolith without stage versions (older than ISK-1a), a dirty xenolith build, or an opfor-cli built from changed
+  sources is keyed on its executable's SHA-256 instead: such a build re-ports everything, a clean merged build only
+  what its stage bumps touch.
+- When only level-00's `port-fbrb` inputs changed, `port-fbrb` runs and its output hash decides: unchanged, the dedup,
+  shader and loader steps are skipped (early cutoff).
+- A part is skipped only if every file it installed still has the SHA-256 recorded at the end of the last port or
+  install, so a hand edit or a restored backup re-ports that level.
+- The log has a `[timing]` line for each part that ran, and `cached` for each part skipped.
+- To force a re-port: `--rebuild bfbc1` (every level) or `--rebuild bfbc1:<level>,<level>` (`streaming` names the
+  streaming bundle), on `port-bfbc1` or `install`; `--repair` forces every level; `OPFOR_NO_STEP_CACHE=1` turns every
+  skip off.
+- A change to one of opfor-cli's own stages bumps its version in `OWN_STAGES`, or records that it changes no output:
+  `OPFOR_UPDATE_STAGE_LOCK=1 cargo test -p opfor-cli own_stage_sources` writes a `no-output-change` line into
+  `crates/opfor-cli/tests/data/own_stage_sources.lock`. The test fails on a source change with neither.
+
 ### BF1943 levels
 
 - The first shader build of a level keeps the installed `level-00.fbrb` beside it as `level-00.fbrb.ww2base`. Every
