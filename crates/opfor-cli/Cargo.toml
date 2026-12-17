@@ -15,8 +15,9 @@ opfor-vfs = { path = "../opfor-vfs" }
 flate2 = "1"
 sha1_smol = "1"
 # Pinned git dependencies on Xenolith's strictly MIT crates (`x360-xma` excluded via `default-features = false`).
+# The rev is xenolith tag v0.3.2's commit (kept as `rev`: release.yml reads it to build the bundled xenolith.exe).
 # Local dev overrides can point `[patch."https://github.com/mathewsbinny/xenolith.git"]` to `../xenolith` in `.cargo/config.toml`;
 # never commit the lock written with that patch on (README, "Building against a local xenolith checkout").
-x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "ca997a5817a28b089d3e72e2ac9b81e1eaddbcc3" }
-x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "ca997a5817a28b089d3e72e2ac9b81e1eaddbcc3", default-features = false }
-xenolith-ledger = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "ca997a5817a28b089d3e72e2ac9b81e1eaddbcc3" }
+x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "99d36add1a5d4aa58fd788dc69e8c86620f903a2" }
+x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "99d36add1a5d4aa58fd788dc69e8c86620f903a2", default-features = false }
+xenolith-ledger = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "99d36add1a5d4aa58fd788dc69e8c86620f903a2" }
