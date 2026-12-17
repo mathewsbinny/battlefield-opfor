@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1102 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 125, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 736, Dropped or merged 152.
+1103 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 125, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 737, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -252,7 +252,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (listed at the end): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (736)
+## Done (737)
 
 Most recent first.
 
@@ -264,6 +264,7 @@ Most recent first.
 | HK-CODE | 2026-12-17 | unreleased | xenolith, bfo, suite | Housekeeping code items: BF1943 work reports in the Python's JSON form (serde_json preserve_order), TEST-DATA1, xenolith's version and migrate.py hint, the bots lint |  |
 | EDITOR-FLAKY | 2026-12-17 |  | suite | bc2-editor's view_tools frame-time test robust under machine load (fastest of 40 frames, a tool over budget measured again, at most 3 tries) |  |
 | DOCS-STD2B | 2026-12-17 | unreleased | suite | The suite's editor-architecture.md and spec/coverage.md rewritten as built |  |
+| CRASH-GROUP-1 | 2026-12-17 | unreleased | suite | Crash index: bc2tools crashes scan\|list\|show groups the live runs' crashes by module, faulting address and exception code into _rounds/crashes/index.json + index.md |  |
 | BFO-XEN-PIN-032 | 2026-12-17 |  | bfo | battlefield-opfor's xenolith dependencies repinned from ca997a5 to tag v0.3.2's commit (99d36ad) |  |
 | NET-02 | 2026-12-12 |  | bfo | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later |  |
 | NAV-CONSOLE-01 | 2026-12-12 | 0.42.0 | causeway, bfo | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2 |  |
