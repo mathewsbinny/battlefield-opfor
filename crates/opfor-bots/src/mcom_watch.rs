@@ -109,10 +109,6 @@ impl InteractionRegistry {
         self.entities.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.entities.is_empty()
-    }
-
     /// The interactions of the level whose entity owner is `owner`, in address order; every entry when none was
     /// created under it (the owner was not readable at creation).
     #[must_use]
@@ -464,7 +460,8 @@ mod tests {
         r.insert(0x900_0000, 2);
         assert_eq!(r.level(2), vec![0x900_0000]);
         assert_eq!(r.len(), 1, "the other level's entries went");
-        for i in 0..REGISTRY_MAX {
+        // 0x900_0000 is already in: REGISTRY_MAX - 1 more fill it.
+        for i in 1..REGISTRY_MAX {
             r.insert(0x100_0000 + i * 0x100, 2);
         }
         assert_eq!(r.len(), REGISTRY_MAX);

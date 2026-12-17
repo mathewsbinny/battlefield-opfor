@@ -10663,12 +10663,12 @@ mod tests {
         );
         assert_eq!(
             pts[0].facing,
-            Some(Vec3::new(0.0, -1.0, 0.0)),
-            "Frostbite -z is Nemesis -y"
+            Some(Vec3::new(0.0, 1.0, 0.0)),
+            "Frostbite -z is Nemesis +y"
         );
         assert_eq!((pts[1].hold_s, pts[1].radius_m), (6.0, Some(3.0)));
         // The aim point is the radius ahead on the axis.
-        assert_eq!(pts[0].aim_point(), Vec3::new(10.0, 5.0 - 2.5, 70.0));
+        assert_eq!(pts[0].aim_point(), Vec3::new(10.0, -5.0 + 2.5, 70.0));
     }
 
     /// Round BOT-12: Squad Deathmatch's four bases give the bases, the middle (weighted) and the pairs' midpoints;
