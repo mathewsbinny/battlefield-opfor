@@ -198,6 +198,11 @@ const PENDING_SUITE: &[usize] = &[
     // vendored copy follows): the global pad update's detour and the client input's no-device `je`
     0x007C_C4A0,
     0x007D_24F9,
+    // BOT-RUSH-1 (opfor-bots opfor_nemesis.rs install_interaction_registry, code pointers in read-only data, checked
+    // against their original values before they are swapped): GameInteractionEntityData's factory create slot
+    // (0x6FDC20) and ServerInteractionEntity's vtable slot 3 (the scalar deleting destructor 0x6A83E0)
+    0x0142_7B90,
+    0x0142_3AB4,
 ];
 
 #[test]

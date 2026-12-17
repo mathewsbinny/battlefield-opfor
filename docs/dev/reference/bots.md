@@ -107,8 +107,29 @@ picks the profile from it (nemesis BEHAVIOUR_SPEC §10):
 **Fixes from live-train-2 (round BOT-MODES-2).**
 - **M-COMs.** The entity iterator the reader used lists an entity type only when the type says so, and the server's
   interaction entities (vtable 0x01423AA8, the M-COMs' arm / defuse use points) do not, so every Rush read 0 of 0.
-  The reader now walks the level's entity ring (the game context +0x04, ring at +0xB4, entity at node +0x08) and
-  keeps the interactions it finds (`mcom_watch::ring_interactions`; a `bot_mode` `interactions` log line).
+  This round walked the level's entity ring instead; live it found none either (0-1 nodes), and round BOT-RUSH-1
+  replaced it (below).
+
+**M-COM registry (round BOT-RUSH-1).** The host registers every server interaction as the game creates it and drops
+it when the game destroys it (`mcom_watch::InteractionRegistry`):
+- `GameInteractionEntityData`'s entity factory record (0x01427B88) has its create at 0x01427B90 (0x6FDC20, two stack
+  arguments, `ret 8`, the new entity in eax; nothing else in the exe references it), and the entity's scalar deleting
+  destructor is the vtable 0x01423AA8 slot 3 (0x01423AB4 -> 0x6A83E0, `ret 4`). The bots DLL points both slots at
+  detours that call the original, only when each still holds the original (a log line says whether each is hooked).
+  The two sites are listed in `patch_sites_check.rs`'s `PENDING_SUITE`.
+- Each entry carries the level's entity owner (the game context +0x04) of its creation, so the reader takes the
+  current level's interactions; an entry whose memory no longer holds an interaction is forgotten. A new level drops
+  the last level's M-COMs (`McomWatch::set_level`).
+- The M-COMs are read every 0.5 s (not only on the commander's replan steps), with each interaction's use values from
+  its data: `UseWithinRadius` (+0x90), `UseWithinAngle` (+0x88, degrees), `TestIfOccluded` (+0x94),
+  `HoldToInteractTime` (+0xA4), and its forward axis (its transform's row +0x20). The game's use test (0x6A20E0 with
+  0x6110B0) wants the soldier of the data's team within the radius of the interaction and its flat facing within
+  the angle of the direction to the point one radius ahead on the interaction's forward axis, so the use points carry
+  all of them to Nemesis (which stands the bot behind the point on that axis and faces along it).
+- Log lines: `bot_mode` `interactions registered` (the level, registered, read, arm, defuse, inserts, removals and
+  the first arm interaction's use values) when the counts change; `bot_use` once a second for a bot holding interact
+  (the player's +0xC98, the interactable the game's interact step picked for it, 0 = no prompt; +0xD7C, its hold
+  time so far; the bot's aim). A bot that holds interact always takes the direct input path.
 - **Squad Deathmatch.** MP_006's bases all read one position, so they were taken for flags. In Squad Deathmatch the
   bases are the teams' spawn centres (from the spawn manager) and unowned points become extra search points
   (`search_points` gains `from`).
@@ -151,8 +172,10 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   forces that many teams, dealt round-robin.
 - **M-COMs are armed and defused by bots (BOT-08).** The M-COMs in play (read live, below) are use points: the
   attackers' to arm (2 s hold), the defenders' to defuse an armed one (5 s). One bot per M-COM claims it, walks to it,
-  faces it and holds interact (`EIA_INTERACT`), the game's own use test (2 m, facing). The host logs the use board's
-  counts as `bot_mode` `use` lines.
+  faces it and holds interact (`EIA_INTERACT`) under the game's own use test (since BOT-RUSH-1 with each
+  interaction's own radius, angle, hold time and forward axis). The host logs the use board's counts as `bot_mode`
+  `use` lines. Attackers cover a planted charge from 18 m short of it until it goes off; the defenders garrison every
+  M-COM in play and surge to a planted charge (nemesis, round BOT-RUSH-2).
 - Bot leaders receive the commander's ranked objectives; human leaders' orders override them. Objectives that score
   the same (every neutral flag at a Conquest round's start) rank nearest-first from the team's squads, so each side
   takes the flags on its own half first (BOT-39).
