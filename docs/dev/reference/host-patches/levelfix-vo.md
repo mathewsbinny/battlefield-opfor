@@ -2756,7 +2756,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 
 **What it is.** Physics body clear on a null body [ecx+0x44]; every era since EXIT-CRASH-FIX.
 
-- **Site:** in DC0's function 0x00AF82B0, 13 bytes, at its start; original `8B 41 44 C7 40 24 00 00 00 00`; patch: E9 <rel32 to sp_af82b0_guard_entry> + 5 x 90.
+- **Site:** in DC0's function 0x00AF82B0 (13 bytes long), at its start; patches 10 bytes: original `8B 41 44 C7 40 24 00 00 00 00`; patch: E9 <rel32 to sp_af82b0_guard_entry> + 5 x 90.
 - **Gate:** always (levelfix::install(initial_mode) at host boot; vo.rs install, before the console-port return) (era `all`).
 - **Convention:** thiscall(1 arg), ret 4; whole function.
 - **What it must preserve:** Re-implements the function with null checks (ecx and [ecx+0x44] below 0x10000 are counted and skipped). yes.
@@ -2784,7 +2784,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 - **Why it exists:** root cause **engine** (reached through our bots): the same half-built soldier as `lf.vo.sp_af82b0_guard` has +0x90 = 0 (set by the base constructor 0x006A6B90 at 0x006A6C0F, filled later in a soldier's life). DICE's destructor does not check it (the base destructor 0x006A0140 does), so it faulted at 0x006C4802 at quit in 34 of 34 live-train 5-7 bot sessions whose first spawn wave faulted, every era (EXIT-CRASH-RE). Prevented by the bots' spawn gate; this is the seatbelt.
 - **The fix that would retire it:** none planned: a seatbelt behind the spawn gate. With the gate its exit hit count must be 0.
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); static disassembly of 0x006C46A0..0x006C49D2, 0x006C4040, 0x006A6B90, 0x006A0140 (EXIT-CRASH-RE); live trains 5, 6, 7 crash records (eip 0x006C4802, esi the soldier).
-- **Risks and defects found by HK0:** none (added after HK0).
+- **Risks and defects found by HK0:** none (added after HK0). EXIT-CRASH-FIX review: `install_detour` also builds its usual 64-byte trampoline here, which the guard never jumps to (it returns to 0x006C4804 / 0x006C4824 itself); harmless (the copied bytes are not position-dependent) and kept so the site is registered with the hit counter like every other guard. No restore on unload, like every levelfix guard (process lifetime).
 - **How it is verified:** Static; the host log's `levelfix hits (exit)` line (0 expected with the gate).
 - **Verdict:** **keep**, confidence high.
 - **History:** added 2026-12-17 by EXIT-CRASH-FIX.

@@ -191,6 +191,9 @@ const PENDING_SUITE: &[usize] = &[
     0x00EC_0C10,
     0x00EC_AA90,
     0x0057_8960,
+    // EXIT-CRASH-FIX-2: the server level load's entry (the bots' spawn gate level generation); the suite records it
+    // only as OPFOR's dev probe opfor.probes.ai_server_level_load
+    0x0057_4FB0,
     // HOST-02 pad.rs (TEST-GAPS1: recorded in the suite's spec/engine/patch_sites/opfor_only.toml as applied; the
     // vendored copy follows): the global pad update's detour and the client input's no-device `je`
     0x007C_C4A0,

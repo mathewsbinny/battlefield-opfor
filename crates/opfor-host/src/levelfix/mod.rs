@@ -359,16 +359,18 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 #[must_use]
 pub const fn expected_for(mode: ModeId) -> usize {
     match mode {
-        ModeId::Bfbc1 => 41,
-        ModeId::Bf1943 => 15,
-        ModeId::Bfbc2 | ModeId::Vietnam => 12,
+        ModeId::Bfbc1 => 43,
+        ModeId::Bf1943 => 17,
+        ModeId::Bfbc2 | ModeId::Vietnam => 14,
     }
 }
 
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
-    // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, and the three
-    // D3D11 texture-binding guards (12 total). BF1943 adds only the 3 Trie concurrency locks (15 total).
-    // BFBC1 adds POOL_POP2_GUARD plus the remaining 25 BFBC1-specific render/vo guards (41 total; 251 retired).
+    // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, the three
+    // D3D11 texture-binding guards and EXIT-CRASH-FIX's two soldier-destructor seatbelts 0x00AF82B0 / 0x006C47FC
+    // (14 total; live train 8 read 14/12 before this count was raised). BF1943 adds only the 3 Trie concurrency locks
+    // (17 total). BFBC1 adds POOL_POP2_GUARD plus the remaining 25 BFBC1-specific render/vo guards (43 total; 251
+    // retired).
     let expected = expected_for(mode);
     let mut installed = 0usize;
     #[cfg(target_arch = "x86")]

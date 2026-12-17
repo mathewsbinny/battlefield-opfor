@@ -298,25 +298,56 @@ pub fn should_log_skip(previous: Option<SpawnSkip>, now: SpawnSkip) -> bool {
     previous != Some(now)
 }
 
-/// How long the bots wait for the human's team join before they spawn anyway (EXIT-CRASH-FIX). Live, the local
-/// human joins within about 7 s of the first bot update (train 7: `nemesis_identity` at t 6.7 s); a session with no
-/// human ServerPlayer (a future dedicated mode) needs its own readiness signal, so this is a fallback, not the plan.
+/// How long the bots wait for the human's team join before they spawn anyway, only while NO human ServerPlayer has
+/// been seen on the level (EXIT-CRASH-FIX; EXIT-CRASH-FIX-2). Live, the local human joins within about 7 s of the
+/// first bot update (train 7: `nemesis_identity` at t 6.7 s); a session with no human ServerPlayer (a future
+/// dedicated mode) needs its own readiness signal, so this is a fallback, not the plan. A human that is seen but not
+/// on a team (the post-load "press to continue" screen, alt-tab, a slow menu) keeps the gate closed indefinitely:
+/// spawning then is the known faulting path.
 pub const SPAWN_GATE_TIMEOUT_S: f32 = 60.0;
+
+/// While the gate waits, a reminder line every this many seconds (EXIT-CRASH-FIX-2).
+pub const SPAWN_GATE_REMIND_S: f32 = 30.0;
+
+/// The level identity the gate is keyed by (EXIT-CRASH-FIX-2): the count of server level loads seen (the bots'
+/// detour on the server's level load `0x00574FB0`), never a heap pointer. 0 = no level load seen yet (the hook is
+/// missing): one gate for the whole process.
+pub type LevelGen = u32;
+
+/// The human's engine team as kept between the server player update and the gate (EXIT-CRASH-FIX-2): the level
+/// generation it was read on (high 32 bits) and the raw `ServerPlayer + 0xA8` (low 32 bits; `u32::MAX` = no human
+/// ServerPlayer seen on that level).
+#[must_use]
+pub const fn pack_human_team(level: LevelGen, raw: u32) -> u64 {
+    ((level as u64) << 32) | raw as u64
+}
+
+/// The human's raw engine team on `level` from a [`pack_human_team`] value: `None` when it was read on another level
+/// (a previous level's team never opens this level's gate) or no human was seen.
+#[must_use]
+pub const fn human_team_on(packed: u64, level: LevelGen) -> Option<u32> {
+    let raw = packed as u32;
+    if (packed >> 32) as u32 != level || raw == u32::MAX {
+        None
+    } else {
+        Some(raw)
+    }
+}
 
 /// Why the spawn gate opened.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum GateOpen {
     /// The human's ServerPlayer has a team through the engine (`ServerPlayer + 0xA8` non-zero).
     HumanJoined(u32),
-    /// [`SPAWN_GATE_TIMEOUT_S`] passed without a join.
+    /// [`SPAWN_GATE_TIMEOUT_S`] passed with no human ServerPlayer seen on the level.
     Timeout,
 }
 
 /// The spawn gate's answer for one spawn attempt.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum GateDecision {
-    /// Not yet: `first` on the level's first wait (log one line).
-    Wait { first: bool },
+    /// Not yet: `first` on the level's first wait (log one line), `remind` every [`SPAWN_GATE_REMIND_S`] after it.
+    Wait { first: bool, remind: bool },
     /// Spawn; `opened` is `Some` on the attempt that opened the gate (log one line).
     Go { opened: Option<GateOpen> },
     /// A spawn faulted on this level: no more bot spawns here.
@@ -327,13 +358,18 @@ pub enum GateDecision {
 /// local human has joined a team faults inside the soldier constructor and leaks a half-built
 /// `ServerSoldierEntity` that crashes the level teardown at 0x006C4802. The bots wait for the human's engine team
 /// (`ServerPlayer + 0xA8`, not the requested team at `+ 0x140`), at most [`SPAWN_GATE_TIMEOUT_S`]; after a
-/// [`SpawnSkip::SpawnFaulted`] nothing more spawns on that level. A new level starts a fresh gate; the level key is
-/// the level's spawn and kit holder (`ServerGameContext + 0x30 -> + 0x78`), new with each level load.
+/// [`SpawnSkip::SpawnFaulted`] nothing more spawns on that level.
+///
+/// The level key is a [`LevelGen`] (EXIT-CRASH-FIX-2; was the spawn holder pointer, which a 0 read or an address
+/// reuse could confuse): a newer generation starts a fresh gate, an older one changes nothing. The spawn holder is
+/// still passed: while it reads 0 (level load or teardown) the gate answers Wait and touches no state.
 #[derive(Clone, Debug, Default)]
 pub struct SpawnGate {
-    /// The level key (0 = none yet).
-    level: usize,
+    level: LevelGen,
     first_wait_s: Option<f32>,
+    last_log_s: f32,
+    /// A human ServerPlayer was seen on this level (team or not): no timeout from then on.
+    human_seen: bool,
     open: Option<GateOpen>,
     halted_at: Option<usize>,
 }
@@ -344,40 +380,77 @@ impl SpawnGate {
         Self {
             level: 0,
             first_wait_s: None,
+            last_log_s: 0.0,
+            human_seen: false,
             open: None,
             halted_at: None,
         }
     }
 
-    fn enter_level(&mut self, level: usize) {
-        if self.level != level {
+    /// Move to `level` when it is newer (a fresh gate); `false` for an older level (a late call: ignore it).
+    fn enter_level(&mut self, level: LevelGen) -> bool {
+        if level > self.level {
             *self = Self { level, ..Self::new() };
         }
+        level == self.level
     }
 
-    /// May a bot spawn now on `level`? `human_team_raw` is the human's `ServerPlayer + 0xA8` (`None` while no
-    /// human ServerPlayer has been seen); `now_s` a monotonic clock in seconds.
-    pub fn decide(&mut self, level: usize, now_s: f32, human_team_raw: Option<u32>) -> GateDecision {
-        self.enter_level(level);
+    /// The level the gate is on (tests).
+    #[cfg(test)]
+    pub fn level(&self) -> LevelGen {
+        self.level
+    }
+
+    /// May a bot spawn now on `level`? `holder` is the level's spawn and kit holder (0 while unreadable);
+    /// `human_team_raw` the human's `ServerPlayer + 0xA8` read on this level (`None` while no human ServerPlayer
+    /// has been seen on it, see [`human_team_on`]); `now_s` a monotonic clock in seconds.
+    pub fn decide(&mut self, level: LevelGen, holder: usize, now_s: f32, human_team_raw: Option<u32>) -> GateDecision {
+        const QUIET: GateDecision = GateDecision::Wait {
+            first: false,
+            remind: false,
+        };
+        if !self.enter_level(level) {
+            return QUIET;
+        }
         if self.halted_at.is_some() {
             return GateDecision::Halted;
+        }
+        if holder == 0 {
+            return QUIET;
         }
         if self.open.is_some() {
             return GateDecision::Go { opened: None };
         }
-        if let Some(team) = human_team_raw.filter(|t| *t != 0) {
-            self.open = Some(GateOpen::HumanJoined(team));
-            return GateDecision::Go { opened: self.open };
+        if let Some(raw) = human_team_raw {
+            self.human_seen = true;
+            if raw != 0 {
+                self.open = Some(GateOpen::HumanJoined(raw));
+                return GateDecision::Go { opened: self.open };
+            }
         }
         let Some(t0) = self.first_wait_s else {
             self.first_wait_s = Some(now_s);
-            return GateDecision::Wait { first: true };
+            self.last_log_s = now_s;
+            return GateDecision::Wait {
+                first: true,
+                remind: false,
+            };
         };
-        if now_s - t0 >= SPAWN_GATE_TIMEOUT_S {
+        if !self.human_seen && now_s - t0 >= SPAWN_GATE_TIMEOUT_S {
             self.open = Some(GateOpen::Timeout);
             return GateDecision::Go { opened: self.open };
         }
-        GateDecision::Wait { first: false }
+        let remind = now_s - self.last_log_s >= SPAWN_GATE_REMIND_S;
+        if remind {
+            self.last_log_s = now_s;
+        }
+        GateDecision::Wait { first: false, remind }
+    }
+
+    /// Whether a human ServerPlayer was seen on the gate's level.
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    pub fn human_seen(&self) -> bool {
+        self.human_seen
     }
 
     /// Seconds the gate waited before it opened (0 when it never waited or is still closed).
@@ -385,10 +458,11 @@ impl SpawnGate {
         self.first_wait_s.map_or(0.0, |t0| (now_s - t0).max(0.0))
     }
 
-    /// A spawn on `level` faulted at `fault_addr`: stop the level's spawns. `true` the first time (log the halt).
-    pub fn on_fault(&mut self, level: usize, fault_addr: usize) -> bool {
-        self.enter_level(level);
-        if self.halted_at.is_some() {
+    /// A spawn on `level` faulted at `fault_addr`: stop the level's spawns (all of them: the fault means the level
+    /// is not ready for any bot spawn, and a half-built soldier is already in it). `true` the first time (log the
+    /// halt); `false` for an older level.
+    pub fn on_fault(&mut self, level: LevelGen, fault_addr: usize) -> bool {
+        if !self.enter_level(level) || self.halted_at.is_some() {
             return false;
         }
         self.halted_at = Some(fault_addr);
@@ -398,6 +472,34 @@ impl SpawnGate {
     /// The first fault's address when the level's spawns are stopped.
     pub fn halted_at(&self) -> Option<usize> {
         self.halted_at
+    }
+}
+
+/// "The body is inside the engine's spawn call" for the SEH-guarded spawn (EXIT-CRASH-FIX-2): a static atomic, so the
+/// stores before and after the call are observable writes the optimiser cannot merge or drop (a plain local the
+/// callee cannot see could lose its `true` store), and the mark survives the non-local exit of a fault.
+#[derive(Debug, Default)]
+pub struct SpawnCallMark(std::sync::atomic::AtomicBool);
+
+impl SpawnCallMark {
+    /// A clear mark (usable in a `static`).
+    pub const fn new() -> Self {
+        Self(std::sync::atomic::AtomicBool::new(false))
+    }
+
+    /// Just before the engine call.
+    pub fn enter(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Just after the engine call returned normally.
+    pub fn leave(&self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// After the guarded body: whether it ended inside the call (a fault there), clearing the mark.
+    pub fn take(&self) -> bool {
+        self.0.swap(false, std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -1448,90 +1550,203 @@ mod tests {
         assert!(should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::SpawnRefused));
     }
 
-    /// Level keys (spawn holder pointers) for the gate tests.
-    const L4: usize = 0x2B00_0040;
-    const L5: usize = 0x2B00_0050;
-    const L6: usize = 0x2B00_0060;
-    const L12: usize = 0x2B00_0120;
+    /// Level generations and a spawn holder for the gate tests; the holder is the same on every level (an address
+    /// reuse) on purpose.
+    const G1: LevelGen = 1;
+    const G2: LevelGen = 2;
+    const G3: LevelGen = 3;
+    const H: usize = 0x2B00_0040;
+    const WAIT: GateDecision = GateDecision::Wait {
+        first: false,
+        remind: false,
+    };
+    const FIRST: GateDecision = GateDecision::Wait {
+        first: true,
+        remind: false,
+    };
+    const fn joined(team: u32) -> GateDecision {
+        GateDecision::Go {
+            opened: Some(GateOpen::HumanJoined(team)),
+        }
+    }
+    const GO: GateDecision = GateDecision::Go { opened: None };
+    fn waits(d: GateDecision) -> bool {
+        matches!(d, GateDecision::Wait { .. })
+    }
 
     #[test]
     fn spawn_gate_waits_for_the_humans_engine_team() {
         let mut g = SpawnGate::new();
         // no human ServerPlayer yet, then one on team 0: wait, one first-wait line
-        assert_eq!(g.decide(L5, 1.0, None), GateDecision::Wait { first: true });
-        assert_eq!(g.decide(L5, 2.0, Some(0)), GateDecision::Wait { first: false });
+        assert_eq!(g.decide(G1, H, 1.0, None), FIRST);
+        assert_eq!(g.decide(G1, H, 2.0, Some(0)), WAIT);
+        assert!(g.human_seen());
         // the join opens it once, with the team
-        assert_eq!(
-            g.decide(L5, 6.7, Some(2)),
-            GateDecision::Go {
-                opened: Some(GateOpen::HumanJoined(2))
-            }
-        );
-        assert_eq!(g.decide(L5, 7.0, Some(2)), GateDecision::Go { opened: None });
+        assert_eq!(g.decide(G1, H, 6.7, Some(2)), joined(2));
+        assert_eq!(g.decide(G1, H, 7.0, Some(2)), GO);
         // open stays open (a team switch back to 0 does not close it again)
-        assert_eq!(g.decide(L5, 9.0, Some(0)), GateDecision::Go { opened: None });
+        assert_eq!(g.decide(G1, H, 9.0, Some(0)), GO);
         assert!((g.waited_s(6.7) - 5.7).abs() < 1e-4);
     }
 
     #[test]
     fn spawn_gate_opens_at_once_when_the_human_is_placed() {
         let mut g = SpawnGate::new();
-        assert_eq!(
-            g.decide(L4, 0.5, Some(1)),
-            GateDecision::Go {
-                opened: Some(GateOpen::HumanJoined(1))
-            }
-        );
+        assert_eq!(g.decide(G1, H, 0.5, Some(1)), joined(1));
         assert_eq!(g.waited_s(0.5), 0.0);
     }
 
     #[test]
-    fn spawn_gate_times_out_without_a_join() {
+    fn spawn_gate_times_out_only_when_no_human_was_seen() {
         let mut g = SpawnGate::new();
-        assert_eq!(g.decide(L12, 10.0, None), GateDecision::Wait { first: true });
+        assert_eq!(g.decide(G1, H, 10.0, None), FIRST);
+        assert_eq!(g.decide(G1, H, 10.0 + SPAWN_GATE_TIMEOUT_S - 0.1, None), {
+            // the reminder falls due at 30 s
+            GateDecision::Wait {
+                first: false,
+                remind: true,
+            }
+        });
         assert_eq!(
-            g.decide(L12, 10.0 + SPAWN_GATE_TIMEOUT_S - 0.1, None),
-            GateDecision::Wait { first: false }
-        );
-        assert_eq!(
-            g.decide(L12, 10.0 + SPAWN_GATE_TIMEOUT_S, Some(0)),
+            g.decide(G1, H, 10.0 + SPAWN_GATE_TIMEOUT_S, None),
             GateDecision::Go {
                 opened: Some(GateOpen::Timeout)
             }
         );
-        assert_eq!(g.decide(L12, 80.0, None), GateDecision::Go { opened: None });
+        assert_eq!(g.decide(G1, H, 80.0, None), GO);
+    }
+
+    /// Review finding 3: a human on the "press to continue" screen or alt-tabbed (seen, team 0) for over 60 s keeps
+    /// the gate closed, with a reminder every 30 s, until the join.
+    #[test]
+    fn an_unjoined_human_keeps_the_gate_closed_past_the_timeout() {
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 0.0, Some(0)), FIRST);
+        let mut reminders = 0;
+        let mut t = 3.0;
+        while t < 600.0 {
+            match g.decide(G1, H, t, Some(0)) {
+                GateDecision::Wait { first: false, remind } => reminders += usize::from(remind),
+                other => panic!("t {t}: {other:?}"),
+            }
+            t += 3.0;
+        }
+        assert_eq!(reminders, 19, "one every 30 s over 600 s");
+        // a tick where the human's update did not run (None) is still not "no human"
+        assert!(waits(g.decide(G1, H, 700.0, None)));
+        assert_eq!(g.decide(G1, H, 701.0, Some(1)), joined(1));
+    }
+
+    #[test]
+    fn a_human_seen_late_still_stops_the_timeout() {
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 0.0, None), FIRST);
+        assert!(waits(g.decide(G1, H, 59.0, Some(0))));
+        assert!(waits(g.decide(G1, H, 61.0, None)));
+        assert!(waits(g.decide(G1, H, 200.0, None)));
     }
 
     #[test]
     fn a_faulted_spawn_stops_the_levels_spawns() {
         let mut g = SpawnGate::new();
-        assert_eq!(
-            g.decide(L5, 1.0, Some(1)),
-            GateDecision::Go {
-                opened: Some(GateOpen::HumanJoined(1))
-            }
-        );
-        assert!(g.on_fault(L5, 0x006C_44B7));
+        assert_eq!(g.decide(G1, H, 1.0, Some(1)), joined(1));
+        assert!(g.on_fault(G1, 0x006C_44B7));
         // the second fault is not a new halt; the first address is kept
-        assert!(!g.on_fault(L5, 0x0072_D910));
+        assert!(!g.on_fault(G1, 0x0072_D910));
         assert_eq!(g.halted_at(), Some(0x006C_44B7));
-        assert_eq!(g.decide(L5, 2.0, Some(1)), GateDecision::Halted);
-        assert_eq!(g.decide(L5, 500.0, Some(1)), GateDecision::Halted);
+        assert_eq!(g.decide(G1, H, 2.0, Some(1)), GateDecision::Halted);
+        assert_eq!(g.decide(G1, H, 500.0, Some(1)), GateDecision::Halted);
+    }
+
+    /// Review finding 1 (a): the holder reading 0 for a tick neither reopens a halted level nor resets the gate.
+    #[test]
+    fn a_holder_read_of_0_changes_nothing() {
+        let mut g = SpawnGate::new();
+        // closed: a 0 holder does not start the wait clock
+        assert_eq!(g.decide(G1, 0, 1.0, None), WAIT);
+        assert_eq!(g.decide(G1, H, 2.0, None), FIRST);
+        assert_eq!(g.decide(G1, 0, 100.0, None), WAIT, "no timeout on a 0 read");
+        // open: a 0 holder pauses spawning but keeps the gate open
+        assert_eq!(g.decide(G1, H, 3.0, Some(2)), joined(2));
+        assert_eq!(g.decide(G1, 0, 4.0, Some(2)), WAIT);
+        assert_eq!(g.decide(G1, H, 5.0, Some(2)), GO);
+        // halted: stays halted through 0 reads
+        assert!(g.on_fault(G1, 0x006C_4435));
+        assert_eq!(g.decide(G1, 0, 6.0, Some(2)), GateDecision::Halted);
+        assert_eq!(g.decide(G1, H, 7.0, Some(2)), GateDecision::Halted);
+        assert_eq!(g.halted_at(), Some(0x006C_4435));
+    }
+
+    /// Review finding 1 (b): the next level's holder at the same address still gets a fresh gate (the key is the
+    /// level generation), and a halted level does not keep later levels botless.
+    #[test]
+    fn a_new_level_starts_a_fresh_gate_even_at_the_same_holder() {
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 1.0, Some(1)), joined(1));
+        // level 2: same holder address; closed again until the human's join on level 2
+        assert_eq!(g.decide(G2, H, 2.0, None), FIRST);
+        assert_eq!(g.level(), G2);
+        assert_eq!(g.decide(G2, H, 3.0, Some(0)), WAIT);
+        assert!(g.on_fault(G2, 0x006C_4435));
+        assert_eq!(g.decide(G2, H, 4.0, Some(1)), GateDecision::Halted);
+        // level 3 after the halted level 2
+        assert_eq!(g.decide(G3, H, 5.0, None), FIRST);
+        assert_eq!(g.halted_at(), None);
+        assert_eq!(g.decide(G3, H, 6.0, Some(2)), joined(2));
+    }
+
+    /// Review findings 1 and 2: the order of a level change. The level load bumps the generation and the human's
+    /// level-1 team no longer counts; a late call for level 1 changes nothing on level 2.
+    #[test]
+    fn level_change_ordering() {
+        let mut g = SpawnGate::new();
+        let mut human = pack_human_team(G1, u32::MAX);
+        assert_eq!(g.decide(G1, H, 0.0, human_team_on(human, G1)), FIRST);
+        human = pack_human_team(G1, 2); // the human's update on level 1
+        assert_eq!(g.decide(G1, H, 5.0, human_team_on(human, G1)), joined(2));
+        // the level load (0x00574FB0): generation 2; the human's value is still level 1's until its next update
+        let level = G2;
+        assert_eq!(human_team_on(human, level), None, "level 1's team never opens level 2");
+        // a dead bot's update on level 2 runs before the human's: waits
+        assert_eq!(g.decide(level, H, 10.0, human_team_on(human, level)), FIRST);
+        // a late fault or decision for level 1 changes nothing on level 2
+        assert!(!g.on_fault(G1, 0x006C_44B7));
+        assert_eq!(g.decide(G1, H, 10.5, Some(2)), WAIT);
+        assert_eq!(g.level(), G2);
+        assert_eq!(g.halted_at(), None);
+        // the human's first update on level 2 reads team 0 (not joined yet), then the join
+        human = pack_human_team(level, 0);
+        assert_eq!(g.decide(level, H, 11.0, human_team_on(human, level)), WAIT);
+        human = pack_human_team(level, 1);
+        assert_eq!(g.decide(level, H, 14.0, human_team_on(human, level)), joined(1));
     }
 
     #[test]
-    fn a_new_level_starts_a_fresh_gate() {
-        let mut g = SpawnGate::new();
-        assert!(g.on_fault(L5, 0x006C_4435));
-        assert_eq!(g.decide(L5, 1.0, Some(1)), GateDecision::Halted);
-        assert_eq!(g.decide(L6, 2.0, None), GateDecision::Wait { first: true });
-        assert_eq!(g.halted_at(), None);
-        assert_eq!(
-            g.decide(L6, 3.0, Some(2)),
-            GateDecision::Go {
-                opened: Some(GateOpen::HumanJoined(2))
-            }
-        );
+    fn the_human_team_is_kept_per_level() {
+        assert_eq!(human_team_on(pack_human_team(3, 2), 3), Some(2));
+        assert_eq!(human_team_on(pack_human_team(3, 0), 3), Some(0));
+        assert_eq!(human_team_on(pack_human_team(3, u32::MAX), 3), None);
+        assert_eq!(human_team_on(pack_human_team(3, 2), 4), None);
+        assert_eq!(human_team_on(pack_human_team(0, 1), 0), Some(1));
+        assert_eq!(human_team_on(u64::MAX, 0), None);
+    }
+
+    /// Review finding 4: the mark set before the engine call survives a non-local exit out of it (a panic here; an
+    /// SEH unwind live) and is cleared by `take`.
+    #[test]
+    fn the_spawn_call_mark_survives_a_fault() {
+        static MARK: SpawnCallMark = SpawnCallMark::new();
+        let r = std::panic::catch_unwind(|| {
+            MARK.enter();
+            std::hint::black_box(());
+            panic!("a fault inside the engine call");
+        });
+        assert!(r.is_err());
+        assert!(MARK.take(), "the fault happened inside the call");
+        assert!(!MARK.take(), "take clears it");
+        MARK.enter();
+        MARK.leave();
+        assert!(!MARK.take(), "a call that returned is not a fault inside it");
     }
 
     #[test]

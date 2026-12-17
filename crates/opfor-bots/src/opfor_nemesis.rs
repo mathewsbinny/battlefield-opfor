@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use nemesis_ai::{
     AgentPerformanceProfile, AgentRole, ContactSource, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
@@ -82,6 +82,12 @@ const AIS_BFIRE_SLOT13_PROLOGUE: [u8; 6] = [0x56, 0x57, 0x8B, 0xF1, 0x33, 0xFF];
 // Verified BFBC2 build 795745 virtual-ServerPlayer (CreateFakeClient) engine addresses:
 const SERVER_PLAYER_UPDATE: usize = 0x0057_8960;
 const SERVER_PLAYER_UPDATE_PROLOGUE: [u8; 6] = [0xD9, 0x44, 0x24, 0x04, 0x56, 0x51];
+/// The server's level load (LOAD-PH-2: 0x0085F8A0 -> here; "Init AI", "Spawn entities", "Load save game"), one call
+/// per server level load, before any of the level's entities exist. Round EXIT-CRASH-FIX-2 counts the calls as the
+/// spawn gate's level generation. Prologue `sub esp, 0xD8` (position-independent; verified in engine/frostbite.bin
+/// and by DC0, the suite's opfor.probes.ai_server_level_load record).
+const SERVER_LEVEL_LOAD: usize = 0x0057_4FB0;
+const SERVER_LEVEL_LOAD_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xD8, 0x00, 0x00, 0x00];
 const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
@@ -2177,8 +2183,38 @@ static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
 /// The level's bot spawn gate (round EXIT-CRASH-FIX): wait for the human's team join; stop after a faulted spawn.
 static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_squads::SpawnGate::new());
-/// The local human's `ServerPlayer + 0xA8` as last read by the server player update (`u32::MAX` = no human seen).
-static HUMAN_ENGINE_TEAM: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The server level loads seen (round EXIT-CRASH-FIX-2): bumped by the detour on the server's level load
+/// `0x00574FB0` (LOAD-PH-2), before the level's entities exist. The spawn gate's level key ([`level_generation`]).
+static LEVEL_GENERATION: AtomicU32 = AtomicU32::new(0);
+/// The local human's `ServerPlayer + 0xA8` as last read by the server player update, with the level generation it
+/// was read on (`bot_squads::pack_human_team`; `u32::MAX` = no human seen on that level). Reset by each level load.
+static HUMAN_ENGINE_TEAM: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Inside the engine's spawn call 0x0072D910 (round EXIT-CRASH-FIX-2, `bot_squads::SpawnCallMark`).
+static IN_SPAWN_CALL: crate::bot_squads::SpawnCallMark = crate::bot_squads::SpawnCallMark::new();
+
+/// The spawn gate's level key (round EXIT-CRASH-FIX-2): the count of server level loads seen; 0 before the first
+/// one or when the level-load hook is missing. For BOT-JOIN-1 and anything else keyed per level.
+pub(crate) fn level_generation() -> crate::bot_squads::LevelGen {
+    LEVEL_GENERATION.load(Ordering::Acquire)
+}
+
+/// The local human's raw engine team read on the current level: `None` while no human ServerPlayer has been seen
+/// on it (round EXIT-CRASH-FIX-2; a previous level's team never counts).
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+pub(crate) fn human_engine_team() -> Option<u32> {
+    crate::bot_squads::human_team_on(HUMAN_ENGINE_TEAM.load(Ordering::Acquire), level_generation())
+}
+
+/// A server level load began (the `0x00574FB0` detour, round EXIT-CRASH-FIX-2): a new level generation, and the
+/// human's team is unknown on it. The spawn gate moves to the new level at its next decision.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn on_server_level_load() {
+    let level = LEVEL_GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+    HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, u32::MAX), Ordering::Release);
+    crate::host::log_line(&format!(
+        "opfor_nemesis: server level load #{level} (0x00574FB0): bot spawn gate closed until the human's team join"
+    ));
+}
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
 static BOT_PLAYERS_LOCKFREE: crate::loadout::BotPlayers = crate::loadout::BotPlayers::new();
@@ -3192,7 +3228,11 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     );
     MODE_WAIT_UPDATES.store(0, Ordering::Release);
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
-    HUMAN_ENGINE_TEAM.store(u32::MAX, Ordering::Release);
+    HUMAN_ENGINE_TEAM.store(
+        crate::bot_squads::pack_human_team(level_generation(), u32::MAX),
+        Ordering::Release,
+    );
+    IN_SPAWN_CALL.leave();
     if let Ok(mut g) = SPAWN_GATE.lock() {
         *g = crate::bot_squads::SpawnGate::new();
     }
@@ -3681,6 +3721,7 @@ mod ais_hooks {
     static mut TRAMP_BFIRE_S10: usize = 0;
     static mut TRAMP_BFIRE_S13: usize = 0;
     static mut TRAMP_SERVER_PLAYER_UPDATE: usize = 0;
+    static mut TRAMP_SERVER_LEVEL_LOAD: usize = 0;
 
     #[repr(C)]
     struct EastlStringView {
@@ -3863,26 +3904,37 @@ mod ais_hooks {
         1
     }
 
-    /// The spawn gate for one spawn attempt (round EXIT-CRASH-FIX): `true` to spawn now. Logs the level's first wait,
-    /// the opening and nothing else.
+    /// The spawn gate for one spawn attempt (rounds EXIT-CRASH-FIX, EXIT-CRASH-FIX-2): `true` to spawn now. Keyed by
+    /// the level generation (`level_generation`), with the human's team as read on that level. Logs the level's
+    /// first wait, a reminder every 30 s while it waits, and the opening.
     fn spawn_gate_allows() -> bool {
         use crate::bot_squads::{GateDecision, GateOpen};
+        let level = level_generation();
         let (holder, _) = server_context_ptrs();
-        let human = match HUMAN_ENGINE_TEAM.load(Ordering::Relaxed) {
-            u32::MAX => None,
-            t => Some(t),
-        };
+        let human = human_engine_team();
         let now = update_clock_s();
         let Ok(mut g) = SPAWN_GATE.try_lock() else {
             return false;
         };
-        match g.decide(holder, now, human) {
-            GateDecision::Wait { first } => {
+        let human_text = || human.map_or_else(|| "unseen".to_string(), |t| t.to_string());
+        match g.decide(level, holder, now, human) {
+            GateDecision::Wait { first, remind } => {
                 if first {
                     crate::host::log_line(&format!(
-                        "opfor_nemesis: bot spawn waits for the human's team join (human team {}, at most {:.0} s)",
-                        human.map_or_else(|| "unseen".to_string(), |t| t.to_string()),
+                        "opfor_nemesis: bot spawn waits for the human's team join (level #{level}, human team {}, at most {:.0} s if no human is seen)",
+                        human_text(),
                         crate::bot_squads::SPAWN_GATE_TIMEOUT_S
+                    ));
+                } else if remind {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn still waits for the human's team join (level #{level}, human team {}, {}, waited {:.0} s)",
+                        human_text(),
+                        if g.human_seen() {
+                            "human seen: no timeout"
+                        } else {
+                            "no human seen yet"
+                        },
+                        g.waited_s(now)
                     ));
                 }
                 false
@@ -3890,11 +3942,11 @@ mod ais_hooks {
             GateDecision::Go { opened } => {
                 match opened {
                     Some(GateOpen::HumanJoined(team)) => crate::host::log_line(&format!(
-                        "opfor_nemesis: bot spawn gate open: the human joined team {team} (waited {:.1} s)",
+                        "opfor_nemesis: bot spawn gate open: the human joined team {team} (level #{level}, waited {:.1} s)",
                         g.waited_s(now)
                     )),
                     Some(GateOpen::Timeout) => crate::host::log_line(&format!(
-                        "opfor_nemesis: bot spawn gate open: timeout, no human team join after {:.1} s (spawning anyway)",
+                        "opfor_nemesis: bot spawn gate open: timeout, no human ServerPlayer seen after {:.1} s (level #{level}, spawning anyway)",
                         g.waited_s(now)
                     )),
                     None => {}
@@ -3907,9 +3959,9 @@ mod ais_hooks {
 
     /// A faulted spawn: stop the level's bot spawns (logged once per level).
     fn halt_spawns_after_fault(fault_addr: usize) {
-        let (holder, _) = server_context_ptrs();
+        let level = level_generation();
         if let Ok(mut g) = SPAWN_GATE.lock()
-            && g.on_fault(holder, fault_addr)
+            && g.on_fault(level, fault_addr)
         {
             let at = g.halted_at().unwrap_or(fault_addr);
             crate::host::log_line(&format!(
@@ -3951,10 +4003,11 @@ mod ais_hooks {
         let mut tried = 0usize;
         // The first refused entity's facts: its pointer, team (+0x2C) and flags byte (+0x26; 0x72D910 needs bit 3).
         let mut refused: Option<(usize, Option<u32>, Option<u8>)> = None;
-        // EXIT-CRASH-FIX: whether the body was inside 0x72D910 (a fault there leaks a half-built soldier), and the
-        // fault's (code, address) from the filter.
-        let mut in_spawn_call = false;
+        // EXIT-CRASH-FIX: the fault's (code, address) from the filter; whether the body was inside 0x72D910 (a fault
+        // there leaks a half-built soldier) is IN_SPAWN_CALL, a static atomic (EXIT-CRASH-FIX-2: a plain local's
+        // stores around an extern call could be merged away).
         let mut fault: (u32, usize) = (0, 0);
+        IN_SPAWN_CALL.leave();
 
         let seh_res = crate::host::seh::call(
             || {
@@ -3977,9 +4030,9 @@ mod ais_hooks {
                     }
                     tried += 1;
                     let id = unsafe { get_id(ent_slot, std::ptr::null_mut()) };
-                    in_spawn_call = true;
+                    IN_SPAWN_CALL.enter();
                     let res = unsafe { spawn_player(spawn_mgr, std::ptr::null_mut(), player, id) };
-                    in_spawn_call = false;
+                    IN_SPAWN_CALL.leave();
                     if res != 0 {
                         chosen_id = id;
                         ok_spawn = res;
@@ -3998,8 +4051,10 @@ mod ais_hooks {
             Some((spawn_fault_filter, (&raw mut fault).cast())),
         );
 
-        if seh_res.is_err() && in_spawn_call {
-            let (code, addr) = fault;
+        let faulted_in_spawn_call = IN_SPAWN_CALL.take();
+        if seh_res.is_err() && faulted_in_spawn_call {
+            // written by the filter through the pointer handed to the host: read it back as memory
+            let (code, addr) = unsafe { std::ptr::read_volatile(&raw const fault) };
             halt_spawns_after_fault(addr);
             return Err((
                 SpawnSkip::SpawnFaulted,
@@ -5227,10 +5282,13 @@ mod ais_hooks {
             human_seat_takeover(player, &ps);
         }
         // EXIT-CRASH-FIX: the spawn gate's human is a player the bot set is known not to hold (a busy lock is not a
-        // human), and its team is the engine's (`+ 0xA8`), not the requested one.
+        // human), and its team is the engine's (`+ 0xA8`), not the requested one. EXIT-CRASH-FIX-2: kept with the
+        // level generation it was read on (the generation is read first: a level load in between leaves the value
+        // on the old level, where it no longer counts).
         if !ps.is_ai && VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| !s.contains(&player)) {
+            let level = level_generation();
             let raw = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
-            HUMAN_ENGINE_TEAM.store(raw, Ordering::Relaxed);
+            HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, raw), Ordering::Release);
         }
         if human {
             human_vehicle_intent(&ps);
@@ -5258,8 +5316,9 @@ mod ais_hooks {
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
-        // EXIT-CRASH-FIX: not before the human's team join, and never again on a level where a spawn faulted.
-        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) && spawn_gate_allows() {
+        // EXIT-CRASH-FIX: not before the human's team join, and never again on a level where a spawn faulted. The
+        // gate is asked only when the bot's cooldown is due (EXIT-CRASH-FIX-2: not every tick for every dead bot).
+        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
             let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {
@@ -5272,7 +5331,7 @@ mod ais_hooks {
             } else {
                 false
             };
-            if should_try {
+            if should_try && spawn_gate_allows() {
                 let _ = try_spawn_virtual_bot(player, ps.team_id, preferred_kit);
             }
         }
@@ -6834,6 +6893,26 @@ mod ais_hooks {
                 batcher.tracker_mut().seat(seated_vehicle, seat as u8, ps.pid);
             }
         }
+    }
+
+    /// The server level load's entry (round EXIT-CRASH-FIX-2): every register and the flags kept, the counter
+    /// bumped, then the original.
+    unsafe extern "cdecl" fn on_server_level_load_entry() {
+        super::on_server_level_load();
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn server_level_load_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "call {cb}",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_server_level_load_entry,
+            tramp = sym TRAMP_SERVER_LEVEL_LOAD,
+        );
     }
 
     #[unsafe(naked)]
@@ -8940,8 +9019,23 @@ mod ais_hooks {
             unsafe { TRAMP_SERVER_PLAYER_UPDATE = t as usize };
             installed += 1;
         }
+        // EXIT-CRASH-FIX-2: the spawn gate's level generation
+        if let Some(t) = unsafe {
+            crate::host::install_detour(
+                SERVER_LEVEL_LOAD,
+                &SERVER_LEVEL_LOAD_PROLOGUE,
+                server_level_load_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SERVER_LEVEL_LOAD = t as usize };
+            installed += 1;
+        } else {
+            crate::host::log_line(
+                "opfor_nemesis: the server level load hook (0x00574FB0) is missing: the bot spawn gate cannot tell levels apart (one gate for the whole session)",
+            );
+        }
         crate::host::log_line(&format!(
-            "opfor_nemesis: installed {installed}/13 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960)"
+            "opfor_nemesis: installed {installed}/14 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960, level load=0x00574FB0)"
         ));
         installed
     }
