@@ -2072,7 +2072,8 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     }
                 }
                 timings.insert("loader".into(), elapsed_ms(t));
-                for (part, ms) in &timings {
+                // port-fbrb's line was printed when it ran
+                for (part, ms) in timings.iter().filter(|(p, _)| p.as_str() != "port-fbrb") {
                     println!("  [timing] {lv} {part} {:.1}s", *ms as f64 / 1000.0);
                 }
 
