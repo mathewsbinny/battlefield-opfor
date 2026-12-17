@@ -34,7 +34,7 @@ const SINK_SAMPLE_S: f32 = 0.25;
 /// One bot's landing state this life: airborne (a Rush drop, a fall) until its height has held for
 /// [`LANDED_FOR_S`], then landed until it dies.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
-struct Landing {
+pub(crate) struct Landing {
     last: Option<(f32, f32)>,
     steady_since: Option<f32>,
     landed: bool,
@@ -42,7 +42,7 @@ struct Landing {
 
 impl Landing {
     /// One sample: time `t` (s) and height `y` (m, Frostbite Y-up). Returns whether the bot has landed.
-    fn step(&mut self, t: f32, y: f32) -> bool {
+    pub(crate) fn step(&mut self, t: f32, y: f32) -> bool {
         if self.landed {
             return true;
         }

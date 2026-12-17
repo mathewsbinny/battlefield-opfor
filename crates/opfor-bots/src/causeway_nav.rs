@@ -123,6 +123,9 @@ pub struct CausewayConfig {
     /// `bot_area_guard`: bots listed outside their combat area walk back, and their objective there becomes the
     /// team's front (round BOT-38; default on).
     pub area_guard: bool,
+    /// `host_contract`: every N seconds one `host_contract` line (the reads, round trips and feed of the per-era
+    /// host contract check; round SIM-6); 0 = off.
+    pub host_contract_every_s: u32,
 }
 
 impl Default for CausewayConfig {
@@ -143,6 +146,7 @@ impl Default for CausewayConfig {
             grass: None,
             combat_log_every_s: 0,
             area_guard: true,
+            host_contract_every_s: 0,
         }
     }
 }
@@ -175,6 +179,7 @@ impl CausewayConfig {
             "bot_grass" => self.grass = GrassSetting::parse(val),
             "bot_combat_log" => self.combat_log_every_s = val.trim().parse::<u32>().unwrap_or(0),
             "bot_area_guard" => self.area_guard = truthy,
+            "host_contract" => self.host_contract_every_s = val.trim().parse::<u32>().unwrap_or(0),
             _ => return false,
         }
         true
@@ -902,6 +907,11 @@ impl NavHandle {
     /// Each vehicle's value over walking by team need ([`team_need_values`]).
     pub fn set_vehicle_values(&self, values: &[(EntityId, u32)]) {
         lock(&self.inner).set_vehicle_values(values);
+    }
+
+    /// The nearest foot-mesh point to `p` (the host's Nemesis frame) within `max_m` (round SIM-6's host contract).
+    pub fn nearest_foot(&self, p: Vec3, max_m: f32) -> Option<Vec3> {
+        NavWorld::nearest(&self.world(), p, LocomotionDomain::Foot, max_m)
     }
 
     /// The bridge's counters.

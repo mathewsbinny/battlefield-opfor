@@ -36,6 +36,7 @@ mod contract_tests;
 mod craft;
 mod fall_watch;
 mod host;
+mod host_contract;
 mod hpd_nav;
 mod hpd_world;
 mod loadout;

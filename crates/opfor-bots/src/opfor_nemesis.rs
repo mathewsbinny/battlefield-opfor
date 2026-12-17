@@ -2229,6 +2229,11 @@ static AIS_HOLD_THROTTLE_PID: AtomicU32 = AtomicU32::new(u32::MAX);
 static NEMESIS_VIRTUAL_BOT_COUNT: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_combat_log` (round BOT-38): seconds between fight-state lines; 0 = off (no deaths or minute lines).
 static COMBAT_LOG_EVERY_S: AtomicU32 = AtomicU32::new(0);
+/// The live adapter's world bounds (Frostbite Y-up).
+const ADAPTER_BOUNDS_MIN_FB: [f32; 3] = [-2048.0, -256.0, -2048.0];
+const ADAPTER_BOUNDS_MAX_FB: [f32; 3] = [2048.0, 2048.0, 2048.0];
+/// `[dev] host_contract` (round SIM-6): seconds between `host_contract` lines; 0 = off.
+static HOST_CONTRACT_EVERY_S: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_area_guard` (round BOT-38, default on).
 static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
@@ -2873,6 +2878,22 @@ impl FrameBatcher {
         self.frames_stepped
     }
 
+    /// The objectives as the host holds them, as the `host_contract` line's `obj` (round SIM-6): the flags the
+    /// commander is given (none on Rush) and the M-COMs.
+    pub fn objectives_json(&self) -> String {
+        let flags: Vec<(u32, Option<u16>)> = if self.bases_only || !self.static_mcoms.is_empty() {
+            Vec::new()
+        } else {
+            self.static_flags.iter().map(|f| (f.zone_id, f.owner_team)).collect()
+        };
+        let mcoms: Vec<(u32, bool, bool, bool)> = self
+            .static_mcoms
+            .iter()
+            .map(|m| (m.zone_id, m.in_play, m.armed, m.destroyed))
+            .collect();
+        crate::host_contract::objectives_json(&flags, &mcoms)
+    }
+
     pub fn update_move_target(&mut self, pid: u32, pos_fb: [f32; 3]) {
         self.entities.entry(pid).or_default().last_move_target_fb = pos_fb;
     }
@@ -3405,7 +3426,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     } else {
         ControlPath::HybridOrder
     };
-    let mut adapter = OpforNemesisAdapter::new(795_745, [-2048.0, -256.0, -2048.0], [2048.0, 2048.0, 2048.0], path);
+    let mut adapter = OpforNemesisAdapter::new(795_745, ADAPTER_BOUNDS_MIN_FB, ADAPTER_BOUNDS_MAX_FB, path);
     adapter.set_squad_lead_to_human(cfg.squad_lead_to_human);
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
@@ -3500,6 +3521,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     BOT_SCORING_JOIN.store(cfg.causeway.bot_scoring_join, Ordering::Release);
     COMBAT_LOG_EVERY_S.store(cfg.causeway.combat_log_every_s, Ordering::Release);
     AREA_GUARD_ON.store(cfg.causeway.area_guard, Ordering::Release);
+    HOST_CONTRACT_EVERY_S.store(cfg.causeway.host_contract_every_s, Ordering::Release);
     if let Ok(mut c) = CAUSEWAY_CFG.lock() {
         *c = Some(cfg.causeway.clone());
     }
@@ -5490,6 +5512,8 @@ mod ais_hooks {
                 .observe(&LiveMemory, player, ps.pid, human);
         }
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
+        // Round SIM-6: the aim the game holds before this update's command (only with `[dev] host_contract`).
+        let contract_yaw = contract_yaw_read(player, &ps, is_virtual_bot);
         if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
         }
@@ -5621,6 +5645,12 @@ mod ais_hooks {
         } else {
             None
         };
+        let health = if ps.alive && !ps.in_vehicle {
+            read_soldier_health(call_player_soldier(player))
+        } else {
+            None
+        };
+        let mut contract_frame = None;
         let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
@@ -5695,14 +5725,8 @@ mod ais_hooks {
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
             );
             batcher.observe_cues(ps.pid, ps.cues);
-            batcher.observe_health(
-                ps.pid,
-                if ps.alive && !ps.in_vehicle {
-                    read_soldier_health(call_player_soldier(player))
-                } else {
-                    None
-                },
-            );
+            batcher.observe_health(ps.pid, health);
+            contract_frame = Some(batcher.frames_stepped());
             if is_virtual_bot {
                 seat_eye_step(adapter, &ps);
                 craft_step(adapter, &ps);
@@ -5781,6 +5805,7 @@ mod ais_hooks {
             );
         }
 
+        let mut contract_cmd = None;
         if is_virtual_bot && let Some(BotControlOutput::DirectInput(mut inp)) = maybe_out {
             if ps.alive && !ps.in_vehicle {
                 // The launcher (round BOT-TARGET-DOMAIN) is not a gadget for the hands: its own switch.
@@ -5826,12 +5851,120 @@ mod ais_hooks {
                 inp.fire_secondary = true;
             }
             lcvp_step(&ps, &inp);
+            // Round SIM-6: what this update commands (the stance before the pose button's own logic).
+            contract_cmd = Some(crate::host_contract::Commanded {
+                stance: if inp.prone { 2 } else { u8::from(inp.crouch) },
+                yaw: inp.aim_yaw_rad,
+                enter: match act {
+                    crate::bot_seats::SeatAct::Enter { vehicle, seat } => Some((vehicle, seat)),
+                    _ => None,
+                },
+                exit: matches!(act, crate::bot_seats::SeatAct::Exit { .. }),
+                chute: inp.deploy_parachute,
+            });
             if ps.alive && !ps.in_vehicle {
                 pose_step(&mut inp, &ps, now);
             }
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
         }
+        if HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) > 0 {
+            let reads = crate::host_contract::Reads {
+                pid: ps.pid,
+                team: ps.team_id,
+                bot: is_virtual_bot,
+                alive: ps.alive,
+                in_vehicle: ps.in_vehicle,
+                seat: ps.seat,
+                seat_class: (ps.alive && ps.in_vehicle).then_some(seat_class.is_some()),
+                pos: ps.pos_fb,
+                pose: ps.cues.pose,
+                yaw: contract_yaw,
+                health,
+                mag: weapons
+                    .as_ref()
+                    .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand)
+                    .map(|w| (w.in_mag, w.capacity)),
+            };
+            contract_step(now, &reads, contract_frame, contract_cmd.as_ref());
+        }
+    }
+
+    // ---- The host contract (round SIM-6, `crate::host_contract`) ----------------------------------------------
+
+    static HOST_CONTRACT: Mutex<Option<crate::host_contract::HostContract>> = Mutex::new(None);
+    /// `ServerSoldierEntity` -> its aim (`+4`: the aim yaw the movement builder `0x006A_57F0` reads; BOT-MOVE1).
+    const SOLDIER_AIM_OFFSET: usize = 0x29C;
+
+    /// A bot's aim yaw as the game holds it before this update's command; `None` unless `[dev] host_contract` is on
+    /// and the bot is alive on foot.
+    fn contract_yaw_read(player: usize, ps: &PlayerSnapRaw, bot: bool) -> Option<f32> {
+        if !bot || !ps.alive || ps.in_vehicle || HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let soldier = call_player_soldier(player);
+        if soldier < 0x1_0000 || guarded_u32(soldier) != Some(SERVER_SOLDIER_VTABLE) {
+            return None;
+        }
+        let aim = guarded_u32(soldier.wrapping_add(SOLDIER_AIM_OFFSET))? as usize;
+        if aim < 0x1_0000 {
+            return None;
+        }
+        guarded_u32(aim.wrapping_add(4))
+            .map(f32::from_bits)
+            .filter(|y| y.is_finite())
+    }
+
+    /// One player update into the host contract; its line when due (the objectives and the foot mesh need the
+    /// batcher and the adapter: when either is busy the line waits for the next update).
+    fn contract_step(
+        now: f32,
+        reads: &crate::host_contract::Reads,
+        frame: Option<u64>,
+        cmd: Option<&crate::host_contract::Commanded>,
+    ) {
+        let every = HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed);
+        let Ok(mut g) = HOST_CONTRACT.try_lock() else {
+            return;
+        };
+        let hc = match g.as_mut() {
+            Some(hc) => hc,
+            None => {
+                let hc = crate::host_contract::HostContract::new(every as f32);
+                crate::host::log_line(&hc.header_line(
+                    NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed),
+                    (ADAPTER_BOUNDS_MIN_FB, ADAPTER_BOUNDS_MAX_FB),
+                ));
+                g.insert(hc)
+            }
+        };
+        if let Some(f) = frame {
+            hc.note_frame(f, now);
+        }
+        hc.observe(now, reads, cmd);
+        if !hc.line_due(now) {
+            return;
+        }
+        let (Ok(bg), Ok(ag)) = (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock()) else {
+            return;
+        };
+        let obj = bg
+            .as_ref()
+            .map_or_else(|| "null".to_string(), FrameBatcher::objectives_json);
+        let mut mesh = BTreeMap::new();
+        if let Some(nav) = ag.as_ref().and_then(|a| a.causeway()) {
+            for (pid, p) in hc.mesh_candidates() {
+                let near = nav
+                    .nearest_foot(fb_to_nemesis(p), crate::host_contract::MESH_SEARCH_M)
+                    .map(|n| crate::host_contract::mesh_offset(p, nemesis_to_fb(n)));
+                mesh.insert(pid, near);
+            }
+        }
+        drop(ag);
+        drop(bg);
+        let line = hc.take_line(now, &mesh, &obj);
+        drop(g);
+        crate::host::log_line(&line);
     }
 
     // ---- Cover and stance (round BOT-44) ---------------------------------------------------------------------

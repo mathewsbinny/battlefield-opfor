@@ -516,6 +516,15 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   Each bot's line carries its slot in hand and every slot's magazine, reserve, capacity and magazine count
   (BOT-40); `bot_weapon` lines record sidearm switches; every 6 periods a `bot_aim` line gives shots and hits per
   range band (a shot is a magazine drop, a hit is the target's health dropping within 0.5 s).
+- **Host contract (SIM-6; `host_contract.rs`).** Bot behaviour is proven offline; a live session only proves the
+  host's reads and writes. `[dev] host_contract = N` writes a header line, then a `host_contract` line every N
+  seconds: one row per player seen (team, life, seat, seat class read, position, stance, aim yaw, health,
+  magazine, landed, distance to the foot mesh), the spawns, deaths and landings since the last line, the
+  objectives as the host holds them, the Nemesis feed rate and its longest gap, and cumulative round-trip counters
+  timed at frame resolution: a commanded stance read back within 1 s, the read aim yaw within 3 degrees of a
+  command at most two frames old (and unasked turns over 45 degrees), an entry read in its seat within 2 s, a death
+  with a health drop read in the 5 s before it, magazine reads in range and reloads. Off (0) by default; when off
+  the only cost is two atomic loads per player update.
 - **Kits by era (BOT-10, BC1-BOT-02).** A bot's role picks a kit from its side's list. BFBC2, Vietnam and BF1943
   keep BFBC2's map (Rifleman 0, Engineer and AntiArmor 1, Medic 2, Support 3; clamped to BF1943's three kits).
   BFBC1 has five kits and each role gets its own: Rifleman Assault (0), AntiArmor Demolition (1), Support Recon (2,
