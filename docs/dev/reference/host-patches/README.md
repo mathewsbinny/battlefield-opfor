@@ -218,6 +218,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.net.ent_tick2c_null_guard`](levelfix-net.md#lf-net-ent_tick2c_null_guard) | 0x006B8BD0 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.sp_veh_slot_guard`](levelfix-vo.md#lf-vo-sp_veh_slot_guard) | 0x006BD434 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6c370a_guard`](levelfix-vo.md#lf-vo-sp_6c370a_guard) | 0x006C370A | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_6c47fc_guard`](levelfix-vo.md#lf-vo-sp_6c47fc_guard) | 0x006C47FC | guard | levelfix | all | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6c9e40_guard`](levelfix-vo.md#lf-vo-sp_6c9e40_guard) | 0x006C9E40 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6ca0b0_guard`](levelfix-vo.md#lf-vo-sp_6ca0b0_guard) | 0x006CA0B0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.net.ent_get_u32_4c_guard`](levelfix-net.md#lf-net-ent_get_u32_4c_guard) | 0x006CDD50 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |

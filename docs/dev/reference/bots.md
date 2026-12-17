@@ -270,6 +270,18 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   (`loadout::BotPlayers`, a lock-free set); humans keep it. `bot_variant` lines log the first runs and skips with the
   player's unlock-bit count. No weapon is swapped after spawn: a post-spawn swap crashed at eip 0x7EF0F0 (from 0x785DAD)
   after a vehicle entry.
+- **The spawn gate (EXIT-CRASH-FIX).** A bot spawned before the local human has joined a team faults inside the
+  soldier constructor (0x0072D910 -> 0x0072C930 -> 0x0071DD00 -> 0x006C4040); the host's SEH guard unwound it, the
+  log said `SpawnRefused`, and the half-built `ServerSoldierEntity` stayed in the level until its destructor faulted
+  at 0x006C4802 at quit (EXIT-CRASH-RE: every bot session with refusals in its first wave, every era). The bots now
+  wait until the human's `ServerPlayer` +0xA8 (the engine's team, not the requested team at +0x140) is non-zero, at
+  most 60 s (`bot_squads::SPAWN_GATE_TIMEOUT_S`; a session with no human, a future dedicated mode, needs its own
+  signal). Log lines: `bot spawn waits for the human's team join` (once), `bot spawn gate open: the human joined team N
+  (waited S s)` or `... timeout ...`. A spawn call that faults is logged as `spawn skipped ...: SpawnFaulted (fault at
+  0x........ code 0x........; ...)` every time, and stops every bot spawn on that level (`bot spawns stopped on this
+  level: ...`). The destructor's two faulting reads are guarded in every era as seatbelts
+  ([`lf.vo.sp_af82b0_guard`, `lf.vo.sp_6c47fc_guard`](host-patches/levelfix-vo.md#lf-vo-sp_6c47fc_guard)); their
+  exit hit counts must be 0.
 - **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
   (`NumberOfMagazines` -1) and refills its gadgets by itself; on that data no bot runs dry. The installed BF1943 carries
   BFBC2-convention magazines (Garand 8 x 6, Thompson 30 x 4, pistols 7 x 4) and its kits drop a bag at death that

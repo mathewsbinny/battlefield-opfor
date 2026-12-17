@@ -11,13 +11,13 @@ applies-to: BFBC2Game.exe 795745
 
 Covers: level-fix guards: voice-over, blueprints, AI, animation, sound, resources (vo.rs).
 
-**Static only:** checked against the executable and its decompiled database, not in a live run. 148 sites: 116 retire, 14 fix, 9 replace, 9 keep.
+**Static only:** checked against the executable and its decompiled database, not in a live run. 149 sites: 115 retire, 14 fix, 9 replace, 11 keep. EXIT-CRASH-FIX (2026-12-17) added `lf.vo.sp_6c47fc_guard` and brought `lf.vo.sp_af82b0_guard` back for every era (both keep), from EXIT-CRASH-RE's static analysis and the live trains' crash records.
 
 The level-fix guards are installed once at host start from the start era (`levelfix::install(initial_mode)`). See
 [levelfix.md](levelfix.md) for what the family is, the root-cause classes and the retirement plan.
 
-`levelfix/vo.rs` holds 148 guards despite its name: the voice-over walk (every era) and its list walk (BF1943 and
-BFBC1), and 146 BFBC1-only guards over blueprints, the AI settings and Kynapse world, animation (ANT), sound banks,
+`levelfix/vo.rs` holds 149 guards despite its name: the voice-over walk (every era) and its list walk (BF1943 and
+BFBC1), the two server soldier destructor seatbelts (every era, EXIT-CRASH-FIX), and the BFBC1-only guards over blueprints, the AI settings and Kynapse world, animation (ANT), sound banks,
 the resource manager and strings, soldiers, vehicles and the HUD.
 
 **Root-cause classes (HK0).**
@@ -175,6 +175,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 | [`lf.vo.sp_78fa37_guard`](#lf-vo-sp_78fa37_guard) | 0x0078FA37 | guard | bfbc1 | **retire** | 0 |
 | [`lf.vo.sp_78edc0_guard`](#lf-vo-sp_78edc0_guard) | 0x0078EDC0 | guard | bfbc1 | **retire** | 0 |
 | [`lf.vo.sp_af82b0_guard`](#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | all | **keep** | 0 |
+| [`lf.vo.sp_6c47fc_guard`](#lf-vo-sp_6c47fc_guard) | 0x006C47FC | guard | all | **keep** | 0 |
 | [`lf.vo.sp_b11870_guard`](#lf-vo-sp_b11870_guard) | 0x00B11870 | guard | bfbc1 | **retire** | 1 |
 | [`lf.vo.sp_b11951_guard`](#lf-vo-sp_b11951_guard) | 0x00B11951 | guard | bfbc1 | **retire** | 0 |
 | [`lf.vo.sp_b11970_guard`](#lf-vo-sp_b11970_guard) | 0x00B11970 | guard | bfbc1 | **retire** | 0 |
@@ -2753,21 +2754,41 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 
 ### `lf.vo.sp_af82b0_guard`: 0x00AF82B0 (guard)
 
-**What it is.** Physics body clear on a null body [ecx+0x44].
+**What it is.** Physics body clear on a null body [ecx+0x44]; every era since EXIT-CRASH-FIX.
 
 - **Site:** in DC0's function 0x00AF82B0, 13 bytes, at its start; original `8B 41 44 C7 40 24 00 00 00 00`; patch: E9 <rel32 to sp_af82b0_guard_entry> + 5 x 90.
-- **Gate:** every era since round BOT-MODES-2 (levelfix::install(initial_mode) at host boot; installed next to VO_WALK, before the console-port and BFBC1 returns in vo.rs). Before that: era bfbc1.
+- **Gate:** always (levelfix::install(initial_mode) at host boot; vo.rs install, before the console-port return) (era `all`).
 - **Convention:** thiscall(1 arg), ret 4; whole function.
-- **What it must preserve:** Re-implements the function with null checks. yes.
-- **Callers and reach:** 2 callers per DC0; 2 callers 0x006C46A0, 0x008C3730
-- **Why it exists:** root cause **data**: Physics component without its body. BFBC2 too (round BOT-MODES-2): live-train-2 with bots, MP_005 Conquest (about 1772 s) and MP_005SR Squad Rush (about 355 s) both stopped here with ecx 0, at level unload after a round end: ServerLevel teardown 0x00570CF0 (from 0x00574F98) -> 0x006763C0 -> 0x00627CA0 -> 0x00610B70 -> 0x006C6600 -> soldier teardown 0x006C46A0, which calls this with `[soldier+0x120]` (the character physics) unchecked at 0x006C479D. The same teardown checks +0x120 for null a few instructions later, and the client one (0x008C3730) has the same pattern, so a soldier without character physics is a state the game itself allows. No game code writes 0 to +0x120; both crashing soldiers held the team 1 slot 0 kit. Why the bots' soldiers reach unload without it is not known yet.
-- **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
-- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
+- **What it must preserve:** Re-implements the function with null checks (ecx and [ecx+0x44] below 0x10000 are counted and skipped). yes.
+- **Callers and reach:** 2 callers per DC0; 2 callers 0x006C46A0, 0x008C3730. The one that matters: the ServerSoldierEntity destructor 0x006C46A0 at 0x006C479D passes [soldier+0x120] (the character physics) unchecked.
+- **Why it exists:** root cause **engine** (reached through our bots): a bot spawn that faults inside the soldier constructor 0x006C4040 (a bot spawned before the local human has joined a team) leaves a half-built ServerSoldierEntity with +0x120 = 0 in the level's entity ring; at level teardown its destructor calls here with ecx 0 (HOST-15, live train 2: MP_005 / MP_005SR, 2 of 2 sessions). EXIT-CRASH-RE found the cause; the prevention is the bots' spawn gate (opfor-bots `opfor_nemesis.rs`, [bots](../bots.md)).
+- **The fix that would retire it:** none planned: a seatbelt behind the spawn gate. With the gate its exit hit count must be 0.
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; live trains 2, 5, 6, 7 crash records; EXIT-CRASH-RE static analysis of 0x006C46A0 and 0x006C4040.
 - **Risks and defects found by HK0:** none.
-- **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
-- **Verdict (HK0):** **retire**, confidence medium. Round BOT-MODES-2: **keep** (every era), until the bots' soldiers are shown to keep their character physics to level unload.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); retired 2ce86a9 2026-12-01 with the BFBC1 guards; restored for every era 2026-12-07 by round BOT-MODES-2.
-- **Code:** `crates/opfor-host/src/levelfix/vo.rs` (`sp_af82b0_guard_entry`). **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af82b0_guard`.
+- **How it is verified:** Static; the host log's `levelfix hits (exit)` line (0 expected with the gate).
+- **Verdict:** **keep**, confidence high (EXIT-CRASH-FIX; HK0's retire was for the BFBC1 data cause only).
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter; retired 2026-12-01 bfo 2ce86a9 with the obsolete BFBC1 guards; back for every era in BOT-MODES-2 (bot stack, 2026-12-07); on main for every era, verdict keep, in EXIT-CRASH-FIX (2026-12-17).
+- **Code:** `crates/opfor-host/src/levelfix/vo.rs:571`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af82b0_guard`.
+
+<a id="lf-vo-sp_6c47fc_guard"></a>
+
+### `lf.vo.sp_6c47fc_guard`: 0x006C47FC (guard)
+
+**What it is.** The ServerSoldierEntity destructor's +0x90 list walk on a null list: skip to its empty-list exit.
+
+- **Site:** in DC0's function 0x006C46A0 (the ServerSoldierEntity destructor body; vtable 0x01424850, deleting wrapper 0x006C6600), 8 bytes, mid-function; original `8B 86 90 00 00 00 8B 38` (`mov eax, [esi+0x90]; mov edi, [eax]`); patch: E9 <rel32 to sp_6c47fc_guard_entry> + 3 x 90.
+- **Gate:** always (levelfix::install(initial_mode) at host boot; vo.rs install, before the console-port return) (era `all`).
+- **Convention:** mid-function; the entry returns by `push; ret`.
+- **What it must preserve:** the entry does both replaced instructions and goes on at CONT 0x006C4804 (`test edi, edi` sets its own flags); a list below 0x10000 is counted and goes to SKIP 0x006C4824, the original's own exit for an empty list (edi 0), ebx untouched as there; eax is clobbered by the free at 0x006C482B before any use. yes.
+- **Callers and reach:** the destructor 0x006C46A0, at level teardown from the entity owner's ring walk 0x00627CA0 through 0x00610B7D and 0x006C6608 (after WM_CLOSE / PostQuitMessage).
+- **Why it exists:** root cause **engine** (reached through our bots): the same half-built soldier as `lf.vo.sp_af82b0_guard` has +0x90 = 0 (set by the base constructor 0x006A6B90 at 0x006A6C0F, filled later in a soldier's life). DICE's destructor does not check it (the base destructor 0x006A0140 does), so it faulted at 0x006C4802 at quit in 34 of 34 live-train 5-7 bot sessions whose first spawn wave faulted, every era (EXIT-CRASH-RE). Prevented by the bots' spawn gate; this is the seatbelt.
+- **The fix that would retire it:** none planned: a seatbelt behind the spawn gate. With the gate its exit hit count must be 0.
+- **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); static disassembly of 0x006C46A0..0x006C49D2, 0x006C4040, 0x006A6B90, 0x006A0140 (EXIT-CRASH-RE); live trains 5, 6, 7 crash records (eip 0x006C4802, esi the soldier).
+- **Risks and defects found by HK0:** none (added after HK0).
+- **How it is verified:** Static; the host log's `levelfix hits (exit)` line (0 expected with the gate).
+- **Verdict:** **keep**, confidence high.
+- **History:** added 2026-12-17 by EXIT-CRASH-FIX.
+- **Code:** `crates/opfor-host/src/levelfix/vo.rs:591`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_6c47fc_guard`.
 
 <a id="lf-vo-sp_b11870_guard"></a>
 

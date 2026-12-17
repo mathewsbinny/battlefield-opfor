@@ -287,11 +287,118 @@ pub enum SpawnSkip {
     NoTeamSpawns,
     /// Every spawn entity tried refused the bot (0x72D910 returned 0).
     SpawnRefused,
+    /// 0x72D910 faulted (the host's SEH guard unwound it): the soldier it was building stays half-built in the
+    /// level's entity ring, and its destructor faults at level teardown (0x006C4802, round EXIT-CRASH-RE). Logged
+    /// every time, and it stops the level's bot spawns ([`SpawnGate`]).
+    SpawnFaulted,
 }
 
 /// Whether a skip reason is worth a log line: the first one of a bot, and each change after that.
 pub fn should_log_skip(previous: Option<SpawnSkip>, now: SpawnSkip) -> bool {
     previous != Some(now)
+}
+
+/// How long the bots wait for the human's team join before they spawn anyway (EXIT-CRASH-FIX). Live, the local
+/// human joins within about 7 s of the first bot update (train 7: `nemesis_identity` at t 6.7 s); a session with no
+/// human ServerPlayer (a future dedicated mode) needs its own readiness signal, so this is a fallback, not the plan.
+pub const SPAWN_GATE_TIMEOUT_S: f32 = 60.0;
+
+/// Why the spawn gate opened.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GateOpen {
+    /// The human's ServerPlayer has a team through the engine (`ServerPlayer + 0xA8` non-zero).
+    HumanJoined(u32),
+    /// [`SPAWN_GATE_TIMEOUT_S`] passed without a join.
+    Timeout,
+}
+
+/// The spawn gate's answer for one spawn attempt.
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum GateDecision {
+    /// Not yet: `first` on the level's first wait (log one line).
+    Wait { first: bool },
+    /// Spawn; `opened` is `Some` on the attempt that opened the gate (log one line).
+    Go { opened: Option<GateOpen> },
+    /// A spawn faulted on this level: no more bot spawns here.
+    Halted,
+}
+
+/// The level's bot spawn gate (round EXIT-CRASH-FIX, from EXIT-CRASH-RE's root cause): a bot spawned before the
+/// local human has joined a team faults inside the soldier constructor and leaks a half-built
+/// `ServerSoldierEntity` that crashes the level teardown at 0x006C4802. The bots wait for the human's engine team
+/// (`ServerPlayer + 0xA8`, not the requested team at `+ 0x140`), at most [`SPAWN_GATE_TIMEOUT_S`]; after a
+/// [`SpawnSkip::SpawnFaulted`] nothing more spawns on that level. A new level starts a fresh gate; the level key is
+/// the level's spawn and kit holder (`ServerGameContext + 0x30 -> + 0x78`), new with each level load.
+#[derive(Clone, Debug, Default)]
+pub struct SpawnGate {
+    /// The level key (0 = none yet).
+    level: usize,
+    first_wait_s: Option<f32>,
+    open: Option<GateOpen>,
+    halted_at: Option<usize>,
+}
+
+impl SpawnGate {
+    /// An empty gate (usable in a `static`).
+    pub const fn new() -> Self {
+        Self {
+            level: 0,
+            first_wait_s: None,
+            open: None,
+            halted_at: None,
+        }
+    }
+
+    fn enter_level(&mut self, level: usize) {
+        if self.level != level {
+            *self = Self { level, ..Self::new() };
+        }
+    }
+
+    /// May a bot spawn now on `level`? `human_team_raw` is the human's `ServerPlayer + 0xA8` (`None` while no
+    /// human ServerPlayer has been seen); `now_s` a monotonic clock in seconds.
+    pub fn decide(&mut self, level: usize, now_s: f32, human_team_raw: Option<u32>) -> GateDecision {
+        self.enter_level(level);
+        if self.halted_at.is_some() {
+            return GateDecision::Halted;
+        }
+        if self.open.is_some() {
+            return GateDecision::Go { opened: None };
+        }
+        if let Some(team) = human_team_raw.filter(|t| *t != 0) {
+            self.open = Some(GateOpen::HumanJoined(team));
+            return GateDecision::Go { opened: self.open };
+        }
+        let Some(t0) = self.first_wait_s else {
+            self.first_wait_s = Some(now_s);
+            return GateDecision::Wait { first: true };
+        };
+        if now_s - t0 >= SPAWN_GATE_TIMEOUT_S {
+            self.open = Some(GateOpen::Timeout);
+            return GateDecision::Go { opened: self.open };
+        }
+        GateDecision::Wait { first: false }
+    }
+
+    /// Seconds the gate waited before it opened (0 when it never waited or is still closed).
+    pub fn waited_s(&self, now_s: f32) -> f32 {
+        self.first_wait_s.map_or(0.0, |t0| (now_s - t0).max(0.0))
+    }
+
+    /// A spawn on `level` faulted at `fault_addr`: stop the level's spawns. `true` the first time (log the halt).
+    pub fn on_fault(&mut self, level: usize, fault_addr: usize) -> bool {
+        self.enter_level(level);
+        if self.halted_at.is_some() {
+            return false;
+        }
+        self.halted_at = Some(fault_addr);
+        true
+    }
+
+    /// The first fault's address when the level's spawns are stopped.
+    pub fn halted_at(&self) -> Option<usize> {
+        self.halted_at
+    }
 }
 
 /// What the host shows of the bots' squad commands in the active era (task BOT-14, the user's decision B1 and the
@@ -1339,6 +1446,98 @@ mod tests {
         assert!(should_log_skip(None, SpawnSkip::NoHolder));
         assert!(!should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::NoHolder));
         assert!(should_log_skip(Some(SpawnSkip::NoHolder), SpawnSkip::SpawnRefused));
+    }
+
+    /// Level keys (spawn holder pointers) for the gate tests.
+    const L4: usize = 0x2B00_0040;
+    const L5: usize = 0x2B00_0050;
+    const L6: usize = 0x2B00_0060;
+    const L12: usize = 0x2B00_0120;
+
+    #[test]
+    fn spawn_gate_waits_for_the_humans_engine_team() {
+        let mut g = SpawnGate::new();
+        // no human ServerPlayer yet, then one on team 0: wait, one first-wait line
+        assert_eq!(g.decide(L5, 1.0, None), GateDecision::Wait { first: true });
+        assert_eq!(g.decide(L5, 2.0, Some(0)), GateDecision::Wait { first: false });
+        // the join opens it once, with the team
+        assert_eq!(
+            g.decide(L5, 6.7, Some(2)),
+            GateDecision::Go {
+                opened: Some(GateOpen::HumanJoined(2))
+            }
+        );
+        assert_eq!(g.decide(L5, 7.0, Some(2)), GateDecision::Go { opened: None });
+        // open stays open (a team switch back to 0 does not close it again)
+        assert_eq!(g.decide(L5, 9.0, Some(0)), GateDecision::Go { opened: None });
+        assert!((g.waited_s(6.7) - 5.7).abs() < 1e-4);
+    }
+
+    #[test]
+    fn spawn_gate_opens_at_once_when_the_human_is_placed() {
+        let mut g = SpawnGate::new();
+        assert_eq!(
+            g.decide(L4, 0.5, Some(1)),
+            GateDecision::Go {
+                opened: Some(GateOpen::HumanJoined(1))
+            }
+        );
+        assert_eq!(g.waited_s(0.5), 0.0);
+    }
+
+    #[test]
+    fn spawn_gate_times_out_without_a_join() {
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(L12, 10.0, None), GateDecision::Wait { first: true });
+        assert_eq!(
+            g.decide(L12, 10.0 + SPAWN_GATE_TIMEOUT_S - 0.1, None),
+            GateDecision::Wait { first: false }
+        );
+        assert_eq!(
+            g.decide(L12, 10.0 + SPAWN_GATE_TIMEOUT_S, Some(0)),
+            GateDecision::Go {
+                opened: Some(GateOpen::Timeout)
+            }
+        );
+        assert_eq!(g.decide(L12, 80.0, None), GateDecision::Go { opened: None });
+    }
+
+    #[test]
+    fn a_faulted_spawn_stops_the_levels_spawns() {
+        let mut g = SpawnGate::new();
+        assert_eq!(
+            g.decide(L5, 1.0, Some(1)),
+            GateDecision::Go {
+                opened: Some(GateOpen::HumanJoined(1))
+            }
+        );
+        assert!(g.on_fault(L5, 0x006C_44B7));
+        // the second fault is not a new halt; the first address is kept
+        assert!(!g.on_fault(L5, 0x0072_D910));
+        assert_eq!(g.halted_at(), Some(0x006C_44B7));
+        assert_eq!(g.decide(L5, 2.0, Some(1)), GateDecision::Halted);
+        assert_eq!(g.decide(L5, 500.0, Some(1)), GateDecision::Halted);
+    }
+
+    #[test]
+    fn a_new_level_starts_a_fresh_gate() {
+        let mut g = SpawnGate::new();
+        assert!(g.on_fault(L5, 0x006C_4435));
+        assert_eq!(g.decide(L5, 1.0, Some(1)), GateDecision::Halted);
+        assert_eq!(g.decide(L6, 2.0, None), GateDecision::Wait { first: true });
+        assert_eq!(g.halted_at(), None);
+        assert_eq!(
+            g.decide(L6, 3.0, Some(2)),
+            GateDecision::Go {
+                opened: Some(GateOpen::HumanJoined(2))
+            }
+        );
+    }
+
+    #[test]
+    fn spawn_faulted_is_its_own_skip() {
+        assert!(should_log_skip(Some(SpawnSkip::SpawnRefused), SpawnSkip::SpawnFaulted));
+        assert_ne!(SpawnSkip::SpawnFaulted, SpawnSkip::SpawnRefused);
     }
 
     /// The kit counts come from the mode table: each era's whole kit set is reachable, nothing past it.

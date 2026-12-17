@@ -2175,6 +2175,10 @@ static COMBAT_LOG_EVERY_S: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_area_guard` (round BOT-38, default on).
 static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
+/// The level's bot spawn gate (round EXIT-CRASH-FIX): wait for the human's team join; stop after a faulted spawn.
+static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_squads::SpawnGate::new());
+/// The local human's `ServerPlayer + 0xA8` as last read by the server player update (`u32::MAX` = no human seen).
+static HUMAN_ENGINE_TEAM: AtomicU32 = AtomicU32::new(u32::MAX);
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
 static BOT_PLAYERS_LOCKFREE: crate::loadout::BotPlayers = crate::loadout::BotPlayers::new();
@@ -3188,6 +3192,10 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     );
     MODE_WAIT_UPDATES.store(0, Ordering::Release);
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
+    HUMAN_ENGINE_TEAM.store(u32::MAX, Ordering::Release);
+    if let Ok(mut g) = SPAWN_GATE.lock() {
+        *g = crate::bot_squads::SpawnGate::new();
+    }
 
     if !active {
         crate::host::log_line(&format!(
@@ -3830,10 +3838,83 @@ mod ais_hooks {
                 }
                 true
             }
+            Err((SpawnSkip::SpawnFaulted, detail)) => {
+                // every time (not once per change): each one is a half-built soldier left in the level
+                crate::host::log_line(&format!(
+                    "opfor_nemesis: spawn skipped player={player:#010X} team={team_id}: SpawnFaulted{detail}"
+                ));
+                if let Ok(mut g) = SPAWN_SKIP_LOGGED.try_lock() {
+                    g.insert(player, SpawnSkip::SpawnFaulted);
+                }
+                false
+            }
             Err((skip, detail)) => {
                 log_spawn_skip(player, team_id, skip, &detail);
                 false
             }
+        }
+    }
+
+    /// The SEH filter for the spawn call: keep the exception code and the faulting address, handle every one.
+    unsafe extern "C" fn spawn_fault_filter(ctx: *mut c_void, code: u32, addr: usize) -> u32 {
+        if !ctx.is_null() {
+            unsafe { *ctx.cast::<(u32, usize)>() = (code, addr) };
+        }
+        1
+    }
+
+    /// The spawn gate for one spawn attempt (round EXIT-CRASH-FIX): `true` to spawn now. Logs the level's first wait,
+    /// the opening and nothing else.
+    fn spawn_gate_allows() -> bool {
+        use crate::bot_squads::{GateDecision, GateOpen};
+        let (holder, _) = server_context_ptrs();
+        let human = match HUMAN_ENGINE_TEAM.load(Ordering::Relaxed) {
+            u32::MAX => None,
+            t => Some(t),
+        };
+        let now = update_clock_s();
+        let Ok(mut g) = SPAWN_GATE.try_lock() else {
+            return false;
+        };
+        match g.decide(holder, now, human) {
+            GateDecision::Wait { first } => {
+                if first {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn waits for the human's team join (human team {}, at most {:.0} s)",
+                        human.map_or_else(|| "unseen".to_string(), |t| t.to_string()),
+                        crate::bot_squads::SPAWN_GATE_TIMEOUT_S
+                    ));
+                }
+                false
+            }
+            GateDecision::Go { opened } => {
+                match opened {
+                    Some(GateOpen::HumanJoined(team)) => crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn gate open: the human joined team {team} (waited {:.1} s)",
+                        g.waited_s(now)
+                    )),
+                    Some(GateOpen::Timeout) => crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn gate open: timeout, no human team join after {:.1} s (spawning anyway)",
+                        g.waited_s(now)
+                    )),
+                    None => {}
+                }
+                true
+            }
+            GateDecision::Halted => false,
+        }
+    }
+
+    /// A faulted spawn: stop the level's bot spawns (logged once per level).
+    fn halt_spawns_after_fault(fault_addr: usize) {
+        let (holder, _) = server_context_ptrs();
+        if let Ok(mut g) = SPAWN_GATE.lock()
+            && g.on_fault(holder, fault_addr)
+        {
+            let at = g.halted_at().unwrap_or(fault_addr);
+            crate::host::log_line(&format!(
+                "opfor_nemesis: bot spawns stopped on this level: a spawn faulted at {at:#010X}, a half-built soldier is in the level"
+            ));
         }
     }
 
@@ -3870,6 +3951,10 @@ mod ais_hooks {
         let mut tried = 0usize;
         // The first refused entity's facts: its pointer, team (+0x2C) and flags byte (+0x26; 0x72D910 needs bit 3).
         let mut refused: Option<(usize, Option<u32>, Option<u8>)> = None;
+        // EXIT-CRASH-FIX: whether the body was inside 0x72D910 (a fault there leaks a half-built soldier), and the
+        // fault's (code, address) from the filter.
+        let mut in_spawn_call = false;
+        let mut fault: (u32, usize) = (0, 0);
 
         let seh_res = crate::host::seh::call(
             || {
@@ -3892,7 +3977,9 @@ mod ais_hooks {
                     }
                     tried += 1;
                     let id = unsafe { get_id(ent_slot, std::ptr::null_mut()) };
+                    in_spawn_call = true;
                     let res = unsafe { spawn_player(spawn_mgr, std::ptr::null_mut(), player, id) };
+                    in_spawn_call = false;
                     if res != 0 {
                         chosen_id = id;
                         ok_spawn = res;
@@ -3908,9 +3995,19 @@ mod ais_hooks {
                 }
                 1
             },
-            None,
+            Some((spawn_fault_filter, (&raw mut fault).cast())),
         );
 
+        if seh_res.is_err() && in_spawn_call {
+            let (code, addr) = fault;
+            halt_spawns_after_fault(addr);
+            return Err((
+                SpawnSkip::SpawnFaulted,
+                format!(
+                    " (fault at {addr:#010X} code {code:#010X}; spawn_mgr {spawn_mgr:#010X}, {tried} of {list_count} tried)"
+                ),
+            ));
+        }
         if ok_spawn != 0 {
             crate::host::log_line(&format!(
                 "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns) primary={primary}"
@@ -5129,6 +5226,12 @@ mod ais_hooks {
         if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
         }
+        // EXIT-CRASH-FIX: the spawn gate's human is a player the bot set is known not to hold (a busy lock is not a
+        // human), and its team is the engine's (`+ 0xA8`), not the requested one.
+        if !ps.is_ai && VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| !s.contains(&player)) {
+            let raw = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
+            HUMAN_ENGINE_TEAM.store(raw, Ordering::Relaxed);
+        }
         if human {
             human_vehicle_intent(&ps);
             human_team_test_aid(player, &ps);
@@ -5155,7 +5258,8 @@ mod ais_hooks {
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
-        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
+        // EXIT-CRASH-FIX: not before the human's team join, and never again on a level where a spawn faulted.
+        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) && spawn_gate_allows() {
             let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {

@@ -191,13 +191,14 @@ const PENDING_SUITE: &[usize] = &[
     0x00EC_0C10,
     0x00EC_AA90,
     0x0057_8960,
-    // levelfix/vo.rs sp_af82b0_guard, every era again (round BOT-MODES-2: BFBC2 with bots crashed there at level
-    // unload on MP_005 / MP_005SR); the suite's record lf.vo.sp_af82b0_guard still says bfbc1, retire
-    0x00AF_82B0,
     // HOST-02 pad.rs (TEST-GAPS1: recorded in the suite's spec/engine/patch_sites/opfor_only.toml as applied; the
     // vendored copy follows): the global pad update's detour and the client input's no-device `je`
     0x007C_C4A0,
     0x007D_24F9,
+    // EXIT-CRASH-FIX levelfix/vo.rs, every era: lf.vo.sp_af82b0_guard (back from BOT-MODES-2; the suite's record
+    // says bfbc1 / retire until its exit-crash-fix branch lands) and the new lf.vo.sp_6c47fc_guard
+    0x00AF_82B0,
+    0x006C_47FC,
 ];
 
 #[test]

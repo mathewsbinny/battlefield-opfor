@@ -174,11 +174,25 @@ const VO_WALK: usize = 0x006E_A340;
 const VO_WALK_PROLOGUE: [u8; 7] = [0x83, 0xEC, 0x24, 0xC6, 0x04, 0x24, 0x00];
 
 // Character physics clear on a null body (`0x00AF82B0`: `mov eax, [ecx+0x44]; mov dword [eax+0x24], 0; ret 4`).
-// Every era since round BOT-MODES-2: BFBC2's server soldier teardown (`0x006C479D`) passes `[soldier+0x120]`
-// unchecked, and live with bots on MP_005 / MP_005SR it was 0 at level unload (2 of 2 sessions).
+// Every era (round BOT-MODES-2, brought to main by EXIT-CRASH-FIX): BFBC2's server soldier destructor (`0x006C479D`)
+// passes `[soldier+0x120]` unchecked, and a soldier whose constructor faulted (a bot spawned before the human's team
+// join, EXIT-CRASH-RE) has it 0 at level teardown. A seatbelt: with the spawn gate its exit count must be 0.
 const SP_AF82B0_GUARD: usize = 0x00AF_82B0;
 
 const SP_AF82B0_PROLOGUE: [u8; 10] = [0x8B, 0x41, 0x44, 0xC7, 0x40, 0x24, 0x00, 0x00, 0x00, 0x00];
+
+// The server soldier destructor's `+0x90` list walk (`0x006C47FC`: `mov eax, [esi+0x90]; mov edi, [eax]`), every
+// era (round EXIT-CRASH-FIX): the same half-built soldier has `+0x90` = 0 and faulted at `0x006C4802` at level
+// teardown in every bot session whose first spawn wave faulted (EXIT-CRASH-RE). A null or low list skips to
+// `0x006C4824`, the original's own empty-list exit; else `mov edi, [eax]` and on at `0x006C4804`. A seatbelt like
+// the one above: its exit count must be 0.
+const SP_6C47FC_GUARD: usize = 0x006C_47FC;
+
+const SP_6C47FC_PROLOGUE: [u8; 8] = [0x8B, 0x86, 0x90, 0x00, 0x00, 0x00, 0x8B, 0x38];
+
+const SP_6C47FC_CONT: usize = 0x006C_4804;
+
+const SP_6C47FC_SKIP: usize = 0x006C_4824;
 
 #[cfg(target_arch = "x86")]
 type VoWalkFn = unsafe extern "cdecl" fn(*mut c_void, *mut c_void, *mut c_void);
@@ -571,6 +585,27 @@ unsafe extern "C" fn sp_af82b0_guard_entry() {
     );
 }
 
+/// The soldier destructor's `+0x90` list load, with a null or low list counted and skipped to the empty-list exit.
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn sp_6c47fc_guard_entry() {
+    std::arch::naked_asm!(
+        "mov eax, dword ptr [esi + 0x90]",
+        "cmp eax, 0x10000",
+        "jb 2f",
+        "mov edi, dword ptr [eax]",
+        "push {cont}",
+        "ret",
+        "2:",
+        "call {hit}",
+        "push {skip}",
+        "ret",
+        cont = const SP_6C47FC_CONT,
+        skip = const SP_6C47FC_SKIP,
+        hit = sym super::hits::opfor_guard_hit,
+    );
+}
+
 pub(super) unsafe fn install(mode: ModeId) -> usize {
     let mut installed = 0usize;
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
@@ -584,12 +619,24 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
             installed += 1;
         }
-        // every era (round BOT-MODES-2): BFBC2 with bots reaches it at level unload too
+        // every era (EXIT-CRASH-FIX): the server soldier destructor 0x006C46A0 on a half-built soldier at level
+        // teardown; seatbelts behind the bots' spawn gate (crates/opfor-bots, opfor_nemesis.rs)
         if unsafe {
             crate::hooks::install_detour(
                 SP_AF82B0_GUARD,
                 &SP_AF82B0_PROLOGUE,
                 sp_af82b0_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
+            installed += 1;
+        }
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_6C47FC_GUARD,
+                &SP_6C47FC_PROLOGUE,
+                sp_6c47fc_guard_entry as *const c_void,
             )
         }
         .is_some()
