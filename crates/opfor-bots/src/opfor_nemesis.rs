@@ -1344,8 +1344,32 @@ impl OpforNemesisAdapter {
         }
     }
 
+    /// A bot's kit weapons as their DICE data reads (round BOT-TARGET-DOMAIN-2; `crate::weapon_state::kit_arms`);
+    /// `None`: the role's kit.
+    pub fn set_kit_arms(&mut self, entity_index: u32, arms: Option<nemesis_ai::KitArms>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_kit_arms(agent, arms);
+        }
+    }
+
+    /// A seated bot's seat guns as their DICE data reads (round BOT-TARGET-DOMAIN-2;
+    /// `crate::vehicle_weapons::seat_arms`); `None`: on foot, or unread.
+    pub fn set_seat_arms(&mut self, entity_index: u32, arms: Option<nemesis_ai::SeatArms>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_seat_arms(agent, arms);
+        }
+    }
+
+    /// AT mines a bot's kit has left (round BOT-TARGET-DOMAIN-2; `crate::weapon_state::mine_rounds`).
+    pub fn set_mine_rounds(&mut self, entity_index: u32, rounds: Option<u32>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_mine_rounds(agent, rounds);
+        }
+    }
+
     /// A bot's `bot_target` line (round BOT-TARGET-DOMAIN), when its target, the target's class or its weapon
-    /// changed: `arm` is `primary`, `launcher` or `none` (it holds fire: nothing of use against that class).
+    /// changed: `arm` is `primary`, `launcher`, `secondary` (a seat's `EiaAltFire` gun) or `none` (it holds fire:
+    /// nothing of use against that class).
     pub fn target_line(&mut self, entity_index: u32, now_s: f32) -> Option<String> {
         let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
         let Some(c) = self.manager.target_choice(agent) else {
@@ -5207,12 +5231,23 @@ mod ais_hooks {
         let mut aim_target: Option<(u32, f32)> = None;
         // BOT-45b: a seat's own guns (their magazine is the bot's reading; their shots are counted).
         let seat_guns = if is_virtual_bot { seat_gun_step(&ps) } else { None };
+        let seat_class = if ps.alive && ps.in_vehicle {
+            let info = ps.seat.and_then(|(v, s)| cached_seat_info(v, s));
+            crate::bot_seats::seat_target_class(info.as_ref(), ps.domain)
+        } else {
+            None
+        };
         let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
             super::lock_diag::held(1);
             refresh_mode(batcher, adapter);
+            // What every seated soldier is to the other side, bots and humans alike (round BOT-TARGET-DOMAIN-2: the
+            // seat's DICE data, `crate::bot_seats::seat_target_class`; an open seat is a rifleman's target).
+            if crate::bot_squads::is_playing_team(ps.team_id) {
+                adapter.set_seat_class(ps.pid, seat_class);
+            }
             if is_virtual_bot {
                 let armed = seat_guns.as_ref().is_some_and(|g| g.armed);
                 adapter.set_weapon_reading(
@@ -5226,13 +5261,11 @@ mod ais_hooks {
                     },
                 );
                 adapter.set_seat_gun(ps.pid, armed);
-                // Round BOT-TARGET-DOMAIN: what this bot's seat makes it to the other side, and its rockets.
-                adapter.set_seat_class(
-                    ps.pid,
-                    (ps.alive && ps.in_vehicle && ps.domain != LocomotionDomain::Foot)
-                        .then(|| nemesis_ai::TargetClass::of_domain(ps.domain)),
-                );
+                // Round BOT-TARGET-DOMAIN(-2): its launcher's rounds, its kit's and seat's DICE AI data, its mines.
                 adapter.set_launcher_rounds(ps.pid, weapons.as_ref().and_then(crate::weapon_state::launcher_rounds));
+                adapter.set_kit_arms(ps.pid, weapons.as_ref().and_then(crate::weapon_state::kit_arms));
+                adapter.set_mine_rounds(ps.pid, weapons.as_ref().and_then(crate::weapon_state::mine_rounds));
+                adapter.set_seat_arms(ps.pid, seat_guns.as_ref().and_then(|g| g.arms));
                 if ps.alive
                     && COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0
                     && let Some(line) = adapter.target_line(ps.pid, seat_clock_s())
@@ -5368,12 +5401,16 @@ mod ais_hooks {
             if ps.alive && !ps.in_vehicle {
                 // The launcher (round BOT-TARGET-DOMAIN) is not a gadget for the hands: its own switch.
                 let want_launcher = inp.desired_slot == Some(nemesis_ai::SLOT_LAUNCHER);
-                if want_launcher {
+                // The AT mines (round BOT-TARGET-DOMAIN-2): their own switch too.
+                let want_mine = inp.desired_slot == Some(nemesis_ai::SLOT_AT_MINE);
+                if want_launcher || want_mine {
                     inp.desired_slot = None;
                 }
                 hands_step(&mut inp, ps.pid, now);
                 if let Some(w) = weapons.as_ref() {
-                    let busy = launcher_step(&mut inp, ps.pid, now, w, call_player_soldier(player), want_launcher);
+                    let soldier = call_player_soldier(player);
+                    let busy = launcher_step(&mut inp, ps.pid, now, w, soldier, want_launcher)
+                        || mine_step(&mut inp, ps.pid, now, w, soldier, want_mine);
                     if !busy {
                         sidearm_step(&inp, ps.pid, now, w, call_player_soldier(player));
                     }
@@ -5396,10 +5433,12 @@ mod ais_hooks {
             if hold_fire {
                 // A turret fires only when it points near the bot's aim (round BOT-16).
                 inp.fire_primary = false;
+                inp.fire_secondary = false;
             }
             // BOT-45b: a seat's gun on `EiaAltFire` (a coaxial gun) fires with the main gun's trigger: each gun
-            // reads its own input, and a seat that has one there gets it pressed too.
-            if inp.fire_primary && seat_guns.as_ref().is_some_and(|g| g.alt_fire) {
+            // reads its own input, and a seat that has one there gets it pressed too. Round BOT-TARGET-DOMAIN-2: a
+            // seat whose guns' DICE data read is told which trigger by Nemesis (the gun of use), so not coupled.
+            if inp.fire_primary && seat_guns.as_ref().is_some_and(|g| g.alt_fire && g.arms.is_none()) {
                 inp.fire_secondary = true;
             }
             lcvp_step(&ps, &inp);
@@ -5921,6 +5960,8 @@ mod ais_hooks {
         reading: Option<nemesis_ai::WeaponReading>,
         /// One of its guns reads `EiaAltFire`.
         alt_fire: bool,
+        /// Its guns as DICE's AI rates them (round BOT-TARGET-DOMAIN-2; `None`: unread).
+        arms: Option<nemesis_ai::SeatArms>,
     }
 
     /// Reads a seated bot's guns (`crate::vehicle_weapons`) and counts their shots (`bot_veh` kind `shot`). `None`
@@ -5965,6 +6006,7 @@ mod ais_hooks {
             armed: !guns.is_empty(),
             reading,
             alt_fire: guns.iter().any(|g| g.fire_eia == EIA_ALT_FIRE as u32),
+            arms: crate::vehicle_weapons::seat_arms(&guns),
         })
     }
 
@@ -6101,6 +6143,18 @@ mod ais_hooks {
             e[2] - p[2],
             yaw.map_or("null".into(), |y| format!("{:.0}", y.to_degrees())),
         ));
+    }
+
+    /// A seat's data from the scan's seat tables (`None` until the vehicle is scanned; round BOT-TARGET-DOMAIN-2).
+    fn cached_seat_info(vehicle: usize, seat_no: u8) -> Option<SeatInfo> {
+        SEAT_CACHE
+            .try_lock()
+            .ok()?
+            .get(&vehicle)?
+            .1
+            .iter()
+            .find(|i| i.index == seat_no)
+            .copied()
     }
 
     /// A seat's kind from the scan's seat tables (`None` until the vehicle is scanned).
@@ -8044,7 +8098,14 @@ mod ais_hooks {
         soldier: usize,
         want: bool,
     ) -> bool {
-        let in_hand = w.current == crate::weapon_state::LAUNCHER_SLOT;
+        // The kit's launcher slot by its weapon class (round BOT-TARGET-DOMAIN-2: an Assault's 40 mm too).
+        let Some(slot) = crate::weapon_state::launcher_slot(w) else {
+            if want {
+                inp.fire_primary = false;
+            }
+            return want;
+        };
+        let in_hand = w.current == slot;
         if !want && !in_hand {
             return false;
         }
@@ -8052,7 +8113,7 @@ mod ais_hooks {
             inp.fire_primary = false;
             return true;
         };
-        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current);
+        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current, slot);
         if let Some(to) = select {
             let ok = select_slot(soldier, to);
             crate::host::log_line(&format!(
@@ -8065,8 +8126,57 @@ mod ais_hooks {
             inp.fire_primary = false;
         } else if inp.fire_primary {
             crate::host::log_line(&format!(
-                r#"{{"ev":"bot_rocket","t":{now:.1},"pid":{pid},"left":{}}}"#,
-                crate::weapon_state::launcher_rounds(w).map_or(-1, i64::from)
+                r#"{{"ev":"bot_rocket","t":{now:.1},"pid":{pid},"left":{},"wc":{}}}"#,
+                crate::weapon_state::launcher_rounds(w).map_or(-1, i64::from),
+                w.classes.get(slot as usize).copied().flatten().map_or(-1, i64::from)
+            ));
+        }
+        true
+    }
+
+    /// Every virtual bot's AT-mine switch (round BOT-TARGET-DOMAIN-2; the launcher's switch on the mines' slot).
+    static MINES: Mutex<BTreeMap<u32, crate::weapon_state::LauncherSwitch>> = Mutex::new(BTreeMap::new());
+
+    /// Takes the AT mines out while Nemesis lays them (`nemesis_ai::SLOT_AT_MINE`) and puts them away after; the
+    /// throw waits for them to be in hand. A mine thrown is logged (`bot_mine`). Returns whether the mines are
+    /// wanted or in hand.
+    fn mine_step(
+        inp: &mut FrostbiteEntryInputState,
+        pid: u32,
+        now: f32,
+        w: &crate::weapon_state::SoldierWeapons,
+        soldier: usize,
+        want: bool,
+    ) -> bool {
+        let Some(slot) = crate::weapon_state::mine_slot(w) else {
+            if want {
+                inp.fire_primary = false;
+            }
+            return want;
+        };
+        let in_hand = w.current == slot;
+        if !want && !in_hand {
+            return false;
+        }
+        let Ok(mut m) = MINES.try_lock() else {
+            inp.fire_primary = false;
+            return true;
+        };
+        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current, slot);
+        if let Some(to) = select {
+            let ok = select_slot(soldier, to);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_weapon","t":{now:.1},"pid":{pid},"from":{},"to":{to},"ok":{ok},"slots":{}}}"#,
+                w.current,
+                slots_json(w)
+            ));
+        }
+        if !trigger || !want {
+            inp.fire_primary = false;
+        } else if inp.fire_primary {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mine","t":{now:.1},"pid":{pid},"left":{}}}"#,
+                crate::weapon_state::mine_rounds(w).map_or(-1, i64::from)
             ));
         }
         true
