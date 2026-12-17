@@ -43,6 +43,8 @@ mod loadout;
 mod mcom_watch;
 mod mode_state;
 mod opfor_nemesis;
+#[cfg(test)]
+mod perf_tests;
 mod pose_ctl;
 mod ptr;
 mod scavenge;

@@ -559,7 +559,7 @@ dependencies = [
 [[package]]
 name = "causeway-build"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=8f51e5030feda9e21aea71b2cd8f0e5d663db4a9#8f51e5030feda9e21aea71b2cd8f0e5d663db4a9"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=af08de02dd9f8363656fa3b54e5907aac3ac3ef8#af08de02dd9f8363656fa3b54e5907aac3ac3ef8"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -569,12 +569,12 @@ dependencies = [
 [[package]]
 name = "causeway-format"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=8f51e5030feda9e21aea71b2cd8f0e5d663db4a9#8f51e5030feda9e21aea71b2cd8f0e5d663db4a9"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=af08de02dd9f8363656fa3b54e5907aac3ac3ef8#af08de02dd9f8363656fa3b54e5907aac3ac3ef8"
 
 [[package]]
 name = "causeway-nemesis"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=8f51e5030feda9e21aea71b2cd8f0e5d663db4a9#8f51e5030feda9e21aea71b2cd8f0e5d663db4a9"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=af08de02dd9f8363656fa3b54e5907aac3ac3ef8#af08de02dd9f8363656fa3b54e5907aac3ac3ef8"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -587,7 +587,7 @@ dependencies = [
 [[package]]
 name = "causeway-runtime"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=8f51e5030feda9e21aea71b2cd8f0e5d663db4a9#8f51e5030feda9e21aea71b2cd8f0e5d663db4a9"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=af08de02dd9f8363656fa3b54e5907aac3ac3ef8#af08de02dd9f8363656fa3b54e5907aac3ac3ef8"
 dependencies = [
  "causeway-format",
 ]
@@ -595,7 +595,7 @@ dependencies = [
 [[package]]
 name = "causeway-steer"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/causeway.git?rev=8f51e5030feda9e21aea71b2cd8f0e5d663db4a9#8f51e5030feda9e21aea71b2cd8f0e5d663db4a9"
+source = "git+https://github.com/mathewsbinny/causeway.git?rev=af08de02dd9f8363656fa3b54e5907aac3ac3ef8#af08de02dd9f8363656fa3b54e5907aac3ac3ef8"
 dependencies = [
  "causeway-format",
  "causeway-runtime",
@@ -1145,7 +1145,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 [[package]]
 name = "frostbite-core"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "flate2",
  "rayon",
@@ -1704,7 +1704,7 @@ dependencies = [
 [[package]]
 name = "nemesis-ai"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=c8e5abfe7e4195064eedb468f2b4d7ee9dad349c#c8e5abfe7e4195064eedb468f2b4d7ee9dad349c"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=83d6d5339ab29a0d9eba2e306c83bfd6934ad759#83d6d5339ab29a0d9eba2e306c83bfd6934ad759"
 dependencies = [
  "nemesis-core",
  "nemesis-nav",
@@ -1714,7 +1714,7 @@ dependencies = [
 [[package]]
 name = "nemesis-core"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=c8e5abfe7e4195064eedb468f2b4d7ee9dad349c#c8e5abfe7e4195064eedb468f2b4d7ee9dad349c"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=83d6d5339ab29a0d9eba2e306c83bfd6934ad759#83d6d5339ab29a0d9eba2e306c83bfd6934ad759"
 dependencies = [
  "nemesis-proto",
 ]
@@ -1722,7 +1722,7 @@ dependencies = [
 [[package]]
 name = "nemesis-nav"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=c8e5abfe7e4195064eedb468f2b4d7ee9dad349c#c8e5abfe7e4195064eedb468f2b4d7ee9dad349c"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=83d6d5339ab29a0d9eba2e306c83bfd6934ad759#83d6d5339ab29a0d9eba2e306c83bfd6934ad759"
 dependencies = [
  "nemesis-core",
  "nemesis-proto",
@@ -1731,7 +1731,7 @@ dependencies = [
 [[package]]
 name = "nemesis-proto"
 version = "0.1.0"
-source = "git+https://github.com/mathewsbinny/nemesis.git?rev=c8e5abfe7e4195064eedb468f2b4d7ee9dad349c#c8e5abfe7e4195064eedb468f2b4d7ee9dad349c"
+source = "git+https://github.com/mathewsbinny/nemesis.git?rev=83d6d5339ab29a0d9eba2e306c83bfd6934ad759#83d6d5339ab29a0d9eba2e306c83bfd6934ad759"
 
 [[package]]
 name = "nohash-hasher"
@@ -2121,8 +2121,6 @@ dependencies = [
  "flate2",
  "opfor-apt",
  "opfor-vfs",
- "serde",
- "serde_json",
  "sha1_smol",
  "x360-containers",
  "x360-frostbite",
@@ -3868,7 +3866,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 [[package]]
 name = "x360-containers"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "sha1_smol",
  "thiserror 2.0.21",
@@ -3877,7 +3875,7 @@ dependencies = [
 [[package]]
 name = "x360-frostbite"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "flate2",
  "frostbite-core",
@@ -3898,7 +3896,7 @@ dependencies = [
 [[package]]
 name = "x360-granny"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "flate2",
  "rayon",
@@ -3908,7 +3906,7 @@ dependencies = [
 [[package]]
 name = "x360-havok"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -3916,7 +3914,7 @@ dependencies = [
 [[package]]
 name = "x360-xenos-shader"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "rayon",
  "thiserror 2.0.21",
@@ -3925,7 +3923,7 @@ dependencies = [
 [[package]]
 name = "x360-xenos-texture"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -3939,7 +3937,7 @@ checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 [[package]]
 name = "xenolith-ledger"
 version = "0.3.2"
-source = "git+https://github.com/mathewsbinny/xenolith.git?rev=d02933232b4f04fdeafa4dac557ac311cd77e49a#d02933232b4f04fdeafa4dac557ac311cd77e49a"
+source = "git+https://github.com/mathewsbinny/xenolith.git?rev=e11241d7ed12263108ffb2df1c392c9dfda18027#e11241d7ed12263108ffb2df1c392c9dfda18027"
 dependencies = [
  "regex",
  "serde",

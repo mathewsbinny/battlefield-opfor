@@ -3738,6 +3738,12 @@ pub(crate) mod lock_diag {
     static MISS_SAME_THREAD: AtomicU32 = AtomicU32::new(0);
     static STEP_MAX_US: AtomicU32 = AtomicU32::new(0);
     static STEP_THREAD: AtomicU32 = AtomicU32::new(0);
+    /// Round BOT-PERF-0: the window's steps, their summed time and the steps longer than a 30 Hz frame.
+    static STEPS: AtomicU32 = AtomicU32::new(0);
+    static STEP_SUM_US: AtomicU64 = AtomicU64::new(0);
+    static STEPS_OVER_FRAME: AtomicU32 = AtomicU32::new(0);
+    /// A 30 Hz server frame, microseconds.
+    const FRAME_US: u32 = 33_333;
 
     /// Notes that `site` now holds the bot state on this thread.
     pub fn held(site: u32) {
@@ -3763,6 +3769,11 @@ pub(crate) mod lock_diag {
     pub fn stepped(us: u32) {
         STEP_MAX_US.fetch_max(us, Ordering::Relaxed);
         STEP_THREAD.store(tid(), Ordering::Relaxed);
+        STEPS.fetch_add(1, Ordering::Relaxed);
+        STEP_SUM_US.fetch_add(u64::from(us), Ordering::Relaxed);
+        if us > FRAME_US {
+            STEPS_OVER_FRAME.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// A bot's misses since the last call.
@@ -3771,19 +3782,25 @@ pub(crate) mod lock_diag {
     }
 
     /// The log line's text: misses by holding site, misses on the holder's own thread, the longest step and its
-    /// thread; resets the counters.
+    /// thread, and (round BOT-PERF-0) the window's step count, mean step and steps longer than a 30 Hz frame;
+    /// resets the counters.
     pub fn take_line() -> String {
         let sites: Vec<String> = MISS_SITE
             .iter()
             .map(|m| m.swap(0, Ordering::Relaxed).to_string())
             .collect();
+        let steps = STEPS.swap(0, Ordering::Relaxed);
+        let sum_us = STEP_SUM_US.swap(0, Ordering::Relaxed);
         format!(
-            "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{}",
+            "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{},\
+             \"steps\":{steps},\"step_mean_ms\":{:.2},\"steps_over_frame\":{}",
             sites.join(","),
             MISS_SAME_THREAD.swap(0, Ordering::Relaxed),
             f64::from(STEP_MAX_US.swap(0, Ordering::Relaxed)) / 1000.0,
             STEP_THREAD.load(Ordering::Relaxed),
-            tid()
+            tid(),
+            sum_us as f64 / 1000.0 / f64::from(steps.max(1)),
+            STEPS_OVER_FRAME.swap(0, Ordering::Relaxed),
         )
     }
 }
