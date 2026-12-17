@@ -21,6 +21,7 @@ mod games;
 mod gm3_data;
 mod input_maps;
 mod install;
+mod level_cache;
 mod mapedit_install;
 mod port;
 mod preflight;

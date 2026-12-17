@@ -90,7 +90,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     ),
     cmd(
         "port-bfbc1",
-        &["--iso", "--bfbc2", "--opfor", "--mode", "--levels"],
+        &["--iso", "--bfbc2", "--opfor", "--mode", "--levels", "--rebuild"],
         &["--skip-streaming"],
         NONE,
     ),
@@ -293,6 +293,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             "--ww2-weapon-shaders",
             "--only",
             "--era",
+            "--rebuild",
         ],
         &[
             "--no-vietnam",
