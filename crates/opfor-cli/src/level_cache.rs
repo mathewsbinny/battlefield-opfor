@@ -135,9 +135,8 @@ pub const STREAMING_STAGES: &[&str] = &["fbrb.container", "streaming.xma", "wave
 
 /// Streams `size` bytes (all of them when None) of `r` into one SHA-256, a whole MiB per update.
 ///
-/// `xenolith_ledger::sha256::Sha256::update` (at xenolith 99d36ad / b283e29) drops its buffered bytes when one call
-/// does not complete a 64-byte block, so every update here but the last is a whole number of blocks: the buffer is
-/// filled completely before it is hashed (a short `read` is not a short update).
+/// The buffer is filled completely before it is hashed, so a sized read that ends early is an error rather than a
+/// short digest.
 fn sha_stream(r: &mut impl Read, size: Option<u64>, what: &Path) -> Result<String, String> {
     let mut s = Sha256::default();
     let mut buf = vec![0u8; 1 << 20];
@@ -222,7 +221,7 @@ impl Key {
         self
     }
 
-    /// The key: the text hashed in one update (see [`sha_stream`] on the hasher's partial updates).
+    /// The key: the SHA-256 of the text.
     #[must_use]
     pub fn finish(&self) -> String {
         let mut text = format!("{SCHEMA}\n");

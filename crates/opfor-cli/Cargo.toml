@@ -17,9 +17,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1_smol = "1"
 # Pinned git dependencies on Xenolith's strictly MIT crates (`x360-xma` excluded via `default-features = false`).
-# The rev is xenolith's ISK-1b commit (stage versions in `xenolith contract`; repin to its merge commit once merged; kept as `rev`: release.yml reads it to build the bundled xenolith.exe).
+# The rev is xenolith main's merge of ISK-1a, ISK-1b and XEN-SHA-FIX (stage versions in `xenolith contract`; kept as `rev`: release.yml reads it to build the bundled xenolith.exe).
 # Local dev overrides can point `[patch."https://github.com/mathewsbinny/xenolith.git"]` to `../xenolith` in `.cargo/config.toml`;
 # never commit the lock written with that patch on (README, "Building against a local xenolith checkout").
-x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "b283e29c666746f1d54523f1ef4f624a93e58014" }
-x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "b283e29c666746f1d54523f1ef4f624a93e58014", default-features = false }
-xenolith-ledger = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "b283e29c666746f1d54523f1ef4f624a93e58014" }
+x360-containers = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "72b3a2268329cc83c5ee40b6d69f9cf4c92ad725" }
+x360-frostbite = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "72b3a2268329cc83c5ee40b6d69f9cf4c92ad725", default-features = false }
+xenolith-ledger = { git = "https://github.com/mathewsbinny/xenolith.git", rev = "72b3a2268329cc83c5ee40b6d69f9cf4c92ad725" }

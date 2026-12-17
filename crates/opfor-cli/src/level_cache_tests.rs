@@ -51,7 +51,7 @@ fn contract(clean: bool, bump: Option<&str>, no_cutoff: &[&str]) -> String {
     format!(
         "{{\"schema\":\"xenolith-cli-contract/1\",\"contract_version\":1,\"stage_schema\":1,\"stage_versions\":{{{}}},\
          \"check_versions\":{{\"shadow-check\":1}},\"stage_no_early_cutoff\":[{}],\
-         \"build\":{{\"git_rev\":\"b283e29c666746f1d54523f1ef4f624a93e58014\",\"clean\":{clean},\"exe_sha256\":\"{XEN_SHA}\"}}}}",
+         \"build\":{{\"git_rev\":\"72b3a2268329cc83c5ee40b6d69f9cf4c92ad725\",\"clean\":{clean},\"exe_sha256\":\"{XEN_SHA}\"}}}}",
         sv.join(","),
         nc.join(",")
     )
@@ -495,14 +495,9 @@ fn short_reads_hash_like_one_buffer() {
         sha_bytes(&data[..1000])
     );
     assert!(sha_stream(&mut Trickle(&data[..10]), Some(11), Path::new("t")).is_err());
-    // the ledger hasher's partial-update fault this works around (xenolith 99d36ad / b283e29): two short updates
-    // lose the first one's bytes
+    // short updates that leave a partial block hash like one buffer
     let mut s = Sha256::default();
     s.update(b"ab");
     s.update(b"c");
-    assert_ne!(
-        s.hexdigest(),
-        sha_bytes(b"abc"),
-        "fixed upstream: sha_stream's whole-block rule can go"
-    );
+    assert_eq!(s.hexdigest(), sha_bytes(b"abc"));
 }
