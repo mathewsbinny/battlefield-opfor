@@ -960,6 +960,18 @@ impl OpforNemesisAdapter {
         self.facing.get(&entity_index).copied()
     }
 
+    /// The contact a bot fights or watches: its target choice (round BOT-TARGET-DOMAIN: what its kit can hurt, which
+    /// need not be the perception's top threat), else the perception's top threat. The audits judge fire and aim
+    /// against this contact (round BOT-BLINDFIRE: judged against the top threat, a shot at a soldier in sight while a
+    /// tank out of sight was the top threat counted as blind).
+    fn fight_target(&self, agent: nemesis_proto::AgentId) -> Option<&nemesis_ai::ContactRecord> {
+        let belief = self.manager.belief_for(agent)?;
+        self.manager
+            .target_choice(agent)
+            .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target))
+            .or_else(|| belief.primary_threat())
+    }
+
     /// One bot's fight state for the combat log: last intent, whether it was told to fire, contacts, contacts in
     /// sight, and its primary threat (entity index, distance in metres).
     pub fn combat_state(&self, entity_index: u32) -> Option<BotCombatState> {
@@ -972,12 +984,7 @@ impl OpforNemesisAdapter {
             .transforms
             .get(EntityId::new(entity_index, 0))
             .map(|t| t.position);
-        // The contact the bot fights or watches (round BOT-TARGET-DOMAIN: its target choice), else the perception's.
-        let chosen = self
-            .manager
-            .target_choice(agent)
-            .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target));
-        let primary = chosen.or_else(|| belief.primary_threat());
+        let primary = self.fight_target(agent);
         let threat = primary.map(|c| {
             (
                 c.entity_id.index(),
@@ -1009,8 +1016,9 @@ impl OpforNemesisAdapter {
                 continue;
             };
             let me = cmd.entity_id.index();
+            let target = self.fight_target(cmd.agent_id).copied();
             self.awareness
-                .count_fire(me, belief, cmd.actions.contains(ActionFlags::FIRE_PRIMARY));
+                .count_fire(me, target.as_ref(), cmd.actions.contains(ActionFlags::FIRE_PRIMARY));
             if !log {
                 continue;
             }
@@ -1068,10 +1076,7 @@ impl OpforNemesisAdapter {
                 .copied()
                 .unwrap_or(EntityStateFlags::NONE);
             let on_foot = flags.contains(EntityStateFlags::ALIVE) && !flags.contains(EntityStateFlags::IN_VEHICLE);
-            let primary = self
-                .manager
-                .belief_for(cmd.agent_id)
-                .and_then(|b| b.primary_threat().copied());
+            let primary = self.fight_target(cmd.agent_id).copied();
             let eye = components
                 .transforms
                 .get(cmd.entity_id)
@@ -9783,6 +9788,83 @@ mod tests {
             assert_eq!(st.threat_src, Some("visual"));
             assert_eq!(st.threat_aw, Some(1.0));
         }
+    }
+
+    /// Round BOT-BLINDFIRE: LIVE-TRAIN-8 counted blind_fire 4-37 per BFBC2 session (0 in train 7). Since
+    /// BOT-TARGET-DOMAIN a soldier fights the contact his kit can hurt, which need not be the perception's top threat:
+    /// with a tank seen close and then gone from sight (remembered, the top threat but not in sight) a rifleman rightly
+    /// shoots the soldier he sees, and the audit, which judged the top threat, called that blind. Every shot must be at
+    /// a contact in live sight at full awareness, judged on the contact the bot fights.
+    #[test]
+    fn a_shot_at_a_seen_soldier_with_a_lost_tank_as_top_threat_is_not_blind() {
+        let mut adapter = OpforNemesisAdapter::new(
+            795_747,
+            [-300.0, -10.0, -300.0],
+            [300.0, 120.0, 300.0],
+            ControlPath::HybridOrder,
+        );
+        let ent = |i: u32, team: u16, x: f32, tank: bool| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: if tank {
+                LocomotionDomain::Tracked
+            } else {
+                LocomotionDomain::Foot
+            },
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: !tank,
+            in_vehicle: tank,
+            cues: SoldierCues::default(),
+        };
+        // A rifleman (0), an enemy soldier 80 m off (1), and an enemy human's tank 10 m off (2) that drives out of
+        // sight (250 m) after 4 s: remembered where it was seen, it stays the top threat for a while.
+        let world = |tank_x: f32| vec![ent(0, 1, 0.0, false), ent(1, 2, 80.0, false), ent(2, 2, tank_x, true)];
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: world(10.0),
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        let agent = adapter.runtime.agents().agent_for_entity(EntityId::new(0, 0));
+        let mut top_threat_not_in_sight = 0;
+        let mut fired_at_unseen = 0;
+        for step in 0..300 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: world(if step < 120 { 10.0 } else { 250.0 }),
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let before = adapter.awareness.fire_gate(0).fire_ticks;
+            let _ = adapter.ingest_world_snapshot(&snap);
+            if adapter.awareness.fire_gate(0).fire_ticks > before
+                && let Some(a) = agent
+                && let Some(belief) = adapter.manager.belief_for(a)
+            {
+                if !belief.primary_threat().is_some_and(|c| c.engageable()) {
+                    top_threat_not_in_sight += 1;
+                }
+                // The contact it shot at, from Nemesis's own target choice: in live sight at full awareness.
+                let shot_at = adapter
+                    .manager
+                    .target_choice(a)
+                    .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target));
+                if !shot_at.is_some_and(|c| c.engageable()) {
+                    fired_at_unseen += 1;
+                }
+            }
+        }
+        assert_eq!(fired_at_unseen, 0, "a shot at a contact not in live sight");
+        let g = adapter.fire_gate_totals();
+        assert!(
+            top_threat_not_in_sight > 0,
+            "the scene must have the bot fire while its top threat is out of sight: {g:?}"
+        );
+        assert_eq!(g.blind_fire, 0, "{g:?}");
     }
 
     #[test]

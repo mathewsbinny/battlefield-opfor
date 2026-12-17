@@ -1,8 +1,9 @@
 //! Bots' awareness, audited live (rounds BOT-17 / BOT-18, nemesis ROADMAP 11.3 / 11.4).
 //!
 //! Two things a live run must show, counted from the host log:
-//! - **no blind fire**: every tick a bot's command fires its primary weapon, its primary threat is in live sight at
-//!   full awareness (`ContactRecord::engageable`). Counted per bot (`fire_ticks`, `blind_fire`) on its `bot_combat`
+//! - **no blind fire**: every tick a bot's command fires its primary weapon, the contact it fights (its target
+//!   choice, else its primary threat; round BOT-BLINDFIRE) is in live sight at full awareness
+//!   (`ContactRecord::engageable`). Counted per bot (`fire_ticks`, `blind_fire`) on its `bot_combat`
 //!   line; `blind_fire` must stay 0;
 //! - **gradual sight**: each time a bot gains sight of an enemy (a contact turns visible), one `bot_aware` line with
 //!   the distance, the target's concealment, stance, whether it is a human, and how long the meter took from its
@@ -11,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nemesis_ai::{BeliefState, ContactSource};
+use nemesis_ai::{BeliefState, ContactRecord, ContactSource};
 use nemesis_proto::{EntityId, EntityStateFlags};
 
 /// At most this many `bot_aware` lines per session.
@@ -98,14 +99,15 @@ impl AwarenessAudit {
         }
     }
 
-    /// Counts one bot's command this step: `fired` its primary; the gate holds when its primary threat is engageable.
-    pub fn count_fire(&mut self, observer: u32, belief: &BeliefState, fired: bool) {
+    /// Counts one bot's command this step: `fired` its primary; the gate holds when `target`, the contact it fights
+    /// (its target choice, else its primary threat; round BOT-BLINDFIRE), is engageable.
+    pub fn count_fire(&mut self, observer: u32, target: Option<&ContactRecord>, fired: bool) {
         if !fired {
             return;
         }
         let g = self.fire.entry(observer).or_default();
         g.fire_ticks = g.fire_ticks.saturating_add(1);
-        if !belief.primary_threat().is_some_and(|c| c.engageable()) {
+        if !target.is_some_and(|c| c.engageable()) {
             g.blind_fire = g.blind_fire.saturating_add(1);
         }
     }
@@ -231,10 +233,9 @@ mod tests {
     #[test]
     fn no_fire_counts_nothing_and_fire_without_a_threat_is_blind() {
         let mut a = AwarenessAudit::default();
-        let b = BeliefState::new();
-        a.count_fire(1, &b, false);
+        a.count_fire(1, None, false);
         assert_eq!(a.fire_gate(1), FireGate::default());
-        a.count_fire(1, &b, true);
+        a.count_fire(1, None, true);
         assert_eq!(
             a.fire_gate(1),
             FireGate {
@@ -243,6 +244,42 @@ mod tests {
             }
         );
         assert_eq!(a.totals().blind_fire, 1);
+    }
+
+    /// Round BOT-BLINDFIRE: fire is judged on the contact the bot fights; only one in live sight at full awareness
+    /// passes (a called-out, remembered or only noticed contact is blind fire).
+    #[test]
+    fn fire_is_judged_on_the_contact_fought() {
+        let rec = |source: ContactSource, visible: bool, confidence: f32| ContactRecord {
+            entity_id: EntityId::new(3, 0),
+            faction: None,
+            last_known_pos: nemesis_proto::Vec3::new(10.0, 0.0, 0.0),
+            last_known_vel: nemesis_proto::Vec3::ZERO,
+            last_sensed_tick: nemesis_proto::Tick(5),
+            confidence,
+            currently_visible: visible,
+            source,
+            threat_score: 0.5,
+        };
+        let mut a = AwarenessAudit::default();
+        a.count_fire(1, Some(&rec(ContactSource::Visual, true, 1.0)), true);
+        assert_eq!(
+            a.fire_gate(1),
+            FireGate {
+                fire_ticks: 1,
+                blind_fire: 0
+            }
+        );
+        a.count_fire(1, Some(&rec(ContactSource::Report, false, 0.6)), true);
+        a.count_fire(1, Some(&rec(ContactSource::Visual, false, 1.0)), true);
+        a.count_fire(1, Some(&rec(ContactSource::Visual, true, 0.5)), true);
+        assert_eq!(
+            a.fire_gate(1),
+            FireGate {
+                fire_ticks: 4,
+                blind_fire: 3
+            }
+        );
     }
 
     #[test]
