@@ -1,43 +1,34 @@
 # The game-data test tier (docs/dev/how-to/run-the-game-data-tests.md).
 #
-# Runs the workspace's #[ignore = "game: ..."] tests against a real install: BFO_ROOT must name a battlefield-opfor
-# checkout with its install (engine\, modules\). Tests whose own input variable is unset are skipped by name and
-# listed as SKIPPED; the rest fail loudly when their data is missing (opfor_vfs::game_tier). CI never runs this.
+# Runs the workspace's #[ignore = "game: ..."] tests against real data. Every input has a default
+# (opfor_vfs::game_tier): the install is BFO_ROOT, else this checkout when it holds one (engine\, modules\); the
+# stock game is OPFOR_BFBC2_DIR, else the installer's default folder; a test's own variable, else its default file.
+# A test whose data is nowhere prints "game tier: SKIPPED: <why>" and passes; -Strict makes it fail instead
+# (BFO_GAME_TIER_STRICT=1). CI never runs this.
 #
-#   $env:BFO_ROOT = 'C:\path\to\battlefield-opfor'; pwsh tools/game_tier.ps1
-param([switch]$List)
+#   pwsh tools/game_tier.ps1 [-List] [-Strict]
+param([switch]$List, [switch]$Strict)
 
 $ErrorActionPreference = 'Stop'
-if (-not $env:BFO_ROOT -or -not (Test-Path -LiteralPath $env:BFO_ROOT -PathType Container)) {
-    Write-Error 'set BFO_ROOT to a battlefield-opfor checkout with its install'
+if ($env:BFO_ROOT -and -not (Test-Path -LiteralPath $env:BFO_ROOT -PathType Container)) {
+    Write-Error "BFO_ROOT=$($env:BFO_ROOT) is not a folder"
     exit 2
 }
-
-# full test path -> the variables it reads (any one set = runs). Tests that read only BFO_ROOT are not listed.
-$inputs = [ordered]@{
-    'bigf::tests::corpus_writes_back_byte_for_byte' = @('OPFOR_BIGF_CORPUS')
-    'fn2_fix::tests::real_bundles' = @('OPFOR_FN2_BUNDLE')
-    'refs_case::tests::real_bundle' = @('OPFOR_REFS_BUNDLE')
-    'games::bf1943::bf1943_menu::tests::applies_to_the_installed_menu' = @('OPFOR_BF1943_MENU')
-    'games::bfbc2::bfbc2_menus::tests::applies_to_the_stock_bundle' = @('OPFOR_BFBC2_MENU')
-    'games::bf1943::icons1943::tests::real_data_matches_dice' = @('OPFOR_ICONS_STOCK')
-    'console_menus::tests::the_pristine_bundles_pass_the_gate' = @('OPFOR_CONSOLE_MENU_BFBC1', 'OPFOR_CONSOLE_MENU_BF1943')
-    'era_parity::tests::suite_aptcheck_passes_injected_movie' = @('OPFOR_APTCHECK')
-    'hpd_world::tests::real_level_spawn_to_flag_plans' = @('OPFOR_HPD_INFANTRY')
-    'hpd_world::tests::real_level_sight_holes' = @('OPFOR_HPD_INFANTRY')
-    'hpd_world::tests::real_level_components' = @('OPFOR_HPD_INFANTRY')
-}
-
-$skip = @()
-foreach ($test in $inputs.Keys) {
-    $set = @($inputs[$test] | Where-Object { [Environment]::GetEnvironmentVariable($_) })
-    if ($set.Count -eq 0) {
-        Write-Host "SKIPPED $test (set $($inputs[$test] -join ' or '))"
-        $skip += @('--skip', $test)
+if (-not $env:BFO_ROOT) {
+    $here = Split-Path -Parent $PSScriptRoot
+    if ((Test-Path -LiteralPath (Join-Path $here 'engine')) -and (Test-Path -LiteralPath (Join-Path $here 'modules'))) {
+        Write-Host "BFO_ROOT unset: the tests read this checkout's install ($here)"
+    } else {
+        Write-Host "BFO_ROOT unset and this checkout holds no install: tests that need one skip"
     }
 }
-if ($List) { exit 0 }
 
-# --exact: a skip names one full test path, not every test whose name contains it (real_bundle / real_bundles)
-cargo test --locked --workspace -- --ignored --exact @skip
+if ($List) {
+    cargo test --locked --workspace -- --ignored --list
+    exit $LASTEXITCODE
+}
+if ($Strict) { $env:BFO_GAME_TIER_STRICT = '1' }
+
+# --show-output: each test's "reading <file>" / "SKIPPED: <why>" lines are printed for passing tests too
+cargo test --locked --workspace -- --ignored --show-output
 exit $LASTEXITCODE

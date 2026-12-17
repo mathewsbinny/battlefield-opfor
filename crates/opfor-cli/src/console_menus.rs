@@ -351,28 +351,49 @@ mod tests {
         }
     }
 
-    /// `OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;<bundle.fbrb>...]`: every movie passes the gate after the pass.
+    /// `OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;<bundle.fbrb>...]`: every movie of the game's pristine console menus
+    /// (xenolith's port, before this pass) passes the gate after the pass. Default: BF1943's ported main menu in the
+    /// install (`modules/bf1943/ported/dist/xenon`); BFBC1 keeps no pristine copy, so it needs its variable (its
+    /// installed menu has been through the pass and is not the gate's input).
     #[test]
-    #[ignore = "game: OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;...] for at least one game"]
+    #[ignore = "game: OPFOR_CONSOLE_MENU_<GAME>=<bundle.fbrb>[;...] (default: the install's ported BF1943 main menu)"]
     fn the_pristine_bundles_pass_the_gate() {
         let mut games = 0;
         for (g, _) in ROUTES {
-            let Ok(list) = std::env::var(format!("OPFOR_CONSOLE_MENU_{}", g.to_ascii_uppercase())) else {
-                continue;
+            let defaults: &[&str] = match *g {
+                "bf1943" => &["modules/bf1943/ported/dist/xenon/menu/main/mainmenu-00.fbrb"],
+                _ => &[],
             };
+            let var = format!("OPFOR_CONSOLE_MENU_{}", g.to_ascii_uppercase());
+            let list: Vec<std::path::PathBuf> = match std::env::var(&var) {
+                Ok(v) if !v.trim().is_empty() => v
+                    .split(';')
+                    .filter(|s| !s.trim().is_empty())
+                    .map(std::path::PathBuf::from)
+                    .collect(),
+                _ => opfor_vfs::game_tier::in_root(defaults)
+                    .into_iter()
+                    .filter(|p| p.is_file())
+                    .collect(),
+            };
+            if list.is_empty() {
+                println!("game tier: {var} unset and no default: {g} not checked");
+                continue;
+            }
             games += 1;
             let t = table(g).unwrap();
-            for p in list.split(';').filter(|s| !s.is_empty()) {
-                let (_, entries) = read_fbrb(Path::new(p)).unwrap();
+            for path in &list {
+                println!("game tier: {g}: reading {}", path.display());
+                let p = path.display();
+                let (_, entries) = read_fbrb(path).unwrap();
                 for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                     let r = run_movie(&e.name, &e.data, &t).unwrap();
                     assert!(r.findings.is_empty(), "{p}: {}: {:?}", e.name, r.findings);
                 }
             }
         }
-        assert!(
-            games > 0,
-            "game tier: set OPFOR_CONSOLE_MENU_<GAME> for at least one console game"
-        );
+        if games == 0 {
+            opfor_vfs::game_tier::skip("no console game's menu (OPFOR_CONSOLE_MENU_<GAME>, or an install with one)");
+        }
     }
 }

@@ -151,12 +151,18 @@ mod tests {
         assert_eq!(parse(&w).unwrap(), e);
     }
 
-    /// `OPFOR_BIGF_CORPUS=<folder>`: every `.res` BIGF under it writes back byte for byte.
+    /// `OPFOR_BIGF_CORPUS=<folder>` (default: the suite data root's `extracted\opfor-xbox\menu_main`, BFBC2's Xbox 360
+    /// main menu with its loose BIGF movies): every `.res` BIGF under it writes back byte for byte.
     #[test]
-    #[ignore = "game: OPFOR_BIGF_CORPUS=<folder of .res BIGF archives>"]
+    #[ignore = "game: OPFOR_BIGF_CORPUS=<folder of .res BIGF archives> (default: <data>/extracted/opfor-xbox/menu_main)"]
     fn corpus_writes_back_byte_for_byte() {
-        let dir = opfor_vfs::game_tier::var("OPFOR_BIGF_CORPUS");
-        let mut stack = vec![std::path::PathBuf::from(dir)];
+        let Some(dir) = opfor_vfs::game_tier::input(
+            "OPFOR_BIGF_CORPUS",
+            &opfor_vfs::game_tier::in_data(&["extracted/opfor-xbox/menu_main"]),
+        ) else {
+            return;
+        };
+        let mut stack = vec![dir];
         let mut n = 0usize;
         while let Some(d) = stack.pop() {
             for e in std::fs::read_dir(&d).unwrap().flatten() {
