@@ -771,24 +771,76 @@ mod tests {
         assert_eq!(w.route(0, 2, &Hot), Some(vec![0, 1, 2]));
     }
 
-    /// The real level graphs (BOT-39 live diagnosis): set `OPFOR_HPD_INFANTRY` to a level's infantry `pathdata.hpd`
-    /// and `OPFOR_HPD_PAIRS` to `x,y,z>x,y,z;...` (Frostbite frame); every pair must plan.
-    #[test]
-    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
-    fn real_level_spawn_to_flag_plans() {
-        let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
-        let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
+    /// A real level's infantry graph for the three diagnoses below: `OPFOR_HPD_INFANTRY=<pathdata.hpd>`, else the
+    /// install's MP_005 (BFBC2's own path data), else the stock game's SP_005. None after a skip.
+    fn real_level_graph() -> Option<crate::hpd_nav::HpdRouteGraph> {
+        let defaults = [
+            opfor_vfs::game_tier::in_root(&["modules/bfbc2/ai/levels/mp_005/infantry/pathdata.hpd"]),
+            opfor_vfs::game_tier::in_stock(&["Output/win32/ai/levels/sp_005/infantry/pathdata.hpd"]),
+        ]
+        .concat();
+        let path = opfor_vfs::game_tier::input("OPFOR_HPD_INFANTRY", &defaults)?;
         let bytes = std::fs::read(&path).expect("read hpd");
-        let g = crate::hpd_nav::decode_hpd_route_graph(&bytes).expect("decode");
-        let mut w = HpdWorld::from_graph(&g);
+        Some(crate::hpd_nav::decode_hpd_route_graph(&bytes).expect("decode"))
+    }
+
+    /// The pairs to plan (Frostbite frame): `OPFOR_HPD_PAIRS=x,y,z>x,y,z;...`, else built-in pairs on the graph's
+    /// largest connected part, which every planner must cross: its first node to its middle and last nodes, its
+    /// quarter to its three-quarter node, and its westmost node to its eastmost (one end of the level to the other).
+    fn real_level_pairs(g: &crate::hpd_nav::HpdRouteGraph, w: &HpdWorld) -> Vec<(String, Vec3, Vec3)> {
         let p3 = |s: &str| {
             let v: Vec<f32> = s.split(',').map(|x| x.trim().parse().expect("number")).collect();
             fb_to_nemesis([v[0], v[1], v[2]])
         };
+        if let Ok(pairs) = std::env::var("OPFOR_HPD_PAIRS")
+            && !pairs.trim().is_empty()
+        {
+            return pairs
+                .split(';')
+                .filter(|p| !p.trim().is_empty())
+                .map(|pair| {
+                    let (a, b) = pair.split_once('>').expect("a>b");
+                    (pair.to_owned(), p3(a), p3(b))
+                })
+                .collect();
+        }
+        let main = (0..w.comp_size.len())
+            .max_by_key(|&c| w.comp_size[c])
+            .expect("a graph with nodes") as u32;
+        let part: Vec<usize> = (0..w.len()).filter(|&i| w.comp[i] == main).collect();
+        let n = part.len();
+        assert!(n >= 2, "the largest part has {n} node(s)");
+        let x = |i: &usize| g.nodes[*i].pos_fb[0];
+        let west = *part.iter().min_by(|a, b| x(a).total_cmp(&x(b))).expect("nodes");
+        let east = *part.iter().max_by(|a, b| x(a).total_cmp(&x(b))).expect("nodes");
+        [
+            (part[0], part[n / 2]),
+            (part[0], part[n - 1]),
+            (part[n / 4], part[3 * n / 4]),
+            (west, east),
+        ]
+        .into_iter()
+        .map(|(a, b)| {
+            let (pa, pb) = (g.nodes[a].pos_fb, g.nodes[b].pos_fb);
+            let f = |p: [f32; 3]| format!("{:.1},{:.1},{:.1}", p[0], p[1], p[2]);
+            (format!("{}>{}", f(pa), f(pb)), fb_to_nemesis(pa), fb_to_nemesis(pb))
+        })
+        .collect()
+    }
+
+    /// The real level graphs (BOT-39 live diagnosis): a level's infantry `pathdata.hpd` and pairs to plan
+    /// ([`real_level_graph`], [`real_level_pairs`]); every pair must plan.
+    #[test]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> (default: the install's MP_005) + OPFOR_HPD_PAIRS (default: built in)"]
+    fn real_level_spawn_to_flag_plans() {
+        let Some(g) = real_level_graph() else {
+            return;
+        };
+        let mut w = HpdWorld::from_graph(&g);
+        let pairs = real_level_pairs(&g, &w);
         let mut failed = 0;
-        for pair in pairs.split(';').filter(|p| !p.trim().is_empty()) {
-            let (a, b) = pair.split_once('>').expect("a>b");
-            let r = w.plan(&req(p3(a), p3(b)), &NoOverlay);
+        for (pair, a, b) in &pairs {
+            let r = w.plan(&req(*a, *b), &NoOverlay);
             match &r {
                 Ok(p) => eprintln!("{pair}: {} points, eta {:.0} s", p.legs[0].points.len(), p.eta_s),
                 Err(e) => {
@@ -800,21 +852,15 @@ mod tests {
         assert_eq!(failed, 0);
     }
 
-    /// Diagnosis: graph holes along sight lines (`OPFOR_HPD_INFANTRY`, `OPFOR_HPD_PAIRS`).
+    /// Diagnosis: graph holes along sight lines ([`real_level_graph`], [`real_level_pairs`]).
     #[test]
-    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> (default: the install's MP_005) + OPFOR_HPD_PAIRS (default: built in)"]
     fn real_level_sight_holes() {
-        let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
-        let pairs = std::env::var("OPFOR_HPD_PAIRS").expect("OPFOR_HPD_PAIRS");
-        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read")).expect("decode");
-        let w = HpdWorld::from_graph(&g);
-        let p3 = |s: &str| {
-            let v: Vec<f32> = s.split(',').map(|x| x.trim().parse().expect("number")).collect();
-            fb_to_nemesis([v[0], v[1], v[2]])
+        let Some(g) = real_level_graph() else {
+            return;
         };
-        for pair in pairs.split(';').filter(|p| !p.trim().is_empty()) {
-            let (a, b) = pair.split_once('>').expect("a>b");
-            let (a, b) = (p3(a), p3(b));
+        let w = HpdWorld::from_graph(&g);
+        for (pair, a, b) in real_level_pairs(&g, &w) {
             let n = (flat_dist(a, b) / 0.5).ceil().max(1.0) as usize;
             let mut row = String::new();
             for k in 0..=n {
@@ -841,12 +887,13 @@ mod tests {
         }
     }
 
-    /// Diagnosis: the graph's connected parts (`OPFOR_HPD_INFANTRY`).
+    /// Diagnosis: the graph's connected parts ([`real_level_graph`]).
     #[test]
-    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> + OPFOR_HPD_PAIRS"]
+    #[ignore = "game: OPFOR_HPD_INFANTRY=<a level's pathdata.hpd> (default: the install's MP_005)"]
     fn real_level_components() {
-        let path = std::env::var("OPFOR_HPD_INFANTRY").expect("OPFOR_HPD_INFANTRY");
-        let g = crate::hpd_nav::decode_hpd_route_graph(&std::fs::read(&path).expect("read")).expect("decode");
+        let Some(g) = real_level_graph() else {
+            return;
+        };
         let w = HpdWorld::from_graph(&g);
         let mut comp = vec![u32::MAX; w.len()];
         let mut sizes = Vec::new();

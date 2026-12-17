@@ -224,13 +224,23 @@ mod tests {
         assert!(lower_refs(b"not a partition").unwrap().is_none());
     }
 
-    /// `OPFOR_REFS_BUNDLE=<installed level-00.fbrb>`: after the repair no reference of the bundle has an upper-case
-    /// letter and every local reference names an instance of its partition (case ignored). Nothing is written.
+    /// `OPFOR_REFS_BUNDLE=<installed level-00.fbrb>` (default: the install's first BFBC1 level of SP_01, Harbour,
+    /// Ignition): after the repair no reference of the bundle has an upper-case letter and every local reference
+    /// names an instance of its partition (case ignored). Nothing is written.
     #[test]
-    #[ignore = "game: OPFOR_REFS_BUNDLE=<installed level-00.fbrb>"]
+    #[ignore = "game: OPFOR_REFS_BUNDLE=<installed level-00.fbrb> (default: an installed BFBC1 level)"]
     fn real_bundle() {
-        let p = opfor_vfs::game_tier::var("OPFOR_REFS_BUNDLE");
-        let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
+        let Some(p) = opfor_vfs::game_tier::input(
+            "OPFOR_REFS_BUNDLE",
+            &opfor_vfs::game_tier::in_root(&[
+                "modules/bfbc1/levels/sp_01_greenacres/level-00.fbrb",
+                "modules/bfbc1/levels/mp_harbour_day1/level-00.fbrb",
+                "modules/bfbc1/levels/mp_ignition_day1/level-00.fbrb",
+            ]),
+        ) else {
+            return;
+        };
+        let (_, mut entries) = read_fbrb(&p).unwrap();
         let (parts, refs) = lower_entries(&mut entries, "test");
         eprintln!("{parts} partition(s), {refs} reference(s) lowered");
         for e in entries.iter().filter(|e| e.name.to_ascii_lowercase().ends_with(".dbx")) {

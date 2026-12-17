@@ -109,16 +109,29 @@ pub fn cmd_apt_fn2_fix(default_root: &Path, args: &[String]) -> Result<(), Strin
 mod tests {
     use super::*;
 
-    /// `OPFOR_FN2_BUNDLE=<converted bundle>[;...]` (and `OPFOR_FN2_PC=<a PC bundle>`): in the converted bundles
-    /// every movie is either repaired with all of its functions exchanged, or left (a PC donor movie: at most a few
-    /// functions read that way); the repair is idempotent; a PC bundle's movies are all left. Nothing is written.
+    /// `OPFOR_FN2_BUNDLE=<converted bundle>[;...]` (default: the install's converted console menus, BFBC1's main
+    /// menu and HUDs and BF1943's native menu) and `OPFOR_FN2_PC=<a PC bundle>` (default: the stock game's main
+    /// menu): in the converted bundles every movie is either repaired with all of its functions exchanged, or left
+    /// (a PC donor movie, or one repaired already: at most a few functions read that way); the repair is
+    /// idempotent; a PC bundle's movies are all left. Nothing is written.
     #[test]
-    #[ignore = "game: OPFOR_FN2_BUNDLE=<converted bundle>[;...]"]
+    #[ignore = "game: OPFOR_FN2_BUNDLE=<converted bundle>[;...] (default: the install's converted console menus)"]
     fn real_bundles() {
-        let v = opfor_vfs::game_tier::var("OPFOR_FN2_BUNDLE");
+        let Some(list) = opfor_vfs::game_tier::inputs(
+            "OPFOR_FN2_BUNDLE",
+            &opfor_vfs::game_tier::in_root(&[
+                "modules/bfbc1/menu/main/mainmenu-00.fbrb",
+                "modules/bfbc1/menu/hud/hud_multiplayer-00.fbrb",
+                "modules/bfbc1/menu/hud/hud_singleplayer-00.fbrb",
+                "modules/bf1943/menu/main/mainmenu-bf1943-x360.fbrb",
+            ]),
+        ) else {
+            return;
+        };
         let (mut repaired, mut left) = (0, 0);
-        for p in v.split(';').filter(|p| !p.is_empty()) {
-            let (_, entries) = read_fbrb(Path::new(p)).unwrap();
+        for path in &list {
+            let p = path.display();
+            let (_, entries) = read_fbrb(path).unwrap();
             for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();
                 eprintln!("{p}:{}: {r:?}", e.name);
@@ -137,7 +150,18 @@ mod tests {
             }
         }
         eprintln!("converted bundles: {repaired} movie(s) repaired, {left} left");
-        if let Some(pc) = std::env::var_os("OPFOR_FN2_PC") {
+        assert!(repaired + left > 0, "no movie in {list:?}");
+        let pc = std::env::var_os("OPFOR_FN2_PC")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                opfor_vfs::game_tier::in_stock(&[
+                    "Package/menu/main/mainmenu-00.fbrb",
+                    "Dist/win32/menu/main/mainmenu-00.fbrb",
+                ])
+                .into_iter()
+                .find(|p| p.is_file())
+            });
+        if let Some(pc) = pc {
             let (_, entries) = read_fbrb(Path::new(&pc)).unwrap();
             for e in entries.iter().filter(|e| e.type_name == "SwfMovie") {
                 let (out, r) = opfor_apt::fn2::repair_res(&e.data).unwrap();

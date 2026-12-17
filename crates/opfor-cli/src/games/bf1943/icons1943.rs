@@ -568,15 +568,24 @@ mod tests {
         );
     }
 
-    /// `OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb>`: DICE's own lists follow [`frame_times`] (every
+    /// `OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb>` (default: the stock game's): DICE's own lists follow [`frame_times`] (every
     /// MaxTime / MaxTimeBlink and frame Time); with `OPFOR_ICONS_BF1943=<a BF1943 ingame-00.fbrb>` too, its
     /// icons_data translates to classes whose shape is DICE's, every group ref resolving to a group; with
     /// `OPFOR_ICONS_BASELINE=<that bundle translated by FIX6's original tree writer>` the XML of the translation
     /// is identical to the baseline's, field for field.
     #[test]
-    #[ignore = "game: OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb> (+ OPFOR_ICONS_BF1943, _BASELINE)"]
+    #[ignore = "game: OPFOR_ICONS_STOCK=<stock mp_common ingame-00.fbrb> (default: the stock game's; + OPFOR_ICONS_BF1943, _BASELINE)"]
     fn real_data_matches_dice() {
-        let stock = std::ffi::OsString::from(opfor_vfs::game_tier::var("OPFOR_ICONS_STOCK"));
+        let Some(stock) = opfor_vfs::game_tier::input(
+            "OPFOR_ICONS_STOCK",
+            &opfor_vfs::game_tier::in_stock(&[
+                "Package/levels/mp_common/ingame-00.fbrb",
+                "Dist/win32/levels/mp_common/ingame-00.fbrb",
+            ]),
+        ) else {
+            return;
+        };
+        let stock = stock.into_os_string();
         let load_bytes = |p: &std::ffi::OsStr| -> Vec<u8> {
             let (_, entries) =
                 crate::bfbc1::read_fbrb(std::path::Path::new(p)).unwrap_or_else(|e| panic!("{p:?}: {e}"));

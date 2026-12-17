@@ -199,14 +199,19 @@ mod tests {
         assert!(patch_movie(&other, text, "t").is_err());
     }
 
-    /// `OPFOR_BF1943_MENU=<mainmenu-bf1943-x360.fbrb>` (the installed native menu, before this round's patch): both
-    /// files apply, the rows' constants read their texts, the purchase row's branch is gone and the label hides
-    /// itself; nothing is written.
+    /// `OPFOR_BF1943_MENU=<mainmenu-bf1943-x360.fbrb>` (default: the installed native menu): both files apply (an
+    /// installed menu has them already: none is applied twice), the rows' constants read their texts, the purchase
+    /// row's branch is gone and the label hides itself; nothing is written.
     #[test]
-    #[ignore = "game: OPFOR_BF1943_MENU=<unpatched mainmenu-bf1943-x360.fbrb>"]
+    #[ignore = "game: OPFOR_BF1943_MENU=<mainmenu-bf1943-x360.fbrb> (default: the installed one)"]
     fn applies_to_the_installed_menu() {
-        let p = opfor_vfs::game_tier::var("OPFOR_BF1943_MENU");
-        let (_, mut entries) = read_fbrb(Path::new(&p)).unwrap();
+        let Some(p) = opfor_vfs::game_tier::input(
+            "OPFOR_BF1943_MENU",
+            &opfor_vfs::game_tier::in_root(&["modules/bf1943/menu/main/mainmenu-bf1943-x360.fbrb"]),
+        ) else {
+            return;
+        };
+        let (_, mut entries) = read_fbrb(&p).unwrap();
         let n = patch_entries(&mut entries, "test").unwrap();
         eprintln!("{n} movie(s) patched");
         let nav = &entries[movie_index(&entries, "main_nav").unwrap()].data;

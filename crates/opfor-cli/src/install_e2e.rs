@@ -534,18 +534,20 @@ fn uninstall_core_reverts_the_core_steps_through_the_ledger() {
 }
 
 /// Game tier: the same core install on the real stock game (read only) into a temporary folder on the system drive,
-/// with BFO_ROOT's built host and xenolith; `input-maps` and `bfbc2-menus` run too. The stock folder is
-/// `OPFOR_BFBC2_DIR`, else the installer's default `C:\Games\Battlefield Bad Company 2`. Copies about 6 GB.
+/// with the install's built host and xenolith; `input-maps` and `bfbc2-menus` run too. The stock folder is
+/// `OPFOR_BFBC2_DIR`, else the installer's default `<system drive>\Games\Battlefield Bad Company 2`
+/// (`opfor_vfs::game_tier::stock_bfbc2`). Copies about 6 GB.
 #[test]
-#[ignore = "game: BFO_ROOT (engine/OPFOREngine.exe, utility/xenolith.exe) + stock BFBC2 (OPFOR_BFBC2_DIR)"]
+#[ignore = "game: BFO_ROOT (engine/OPFOREngine.exe, utility/xenolith.exe) + stock BFBC2 (OPFOR_BFBC2_DIR, default: the installer's)"]
 fn a_core_install_from_the_stock_game_installs_and_uninstalls() {
-    let _ = opfor_vfs::game_tier::root(); // BFO_ROOT must be set: the host and xenolith come from it
-    let bfbc2 = std::env::var_os("OPFOR_BFBC2_DIR")
-        .map_or_else(|| PathBuf::from(r"C:\Games\Battlefield Bad Company 2"), PathBuf::from);
-    assert!(
-        bfbc2.join("BFBC2Game.exe").is_file(),
-        "game tier: set OPFOR_BFBC2_DIR to the stock BFBC2 folder"
-    );
+    if opfor_vfs::game_tier::default_root().is_none() {
+        return opfor_vfs::game_tier::skip(
+            "no install (BFO_ROOT, or this checkout's): the host and xenolith come from it",
+        );
+    }
+    let Some(bfbc2) = opfor_vfs::game_tier::stock_bfbc2() else {
+        return opfor_vfs::game_tier::skip("no stock BFBC2 (OPFOR_BFBC2_DIR, or the installer's default folder)");
+    };
     let host = opfor_vfs::game_tier::path("OPFOR_HOST_EXE", "engine/OPFOREngine.exe");
     let xenolith = opfor_vfs::game_tier::path("OPFOR_XENOLITH_EXE", "utility/xenolith.exe");
     let stock_before = files_under(&bfbc2).len();
