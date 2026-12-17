@@ -1,0 +1,17 @@
+# opfor-cli's own stage sources (level_cache::OWN_STAGES): `stage <id> <version> <sha256>`.
+# Written by OPFOR_UPDATE_STAGE_LOCK=1 cargo test -p opfor-cli own_stage_sources; a
+# `no-output-change` line records a source change that keeps the stage's output.
+stage bfbc1.port.strip 1 c222ae29275597033fe7c12e3d1dbc2e75464f9b2bd61bcf04b957425196017d
+stage bfbc1.port.gamemode 1 ab6249a51d2f21122034600d09c95aa5ef9189e9b5f03356f8ca349a3ea7828f
+stage bfbc1.loader-ingame 1 dd90912b559427e4052db0b887ab7351d572195f54b9ef6d28e683328f7a5115
+stage bfbc1.streaming.filter 1 c222ae29275597033fe7c12e3d1dbc2e75464f9b2bd61bcf04b957425196017d
+stage fn2-fix 1 c22e2d1cef92684c07eddefe749dfcb5e365e54c052e32ca129cccdd19d76aa5
+stage refs-case 1 3af6c6b3173d465ebcede090a49687cdcc2c45434b6b33757ceddfe332eb1b3d
+stage era-tags 1 fa0b052f5ab5115f447b620cf12d490e4d7c2d2f61d3c8a071aae29ea4bb537e
+stage bfbc1.ui-parity 1 dffd856425ce6319670eb27077e53039b374549b92ca4f95717f3dac05cc6c5c
+stage bfbc1.movies 1 23758a46e218b8384563774bc49c6f6e376d03f78b46058cb5fa37651871f237
+stage bfbc1.mp-loaders 1 23758a46e218b8384563774bc49c6f6e376d03f78b46058cb5fa37651871f237
+stage navmesh-inject.bfbc1 1 23758a46e218b8384563774bc49c6f6e376d03f78b46058cb5fa37651871f237
+stage era-parity.bfbc1 1 39edf95bea07207bfa4d4209cd1084d8015b9a4d6ff2e2e069a02a4b047581a6
+stage gm3-data 1 3b200de74cd7b51f359828b820e930c9759c3d584c5e61b4409f631ad0fe2579
+stage mp-navmeshes 1 5cf15d4c2ce2cbf16a09b7557b7a144a162bdc74e132697831054338702cbf8b

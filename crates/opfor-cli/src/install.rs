@@ -292,6 +292,9 @@ pub struct InstallOpts {
     /// staging steps and the other eras are skipped, so manifests, menus and other modules stay as they are.
     pub only: Vec<EraScope>,
     pub repair: bool,
+    /// `--rebuild <era>[:<level>,...]` values (round ISK-2): the BFBC1 port re-runs those levels whatever the
+    /// per-level cache says (`level_cache::Force`); `--repair` forces every level.
+    pub rebuild: Vec<String>,
     pub dry_run: bool,
     pub json: bool,
 }
@@ -847,7 +850,13 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
                 let dep_rerunning = spec.deps.iter().any(|d| will_run.contains(d));
                 let outputs_present = !outputs.is_empty() && outputs.iter().all(|p| p.exists());
                 let outputs_current = outputs_current(spec.id, &opts.opfor);
+                // `--rebuild bfbc1[:...]` enters the port, which then forces only what was named (ISK-2)
+                let rebuild = spec.id == "bfbc1-port"
+                    && crate::level_cache::Force::parse(&opts.rebuild, "bfbc1")
+                        .is_ok_and(|f| f.all || !f.items.is_empty());
                 let cached_ok = !opts.repair
+                    && !rebuild
+                    && !crate::level_cache::no_cache_env()
                     && !dep_rerunning
                     && spec.id != "preflight"
                     && cache.entries.get(spec.id) == Some(&input_hash)
@@ -1015,7 +1024,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         }
         "bfbc1-port" => {
             let iso = opts.bfbc1_iso.as_ref().ok_or("bfbc1-port requires --bfbc1-iso")?;
-            let a = vec![
+            let mut a = vec![
                 "--iso".into(),
                 iso.display().to_string(),
                 "--bfbc2".into(),
@@ -1025,6 +1034,16 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
                 "--mode".into(),
                 opts.bfbc1_mode.clone(),
             ];
+            // the per-level cache inside the port skips current levels; --repair forces them all (ISK-2)
+            let forced = if opts.repair {
+                vec!["bfbc1".to_owned()]
+            } else {
+                opts.rebuild.clone()
+            };
+            for v in forced {
+                a.push("--rebuild".into());
+                a.push(v);
+            }
             crate::port::cmd_port_bfbc1(&opts.opfor, &a)
         }
         "bfbc1-ui-parity" => {
@@ -1460,6 +1479,9 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
     let bfbc1_mode = flag_val(args, "--bfbc1-mode")
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "all".to_string());
+    let rebuild = crate::level_cache::rebuild_values(args);
+    // an unknown era is refused before anything runs
+    crate::level_cache::Force::parse(&rebuild, "bfbc1")?;
     let ww2_weapon_shaders = flag_val(args, "--ww2-weapon-shaders")
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "donor".to_string());
@@ -1484,6 +1506,7 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
             None => Vec::new(),
         },
         repair: args.iter().any(|a| a == "--repair"),
+        rebuild,
         dry_run,
         json,
     })
@@ -1524,6 +1547,16 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
         return Ok(());
     }
 
+    // ISK-2: the BFBC1 levels whose installed state is as recorded before this install; with the levels the port
+    // handles, their final state (after this install's in-place passes) is recorded at the end
+    let port_planned = plan
+        .iter()
+        .any(|s| s.spec.id == "bfbc1-port" && s.action == StepAction::Run);
+    let mut bfbc1_current = if opts.enable_bfbc1 {
+        crate::level_cache::verified_bfbc1_levels(&opfor)
+    } else {
+        BTreeSet::new()
+    };
     let total = plan.len();
     for (idx, step) in plan.iter().enumerate() {
         let num = idx + 1;
@@ -1538,6 +1571,9 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
         }
         println!("[{num}/{total}] {:18} RUN - {}", step.spec.id, step.spec.label);
         run_step(step.spec.id, opts)?;
+        if step.spec.id == "bfbc1-port" {
+            bfbc1_current.extend(crate::port::bfbc1_levels_for_mode(&opts.bfbc1_mode, ""));
+        }
         if step.spec.id != "preflight" {
             cache.entries.insert(step.spec.id.to_string(), step.input_hash.clone());
             cache.save(&opfor)?;
@@ -1550,6 +1586,10 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
             crate::input_maps::base_dir(&opfor).display(),
             missing.join(", ")
         ));
+    }
+    if port_planned || !bfbc1_current.is_empty() {
+        let n = crate::level_cache::refresh_finals(&opfor, &bfbc1_current)?;
+        println!("[install] BFBC1 level cache: final state recorded for {n} level(s)");
     }
     println!("[install] Complete.");
     Ok(())
@@ -1598,6 +1638,7 @@ mod tests {
             enable_bf1943plus: false,
             only: Vec::new(),
             repair: false,
+            rebuild: Vec::new(),
             dry_run: true,
             json: false,
         }

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
 
 use crate::bfbc1::{FbrbEntry, copy_iso_range, flag_val, index_iso, read_fbrb, write_fbrb};
 
@@ -1622,30 +1623,36 @@ pub(crate) fn bfbc1_levels_for_mode(mode: &str, levels_arg: &str) -> Vec<String>
     }
 }
 
+/// `opfor-cli port-bfbc1`: ports BFBC1's levels from the disc image through `xenolith.exe`, each level's sub-steps
+/// skipped when the per-level cache (`ledger\level-cache.json`, [`crate::level_cache`], round ISK-2) holds them current:
+/// - **raw**: an extracted Xbox bundle is used only when its SHA-256 equals the disc entry's (it was size only);
+/// - **terrain**, **vo**: one `port-fbrb` each, keyed on the raw bundle and `port-fbrb`'s stage versions;
+/// - **group** (level-00, the ui bundles, loader/ingame, the description in `cache\startup-00.fbrb`): keyed first on
+///   the `port-fbrb` step's inputs; when they changed, `port-fbrb` runs and its output hash decides (early cutoff:
+///   dedup, shaders and loader are skipped when it is unchanged and the rest of the inputs are too);
+/// - **streaming** (module): the streaming bundle, keyed on the raw streams and every level's raw wave bundles.
+///
+/// Every skip also needs the installed outputs to hash to the recorded final SHA-256. `--rebuild bfbc1[:<lv>,...]`
+/// (`streaming` names the streaming bundle) or `OPFOR_NO_STEP_CACHE=1` forces runs. The log has one `[timing]` line
+/// per part that ran.
 pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String> {
+    use crate::level_cache::{self as lc, Force, LevelCache, Versions};
+
     let iso_path = flag_val(args, "--iso")
         .or_else(|| crate::datapath::bfbc1_iso(default_root))
-        .ok_or("usage: opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all] [--levels a,b] [--skip-streaming]")?;
+        .ok_or("usage: opfor-cli port-bfbc1 --iso <bfbc1.iso> --bfbc2 <dir> --opfor <dir> [--mode oasis|mp|sp|all] [--levels a,b] [--skip-streaming] [--rebuild bfbc1[:<level>,...]]")?;
     let bfbc2_dir = flag_val(args, "--bfbc2").ok_or("missing --bfbc2 <dir>")?;
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
     let mode = flag_str(args, "--mode").unwrap_or_else(|| "oasis".into());
     let levels_arg = flag_str(args, "--levels").unwrap_or_default();
     let skip_streaming = has_flag(args, "--skip-streaming");
+    let force = Force::from_args(args, "bfbc1")?;
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
     let bfbc2_exe = bfbc2_dir.join("BFBC2Game.exe");
-    let mp_common = bfbc2_dir
-        .join("Dist")
-        .join("win32")
-        .join("levels")
-        .join("mp_common")
-        .join("level-00.fbrb");
-    let sp_common = bfbc2_dir
-        .join("Dist")
-        .join("win32")
-        .join("levels")
-        .join("sp_common")
-        .join("level-00.fbrb");
+    let win32 = bfbc2_dir.join("Dist").join("win32");
+    let mp_common = win32.join("levels").join("mp_common").join("level-00.fbrb");
+    let sp_common = win32.join("levels").join("sp_common").join("level-00.fbrb");
     if !xenolith.is_file() {
         return Err(format!("Missing {}", xenolith.display()));
     }
@@ -1659,47 +1666,70 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     fs::create_dir_all(&raw_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&mod_dir).map_err(|e| e.to_string())?;
 
+    let t_all = Instant::now();
+    let versions = Versions::resolve(&xenolith)?;
+    println!("[cache] {}", versions.summary);
+    if force.all {
+        println!("[cache] every BFBC1 level forced (--rebuild / {}=1)", lc::ENV_NO_CACHE);
+    } else if !force.items.is_empty() {
+        println!(
+            "[cache] forced: {}",
+            force.items.iter().cloned().collect::<Vec<_>>().join(", ")
+        );
+    }
+    let mut cache = LevelCache::load(&opfor_dir);
+
     println!("[Stage 1/3] Indexing BFBC1 ISO (read-only): {}", iso_path.display());
     let iso_idx = index_iso(&iso_path)?;
     println!("  Indexed {} files on Xbox 360 disc.", iso_idx.files.len());
 
     let levels = bfbc1_levels_for_mode(&mode, &levels_arg);
 
+    // the raw Xbox bundles: reused only when their content is the disc entry's (ISK-2 R7: it was size only)
     let streaming_rel = "dist/xenon/streaming_sounds-00.fbrb";
     let streaming_path = raw_dir.join(streaming_rel.replace('/', "\\"));
+    let t_raw = Instant::now();
+    let mut raw_sha: BTreeMap<String, String> = BTreeMap::new();
     {
-        let mut fp = File::open(&iso_path).map_err(|e| format!("open ISO: {e}"))?;
-        if !skip_streaming
-            && let Some(&(off, sz)) = iso_idx.files.get(streaming_rel)
-            && !streaming_path.is_file()
-        {
-            if let Some(p) = streaming_path.parent() {
-                fs::create_dir_all(p).map_err(|e| e.to_string())?;
-            }
-            let mut out = File::create(&streaming_path).map_err(|e| e.to_string())?;
-            copy_iso_range(&mut fp, off, sz, &mut out)?;
+        let mut wanted: Vec<String> = Vec::new();
+        if !skip_streaming {
+            wanted.push(streaming_rel.to_owned());
         }
         for lv in &levels {
-            for sub in [
-                "level-00.fbrb",
-                "terrain-00.fbrb",
-                "vo/en-00.fbrb",
-                "ui/singleplayer-00.fbrb",
-                "ui/multiplayer-00.fbrb",
-            ] {
-                let rel = format!("dist/xenon/levels/{lv}/{sub}");
-                if let Some(&(off, sz)) = iso_idx.files.get(&rel) {
-                    let dst = raw_dir.join(rel.replace('/', "\\"));
-                    if !dst.is_file() || fs::metadata(&dst).map_or(0, |m| m.len()) != sz {
-                        if let Some(p) = dst.parent() {
-                            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-                        }
-                        let mut out = File::create(&dst).map_err(|e| e.to_string())?;
-                        copy_iso_range(&mut fp, off, sz, &mut out)?;
-                    }
-                }
+            for sub in BFBC1_RAW_SUBS {
+                wanted.push(format!("dist/xenon/levels/{lv}/{sub}"));
             }
         }
+        let mut fp = File::open(&iso_path).map_err(|e| format!("open ISO: {e}"))?;
+        let mut extracted = 0usize;
+        for rel in wanted {
+            let Some(&(off, sz)) = iso_idx.files.get(&rel) else {
+                continue;
+            };
+            let dst = raw_dir.join(rel.replace('/', "\\"));
+            let want = cache.memo_range(&iso_path, off, sz)?;
+            let current =
+                dst.is_file() && fs::metadata(&dst).is_ok_and(|m| m.len() == sz) && lc::sha_file(&dst)? == want;
+            if !current {
+                if let Some(p) = dst.parent() {
+                    fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                }
+                let mut out = File::create(&dst).map_err(|e| e.to_string())?;
+                copy_iso_range(&mut fp, off, sz, &mut out)?;
+                drop(out);
+                let got = lc::sha_file(&dst)?;
+                if got != want {
+                    return Err(format!("{}: extracted {got}, the disc entry is {want}", dst.display()));
+                }
+                extracted += 1;
+            }
+            raw_sha.insert(rel, want);
+        }
+        println!(
+            "  [timing] raw {:.1}s ({} bundle(s) checked, {extracted} extracted)",
+            t_raw.elapsed().as_secs_f64(),
+            raw_sha.len()
+        );
     }
 
     let havok_tpl = work_dir.join("havok_550_master_template.res");
@@ -1709,33 +1739,87 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     }
 
     let startup_fbrb = opfor_dir.join("cache").join("startup-00.fbrb");
+    let donors_dir = opfor_dir.join("work").join("shader_donors");
     let pid = std::process::id();
     let tmp_port = std::env::temp_dir().join(format!("opfor_bfbc1_port_{pid}.fbrb"));
     let tmp_dedup = std::env::temp_dir().join(format!("opfor_bfbc1_dedup_{pid}.fbrb"));
+
+    // the inputs every level shares, hashed once (BFBC2's files through the memo)
+    let shared = Bfbc1Shared {
+        bfbc2_exe: cache.memo_file(&bfbc2_exe)?,
+        havok_template: lc::sha_file(&havok_tpl)?,
+        mp_common: cache.memo_file(&mp_common)?,
+        sp_common: if sp_common.is_file() {
+            Some(cache.memo_file(&sp_common)?)
+        } else {
+            None
+        },
+        tex: [
+            ("tex:sp_common", sp_common.clone()),
+            ("tex:mp_common", mp_common.clone()),
+            ("tex:startup", win32.join("async").join("startup-00.fbrb")),
+            ("tex:overlay", win32.join("overlay-00.fbrb")),
+            (
+                "donor:sp_02_loader",
+                win32.join("levels").join("sp_02").join("loader-00.fbrb"),
+            ),
+            (
+                "donor:sp_02_ingame",
+                win32.join("levels").join("sp_02").join("ingame-00.fbrb"),
+            ),
+            (
+                "donor:mp_001_loader",
+                win32.join("levels").join("mp_001").join("loader-00.fbrb"),
+            ),
+            (
+                "donor:mp_001_ingame",
+                win32.join("levels").join("mp_001").join("ingame-00.fbrb"),
+            ),
+        ]
+        .into_iter()
+        .map(|(k, p)| cache.memo_file(&p).map(|h| (k.to_owned(), h)))
+        .collect::<Result<Vec<_>, _>>()?,
+    };
+    let mut donors = shader_donors_id(&mut cache, &donors_dir)?;
+    // outputs whose recorded final state was verified this run (the post passes leave them alone)
+    let mut settled_skips: HashSet<PathBuf> = HashSet::new();
+    let mut ran_any = false;
 
     println!(
         "[Stage 2/3] Porting {} BFBC1 level(s) via xenolith.exe...",
         levels.len()
     );
     for (idx, lv) in levels.iter().enumerate() {
+        let t_lv = Instant::now();
         let lv_mod_dir = mod_dir.join("levels").join(lv);
         fs::create_dir_all(&lv_mod_dir).map_err(|e| e.to_string())?;
-        let raw_lvl = raw_dir
-            .join("dist")
-            .join("xenon")
-            .join("levels")
-            .join(lv)
-            .join("level-00.fbrb");
-        let raw_ter = raw_dir
-            .join("dist")
-            .join("xenon")
-            .join("levels")
-            .join(lv)
-            .join("terrain-00.fbrb");
-
+        let raw_lv_dir = raw_dir.join("dist").join("xenon").join("levels").join(lv);
+        let raw_rel = |sub: &str| format!("dist/xenon/levels/{lv}/{sub}");
+        let out_rel = |sub: &str| format!("levels/{lv}/{sub}");
+        let forced = force.hits(lv);
         println!("\n=== [{}/{}] {lv} ===", idx + 1, levels.len());
-        if raw_ter.is_file() {
-            let out_ter = run_xenolith(
+
+        // terrain-00 and vo/en-00: one port-fbrb each, read by nothing else in the port
+        for (sub_id, sub) in [("terrain", "terrain-00.fbrb"), ("vo", "vo/en-00.fbrb")] {
+            let Some(rsha) = raw_sha.get(&raw_rel(sub)).cloned() else {
+                cache.remove_sub("bfbc1", lv, sub_id);
+                continue;
+            };
+            let key = lc::bundle_key(&versions, sub_id, &rsha);
+            let rec = cache.sub("bfbc1", lv, sub_id);
+            if !forced && rec.is_some_and(|r| r.key == key && lc::finals_ok(r, &mod_dir)) {
+                if rec.is_some_and(|r| r.settled) {
+                    settled_skips.insert(lc::under(&mod_dir, &out_rel(sub)));
+                }
+                println!("  {sub}: cached");
+                continue;
+            }
+            let dst = lv_mod_dir.join(sub.replace('/', "\\"));
+            if let Some(p) = dst.parent() {
+                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            let t = Instant::now();
+            let out = run_xenolith(
                 &xenolith,
                 &[
                     "port-fbrb".into(),
@@ -1743,26 +1827,87 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                     "bfbc1".into(),
                     "--platform".into(),
                     "x360".into(),
-                    raw_ter.display().to_string(),
-                    lv_mod_dir.join("terrain-00.fbrb").display().to_string(),
+                    raw_lv_dir.join(sub.replace('/', "\\")).display().to_string(),
+                    dst.display().to_string(),
                 ],
             )?;
-            println!("  terrain-00: {out_ter}");
+            let ms = elapsed_ms(t);
+            println!("  {sub}: {out}");
+            println!("  [timing] {lv} {sub_id} {:.1}s", ms as f64 / 1000.0);
+            ran_any = true;
+            let rel = out_rel(sub);
+            cache.set_sub(
+                "bfbc1",
+                lv,
+                sub_id,
+                lc::SubRec {
+                    key,
+                    outputs: lc::hash_outputs(&mod_dir, &[rel])?,
+                    timings_ms: BTreeMap::from([("port-fbrb".to_owned(), ms)]),
+                    ..lc::SubRec::default()
+                },
+            );
+            cache.save(&opfor_dir)?;
         }
 
-        for sub in ["vo/en-00.fbrb", "ui/singleplayer-00.fbrb", "ui/multiplayer-00.fbrb"] {
-            let raw_sub = raw_dir
-                .join("dist")
-                .join("xenon")
-                .join("levels")
-                .join(lv)
-                .join(sub.replace('/', "\\"));
-            if raw_sub.is_file() {
-                let dst_sub = lv_mod_dir.join(sub.replace('/', "\\"));
-                if let Some(p) = dst_sub.parent() {
-                    fs::create_dir_all(p).map_err(|e| e.to_string())?;
-                }
-                let out_sub = run_xenolith(
+        let raw_lvl = raw_lv_dir.join("level-00.fbrb");
+        if let Some(lvl_sha) = raw_sha.get(&raw_rel("level-00.fbrb")).cloned() {
+            let is_sp = lv.starts_with("sp_");
+            let donor = if is_sp { "SP_02" } else { "MP_012GR" };
+            // SP levels stack on `sp_common/level-00.fbrb` (opfor-vfs/src/manifest.rs), while MP
+            // levels stack on `mp_common/level-00.fbrb`. Deduplicating SP levels against `mp_common`
+            // stripped `mp_common`-only vehicle Havok assets (`ah60_havok.res`, `f18_havok.res`,
+            // `m1a2`, `t90`) that `sp_common` lacks, leaving null vehicle physics bodies at runtime.
+            let (dedup_common, common_sha) = match (&shared.sp_common, is_sp) {
+                (Some(h), true) => (&sp_common, h.clone()),
+                _ => (&mp_common, shared.mp_common.clone()),
+            };
+            let port_key = lc::port_key(&versions, &lvl_sha, &shared.bfbc2_exe, &shared.havok_template);
+
+            // what register-level would write for this level now (on a copy: the shared startup is left alone
+            // unless the group runs)
+            let reg_desc = if startup_fbrb.is_file() {
+                Some(registered_desc(&xenolith, &startup_fbrb, lv, donor)?)
+            } else {
+                None
+            };
+            let inputs = lc::GroupInputs {
+                level: lv.clone(),
+                common: common_sha,
+                shared: shared.tex.clone(),
+                ui_raw: ["ui/singleplayer-00.fbrb", "ui/multiplayer-00.fbrb"]
+                    .iter()
+                    .map(|s| {
+                        (
+                            format!("raw:{s}"),
+                            raw_sha.get(&raw_rel(s)).cloned().unwrap_or_else(|| "none".into()),
+                        )
+                    })
+                    .collect(),
+            };
+            let group_key = |port_out: &str, desc: Option<&[u8]>, donors: &str| {
+                lc::group_key(&versions, &inputs, port_out, desc, donors)
+            };
+            let rec = cache.sub("bfbc1", lv, "group").cloned();
+            let desc_now = lc::desc_sha(&startup_fbrb, lv);
+            let finals = rec
+                .as_ref()
+                .is_some_and(|r| r.desc_sha256 == desc_now && lc::finals_ok(r, &mod_dir));
+            let mut timings: BTreeMap<String, u64> = BTreeMap::new();
+            let mut skip_group = false;
+            let mut port_out: Option<String> = None;
+            if !forced
+                && finals
+                && let Some(r) = &rec
+                && r.port_key.as_deref() == Some(port_key.as_str())
+                && let Some(po) = &r.port_out_sha256
+                && r.key == group_key(po, reg_desc.as_deref(), &donors)
+            {
+                skip_group = true;
+                println!("  level-00, ui, loader/ingame: cached");
+            } else {
+                let t = Instant::now();
+                let out_lvl = run_xenolith(
                     &xenolith,
                     &[
                         "port-fbrb".into(),
@@ -1770,207 +1915,249 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
                         "bfbc1".into(),
                         "--platform".into(),
                         "x360".into(),
-                        raw_sub.display().to_string(),
-                        dst_sub.display().to_string(),
+                        "--havok-exe".into(),
+                        bfbc2_exe.display().to_string(),
+                        "--havok-template".into(),
+                        havok_tpl.display().to_string(),
+                        raw_lvl.display().to_string(),
+                        tmp_port.display().to_string(),
                     ],
                 )?;
-                println!("  {sub}: {out_sub}");
+                timings.insert("port-fbrb".into(), elapsed_ms(t));
+                println!("  level-00 port: {out_lvl}");
+                let po = lc::sha_file(&tmp_port)?;
+                println!(
+                    "  [timing] {lv} level-00 port-fbrb {:.1}s",
+                    timings["port-fbrb"] as f64 / 1000.0
+                );
+                if !forced
+                    && finals
+                    && versions.early_cutoff(lc::PORT_FBRB_STAGES)
+                    && rec
+                        .as_ref()
+                        .is_some_and(|r| r.key == group_key(&po, reg_desc.as_deref(), &donors))
+                {
+                    skip_group = true;
+                    let _ = fs::remove_file(&tmp_port);
+                    println!(
+                        "  level-00 port output unchanged ({}): early cutoff, dedup / shaders / loader skipped",
+                        &po[..12]
+                    );
+                    if let Some(mut r) = rec.clone() {
+                        r.port_key = Some(port_key.clone());
+                        r.port_out_sha256 = Some(po.clone());
+                        cache.set_sub("bfbc1", lv, "group", r);
+                        cache.save(&opfor_dir)?;
+                    }
+                }
+                port_out = Some(po);
             }
-        }
 
-        if raw_lvl.is_file() {
-            let is_sp = lv.starts_with("sp_");
-            let mut desc_dbx: Option<Vec<u8>> = None;
-            if startup_fbrb.is_file() {
-                let donor = if is_sp { "SP_02" } else { "MP_012GR" };
-                let reg_out = run_xenolith(
+            if skip_group {
+                if rec.as_ref().is_some_and(|r| r.settled) {
+                    for rel in rec.iter().flat_map(|r| r.outputs.keys()) {
+                        settled_skips.insert(lc::under(&mod_dir, rel));
+                    }
+                }
+            } else {
+                ran_any = true;
+                let po = port_out.unwrap_or_default();
+                // the ui bundles (loader/ingame reads them)
+                let t = Instant::now();
+                for sub in ["ui/singleplayer-00.fbrb", "ui/multiplayer-00.fbrb"] {
+                    let raw_sub = raw_lv_dir.join(sub.replace('/', "\\"));
+                    if raw_sha.contains_key(&raw_rel(sub)) && raw_sub.is_file() {
+                        let dst_sub = lv_mod_dir.join(sub.replace('/', "\\"));
+                        if let Some(p) = dst_sub.parent() {
+                            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                        }
+                        let out_sub = run_xenolith(
+                            &xenolith,
+                            &[
+                                "port-fbrb".into(),
+                                "--game".into(),
+                                "bfbc1".into(),
+                                "--platform".into(),
+                                "x360".into(),
+                                raw_sub.display().to_string(),
+                                dst_sub.display().to_string(),
+                            ],
+                        )?;
+                        println!("  {sub}: {out_sub}");
+                    }
+                }
+                timings.insert("ui".into(), elapsed_ms(t));
+
+                let t = Instant::now();
+                let mut desc_dbx: Option<Vec<u8>> = None;
+                if startup_fbrb.is_file() {
+                    let reg_out = run_xenolith(
+                        &xenolith,
+                        &[
+                            "register-level".into(),
+                            startup_fbrb.display().to_string(),
+                            lv.clone(),
+                            donor.into(),
+                        ],
+                    )?;
+                    println!("  startup: {reg_out}");
+                    let (_, st_entries) = read_fbrb(&startup_fbrb)?;
+                    let want = format!("levels/{lv}_description.dbx");
+                    desc_dbx = st_entries
+                        .into_iter()
+                        .find(|e| e.name.eq_ignore_ascii_case(&want))
+                        .map(|e| e.data);
+                }
+                timings.insert("register".into(), elapsed_ms(t));
+
+                let t = Instant::now();
+                let out_dedup = run_xenolith(
                     &xenolith,
                     &[
-                        "register-level".into(),
-                        startup_fbrb.display().to_string(),
-                        lv.clone(),
-                        donor.into(),
+                        "dedup-fbrb".into(),
+                        tmp_port.display().to_string(),
+                        dedup_common.display().to_string(),
+                        tmp_dedup.display().to_string(),
                     ],
                 )?;
-                println!("  startup: {reg_out}");
-                let (_, st_entries) = read_fbrb(&startup_fbrb)?;
-                let want = format!("levels/{lv}_description.dbx");
-                desc_dbx = st_entries
-                    .into_iter()
-                    .find(|e| e.name.eq_ignore_ascii_case(&want))
-                    .map(|e| e.data);
-            }
+                println!("  level-00 dedup: {out_dedup}");
+                timings.insert("dedup".into(), elapsed_ms(t));
 
-            let out_lvl = run_xenolith(
-                &xenolith,
-                &[
-                    "port-fbrb".into(),
-                    "--game".into(),
-                    "bfbc1".into(),
-                    "--platform".into(),
-                    "x360".into(),
-                    "--havok-exe".into(),
-                    bfbc2_exe.display().to_string(),
-                    "--havok-template".into(),
-                    havok_tpl.display().to_string(),
-                    raw_lvl.display().to_string(),
-                    tmp_port.display().to_string(),
-                ],
-            )?;
-            println!("  level-00 port: {out_lvl}");
-            // SP levels stack on `sp_common/level-00.fbrb` (opfor-vfs/src/manifest.rs), while MP
-            // levels stack on `mp_common/level-00.fbrb`. Deduplicating SP levels against `mp_common`
-            // stripped `mp_common`-only vehicle Havok assets (`ah60_havok.res`, `f18_havok.res`,
-            // `m1a2`, `t90`) that `sp_common` lacks, leaving null vehicle physics bodies at runtime.
-            let dedup_common = if is_sp && sp_common.is_file() {
-                &sp_common
-            } else {
-                &mp_common
-            };
-            let out_dedup = run_xenolith(
-                &xenolith,
-                &[
-                    "dedup-fbrb".into(),
-                    tmp_port.display().to_string(),
-                    dedup_common.display().to_string(),
-                    tmp_dedup.display().to_string(),
-                ],
-            )?;
-            println!("  level-00 dedup: {out_dedup}");
+                let t = Instant::now();
+                let lv_bundle = lv_mod_dir.join("level-00.fbrb");
+                strip_and_write_level(lv, &tmp_dedup, desc_dbx.as_deref(), &lv_bundle)?;
+                let _ = fs::remove_file(&tmp_port);
+                let _ = fs::remove_file(&tmp_dedup);
+                timings.insert("strip".into(), elapsed_ms(t));
 
-            let (ver, entries) = read_fbrb(&tmp_dedup)?;
-            let target_desc_key = format!("levels/{lv}_description.dbx");
-            // SETUP-SH1: strip console/stale shader databases without appending `mp_012gr` donor DBs;
-            // `xenolith bfbc1-level-shaders` below builds the level's own Dx9/Dx10/Dx11 shader DBs
-            // and DICE-style `shaders.dbx` directly from the level's `shaders.dbx` GUIDs.
-            let mut out_entries = Vec::with_capacity(entries.len());
-            let mut stripped = 0usize;
-            for e in entries {
-                if matches!(
-                    e.type_name.as_str(),
-                    "XenonVertexShader"
-                        | "XenonPixelShader"
-                        | "ShaderDatabase"
-                        | "Dx9ShaderDatabase"
-                        | "Dx10ShaderDatabase"
-                        | "Dx11ShaderDatabase"
-                ) {
-                    stripped += 1;
-                    continue;
+                // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
+                // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
+                // DICE-style shaders.dbx; every console database stripped. The stock donor databases are cached once in
+                // work\shader_donors, the folder bfbc1-mainmenu's Gunrack build uses too (round PORT-FRESH1: the two
+                // identical 1 GB caches, work\bfbc1\shader_donors and work\shader_donors, are one).
+                let t = Instant::now();
+                let out_sh = run_xenolith(
+                    &xenolith,
+                    &[
+                        "bfbc1-level-shaders".into(),
+                        raw_lvl.display().to_string(),
+                        lv_bundle.display().to_string(),
+                        bfbc2_dir.display().to_string(),
+                        donors_dir.display().to_string(),
+                        lv_bundle.display().to_string(),
+                    ],
+                )?;
+                for l in out_sh.lines().filter(|l| l.contains(" programs | ")) {
+                    println!("  shaders {l}");
                 }
-                if e.name.eq_ignore_ascii_case(&target_desc_key)
-                    && let Some(ref dbytes) = desc_dbx
-                {
-                    out_entries.push(FbrbEntry::new(e.name, e.type_name, dbytes.clone()).with_flags(e.flags));
-                    continue;
-                }
-                out_entries.push(e);
-            }
-            // BFBC1's LevelDescription has no GameMode: the running level's description takes the registered one's
-            // (0x74EAB3 read a null GameMode at load, fix5 D2)
-            if let Some(ref dbytes) = desc_dbx {
-                let set = crate::level_gamemode::fix_entries(lv, &mut out_entries, dbytes)?;
-                println!(
-                    "  level-00 GameMode: {}",
-                    if set {
-                        "set from the registered description"
-                    } else {
-                        "already set"
+                let kept = out_sh.lines().filter(|l| l.contains("kept on donor")).count();
+                println!("  shaders: {kept} entries kept on donor");
+                timings.insert("shaders".into(), elapsed_ms(t));
+                // the step fills the donor cache when it lacks a donor: key the record on what it read
+                donors = shader_donors_id(&mut cache, &donors_dir)?;
+
+                // Author native PC loader-00.fbrb (BFBC1 ported loading music + PC Bink fallback)
+                // and ingame-00.fbrb (BFBC1 ported minimap ITexture + .dbx) instead of stock placeholders.
+                let t = Instant::now();
+                if let Err(e) = author_bfbc1_loader_ingame(lv, &lv_mod_dir, &bfbc2_dir, &startup_fbrb, &xenolith) {
+                    println!("  warning: native loader/ingame authoring failed ({e}), falling back to donor copy");
+                    let donor_sub = if is_sp { "sp_02" } else { "mp_001" };
+                    let standalone_donor = win32.join("levels").join(donor_sub);
+                    for sub in ["loader-00.fbrb", "ingame-00.fbrb"] {
+                        let dst_sub = lv_mod_dir.join(sub);
+                        let src_sub = standalone_donor.join(sub);
+                        if !dst_sub.is_file() && src_sub.is_file() {
+                            fs::copy(&src_sub, &dst_sub).map_err(|e| e.to_string())?;
+                        }
                     }
+                }
+                timings.insert("loader".into(), elapsed_ms(t));
+                for (part, ms) in &timings {
+                    println!("  [timing] {lv} {part} {:.1}s", *ms as f64 / 1000.0);
+                }
+
+                let outputs: Vec<String> = BFBC1_GROUP_OUTPUTS.iter().map(|s| out_rel(s)).collect();
+                cache.set_sub(
+                    "bfbc1",
+                    lv,
+                    "group",
+                    lc::SubRec {
+                        key: group_key(&po, desc_dbx.as_deref(), &donors),
+                        outputs: lc::hash_outputs(&mod_dir, &outputs)?,
+                        port_key: Some(port_key),
+                        port_out_sha256: Some(po),
+                        desc_sha256: lc::desc_sha(&startup_fbrb, lv),
+                        settled: false,
+                        timings_ms: timings,
+                    },
                 );
+                cache.save(&opfor_dir)?;
             }
-            let lv_bundle = lv_mod_dir.join("level-00.fbrb");
-            write_fbrb(&lv_bundle, ver, &out_entries, true)?;
-            let _ = fs::remove_file(&tmp_port);
-            let _ = fs::remove_file(&tmp_dedup);
-            println!(
-                "  level-00 final: {} entries (stripped_shaders={stripped})",
-                out_entries.len()
-            );
-            // Round SC1: the level's own PC databases, rebuilt from its Xbox database (BFBC2 donors merged for its
-            // meshes, its parts on their PC layouts, its shaders translated on Dx9 / Dx10 / Dx11) and named by a
-            // DICE-style shaders.dbx; every console database stripped. The stock donor databases are cached once in
-            // work\shader_donors, the folder bfbc1-mainmenu's Gunrack build uses too (round PORT-FRESH1: the two
-            // identical 1 GB caches, work\bfbc1\shader_donors and work\shader_donors, are one).
-            let out_sh = run_xenolith(
-                &xenolith,
-                &[
-                    "bfbc1-level-shaders".into(),
-                    raw_lvl.display().to_string(),
-                    lv_bundle.display().to_string(),
-                    bfbc2_dir.display().to_string(),
-                    opfor_dir.join("work").join("shader_donors").display().to_string(),
-                    lv_bundle.display().to_string(),
-                ],
-            )?;
-            for l in out_sh.lines().filter(|l| l.contains(" programs | ")) {
-                println!("  shaders {l}");
-            }
-            let kept = out_sh.lines().filter(|l| l.contains("kept on donor")).count();
-            println!("  shaders: {kept} entries kept on donor");
+        } else {
+            cache.remove_sub("bfbc1", lv, "group");
         }
 
-        // Author native PC loader-00.fbrb (BFBC1 ported loading music + PC Bink fallback)
-        // and ingame-00.fbrb (BFBC1 ported minimap ITexture + .dbx) instead of stock placeholders.
-        if let Err(e) = author_bfbc1_loader_ingame(lv, &lv_mod_dir, &bfbc2_dir, &startup_fbrb, &xenolith) {
-            println!("  warning: native loader/ingame authoring failed ({e}), falling back to donor copy");
-            let donor_sub = if lv.starts_with("sp_") { "sp_02" } else { "mp_001" };
-            let standalone_donor = bfbc2_dir.join("Dist").join("win32").join("levels").join(donor_sub);
-            for sub in ["loader-00.fbrb", "ingame-00.fbrb"] {
-                let dst_sub = lv_mod_dir.join(sub);
-                let src_sub = standalone_donor.join(sub);
-                if !dst_sub.is_file() && src_sub.is_file() {
-                    fs::copy(&src_sub, &dst_sub).map_err(|e| e.to_string())?;
-                }
-            }
-        }
-
-        let bm_path = opfor_dir.join("cache").join("bundleManifest");
-        if bm_path.is_file() {
-            let text = fs::read_to_string(&bm_path).map_err(|e| e.to_string())?;
-            let mut bm_lines: Vec<String> = text.lines().map(ToOwned::to_owned).collect();
-            let mut seen: HashSet<String> = bm_lines
-                .iter()
-                .filter_map(|l| l.split('\t').next().map(|k| k.trim().to_ascii_lowercase()))
-                .filter(|k| !k.is_empty())
-                .collect();
-            let mut added = false;
-            for (sub_key, fbrb_rel) in [
-                ("level", "level-00.fbrb"),
-                ("terrain", "terrain-00.fbrb"),
-                ("ingame", "ingame-00.fbrb"),
-                ("loader", "loader-00.fbrb"),
-                ("ui/multiplayer", "ui/multiplayer-00.fbrb"),
-                ("ui/singleplayer", "ui/singleplayer-00.fbrb"),
-                ("vo/en", "vo/en-00.fbrb"),
-            ] {
-                if lv_mod_dir.join(fbrb_rel.replace('/', "\\")).is_file() {
-                    let key = format!("levels/{lv}/{sub_key}");
-                    if seen.insert(key.clone()) {
-                        bm_lines.push(format!("{key}\t00000000-0000-0000-0000-000000000000\t1"));
-                        added = true;
-                    }
-                }
-            }
-            if added {
-                fs::write(&bm_path, format!("{}\n", bm_lines.join("\n"))).map_err(|e| e.to_string())?;
-            }
-        }
+        bundle_manifest_add_level(&opfor_dir, lv, &lv_mod_dir)?;
+        println!("  [timing] {lv} total {:.1}s", t_lv.elapsed().as_secs_f64());
     }
 
+    let mut streaming_rec: Option<lc::SubRec> = None;
     if !skip_streaming && streaming_path.is_file() {
-        port_bfbc1_streaming(
-            &xenolith,
-            &raw_dir,
-            &streaming_path,
-            &mod_dir.join("streaming_sounds-00.fbrb"),
-        )?;
+        let lvls_dir = raw_dir.join("dist").join("xenon").join("levels");
+        let mut waves: Vec<(String, String)> = Vec::new();
+        for wb in bfbc1_wave_bundles(&lvls_dir) {
+            let rel = wb
+                .strip_prefix(&raw_dir)
+                .map_or_else(|_| wb.display().to_string(), |r| r.display().to_string())
+                .replace('\\', "/")
+                .to_ascii_lowercase();
+            let h = match raw_sha.get(&rel) {
+                Some(h) => h.clone(),
+                None => lc::sha_file(&wb)?,
+            };
+            waves.push((rel, h));
+        }
+        let key = lc::streaming_key(
+            &versions,
+            &raw_sha.get(streaming_rel).cloned().unwrap_or_default(),
+            &waves,
+        );
+        let rec = cache.sub("bfbc1", lc::MODULE_ITEM, "streaming").cloned();
+        if !force.hits("streaming") && rec.as_ref().is_some_and(|r| r.key == key && lc::finals_ok(r, &mod_dir)) {
+            println!("\n  streaming_sounds-00: cached");
+            if rec.as_ref().is_some_and(|r| r.settled) {
+                settled_skips.insert(mod_dir.join("streaming_sounds-00.fbrb"));
+            }
+        } else {
+            let t = Instant::now();
+            port_bfbc1_streaming(
+                &xenolith,
+                &raw_dir,
+                &streaming_path,
+                &mod_dir.join("streaming_sounds-00.fbrb"),
+            )?;
+            let ms = elapsed_ms(t);
+            println!("  [timing] streaming {:.1}s", ms as f64 / 1000.0);
+            ran_any = true;
+            let r = lc::SubRec {
+                key,
+                outputs: lc::hash_outputs(&mod_dir, &["streaming_sounds-00.fbrb".to_owned()])?,
+                timings_ms: BTreeMap::from([("streaming".to_owned(), ms)]),
+                ..lc::SubRec::default()
+            };
+            cache.set_sub("bfbc1", lc::MODULE_ITEM, "streaming", r.clone());
+            cache.save(&opfor_dir)?;
+            streaming_rec = Some(r);
+        }
     }
 
-    // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
+    // the in-place passes, on every module bundle except the ones whose settled final state was just verified
+    let t_post = Instant::now();
     let mut bundles = Vec::new();
     walk_files(&mod_dir, &mut bundles)?;
     bundles.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbrb")));
+    bundles.retain(|p| !settled_skips.contains(p));
+    // the converted movies' DefineFunction2 headers (xenolith's byte-order swap exchanges register count and flags)
     crate::fn2_fix::fix_bundles(&bundles, false)?;
     // the Xbox partitions' upper-case references in DICE's PC form, lower case (FIX7b: the PC loader resolved none
     // of them, so every LevelData.Objects entry read null and the AI level load faulted at 0x547FFB)
@@ -1982,9 +2169,210 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
         tag_rep.entries_checked, tag_rep.entries_updated
     );
     println!(
+        "  [timing] post-passes {:.1}s ({} bundle(s), {} settled skipped)",
+        t_post.elapsed().as_secs_f64(),
+        bundles.len(),
+        settled_skips.len()
+    );
+
+    // the final state: every output of this run's levels hashed after the passes, the descriptions with them
+    let t_fin = Instant::now();
+    let descs = lc::desc_shas(&startup_fbrb);
+    for lv in &levels {
+        for sub in lc::BFBC1_SUBS {
+            if let Some(mut r) = cache.sub("bfbc1", lv, sub).cloned() {
+                let rels: Vec<String> = r.outputs.keys().cloned().collect();
+                r.outputs = lc::hash_outputs(&mod_dir, &rels)?;
+                if *sub == "group" {
+                    r.desc_sha256 = descs.get(lv.as_str()).cloned();
+                }
+                r.settled = true;
+                cache.set_sub("bfbc1", lv, sub, r);
+            }
+        }
+    }
+    if let Some(mut r) = streaming_rec {
+        // the passes read the streaming bundle but never rewrite it; hash it again only if they did
+        let p = mod_dir.join("streaming_sounds-00.fbrb");
+        if !settled_skips.contains(&p) {
+            r.outputs = lc::hash_outputs(&mod_dir, &["streaming_sounds-00.fbrb".to_owned()])?;
+        }
+        r.settled = true;
+        cache.set_sub("bfbc1", lc::MODULE_ITEM, "streaming", r);
+    }
+    cache.save(&opfor_dir)?;
+    println!(
+        "  [timing] final hashes {:.1}s; port total {:.1}s ({})",
+        t_fin.elapsed().as_secs_f64(),
+        t_all.elapsed().as_secs_f64(),
+        if ran_any { "ported" } else { "everything cached" }
+    );
+    println!(
         "\n[Stage 3/3] BFBC1 ({mode}) installed cleanly into {}",
         mod_dir.display()
     );
+    Ok(())
+}
+
+/// The raw Xbox bundles of a BFBC1 level `port-bfbc1` extracts.
+const BFBC1_RAW_SUBS: [&str; 5] = [
+    "level-00.fbrb",
+    "terrain-00.fbrb",
+    "vo/en-00.fbrb",
+    "ui/singleplayer-00.fbrb",
+    "ui/multiplayer-00.fbrb",
+];
+
+/// A level's level-00 group outputs (those that exist are recorded).
+const BFBC1_GROUP_OUTPUTS: [&str; 5] = [
+    "level-00.fbrb",
+    "loader-00.fbrb",
+    "ingame-00.fbrb",
+    "ui/singleplayer-00.fbrb",
+    "ui/multiplayer-00.fbrb",
+];
+
+/// The hashes every BFBC1 level's keys share.
+struct Bfbc1Shared {
+    bfbc2_exe: String,
+    havok_template: String,
+    mp_common: String,
+    sp_common: Option<String>,
+    /// BFBC2's files the shader and loader steps read: `(key name, sha256 or "missing")`.
+    tex: Vec<(String, String)>,
+}
+
+fn elapsed_ms(t: Instant) -> u64 {
+    u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// One id for the shader donor cache (`work\shader_donors`): its files' names and hashes.
+fn shader_donors_id(cache: &mut crate::level_cache::LevelCache, dir: &Path) -> Result<String, String> {
+    let mut k = crate::level_cache::Key::new("shader-donors");
+    if let Ok(rd) = fs::read_dir(dir) {
+        let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        for f in files {
+            let name = f
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            k.put(&name, cache.memo_file(&f)?);
+        }
+    }
+    Ok(k.finish())
+}
+
+/// The description `xenolith register-level` writes for `lv` now, made on a copy of the startup bundle.
+fn registered_desc(xenolith: &Path, startup: &Path, lv: &str, donor: &str) -> Result<Vec<u8>, String> {
+    let tmp = std::env::temp_dir().join(format!("opfor_bfbc1_register_{}.fbrb", std::process::id()));
+    fs::copy(startup, &tmp).map_err(|e| format!("copy {}: {e}", startup.display()))?;
+    let res = run_xenolith(
+        xenolith,
+        &[
+            "register-level".into(),
+            tmp.display().to_string(),
+            lv.to_owned(),
+            donor.to_owned(),
+        ],
+    )
+    .and_then(|_| read_fbrb(&tmp));
+    let _ = fs::remove_file(&tmp);
+    let (_, entries) = res?;
+    let want = format!("levels/{lv}_description.dbx");
+    entries
+        .into_iter()
+        .find(|e| e.name.eq_ignore_ascii_case(&want))
+        .map(|e| e.data)
+        .ok_or_else(|| format!("register-level wrote no {want}"))
+}
+
+/// level-00's final form from the deduplicated bundle: console and stale shader databases stripped, the registered
+/// description swapped in and its GameMode set.
+fn strip_and_write_level(lv: &str, dedup: &Path, desc_dbx: Option<&[u8]>, out: &Path) -> Result<(), String> {
+    let (ver, entries) = read_fbrb(dedup)?;
+    let target_desc_key = format!("levels/{lv}_description.dbx");
+    // SETUP-SH1: strip console/stale shader databases without appending `mp_012gr` donor DBs;
+    // `xenolith bfbc1-level-shaders` below builds the level's own Dx9/Dx10/Dx11 shader DBs
+    // and DICE-style `shaders.dbx` directly from the level's `shaders.dbx` GUIDs.
+    let mut out_entries = Vec::with_capacity(entries.len());
+    let mut stripped = 0usize;
+    for e in entries {
+        if matches!(
+            e.type_name.as_str(),
+            "XenonVertexShader"
+                | "XenonPixelShader"
+                | "ShaderDatabase"
+                | "Dx9ShaderDatabase"
+                | "Dx10ShaderDatabase"
+                | "Dx11ShaderDatabase"
+        ) {
+            stripped += 1;
+            continue;
+        }
+        if e.name.eq_ignore_ascii_case(&target_desc_key)
+            && let Some(dbytes) = desc_dbx
+        {
+            out_entries.push(FbrbEntry::new(e.name, e.type_name, dbytes.to_vec()).with_flags(e.flags));
+            continue;
+        }
+        out_entries.push(e);
+    }
+    // BFBC1's LevelDescription has no GameMode: the running level's description takes the registered one's
+    // (0x74EAB3 read a null GameMode at load, fix5 D2)
+    if let Some(dbytes) = desc_dbx {
+        let set = crate::level_gamemode::fix_entries(lv, &mut out_entries, dbytes)?;
+        println!(
+            "  level-00 GameMode: {}",
+            if set {
+                "set from the registered description"
+            } else {
+                "already set"
+            }
+        );
+    }
+    write_fbrb(out, ver, &out_entries, true)?;
+    println!(
+        "  level-00 final: {} entries (stripped_shaders={stripped})",
+        out_entries.len()
+    );
+    Ok(())
+}
+
+/// Adds a ported level's bundles to `cache\bundleManifest` (each key once).
+fn bundle_manifest_add_level(opfor_dir: &Path, lv: &str, lv_mod_dir: &Path) -> Result<(), String> {
+    let bm_path = opfor_dir.join("cache").join("bundleManifest");
+    if !bm_path.is_file() {
+        return Ok(());
+    }
+    let text = fs::read_to_string(&bm_path).map_err(|e| e.to_string())?;
+    let mut bm_lines: Vec<String> = text.lines().map(ToOwned::to_owned).collect();
+    let mut seen: HashSet<String> = bm_lines
+        .iter()
+        .filter_map(|l| l.split('\t').next().map(|k| k.trim().to_ascii_lowercase()))
+        .filter(|k| !k.is_empty())
+        .collect();
+    let mut added = false;
+    for (sub_key, fbrb_rel) in [
+        ("level", "level-00.fbrb"),
+        ("terrain", "terrain-00.fbrb"),
+        ("ingame", "ingame-00.fbrb"),
+        ("loader", "loader-00.fbrb"),
+        ("ui/multiplayer", "ui/multiplayer-00.fbrb"),
+        ("ui/singleplayer", "ui/singleplayer-00.fbrb"),
+        ("vo/en", "vo/en-00.fbrb"),
+    ] {
+        if lv_mod_dir.join(fbrb_rel.replace('/', "\\")).is_file() {
+            let key = format!("levels/{lv}/{sub_key}");
+            if seen.insert(key.clone()) {
+                bm_lines.push(format!("{key}\t00000000-0000-0000-0000-000000000000\t1"));
+                added = true;
+            }
+        }
+    }
+    if added {
+        fs::write(&bm_path, format!("{}\n", bm_lines.join("\n"))).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

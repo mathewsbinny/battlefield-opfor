@@ -113,6 +113,7 @@ fn opts_for(bfbc2: &Path, opfor: &Path, host: Option<PathBuf>) -> InstallOpts {
         enable_bf1943plus: false,
         only: Vec::new(),
         repair: false,
+        rebuild: Vec::new(),
         dry_run: false,
         json: false,
     }

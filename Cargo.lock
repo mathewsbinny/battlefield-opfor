@@ -2121,6 +2121,8 @@ dependencies = [
  "flate2",
  "opfor-apt",
  "opfor-vfs",
+ "serde",
+ "serde_json",
  "sha1_smol",
  "x360-containers",
  "x360-frostbite",
