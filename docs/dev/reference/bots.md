@@ -524,7 +524,12 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   timed at frame resolution: a commanded stance read back within 1 s, the read aim yaw within 3 degrees of a
   command at most two frames old (and unasked turns over 45 degrees), an entry read in its seat within 2 s, a death
   with a health drop read in the 5 s before it, magazine reads in range and reloads. Off (0) by default; when off
-  the only cost is two atomic loads per player update.
+  the only cost is two atomic loads per player update. A new level (or a new start of the bots) starts a fresh
+  contract with its own header. Limits: health is read on foot only, so only on-foot deaths count for the damage
+  check (deaths in a vehicle are logged with `veh` 1); a health read counts as bad only outside 0..1000 (a sanity
+  bound; `hp_max` gives the largest read, BFBC2's soldiers have 100); a reload is the same slot's magazine rising at
+  the same capacity, so a scavenged weapon of that slot and capacity also counts; seat round trips cover entries,
+  switches within a vehicle and exits, not the ChangeVehicle button; a failed aim read shows as `yaw_missing`.
 - **Kits by era (BOT-10, BC1-BOT-02).** A bot's role picks a kit from its side's list. BFBC2, Vietnam and BF1943
   keep BFBC2's map (Rifleman 0, Engineer and AntiArmor 1, Medic 2, Support 3; clamped to BF1943's three kits).
   BFBC1 has five kits and each role gets its own: Rifleman Assault (0), AntiArmor Demolition (1), Support Recon (2,

@@ -3522,6 +3522,8 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     COMBAT_LOG_EVERY_S.store(cfg.causeway.combat_log_every_s, Ordering::Release);
     AREA_GUARD_ON.store(cfg.causeway.area_guard, Ordering::Release);
     HOST_CONTRACT_EVERY_S.store(cfg.causeway.host_contract_every_s, Ordering::Release);
+    #[cfg(target_arch = "x86")]
+    ais_hooks::reset_host_contract();
     if let Ok(mut c) = CAUSEWAY_CFG.lock() {
         *c = Some(cfg.causeway.clone());
     }
@@ -5802,6 +5804,7 @@ mod ais_hooks {
                 inp.as_ref(),
                 weapons.as_ref(),
                 aim_target,
+                health,
             );
         }
 
@@ -5852,16 +5855,21 @@ mod ais_hooks {
             }
             lcvp_step(&ps, &inp);
             // Round SIM-6: what this update commands (the stance before the pose button's own logic).
-            contract_cmd = Some(crate::host_contract::Commanded {
-                stance: if inp.prone { 2 } else { u8::from(inp.crouch) },
-                yaw: inp.aim_yaw_rad,
-                enter: match act {
-                    crate::bot_seats::SeatAct::Enter { vehicle, seat } => Some((vehicle, seat)),
-                    _ => None,
-                },
-                exit: matches!(act, crate::bot_seats::SeatAct::Exit { .. }),
-                chute: inp.deploy_parachute,
-            });
+            contract_cmd =
+                (HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) > 0).then(|| crate::host_contract::Commanded {
+                    stance: if inp.prone { 2 } else { u8::from(inp.crouch) },
+                    yaw: inp.aim_yaw_rad,
+                    enter: match act {
+                        crate::bot_seats::SeatAct::Enter { vehicle, seat } => Some((vehicle, seat)),
+                        _ => None,
+                    },
+                    switch: match act {
+                        crate::bot_seats::SeatAct::Switch { seat } => Some(seat),
+                        _ => None,
+                    },
+                    exit: matches!(act, crate::bot_seats::SeatAct::Exit { .. }),
+                    chute: inp.deploy_parachute,
+                });
             if ps.alive && !ps.in_vehicle {
                 pose_step(&mut inp, &ps, now);
             }
@@ -5881,10 +5889,13 @@ mod ais_hooks {
                 pose: ps.cues.pose,
                 yaw: contract_yaw,
                 health,
-                mag: weapons
-                    .as_ref()
-                    .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand)
-                    .map(|w| (w.in_mag, w.capacity)),
+                mag: weapons.as_ref().and_then(|w| {
+                    w.reading_in_hand().map(|r| crate::host_contract::Mag {
+                        slot: w.current,
+                        in_mag: r.in_mag,
+                        capacity: r.capacity,
+                    })
+                }),
             };
             contract_step(now, &reads, contract_frame, contract_cmd.as_ref());
         }
@@ -5893,6 +5904,17 @@ mod ais_hooks {
     // ---- The host contract (round SIM-6, `crate::host_contract`) ----------------------------------------------
 
     static HOST_CONTRACT: Mutex<Option<crate::host_contract::HostContract>> = Mutex::new(None);
+
+    /// Set: the next update starts a fresh host contract (tracks, counters and a new header line).
+    static HOST_CONTRACT_RESET: AtomicBool = AtomicBool::new(false);
+    /// The level (its entity owner) the host contract was last fed on.
+    static HOST_CONTRACT_LEVEL: AtomicUsize = AtomicUsize::new(0);
+
+    /// A fresh host contract for the next level (round SIM-6 review: `init_global` and a level change); taken by the
+    /// next `contract_step`, so the hook path never waits on the lock.
+    pub(super) fn reset_host_contract() {
+        HOST_CONTRACT_RESET.store(true, Ordering::Relaxed);
+    }
     /// `ServerSoldierEntity` -> its aim (`+4`: the aim yaw the movement builder `0x006A_57F0` reads; BOT-MOVE1).
     const SOLDIER_AIM_OFFSET: usize = 0x29C;
 
@@ -5927,6 +5949,9 @@ mod ais_hooks {
         let Ok(mut g) = HOST_CONTRACT.try_lock() else {
             return;
         };
+        if HOST_CONTRACT_RESET.swap(false, Ordering::Relaxed) {
+            *g = None;
+        }
         let hc = match g.as_mut() {
             Some(hc) => hc,
             None => {
@@ -5951,6 +5976,7 @@ mod ais_hooks {
         let obj = bg
             .as_ref()
             .map_or_else(|| "null".to_string(), FrameBatcher::objectives_json);
+        drop(bg);
         let mut mesh = BTreeMap::new();
         if let Some(nav) = ag.as_ref().and_then(|a| a.causeway()) {
             for (pid, p) in hc.mesh_candidates() {
@@ -5961,7 +5987,6 @@ mod ais_hooks {
             }
         }
         drop(ag);
-        drop(bg);
         let line = hc.take_line(now, &mesh, &obj);
         drop(g);
         crate::host::log_line(&line);
@@ -7755,6 +7780,10 @@ mod ais_hooks {
         if now - last >= MCOM_READ_INTERVAL_S || now < last {
             LAST_MCOM_READ_S.store(now.to_bits(), Ordering::Relaxed);
             let (level, reads) = read_live_interactions();
+            // Round SIM-6 review: a new level starts a fresh host contract (and header).
+            if level != 0 && HOST_CONTRACT_LEVEL.swap(level, Ordering::Relaxed) != level {
+                reset_host_contract();
+            }
             let _ = batcher.observe_mcoms_on(level, &reads);
         }
         if adapter.mode_state_due() && !batcher.has_mode_snapshot() {
@@ -9151,15 +9180,12 @@ mod ais_hooks {
         inp: Option<&FrostbiteEntryInputState>,
         weapons: Option<&crate::weapon_state::SoldierWeapons>,
         aim_target: Option<(u32, f32)>,
+        health: Option<f32>,
     ) {
         // Hits and shots per range band (round BOT-40): every player's health, every bot's magazine.
         if let Ok(mut g) = SHOT_STATS.try_lock() {
             let stats = g.get_or_insert_with(crate::shot_stats::ShotStats::new);
-            let health = if ps.alive && !ps.in_vehicle {
-                read_soldier_health(call_player_soldier(player))
-            } else {
-                None
-            };
+            // the update's one health read (alive and on foot; round SIM-6 review)
             if let Some((shooter, target)) = stats.observe_health(now, ps.pid, health) {
                 // Round BOT-20: the aim audit's time to first hit (taken on the adapter's next step).
                 crate::aim_audit::queue_hit(shooter, target);

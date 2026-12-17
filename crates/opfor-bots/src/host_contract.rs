@@ -37,8 +37,9 @@ pub const AIM_TOL_RAD: f32 = 3.0 * std::f32::consts::PI / 180.0;
 pub const SNAP_RAD: f32 = std::f32::consts::FRAC_PI_4;
 /// A death counts as damaged when a health drop was read this many seconds before it.
 pub const DAMAGE_WINDOW_S: f32 = 5.0;
-/// A soldier's full health (BFBC2's soldiers: 100).
-pub const MAX_HEALTH: f32 = 100.0;
+/// A health read above this is out of range (a sanity bound, not a soldier's full health: BFBC2's soldiers have 100,
+/// and an era or mode that scales health stays inside it; the line's `hp_max` gives the largest read seen).
+pub const HEALTH_SANITY_MAX: f32 = 1000.0;
 /// The foot mesh is searched this far from a bot (metres).
 pub const MESH_SEARCH_M: f32 = 5.0;
 /// The row fields, in order (the header line names them).
@@ -67,8 +68,16 @@ pub struct Reads {
     /// The soldier's aim yaw (radians) as read at the start of this update, before this frame's command.
     pub yaw: Option<f32>,
     pub health: Option<f32>,
-    /// The weapon in hand: (in magazine, capacity).
-    pub mag: Option<(u32, u32)>,
+    /// The weapon in hand.
+    pub mag: Option<Mag>,
+}
+
+/// The weapon in hand: its slot, the rounds in its magazine and the magazine's capacity.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mag {
+    pub slot: u32,
+    pub in_mag: u32,
+    pub capacity: u32,
 }
 
 /// What the host commanded a bot this update.
@@ -80,6 +89,8 @@ pub struct Commanded {
     pub yaw: f32,
     /// An entry made this update (vehicle, seat).
     pub enter: Option<(usize, u8)>,
+    /// A seat switch made this update (the seat index, same vehicle).
+    pub switch: Option<u8>,
     /// An exit made this update.
     pub exit: bool,
     /// The parachute key held.
@@ -98,17 +109,26 @@ pub struct Counters {
     pub aim_n: u32,
     pub aim_ok: u32,
     pub aim_snaps: u32,
+    /// Updates of a bot alive on foot whose aim yaw could not be read (`aim_n` stays 0 when every read fails).
+    pub yaw_missing: u32,
     pub seat_cmds: u32,
     pub seat_ok: u32,
     pub seat_late: u32,
     pub seat_wrong: u32,
     pub seat_miss: u32,
     pub seat_class_null: u32,
+    pub switch_cmds: u32,
+    pub switch_ok: u32,
+    pub switch_miss: u32,
     pub exit_cmds: u32,
     pub exit_ok: u32,
     pub exit_miss: u32,
     pub spawns: u32,
     pub deaths: u32,
+    /// Deaths of players on foot at their last update alive: the damage bar's denominator (health is read on foot
+    /// only, so a death in a vehicle can never show a drop).
+    pub deaths_on_foot: u32,
+    /// On-foot deaths with a health drop read in the [`DAMAGE_WINDOW_S`] before.
     pub deaths_damaged: u32,
     pub hp_bad: u32,
     pub mag_bad: u32,
@@ -135,6 +155,7 @@ struct Track {
     stance_want: Option<u8>,
     stance: Option<Pending<u8>>,
     enter: Option<Pending<(usize, u8)>>,
+    switch: Option<Pending<u8>>,
     exit: Option<Pending<()>>,
     landing: crate::area_guard::Landing,
     landed: bool,
@@ -142,7 +163,7 @@ struct Track {
     chute: bool,
     last_drop: Option<f32>,
     last_health: Option<f32>,
-    last_mag: Option<(u32, u32)>,
+    last_mag: Option<Mag>,
 }
 
 /// The sampler.
@@ -161,6 +182,7 @@ pub struct HostContract {
     frame_at_line: Option<(u64, f32)>,
     gap_max_s: f32,
     lines: u32,
+    hp_max: f32,
 }
 
 /// `a - b` wrapped to `[-pi, pi]`.
@@ -247,10 +269,18 @@ impl HostContract {
         if !r.alive && tr.alive {
             self.c.deaths += 1;
             let age = tr.last_drop.map(|t| now - t);
-            if age.is_some_and(|a| a <= DAMAGE_WINDOW_S) {
-                self.c.deaths_damaged += 1;
+            if tr.on_foot {
+                self.c.deaths_on_foot += 1;
+                if age.is_some_and(|a| a <= DAMAGE_WINDOW_S) {
+                    self.c.deaths_damaged += 1;
+                }
             }
-            self.deaths.push(format!("[{},{now:.1},{}]", r.pid, opt_f(age, 1)));
+            self.deaths.push(format!(
+                "[{},{now:.1},{},{}]",
+                r.pid,
+                opt_f(age, 1),
+                u8::from(!tr.on_foot)
+            ));
             if tr.chute {
                 self.c.chute_lives += 1;
             }
@@ -288,9 +318,10 @@ impl HostContract {
         // Health: drops, and reads out of range.
         if r.alive && !r.in_vehicle {
             if let Some(h) = r.health {
-                if !h.is_finite() || !(0.0..=MAX_HEALTH).contains(&h) {
+                if !h.is_finite() || !(0.0..=HEALTH_SANITY_MAX).contains(&h) {
                     self.c.hp_bad += 1;
                 } else {
+                    self.hp_max = self.hp_max.max(h);
                     if tr.last_health.is_some_and(|prev| prev - h >= 1.0) {
                         tr.last_drop = Some(now);
                     }
@@ -301,19 +332,21 @@ impl HostContract {
             tr.last_health = None;
         }
 
-        // The magazine: in range, and reloads (the same weapon's magazine rising).
-        if let Some((m, cap)) = r.mag {
-            if cap == 0 || m > cap {
+        // The magazine: in range, and reloads (the magazine of the same slot rising; a scavenged kit's weapon of the
+        // same slot and capacity would count too).
+        if let Some(m) = r.mag {
+            if m.capacity == 0 || m.in_mag > m.capacity {
                 self.c.mag_bad += 1;
             }
-            if let Some((pm, pcap)) = tr.last_mag
-                && pcap == cap
-                && m > pm
+            if let Some(pm) = tr.last_mag
+                && pm.slot == m.slot
+                && pm.capacity == m.capacity
+                && m.in_mag > pm.in_mag
                 && r.alive
             {
                 self.c.reloads += 1;
             }
-            tr.last_mag = Some((m, cap));
+            tr.last_mag = Some(m);
         }
 
         if r.bot && on_foot {
@@ -327,12 +360,14 @@ impl HostContract {
         // Aim: the read at the start of this update against the last two commands.
         if r.bot && on_foot && tr.on_foot {
             if let Some(y) = r.yaw.filter(|y| y.is_finite()) {
-                let recent: Vec<f32> = tr.cmd_yaw.iter().flatten().copied().collect();
-                if !recent.is_empty() {
+                let (mut n, mut hit) = (0, false);
+                for c in tr.cmd_yaw.iter().flatten() {
+                    n += 1;
+                    hit |= angle_diff(y, *c).abs() <= AIM_TOL_RAD;
+                }
+                if n > 0 {
                     self.c.aim_n += 1;
-                    if recent.iter().any(|&c| angle_diff(y, c).abs() <= AIM_TOL_RAD) {
-                        self.c.aim_ok += 1;
-                    }
+                    self.c.aim_ok += u32::from(hit);
                 }
                 if let Some(prev) = tr.last_read_yaw
                     && angle_diff(y, prev).abs() > SNAP_RAD
@@ -346,6 +381,8 @@ impl HostContract {
                     }
                 }
                 tr.last_read_yaw = Some(y);
+            } else {
+                self.c.yaw_missing += 1;
             }
         } else {
             tr.last_read_yaw = None;
@@ -382,6 +419,15 @@ impl HostContract {
                     self.c.seat_miss += 1;
                 }
                 tr.enter = None;
+            }
+        }
+        if let Some(p) = tr.switch {
+            if r.seat.is_some_and(|s| s.1 == p.what) {
+                self.c.switch_ok += 1;
+                tr.switch = None;
+            } else if now - p.since > SEAT_WINDOW_S || !r.in_vehicle {
+                self.c.switch_miss += 1;
+                tr.switch = None;
             }
         }
         if let Some(p) = tr.exit {
@@ -427,6 +473,13 @@ impl HostContract {
             {
                 self.c.seat_cmds += 1;
                 tr.enter = Some(Pending { since: now, what: e });
+            }
+            if let Some(seat) = c.switch
+                && r.in_vehicle
+                && tr.switch.is_none_or(|p| p.what != seat)
+            {
+                self.c.switch_cmds += 1;
+                tr.switch = Some(Pending { since: now, what: seat });
             }
             if c.exit && tr.exit.is_none() && r.in_vehicle {
                 self.c.exit_cmds += 1;
@@ -499,16 +552,17 @@ impl HostContract {
                 opt_u(r.pose),
                 opt_f(r.yaw, 3),
                 opt_f(r.health, 0),
-                opt_u(r.mag.map(|m| m.0)),
-                opt_u(r.mag.map(|m| m.1)),
+                opt_u(r.mag.map(|m| m.in_mag)),
+                opt_u(r.mag.map(|m| m.capacity)),
                 u8::from(self.landed_now.get(&r.pid) == Some(&true)),
             );
         }
         let c = &self.c;
         let line = format!(
-            r#"{{"ev":"host_contract","t":{now:.1},"n":{},"frame":{frame},"hz":{hz:.1},"gap_max_s":{:.2},"rows":[{rows}],"spawns":[{}],"deaths":[{}],"landings":[{}],"obj":{objectives},"c":{{"stance_cmds":{},"stance_ok":{},"stance_late":{},"stance_superseded":{},"crouch_frames":{},"prone_frames":{},"aim_n":{},"aim_ok":{},"aim_snaps":{},"seat_cmds":{},"seat_ok":{},"seat_late":{},"seat_wrong":{},"seat_miss":{},"seat_class_null":{},"exit_cmds":{},"exit_ok":{},"exit_miss":{},"spawns":{},"deaths":{},"deaths_damaged":{},"hp_bad":{},"mag_bad":{},"reloads":{},"chute_lives":{},"landings":{},"nonfinite_pos":{}}}}}"#,
+            r#"{{"ev":"host_contract","t":{now:.1},"n":{},"frame":{frame},"hz":{hz:.1},"gap_max_s":{:.2},"hp_max":{:.0},"rows":[{rows}],"spawns":[{}],"deaths":[{}],"landings":[{}],"obj":{objectives},"c":{{"stance_cmds":{},"stance_ok":{},"stance_late":{},"stance_superseded":{},"crouch_frames":{},"prone_frames":{},"aim_n":{},"aim_ok":{},"aim_snaps":{},"yaw_missing":{},"seat_cmds":{},"seat_ok":{},"seat_late":{},"seat_wrong":{},"seat_miss":{},"seat_class_null":{},"switch_cmds":{},"switch_ok":{},"switch_miss":{},"exit_cmds":{},"exit_ok":{},"exit_miss":{},"spawns":{},"deaths":{},"deaths_on_foot":{},"deaths_damaged":{},"hp_bad":{},"mag_bad":{},"reloads":{},"chute_lives":{},"landings":{},"nonfinite_pos":{}}}}}"#,
             self.lines,
             self.gap_max_s,
+            self.hp_max,
             self.spawns.join(","),
             self.deaths.join(","),
             self.landings.join(","),
@@ -521,17 +575,22 @@ impl HostContract {
             c.aim_n,
             c.aim_ok,
             c.aim_snaps,
+            c.yaw_missing,
             c.seat_cmds,
             c.seat_ok,
             c.seat_late,
             c.seat_wrong,
             c.seat_miss,
             c.seat_class_null,
+            c.switch_cmds,
+            c.switch_ok,
+            c.switch_miss,
             c.exit_cmds,
             c.exit_ok,
             c.exit_miss,
             c.spawns,
             c.deaths,
+            c.deaths_on_foot,
             c.deaths_damaged,
             c.hp_bad,
             c.mag_bad,
@@ -642,6 +701,10 @@ mod tests {
         assert_eq!(hc.c.aim_n, 30);
         assert_eq!(hc.c.aim_ok, 29);
         assert_eq!(hc.c.aim_snaps, 1);
+        // an unreadable aim is counted, not compared
+        r.yaw = None;
+        hc.observe(1.1, &r, Some(&cmd(0, 1.30)));
+        assert_eq!((hc.c.aim_n, hc.c.yaw_missing), (30, 1));
     }
 
     #[test]
@@ -659,6 +722,17 @@ mod tests {
         r.seat_class = Some(true);
         hc.observe(0.2, &r, None);
         assert_eq!((hc.c.seat_cmds, hc.c.seat_ok), (1, 1));
+        // a switch to seat 2 that shows, and one to seat 3 that never does
+        let switch = |seat| Commanded {
+            switch: Some(seat),
+            ..cmd(0, 0.0)
+        };
+        hc.observe(1.0, &r, Some(&switch(2)));
+        r.seat = Some((0x1000, 2));
+        hc.observe(1.1, &r, None);
+        hc.observe(2.0, &r, Some(&switch(3)));
+        hc.observe(4.5, &r, None);
+        assert_eq!((hc.c.switch_cmds, hc.c.switch_ok, hc.c.switch_miss), (2, 1, 1));
         let exit = Commanded {
             exit: true,
             ..cmd(0, 0.0)
@@ -716,16 +790,38 @@ mod tests {
         r.alive = false;
         hc.observe(t + 6.0, &r, None);
         assert_eq!((hc.c.spawns, hc.c.deaths, hc.c.deaths_damaged), (2, 2, 1));
+        // a life killed in a vehicle: a death, but not one the on-foot health read could see
+        r.alive = true;
+        r.in_vehicle = true;
+        r.health = None;
+        hc.observe(t + 10.0, &r, None);
+        r.alive = false;
+        hc.observe(t + 11.0, &r, None);
+        assert_eq!((hc.c.deaths, hc.c.deaths_on_foot, hc.c.deaths_damaged), (3, 2, 1));
+        assert!(
+            hc.deaths.last().is_some_and(|d| d.ends_with(",null,1]")),
+            "{:?}",
+            hc.deaths
+        );
     }
 
     #[test]
     fn magazines_count_reloads_and_bad_reads() {
         let mut hc = HostContract::new(1.0);
         let mut r = bot(7, true, [0.0, 10.0, 0.0]);
-        for (m, cap) in [(30, 30), (10, 30), (0, 30), (30, 30), (31, 30)] {
-            r.mag = Some((m, cap));
+        for (slot, in_mag, capacity) in [
+            (0, 30, 30),
+            (0, 10, 30),
+            (0, 0, 30),
+            (0, 30, 30),
+            (0, 31, 30),
+            (0, 5, 30),
+            (1, 30, 30),
+        ] {
+            r.mag = Some(Mag { slot, in_mag, capacity });
             hc.observe(0.0, &r, None);
         }
+        // a switch to another slot of the same capacity is no reload
         assert_eq!((hc.c.reloads, hc.c.mag_bad), (2, 1));
     }
 
