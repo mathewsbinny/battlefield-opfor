@@ -2,7 +2,7 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1099 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 126, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 732, Dropped or merged 152.
+1101 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 125, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 735, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
@@ -21,7 +21,7 @@
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (126)
+## Queued next (125)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -150,7 +150,6 @@
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
-| TEST-DATA2 | suite, xenolith | tooling | bfo's game tier (tools/game_tier.ps1) run by bc2tools test game; xenolith's bundle_roundtrip moved to the suite's game tier: The rest of the CI test audit's TEST-DATA1 item, split out by round HK-CODE (2026-12-16): the suite's bc2tools test game also runs bfo's game tier (tools/game_tier.ps1 against BFO_ROOT, -Strict on a machine with the ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
@@ -253,14 +252,17 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (listed at the end): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (732)
+## Done (735)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
+| XEN-PIN-032 | 2026-12-17 | unreleased | suite | The suite's xenolith dependencies repinned from tag v0.3.1 to v0.3.2 (99d36ad) |  |
+| TEST-DATA2 | 2026-12-17 | unreleased | suite, xenolith | bfo's game tier (tools/game_tier.ps1) run by bc2tools test game; xenolith's bundle_roundtrip moved to the suite's game tier |  |
 | TEST-DATA1 | 2026-12-17 |  | bfo | bfo's game-data tests: a default for every input (the install, the stock BFBC2 folder, the suite's data root) and a printed skip when the data is nowhere |  |
 | HK-CODE | 2026-12-17 | unreleased | xenolith, bfo, suite | Housekeeping code items: BF1943 work reports in the Python's JSON form (serde_json preserve_order), TEST-DATA1, xenolith's version and migrate.py hint, the bots lint |  |
+| EDITOR-FLAKY | 2026-12-17 |  | suite | bc2-editor's view_tools frame-time test robust under machine load (fastest of 40 frames, a tool over budget measured again, at most 3 tries) |  |
 | DOCS-STD2B | 2026-12-17 | unreleased | suite | The suite's editor-architecture.md and spec/coverage.md rewritten as built |  |
 | NET-02 | 2026-12-12 |  | bfo | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later |  |
 | NAV-CONSOLE-01 | 2026-12-12 | 0.42.0 | causeway, bfo | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2 |  |
