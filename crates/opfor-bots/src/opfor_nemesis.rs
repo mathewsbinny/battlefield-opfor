@@ -1237,6 +1237,27 @@ impl OpforNemesisAdapter {
             .map(|a| a.index())
     }
 
+    /// Active agents with a navigation goal that hold a plan to it, and active agents with a goal (round BOT-PERF-1:
+    /// the bot_lock line's share of bots with a plan to their goal).
+    pub fn planned_bots(&self) -> (u32, u32) {
+        let (mut planned, mut bots) = (0u32, 0u32);
+        for r in self.runtime.agents().iter() {
+            if !matches!(
+                r.state,
+                nemesis_core::lifecycle::AgentLifecycleState::Active
+                    | nemesis_core::lifecycle::AgentLifecycleState::Spawned
+            ) {
+                continue;
+            }
+            let Some(s) = self.manager().nav_status(r.agent_id).filter(|s| s.goal.is_some()) else {
+                continue;
+            };
+            bots += 1;
+            planned += u32::from(!s.legs.is_empty());
+        }
+        (planned, bots)
+    }
+
     /// Hands every changed per-entity setting to its agent, once the agent exists.
     fn apply_entity_setup(&mut self) {
         for (&entity, setup) in &mut self.entity_setup {
@@ -3753,10 +3774,28 @@ pub(crate) mod lock_diag {
     static MEMO_HITS_LOGGED: AtomicU64 = AtomicU64::new(0);
     static MEMO_MISSES_LOGGED: AtomicU64 = AtomicU64::new(0);
 
+    /// Round BOT-PERF-1: the misses by cause (causeway `MISS_CAUSES`), the remembered failures kept over a world change
+    /// and the plans the per-frame search budget deferred (cumulative per level as last read, as last logged, carried
+    /// over a level change).
+    const EXTRA: usize = 10;
+    static EXTRA_NOW: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+    static EXTRA_LOGGED: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+    static EXTRA_CARRY: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+
     /// The bridge's failed-plan memo counters (read once a second on the server thread with the nav counters).
-    pub fn memo(hits: u64, misses: u64) {
-        MEMO_HITS.store(hits, Ordering::Relaxed);
-        MEMO_MISSES.store(misses, Ordering::Relaxed);
+    pub fn memo(c: &causeway_nemesis::BridgeCounters) {
+        MEMO_HITS.store(c.failures_reused, Ordering::Relaxed);
+        MEMO_MISSES.store(c.failures_fresh, Ordering::Relaxed);
+        for (i, v) in c
+            .miss_causes
+            .iter()
+            .chain([&c.failures_kept, &c.plans_deferred])
+            .enumerate()
+        {
+            if let Some(a) = EXTRA_NOW.get(i) {
+                a.store(*v, Ordering::Relaxed);
+            }
+        }
     }
 
     /// The previous level's counts not yet logged when a new level's bridge installed (re-review BOT-PERF-0b N2).
@@ -3774,6 +3813,41 @@ pub(crate) mod lock_diag {
             let l = logged.swap(0, Ordering::Relaxed);
             carry.fetch_add(n.saturating_sub(l), Ordering::Relaxed);
         }
+        for i in 0..EXTRA {
+            let n = EXTRA_NOW[i].swap(0, Ordering::Relaxed);
+            let l = EXTRA_LOGGED[i].swap(0, Ordering::Relaxed);
+            EXTRA_CARRY[i].fetch_add(n.saturating_sub(l), Ordering::Relaxed);
+        }
+    }
+
+    /// Round BOT-PERF-1: live bots holding a plan and live bots, summed over the window's once-a-second samples.
+    static PLANNED: AtomicU64 = AtomicU64::new(0);
+    static PLANNED_OF: AtomicU64 = AtomicU64::new(0);
+
+    /// One sample of live bots holding a plan (`planned`) of `bots`.
+    pub fn planned(planned: u32, bots: u32) {
+        PLANNED.fetch_add(u64::from(planned), Ordering::Relaxed);
+        PLANNED_OF.fetch_add(u64::from(bots), Ordering::Relaxed);
+    }
+
+    /// The miss causes, kept failures and deferred plans since the last line (round BOT-PERF-1) as JSON members.
+    fn extra_json() -> String {
+        let d: Vec<u64> = (0..EXTRA)
+            .map(|i| delta(&EXTRA_NOW[i], &EXTRA_LOGGED[i], &EXTRA_CARRY[i]))
+            .collect();
+        let causes: Vec<String> = causeway_nemesis::MISS_CAUSES
+            .iter()
+            .zip(&d)
+            .map(|(n, v)| format!("\"{n}\":{v}"))
+            .collect();
+        format!(
+            ",\"memo_miss_causes\":{{{}}},\"memo_kept\":{},\"plans_deferred\":{},\"bots_planned\":{},\"bot_samples\":{}",
+            causes.join(","),
+            d[8],
+            d[9],
+            PLANNED.swap(0, Ordering::Relaxed),
+            PLANNED_OF.swap(0, Ordering::Relaxed)
+        )
     }
 
     /// Since the last line, with any carried counts of the previous level.
@@ -3841,7 +3915,7 @@ pub(crate) mod lock_diag {
             STEPS_OVER_FRAME.swap(0, Ordering::Relaxed),
             delta(&MEMO_HITS, &MEMO_HITS_LOGGED, &MEMO_HITS_CARRY),
             delta(&MEMO_MISSES, &MEMO_MISSES_LOGGED, &MEMO_MISSES_CARRY),
-        )
+        ) + &extra_json()
     }
 }
 
@@ -7348,7 +7422,9 @@ mod ais_hooks {
             if frame.is_multiple_of(30) {
                 if let Some(nav) = adapter.causeway() {
                     let c = nav.counters();
-                    super::lock_diag::memo(c.failures_reused, c.failures_fresh);
+                    super::lock_diag::memo(&c);
+                    let (p, n) = adapter.planned_bots();
+                    super::lock_diag::planned(p, n);
                 }
                 vehicle_need_step(batcher, adapter);
             }

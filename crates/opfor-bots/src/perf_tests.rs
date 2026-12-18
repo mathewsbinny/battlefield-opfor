@@ -153,6 +153,33 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
     );
     // a fresh bridge per run: no plans, claims or counters carried over
     let nav = NavHandle::load(&level.path, 4).expect("load");
+    // BOT_PERF_PLAN_BUDGET: the per-frame plan budget in search work ("none": unlimited, BOT-PERF-0b's behaviour)
+    if let Ok(v) = std::env::var("BOT_PERF_PLAN_BUDGET") {
+        let b = v.parse::<u64>().ok();
+        nav.with(|n| n.set_plan_budget(b));
+    }
+    // Round BOT-PERF-1: BOT_PERF_LIVE=1 adds what live play has and the plain bench lacks: an object of the level
+    // collapsing every second (destruction moves the bridge's version, as Rush does) and up to 8 team vehicles at
+    // their ground spawners driving back and forth 15 m (their board points move between polygons).
+    let live = std::env::var("BOT_PERF_LIVE").ok().as_deref() == Some("1");
+    let objects: Vec<u32> = {
+        let mut o: Vec<u32> = nav.level.parts.keys().into_iter().map(|(o, _)| o).collect();
+        o.dedup();
+        o
+    };
+    let light = nav.level.classes.light.map(|c| c.0);
+    let vehicles: Vec<(usize, u16, [f32; 3])> = if live {
+        nav.level
+            .sites
+            .iter()
+            .filter(|s| Some(s.class) == light && (1..=2).contains(&s.team))
+            .take(8)
+            .enumerate()
+            .map(|(i, s)| (0x2000_0000 + i * 0x1000, u16::from(s.team), cw_to_fb(s.pos)))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let ground = nav.world();
     a.install_causeway(nav);
     let grid = crate::causeway_nav::load_static(&level.path).and_then(crate::causeway_nav::concealment_grid);
@@ -181,6 +208,7 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         .unwrap_or(0.0)
         / 1000.0;
     let nav = a.causeway().expect("causeway installed").clone();
+    let mut planned_samples = (0u32, 0u32);
     for frame in 0..WARMUP + frames {
         if jitter_m > 0.0 {
             for &mut (pid, _, ref mut p) in &mut pos {
@@ -200,6 +228,29 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         let now = frame as f32 * dt;
         let f0 = Instant::now();
         let mut host = 0.0f64;
+        for (i, &(ptr, team, p)) in vehicles.iter().enumerate() {
+            // deterministic: a 20 s back-and-forth along x, phase by index
+            let ph = frame as f32 * dt * std::f32::consts::TAU / 20.0 + i as f32;
+            let mut m = [0.0f32; 16];
+            m[0] = 1.0;
+            m[5] = 1.0;
+            m[10] = 1.0;
+            m[15] = 1.0;
+            m[12] = p[0] + 15.0 * ph.sin();
+            m[13] = p[1];
+            m[14] = p[2];
+            b.tracker_mut().see(crate::causeway_events::VehicleSighting {
+                ptr,
+                name_sid: "Vehicles/Humvee/Humvee".to_string(),
+                team,
+                matrix: m,
+                alive: true,
+            });
+        }
+        if live && frame > 0 && frame % 30 == 0 && !objects.is_empty() {
+            let object = objects[(frame / 30) as usize % objects.len()];
+            b.push_nav_events([nemesis_nav::NavEvent::ObjectCollapsed { object }]);
+        }
         b.end_vehicle_tick(dt);
         let h0 = Instant::now();
         let _ = b.observe_and_maybe_step(
@@ -278,6 +329,18 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
                 }
             }
         }
+        if frame >= WARMUP && frame.is_multiple_of(30) {
+            // round BOT-PERF-1: the share of bots holding a plan (legs) once a second
+            for &(pid, ..) in &pos {
+                let st = a
+                    .agent_index_of(pid)
+                    .and_then(|i| a.manager().nav_status(nemesis_proto::AgentId::new(i, 0)));
+                planned_samples.1 += 1;
+                if st.is_some_and(|s| !s.legs.is_empty()) {
+                    planned_samples.0 += 1;
+                }
+            }
+        }
         if frame >= WARMUP {
             frame_us.push(total * 1e6);
             step_us.push(step * 1e6);
@@ -293,6 +356,26 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
             .agent_index_of(pid)
             .and_then(|i| a.manager().nav_status(nemesis_proto::AgentId::new(i, 0)))
             .map(|s| s.stats);
+        let full = a
+            .agent_index_of(pid)
+            .and_then(|i| a.manager().nav_status(nemesis_proto::AgentId::new(i, 0)));
+        if let Some(s) = full.as_ref().filter(|s| s.legs.is_empty())
+            && std::env::var("BOT_PERF_DUMP").ok().as_deref() == Some("1")
+        {
+            // P1 evidence: a bot without a plan at the end, its position, goal and last failure (Frostbite frame)
+            let p = pos.iter().find(|x| x.0 == pid).map(|x| x.2).unwrap_or_default();
+            let g = s.goal.map(crate::opfor_nemesis::nemesis_to_fb);
+            println!(
+                "bot-perf-noplan {{\"pid\":{pid},\"pos\":[{:.1},{:.1},{:.1}],\"goal\":{},\"last_failure\":\"{:?}\",\"failures\":{},\"plans\":{}}}",
+                p[0],
+                p[1],
+                p[2],
+                g.map_or("null".into(), |g| format!("[{:.1},{:.1},{:.1}]", g[0], g[1], g[2])),
+                s.stats.last_failure,
+                s.stats.failures,
+                s.stats.plans
+            );
+        }
         if let Some(st) = st {
             if let Some(e) = st.last_failure {
                 *fail_kinds.entry(format!("{e:?}")).or_insert(0u32) += 1;
@@ -309,6 +392,32 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
             }
         }
     }
+    let c = nav.with(|n| n.counters());
+    let causes: Vec<String> = causeway_nemesis::MISS_CAUSES
+        .iter()
+        .zip(c.miss_causes)
+        .map(|(n, v)| format!("\"{n}\":{v}"))
+        .collect();
+    let memo1 = format!(
+        "{{\"hits\":{},\"misses\":{},\"hit_rate\":{:.3},\"causes\":{{{}}},\"kept\":{},\"deferred\":{},\"crossing_hits\":{},\"version\":{},\"live\":{live},\"vehicles\":{}}}",
+        c.failures_reused,
+        c.failures_fresh,
+        c.failures_reused as f64 / (c.failures_reused + c.failures_fresh).max(1) as f64,
+        causes.join(","),
+        c.failures_kept,
+        c.plans_deferred,
+        c.crossing_hits,
+        c.version,
+        vehicles.len()
+    );
+    let planned_share = f64::from(planned_samples.0) / f64::from(planned_samples.1.max(1));
+    // the live bar's figure (round BOT-PERF-1): the worst step of each 1 s window, their median and max
+    let windows: Vec<f64> = step_us
+        .chunks(30)
+        .map(|w| w.iter().copied().fold(0.0, f64::max))
+        .collect();
+    let [wm, _, _, wmax] = stats(&windows);
+
     let n = frames.max(1) as f64;
     let per_bot = |v: f64| if bots == 0 { 0.0 } else { v / f64::from(bots) };
     let [fm, f95, ..] = stats(&frame_us);
@@ -318,7 +427,7 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         "bot-perf-level {{\"cwnav\":\"{}\",\"bots\":{bots},\"frames\":{frames},\"concealment\":{concealment},\
          \"frame\":{},\"step\":{},\"host_other\":{},\"per_bot_median_us\":{:.2},\"per_bot_p95_us\":{:.2},\
          \"phase_mean_us\":{},\"log_lines_per_s\":{:.1},\"log_bytes_per_s\":{:.0},\"firing_frame_share\":{:.3},\
-         \"digest\":\"{digest:016x}\",\"jitter_mm\":{:.1},\"memo\":{{\"hits\":{},\"executor_failures\":{}}},\"legs_total\":{{\"frames\":{},\"plans\":{},\"world\":{},\"check\":{},\"stuck\":{},\"failures\":{},\"last_failure_by_bot\":{:?}}}}}",
+         \"digest\":\"{digest:016x}\",\"jitter_mm\":{:.1},\"memo\":{{\"hits\":{},\"executor_failures\":{}}},\"memo1\":{memo1},\"planned_share\":{planned_share:.3},\"window_worst_step\":{{\"median_us\":{wm:.0},\"max_us\":{wmax:.0}}},\"legs_total\":{{\"frames\":{},\"plans\":{},\"world\":{},\"check\":{},\"stuck\":{},\"failures\":{},\"last_failure_by_bot\":{:?}}}}}",
         level
             .path
             .file_name()
