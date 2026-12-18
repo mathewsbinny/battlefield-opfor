@@ -461,11 +461,11 @@ mod tests {
         m.u32(CHILD_VT + 8, CHILD_COMPONENT_GET_TYPE_FN as u32);
         m.u32(OTHER_VT + 8, 0x0040_1000);
         let parents: [u8; 7] = [NO_PARENT, 0, 0, 2, 2, 4, 2];
-        for i in 0..n {
+        for (i, &parent) in parents.iter().enumerate().take(n) {
             let comp = 0x0300_0000 + i * 0x1000;
             let rec = BLOCK + (i + 1) * 0x10;
             m.u32(rec, comp as u32);
-            m.0.insert(rec + RECORD_PARENT, parents[i]);
+            m.0.insert(rec + RECORD_PARENT, parent);
             m.u32(comp + COMPONENT_BLOCK, BLOCK as u32);
             m.0.insert(comp + COMPONENT_INDEX, i as u8);
             let child = matches!(i, 2 | 3 | 4 | 6);

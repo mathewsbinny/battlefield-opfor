@@ -17,11 +17,59 @@
 //!
 //! Everything read here is on every player's HUD: the M-COMs in play are marked for both teams, a planted charge
 //! blinks its marker and plays the "charge planted" voice-over to both teams, a destroyed M-COM leaves the HUD.
+//!
+//! **Finding them (round BOT-MODES-2).** The entity manager's per-type iterator (0x1026AD0 / 0x101FDA0, used for the
+//! capture points and the counters) never lists an interaction: the manager files an entity in its per-type bucket
+//! (+0x3064) only when the entity's vtable slot +0x40 answers true (0x1037FC0, from 0x1038210), and
+//! `ServerInteractionEntity`'s (vtable 0x01423AA8) is 0xFF9B40 (`xor al, al`); the capture point's (0x007119A0) and
+//! the ticket counter's (0x0066A1D0) answer 1. DICE's own code finds interactions by a spatial query around the
+//! soldier (0x6C6930). So the level's whole entity list is walked instead: the server level's entity owner (the game
+//! context 0x547BF0 +0x04; 0x567DF0 stores it at the level +0x84 and in the context +0x04) holds every entity in the
+//! ring at +0xB4 (node: next +0, previous +4, entity +8; the level unload walks it in 0x6763C0 / 0x627CA0), and an
+//! interaction is the entity whose vtable is `ServerInteractionEntity`'s. Live-train-2 read "armed 0 of 0" on
+//! MP_004, MP_012GR and MP_005SR from the iterator.
 
+use crate::bot_squads::GameMemory;
 use crate::opfor_nemesis::McomSnap;
 
-/// `ServerInteractionEntity`'s run-time type object (getType 0x68F8C0 returns it).
+/// `ServerInteractionEntity`'s run-time type object (getType 0x68F8C0 returns it). Not read since round BOT-MODES-2
+/// (the type iterator never lists this type); kept as the reference for the ring walk's vtable.
+#[allow(dead_code)]
 pub const INTERACTION_TYPEINFO: usize = 0x01BF_2668;
+/// `ServerInteractionEntity`'s vtable (written by `GameInteractionEntityData`'s create, 0x6FDC20; slot 2 is getType
+/// 0x68F8C0).
+pub const INTERACTION_VTABLE: u32 = 0x0142_3AA8;
+/// The entity owner's ring of every entity of the level (0x6763C0 / 0x627CA0).
+pub const ENTITY_RING_OFFSET: usize = 0xB4;
+/// A node's entity.
+pub const RING_NODE_ENTITY: usize = 0x08;
+/// The most ring nodes walked in one pass (a level has a few thousand entities; a broken ring stops here).
+pub const RING_MAX_NODES: usize = 65_536;
+
+/// The interactions on the entity owner's ring: (nodes walked, the interaction entities, in ring order). A node
+/// that cannot be read, or a ring longer than [`RING_MAX_NODES`], ends the walk.
+pub fn ring_interactions(mem: &impl GameMemory, owner: usize) -> (usize, Vec<usize>) {
+    let head = owner.wrapping_add(ENTITY_RING_OFFSET);
+    let mut out = Vec::new();
+    let mut walked = 0usize;
+    let Some(mut node) = mem.read_u32(head).map(|v| v as usize) else {
+        return (0, out);
+    };
+    while node != head && node >= 0x1_0000 && walked < RING_MAX_NODES {
+        walked += 1;
+        if let Some(e) = mem.read_u32(node + RING_NODE_ENTITY).map(|v| v as usize)
+            && e >= 0x1_0000
+            && mem.read_u32(e) == Some(INTERACTION_VTABLE)
+        {
+            out.push(e);
+        }
+        match mem.read_u32(node) {
+            Some(n) => node = n as usize,
+            None => break,
+        }
+    }
+    (walked, out)
+}
 /// `InteractionEntityType::IEArmSDK`.
 pub const IE_ARM_SDK: u32 = 2;
 /// `InteractionEntityType::IEDefuseSDK`.
@@ -212,6 +260,47 @@ mod tests {
             pos_fb: pos,
             enabled: on,
         }
+    }
+
+    /// A sparse memory of u32 words.
+    struct Words(std::collections::BTreeMap<usize, u32>);
+
+    impl GameMemory for Words {
+        fn read_u32(&self, addr: usize) -> Option<u32> {
+            self.0.get(&addr).copied()
+        }
+        fn read_u8(&self, addr: usize) -> Option<u8> {
+            self.0.get(&addr).map(|v| *v as u8)
+        }
+    }
+
+    /// Round BOT-MODES-2: the interactions come from the owner's entity ring, not the per-type iterator.
+    #[test]
+    fn interactions_are_found_on_the_owners_entity_ring() {
+        let owner = 0x10_0000usize;
+        let head = owner + ENTITY_RING_OFFSET;
+        let nodes = [0x20_0000usize, 0x20_0100, 0x20_0200, 0x20_0300];
+        let ents = [0x30_0000usize, 0x30_0100, 0x30_0200, 0x30_0300];
+        let vtables = [0x0141_C508u32, INTERACTION_VTABLE, 0x0142_4850, INTERACTION_VTABLE];
+        let mut m = std::collections::BTreeMap::new();
+        m.insert(head, nodes[0] as u32);
+        for i in 0..nodes.len() {
+            let next = if i + 1 < nodes.len() { nodes[i + 1] } else { head };
+            m.insert(nodes[i], next as u32);
+            m.insert(nodes[i] + RING_NODE_ENTITY, ents[i] as u32);
+            m.insert(ents[i], vtables[i]);
+        }
+        let mem = Words(m);
+        assert_eq!(ring_interactions(&mem, owner), (4, vec![ents[1], ents[3]]));
+        // An empty ring (the head points at itself) and an unreadable owner give nothing.
+        let empty = Words([(head, head as u32)].into_iter().collect());
+        assert_eq!(ring_interactions(&empty, owner), (0, vec![]));
+        assert_eq!(ring_interactions(&Words(Default::default()), owner), (0, vec![]));
+        // A ring that never closes stops at the cap.
+        let mut lp = std::collections::BTreeMap::new();
+        lp.insert(head, nodes[0] as u32);
+        lp.insert(nodes[0], nodes[0] as u32);
+        assert_eq!(ring_interactions(&Words(lp), owner).0, RING_MAX_NODES);
     }
 
     const A: [f32; 3] = [177.07, 69.30, 467.82];

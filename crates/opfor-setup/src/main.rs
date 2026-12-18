@@ -8,6 +8,8 @@
 //! - Dry-run plan / files-it-will-write preview (`opfor-cli install --dry-run`)
 //! - Per-step progress parsed from `[N/M]` runner output
 //! - Repair (`--repair`) and per-era Uninstall (`--uninstall --era ...`) buttons
+//! - Squad command display per era (BFBC1, BF1943: Faithful or BFBC2-style; task BOT-14), written to
+//!   `user/commands.ini` on Install and Repair
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
@@ -146,6 +148,8 @@ struct SetupApp {
     weapon_shaders: WeaponShaders,
     /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
     enable_bf1943plus: bool,
+    /// How squad commands are shown in BFBC1 and BF1943 (BOT-14).
+    commands: opfor_vfs::CommandSettings,
     uninstall_scope: UninstallScope,
     /// Uninstall of All Eras keeps the player's settings and saves (`--keep-settings`, UNINSTALL-RESTORE); off: the
     /// folder goes back exactly to what it was before the install.
@@ -192,6 +196,7 @@ impl Default for SetupApp {
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: bf1943plus_installed(&exe_dir),
+            commands: opfor_vfs::CommandSettings::load(&exe_dir),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: true,
@@ -332,6 +337,17 @@ impl SetupApp {
             args.push("--dry-run".to_owned());
         }
         args
+    }
+
+    /// BOT-14: writes the squad command display choices to `<opfor>/user/commands.ini` (Install and Repair).
+    fn save_command_settings(&self) -> Result<(), String> {
+        let root = self.opfor_dir.trim();
+        if root.is_empty() {
+            return Err("no OPFOR folder".into());
+        }
+        self.commands
+            .save(Path::new(root))
+            .map_err(|e| format!("user/commands.ini: {e}"))
     }
 
     /// `SETUP-R1`: Validate required source paths before spawning `opfor-cli install` so missing
@@ -635,6 +651,26 @@ impl eframe::App for SetupApp {
                         "Also install BF1943+ (optional extra era on BF1943 Vanilla)",
                     );
                 });
+                ui.horizontal(|ui| {
+                    ui.label("Squad commands:");
+                    for (era, name, enabled) in [
+                        (opfor_vfs::ModeId::Bfbc1, "BFBC1", self.enable_bfbc1),
+                        (opfor_vfs::ModeId::Bf1943, "BF1943", self.enable_bf1943),
+                    ] {
+                        ui.add_enabled_ui(enabled, |ui| {
+                            ui.label(name);
+                            let mut d = self.commands.display_for(era);
+                            egui::ComboBox::from_id_salt(("command_display", name))
+                                .selected_text(d.label())
+                                .show_ui(ui, |ui| {
+                                    for c in opfor_vfs::CommandDisplay::ALL {
+                                        ui.selectable_value(&mut d, c, c.label());
+                                    }
+                                });
+                            self.commands.set(era, d);
+                        });
+                    }
+                });
                 if self.enable_bf1943 && self.enable_bf1943plus {
                     ui.label(
                         egui::RichText::new(BF1943PLUS_NOTE)
@@ -661,6 +697,11 @@ impl eframe::App for SetupApp {
                     )
                     .clicked()
                 {
+                    if let Err(e) = self.save_command_settings()
+                        && let Ok(mut p) = self.progress.lock()
+                    {
+                        p.logs.push(e);
+                    }
                     let args = self.build_install_args(false, false);
                     self.spawn_cli("Install & Port", args, true);
                 }
@@ -680,6 +721,11 @@ impl eframe::App for SetupApp {
                     .add_enabled(can_run, egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)))
                     .clicked()
                 {
+                    if let Err(e) = self.save_command_settings()
+                        && let Ok(mut p) = self.progress.lock()
+                    {
+                        p.logs.push(e);
+                    }
                     let args = self.build_install_args(true, false);
                     self.spawn_cli("Repair Install", args, false);
                 }
@@ -810,6 +856,7 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
             enable_bf1943plus: false,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,
@@ -862,12 +909,31 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: plus,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
         }
+    }
+
+    /// BOT-14: Setup writes the squad command display choices where the host reads them.
+    #[test]
+    fn the_command_display_choice_is_saved_to_user_commands_ini() {
+        let root = std::env::temp_dir().join(format!("opfor-setup-commands-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut a = app(false);
+        a.opfor_dir = root.display().to_string();
+        a.commands
+            .set(opfor_vfs::ModeId::Bf1943, opfor_vfs::CommandDisplay::Bfbc2Style);
+        a.save_command_settings().expect("saved");
+        let back = opfor_vfs::CommandSettings::load(&root);
+        assert_eq!(back.bf1943, opfor_vfs::CommandDisplay::Bfbc2Style);
+        assert_eq!(back.bfbc1, opfor_vfs::CommandDisplay::Faithful, "the default");
+        a.opfor_dir = "  ".into();
+        assert!(a.save_command_settings().is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// BF43-ERA-02: choosing BF1943+ is a Repair with `--bf1943plus`, an option the CLI's table accepts. opfor-cli's
@@ -982,6 +1048,7 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: false,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,

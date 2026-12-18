@@ -112,7 +112,7 @@ fn scaled(scale: f32, n: i32) -> u32 {
 }
 
 /// A slot's firing state's ammunition.
-fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
+pub(crate) fn read_firing(mem: &dyn GameMemory, firing: usize) -> Option<SlotAmmo> {
     let in_mag = read_i32(mem, firing + FIRING_IN_MAG)?;
     let reserve = read_i32(mem, firing + FIRING_RESERVE)?;
     let data = mem.read_u32(firing + FIRING_DATA)? as usize;
@@ -212,6 +212,50 @@ impl SidearmSwitch {
         }
         to
     }
+}
+
+/// The kit slot of BFBC2's selectable gadget, which is the Engineer's anti-tank launcher (RPG-7, M136, Carl Gustaf):
+/// the gadget DICE's soldier switches to with `EiaGrenadeLauncher` (`WeaponSwitchingEnum` `wsGrenadeLauncher1`).
+pub const LAUNCHER_SLOT: u32 = 2;
+/// Seconds between two launcher switches.
+pub const LAUNCHER_SWITCH_EVERY_S: f32 = 0.5;
+
+/// One bot's launcher switch (round BOT-TARGET-DOMAIN): while Nemesis asks for the launcher
+/// (`nemesis_ai::SLOT_LAUNCHER`) the launcher slot is selected; when it stops asking, the primary again. The
+/// trigger is held off until the launcher is in hand, and on the way back to the primary.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct LauncherSwitch {
+    last_press: Option<f32>,
+}
+
+impl LauncherSwitch {
+    /// At time `t`: the slot to select, if any, and whether the trigger may be pulled this tick.
+    pub fn step(&mut self, t: f32, want: bool, current: u32) -> (Option<u32>, bool) {
+        let target = if want {
+            LAUNCHER_SLOT
+        } else if current == LAUNCHER_SLOT {
+            PRIMARY
+        } else {
+            return (None, true);
+        };
+        if current == target {
+            return (None, true);
+        }
+        if self
+            .last_press
+            .is_some_and(|l| t - l < LAUNCHER_SWITCH_EVERY_S && t >= l)
+        {
+            return (None, false);
+        }
+        self.last_press = Some(t);
+        (Some(target), false)
+    }
+}
+
+/// Rockets a soldier's launcher slot has left (magazine and reserve), if it has a firing state.
+#[must_use]
+pub fn launcher_rounds(w: &SoldierWeapons) -> Option<u32> {
+    w.slot(LAUNCHER_SLOT).map(|s| s.in_mag + s.reserve)
 }
 
 /// One shot the human fired, as [`ShotTally::step`] counts it.
@@ -422,5 +466,21 @@ mod tests {
         let (m, s) = soldier((30, 60), 2, false);
         let w = read_soldier_weapons(&m, s).expect("weapons");
         assert_eq!(w.reading_in_hand(), None);
+    }
+
+    #[test]
+    fn the_launcher_is_taken_out_on_request_and_put_away_after() {
+        let mut l = LauncherSwitch::default();
+        // Asked for with the primary in hand: select the launcher, hold the trigger.
+        assert_eq!(l.step(0.0, true, PRIMARY), (Some(LAUNCHER_SLOT), false));
+        // Not yet in hand: no second press inside the interval, still no trigger.
+        assert_eq!(l.step(0.1, true, PRIMARY), (None, false));
+        // In hand: fire at will.
+        assert_eq!(l.step(0.2, true, LAUNCHER_SLOT), (None, true));
+        // No longer asked for: back to the primary, trigger held.
+        assert_eq!(l.step(0.8, false, LAUNCHER_SLOT), (Some(PRIMARY), false));
+        assert_eq!(l.step(1.0, false, PRIMARY), (None, true));
+        // Never asked for: nothing, whatever is in hand but the launcher (the sidearm stays).
+        assert_eq!(l.step(2.0, false, SIDEARM), (None, true));
     }
 }

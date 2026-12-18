@@ -151,7 +151,51 @@ struct GearWatch {
 }
 
 static STATIONS: Mutex<Option<HashMap<usize, Station>>> = Mutex::new(None);
-static BOAT_REQ: Mutex<Option<BoatRequest>> = Mutex::new(None);
+/// Queues a cradle release at `pos` (Frostbite world position of the boat). False when the queue is full.
+/// Not x86-only so the bot service and the tests can reach it.
+pub(crate) fn queue_boat_release(pos: [f32; 3]) -> bool {
+    let Ok(mut g) = BOAT_REQ.lock() else {
+        return false;
+    };
+    let now = Instant::now();
+    g.retain(|r| now.duration_since(r.posted) <= Duration::from_secs(2));
+    if g.len() >= BOAT_REQ_MAX {
+        return false;
+    }
+    g.push(BoatRequest { at: pos, posted: now });
+    BOAT_PENDING_HINT.store(true, Ordering::Release);
+    true
+}
+
+/// The bot service's entry (HostServices::request_lcvp_release, round BOT-15): a bot driver holding throttle in a
+/// cradled LCVP asks for the same release a human's throttle gets.
+pub fn request_boat_release(pos: [f32; 3]) -> bool {
+    queue_boat_release(pos)
+}
+
+/// Drops stale requests and claims the first within 4 m of the spawner at `sp`; true when one was claimed.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn claim_boat_request(q: &mut Vec<BoatRequest>, sp: [f32; 3], now: Instant) -> bool {
+    q.retain(|r| now.duration_since(r.posted) <= Duration::from_secs(2));
+    let hit = q.iter().position(|r| {
+        let dx = sp[0] - r.at[0];
+        let dy = sp[1] - r.at[1];
+        let dz = sp[2] - r.at[2];
+        dx * dx + dy * dy + dz * dz <= MATCH_RADIUS_SQ
+    });
+    if let Some(i) = hit {
+        q.remove(i);
+        true
+    } else {
+        false
+    }
+}
+
+/// Pending cradle releases, oldest first (round BOT-15: a queue, so a bot's request and the human's never overwrite
+/// each other; each is claimed by the spawner within 4 m of it, or dropped after 2 s).
+static BOAT_REQ: Mutex<Vec<BoatRequest>> = Mutex::new(Vec::new());
+/// At most this many pending releases.
+const BOAT_REQ_MAX: usize = 8;
 static BOAT_PENDING_HINT: AtomicBool = AtomicBool::new(false);
 static DRIVER_WATCH: Mutex<DriverWatch> = Mutex::new(DriverWatch { boat: 0, opened: false });
 static GEAR_WATCH: Mutex<GearWatch> = Mutex::new(GearWatch {
@@ -415,12 +459,7 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     };
     if trigger {
         if let Some(pos) = unsafe { entity_position(ent) } {
-            if let Ok(mut req) = BOAT_REQ.lock() {
-                *req = Some(BoatRequest {
-                    at: pos,
-                    posted: Instant::now(),
-                });
-                BOAT_PENDING_HINT.store(true, Ordering::Release);
+            if queue_boat_release(pos) {
                 crate::log_line(&format!(
                     "bf1943: LCVP throttle release requested at ({:.1}, {:.1}, {:.1})",
                     pos[0], pos[1], pos[2]
@@ -465,45 +504,25 @@ unsafe extern "fastcall" fn detour_spawner_update(self_ptr: *mut c_void, edx: *m
     if !BOAT_PENDING_HINT.load(Ordering::Acquire) {
         return;
     }
-    let req_at = {
-        let Ok(mut g) = BOAT_REQ.lock() else { return };
-        if let Some(ref r) = *g {
-            if r.posted.elapsed() > Duration::from_secs(2) {
-                *g = None;
-                BOAT_PENDING_HINT.store(false, Ordering::Release);
-                return;
-            }
-            r.at
-        } else {
-            BOAT_PENDING_HINT.store(false, Ordering::Release);
-            return;
-        }
-    };
     if let Some(sp) = unsafe { entity_position(self_ptr as usize) } {
-        let dx = sp[0] - req_at[0];
-        let dy = sp[1] - req_at[1];
-        let dz = sp[2] - req_at[2];
-        if dx * dx + dy * dy + dz * dz <= MATCH_RADIUS_SQ {
-            let claimed = if let Ok(mut g) = BOAT_REQ.lock() {
-                let had = g.is_some();
-                *g = None;
-                BOAT_PENDING_HINT.store(false, Ordering::Release);
-                had
-            } else {
-                false
-            };
-            if claimed {
-                let raise: RaiseFn = unsafe { std::mem::transmute(RAISE_EVENT_FN) };
-                let ok = guarded(|| {
-                    unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
-                    0
-                })
-                .is_some();
-                crate::log_line(&format!(
-                    "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
-                    if ok { "" } else { " - the raise faulted (guarded)" }
-                ));
-            }
+        let claimed = if let Ok(mut g) = BOAT_REQ.lock() {
+            let hit = claim_boat_request(&mut g, sp, Instant::now());
+            BOAT_PENDING_HINT.store(!g.is_empty(), Ordering::Release);
+            hit
+        } else {
+            false
+        };
+        if claimed {
+            let raise: RaiseFn = unsafe { std::mem::transmute(RAISE_EVENT_FN) };
+            let ok = guarded(|| {
+                unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
+                0
+            })
+            .is_some();
+            crate::log_line(&format!(
+                "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
+                if ok { "" } else { " - the raise faulted (guarded)" }
+            ));
         }
     }
 }
@@ -740,5 +759,32 @@ mod tests {
         assert_eq!(HORN_EIA, 35);
         assert_eq!(GEAR_EIA, 36);
         assert!((GEAR_HEIGHT_LIMIT - 60.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn boat_requests_queue_claim_nearest_match_and_expire() {
+        let t0 = Instant::now();
+        let mut q = vec![
+            BoatRequest {
+                at: [0.0, 0.0, 0.0],
+                posted: t0,
+            },
+            BoatRequest {
+                at: [100.0, 0.0, 0.0],
+                posted: t0,
+            },
+        ];
+        // A spawner 3 m from the second request claims it and leaves the first.
+        assert!(claim_boat_request(&mut q, [103.0, 0.0, 0.0], t0));
+        assert_eq!(q.len(), 1);
+        assert!(!claim_boat_request(&mut q, [50.0, 0.0, 0.0], t0));
+        assert_eq!(q.len(), 1);
+        // Older than 2 s: dropped unclaimed.
+        assert!(!claim_boat_request(
+            &mut q,
+            [0.0, 0.0, 0.0],
+            t0 + Duration::from_secs(3)
+        ));
+        assert!(q.is_empty());
     }
 }

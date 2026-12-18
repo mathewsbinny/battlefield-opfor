@@ -126,6 +126,8 @@ struct OpforApp {
     display_w: u32,
     display_h: u32,
     fullscreen: bool,
+    /// How squad commands are shown in BFBC1 and BF1943 (task BOT-14; `user/commands.ini`).
+    commands: opfor_vfs::CommandSettings,
     blade_textures: [Option<egui::TextureHandle>; 4],
     blade_logos: [Option<egui::TextureHandle>; 4],
     bf1943_map_thumbs: [Option<egui::TextureHandle>; 4],
@@ -155,6 +157,7 @@ impl OpforApp {
         // config/launch.ini is gitignored; a fresh checkout or install gets it from config/launch.ini.example
         opfor_vfs::ensure_launch_ini(&root);
         let (player_name, clan_tag) = load_profile(&root.join("user").join("profile.ini"));
+        let commands = opfor_vfs::CommandSettings::load(&root);
         let ui_state = GlobalUiState::new(&root);
         // BF1943's kit count is the chosen era's kit set's (Vanilla's until BF1943+ is entered, BF43-ERA-02)
         let table = ModeTable::new(mask);
@@ -175,6 +178,7 @@ impl OpforApp {
             display_w,
             display_h,
             fullscreen,
+            commands,
             blade_textures: [None, None, None, None],
             blade_logos: [None, None, None, None],
             bf1943_map_thumbs: [None, None, None, None],
@@ -1037,6 +1041,50 @@ impl OpforApp {
                                         "windowed"
                                     }
                                 );
+                            }
+                            ui.add_space(18.0);
+                            ui.separator();
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new("SQUAD COMMANDS (BFBC1 / BF1943)")
+                                    .color(ACCENT_TEXT)
+                                    .strong(),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "Faithful shows only the original's own UI (the bots still order and spot, unseen); BFBC2-style shows squad                                      orders, the request wheel and spot markers. The bots act the same either way.",
+                                )
+                                .color(INK_MUTED),
+                            );
+                            for (era, name) in [(ModeId::Bfbc1, "BFBC1"), (ModeId::Bf1943, "BF1943")] {
+                                let mut d = self.commands.display_for(era);
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(name).color(INK));
+                                    egui::ComboBox::from_id_salt(("opfor_commands", name))
+                                        .selected_text(d.label())
+                                        .show_ui(ui, |ui| {
+                                            for c in opfor_vfs::CommandDisplay::ALL {
+                                                ui.selectable_value(&mut d, c, c.label());
+                                            }
+                                        });
+                                });
+                                self.commands.set(era, d);
+                            }
+                            ui.add_space(8.0);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("Apply Squad Commands").color(Color32::WHITE),
+                                    )
+                                    .fill(ACCENT),
+                                )
+                                .clicked()
+                            {
+                                self.status_line = match self.commands.save(&self.root) {
+                                    Ok(()) => "Saved user/commands.ini (applies at the next launch).".to_string(),
+                                    Err(e) => format!("Could not save user/commands.ini: {e}"),
+                                };
                             }
                         });
 

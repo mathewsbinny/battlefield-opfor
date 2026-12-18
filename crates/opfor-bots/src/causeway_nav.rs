@@ -514,6 +514,13 @@ impl Bc2Vehicle {
             Some(Self::Aeroplane)
         } else if any(&[
             "uh60",
+            "uh-60",
+            "uh1",
+            "uh-1",
+            "black hawk",
+            "ah-64",
+            "mi-24",
+            "mi-28",
             "ah60",
             "ah64",
             "mi24",
@@ -530,7 +537,16 @@ impl Bc2Vehicle {
             Some(Self::Helicopter)
         } else if any(&["pwc", "jetski"]) {
             Some(Self::Jetski)
-        } else if any(&["pbl", "pbr", "rhib", "lcvp", "boat", "patrol"]) {
+        } else if any(&[
+            "pbl",
+            "pbr",
+            "rhib",
+            "lcvp",
+            "landing craft",
+            "landingcraft",
+            "boat",
+            "patrol",
+        ]) {
             Some(Self::PatrolBoat)
         } else if any(&[
             "m1a2", "abrams", "t90", "t-90", "sherman", "chiha", "chi-ha", "type97", "tank",
@@ -599,6 +615,76 @@ pub fn vehicle_values(c: &LevelClasses) -> Vec<(AgentClassId, u32)> {
     [(c.heavy, 600), (c.light, 800), (c.boat, 800), (c.heli, 900)]
         .into_iter()
         .filter_map(|(id, w)| id.map(|id| (id, w)))
+        .collect()
+}
+
+impl Bc2Vehicle {
+    /// Its class's value over walking, per mille ([`vehicle_values`]); 1000 for an aeroplane (no class value).
+    #[must_use]
+    pub const fn base_value(self) -> u32 {
+        match self {
+            Self::Tank | Self::Apc => 600,
+            Self::Jeep | Self::Quad | Self::PatrolBoat | Self::Jetski => 800,
+            Self::Helicopter => 900,
+            Self::Aeroplane => 1000,
+        }
+    }
+}
+
+/// One vehicle as the team-need rule sees it (round BOT-45b).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct VehicleNeed {
+    pub entity: EntityId,
+    /// Its team (0: nobody's).
+    pub team: u16,
+    pub kind: Bc2Vehicle,
+    /// Someone sits in the driver's seat.
+    pub driver: bool,
+    /// Seats with a gun of their own (other than the driver's) that nobody sits in.
+    pub free_gun_seats: u32,
+    /// The vehicle has a gun (the driver's or a gunner's).
+    pub armed: bool,
+}
+
+/// What the team gains from a driverless armed vehicle when all of its team's armed vehicles stand empty, per mille
+/// off the class value [E].
+pub const NEED_IDLE_ARMOUR_PM: u32 = 250;
+/// What the team gains from a crewed vehicle's empty gun seat, per mille off the class value [E].
+pub const NEED_EMPTY_GUN_PM: u32 = 150;
+
+/// Each vehicle's value over walking, by team need (round BOT-45b; causeway `MmOptions::vehicle_time_permille`):
+/// the class value ([`Bc2Vehicle::base_value`]), less
+/// - for an armed vehicle nobody drives: [`NEED_IDLE_ARMOUR_PM`] times the share of its team's armed vehicles that
+///   nobody drives (a team whose armour all stands empty needs a crew most);
+/// - for a vehicle with a driver and a free gun seat: [`NEED_EMPTY_GUN_PM`] (a rider fills the gun before a
+///   passenger's seat; causeway's ride order).
+///
+/// An unarmed vehicle and a full one keep the class value. Clamped to causeway's 100..=1000. Uses only what the team
+/// can see of its own vehicles; never an enemy's.
+#[must_use]
+pub fn team_need_values(vehicles: &[VehicleNeed]) -> Vec<(EntityId, u32)> {
+    let mut armed: BTreeMap<u16, (u32, u32)> = BTreeMap::new();
+    for v in vehicles.iter().filter(|v| v.armed) {
+        let e = armed.entry(v.team).or_default();
+        e.0 += 1;
+        if !v.driver {
+            e.1 += 1;
+        }
+    }
+    vehicles
+        .iter()
+        .map(|v| {
+            let base = v.kind.base_value();
+            let off = if v.armed && !v.driver {
+                let (total, idle) = armed.get(&v.team).copied().unwrap_or((1, 1));
+                NEED_IDLE_ARMOUR_PM * idle / total.max(1)
+            } else if v.driver && v.free_gun_seats > 0 {
+                NEED_EMPTY_GUN_PM
+            } else {
+                0
+            };
+            (v.entity, base.saturating_sub(off).clamp(100, 1000))
+        })
         .collect()
 }
 
@@ -807,6 +893,17 @@ impl NavHandle {
         lock(&self.inner).register_vehicle(entity, template);
     }
 
+    /// Marks the seats with a gun of their own as gunners' (round BOT-45b; the driver's seat keeps its role).
+    pub fn set_gunner_seats(&self, entity: EntityId, seats: &[u8]) -> bool {
+        let roles: Vec<(u8, SeatRole)> = seats.iter().map(|&s| (s, SeatRole::Gunner)).collect();
+        lock(&self.inner).set_seat_roles(entity, &roles)
+    }
+
+    /// Each vehicle's value over walking by team need ([`team_need_values`]).
+    pub fn set_vehicle_values(&self, values: &[(EntityId, u32)]) {
+        lock(&self.inner).set_vehicle_values(values);
+    }
+
     /// The bridge's counters.
     pub fn counters(&self) -> BridgeCounters {
         lock(&self.inner).counters()
@@ -910,6 +1007,10 @@ impl NavWorld for SharedNav {
 
     fn capabilities(&self) -> NavCaps {
         lock(&self.inner).capabilities()
+    }
+
+    fn air_floor(&self, x: f32, y: f32) -> Option<f32> {
+        lock(&self.inner).air_floor(x, -y)
     }
 
     fn nearest(&self, point: Vec3, domain: LocomotionDomain, max_dist: f32) -> Option<Vec3> {
@@ -1213,6 +1314,8 @@ mod tests {
             ("BMD3", Bc2Vehicle::Apc),
             ("PBL", Bc2Vehicle::PatrolBoat),
             ("PWC", Bc2Vehicle::Jetski),
+            ("UH-1 Huey", Bc2Vehicle::Helicopter),
+            ("Landing Craft", Bc2Vehicle::PatrolBoat),
             ("AH64", Bc2Vehicle::Helicopter),
             ("Mi24", Bc2Vehicle::Helicopter),
             ("UH60", Bc2Vehicle::Helicopter),
@@ -1320,5 +1423,32 @@ mod tests {
         assert_eq!(h.counters().pending, 0);
         let through = w.find_path(a, b, LocomotionDomain::Foot, &NoOverlay).expect("path");
         assert!(len(&through) + 2.0 < len(&round));
+    }
+
+    #[test]
+    fn team_need_favours_idle_armour_and_empty_guns() {
+        let v = |i: u32, team: u16, kind: Bc2Vehicle, driver: bool, free_gun_seats: u32, armed: bool| VehicleNeed {
+            entity: EntityId::new(i, 0),
+            team,
+            kind,
+            driver,
+            free_gun_seats,
+            armed,
+        };
+        // Team 1: two tanks nobody drives, a jeep; team 2: a crewed tank with an empty gun seat, an idle APC, a
+        // full crewed tank.
+        let all = [
+            v(1, 1, Bc2Vehicle::Tank, false, 1, true),
+            v(2, 1, Bc2Vehicle::Tank, false, 1, true),
+            v(3, 1, Bc2Vehicle::Jeep, false, 0, false),
+            v(4, 2, Bc2Vehicle::Tank, true, 1, true),
+            v(5, 2, Bc2Vehicle::Apc, false, 0, true),
+            v(6, 2, Bc2Vehicle::Tank, true, 0, true),
+        ];
+        let got: Vec<u32> = team_need_values(&all).into_iter().map(|(_, w)| w).collect();
+        // All of team 1's armour idle: 600 - 250; the jeep keeps 800. Team 2: a gun seat to fill 600 - 150, one of
+        // three idle 600 - 83, a full crewed tank 600.
+        assert_eq!(got, vec![350, 350, 800, 450, 517, 600]);
+        assert!(team_need_values(&[]).is_empty());
     }
 }

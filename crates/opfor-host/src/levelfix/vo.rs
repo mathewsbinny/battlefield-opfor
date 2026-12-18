@@ -173,6 +173,13 @@ const VO_WALK: usize = 0x006E_A340;
 
 const VO_WALK_PROLOGUE: [u8; 7] = [0x83, 0xEC, 0x24, 0xC6, 0x04, 0x24, 0x00];
 
+// Character physics clear on a null body (`0x00AF82B0`: `mov eax, [ecx+0x44]; mov dword [eax+0x24], 0; ret 4`).
+// Every era since round BOT-MODES-2: BFBC2's server soldier teardown (`0x006C479D`) passes `[soldier+0x120]`
+// unchecked, and live with bots on MP_005 / MP_005SR it was 0 at level unload (2 of 2 sessions).
+const SP_AF82B0_GUARD: usize = 0x00AF_82B0;
+
+const SP_AF82B0_PROLOGUE: [u8; 10] = [0x8B, 0x41, 0x44, 0xC7, 0x40, 0x24, 0x00, 0x00, 0x00, 0x00];
+
 #[cfg(target_arch = "x86")]
 type VoWalkFn = unsafe extern "cdecl" fn(*mut c_void, *mut c_void, *mut c_void);
 
@@ -544,6 +551,26 @@ unsafe extern "C" fn sp_state_table_guard_entry() {
     );
 }
 
+/// The whole function, with the body and its `+0x44` pointer checked first (a null one is counted and skipped).
+#[cfg(target_arch = "x86")]
+#[unsafe(naked)]
+unsafe extern "C" fn sp_af82b0_guard_entry() {
+    std::arch::naked_asm!(
+        "cmp ecx, 0x10000",
+        "jb 82f",
+        "mov eax, dword ptr [ecx + 0x44]",
+        "cmp eax, 0x10000",
+        "jb 82f",
+        "mov dword ptr [eax + 0x24], 0",
+        "2:",
+        "ret 4",
+        "82:",
+        "call {hit}",
+        "jmp 2b",
+        hit = sym super::hits::opfor_guard_hit,
+    );
+}
+
 pub(super) unsafe fn install(mode: ModeId) -> usize {
     let mut installed = 0usize;
     let is_console_port = matches!(mode, ModeId::Bf1943 | ModeId::Bfbc1);
@@ -555,6 +582,18 @@ pub(super) unsafe fn install(mode: ModeId) -> usize {
             unsafe { crate::hooks::install_detour(VO_WALK, &VO_WALK_PROLOGUE, detour_vo_walk as *const c_void) }
         {
             let _ = ORIG_VO_WALK.set(unsafe { std::mem::transmute::<*const c_void, VoWalkFn>(tramp) });
+            installed += 1;
+        }
+        // every era (round BOT-MODES-2): BFBC2 with bots reaches it at level unload too
+        if unsafe {
+            crate::hooks::install_detour(
+                SP_AF82B0_GUARD,
+                &SP_AF82B0_PROLOGUE,
+                sp_af82b0_guard_entry as *const c_void,
+            )
+        }
+        .is_some()
+        {
             installed += 1;
         }
         if !is_console_port {

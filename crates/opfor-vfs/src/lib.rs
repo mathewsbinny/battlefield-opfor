@@ -6,6 +6,7 @@
 //! launcher and `opfor-cli`).
 
 pub mod cli_spec;
+pub mod commands;
 pub mod config;
 pub mod game_tier;
 pub mod gfx;
@@ -18,6 +19,7 @@ pub mod modes;
 pub mod router;
 pub mod userdata;
 
+pub use commands::{CommandDisplay, CommandSettings};
 pub use config::{ensure_launch_ini, launch_ini_path};
 pub use launch_ini::LaunchIni;
 pub use manifest::{ModuleManifest, discover_modules, merge_bundle_manifest, merge_package_mft};

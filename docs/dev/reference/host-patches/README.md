@@ -350,7 +350,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.vo.sp_aec8c0_guard`](levelfix-vo.md#lf-vo-sp_aec8c0_guard) | 0x00AEC8C0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.havok.havok.sp_phys_add_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_add_guard) | 0x00AF7140 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.sp_phys_cb24_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_cb24_guard) | 0x00AF82A0 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
-| [`lf.vo.sp_af82b0_guard`](levelfix-vo.md#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_af82b0_guard`](levelfix-vo.md#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | levelfix | all | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_af8560_guard`](levelfix-vo.md#lf-vo-sp_af8560_guard) | 0x00AF8560 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.havok.havok.sp_phys_a0_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_a0_guard) | 0x00B02255 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.vo.sp_b025d1_guard`](levelfix-vo.md#lf-vo-sp_b025d1_guard) | 0x00B025D1 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |

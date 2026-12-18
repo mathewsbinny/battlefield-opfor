@@ -15,7 +15,7 @@
 use core::ffi::c_void;
 
 /// Bumped on any change to either table (a field added, removed, reordered or retyped).
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// The DLL's file name, beside `OPFOREngine.exe`.
 pub const DLL_NAME: &str = "opfor_bots.dll";
@@ -71,6 +71,10 @@ pub struct HostServices {
     /// The profile's redirected Documents folder (`userdata::active_documents`) as UTF-16 into `buf`: its length,
     /// 0 for none; a length over `cap` means the buffer was too small and nothing was written.
     pub active_documents: unsafe extern "C" fn(buf: *mut u16, cap: usize) -> usize,
+    /// Round BOT-15 (ABI 2): queue a BF1943 landing craft cradle release for the spawner within 4 m of the boat at
+    /// Frostbite position `pos` (3 floats), as the human driver's throttle does; false when the queue is full or
+    /// the host cannot take it.
+    pub request_lcvp_release: unsafe extern "C" fn(pos: *const f32) -> bool,
 }
 
 /// What the DLL gives the host. Every pointer is valid for the life of the process.

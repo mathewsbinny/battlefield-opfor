@@ -174,7 +174,7 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 | [`lf.vo.sp_5afa4a_guard`](#lf-vo-sp_5afa4a_guard) | 0x005AFA4A | guard | bfbc1 | **keep** | 1 |
 | [`lf.vo.sp_78fa37_guard`](#lf-vo-sp_78fa37_guard) | 0x0078FA37 | guard | bfbc1 | **retire** | 0 |
 | [`lf.vo.sp_78edc0_guard`](#lf-vo-sp_78edc0_guard) | 0x0078EDC0 | guard | bfbc1 | **retire** | 0 |
-| [`lf.vo.sp_af82b0_guard`](#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | bfbc1 | **retire** | 0 |
+| [`lf.vo.sp_af82b0_guard`](#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | all | **keep** | 0 |
 | [`lf.vo.sp_b11870_guard`](#lf-vo-sp_b11870_guard) | 0x00B11870 | guard | bfbc1 | **retire** | 1 |
 | [`lf.vo.sp_b11951_guard`](#lf-vo-sp_b11951_guard) | 0x00B11951 | guard | bfbc1 | **retire** | 0 |
 | [`lf.vo.sp_b11970_guard`](#lf-vo-sp_b11970_guard) | 0x00B11970 | guard | bfbc1 | **retire** | 0 |
@@ -2756,18 +2756,18 @@ or below 0x400000; leaks at 0xFF2ABF, 0x62A7BE, 0xF68D8C, 0xB11870.
 **What it is.** Physics body clear on a null body [ecx+0x44].
 
 - **Site:** in DC0's function 0x00AF82B0, 13 bytes, at its start; original `8B 41 44 C7 40 24 00 00 00 00`; patch: E9 <rel32 to sp_af82b0_guard_entry> + 5 x 90.
-- **Gate:** era: bfbc1 (levelfix::install(initial_mode) at host boot, main.rs:371; after `if !is_bfbc1 { return }` in vo.rs:4359; no other condition) (era `bfbc1`).
+- **Gate:** every era since round BOT-MODES-2 (levelfix::install(initial_mode) at host boot; installed next to VO_WALK, before the console-port and BFBC1 returns in vo.rs). Before that: era bfbc1.
 - **Convention:** thiscall(1 arg), ret 4; whole function.
 - **What it must preserve:** Re-implements the function with null checks. yes.
 - **Callers and reach:** 2 callers per DC0; 2 callers 0x006C46A0, 0x008C3730
-- **Why it exists:** root cause **data**: Physics component without its body.
+- **Why it exists:** root cause **data**: Physics component without its body. BFBC2 too (round BOT-MODES-2): live-train-2 with bots, MP_005 Conquest (about 1772 s) and MP_005SR Squad Rush (about 355 s) both stopped here with ecx 0, at level unload after a round end: ServerLevel teardown 0x00570CF0 (from 0x00574F98) -> 0x006763C0 -> 0x00627CA0 -> 0x00610B70 -> 0x006C6600 -> soldier teardown 0x006C46A0, which calls this with `[soldier+0x120]` (the character physics) unchecked at 0x006C479D. The same teardown checks +0x120 for null a few instructions later, and the client one (0x008C3730) has the same pattern, so a soldier without character physics is a state the game itself allows. No game code writes 0 to +0x120; both crashing soldiers held the team 1 slot 0 kit. Why the bots' soldiers reach unload without it is not known yet.
 - **The fix that would retire it:** Havok 4.6.1 -> 5.5.0 packfile upgrade (221 of 226 converted per docs/eras/bfbc1.md) and the physics-data references of converted entities: no entity may reach the game with a null rigid body / shape / material reference
 - **Evidence:** spec rules MOD-FIX-2 (`<suite>/spec/engine/module.md`); replaced: mov eax, dword ptr [ecx + 0x44] ; mov dword ptr [eax + 0x24], 0; Added while bringing up BFBC1 SP_01_GreenAcres (commit message); the code path is generic, so it also runs for BFBC1 Gold Rush maps: not SP-mission-only.; the retired OPFOR DLL has no guard at this address.
 - **Risks and defects found by HK0:** none.
 - **How it is verified:** Static.; HK1b: live L2 - the host log's 'levelfix hit 0x........ <id>: N' lines
-- **Verdict (HK0):** **retire**, confidence medium.
-- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters').
-- **Code:** `crates/opfor-host/src/levelfix/vo.rs:5662`. **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af82b0_guard`.
+- **Verdict (HK0):** **retire**, confidence medium. Round BOT-MODES-2: **keep** (every era), until the bots' soldiers are shown to keep their character physics to level unload.
+- **History:** added d667854 2026-11-26 Enforce Trie bounds/locking and stabilize BFBC1 SP_01_GreenAcres past ingame-00; audited 2026-11-27 by HK0; changed 2026-11-28 by HK1b: hit counter - its reject path calls levelfix::hits (opfor_guard_hit / note_hit); the count is logged at each level start and at exit (levelfix.md, 'Hit counters'); retired 2ce86a9 2026-12-01 with the BFBC1 guards; restored for every era 2026-12-07 by round BOT-MODES-2.
+- **Code:** `crates/opfor-host/src/levelfix/vo.rs` (`sp_af82b0_guard_entry`). **Table record:** `<suite>/spec/engine/patch_sites/levelfix_vo.toml`, id `lf.vo.sp_af82b0_guard`.
 
 <a id="lf-vo-sp_b11870_guard"></a>
 
