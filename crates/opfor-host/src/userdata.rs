@@ -295,6 +295,8 @@ pub fn active_documents() -> Option<PathBuf> {
             .get()
             .is_some_and(|r| r.join("modules").join("onslaught").is_dir());
         crate::gfx_api::apply(&era_dir.join("BFBC2").join("settings.ini"), mode, fresh, onslaught);
+        // LIVE-BG-1 / REVIEW-BG1: a background run refuses a fullscreen settings.ini
+        crate::bgwindow::check_windowed(&era_dir.join("BFBC2").join("settings.ini"));
     }
     Some(era_dir)
 }
