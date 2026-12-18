@@ -108,6 +108,8 @@ const COMPUTED: &[usize] = &[
 /// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in 0x0041AFB0).
 /// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
+    // STALE-PTR-2 (REVIEW-SP3): 0x00570CF0 (the server level destructor's entry: the bots' level hold).
+    0x0057_0CF0,
     // BC1FIX1: 0x005CA178 (renderDispatch UI wait moved out of the display lock, render_sync.rs).
     0x005C_A178,
     0x0041_B07D,
