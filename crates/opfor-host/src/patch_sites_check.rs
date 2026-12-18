@@ -100,6 +100,7 @@ const COMPUTED: &[usize] = &[
 /// PATCH-TABLE-SYNC vendored FIX7a's 0x00F90CE0 (lf.ui.movie_part_probe) and dropped the retired 0x00F9CAA0.
 /// MERGE-T8 vendored EXIT-CRASH-FIX's 0x00AF82B0 / 0x006C47FC, EXIT-CRASH-FIX-2's 0x00574FB0 and BOT-RUSH-1's
 /// 0x01427B90 / 0x01423AB4 (the suite's table records them since its merge-t8 f72cff2e).
+/// STALE-PTR-2's 0x00570CF0 (bots.nemesis.server_level_dtor) vendored from the suite's 8c3ef9bd.
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
@@ -110,8 +111,6 @@ const COMPUTED: &[usize] = &[
 /// XBM-POLISH: 0x0041B07D (small-block pool pop guard #3 in 0x0041AFB0).
 /// BFBC1 SP: 0x005AC4C0 / 0x0078EDA0 / 0x0078FB70 (SP_01_GreenAcres blueprint/component guards).
 const PENDING_SUITE: &[usize] = &[
-    // STALE-PTR-2 (REVIEW-SP3): 0x00570CF0 (the server level destructor's entry: the bots' level hold).
-    0x0057_0CF0,
     // BC1FIX1: 0x005CA178 (renderDispatch UI wait moved out of the display lock, render_sync.rs).
     0x005C_A178,
     0x0041_B07D,
