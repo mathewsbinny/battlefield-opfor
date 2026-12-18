@@ -36,8 +36,8 @@ before you ask for a merge.
 | 64-bit workspace build | `cargo build --locked --workspace` | yes |
 | 32-bit host and bots build | `cargo build --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots` | yes |
 | Host headroom below the game's image (at least 256 KB) | `cargo build --release --locked --target i686-pc-windows-msvc -p opfor-host -p opfor-bots`, then `./crates/opfor-host/tools/host_headroom.ps1 -MinBytes 262144` | yes |
-| Clippy on the clippy-clean crates | `cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings` | yes |
-| Clippy on the host and bots (32-bit) | `cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots` | reported, not yet gating |
+| Clippy on the 64-bit crates | `cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings` | yes |
+| Clippy on the host and bots (32-bit) | `cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots -- -D warnings` | yes |
 | Tests | `cargo test --locked --workspace` | yes |
 | Documentation | `cargo run --locked -p docs-check -- --hygiene docs README.md CREDITS.md CONTRIBUTING.md CHANGELOG.md assets tools/docs-check` | yes |
 | Release LGPL notices (the check `release.yml` runs, against good and bad bundles) | `./tools/release_notices.ps1 -SelfTest` | yes |

@@ -247,7 +247,7 @@ pub fn set_rumble(user_index: u32, left_motor: u16, right_motor: u16, device: In
         for dll in [b"xinput1_4.dll\0".as_slice(), b"xinput1_3.dll\0", b"xinput9_1_0.dll\0"] {
             let h = unsafe { crate::win32::LoadLibraryA(dll.as_ptr()) };
             if !h.is_null() {
-                let p = unsafe { crate::win32::GetProcAddress(h, b"XInputSetState\0".as_ptr()) };
+                let p = unsafe { crate::win32::GetProcAddress(h, c"XInputSetState".as_ptr().cast()) };
                 if !p.is_null() {
                     let f: SetStateFn = unsafe { std::mem::transmute(p) };
                     let vib = XInputVibration { left: l, right: r };

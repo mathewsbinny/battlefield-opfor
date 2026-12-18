@@ -228,10 +228,8 @@ pub fn consume_autosave_warning(mode: ModeId) -> bool {
         return false;
     };
     let shown_now = g.era_mut(mode).is_some_and(EraServiceState::consume_autosave_warning);
-    if shown_now {
-        if let (Some(storage), Some(st)) = (&g.storage, g.era(mode).cloned()) {
-            let _ = storage.save_state(mode, &st);
-        }
+    if shown_now && let (Some(storage), Some(st)) = (&g.storage, g.era(mode).cloned()) {
+        let _ = storage.save_state(mode, &st);
     }
     shown_now
 }

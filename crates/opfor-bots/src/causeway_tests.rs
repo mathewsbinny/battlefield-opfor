@@ -746,7 +746,7 @@ fn the_host_loader_refuses_a_stale_bake_without_conc() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stale = dir.join("wall.cwnav");
     std::fs::write(&stale, &old).expect("write");
-    let err = NavHandle::load(&stale, 2).err().expect("refused");
+    let err = NavHandle::load(&stale, 2).expect_err("refused");
     assert!(err.contains("stale bake"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -324,7 +324,7 @@ mod tests {
         let outer = call(
             || {
                 let _ = call(
-                    || unsafe { std::ptr::read_volatile(4 as *const u32) } as usize,
+                    || unsafe { std::ptr::read_volatile(std::ptr::dangling::<u32>()) } as usize,
                     Some((decline, (&raw mut seen).cast())),
                 );
                 7
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(seen, 0xC000_0005);
         let mut seen2 = 0u32;
         let r = call(
-            || unsafe { std::ptr::read_volatile(4 as *const u32) } as usize,
+            || unsafe { std::ptr::read_volatile(std::ptr::dangling::<u32>()) } as usize,
             Some((accept, (&raw mut seen2).cast())),
         );
         assert_eq!(r, Err(()));

@@ -188,7 +188,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
 
         let cur_slot = unsafe { *(IDENTITY_SLOT as *const usize) };
         if cur_slot == IDENTITY_METHOD {
-            let _ = ORIG_IDENTITY.set(unsafe { std::mem::transmute(IDENTITY_METHOD) });
+            let _ = ORIG_IDENTITY.set(unsafe { std::mem::transmute::<usize, IdentityFn>(IDENTITY_METHOD) });
             let detour_addr = (detour_identity as *const () as usize).to_le_bytes();
             if unsafe { crate::hooks::write_code(IDENTITY_SLOT, &detour_addr) } {
                 installed += 1;
@@ -251,19 +251,19 @@ unsafe extern "fastcall" fn detour_client_send_join(client: *mut c_void, edx: *m
             }
         }
         let prof_obj = unsafe { *((ONLINE_SINGLETON + ONLINE_PROFILE_OFF) as *const *mut c_void) };
-        if !prof_obj.is_null() {
-            if let Ok(ctag) = CString::new(tag.as_str()) {
-                let mut tmp = Bc2String {
-                    begin: std::ptr::null_mut(),
-                    end: std::ptr::null_mut(),
-                    capacity: std::ptr::null_mut(),
-                };
-                let set_clan: SetClanFn = unsafe { std::mem::transmute(SET_PROFILE_CLAN_TAG) };
-                unsafe {
-                    assign_c(&mut tmp, std::ptr::null_mut(), ctag.as_ptr().cast());
-                    set_clan(prof_obj, std::ptr::null_mut(), &tmp);
-                    dtor(&mut tmp, std::ptr::null_mut());
-                }
+        if !prof_obj.is_null()
+            && let Ok(ctag) = CString::new(tag.as_str())
+        {
+            let mut tmp = Bc2String {
+                begin: std::ptr::null_mut(),
+                end: std::ptr::null_mut(),
+                capacity: std::ptr::null_mut(),
+            };
+            let set_clan: SetClanFn = unsafe { std::mem::transmute(SET_PROFILE_CLAN_TAG) };
+            unsafe {
+                assign_c(&mut tmp, std::ptr::null_mut(), ctag.as_ptr().cast());
+                set_clan(prof_obj, std::ptr::null_mut(), &tmp);
+                dtor(&mut tmp, std::ptr::null_mut());
             }
         }
         crate::log_line(&format!("profile: Client::sendJoin as '{name}' [{tag}]"));
@@ -429,7 +429,7 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
                 let n = CString::new(current_name()).unwrap_or_else(|_| CString::new("Player").unwrap());
                 let t = CString::new(current_tag()).unwrap_or_else(|_| CString::new("").unwrap());
                 unsafe {
-                    add_str(evt, std::ptr::null_mut(), b"presenceLoginAccount\0".as_ptr());
+                    add_str(evt, std::ptr::null_mut(), c"presenceLoginAccount".as_ptr().cast());
                     add_val(evt, std::ptr::null_mut(), make_str(n.as_ptr().cast()));
                     add_val(evt, std::ptr::null_mut(), make_str(t.as_ptr().cast()));
                     queue(ui, std::ptr::null_mut(), evt);
@@ -441,13 +441,13 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
             let mut parts = args.split(',');
             let raw_name = parts.next().unwrap_or("");
             let raw_tag = parts.next().unwrap_or("");
-            if let Ok(mut g) = PROFILE.lock() {
-                if let Some(p) = g.as_mut() {
-                    p.name = clean_name(raw_name);
-                    p.clan_tag = clean_tag(raw_tag);
-                    save_ini(p);
-                    crate::log_line(&format!("profile: saved name='{}', clantag='{}'", p.name, p.clan_tag));
-                }
+            if let Ok(mut g) = PROFILE.lock()
+                && let Some(p) = g.as_mut()
+            {
+                p.name = clean_name(raw_name);
+                p.clan_tag = clean_tag(raw_tag);
+                save_ini(p);
+                crate::log_line(&format!("profile: saved name='{}', clantag='{}'", p.name, p.clan_tag));
             }
             true
         }

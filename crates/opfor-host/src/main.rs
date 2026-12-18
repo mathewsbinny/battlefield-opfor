@@ -486,10 +486,11 @@ fn main() {
         let modules = discover_modules(&root.join("modules")).unwrap_or_default();
         let mut installed_mask = ModeId::Bfbc2.bit();
         for m in &modules {
-            if m.enabled && m.has_content_bundles() {
-                if let Some(mid) = m.mode_id() {
-                    installed_mask |= mid.bit();
-                }
+            if m.enabled
+                && m.has_content_bundles()
+                && let Some(mid) = m.mode_id()
+            {
+                installed_mask |= mid.bit();
             }
         }
         if let Ok(mut guard) = hooks::STATE.lock() {

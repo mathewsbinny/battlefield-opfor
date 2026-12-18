@@ -587,24 +587,23 @@ pub fn current_scene() -> GameScene {
 }
 
 pub fn set_scene(scene: GameScene) {
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            if st.scene != scene {
-                crate::log_line(&format!(
-                    "ui_state: scene {:?} -> {:?} (era={:?})",
-                    st.scene, scene, st.active_era
-                ));
-                st.scene = scene;
-            }
-        }
+    if let Ok(mut g) = UI_STATE.lock()
+        && let Some(st) = g.as_mut()
+        && st.scene != scene
+    {
+        crate::log_line(&format!(
+            "ui_state: scene {:?} -> {:?} (era={:?})",
+            st.scene, scene, st.active_era
+        ));
+        st.scene = scene;
     }
 }
 
 pub fn set_era(era: ModeId) {
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            st.active_era = era;
-        }
+    if let Ok(mut g) = UI_STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        st.active_era = era;
     }
 }
 
@@ -640,13 +639,12 @@ pub fn note_kbm_input() -> bool {
 }
 
 pub fn note_playstation_input() {
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            if st.input_device != InputDevice::GamepadPlayStation {
-                st.input_device = InputDevice::GamepadPlayStation;
-                crate::dx_overlay::mark_dirty();
-            }
-        }
+    if let Ok(mut g) = UI_STATE.lock()
+        && let Some(st) = g.as_mut()
+        && st.input_device != InputDevice::GamepadPlayStation
+    {
+        st.input_device = InputDevice::GamepadPlayStation;
+        crate::dx_overlay::mark_dirty();
     }
 }
 
@@ -695,72 +693,72 @@ pub fn poll_gamepad() {
     let mut pad_took_over = false;
     let mut console_menu = false;
     let mut in_match = false;
-    if let Ok(mut g) = UI_STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            console_menu =
-                !st.custom_menu_active() && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
-            in_match = st.scene == GameScene::InMatch && !st.custom_menu_active();
-            let rising = b & !st.prev_pad_buttons;
-            st.prev_pad_buttons = b;
-            let stick_up = stick_y == -1 && st.prev_stick_y != -1;
-            let stick_down = stick_y == 1 && st.prev_stick_y != 1;
-            let stick_left = stick_x == -1 && st.prev_stick_x != -1;
-            let stick_right = stick_x == 1 && st.prev_stick_x != 1;
-            st.prev_stick_y = stick_y;
-            st.prev_stick_x = stick_x;
+    if let Ok(mut g) = UI_STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        console_menu =
+            !st.custom_menu_active() && (st.scene == GameScene::InMenu || crate::era_ui::is_ingame_menu_open());
+        in_match = st.scene == GameScene::InMatch && !st.custom_menu_active();
+        let rising = b & !st.prev_pad_buttons;
+        st.prev_pad_buttons = b;
+        let stick_up = stick_y == -1 && st.prev_stick_y != -1;
+        let stick_down = stick_y == 1 && st.prev_stick_y != 1;
+        let stick_left = stick_x == -1 && st.prev_stick_x != -1;
+        let stick_right = stick_x == 1 && st.prev_stick_x != 1;
+        st.prev_stick_y = stick_y;
+        st.prev_stick_x = stick_x;
 
-            if active {
-                let pad_dev = crate::controller::gamepad_device_for(from_sony_hid);
-                if st.input_device != pad_dev {
-                    st.input_device = pad_dev;
-                    dirty = true;
-                    pad_took_over = true;
-                }
+        if active {
+            let pad_dev = crate::controller::gamepad_device_for(from_sony_hid);
+            if st.input_device != pad_dev {
+                st.input_device = pad_dev;
+                dirty = true;
+                pad_took_over = true;
             }
-            if st.custom_menu_active() {
-                let up = (rising & 0x0001) != 0 || stick_up;
-                let down = (rising & 0x0002) != 0 || stick_down;
-                let left = (rising & 0x0004) != 0 || stick_left;
-                let right = (rising & 0x0008) != 0 || stick_right;
-                let confirm = (rising & 0x1000) != 0; // A
-                let back = (rising & 0x2000) != 0; // B
-                let y_btn = (rising & 0x8000) != 0; // Y
+        }
+        if st.custom_menu_active() {
+            let up = (rising & 0x0001) != 0 || stick_up;
+            let down = (rising & 0x0002) != 0 || stick_down;
+            let left = (rising & 0x0004) != 0 || stick_left;
+            let right = (rising & 0x0008) != 0 || stick_right;
+            let confirm = (rising & 0x1000) != 0; // A
+            let back = (rising & 0x2000) != 0; // B
+            let y_btn = (rising & 0x8000) != 0; // Y
 
-                if up {
-                    st.move_cursor(-1);
-                    crate::dx_overlay::play_ui_sfx("ui_scroll.wav");
-                    dirty = true;
-                }
-                if down {
-                    st.move_cursor(1);
-                    crate::dx_overlay::play_ui_sfx("ui_scroll.wav");
-                    dirty = true;
-                }
-                if left {
-                    st.cycle_horizontal(-1);
-                    crate::dx_overlay::play_ui_sfx("ui_tick.wav");
-                    dirty = true;
-                }
-                if right {
-                    st.cycle_horizontal(1);
-                    crate::dx_overlay::play_ui_sfx("ui_tick.wav");
-                    dirty = true;
-                }
-                if confirm {
-                    st.activate_cursor();
-                    crate::dx_overlay::play_ui_sfx("ui_forward.wav");
-                    dirty = true;
-                }
-                if back && (st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main) {
-                    st.go_back();
-                    crate::dx_overlay::play_ui_sfx("ui_backwards.wav");
-                    dirty = true;
-                }
-                if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions {
-                    st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
-                    crate::dx_overlay::play_ui_sfx("ui_tick.wav");
-                    dirty = true;
-                }
+            if up {
+                st.move_cursor(-1);
+                crate::dx_overlay::play_ui_sfx("ui_scroll.wav");
+                dirty = true;
+            }
+            if down {
+                st.move_cursor(1);
+                crate::dx_overlay::play_ui_sfx("ui_scroll.wav");
+                dirty = true;
+            }
+            if left {
+                st.cycle_horizontal(-1);
+                crate::dx_overlay::play_ui_sfx("ui_tick.wav");
+                dirty = true;
+            }
+            if right {
+                st.cycle_horizontal(1);
+                crate::dx_overlay::play_ui_sfx("ui_tick.wav");
+                dirty = true;
+            }
+            if confirm {
+                st.activate_cursor();
+                crate::dx_overlay::play_ui_sfx("ui_forward.wav");
+                dirty = true;
+            }
+            if back && (st.modal != Bf1943Modal::None || st.screen != Bf1943Screen::Main) {
+                st.go_back();
+                crate::dx_overlay::play_ui_sfx("ui_backwards.wav");
+                dirty = true;
+            }
+            if y_btn && st.modal == Bf1943Modal::None && st.screen == Bf1943Screen::HelpOptions {
+                st.bf1943_faction_ijn = !st.bf1943_faction_ijn;
+                crate::dx_overlay::play_ui_sfx("ui_tick.wav");
+                dirty = true;
             }
         }
     }

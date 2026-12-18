@@ -3783,9 +3783,9 @@ mod ais_hooks {
                 let kit = unsafe { kit_lookup(kit_reg, std::ptr::null_mut(), kit_id) };
                 if crate::ptr::is_user_ptr(kit) {
                     let vt = unsafe { *(kit as *const usize) };
-                    if vt >= 0x0040_0000 && vt <= 0x01D2_0000 {
+                    if (0x0040_0000..=0x01D2_0000).contains(&vt) {
                         let add_ref_addr = unsafe { *(vt as *const usize) };
-                        if add_ref_addr >= 0x0040_0000 && add_ref_addr <= 0x01D2_0000 {
+                        if (0x0040_0000..=0x01D2_0000).contains(&add_ref_addr) {
                             let add_ref: AddRefFn = unsafe { std::mem::transmute(add_ref_addr) };
                             unsafe { add_ref(kit, std::ptr::null_mut()) };
                         }
@@ -3934,13 +3934,13 @@ mod ais_hooks {
         let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
             return 0;
         };
-        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&vt) {
             return 0;
         }
         let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x30)).map(|v| v as usize) else {
             return 0;
         };
-        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&fn_addr) {
             return 0;
         }
         type GetSoldierFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -4435,7 +4435,7 @@ mod ais_hooks {
         if crate::ptr::is_user_ptr(target_ent) {
             type ProcessEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
             let vtable = guarded_u32(target_ent).unwrap_or(0) as usize;
-            let process_fn_addr = if vtable >= 0x0040_0000 && vtable <= 0x01AF_0000 {
+            let process_fn_addr = if (0x0040_0000..=0x01AF_0000).contains(&vtable) {
                 guarded_u32(vtable + 0x110).unwrap_or(0) as usize
             } else {
                 0
@@ -4443,7 +4443,7 @@ mod ais_hooks {
             let probe = bot_input_probe_due(player);
             let before = if probe { read_entity_pos_fb(target_ent) } else { None };
             let mut called = false;
-            if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
+            if (0x0040_0000..=0x0140_0000).contains(&process_fn_addr) {
                 let process_fn: ProcessEntryInputFn = unsafe { std::mem::transmute(process_fn_addr) };
                 let _ = crate::host::seh::call(
                     || {
@@ -5591,7 +5591,9 @@ mod ais_hooks {
     /// The occupant id the planner sees on the seat held for a human walking to the vehicle (BOT-16).
     const HUMAN_HOLD_OCCUPANT: u32 = 0xFFFE;
     /// The planner's vehicles this scan: address, position, team (for the humans-first hold).
-    static PLANNER_VEHICLES: Mutex<Vec<(usize, [f32; 3], Option<u16>)>> = Mutex::new(Vec::new());
+    static PLANNER_VEHICLES: Mutex<Vec<PlannerVehicle>> = Mutex::new(Vec::new());
+    /// One planner vehicle: address, position, team.
+    type PlannerVehicle = (usize, [f32; 3], Option<u16>);
     /// The human's vehicle intent (`crate::bot_seats::HumanIntent`) and the vehicle it holds (0: none).
     static HUMAN_INTENT: Mutex<Option<crate::bot_seats::HumanIntent>> = Mutex::new(None);
     static HUMAN_HELD_VEHICLE: AtomicUsize = AtomicUsize::new(0);
@@ -5665,7 +5667,9 @@ mod ais_hooks {
     /// dies, when their seat changes (vehicle address and seat index), and every 5 s, with team and position, so a
     /// live test can measure where a team spawns and what an LCVP exit does.
     fn human_trace(ps: &PlayerSnapRaw) {
-        static LAST: Mutex<Option<(bool, Option<(usize, u8)>, f32)>> = Mutex::new(None);
+        /// The last trace: alive, the seat (vehicle, index), the time of the last periodic line.
+        type Last = (bool, Option<(usize, u8)>, f32);
+        static LAST: Mutex<Option<Last>> = Mutex::new(None);
         if !HUMAN_TRACE.load(Ordering::Relaxed) {
             return;
         }
@@ -5774,7 +5778,9 @@ mod ais_hooks {
     }
 
     /// Per (vehicle, seat): the turret rig (`crate::turret`), refreshed every few seconds.
-    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), (f32, crate::turret::Rig, bool)>> = Mutex::new(BTreeMap::new());
+    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), TurretRigEntry>> = Mutex::new(BTreeMap::new());
+    /// One turret rig entry: when it was read, the rig, and whether it is valid.
+    type TurretRigEntry = (f32, crate::turret::Rig, bool);
     /// Per bot: (vehicle, seat, its aim loops).
     static TURRET_AIM: Mutex<BTreeMap<usize, (usize, u8, crate::turret::TurretAim, u32)>> = Mutex::new(BTreeMap::new());
 
@@ -6878,13 +6884,13 @@ mod ais_hooks {
         let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
             return 0;
         };
-        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&vt) {
             return 0;
         }
         let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x2C)).map(|v| v as usize) else {
             return 0;
         };
-        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&fn_addr) {
             return 0;
         }
         type GetControlledFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -7548,12 +7554,13 @@ mod ais_hooks {
                 },
                 None,
             );
-            if is_ai && pid != 0 && pos.iter().all(|v| v.is_finite()) {
-                if let Ok(mut guard) = FRAME_BATCHER.try_lock()
-                    && let Some(batcher) = guard.as_mut()
-                {
-                    batcher.update_move_target(pid, pos);
-                }
+            if is_ai
+                && pid != 0
+                && pos.iter().all(|v| v.is_finite())
+                && let Ok(mut guard) = FRAME_BATCHER.try_lock()
+                && let Some(batcher) = guard.as_mut()
+            {
+                batcher.update_move_target(pid, pos);
             }
         }
         probe_log(|| {
