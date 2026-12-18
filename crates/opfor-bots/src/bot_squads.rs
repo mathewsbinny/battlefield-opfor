@@ -633,9 +633,10 @@ impl SpawnGate {
         self.halted_at
     }
 
-    /// Whether the gate opened (or halted after a faulted spawn) on `level`: the level was shown live.
+    /// Whether the gate opened on `level`: the level was shown live (a halted gate does not count: a spawn fault on
+    /// a dying level must not lift a hold; review REVIEW-SP2 N2).
     pub fn open_on(&self, level: LevelGen) -> bool {
-        self.level == level && (self.open.is_some() || self.halted_at.is_some())
+        self.level == level && self.open.is_some() && self.halted_at.is_none()
     }
 }
 
@@ -661,27 +662,91 @@ impl HoldCause {
     }
 }
 
-/// Round STALE-PTR-2: no bot squad order, target scan or bot spawn reaches the game between a level's teardown and
-/// the next level being live. MERGE-RES F1: one order per session fell between the RoundOver bump (or a quit to menu)
-/// and the next server level load and faulted in the order handler 0x659400 on the dying level's capture point.
+/// How a [`LevelHold`] was lifted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lift {
+    /// A generation at or after the bound shown live with an owner read on it.
+    Live,
+    /// No live signal: the owner read the same on a generation past the teardown's for [`HOLD_ESCAPE_S`] (a server
+    /// with no human, whose gate opens only on spawns). Logged as a WARNING.
+    OwnerStable,
+    /// The level is shown live and the owner read the same (also: never readable) for [`HOLD_ESCAPE_S`] without
+    /// the generation the bound waits for (a set-up without a 0x574FB0 bump, an owner the context does not hold).
+    /// Logged as a WARNING.
+    LiveStable,
+}
+
+impl Lift {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::OwnerStable => "owner_stable",
+            Self::LiveStable => "live_stable",
+        }
+    }
+}
+
+/// An owner loss counts once it read on this many updates in a row and for [`HOLD_LOSS_S`] (review REVIEW-SP2 SF1:
+/// one transient 0 must not hold a live level); while it is pending the hold already answers held.
+pub const HOLD_LOSS_READS: u32 = 4;
+pub const HOLD_LOSS_S: f32 = 0.25;
+/// The escapes' time ([`Lift::OwnerStable`], [`Lift::LiveStable`]).
+pub const HOLD_ESCAPE_S: f32 = 60.0;
+/// A held level logs a reminder this often.
+pub const HOLD_REMIND_S: f32 = 30.0;
+
+/// What one owner read did ([`LevelHold::observe_owner`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnerRead {
+    /// The owner the generation holds (or the first one read on it), or a loss already counted.
+    Same,
+    /// A 0 or another owner, not counted yet (held meanwhile).
+    Pending,
+    /// The level's loss counted (once per generation); `newly_held` when no hold was on before.
+    Lost { cause: HoldCause, newly_held: bool },
+}
+
+/// Round STALE-PTR-2: no bot squad order, target scan, bot spawn, join or leave reaches the game between a level's
+/// teardown and the next level being live. MERGE-RES F1: one order per session fell between the RoundOver bump (or a
+/// quit to menu) and the next server level load and faulted in the order handler 0x659400 on the dying level's
+/// capture point.
 ///
-/// Held from the first teardown signal: RoundOver ([`LevelHold::teardown`]), or the game context's level owner
-/// (+0x04, set by the level set-up 0x567DF0 before the 0x574FB0 bump, cleared by the server level destructor
-/// 0x570CF0) reading 0 or changing within a generation ([`LevelHold::observe_owner`]). Lifted only on a generation at
-/// or after the hold's bound that is shown live (the spawn gate open, or the human's join, on it) with an owner read
-/// on it ([`LevelHold::release`]). A level that is live and not held gets one marker per generation
+/// Held from the first teardown signal: RoundOver ([`LevelHold::teardown`], taken before the round-end bump), or the
+/// game context's level owner (+0x04, set by the level set-up 0x567DF0 before the 0x574FB0 bump, cleared by the
+/// server level destructor 0x570CF0) reading 0 or changing within a generation ([`LevelHold::observe_owner`],
+/// debounced; held while pending). Lifted on a generation at or after the hold's bound that is shown live (the
+/// spawn gate open, or the human's join, on it) with an owner read on it ([`LevelHold::release`]), or by one of the
+/// escapes of [`Lift`] (review REVIEW-SP2 SF1). A level that is live and not held gets one marker per generation
 /// ([`LevelHold::mark_live`], MERGE-RES F2).
 #[derive(Clone, Debug, Default)]
 pub struct LevelHold {
     /// Held until a generation at or after this one is live (`None`: not held).
     until: Option<LevelGen>,
     cause: Option<HoldCause>,
+    /// [`Lift::OwnerStable`] needs a generation newer than this one (the teardown's).
+    escape_after: LevelGen,
+    /// When the hold started, and when it last logged a reminder.
+    held_since_s: f32,
+    reminded_s: f32,
     /// The level owner first read on `owner_level` (`owner_seen`).
     owner: usize,
     owner_level: LevelGen,
     owner_seen: bool,
-    /// The owner was lost (0 or another) on `owner_level`.
+    /// Any owner read yet (the first one takes its generation whatever it is).
+    read_any: bool,
+    /// The owner's loss was counted on `owner_level`.
     lost: bool,
+    /// A loss read but not counted yet: since when, and in how many reads in a row.
+    pending: Option<(f32, u32)>,
+    /// The last value read, since when it has read the same (on `owner_level`).
+    last_read: usize,
+    stable_since_s: Option<f32>,
+    /// Since when the level has been shown live without a break (on `owner_level`).
+    live_since_s: Option<f32>,
+    /// A lift by an escape on this generation (it may be marked without an owner read).
+    escaped_on: Option<LevelGen>,
+    /// Lifts so far (the squad poller drops its targets at each).
+    lifts: u32,
     /// The generation the last live marker was given for.
     marked: Option<LevelGen>,
 }
@@ -692,70 +757,112 @@ impl LevelHold {
         Self {
             until: None,
             cause: None,
+            escape_after: 0,
+            held_since_s: 0.0,
+            reminded_s: 0.0,
             owner: 0,
             owner_level: 0,
             owner_seen: false,
+            read_any: false,
             lost: false,
+            pending: None,
+            last_read: 0,
+            stable_since_s: None,
+            live_since_s: None,
+            escaped_on: None,
+            lifts: 0,
             marked: None,
         }
     }
 
-    /// Whether squad orders, target scans and bot spawns are held.
+    /// Whether squad orders, target scans, bot spawns, joins and leaves are held (a pending loss included).
     pub fn held(&self) -> bool {
-        self.until.is_some()
+        self.until.is_some() || self.pending.is_some()
     }
 
     /// The hold's first cause and bound.
-    #[cfg(test)]
     pub fn hold(&self) -> Option<(HoldCause, LevelGen)> {
         self.cause.zip(self.until)
     }
 
-    /// A teardown signal: hold until a generation at or after `until` is live. A hold already on keeps its first
-    /// cause and the later bound. `true` when it was not held before.
-    pub fn teardown(&mut self, until: LevelGen, cause: HoldCause) -> bool {
+    /// Lifts so far.
+    pub fn lifts(&self) -> u32 {
+        self.lifts
+    }
+
+    /// A teardown signal at `now_s`: hold until a generation at or after `until` is live; [`Lift::OwnerStable`]
+    /// needs a generation newer than `escape_after`. A hold already on keeps its first cause and the later bounds.
+    /// `true` when it was not held before.
+    pub fn teardown(&mut self, until: LevelGen, escape_after: LevelGen, cause: HoldCause, now_s: f32) -> bool {
         match self.until {
             Some(u) => {
                 if level_newer(until, u) {
                     self.until = Some(until);
                 }
+                if level_newer(escape_after, self.escape_after) {
+                    self.escape_after = escape_after;
+                }
                 false
             }
             None => {
                 self.until = Some(until);
+                self.escape_after = escape_after;
                 self.cause = Some(cause);
+                self.held_since_s = now_s;
+                self.reminded_s = now_s;
                 true
             }
         }
     }
 
-    /// The level owner read now on generation `level`: 0, or an owner other than the one first read on this
-    /// generation, is the level's loss and holds until the next generation. A read on an older generation than the
-    /// last one is ignored. `Some((cause, newly_held))` once per generation, at its first loss (the caller drops the
-    /// level's cached engine pointers then, also under a RoundOver hold).
-    pub fn observe_owner(&mut self, level: LevelGen, owner: usize) -> Option<(HoldCause, bool)> {
-        if level_newer(level, self.owner_level) {
+    /// The level owner read at `now_s` on generation `level`. A 0, or an owner other than the one first read on this
+    /// generation, is the level's loss once it read so [`HOLD_LOSS_READS`] times in a row for [`HOLD_LOSS_S`]; it
+    /// then holds until the next generation (once per generation). A read of the generation's owner in between
+    /// drops a pending loss. A read on an older generation than the last one is ignored.
+    pub fn observe_owner(&mut self, level: LevelGen, owner: usize, now_s: f32) -> OwnerRead {
+        if !self.read_any || level_newer(level, self.owner_level) {
+            self.read_any = true;
             self.owner_level = level;
             self.owner_seen = false;
             self.lost = false;
+            self.pending = None;
+            self.stable_since_s = None;
+            self.live_since_s = None;
         } else if level != self.owner_level {
-            return None;
+            return OwnerRead::Same;
+        }
+        if self.stable_since_s.is_none() || owner != self.last_read {
+            self.last_read = owner;
+            self.stable_since_s = Some(now_s);
         }
         let cause = if owner == 0 {
             HoldCause::OwnerGone
         } else if !self.owner_seen {
             self.owner = owner;
             self.owner_seen = true;
-            return None;
+            self.pending = None;
+            return OwnerRead::Same;
         } else if owner != self.owner {
             HoldCause::OwnerChanged
         } else {
-            return None;
+            self.pending = None;
+            return OwnerRead::Same;
         };
-        if std::mem::replace(&mut self.lost, true) {
-            return None;
+        if self.lost {
+            return OwnerRead::Same;
         }
-        Some((cause, self.teardown(level.wrapping_add(1), cause)))
+        let (since, reads) = self.pending.map_or((now_s, 1), |(s, n)| (s, n + 1));
+        if reads < HOLD_LOSS_READS || now_s - since < HOLD_LOSS_S {
+            self.pending = Some((since, reads));
+            return OwnerRead::Pending;
+        }
+        self.pending = None;
+        self.lost = true;
+        let next = level.wrapping_add(1);
+        OwnerRead::Lost {
+            cause,
+            newly_held: self.teardown(next, level, cause, now_s),
+        }
     }
 
     /// Whether an owner was read on `level` (and none other since).
@@ -763,23 +870,67 @@ impl LevelHold {
         self.owner_seen && self.owner_level == level
     }
 
-    /// Lifts the hold when `level` is at or after its bound, is `live` (the spawn gate open or the human's join seen
-    /// on it) and has an owner read on it. `true` when it lifted.
-    pub fn release(&mut self, level: LevelGen, live: bool) -> bool {
-        match self.until {
-            Some(u) if live && !level_newer(u, level) && self.owned_on(level) => {
-                self.until = None;
-                self.cause = None;
-                true
+    /// Lifts the hold at `now_s` on generation `level` (`live`: the spawn gate open or the human's join seen on it):
+    /// [`Lift::Live`] when `level` is at or after the bound, live, and has an owner read on it; else an escape of
+    /// [`Lift`]. Call it after [`LevelHold::observe_owner`] of the same update.
+    pub fn release(&mut self, level: LevelGen, live: bool, now_s: f32) -> Option<Lift> {
+        if level == self.owner_level {
+            if live {
+                self.live_since_s.get_or_insert(now_s);
+            } else {
+                self.live_since_s = None;
             }
-            _ => false,
+        }
+        let u = self.until?;
+        if self.pending.is_some() {
+            return None;
+        }
+        let stable = self.owner_level == level && self.stable_since_s.is_some_and(|s| now_s - s >= HOLD_ESCAPE_S);
+        let lift = if live && !level_newer(u, level) && self.owned_on(level) {
+            Lift::Live
+        } else if stable && level_newer(level, self.escape_after) && self.last_read != 0 {
+            Lift::OwnerStable
+        } else if stable && self.live_since_s.is_some_and(|s| now_s - s >= HOLD_ESCAPE_S) {
+            Lift::LiveStable
+        } else {
+            return None;
+        };
+        if lift != Lift::Live {
+            // the value read now is the generation's owner from here on (0: none readable)
+            self.owner = self.last_read;
+            self.owner_seen = self.last_read != 0;
+            self.lost = true;
+            self.escaped_on = Some(level);
+        }
+        self.until = None;
+        self.cause = None;
+        self.lifts = self.lifts.wrapping_add(1);
+        Some(lift)
+    }
+
+    /// `true` at most every [`HOLD_REMIND_S`] while held: log a reminder.
+    pub fn remind_due(&mut self, now_s: f32) -> bool {
+        if self.until.is_none() || now_s - self.reminded_s < HOLD_REMIND_S {
+            return false;
+        }
+        self.reminded_s = now_s;
+        true
+    }
+
+    /// Seconds the hold has been on.
+    pub fn held_s(&self, now_s: f32) -> f32 {
+        if self.until.is_some() {
+            (now_s - self.held_since_s).max(0.0)
+        } else {
+            0.0
         }
     }
 
-    /// `true` once per generation: `level` is live, not held and has an owner read on it (the per-level marker live
-    /// plans wait on).
+    /// `true` once per generation: `level` is live, not held and has an owner read on it, or was lifted by an
+    /// escape (the per-level marker live plans wait on).
     pub fn mark_live(&mut self, level: LevelGen, live: bool) -> bool {
-        if !live || self.held() || !self.owned_on(level) || self.marked == Some(level) {
+        let known = self.owned_on(level) || self.escaped_on == Some(level);
+        if !live || self.held() || !known || self.marked == Some(level) {
             return false;
         }
         self.marked = Some(level);
@@ -1090,6 +1241,13 @@ impl SquadPoller {
     /// The level generation the poller holds.
     pub fn level(&self) -> LevelGen {
         self.level
+    }
+
+    /// Drops every order target and restarts the target scans (round STALE-PTR-2: at each lift of the level hold,
+    /// so no target read before or during a hold is used after it).
+    pub fn drop_targets(&mut self) {
+        self.targets.clear();
+        self.target_scans = 0;
     }
 
     /// Whether a capture point scan should register targets now: no target on this generation yet and fewer than
@@ -2882,105 +3040,233 @@ mod tests {
     const OWNER_A: usize = 0x2A00_0000;
     const OWNER_B: usize = 0x2B00_0000;
 
-    /// A hold on a level read live on `level` with owner A.
+    /// Reads `owner` on `level` enough times (one per 0.1 s from `t`) to count a loss; the last read's result.
+    fn read_n(h: &mut LevelHold, level: LevelGen, owner: usize, t: &mut f32) -> OwnerRead {
+        let mut last = OwnerRead::Same;
+        for _ in 0..HOLD_LOSS_READS {
+            last = h.observe_owner(level, owner, *t);
+            *t += 0.1;
+        }
+        last
+    }
+
+    /// A hold on a level read live on `level` with owner A at time 0.
     fn live_hold(level: LevelGen) -> LevelHold {
         let mut h = LevelHold::new();
-        assert_eq!(h.observe_owner(level, OWNER_A), None);
+        assert_eq!(h.observe_owner(level, OWNER_A, 0.0), OwnerRead::Same);
+        assert_eq!(h.release(level, true, 0.0), None);
         assert!(h.mark_live(level, true));
         h
     }
 
-    /// STALE-PTR-2 (MERGE-RES m1): RoundOver holds through the round-over screen, the teardown and the reload's
-    /// bump; only the reloaded generation shown live lifts it.
+    const GONE_HELD: OwnerRead = OwnerRead::Lost {
+        cause: HoldCause::OwnerGone,
+        newly_held: true,
+    };
+
+    /// STALE-PTR-2 (MERGE-RES m1): RoundOver (taken before the round-end bump) holds through the round-over screen,
+    /// the teardown and the reload's bump; only the reloaded generation shown live lifts it.
     #[test]
     fn round_over_holds_until_the_reloaded_level_is_live() {
         let mut h = live_hold(1);
-        // the round end bumps to 2, then the host's RoundOver holds until generation 2 is live
-        assert!(h.teardown(2, HoldCause::RoundOver));
-        assert_eq!(
-            h.observe_owner(2, OWNER_A),
-            None,
-            "the round-over screen keeps the level"
-        );
-        assert!(!h.release(2, false));
+        let mut t = 10.0;
+        assert!(h.teardown(2, 2, HoldCause::RoundOver, t));
+        // the round end bumps to 2: the round-over screen keeps the level
+        assert_eq!(h.observe_owner(2, OWNER_A, t), OwnerRead::Same);
+        assert_eq!(h.release(2, false, t), None);
         // teardown: the destructor 0x570CF0 clears the owner; the bound moves to the reload
+        let lost = read_n(&mut h, 2, 0, &mut t);
         assert_eq!(
-            h.observe_owner(2, 0),
-            Some((HoldCause::OwnerGone, false)),
-            "the loss is reported (caches drop) but the RoundOver hold stays"
+            lost,
+            OwnerRead::Lost {
+                cause: HoldCause::OwnerGone,
+                newly_held: false
+            },
+            "the loss is reported (caches drop), the RoundOver hold stays"
         );
-        assert_eq!(h.observe_owner(2, 0), None, "once per generation");
+        assert_eq!(h.observe_owner(2, 0, t), OwnerRead::Same, "once per generation");
         assert_eq!(h.hold(), Some((HoldCause::RoundOver, 3)));
-        assert!(!h.release(2, true), "the dying generation never lifts it");
+        assert_eq!(h.release(2, true, t), None, "the dying generation never lifts it");
         // the reload: owner B set before the 0x574FB0 bump to 3; held until 3 is live
-        assert_eq!(h.observe_owner(3, OWNER_B), None);
-        assert!(!h.release(3, false));
+        assert_eq!(h.observe_owner(3, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(h.release(3, false, t), None);
         assert!(!h.mark_live(3, false));
         assert!(h.held());
-        assert!(h.release(3, true));
+        assert_eq!(h.release(3, true, t), Some(Lift::Live));
+        assert_eq!(h.lifts(), 1);
         assert!(h.mark_live(3, true));
         assert!(!h.mark_live(3, true), "one marker per generation");
     }
 
-    /// A round restart without a level load (no teardown seen): the round-end generation itself lifts the hold once
-    /// the human joins on it.
+    /// A round restart without a level load: the round-end generation itself lifts the hold once the human joins.
     #[test]
     fn a_restart_without_a_reload_lifts_the_hold_on_the_round_end_generation() {
         let mut h = live_hold(4);
-        assert!(h.teardown(5, HoldCause::RoundOver));
-        assert_eq!(h.observe_owner(5, OWNER_A), None);
-        assert!(!h.release(5, false), "not live before the human's join");
-        assert!(h.release(5, true));
+        assert!(h.teardown(5, 5, HoldCause::RoundOver, 1.0));
+        assert_eq!(h.observe_owner(5, OWNER_A, 1.0), OwnerRead::Same);
+        assert_eq!(h.release(5, false, 2.0), None, "not live before the human's join");
+        assert_eq!(h.release(5, true, 3.0), Some(Lift::Live));
         assert!(h.mark_live(5, true));
     }
 
-    /// STALE-PTR-2 (MERGE-RES m2): quit to menu with no RoundOver: the owner read 0 holds; the next server's set-up
-    /// before its level load (bots joining it, generation unchanged) stays held; the new generation shown live lifts it.
+    /// STALE-PTR-2 (MERGE-RES m2): quit to menu with no RoundOver: the owner read 0 holds (already while pending);
+    /// the next server's set-up before its level load stays held; the new generation shown live lifts it.
     #[test]
     fn quit_to_menu_holds_from_the_owner_clear_until_the_next_level_is_live() {
         let mut h = live_hold(1);
-        assert_eq!(h.observe_owner(1, 0), Some((HoldCause::OwnerGone, true)));
+        let mut t = 1.0;
+        assert_eq!(h.observe_owner(1, 0, t), OwnerRead::Pending);
+        assert!(h.held(), "a pending loss already holds");
+        assert_eq!(read_n(&mut h, 1, 0, &mut t), GONE_HELD);
         assert_eq!(h.hold(), Some((HoldCause::OwnerGone, 2)));
         // the new level's owner, still generation 1 (0x567DF0 runs before the 0x574FB0 bump)
-        assert_eq!(h.observe_owner(1, OWNER_B), None);
-        assert!(
-            !h.release(1, true),
+        assert_eq!(h.observe_owner(1, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(
+            h.release(1, true, t),
+            None,
             "the old generation's open gate is not the new level"
         );
-        assert_eq!(h.observe_owner(2, OWNER_B), None);
-        assert!(h.release(2, true));
+        assert_eq!(h.observe_owner(2, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(h.release(2, true, t), Some(Lift::Live));
         assert!(h.mark_live(2, true));
     }
 
-    /// A new level set up at another owner without a 0 read in between (no tick in the gap) still holds.
+    /// A new level set up at another owner without a 0 read in between still holds.
     #[test]
     fn an_owner_change_within_a_generation_holds() {
         let mut h = live_hold(1);
-        assert_eq!(h.observe_owner(1, OWNER_B), Some((HoldCause::OwnerChanged, true)));
-        assert!(h.held());
-        assert!(!h.release(1, true));
-        assert_eq!(h.observe_owner(2, OWNER_B), None);
-        assert!(h.release(2, true));
+        let mut t = 1.0;
+        assert_eq!(
+            read_n(&mut h, 1, OWNER_B, &mut t),
+            OwnerRead::Lost {
+                cause: HoldCause::OwnerChanged,
+                newly_held: true
+            }
+        );
+        assert_eq!(h.release(1, true, t), None);
+        assert_eq!(h.observe_owner(2, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(h.release(2, true, t), Some(Lift::Live));
     }
 
-    /// The first level: no owner before it (menus) holds, its own generation lifts it, and its marker is given; a
-    /// generation with no owner read never lifts nor marks.
+    /// The first level: no owner before it (menus) holds, its own generation lifts it, and its marker is given.
     #[test]
     fn the_first_level_is_marked_and_a_generation_without_an_owner_is_not() {
         let mut h = LevelHold::new();
-        assert_eq!(h.observe_owner(0, 0), Some((HoldCause::OwnerGone, true)));
-        assert!(!h.release(1, true), "no owner read on generation 1 yet");
+        let mut t = 0.0;
+        assert_eq!(read_n(&mut h, 0, 0, &mut t), GONE_HELD);
+        assert_eq!(h.release(1, true, t), None, "no owner read on generation 1 yet");
         assert!(!h.mark_live(1, true));
-        assert_eq!(h.observe_owner(1, OWNER_A), None);
-        assert!(h.release(1, true));
+        assert_eq!(h.observe_owner(1, OWNER_A, t), OwnerRead::Same);
+        assert_eq!(h.release(1, true, t), Some(Lift::Live));
         assert!(h.mark_live(1, true));
         // a stale read of an older generation changes nothing
-        assert_eq!(h.observe_owner(0, 0), None);
+        assert_eq!(h.observe_owner(0, 0, t), OwnerRead::Same);
         assert!(!h.held());
     }
 
+    /// Review REVIEW-SP2 SF1: one transient 0 (or another value) on a live generation holds only while pending; the
+    /// generation's owner read again drops it, and too few reads, or too short a time, never count.
     #[test]
-    fn the_spawn_gate_is_open_only_on_its_own_generation() {
+    fn a_transient_owner_read_does_not_hold_the_level() {
+        let mut h = live_hold(1);
+        assert_eq!(h.observe_owner(1, 0, 1.0), OwnerRead::Pending);
+        assert!(h.held());
+        assert_eq!(h.observe_owner(1, OWNER_A, 1.01), OwnerRead::Same);
+        assert!(!h.held(), "the owner read back drops the pending loss");
+        // many reads within HOLD_LOSS_S stay pending
+        for i in 0..10 {
+            assert_eq!(h.observe_owner(1, 0, 2.0 + i as f32 * 0.01), OwnerRead::Pending);
+        }
+        assert_eq!(h.observe_owner(1, OWNER_A, 2.2), OwnerRead::Same);
+        assert!(!h.held());
+        assert!(!h.mark_live(1, true), "already marked");
+    }
+
+    /// Review REVIEW-SP2 SF1: an owner never readable (the context's +0x04 always 0) can not hold the bots forever:
+    /// shown live for HOLD_ESCAPE_S with the same read, the hold lifts (WARNING) and the level is marked.
+    #[test]
+    fn an_owner_never_readable_lifts_after_the_level_is_live_long_enough() {
+        let mut h = LevelHold::new();
+        let mut t = 0.0;
+        assert_eq!(read_n(&mut h, 1, 0, &mut t), GONE_HELD);
+        assert_eq!(h.hold(), Some((HoldCause::OwnerGone, 2)));
+        let t0 = t;
+        while t < t0 + HOLD_ESCAPE_S - 1.0 {
+            assert_eq!(h.observe_owner(1, 0, t), OwnerRead::Same);
+            assert_eq!(h.release(1, true, t), None);
+            t += 1.0;
+        }
+        t = t0 + HOLD_ESCAPE_S + 0.5;
+        assert_eq!(h.observe_owner(1, 0, t), OwnerRead::Same);
+        assert_eq!(h.release(1, true, t), Some(Lift::LiveStable));
+        assert!(!h.held());
+        assert!(h.mark_live(1, true));
+        assert_eq!(
+            h.observe_owner(1, 0, t + 1.0),
+            OwnerRead::Same,
+            "no new hold on this generation"
+        );
+        assert!(!h.held());
+    }
+
+    /// Review REVIEW-SP2 SF1: no live signal at all (no human: the gate opens only on spawns) on a generation past
+    /// the teardown's, with one owner read for HOLD_ESCAPE_S: lifted (WARNING). Not on the round-end generation.
+    #[test]
+    fn a_stable_owner_on_a_later_generation_lifts_without_a_live_signal() {
+        let mut h = live_hold(1);
+        assert!(h.teardown(2, 2, HoldCause::RoundOver, 0.0));
+        assert_eq!(h.observe_owner(2, OWNER_A, 0.0), OwnerRead::Same);
+        assert_eq!(
+            h.release(2, false, HOLD_ESCAPE_S + 1.0),
+            None,
+            "the round-over screen never escapes"
+        );
+        assert_eq!(h.observe_owner(3, OWNER_B, 100.0), OwnerRead::Same);
+        assert_eq!(h.release(3, false, 100.0 + HOLD_ESCAPE_S - 0.1), None);
+        assert_eq!(h.release(3, false, 100.0 + HOLD_ESCAPE_S), Some(Lift::OwnerStable));
+        assert!(!h.remind_due(1000.0), "no reminder once lifted");
+    }
+
+    /// Review REVIEW-SP2 N5: an owner loss first, then RoundOver: the later bound stays and the first cause is kept;
+    /// a generation past the bound (the bound's own generation skipped) lifts it.
+    #[test]
+    fn owner_gone_then_round_over_keeps_the_later_bound_and_a_later_generation_lifts() {
+        let mut h = live_hold(1);
+        let mut t = 1.0;
+        assert_eq!(read_n(&mut h, 1, 0, &mut t), GONE_HELD);
+        assert!(!h.teardown(2, 2, HoldCause::RoundOver, t));
+        assert_eq!(h.hold(), Some((HoldCause::OwnerGone, 2)));
+        assert!(!h.teardown(4, 4, HoldCause::RoundOver, t));
+        assert_eq!(h.hold(), Some((HoldCause::OwnerGone, 4)));
+        assert!(h.remind_due(t + HOLD_REMIND_S));
+        assert!(!h.remind_due(t + HOLD_REMIND_S + 1.0));
+        assert_eq!(h.observe_owner(5, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(
+            h.release(5, true, t),
+            Some(Lift::Live),
+            "generation 4 never seen: 5 is past the bound"
+        );
+    }
+
+    /// Review REVIEW-SP2 N5: the generation wraps: u32::MAX -> 0 is a newer generation.
+    #[test]
+    fn the_hold_follows_a_wrapping_generation() {
+        let mut h = live_hold(u32::MAX);
+        let mut t = 1.0;
+        assert_eq!(read_n(&mut h, u32::MAX, 0, &mut t), GONE_HELD);
+        assert_eq!(h.hold(), Some((HoldCause::OwnerGone, 0)));
+        assert_eq!(
+            h.observe_owner(u32::MAX - 1, OWNER_A, t),
+            OwnerRead::Same,
+            "older: ignored"
+        );
+        assert_eq!(h.observe_owner(0, OWNER_B, t), OwnerRead::Same);
+        assert_eq!(h.release(0, true, t), Some(Lift::Live));
+        assert!(h.mark_live(0, true));
+    }
+
+    #[test]
+    fn the_spawn_gate_is_open_only_on_its_own_generation_and_not_when_halted() {
         let mut g = SpawnGate::new();
         let human = HumanRead {
             team: 1,
@@ -2991,5 +3277,18 @@ mod tests {
         assert!(matches!(g.decide(3, 0x1000, 1.0, Some(human)), GateDecision::Go { .. }));
         assert!(g.open_on(3));
         assert!(!g.open_on(4), "a newer generation's gate is not open yet");
+        assert!(g.on_fault(3, 0x0072_D910));
+        assert!(!g.open_on(3), "a halted gate is not shown live");
+    }
+
+    #[test]
+    fn a_lift_drops_the_pollers_targets_and_restarts_the_scans() {
+        let mut p = SquadPoller::new();
+        p.on_level(1, 1);
+        assert!(p.set_target(0x2000_0000, 1, [0.0; 3], 1));
+        assert!(!p.wants_target_scan());
+        p.drop_targets();
+        assert_eq!(p.zone_target(1), None);
+        assert!(p.wants_target_scan());
     }
 }
