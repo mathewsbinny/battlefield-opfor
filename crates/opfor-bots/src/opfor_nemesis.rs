@@ -1236,6 +1236,24 @@ impl OpforNemesisAdapter {
             .map(|a| a.index())
     }
 
+    /// Active agents with a navigation goal that hold a plan to it, and active agents with a goal (round BOT-PERF-1:
+    /// the bot_lock line's share of bots with a plan to their goal).
+    pub fn planned_bots(&self) -> (u32, u32) {
+        let (mut planned, mut bots) = (0u32, 0u32);
+        for r in self.runtime.agents().iter() {
+            // active only (review BP1 N4: a spawned agent has not had its first tick to plan)
+            if r.state != nemesis_core::lifecycle::AgentLifecycleState::Active {
+                continue;
+            }
+            let Some(s) = self.manager().nav_status(r.agent_id).filter(|s| s.goal.is_some()) else {
+                continue;
+            };
+            bots += 1;
+            planned += u32::from(!s.legs.is_empty());
+        }
+        (planned, bots)
+    }
+
     /// Hands every changed per-entity setting to its agent, once the agent exists.
     fn apply_entity_setup(&mut self) {
         for (&entity, setup) in &mut self.entity_setup {
@@ -1323,6 +1341,8 @@ impl OpforNemesisAdapter {
 
     /// Runs the level's bots on causeway: the bridge becomes the manager's `NavWorld` (round CW13).
     pub fn install_causeway(&mut self, nav: NavHandle) {
+        // the new bridge's failed-plan memo counters start at zero (re-review BOT-PERF-0b N2)
+        lock_diag::memo_reset();
         self.manager.set_nav_world(Box::new(nav.world()));
         self.nav = Some(nav);
     }
@@ -2538,6 +2558,13 @@ impl Default for LiveEntityState {
     }
 }
 
+/// How far a goal at a capture point may move off an islet (round BOT-PERF-2): within the capture area (the
+/// bridge caps it at causeway's `ISLET_REACH`, 12 m).
+const FLAG_ISLET_REACH_M: f32 = 12.0;
+/// How far a goal at an M-COM may move off an islet when its arm interaction's `UseWithinRadius` is not read (the
+/// side-file's): the value read live on MP_012GR, 2 m (the game tests it on the soldier's position in 3-D).
+const MCOM_ISLET_REACH_M: f32 = 2.0;
+
 /// Accumulates per-entity observations (both AI bots and human players) across a single server
 /// frame and flushes ONE `OpforNemesisAdapter::ingest_world_snapshot()` step per frame boundary.
 pub struct FrameBatcher {
@@ -2546,6 +2573,8 @@ pub struct FrameBatcher {
     pending_events: Vec<WorldEvent>,
     static_flags: Vec<ConquestFlagSnap>,
     static_mcoms: Vec<McomSnap>,
+    /// The bridge the objectives were last handed to (round BOT-PERF-2; [`NavHandle::id`]).
+    objectives_sent: Option<usize>,
     cached_outputs: BTreeMap<u32, BotControlOutput>,
     frame_dt: f32,
     frames_stepped: u64,
@@ -2589,6 +2618,7 @@ impl FrameBatcher {
             pending_events: Vec::new(),
             static_flags: Vec::new(),
             static_mcoms: Vec::new(),
+            objectives_sent: None,
             cached_outputs: BTreeMap::new(),
             frame_dt: 1.0 / 30.0,
             frames_stepped: 0,
@@ -2759,6 +2789,7 @@ impl FrameBatcher {
         }
         self.static_flags = flags;
         self.static_mcoms = mcoms;
+        self.objectives_sent = None;
         // Every known bot picks again from the new set (the first set is often the fallback before the level's
         // capture points exist).
         // Every entity is marked, not only the ones last observed as AI: the second observer (the AIS hook) passes
@@ -2991,6 +3022,25 @@ impl FrameBatcher {
         team1_tickets: i32,
         team2_tickets: i32,
     ) -> Option<BotControlOutput> {
+        // The level's capture points and M-COMs to the causeway bridge, once per set and bridge (round BOT-PERF-2,
+        // review BP1 S3: a goal at one of them never moves off an islet beyond arming / capture range).
+        if let Some(nav) = adapter.causeway()
+            && self.objectives_sent != Some(nav.id())
+        {
+            // a capture area's reach (the bridge caps it at its islet reach) / an M-COM's arming reach
+            let pts: Vec<([f32; 3], f32)> = self
+                .static_flags
+                .iter()
+                .map(|f| (f.pos_fb, FLAG_ISLET_REACH_M))
+                .chain(
+                    self.static_mcoms
+                        .iter()
+                        .map(|m| (m.pos_fb, m.arm_use.radius_m.unwrap_or(MCOM_ISLET_REACH_M))),
+                )
+                .collect();
+            nav.set_objectives(&pts);
+            self.objectives_sent = Some(nav.id());
+        }
         let dt = if dt_seconds.is_finite() && dt_seconds > 1e-4 {
             dt_seconds.min(0.25)
         } else {
@@ -3790,6 +3840,101 @@ pub(crate) mod lock_diag {
     static MISS_SAME_THREAD: AtomicU32 = AtomicU32::new(0);
     static STEP_MAX_US: AtomicU32 = AtomicU32::new(0);
     static STEP_THREAD: AtomicU32 = AtomicU32::new(0);
+    /// Round BOT-PERF-0: the window's steps, their summed time and the steps longer than a 30 Hz frame.
+    static STEPS: AtomicU32 = AtomicU32::new(0);
+    static STEP_SUM_US: AtomicU64 = AtomicU64::new(0);
+    static STEPS_OVER_FRAME: AtomicU32 = AtomicU32::new(0);
+    /// A 30 Hz server frame, microseconds.
+    const FRAME_US: u32 = 33_333;
+    /// Round BOT-PERF-0b: the bridge's failed-plan memo, as last read (cumulative per level: hits answered from
+    /// memory, misses searched), and as last logged.
+    static MEMO_HITS: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES: AtomicU64 = AtomicU64::new(0);
+    static MEMO_HITS_LOGGED: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES_LOGGED: AtomicU64 = AtomicU64::new(0);
+
+    /// Round BOT-PERF-1: the misses by cause (causeway `MISS_CAUSES`), the remembered failures kept over a world change
+    /// and the plans the per-frame search budget deferred (cumulative per level as last read, as last logged, carried
+    /// over a level change).
+    const EXTRA: usize = 10;
+    static EXTRA_NOW: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+    static EXTRA_LOGGED: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+    static EXTRA_CARRY: [AtomicU64; EXTRA] = [const { AtomicU64::new(0) }; EXTRA];
+
+    /// The bridge's failed-plan memo counters (read once a second on the server thread with the nav counters).
+    pub fn memo(c: &causeway_nemesis::BridgeCounters) {
+        MEMO_HITS.store(c.failures_reused, Ordering::Relaxed);
+        MEMO_MISSES.store(c.failures_fresh, Ordering::Relaxed);
+        for (i, v) in c
+            .miss_causes
+            .iter()
+            .chain([&c.failures_kept, &c.plans_deferred])
+            .enumerate()
+        {
+            if let Some(a) = EXTRA_NOW.get(i) {
+                a.store(*v, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The previous level's counts not yet logged when a new level's bridge installed (re-review BOT-PERF-0b N2).
+    static MEMO_HITS_CARRY: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES_CARRY: AtomicU64 = AtomicU64::new(0);
+
+    /// A new level's bridge is installed: its counters start at zero, so the old level's unlogged counts are carried
+    /// into the next line and the baselines reset.
+    pub fn memo_reset() {
+        for (now, logged, carry) in [
+            (&MEMO_HITS, &MEMO_HITS_LOGGED, &MEMO_HITS_CARRY),
+            (&MEMO_MISSES, &MEMO_MISSES_LOGGED, &MEMO_MISSES_CARRY),
+        ] {
+            let n = now.swap(0, Ordering::Relaxed);
+            let l = logged.swap(0, Ordering::Relaxed);
+            carry.fetch_add(n.saturating_sub(l), Ordering::Relaxed);
+        }
+        for i in 0..EXTRA {
+            let n = EXTRA_NOW[i].swap(0, Ordering::Relaxed);
+            let l = EXTRA_LOGGED[i].swap(0, Ordering::Relaxed);
+            EXTRA_CARRY[i].fetch_add(n.saturating_sub(l), Ordering::Relaxed);
+        }
+    }
+
+    /// Round BOT-PERF-1: live bots holding a plan and live bots, summed over the window's once-a-second samples.
+    static PLANNED: AtomicU64 = AtomicU64::new(0);
+    static PLANNED_OF: AtomicU64 = AtomicU64::new(0);
+
+    /// One sample of live bots holding a plan (`planned`) of `bots`.
+    pub fn planned(planned: u32, bots: u32) {
+        PLANNED.fetch_add(u64::from(planned), Ordering::Relaxed);
+        PLANNED_OF.fetch_add(u64::from(bots), Ordering::Relaxed);
+    }
+
+    /// The miss causes, kept failures and deferred plans since the last line (round BOT-PERF-1) as JSON members.
+    fn extra_json() -> String {
+        let d: Vec<u64> = (0..EXTRA)
+            .map(|i| delta(&EXTRA_NOW[i], &EXTRA_LOGGED[i], &EXTRA_CARRY[i]))
+            .collect();
+        let causes: Vec<String> = causeway_nemesis::MISS_CAUSES
+            .iter()
+            .zip(&d)
+            .map(|(n, v)| format!("\"{n}\":{v}"))
+            .collect();
+        format!(
+            ",\"memo_miss_causes\":{{{}}},\"memo_kept\":{},\"plans_deferred\":{},\"bots_planned\":{},\"bot_samples\":{}",
+            causes.join(","),
+            d[8],
+            d[9],
+            PLANNED.swap(0, Ordering::Relaxed),
+            PLANNED_OF.swap(0, Ordering::Relaxed)
+        )
+    }
+
+    /// Since the last line, with any carried counts of the previous level.
+    fn delta(now: &AtomicU64, logged: &AtomicU64, carry: &AtomicU64) -> u64 {
+        let n = now.load(Ordering::Relaxed);
+        let l = logged.swap(n, Ordering::Relaxed);
+        n.saturating_sub(l) + carry.swap(0, Ordering::Relaxed)
+    }
 
     /// Notes that `site` now holds the bot state on this thread.
     pub fn held(site: u32) {
@@ -3815,6 +3960,11 @@ pub(crate) mod lock_diag {
     pub fn stepped(us: u32) {
         STEP_MAX_US.fetch_max(us, Ordering::Relaxed);
         STEP_THREAD.store(tid(), Ordering::Relaxed);
+        STEPS.fetch_add(1, Ordering::Relaxed);
+        STEP_SUM_US.fetch_add(u64::from(us), Ordering::Relaxed);
+        if us > FRAME_US {
+            STEPS_OVER_FRAME.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// A bot's misses since the last call.
@@ -3823,20 +3973,28 @@ pub(crate) mod lock_diag {
     }
 
     /// The log line's text: misses by holding site, misses on the holder's own thread, the longest step and its
-    /// thread; resets the counters.
+    /// thread, (round BOT-PERF-0) the window's step count, mean step and steps longer than a 30 Hz frame, and (round
+    /// BOT-PERF-0b) the failed-plan memo's hits and misses since the last line; resets the counters.
     pub fn take_line() -> String {
         let sites: Vec<String> = MISS_SITE
             .iter()
             .map(|m| m.swap(0, Ordering::Relaxed).to_string())
             .collect();
+        let steps = STEPS.swap(0, Ordering::Relaxed);
+        let sum_us = STEP_SUM_US.swap(0, Ordering::Relaxed);
         format!(
-            "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{}",
+            "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{},\
+             \"steps\":{steps},\"step_mean_ms\":{:.2},\"steps_over_frame\":{},\"memo_hits\":{},\"memo_misses\":{}",
             sites.join(","),
             MISS_SAME_THREAD.swap(0, Ordering::Relaxed),
             f64::from(STEP_MAX_US.swap(0, Ordering::Relaxed)) / 1000.0,
             STEP_THREAD.load(Ordering::Relaxed),
-            tid()
-        )
+            tid(),
+            sum_us as f64 / 1000.0 / f64::from(steps.max(1)),
+            STEPS_OVER_FRAME.swap(0, Ordering::Relaxed),
+            delta(&MEMO_HITS, &MEMO_HITS_LOGGED, &MEMO_HITS_CARRY),
+            delta(&MEMO_MISSES, &MEMO_MISSES_LOGGED, &MEMO_MISSES_CARRY),
+        ) + &extra_json()
     }
 }
 
@@ -8177,6 +8335,12 @@ mod ais_hooks {
                 ));
             }
             if frame.is_multiple_of(30) {
+                if let Some(nav) = adapter.causeway() {
+                    let c = nav.counters();
+                    super::lock_diag::memo(&c);
+                    let (p, n) = adapter.planned_bots();
+                    super::lock_diag::planned(p, n);
+                }
                 vehicle_need_step(batcher, adapter);
             }
             // Live-run telemetry (docs/dev/how-to/run-a-live-bot-test.md): every occupied vehicle's pose twice a

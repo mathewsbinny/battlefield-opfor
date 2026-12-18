@@ -829,6 +829,12 @@ fn lock(m: &Mutex<CausewayNav>) -> MutexGuard<'_, CausewayNav> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The per-frame plan budget (causeway `BridgeOptions::plan_budget_us`; round BOT-PERF-1): none. Measured on MP_012GR
+/// and MP_005 with 31 bots, a 4 ms budget kept every frame under 21 ms without destruction but left only 8-64% of
+/// the bots with a goal holding a plan: a plan's set-up (10-50 ms, not sliceable) is most of its cost. Unbudgeted,
+/// 99-100% hold one. Set it once set-ups are cheap (BOT-PERF-1 results.json, follow-ups).
+pub const PLAN_BUDGET_US: Option<u64> = None;
+
 impl NavHandle {
     /// Loads `cwnav` (and the `.cwscene` beside it when present) and builds the bridge: foot / ground / boat classes
     /// from the level, 30 Hz, a tile rebuilder with `rebuild_tiles` tiles per tick.
@@ -869,6 +875,8 @@ impl NavHandle {
             boat: classes.boat,
             tick_hz: 30,
             rebuild_budget: Some(RebuildBudget::tiles(rebuild_tiles.max(1))),
+            plan_budget: None,
+            plan_budget_us: PLAN_BUDGET_US,
             mm: MmOptions {
                 class_time_permille: vehicle_values(&classes),
                 ..MmOptions::default()
@@ -897,6 +905,18 @@ impl NavHandle {
         SharedNav {
             inner: Arc::clone(&self.inner),
         }
+    }
+
+    /// This bridge's identity (equal for clones of one handle).
+    pub fn id(&self) -> usize {
+        Arc::as_ptr(&self.inner) as usize
+    }
+
+    /// The level's objectives (Frostbite positions, each with its use reach in metres) for the bridge's islet goals
+    /// (round BOT-PERF-2).
+    pub fn set_objectives(&self, fb: &[([f32; 3], f32)]) {
+        let cw: Vec<([f32; 3], f32)> = fb.iter().map(|&(p, r)| (fb_to_cw(p), r)).collect();
+        lock(&self.inner).set_objectives(&cw);
     }
 
     /// Registers a vehicle entity (once, when first seen).
