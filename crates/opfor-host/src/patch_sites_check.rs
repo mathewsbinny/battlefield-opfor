@@ -42,6 +42,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
+    ("output_ref.rs", include_str!("output_ref.rs")),
     (
         "opfor-bots/opfor_nemesis.rs",
         include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
@@ -129,6 +130,8 @@ const PENDING_SUITE: &[usize] = &[
     0x00F9_D0A0,
     0x0130_F100,
     0x0131_6040,
+    // ONS-LEAK-1: 0x009E07F0 (the swap chain's containing-output lookup, output_ref.rs)
+    0x009E_07F0,
     // probes.rs movie_probe (round PLAY1): the movie resource's open, [debug] movie_probe only
     0x0098_2B00,
     // probes.rs cull_probe (round BC1-FIX-08): the static cull job setup, [debug] cull_probe only
