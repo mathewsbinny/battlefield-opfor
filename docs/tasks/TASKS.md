@@ -2,28 +2,25 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1108 tasks; the suite at version 0.42.0. Lanes: In progress 5, Ready to merge 0, Queued next 128, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 737, Dropped or merged 152.
+1119 tasks; the suite at version 0.42.0. Lanes: In progress 2, Ready to merge 0, Queued next 121, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 758, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (5)
+## In progress (2)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
-| UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
-| CODE-BUGS1 | bfo, suite | repos | Five code bugs DOCS-STD1b found: the patch-site regenerator, controller_prompts with spaces, the CLI banner's encoding, the host's /BASE stated three ways, bot kills never in the career save (C10): 1. bfo's regen_patch_sites.ps1 called the deleted spec/probes/patch_sites.py: the suite gets bc2tools patch-sites --rust (bc2-devtools::patch_sites, the probe's --rust output line for line), the script calls it. 2. ... | code-bugs1 |  |
-| PATCH-TABLE-SYNC | bfo, suite | repos | The patch-site table follows battlefield-opfor's guard retirements; bc2tools patch-sites --check [--bfo] in CI: The table applied 393 records (325 SITES lines) while bfo's vendored patch_sites.rs held 89: bfo retired 254 guards by hand (2ce86a9, 753b270, badf9ee) and added 21 (2ce86a9, 7fce269) without the table. Now each ... | patch-table-sync |  |
 
 ## Ready to merge (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (128)
+## Queued next (121)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -38,9 +35,7 @@
 | NAV-06 | bfo, suite | navai | MP_001's AI path data in bfo's modules rated Broken by levelcheck (LVCHK-AI-4, no SectorOffsets): check what the game and the bots load: BFO-DATA7: the suite's levelcheck rates MP_001 with modules/bfbc2/ai as Broken (LVCHK-AI-4: no SectorOffsets in that view). It may be a view problem in levelcheck or a real gap in the stock-MP bots overlay the bots ... |  |  |
 | BOT-08 | bfo, nemesis | navai | Rush bots never find the M-COMs live: discover the Rush objectives from the level, not only a sidefile: BOT-MOVE1: on MP_012GR Rush the M-COMs come only from an objectives sidefile and are not found live, so bots head for the other side's base capture point. User 2026-12-04, v1 bot bar: bots play every game mode, use ... |  |  |
 | BOT-09 | bfo, causeway | navai | INF-1: the game's part index is not causeway's bake ordinal for many objects; MP_004 reports nearly every object unknown: BOT-MOVE1: type-0x10 part events index the entity's part list at +0x50, which differs from the bake ordinal for 137 of 251 objects on MP_005 (object 3354: bake parts 0..1, game reports 0..13); on MP_004, 330-340 of ... |  |  |
-| BOT-11 | bfo, nemesis | navai | Bots issue and follow commands dynamically: squad-leader attack / defend orders, commo-rose requests (medic, ammo, repair, pick-up), spotting, and orders from human players: User 2026-12-04, v1 bot bar: bots play every game mode, use every vehicle, achieve objectives, and issue and follow commands dynamically; refinement and polish are medium term. No task covered commands yet. Research ... |  |  |
 | BOT-13 | bfo | navai | v1 bot acceptance gate: a live matrix per era x mode x vehicle class (objectives taken, every vehicle used, commands given and followed), run unattended: User 2026-12-04, v1 bot bar: bots play every game mode, use every vehicle, achieve objectives, and issue and follow commands dynamically; refinement and polish are medium term. The bar needs one measurable proof ... |  |  |
-| BOT-14 | bfo, nemesis | navai | Squad command display choice for BFBC1 and BF1943 Vanilla: Faithful (bots coordinate internally) or BFBC2-style (orders, request wheel, spot markers shown), chosen in Setup and in the OPFOR Hub: User decision B1 (2026-12-05): incorporate both. Faithful is the default (matches the original games); BFBC2-style shows BFBC2's order / request / spotting UI in those eras. BF1943+ may show them either way. Builds ... |  |  |
 | BOT-17 | nemesis, causeway, bfo | navai | Bots cannot see through grass and foliage: concealment grid in the causeway bake, gradual detection instead of instant LOS, aim error on partly hidden targets: User 2026-12-05: bots must not laser through grass. Today nemesis perception.rs marks a contact visible at confidence 1.0 the instant LOS + FOV + range pass (60 m); grass and most bushes have no collision, so a prone ... |  |  |
 | BOT-18 | suite, causeway, bfo | navai | Grass concealment live: ground-cover data from each level's Visual.res into the causeway bake, host reads stance / firing / spotted, live check: BOT-17 (2026-12-05) built the concealment model, but real levels carry no ground-cover data yet: the suite's bc2-causeway adapter must write it from each level's Visual.res (terrain ground-cover layers: height ... |  |  |
 | BOT-19 | nemesis, causeway, bfo | navai | Bot personalities: per-bot traits (aggression, patience, accuracy, reaction, risk tolerance, preferred kit / weapon, squad cohesion) so bots play as rushers, campers, flankers, medics who revive, snipers who hold: User 2026-12-06: bots must feel human; today every bot runs one profile. Traits are seeded per bot (deterministic for replays) and drawn from distributions per difficulty; personalities shape every other layer (aim ... |  |  |
@@ -144,17 +139,12 @@
 | BOT-50 | nemesis, bfo | navai | Plane landing for bots: nemesis planes loiter and never land (BOT-15 left-over): BOT-15 (round bot-15, 2026-12-07, _rounds/bot-15/results.json; code done offline, live package queued): the plane pilot does take-off, transit and strafe but landing is not implemented, so planes loiter and the pilot ... | BOT-15 |  |
 | BOT-51 | bfo, nemesis | navai | Host reads vehicle health so bots bail out: nemesis bail-out never fires live because bfo does not read vehicle health: BOT-15 (round bot-15, 2026-12-07): nemesis applies bail-out itself, but the host does not read vehicle health, so the input is always full and the bail-out never fires in a live match (unit-tested only). | BOT-15 |  |
 | BOT-MODES | nemesis, causeway, bfo | navai | Fix round for live train 4's BOT-MODES failures: the exit crash at 0x006C4802, the M-COM reader finding 0 interactions, Vietnam bots not moving, the parked tank: Live train 4 (2026-12-07, live-queue/done/BOT-MODES-T4.json; round BOT-MODES-2 through bot-15, which holds every bot-modes commit): fail. m5 and m7 pass; the deal fix and the posture / guns / overwatch lines work. ... |  |  |
-| HOST-15 | suite, bfo | host | The 0x00AF82B0 soldier-teardown guard is needed in every era, root cause unknown: the suite's patch-site record lf.vo.sp_af82b0_guard wrongly says era bfbc1, verdict retire: Live train 2 (BOT-MODES, 2026-12-07): MP_005 and MP_005SR with bots crash 2 of 2 at eip 0x00AF82B0 (read [ecx+0x44], ecx 0; 355 s and 1772 s; return chain 0x006C47A2 / 0x006C6608 ServerSoldierEntity, 0x00610B7D ... |  |  |
 | LIVE-TRAIN-5 | all | tooling | Live train 5: every queued package tested in shared sessions on one merged build, verdicts per package, the passing ones merged: The next LIVE-TRAIN round (agent_rules.md, 'Live train'). Packages in _rounds/live-queue on 2026-12-11: the BC1 stack (bc1-fix-09 v3, vis-bc1, bc1-anim, bc1-fix-10b), fix-small-2 (a6413b6), menu-09-07 (658ad48) ... |  |  |
 | NAV-VIETNAM-01 | causeway, bfo, suite | navai | causeway bakes (.cwnav) for every Vietnam level, so Vietnam bots leave spawn (the stock placeholder .hpd has 13 nodes): Live train 2 (BOT-MODES m6, 2026-12-07): Vietnam Conquest, 31 bots dealt, 0 flags captured, 0 kills: no .cwnav, so the legacy .hpd graph (infantry 13 nodes, 12 edges) is used and the bots never leave their spawn. ... |  |  |
-| CLIPPY-HOST1 | bfo | tooling | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating: From CI-32BIT1 (_rounds/ci-32bit1/results.json): opfor-host alone has 139 clippy errors on Rust 1.100.0 (53 collapsible_if, 48 manual C-string literals, 12 upper_case_acronyms on Win32 type names, 5 deref_addrof and ... |  |  |
 | DOCS-STD-BFO | bfo | docs | battlefield-opfor's docs rewritten to the DOCS-STD0 standard (the product first): The first rewrite round after the user approves DOCS-STD0's plan: bfo's docs folded, rewritten, renamed and moved per the mapping table, with the style guide and template; links valid (docs_check). Queued. | DOCS-STD0 |  |
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
-| PAD-AIM-ERA | bfo | input | Mouse aims as BFBC2 PC in every game; a pad aims with each game's own Xbox 360 aimer (BFBC2, BF1943 + knife, Onslaught u3, BFBC1): User ruling 2026-12-12: 'mouse aim between all three games should be at bfbc2 settings. for controller lets stick with their console original values.' Facts (round AIM-XBOX-CHECK): BFBC2 PC's stock levels play DICE's ... |  |  |
-| PAD-AIM-ERA-2 | bfo | input | BFBC1's mouse aims as BFBC2 PC too (DICE's patched aimer on every BFBC1 level); Setup takes the BFBC2 Xbox 360 copy for BFBC2's pad aimer: User rulings 2026-12-12: 'Mouse on BFBC1 should use BFBC2's setting if it will be read and registered the same.' and 'Setup can ask for console copy'. Verified (static): BFBC1 runs in the same engine; its Xbox aimer ... | PAD-AIM-ERA |  |
-| SUITE-CW-PIN-2 | suite | navai | bc2-causeway pins causeway bb625f4, causeway's main after merge train 7 (was 261123d): Round TRAIN8-PREP (_rounds/train8-prep/results.json): rust/bc2-causeway/Cargo.toml and Cargo.lock move from causeway 261123d to bb625f4 (causeway main pushed by MERGE-T7, with CW-I686-GOLDEN's deterministic maths ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
@@ -257,19 +247,40 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (listed at the end): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (737)
+## Done (758)
 
 Most recent first.
 
 | Task | Done | Version | Repositories | What | Evidence |
 |---|---|---|---|---|---|
 | XEN-PIN-032 | 2026-12-17 | unreleased | suite | The suite's xenolith dependencies repinned from tag v0.3.1 to v0.3.2 (99d36ad) |  |
+| UNINSTALL-ERAS | 2026-12-17 | unreleased | bfo | The era port steps write through the install ledger, so a single-era uninstall also restores the folder |  |
 | TEST-DATA2 | 2026-12-17 | unreleased | suite, xenolith | bfo's game tier (tools/game_tier.ps1) run by bc2tools test game; xenolith's bundle_roundtrip moved to the suite's game tier |  |
 | TEST-DATA1 | 2026-12-17 |  | bfo | bfo's game-data tests: a default for every input (the install, the stock BFBC2 folder, the suite's data root) and a printed skip when the data is nowhere |  |
+| SUITE-CW-PIN-2 | 2026-12-17 | unreleased | suite | bc2-causeway pins causeway bb625f4, causeway's main after merge train 7 (was 261123d) |  |
+| SIM-6 | 2026-12-17 | unreleased | bfo | The host_contract line: per-era host contract bars read from one live session |  |
+| SIM-2 | 2026-12-17 | unreleased | causeway | causeway_nemesis::sim: the simulation host made public (feature sim), a real-level loader, a ballistic parachute model |  |
+| SIM-1 | 2026-12-17 | unreleased | nemesis | nemesis-sim as a game stand-in: Terrain hook, ballistic fire, stance kinematics, counters, shared mode rules |  |
+| PATCH-TABLE-SYNC | 2026-12-17 | unreleased | bfo, suite | The patch-site table follows battlefield-opfor's guard retirements; bc2tools patch-sites --check [--bfo] in CI |  |
+| PAD-AIM-ERA-2 | 2026-12-17 | unreleased | bfo | BFBC1's mouse aims as BFBC2 PC too (DICE's patched aimer on every BFBC1 level); Setup takes the BFBC2 Xbox 360 copy for BFBC2's pad aimer |  |
+| PAD-AIM-ERA | 2026-12-17 | unreleased | bfo | Mouse aims as BFBC2 PC in every game; a pad aims with each game's own Xbox 360 aimer (BFBC2, BF1943 + knife, Onslaught u3, BFBC1) |  |
+| MENU-09-07 | 2026-12-17 | unreleased | bfo | Console menus: the in-game menu by keyboard and pad, quick match from the console menu (MENU-07 / MENU-09 work) |  |
+| HOST-15 | 2026-12-17 | unreleased | suite, bfo | The 0x00AF82B0 soldier-teardown guard is needed in every era, root cause unknown: the suite's patch-site record lf.vo.sp_af82b0_guard wrongly says era bfbc1, verdict retire |  |
 | HK-CODE | 2026-12-17 | unreleased | xenolith, bfo, suite | Housekeeping code items: BF1943 work reports in the Python's JSON form (serde_json preserve_order), TEST-DATA1, xenolith's version and migrate.py hint, the bots lint |  |
+| FIX-T6-MISC | 2026-12-17 | unreleased | xenolith, bfo | An extracted BF1943 XBLA folder works wherever the package path is taken (export-bf1943-menu, menu port) |  |
+| EXIT-CRASH-FIX-2 | 2026-12-17 | unreleased | bfo, suite | The bot spawn gate keyed by a level generation from the server level load 0x00574FB0; the human's team per level; no timeout while a human is seen |  |
 | EDITOR-FLAKY | 2026-12-17 |  | suite | bc2-editor's view_tools frame-time test robust under machine load (fastest of 40 frames, a tool over budget measured again, at most 3 tries) |  |
 | DOCS-STD2B | 2026-12-17 | unreleased | suite | The suite's editor-architecture.md and spec/coverage.md rewritten as built |  |
 | CRASH-GROUP-1 | 2026-12-17 | unreleased | suite | Crash index: bc2tools crashes scan\|list\|show groups the live runs' crashes by module, faulting address and exception code into _rounds/crashes/index.json + index.md |  |
+| CODE-BUGS1 | 2026-12-17 | unreleased | bfo, suite | Five code bugs DOCS-STD1b found: the patch-site regenerator, controller_prompts with spaces, the CLI banner's encoding, the host's /BASE stated three ways, bot kills never in the career save (C10) |  |
+| CLIPPY-HOST1 | 2026-12-17 |  | bfo | bfo lint cleanup: workspace lints, opfor-host's 139 clippy errors and opfor-bots' i686 lints fixed, about 159 i686 warnings, then the clippy step gating |  |
+| BOT-TARGET-DOMAIN-2 | 2026-12-17 | unreleased | nemesis, causeway, bfo | 40 mm by DICE's AIData, exposed vehicle seats as infantry targets, seat gun choice by DICE's scores, engineers lay AT mines |  |
+| BOT-TARGET-DOMAIN | 2026-12-17 | unreleased | nemesis, causeway, bfo | Bots fight what their kit can hurt: a target choice by DICE's strengths and class danger, launchers at armour |  |
+| BOT-RUSH-1 | 2026-12-17 | unreleased | bfo, nemesis, causeway, suite | Bots find and use the M-COMs: every server interaction registered at creation (0x01427B90 / 0x01423AB4), DICE's use test, Rush attack and defend |  |
+| BOT-PROTO-05 | 2026-12-17 |  | nemesis, causeway, bfo | nemesis protocol 0.5: a player's side and domain on every update |  |
+| BOT-BLINDFIRE | 2026-12-17 | unreleased | bfo | The bots' fire and aim audits judge the contact a bot fights, not the perception's top threat (train 8's blind_fire > 0) |  |
+| BOT-14 | 2026-12-17 |  | bfo, nemesis | Squad command display choice for BFBC1 and BF1943 Vanilla: Faithful (bots coordinate internally) or BFBC2-style (orders, request wheel, spot markers shown), chosen in Setup and in the OPFOR Hub |  |
+| BOT-11 | 2026-12-17 | unreleased | bfo, nemesis | Bots issue and follow commands dynamically: squad-leader attack / defend orders, commo-rose requests (medic, ammo, repair, pick-up), spotting, and orders from human players |  |
 | BFO-XEN-PIN-032 | 2026-12-17 |  | bfo | battlefield-opfor's xenolith dependencies repinned from ca997a5 to tag v0.3.2's commit (99d36ad) |  |
 | NET-02 | 2026-12-12 |  | bfo | The network guard hooks all 26 network functions TEST-GAPS1 found unguarded, plus any guarded module loaded later |  |
 | NAV-CONSOLE-01 | 2026-12-12 | 0.42.0 | causeway, bfo | causeway bakes (.cwnav) for every BF1943 and BFBC1 MP level, so console-era bots get walls in sight lines, cover and vehicle domains like BFBC2 |  |
