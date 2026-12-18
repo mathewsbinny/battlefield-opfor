@@ -3444,7 +3444,7 @@ pub fn install_causeway_for_level(
         )
     })?;
     let t0 = std::time::Instant::now();
-    let nav = NavHandle::load(&path, cfg.rebuild_tiles_per_tick)?;
+    let nav = NavHandle::load(&path, cfg.rebuild_tiles_per_tick)?.use_rebuild_worker();
     let lv = std::sync::Arc::clone(&nav.level);
     adapter.install_causeway(nav);
     crate::host::log_line(&format!(

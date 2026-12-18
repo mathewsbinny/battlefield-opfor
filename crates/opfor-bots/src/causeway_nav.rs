@@ -900,6 +900,16 @@ impl NavHandle {
         })
     }
 
+    /// Builds destroyed tiles on a worker thread from now on (round BOT-PERF-2; causeway
+    /// `CausewayNav::with_rebuild_worker`): the server thread keeps only the swap and the tactical refresh of each
+    /// tile (one MP_012GR / MP_005 tile took 20-50 ms to build on it). The game's loader turns it on; tests that
+    /// rebuild with `rebuild_step` and read the world at once keep the in-line builder.
+    pub fn use_rebuild_worker(self) -> Self {
+        let classes = self.level.classes.all.clone();
+        lock(&self.inner).set_rebuild_worker(Arc::new(Rebuilder::new(&classes)));
+        self
+    }
+
     /// The `NavWorld` to give the manager.
     pub fn world(&self) -> SharedNav {
         SharedNav {
