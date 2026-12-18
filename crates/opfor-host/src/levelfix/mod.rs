@@ -368,9 +368,9 @@ pub const fn expected_for(mode: ModeId) -> usize {
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
     // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, the three
     // D3D11 texture-binding guards and EXIT-CRASH-FIX's two soldier-destructor seatbelts 0x00AF82B0 / 0x006C47FC
-    // (14 total; live train 8 read 14/12 before this count was raised). BF1943 adds only the 3 Trie concurrency locks
-    // (17 total). BFBC1 adds POOL_POP2_GUARD plus the remaining 25 BFBC1-specific render/vo guards (43 total; 251
-    // retired).
+    // (14 total). BF1943 adds only the 3 Trie concurrency locks (17 total). BFBC1 adds POOL_POP2_GUARD plus the
+    // remaining 25 BFBC1-specific render/vo guards (43 total; 251 retired). All three counts confirmed live: train 8's
+    // host logs read levelfix=14/12, 17/15 and 43/41 before these counts were raised.
     let expected = expected_for(mode);
     let mut installed = 0usize;
     #[cfg(target_arch = "x86")]

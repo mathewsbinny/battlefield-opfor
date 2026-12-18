@@ -275,21 +275,34 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   log said `SpawnRefused`, and the half-built `ServerSoldierEntity` stayed in the level until its destructor faulted
   at 0x006C4802 at quit (EXIT-CRASH-RE: every bot session with refusals in its first wave, every era). The bots now
   wait until the human's `ServerPlayer` +0xA8 (the engine's team, not the requested team at +0x140) is non-zero.
-  - **Per level (EXIT-CRASH-FIX-2).** The gate is keyed by a level generation: a counter the bots' detour on the
-    server's level load 0x00574FB0 (LOAD-PH-2, one call per level load, before the level's entities) bumps
-    (`opfor_nemesis::level_generation`). It was the spawn holder pointer, which a 0 read could reset (reopening a
-    halted level) and an address reuse could carry into the next level. The human's +0xA8 is kept with the generation
-    it was read on (`bot_squads::pack_human_team`), so a previous level's team never opens the next level's gate; each
-    level load resets it to "unseen". While the spawn holder reads 0 the gate waits and changes nothing.
+  - **Per level (EXIT-CRASH-FIX-2).** The gate is keyed by a level generation (`opfor_nemesis::level_generation`),
+    bumped by the bots' detour on the server's level load 0x00574FB0 (LOAD-PH-2, one call per level load, before the
+    level's entities; it runs on the engine's `ServerLoad` thread, 0x0086B8AA -> 0x00517BD0 with proc 0x0085FAE0, or
+    inline from 0x0086B8E4, so its body is atomics and the log queue only) and by every multiplayer round end
+    (`on_mp_round_finalize`): whether a round restart reloads the level through 0x00574FB0 is not established (no
+    spec rule or DC0 path found), so both cases close the gate (a reload after a round end just bumps once more). If
+    the detour fails to install, an `ERROR` line says so and a change of the non-zero spawn holder bumps the generation
+    instead (`bot_squads::HolderFallback`, EXIT-CRASH-FIX's key; never weaker than before). It was the spawn holder
+    pointer alone, which a 0 read could reset (reopening a halted level) and an address reuse could carry into the
+    next level. While the spawn holder reads 0 the gate waits and changes nothing.
+  - **A fresh join on this level.** The human's +0xA8 is kept with the generation it was read on
+    (`bot_squads::pack_human_team`), and per-level flags record what was seen on this level
+    (`bot_squads::observe_human`). The gate opens only on a fresh join seen on this level: +0xA8 going 0 -> non-zero,
+    or the human's soldier going not alive -> alive with a team. A team the engine kept from the last level (or the
+    last round) does not open it: the human must deploy (or change team) on the new level first.
   - **Timeout.** 60 s (`bot_squads::SPAWN_GATE_TIMEOUT_S`), and only while no human `ServerPlayer` has been seen on
-    the level (a session with no human, a future dedicated mode, needs its own signal). A human seen on team 0 (the
-    post-load "press to continue" screen, alt-tab, a slow menu) keeps the gate closed for as long as it takes.
-  - **Log lines.** `server level load #N (0x00574FB0): ...` at each level load; `bot spawn waits for the human's team
-    join (level #N, ...)` once, `bot spawn still waits ... (..., human seen: no timeout | no human seen yet, waited S
-    s)` every 30 s, then `bot spawn gate open: the human joined team T (level #N, waited S s)` or `... timeout, no
-    human ServerPlayer seen ...`. The gate is asked only when a dead bot's 3 s respawn cooldown is due.
+    the level (a session with no human, a future dedicated mode, needs its own signal). A human seen without a fresh
+    join (the post-load "press to continue" screen, alt-tab, a slow menu, a kept team) keeps the gate closed for as
+    long as it takes.
+  - **Log lines.** `server level load #N (0x00574FB0 | round end | holder fallback ...): ...` at each new generation;
+    `bot spawn waits for the human's team join (level #N, ...)` once, `bot spawn still waits ... (..., human team T
+    carried over, no fresh join yet | ..., human seen: no timeout | no human seen yet, waited S s)` every 30 s, then
+    `bot spawn gate open: the human joined team T (level #N, waited S s)` or `... timeout, no human ServerPlayer seen
+    ...`. The gate is asked only when a dead bot's 90-tick respawn cooldown is due; a closed gate re-asks after 15
+    ticks (about 0.5 s) without costing the bot a whole cooldown.
   - **A faulted spawn.** Logged as `spawn skipped ...: SpawnFaulted (fault at 0x........ code 0x........; ...)` every
-    time ("inside the spawn call" is a static atomic mark set around 0x0072D910, so it survives the fault), and it
+    time ("inside the spawn call" is a static atomic depth around 0x0072D910, so it survives the fault and a nested
+    spawn cannot clear it), and it
     stops every bot spawn on that level (`bot spawns stopped on this level: ...`), not only that bot's: the fault
     means the level is not ready for bot spawns and a half-built soldier is already in it, so each further spawn
     risks another. Acceptance counts any SpawnFaulted as a failure. The destructor's two faulting reads are guarded
