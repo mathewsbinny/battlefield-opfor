@@ -18,7 +18,7 @@
 //!   magazines) with a threshold, as [`nemesis_ai::WeaponReading::ammo_ratio`] does.
 
 use crate::bot_squads::GameMemory;
-use nemesis_ai::WeaponReading;
+use nemesis_ai::{ArmProfile, WeaponReading};
 
 pub const SOLDIER_WEAPONS: usize = 0x2B4;
 pub const SOLDIER_SLOTS_BEGIN: usize = 0x2B8;
@@ -75,16 +75,36 @@ impl SlotAmmo {
 }
 
 /// A soldier's weapons: the slot in hand and each slot's ammunition (`None`: no firing state).
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct SoldierWeapons {
     pub current: u32,
     pub slots: Vec<Option<SlotAmmo>>,
+    /// Each slot's `SoldierWeaponData.WeaponClass` (round BOT-TARGET-DOMAIN-2; `None`: unread). Empty when no
+    /// slot's data was read (synthetic tests).
+    pub classes: Vec<Option<u32>>,
+    /// Each slot's DICE AI profile (`SoldierWeaponData.AIData`, `WeaponData`; `None`: unread or out of DICE's range).
+    pub ai: Vec<Option<ArmProfile>>,
 }
 
 impl SoldierWeapons {
     #[must_use]
     pub fn slot(&self, i: u32) -> Option<SlotAmmo> {
         self.slots.get(i as usize).copied().flatten()
+    }
+
+    /// The first slot whose weapon is of one of `classes` (`WeaponClassEnum`).
+    #[must_use]
+    pub fn slot_of_class(&self, classes: &[u32]) -> Option<u32> {
+        self.classes
+            .iter()
+            .position(|c| c.is_some_and(|c| classes.contains(&c)))
+            .map(|i| i as u32)
+    }
+
+    /// Whether any slot's class was read.
+    #[must_use]
+    pub fn classes_read(&self) -> bool {
+        self.classes.iter().any(Option::is_some)
     }
 
     /// The weapon in hand as Nemesis's reading: only the primary or the sidearm (a gadget in hand is the hands'
@@ -160,6 +180,8 @@ pub fn read_soldier_weapons(mem: &dyn GameMemory, soldier: usize) -> Option<Sold
     }
     let n = ((end - begin) / 4).min(MAX_SLOTS);
     let mut slots = Vec::with_capacity(n);
+    let mut classes = Vec::with_capacity(n);
+    let mut ai = Vec::with_capacity(n);
     for i in 0..n {
         let slot = mem.read_u32(begin + 4 * i).unwrap_or(0) as usize;
         let firing = if slot >= 0x1_0000 {
@@ -172,8 +194,98 @@ pub fn read_soldier_weapons(mem: &dyn GameMemory, soldier: usize) -> Option<Sold
         } else {
             None
         });
+        let data = if slot >= 0x1_0000 {
+            mem.read_u32(slot + SLOT_WEAPON_DATA).map_or(0, |v| v as usize)
+        } else {
+            0
+        };
+        classes.push(
+            (data >= 0x1_0000)
+                .then(|| mem.read_u32(data + WEAPON_DATA_CLASS))
+                .flatten()
+                .filter(|&c| c < WEAPON_CLASS_COUNT),
+        );
+        ai.push(
+            (data >= 0x1_0000)
+                .then(|| mem.read_u32(data + WEAPON_DATA_AIDATA))
+                .flatten()
+                .and_then(|p| read_dice_ai(mem, p as usize)),
+        );
     }
-    Some(SoldierWeapons { current, slots })
+    Some(SoldierWeapons {
+        current,
+        slots,
+        classes,
+        ai,
+    })
+}
+
+/// `slot + 0x04`: the slot's `SoldierWeaponData` (0x534080 returns it; 0x696C00 finds a slot by it; the ammo crate
+/// 0x6FB670 reads its `WeaponClass` there to skip the ammo box (18) and the med kit (13)). Round
+/// BOT-TARGET-DOMAIN-2.
+pub const SLOT_WEAPON_DATA: usize = 0x04;
+/// `SoldierWeaponData.WeaponClass` (`WeaponClassEnum`).
+pub const WEAPON_DATA_CLASS: usize = 0x84;
+/// `SoldierWeaponData.AIData` (`WeaponData`, DICE's `AI/Weapons`).
+pub const WEAPON_DATA_AIDATA: usize = 0xF0;
+/// `WeaponData.Strengths` (`HeavyArmour`, `Helicopter`, `Infantry`, `LightArmour`, f32 each), `MinRange`, `MaxRange`.
+pub const AI_STRENGTHS: usize = 0x60;
+pub const AI_MIN_RANGE: usize = 0x70;
+pub const AI_MAX_RANGE: usize = 0x74;
+/// `WeaponClassEnum`: `wcUgl` 5, `wcAt` 7, `wcATMine` 8; `wcCount` 19.
+pub const WC_UGL: u32 = 5;
+pub const WC_AT: u32 = 7;
+pub const WC_AT_MINE: u32 = 8;
+pub const WEAPON_CLASS_COUNT: u32 = 19;
+
+/// A `WeaponData` (DICE's `AI/Weapons`) at `p` as a profile; `None` unless it reads within DICE's ranges.
+pub fn read_dice_ai(mem: &dyn GameMemory, p: usize) -> Option<ArmProfile> {
+    if p < 0x1_0000 {
+        return None;
+    }
+    let f = |o: usize| read_f32(mem, p + o);
+    let strengths = nemesis_ai::Strengths {
+        heavy_armour: f(AI_STRENGTHS)?,
+        air: f(AI_STRENGTHS + 4)?,
+        infantry: f(AI_STRENGTHS + 8)?,
+        light_armour: f(AI_STRENGTHS + 12)?,
+    };
+    ArmProfile::from_dice(strengths, f(AI_MIN_RANGE)?, f(AI_MAX_RANGE)?)
+}
+
+/// The kit slot of the launcher: the slot whose weapon is an anti-tank launcher (`wcAt`) or a 40 mm grenade
+/// launcher (`wcUgl`); BFBC2's selectable-gadget slot [`LAUNCHER_SLOT`] when no class reads. `None`: the kit has
+/// none.
+#[must_use]
+pub fn launcher_slot(w: &SoldierWeapons) -> Option<u32> {
+    if w.classes_read() {
+        w.slot_of_class(&[WC_AT, WC_UGL])
+    } else {
+        Some(LAUNCHER_SLOT)
+    }
+}
+
+/// The kit slot of the AT mines (`wcATMine`), if the kit has them.
+#[must_use]
+pub fn mine_slot(w: &SoldierWeapons) -> Option<u32> {
+    w.slot_of_class(&[WC_AT_MINE])
+}
+
+/// AT mines the kit has left (magazine and reserve).
+#[must_use]
+pub fn mine_rounds(w: &SoldierWeapons) -> Option<u32> {
+    mine_slot(w).and_then(|s| w.slot(s)).map(|s| s.in_mag + s.reserve)
+}
+
+/// The kit's weapons by their own DICE data (round BOT-TARGET-DOMAIN-2): the primary's (slot 0) and the
+/// launcher's; `None` when the primary's does not read (the role's kit stands in).
+#[must_use]
+pub fn kit_arms(w: &SoldierWeapons) -> Option<nemesis_ai::KitArms> {
+    let primary = w.ai.get(PRIMARY as usize).copied().flatten()?;
+    let launcher = launcher_slot(w)
+        .and_then(|s| w.ai.get(s as usize).copied().flatten())
+        .filter(|a| !a.inert());
+    Some(nemesis_ai::KitArms { primary, launcher })
 }
 
 /// Seconds between two weapon-switch presses.
@@ -229,11 +341,12 @@ pub struct LauncherSwitch {
 }
 
 impl LauncherSwitch {
-    /// At time `t`: the slot to select, if any, and whether the trigger may be pulled this tick.
-    pub fn step(&mut self, t: f32, want: bool, current: u32) -> (Option<u32>, bool) {
+    /// At time `t`: the slot to select, if any, and whether the trigger may be pulled this tick. `slot` is the
+    /// gadget's kit slot (the launcher's, or the AT mines' for the same switch; round BOT-TARGET-DOMAIN-2).
+    pub fn step(&mut self, t: f32, want: bool, current: u32, slot: u32) -> (Option<u32>, bool) {
         let target = if want {
-            LAUNCHER_SLOT
-        } else if current == LAUNCHER_SLOT {
+            slot
+        } else if current == slot {
             PRIMARY
         } else {
             return (None, true);
@@ -255,7 +368,7 @@ impl LauncherSwitch {
 /// Rockets a soldier's launcher slot has left (magazine and reserve), if it has a firing state.
 #[must_use]
 pub fn launcher_rounds(w: &SoldierWeapons) -> Option<u32> {
-    w.slot(LAUNCHER_SLOT).map(|s| s.in_mag + s.reserve)
+    launcher_slot(w).and_then(|s| w.slot(s)).map(|s| s.in_mag + s.reserve)
 }
 
 /// One shot the human fired, as [`ShotTally::step`] counts it.
@@ -326,6 +439,8 @@ mod tests {
                     })
                 })
                 .collect(),
+            classes: Vec::new(),
+            ai: Vec::new(),
         }
     }
 
@@ -472,15 +587,97 @@ mod tests {
     fn the_launcher_is_taken_out_on_request_and_put_away_after() {
         let mut l = LauncherSwitch::default();
         // Asked for with the primary in hand: select the launcher, hold the trigger.
-        assert_eq!(l.step(0.0, true, PRIMARY), (Some(LAUNCHER_SLOT), false));
+        let s = LAUNCHER_SLOT;
+        assert_eq!(l.step(0.0, true, PRIMARY, s), (Some(LAUNCHER_SLOT), false));
         // Not yet in hand: no second press inside the interval, still no trigger.
-        assert_eq!(l.step(0.1, true, PRIMARY), (None, false));
+        assert_eq!(l.step(0.1, true, PRIMARY, s), (None, false));
         // In hand: fire at will.
-        assert_eq!(l.step(0.2, true, LAUNCHER_SLOT), (None, true));
+        assert_eq!(l.step(0.2, true, LAUNCHER_SLOT, s), (None, true));
         // No longer asked for: back to the primary, trigger held.
-        assert_eq!(l.step(0.8, false, LAUNCHER_SLOT), (Some(PRIMARY), false));
-        assert_eq!(l.step(1.0, false, PRIMARY), (None, true));
+        assert_eq!(l.step(0.8, false, LAUNCHER_SLOT, s), (Some(PRIMARY), false));
+        assert_eq!(l.step(1.0, false, PRIMARY, s), (None, true));
         // Never asked for: nothing, whatever is in hand but the launcher (the sidearm stays).
-        assert_eq!(l.step(2.0, false, SIDEARM), (None, true));
+        assert_eq!(l.step(2.0, false, SIDEARM, s), (None, true));
+        // The same switch takes the AT mines out of their own slot (round BOT-TARGET-DOMAIN-2).
+        let mut m = LauncherSwitch::default();
+        assert_eq!(m.step(0.0, true, PRIMARY, 4), (Some(4), false));
+        assert_eq!(m.step(0.6, true, 4, 4), (None, true));
+    }
+
+    /// A kit's slots with their `SoldierWeaponData` (class, DICE AIData): an Engineer's SMG (B438D882), pistol,
+    /// RPG-7 (C601D0B3), repair tool (all-zero 951DAC94), AT mines (951DAC94, 1 + 2 in reserve).
+    fn engineer_kit() -> (Blob, usize) {
+        let (mut m, s) = soldier((30, 60), 0, false);
+        let list = 0x30_0000;
+        m.u32(s + SOLDIER_SLOTS_END, (list + 20) as u32);
+        let ai = |m: &mut Blob, p: usize, st: [f32; 4], min: f32, max: f32| {
+            // DICE's field order: HeavyArmour, Helicopter, Infantry, LightArmour.
+            m.f32(p + AI_STRENGTHS, st[2]);
+            m.f32(p + AI_STRENGTHS + 4, st[3]);
+            m.f32(p + AI_STRENGTHS + 8, st[0]);
+            m.f32(p + AI_STRENGTHS + 12, st[1]);
+            m.f32(p + AI_MIN_RANGE, min);
+            m.f32(p + AI_MAX_RANGE, max);
+        };
+        let kit: [(u32, [f32; 4], f32, f32); 5] = [
+            (2, [5.0, 2.0, 0.1, 0.1], 1.5, 150.0),
+            (2, [2.0, 0.01, 0.01, 0.1], 1.5, 100.0),
+            (WC_AT, [2.0, 8.0, 5.0, 4.0], 8.0, 5000.0),
+            (16, [0.0; 4], 0.0, 0.0),
+            (WC_AT_MINE, [0.0; 4], 0.0, 0.0),
+        ];
+        for (i, (class, st, min, max)) in kit.into_iter().enumerate() {
+            let slot = 0x40_0000 + i * 0x1_0000;
+            let data = 0x60_0000 + i * 0x1_0000;
+            let wd = 0x70_0000 + i * 0x1_0000;
+            m.u32(list + 4 * i, slot as u32);
+            m.u32(slot + SLOT_WEAPON_DATA, data as u32);
+            m.u32(data + WEAPON_DATA_CLASS, class);
+            m.u32(data + WEAPON_DATA_AIDATA, wd as u32);
+            ai(&mut m, wd, st, min, max);
+        }
+        m.u32(0x44_0000 + SLOT_FIRING, 0x44_1000);
+        m.firing(0x44_1000, 0x54_0000, 1, 2, 1, 3, false);
+        m.u32(0x42_0000 + SLOT_FIRING, 0x42_1000);
+        m.firing(0x42_1000, 0x52_0000, 1, 3, 1, 4, false);
+        (m, s)
+    }
+
+    #[test]
+    fn the_kits_slots_say_which_is_the_launcher_and_which_the_mines_with_dices_ai_data() {
+        let (m, s) = engineer_kit();
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(launcher_slot(&w), Some(2));
+        assert_eq!(launcher_rounds(&w), Some(4));
+        assert_eq!(mine_slot(&w), Some(4));
+        assert_eq!(mine_rounds(&w), Some(3));
+        let k = kit_arms(&w).expect("kit");
+        assert_eq!(k.primary.strengths.infantry, 5.0);
+        assert_eq!(k.primary.strengths.heavy_armour, 0.1);
+        let l = k.launcher.expect("launcher");
+        assert_eq!(
+            (l.strengths.light_armour, l.strengths.heavy_armour, l.min_range_m),
+            (8.0, 5.0, 8.0)
+        );
+        // An Assault kit: the 40 mm (wcUgl, DE33A1A1) is its launcher.
+        let (mut m, s) = engineer_kit();
+        m.u32(0x62_0000 + WEAPON_DATA_CLASS, WC_UGL);
+        m.f32(0x72_0000 + AI_STRENGTHS, 1.0);
+        m.f32(0x72_0000 + AI_STRENGTHS + 12, 4.0);
+        m.f32(0x72_0000 + AI_MIN_RANGE, 12.0);
+        m.f32(0x72_0000 + AI_MAX_RANGE, 75.0);
+        m.u32(0x64_0000 + WEAPON_DATA_CLASS, 18);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        let l = kit_arms(&w).and_then(|k| k.launcher).expect("40 mm");
+        assert_eq!(
+            (l.strengths.light_armour, l.strengths.heavy_armour, l.max_range_m),
+            (4.0, 1.0, 75.0)
+        );
+        assert_eq!(mine_slot(&w), None, "an ammo box is no mine");
+        // No class read at all (an older reading): BFBC2's gadget slot 2 stands in, no kit data.
+        let (m, s) = soldier((30, 60), 0, false);
+        let w = read_soldier_weapons(&m, s).expect("weapons");
+        assert_eq!(launcher_slot(&w), Some(LAUNCHER_SLOT));
+        assert_eq!(kit_arms(&w), None);
     }
 }

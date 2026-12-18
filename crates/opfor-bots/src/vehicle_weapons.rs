@@ -49,6 +49,52 @@ pub struct VehicleGun {
     pub firing: usize,
     /// The `EntryInputAction` its trigger reads.
     pub fire_eia: u32,
+    /// Its DICE AI profile (round BOT-TARGET-DOMAIN-2): the gun component's data (`+0x0C`, `WeaponComponentData`;
+    /// the constructor 0x694F30 passes it to 0x6E2920 -> 0x7A7AE0 -> 0x1003CC0, which stores it there, and reads
+    /// its `WeaponFiring` `+0xD8`), whose `AIData` `+0xC4` is DICE's `WeaponData`. `None`: unread.
+    pub ai: Option<nemesis_ai::ArmProfile>,
+}
+
+/// A gun component's data (`WeaponComponentData`).
+pub const COMPONENT_DATA: usize = 0x0C;
+/// `WeaponComponentData.AIData`.
+pub const WEAPON_COMPONENT_AIDATA: usize = 0xC4;
+
+/// A seat's guns as DICE's AI rates them (round BOT-TARGET-DOMAIN-2): per trigger (`EiaFire` 8, `EiaAltFire` 12)
+/// the strongest of its guns there (each strength the best of them, the widest range). Guns of no use against
+/// anything (DICE's all-zero AIData: smoke, a laser designator) are left out. `None` when one of the seat's guns on
+/// either trigger has no AIData read (the host then fires as before), or none is of use.
+#[must_use]
+pub fn seat_arms(guns: &[VehicleGun]) -> Option<nemesis_ai::SeatArms> {
+    let mut out = nemesis_ai::SeatArms::default();
+    for g in guns.iter().filter(|g| g.fire_eia == 8 || g.fire_eia == 12) {
+        let a = g.ai?;
+        if a.inert() {
+            continue;
+        }
+        let slot = if g.fire_eia == 8 {
+            &mut out.primary
+        } else {
+            &mut out.secondary
+        };
+        *slot = Some(match *slot {
+            None => a,
+            Some(b) => {
+                let s = |x: f32, y: f32| x.max(y);
+                nemesis_ai::ArmProfile {
+                    strengths: nemesis_ai::Strengths {
+                        infantry: s(a.strengths.infantry, b.strengths.infantry),
+                        light_armour: s(a.strengths.light_armour, b.strengths.light_armour),
+                        heavy_armour: s(a.strengths.heavy_armour, b.strengths.heavy_armour),
+                        air: s(a.strengths.air, b.strengths.air),
+                    },
+                    min_range_m: a.min_range_m.min(b.min_range_m),
+                    max_range_m: a.max_range_m.max(b.max_range_m),
+                }
+            }
+        });
+    }
+    out.armed().then_some(out)
 }
 
 /// What a gun's firing state reads now.
@@ -91,10 +137,14 @@ pub fn guns(mem: &dyn GameMemory, b: &Block) -> Vec<VehicleGun> {
         else {
             continue;
         };
+        let ai = ptr(mem, c + COMPONENT_DATA)
+            .and_then(|d| ptr(mem, d + WEAPON_COMPONENT_AIDATA))
+            .and_then(|p| crate::weapon_state::read_dice_ai(mem, p));
         out.push(VehicleGun {
             index: i as u8,
             firing,
             fire_eia: eia,
+            ai,
         });
     }
     out
@@ -286,6 +336,61 @@ mod tests {
         assert_eq!(guns(&m, &b).len(), 1);
     }
 
+    /// Writes a `WeaponData` at `p` (DICE's order: HeavyArmour, Helicopter, Infantry, LightArmour).
+    fn dice_ai(m: &mut Mem, p: usize, s: [f32; 4], max: f32) {
+        use crate::weapon_state::{AI_MAX_RANGE, AI_MIN_RANGE, AI_STRENGTHS};
+        m.u32(p + AI_STRENGTHS, s[2].to_bits());
+        m.u32(p + AI_STRENGTHS + 4, s[3].to_bits());
+        m.u32(p + AI_STRENGTHS + 8, s[0].to_bits());
+        m.u32(p + AI_STRENGTHS + 12, s[1].to_bits());
+        m.u32(p + AI_MIN_RANGE, 0);
+        m.u32(p + AI_MAX_RANGE, max.to_bits());
+    }
+
+    #[test]
+    fn each_gun_carries_dices_ai_data_and_the_seat_fires_the_one_of_use() {
+        let (mut m, b) = block();
+        // Unread AIData: no seat arms (the host fires as before).
+        let g = guns(&m, &b);
+        assert!(g.iter().all(|g| g.ai.is_none()));
+        assert_eq!(seat_arms(&g), None);
+        // M1A2: main gun B4404685 (3 / 10 / 10 / 5, 1000 m) on EiaFire, coaxial 443AD95E (10 / 5 / 1 / 1, 250 m).
+        for (i, s, max) in [
+            (2usize, [3.0, 10.0, 10.0, 5.0], 1000.0),
+            (3, [10.0, 5.0, 1.0, 1.0], 250.0),
+        ] {
+            let c = 0x0300_0000 + i * 0x1000;
+            let data = 0x0800_0000 + i * 0x1000;
+            let wd = 0x0900_0000 + i * 0x1000;
+            m.u32(c + COMPONENT_DATA, data as u32);
+            m.u32(data + WEAPON_COMPONENT_AIDATA, wd as u32);
+            dice_ai(&mut m, wd, s, max);
+        }
+        let g = guns(&m, &b);
+        let arms = seat_arms(&g).expect("arms");
+        use nemesis_ai::{Arm, TargetClass};
+        assert_eq!(
+            arms.arm_for(TargetClass::HeavyArmour, 100.0),
+            Some((Arm::Primary, 10.0))
+        );
+        assert_eq!(arms.arm_for(TargetClass::Infantry, 100.0), Some((Arm::Secondary, 10.0)));
+        // A smoke launcher's all-zero AIData is no gun of use; with it only, the seat is unarmed to the AI.
+        let only_smoke = [VehicleGun {
+            ai: nemesis_ai::ArmProfile::from_dice(
+                nemesis_ai::Strengths {
+                    infantry: 0.0,
+                    light_armour: 0.0,
+                    heavy_armour: 0.0,
+                    air: 0.0,
+                },
+                0.0,
+                0.0,
+            ),
+            ..g[0]
+        }];
+        assert_eq!(seat_arms(&only_smoke), None);
+    }
+
     #[test]
     fn the_shot_bit_counts_shots() {
         let (mut m, b) = block();
@@ -356,6 +461,7 @@ mod tests {
             index,
             firing: 0,
             fire_eia,
+            ai: None,
         };
         let all = [gun(45, 12), gun(44, 8), gun(30, 8), gun(60, 8)];
         let idx = |v: Vec<VehicleGun>| v.iter().map(|g| g.index).collect::<Vec<_>>();
