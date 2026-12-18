@@ -62,6 +62,17 @@ kill of a bot scores, a bot's kills and a bot's death do not (bots have no recor
 the death, which the scoring adds at 0x86C0B5 before its AI-killer test at 0x86C12D (PERS-SCORE-1; read statically,
 a live round confirms it).
 
+The attach does two more things a full answer would (review of MERGE-T8):
+- it writes the player's own `veteran` value (player + 0xDC8, read by 0x532230) into the stats' `veteran` when they
+  differ (0x8662BE - 0x86632E). EA's answer fills that player field online; offline it stays 0, so the host puts the
+  career's `veteran` back into the stats right after the attach;
+- it reads the stats' `score` and sends it to the player's client in a network message (0x842AD0, 0x64ECD0,
+  0xC0A390): the career score the client shows. The round's score is not touched.
+
+The attach registers a stats listener each time it runs (0x863950), so the host attaches once per scoring record and
+stats object: a later join of the local player with the same pair skips both the attach and the re-seed from the
+file, which would overwrite the kills the round has already counted.
+
 ### Where each game's data goes
 | Data | BFBC2 and Vietnam | BFBC1 | BF1943 | BF1943+ |
 |---|---|---|---|---|

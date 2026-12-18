@@ -191,6 +191,14 @@ pub mod rules {
         }
     }
 
+    /// MERGE-T8 review R3-2: the stats object already attached to this scoring record (the same `(scoring, stats)`
+    /// pair as the last attach) is neither re-seeded from the file (that would overwrite the round's counted kills)
+    /// nor attached a second time (0x866240 registers a stats listener through 0x863950 on each call).
+    #[must_use]
+    pub fn is_repeat_attach(last: Option<(usize, usize)>, now: (usize, usize)) -> bool {
+        last == Some(now)
+    }
+
     /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
     #[must_use]
     pub fn read_all_progression(ini_text: &str) -> bool {
@@ -411,6 +419,8 @@ fn current_session() -> Option<Session> {
 
 static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
 static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The last `(scoring record, local stats)` pair attached ([`rules::is_repeat_attach`], review R3-2).
+static ATTACHED: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 static ALL_PROGRESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_arch = "x86")]
@@ -729,19 +739,51 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
+    // review R3-2: a join of the local player whose stats this scoring record already holds keeps them as they are
+    let scoring = unsafe { scoring_of(mgr) };
+    let last = ATTACHED.lock().map(|g| *g).unwrap_or(None);
+    if let Some(sc) = scoring
+        && rules::is_repeat_attach(last, (sc, player_stats as usize))
+    {
+        crate::log_line(&format!(
+            "persist: the local stats 0x{:08X} are already attached to scoring 0x{sc:08X}: no re-seed, no second \
+             attach (review R3-2)",
+            player_stats as usize
+        ));
+        unsafe { orig(mgr, edx, player, player_stats) };
+        return;
+    }
+
     // the local player starts from its session's file: the career in multiplayer, the campaign's stats in a campaign
     // session (so a campaign save's finalize never carries the career into stats_campaign.txt)
     let campaign = current_session() == Some(Session::Campaign);
+    let mut veteran = None;
     if let Ok(g) = STATE.lock()
         && let Some(st) = g.as_ref()
     {
-        for (k, &v) in if campaign { &st.campaign } else { &st.stats } {
+        let seed = if campaign { &st.campaign } else { &st.stats };
+        veteran = seed.get("veteran").copied();
+        for (k, &v) in seed {
             if let Ok(ck) = CString::new(k.as_str()) {
                 unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
             }
         }
     }
-    unsafe { attach_stats_to_scoring(mgr, player, player_stats) };
+    if let Some(sc) = scoring
+        && unsafe { attach_stats_to_scoring(sc, player, player_stats) }
+    {
+        if let Ok(mut g) = ATTACHED.lock() {
+            *g = Some((sc, player_stats as usize));
+        }
+        // review R3-1: the attach (0x866240, 0x8662BE - 0x86632E) writes the player's own veteran value
+        // (player + 0xDC8, 0x532230: EA's answer fills it online, offline it stays 0) into the stats' "veteran" when
+        // they differ; the career's value is put back
+        if let Some(v) = veteran
+            && let Ok(ck) = CString::new("veteran")
+        {
+            unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
+        }
+    }
     unsafe { orig(mgr, edx, player, player_stats) };
 }
 
@@ -751,21 +793,16 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
 /// `deaths`, `teamkills`, the `sc_*` score) is added to nothing: the career save never saw a kill. With it, DICE's own
 /// rules decide what counts: a human's kill of a bot scores, a bot's kill and the bot's death are skipped by the
 /// AI-player tests (0x86C12D, 0x865D7F), the human's death to a bot counts (PERS-SCORE-1, BOT-SCO-1 - 3).
+///
+/// The same call also reads the stats' "score" and sends it to the player's client in a new network message
+/// (0x842AD0 finds the player's connection, 0x64ECD0 builds a type-3 message with the value at +0x12C and queues it
+/// through 0xC0A390): the career score the client shows, not the round's score base. Returns whether it attached.
 #[cfg(target_arch = "x86")]
-unsafe fn attach_stats_to_scoring(mgr: *mut c_void, player: *mut c_void, player_stats: *mut c_void) {
+unsafe fn attach_stats_to_scoring(scoring: usize, player: *mut c_void, player_stats: *mut c_void) -> bool {
     // `__thiscall` called as `__fastcall` with a null edx, as the module's other game calls are (the flag byte goes in
     // a full stack slot)
     type AttachFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, u32);
-    let Some(slot) = rules::scoring_slot_of_unlocks_mgr(mgr as usize) else {
-        return;
-    };
-    let scoring = match crate::levelfix::seh::read_u32(slot) {
-        Some(p) if p != 0 => p as usize as *mut c_void,
-        _ => {
-            crate::log_line("persist: no scoring object at the join: the round's kills will not reach the career");
-            return;
-        }
-    };
+    let scoring = scoring as *mut c_void;
     let attach: AttachFn = unsafe { std::mem::transmute(SCORING_ATTACH_STATS) };
     unsafe {
         attach(
@@ -780,6 +817,20 @@ unsafe fn attach_stats_to_scoring(mgr: *mut c_void, player: *mut c_void, player_
         "persist: attached the local stats 0x{:08X} to the scoring record (scoring 0x{:08X}, PERS-SCORE-2)",
         player_stats as usize, scoring as usize
     ));
+    true
+}
+
+/// The scoring object of the server whose unlocks manager is `mgr` (`[server + 0x24]`), when there is one.
+#[cfg(target_arch = "x86")]
+unsafe fn scoring_of(mgr: *mut c_void) -> Option<usize> {
+    let slot = rules::scoring_slot_of_unlocks_mgr(mgr as usize)?;
+    match crate::levelfix::seh::read_u32(slot) {
+        Some(p) if p != 0 => Some(p as usize),
+        _ => {
+            crate::log_line("persist: no scoring object at the join: the round's kills will not reach the career");
+            None
+        }
+    }
 }
 
 #[cfg(target_arch = "x86")]
@@ -1213,6 +1264,15 @@ mod tests {
         assert_eq!(rules::scoring_slot_of_unlocks_mgr(0xDC), None);
         assert_eq!(rules::scoring_slot_of_unlocks_mgr(0x10), None);
         assert_eq!(rules::ATTACH_REFLECT, 1);
+    }
+
+    #[test]
+    fn a_second_join_with_the_same_record_and_stats_is_no_new_attach() {
+        assert!(!rules::is_repeat_attach(None, (0x1000, 0x2000)));
+        assert!(rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x2000)));
+        // a new level's scoring record, or other stats: attach again
+        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x3000, 0x2000)));
+        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x4000)));
     }
 
     #[test]

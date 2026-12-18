@@ -32,7 +32,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "bc2tools patch-sites failed ($LASTEXITCODE)" }
     $commit = (& git -C $suite rev-parse --short=10 HEAD).Trim()
     $branch = (& git -C $suite rev-parse --abbrev-ref HEAD).Trim()
-    $dirty = if ((& git -C $suite status --porcelain -- spec/engine/patch_sites) -ne $null) { ' (with uncommitted table edits)' } else { '' }
+    $dirty = if ($null -ne (& git -C $suite status --porcelain -- spec/engine/patch_sites)) { ' (with uncommitted table edits)' } else { '' }
     $body = [System.IO.File]::ReadAllText($tmp)
     $header = "//! Vendored from the BFBC2 tool suite at $commit ($branch)$dirty by crates/opfor-host/tools/regen_patch_sites.ps1.`n"
     $tail = @'

@@ -373,6 +373,38 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
     );
 }
 
+/// MERGE-T8 review R1-3: the bots' code-pointer swaps (`patch_code_pointer` in opfor_nemesis.rs, not an
+/// `install_detour` the parser above reads) expect exactly the table's original pointers at its vtable-slot sites.
+#[test]
+fn the_bots_code_pointer_slots_hold_the_table_s_pointers() {
+    let src = include_str!("../../opfor-bots/src/mcom_watch.rs");
+    let value = |n: &str| -> usize {
+        let at = src
+            .find(&format!("pub const {n}: usize = 0x"))
+            .unwrap_or_else(|| panic!("mcom_watch.rs has no {n}"));
+        hex(&src[at + format!("pub const {n}: usize = 0x").len()..]).unwrap()
+    };
+    let table = table_bytes();
+    for (slot, original) in [
+        ("INTERACTION_CREATE_SLOT", "INTERACTION_CREATE"),
+        ("INTERACTION_DTOR_SLOT", "INTERACTION_DTOR"),
+    ] {
+        let (a, v) = (value(slot), value(original));
+        let want = u32::try_from(v).unwrap().to_le_bytes();
+        let origs = table
+            .get(&a)
+            .unwrap_or_else(|| panic!("{slot} 0x{a:08X} is no applied table site"));
+        assert!(
+            origs.iter().any(|o| *o == want.as_slice()),
+            "{slot} 0x{a:08X}: the bots expect {want:02X?}, the table has {origs:02X?}"
+        );
+    }
+    let nemesis = include_str!("../../opfor-bots/src/opfor_nemesis.rs");
+    for slot in ["mw::INTERACTION_CREATE_SLOT", "mw::INTERACTION_DTOR_SLOT"] {
+        assert!(nemesis.contains(slot), "opfor_nemesis.rs no longer swaps {slot}");
+    }
+}
+
 #[test]
 fn every_table_site_is_named_by_the_host() {
     let text: String = SOURCES.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");

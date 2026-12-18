@@ -7837,6 +7837,9 @@ mod ais_hooks {
         INTERACTIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    // Both detours lock and allocate (a BTreeMap insert) inside an `extern "thiscall"` fn: a panic there aborts the
+    // process (no catch_unwind); a poisoned lock is already taken over (registry()). Review R2-3, accepted as is.
+
     /// `GameInteractionEntityData`'s create (0x6FDC20, through the factory record slot 0x01427B90): two stack
     /// arguments, `ret 8`, the entity (or 0) in eax; ecx is passed through untouched. The new entity is registered
     /// with the level owner of the moment.
@@ -7903,6 +7906,29 @@ mod ais_hooks {
                 interaction_dtor_detour as *const () as usize,
             )
         });
+        // MERGE-T8 review R2-1: never the create hook alone. Without the destructor hook freed interactions would stay
+        // registered (and the base destructor 0x006A2007 leaves the very vtable the reader's liveness test checks), so
+        // the create slot gets its original back and neither is hooked.
+        let create = if create.is_some() && dtor.is_none() {
+            let restored = unsafe {
+                patch_code_pointer(
+                    mw::INTERACTION_CREATE_SLOT,
+                    interaction_create_detour as *const () as usize,
+                    mw::INTERACTION_CREATE,
+                )
+            };
+            crate::host::log_line(&format!(
+                "opfor_nemesis: interaction registry: destroy slot 0x01423AB4 not hooked, create slot 0x01427B90 {}",
+                if restored.is_some() {
+                    "restored"
+                } else {
+                    "NOT restored (unexpected pointer)"
+                }
+            ));
+            None
+        } else {
+            create
+        };
         crate::host::log_line(&format!(
             "opfor_nemesis: interaction registry: create 0x01427B90 {}, destroy 0x01423AB4 {}",
             if create.is_some() {
@@ -7951,10 +7977,13 @@ mod ais_hooks {
     fn read_live_interactions() -> (usize, Vec<crate::mcom_watch::InteractionRead>) {
         use crate::mcom_watch as mw;
         let level = level_owner();
-        let (entities, total, inserts, removals) = {
-            let r = registry();
-            (r.level(level), r.len(), r.inserts, r.removals)
-        };
+        // MERGE-T8 review R2-2: the registry lock is held for the whole walk, so the destructor detour (which removes
+        // under the same lock before it calls DICE's destructor) cannot free an entity while it is read. The walk makes
+        // no engine call that creates or destroys entities (TRANSFORM_FN 0x610A20 and read_interaction only read), so
+        // the lock is never taken twice on one thread.
+        let mut reg = registry();
+        let (entities, total, inserts, removals, dropped) =
+            (reg.level(level), reg.len(), reg.inserts, reg.removals, reg.dropped);
         let mut out = Vec::new();
         let mut gone = Vec::new();
         for e in entities {
@@ -7974,12 +8003,10 @@ mod ais_hooks {
                 None => {}
             }
         }
-        if !gone.is_empty() {
-            let mut r = registry();
-            for e in &gone {
-                r.forget(*e);
-            }
+        for e in &gone {
+            reg.forget(*e);
         }
+        drop(reg);
         let arm = out.iter().filter(|r| r.kind == mw::IE_ARM_SDK).count();
         let defuse = out.iter().filter(|r| r.kind == mw::IE_DEFUSE_SDK).count();
         let now = (level, total, out.len(), arm, defuse);
@@ -7993,7 +8020,7 @@ mod ais_hooks {
                 .map(|r| r.params)
                 .unwrap_or_default();
             crate::host::log_line(&format!(
-                r#"{{"ev":"bot_mode","kind":"interactions registered","level":"{level:#x}","registered":{total},"read":{},"arm":{arm},"defuse":{defuse},"gone":{},"inserts":{inserts},"removals":{removals},"arm_hold_s":{:?},"radius_m":{:?},"angle_deg":{:?},"occlusion":{}}}"#,
+                r#"{{"ev":"bot_mode","kind":"interactions registered","level":"{level:#x}","registered":{total},"read":{},"arm":{arm},"defuse":{defuse},"gone":{},"inserts":{inserts},"removals":{removals},"dropped":{dropped},"arm_hold_s":{:?},"radius_m":{:?},"angle_deg":{:?},"occlusion":{}}}"#,
                 out.len(),
                 gone.len(),
                 p.hold_s.unwrap_or(-1.0),
