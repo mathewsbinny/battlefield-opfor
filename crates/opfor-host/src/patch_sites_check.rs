@@ -36,6 +36,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("era_names.rs", include_str!("era_names.rs")),
     ("era_table.rs", include_str!("era_table.rs")),
     ("era_ui.rs", include_str!("era_ui.rs")),
+    ("fullscreen_focus.rs", include_str!("fullscreen_focus.rs")),
     ("hooks.rs", include_str!("hooks.rs")),
     ("imports.rs", include_str!("imports.rs")),
     ("intro_watchdog.rs", include_str!("intro_watchdog.rs")),

@@ -45,3 +45,6 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
 - **Memory growth when the game starts behind another window:** a game started while another program had the
   foreground grew by 1-2 MB a second until it crashed after about 15-20 minutes, in every game (DICE's BFBC2 does
   the same). Its memory now stays flat.
+- **A game behind another window no longer keeps trying to go fullscreen:** a fullscreen game that started while
+  another program had the foreground tried to switch to fullscreen 40-95 times a second, rebuilding its buffers each
+  time, for as long as it stayed behind. It now waits until you switch to it and then goes fullscreen at once.
