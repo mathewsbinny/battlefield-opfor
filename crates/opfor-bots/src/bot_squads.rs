@@ -339,15 +339,26 @@ pub const fn human_team_on(packed: u64, level: LevelGen) -> Option<u32> {
 pub const HUMAN_SAW_NO_TEAM: u32 = 1;
 /// The human's soldier read not alive on this level.
 pub const HUMAN_SAW_DEAD: u32 = 2;
-/// A fresh join on this level: the team went 0 -> non-zero, or the soldier not alive -> alive with a team, both seen
-/// on this level (review EXIT-CRASH-FIX-2 SF1: `ServerPlayer + 0xA8` itself may keep the last level's team).
+/// A fresh join on this level: the team went 0 -> non-zero, the soldier not alive -> alive with a team, or a new
+/// soldier alive with a team ([`observe_soldier`]), all seen on this level (review EXIT-CRASH-FIX-2 SF1:
+/// `ServerPlayer + 0xA8` itself may keep the last level's team).
 pub const HUMAN_FRESH_JOIN: u32 = 4;
+/// The human's LAST read on this level was alive with a team (not sticky: each read sets or clears it).
+pub const HUMAN_ALIVE_WITH_TEAM: u32 = 8;
 
-/// Fold one read of the human (`raw` = `+ 0xA8`, `alive` = its soldier alive) on `level` into the per-level flags
-/// `prev` (`(generation << 32) | flags`). A newer level starts with no flags; a read for an older level than `prev`'s
+/// How long the human must be read alive with a team, without a break, on one level before the gate opens with no
+/// join edge seen (review EXIT-CRASH-FIX-2b S1): a level whose every read is "alive with a team" (a soldier swapped
+/// within one update on a restart, a finalize that is not a round end, a finalize after the next deploy) would
+/// otherwise keep the bots off the map for the whole level. An alive human with a team has joined: the faulting
+/// path is a spawn before the join.
+pub const SPAWN_GATE_ALIVE_S: f32 = 25.0;
+
+/// Fold one read of the human (`raw` = `+ 0xA8`, `alive` = its soldier alive, `new_soldier` = [`observe_soldier`]
+/// saw a different soldier than before on this level) on `level` into the per-level flags `prev`
+/// (`(generation << 32) | flags`). A newer level starts with no flags; a read for an older level than `prev`'s
 /// changes nothing (a late update racing a level-load bump).
 #[must_use]
-pub const fn observe_human(prev: u64, level: LevelGen, raw: u32, alive: bool) -> u64 {
+pub const fn observe_human(prev: u64, level: LevelGen, raw: u32, alive: bool, new_soldier: bool) -> u64 {
     let prev_level = (prev >> 32) as u32;
     if prev_level > level {
         return prev;
@@ -360,10 +371,34 @@ pub const fn observe_human(prev: u64, level: LevelGen, raw: u32, alive: bool) ->
     }
     if !alive {
         flags |= HUMAN_SAW_DEAD;
-    } else if raw != 0 && flags & HUMAN_SAW_DEAD != 0 {
+    } else if raw != 0 && (flags & HUMAN_SAW_DEAD != 0 || new_soldier) {
         flags |= HUMAN_FRESH_JOIN;
     }
+    if alive && raw != 0 {
+        flags |= HUMAN_ALIVE_WITH_TEAM;
+    } else {
+        flags &= !HUMAN_ALIVE_WITH_TEAM;
+    }
     ((level as u64) << 32) | flags as u64
+}
+
+/// Fold one read of the human's soldier pointer (`ServerPlayer` vtable + 0x30; 0 while it has none) on `level` into
+/// `prev` (`(generation << 32) | last non-zero soldier`): the new value, and whether it is a different non-zero
+/// soldier than the last one seen on this level (a new soldier: a fresh join, review EXIT-CRASH-FIX-2b S1). The
+/// first soldier seen on a level is not new (it may be the last level's); a read for an older level changes
+/// nothing.
+#[must_use]
+pub const fn observe_soldier(prev: u64, level: LevelGen, soldier: u32) -> (u64, bool) {
+    let prev_level = (prev >> 32) as u32;
+    if prev_level > level {
+        return (prev, false);
+    }
+    let last = if prev_level == level { prev as u32 } else { 0 };
+    let kept = if soldier != 0 { soldier } else { last };
+    (
+        ((level as u64) << 32) | kept as u64,
+        soldier != 0 && last != 0 && soldier != last,
+    )
 }
 
 /// Whether the per-level flags show a fresh join on `level`.
@@ -402,6 +437,8 @@ pub struct HumanRead {
     pub team: u32,
     /// A fresh join was seen on this level ([`human_fresh_on`]).
     pub fresh: bool,
+    /// The last read on this level was alive with a team ([`HUMAN_ALIVE_WITH_TEAM`]).
+    pub alive: bool,
 }
 
 /// The human on `level` for the gate, from the stored team ([`pack_human_team`]) and flags ([`observe_human`]).
@@ -411,6 +448,7 @@ pub const fn human_read(team: u64, flags: u64, level: LevelGen) -> Option<HumanR
         Some(t) => Some(HumanRead {
             team: t,
             fresh: human_fresh_on(flags, level),
+            alive: (flags >> 32) as u32 == level && (flags as u32) & HUMAN_ALIVE_WITH_TEAM != 0,
         }),
         None => None,
     }
@@ -422,6 +460,9 @@ pub enum GateOpen {
     /// The human joined a team on this level (a fresh join: `ServerPlayer + 0xA8` went non-zero, or its soldier
     /// spawned with a team, after this level began).
     HumanJoined(u32),
+    /// The human was read alive on this team for [`SPAWN_GATE_ALIVE_S`] on this level with no join edge seen
+    /// (review EXIT-CRASH-FIX-2b S1).
+    HumanAlive(u32),
     /// [`SPAWN_GATE_TIMEOUT_S`] passed with no human ServerPlayer seen on the level.
     Timeout,
 }
@@ -456,6 +497,9 @@ pub struct SpawnGate {
     human_seen: bool,
     /// The human was seen with a team but no fresh join on this level yet (a team carried over).
     carried: bool,
+    /// Since when the human has been read alive with a team without a break on this level (review
+    /// EXIT-CRASH-FIX-2b S1).
+    alive_since_s: Option<f32>,
     open: Option<GateOpen>,
     halted_at: Option<usize>,
 }
@@ -469,6 +513,7 @@ impl SpawnGate {
             last_log_s: 0.0,
             human_seen: false,
             carried: false,
+            alive_since_s: None,
             open: None,
             halted_at: None,
         }
@@ -508,13 +553,25 @@ impl SpawnGate {
         if self.open.is_some() {
             return GateDecision::Go { opened: None };
         }
-        if let Some(h) = human {
-            self.human_seen = true;
-            if h.team != 0 && h.fresh {
-                self.open = Some(GateOpen::HumanJoined(h.team));
-                return GateDecision::Go { opened: self.open };
+        match human {
+            Some(h) => {
+                self.human_seen = true;
+                if h.team != 0 && h.fresh {
+                    self.open = Some(GateOpen::HumanJoined(h.team));
+                    return GateDecision::Go { opened: self.open };
+                }
+                self.carried = h.team != 0;
+                if h.team != 0 && h.alive {
+                    let since = *self.alive_since_s.get_or_insert(now_s);
+                    if now_s - since >= SPAWN_GATE_ALIVE_S {
+                        self.open = Some(GateOpen::HumanAlive(h.team));
+                        return GateDecision::Go { opened: self.open };
+                    }
+                } else {
+                    self.alive_since_s = None;
+                }
             }
-            self.carried = h.team != 0;
+            None => self.alive_since_s = None,
         }
         let Some(t0) = self.first_wait_s else {
             self.first_wait_s = Some(now_s);
@@ -571,8 +628,10 @@ impl SpawnGate {
 
 /// "The body is inside the engine's spawn call" for the SEH-guarded spawn (EXIT-CRASH-FIX-2): a static atomic depth,
 /// so the stores before and after the call are observable writes the optimiser cannot merge or drop (a plain local
-/// the callee cannot see could lose its store), the mark survives the non-local exit of a fault, and a nested spawn
-/// (none is known: the spawn path runs on the server thread from the player update) cannot clear the outer mark.
+/// the callee cannot see could lose its store), and the mark survives the non-local exit of a fault. Each guarded
+/// body reads the depth before it ([`Self::depth`]) and compares after it ([`Self::ended_inside`], which puts the
+/// depth back), so a nested spawn (none is known: the spawn path runs on the server thread from the player update)
+/// neither clears nor fakes the outer call's mark (review EXIT-CRASH-FIX-2b N1).
 #[derive(Debug, Default)]
 pub struct SpawnCallMark(std::sync::atomic::AtomicU32);
 
@@ -580,6 +639,11 @@ impl SpawnCallMark {
     /// A clear mark (usable in a `static`).
     pub const fn new() -> Self {
         Self(std::sync::atomic::AtomicU32::new(0))
+    }
+
+    /// The depth before a guarded body.
+    pub fn depth(&self) -> u32 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Just before the engine call.
@@ -596,9 +660,15 @@ impl SpawnCallMark {
         );
     }
 
-    /// After the guarded body: whether it ended inside the call (a fault there), clearing the mark.
-    pub fn take(&self) -> bool {
-        self.0.swap(0, std::sync::atomic::Ordering::SeqCst) > 0
+    /// After the guarded body that began at depth `before`: whether it ended inside the call (a fault there left
+    /// the depth above `before`); the depth is put back to `before`.
+    pub fn ended_inside(&self, before: u32) -> bool {
+        self.0.swap(before, std::sync::atomic::Ordering::SeqCst) > before
+    }
+
+    /// Clear the mark (a new session).
+    pub fn reset(&self) {
+        self.0.store(0, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -1671,31 +1741,49 @@ mod tests {
     const GO: GateDecision = GateDecision::Go { opened: None };
     /// A human read with a fresh join on the level (team 0 is never "joined").
     fn joined_read(team: u32) -> Option<HumanRead> {
-        Some(HumanRead { team, fresh: team != 0 })
+        Some(HumanRead {
+            team,
+            fresh: team != 0,
+            alive: false,
+        })
     }
     /// A human read whose team was kept from an earlier level (no fresh join here).
     fn carried_read(team: u32) -> Option<HumanRead> {
-        Some(HumanRead { team, fresh: false })
+        Some(HumanRead {
+            team,
+            fresh: false,
+            alive: false,
+        })
     }
     /// The runtime's two stores for the human, as the server player update and the level bump write them.
     #[derive(Clone, Copy)]
     struct Human {
         team: u64,
         flags: u64,
+        soldier: u64,
     }
     impl Human {
         fn new() -> Self {
             Self {
                 team: pack_human_team(0, u32::MAX),
                 flags: 0,
+                soldier: 0,
             }
         }
         fn bump(&mut self, level: LevelGen) {
             self.team = pack_human_team(level, u32::MAX);
         }
+        /// A read with no soldier pointer (never a new soldier).
         fn update(&mut self, level: LevelGen, raw: u32, alive: bool) {
             self.team = pack_human_team(level, raw);
-            self.flags = observe_human(self.flags, level, raw, alive);
+            self.flags = observe_human(self.flags, level, raw, alive, false);
+        }
+        /// A read as the server player update makes it: the soldier pointer (0 = none, not alive) as well.
+        fn update_soldier(&mut self, level: LevelGen, raw: u32, soldier: u32) {
+            let (s, new_soldier) = observe_soldier(self.soldier, level, soldier);
+            self.soldier = s;
+            self.team = pack_human_team(level, raw);
+            self.flags = observe_human(self.flags, level, raw, soldier != 0, new_soldier);
         }
         fn read(&self, level: LevelGen) -> Option<HumanRead> {
             human_read(self.team, self.flags, level)
@@ -1866,12 +1954,16 @@ mod tests {
         human.update(G2, 1, true); // alive with a team from the start: nothing fresh seen on this level
         assert_eq!(g.decide(G2, H, 0.0, human.read(G2)), FIRST);
         assert!(
-            waits(g.decide(G2, H, 100.0, human.read(G2))),
+            waits(g.decide(G2, H, 10.0, human.read(G2))),
             "no timeout: a human is seen"
         );
         human.update(G2, 0, true);
+        assert!(
+            waits(g.decide(G2, H, 11.0, human.read(G2))),
+            "team 0 breaks the alive clock"
+        );
         human.update(G2, 1, true);
-        assert_eq!(g.decide(G2, H, 101.0, human.read(G2)), joined(1));
+        assert_eq!(g.decide(G2, H, 12.0, human.read(G2)), joined(1));
     }
 
     /// SF2: a round end bumps the generation even when the level is not reloaded; the human is alive on the
@@ -1899,19 +1991,26 @@ mod tests {
 
     #[test]
     fn observe_human_keeps_flags_per_level() {
-        let f = observe_human(0, 2, 0, false);
+        let f = observe_human(0, 2, 0, false, false);
         assert_eq!(f >> 32, 2);
         assert!(!human_fresh_on(f, 2));
-        let f = observe_human(f, 2, 3, false);
+        let f = observe_human(f, 2, 3, false, false);
         assert!(human_fresh_on(f, 2), "0 -> 3 on level 2");
         assert!(!human_fresh_on(f, 3), "another level");
         // a newer level starts clean; a late older read changes nothing
-        let g = observe_human(f, 3, 3, true);
+        let g = observe_human(f, 3, 3, true, false);
         assert!(!human_fresh_on(g, 3));
-        assert_eq!(observe_human(g, 2, 0, false), g);
-        // dead -> alive needs a team
-        let h = observe_human(observe_human(0, 4, 0, false), 4, 0, true);
+        assert_ne!(g as u32 & HUMAN_ALIVE_WITH_TEAM, 0, "alive with a team now");
+        assert_eq!(observe_human(g, 2, 0, false, false), g);
+        // dead -> alive needs a team, and so does a new soldier
+        let h = observe_human(observe_human(0, 4, 0, false, false), 4, 0, true, false);
         assert!(!human_fresh_on(h, 4));
+        assert_eq!(h as u32 & HUMAN_ALIVE_WITH_TEAM, 0, "no team: not alive with a team");
+        assert!(!human_fresh_on(observe_human(0, 5, 0, true, true), 5));
+        assert!(human_fresh_on(observe_human(0, 5, 2, true, true), 5));
+        // the alive bit follows the last read
+        let k = observe_human(g, 3, 3, false, false);
+        assert_eq!(k as u32 & HUMAN_ALIVE_WITH_TEAM, 0);
     }
 
     /// SF3: without the level-load hook, a change of the non-zero holder is a new level; 0 reads are ignored.
@@ -1941,29 +2040,136 @@ mod tests {
         assert_eq!(human_team_on(u64::MAX, 0), None);
     }
 
-    /// The mark's API (review finding 4): set before the call, it is still set after a non-local exit out of the call
-    /// (a Rust panic stands in for the SEH exit; the optimiser property that motivated the static cannot be shown by
-    /// a unit test), cleared by `take`, and a nested enter / leave does not clear the outer mark.
+    /// The mark's API (review finding 4; review EXIT-CRASH-FIX-2b N1), in the spawn body's real order: the depth
+    /// read before the guarded body, enter / leave around each engine call inside it, `ended_inside` after it. A
+    /// fault (a Rust panic stands in for the SEH exit; the optimiser property that motivated the static cannot be
+    /// shown by a unit test) leaves the depth raised; a nested guarded spawn inside an outer engine call neither
+    /// clears nor fakes the outer call's mark.
     #[test]
     fn the_spawn_call_mark_api() {
         static MARK: SpawnCallMark = SpawnCallMark::new();
+        // a fault inside the call
+        let d0 = MARK.depth();
         let r = std::panic::catch_unwind(|| {
             MARK.enter();
             std::hint::black_box(());
             panic!("a fault inside the engine call");
         });
         assert!(r.is_err());
-        assert!(MARK.take(), "the fault happened inside the call");
-        assert!(!MARK.take(), "take clears it");
+        assert!(MARK.ended_inside(d0), "the fault happened inside the call");
+        assert_eq!(MARK.depth(), 0, "put back");
+        // a call that returned (two tries in one body)
+        let d0 = MARK.depth();
         MARK.enter();
         MARK.leave();
-        assert!(!MARK.take(), "a call that returned is not a fault inside it");
         MARK.enter();
-        MARK.enter();
-        MARK.leave(); // a nested spawn returned
-        assert!(MARK.take(), "the outer call is still inside");
         MARK.leave();
-        assert!(!MARK.take(), "leave never goes below 0");
+        assert!(!MARK.ended_inside(d0), "a call that returned is not a fault inside it");
+        // a fault before the call (outside it)
+        let d0 = MARK.depth();
+        assert!(std::panic::catch_unwind(|| panic!("a fault before the engine call")).is_err());
+        assert!(!MARK.ended_inside(d0));
+        // nested: an outer body is inside its engine call when a whole inner guarded body runs and returns
+        let outer = MARK.depth();
+        MARK.enter();
+        let inner = MARK.depth();
+        MARK.enter();
+        MARK.leave();
+        assert!(!MARK.ended_inside(inner), "the inner call returned");
+        assert_eq!(MARK.depth(), 1, "the outer mark is kept");
+        // ... then the outer call faults
+        assert!(MARK.ended_inside(outer), "the outer fault is still seen");
+        assert_eq!(MARK.depth(), 0);
+        // nested, the inner one faults and the outer one then returns
+        let outer = MARK.depth();
+        MARK.enter();
+        let inner = MARK.depth();
+        MARK.enter(); // the inner fault leaves this raised
+        assert!(MARK.ended_inside(inner));
+        MARK.leave();
+        assert!(!MARK.ended_inside(outer), "the outer call returned");
+        MARK.leave();
+        assert_eq!(MARK.depth(), 0, "leave never goes below 0");
+        MARK.enter();
+        MARK.reset();
+        assert_eq!(MARK.depth(), 0);
+    }
+
+    /// Review EXIT-CRASH-FIX-2b S1 (a): a different soldier alive with a team on the same level is a fresh join
+    /// (a restart that swaps the soldier within one update); the level's first soldier is not, and a dead read in
+    /// between keeps the last soldier.
+    #[test]
+    fn a_new_soldier_on_this_level_is_a_fresh_join() {
+        const A: u32 = 0x3100_0010;
+        const B: u32 = 0x3200_0020;
+        let mut g = SpawnGate::new();
+        let mut human = Human::new();
+        human.bump(G2);
+        human.update_soldier(G2, 1, A); // the last level's soldier, still alive: carried
+        assert_eq!(g.decide(G2, H, 0.0, human.read(G2)), FIRST);
+        human.update_soldier(G2, 1, A);
+        assert!(waits(g.decide(G2, H, 1.0, human.read(G2))));
+        assert!(g.team_carried());
+        human.update_soldier(G2, 1, B); // swapped within one update: never read dead
+        assert_eq!(g.decide(G2, H, 2.0, human.read(G2)), joined(1));
+        // observe_soldier itself
+        let (s, new) = observe_soldier(0, 3, A);
+        assert!(!new, "the level's first soldier");
+        let (s, new) = observe_soldier(s, 3, 0);
+        assert!(!new);
+        assert_eq!(s as u32, A, "a 0 read keeps the last soldier");
+        let (s, new) = observe_soldier(s, 3, A);
+        assert!(!new, "the same soldier");
+        let (s, new) = observe_soldier(s, 3, B);
+        assert!(new);
+        let (t, new) = observe_soldier(s, 4, A);
+        assert!(!new, "a newer level starts clean");
+        assert_eq!(
+            observe_soldier(t, 3, B),
+            (t, false),
+            "a late older read changes nothing"
+        );
+        // a new soldier with no team is no join
+        let mut human = Human::new();
+        human.bump(G3);
+        human.update_soldier(G3, 0, A);
+        human.update_soldier(G3, 0, B);
+        assert!(!human.read(G3).is_some_and(|h| h.fresh));
+    }
+
+    /// Review EXIT-CRASH-FIX-2b S1 (b): a level whose every read is "alive with a team" (no join edge at all) opens
+    /// after SPAWN_GATE_ALIVE_S of unbroken reads, with its own reason; a break (a read not alive with a team, or no
+    /// read) starts the clock again; a dead human never opens it this way.
+    #[test]
+    fn an_alive_human_with_no_join_edge_opens_after_the_alive_time() {
+        const A: u32 = 0x3100_0010;
+        let alive = GateDecision::Go {
+            opened: Some(GateOpen::HumanAlive(2)),
+        };
+        let mut g = SpawnGate::new();
+        let mut human = Human::new();
+        human.bump(G2);
+        human.update_soldier(G2, 2, A);
+        assert_eq!(g.decide(G2, H, 100.0, human.read(G2)), FIRST);
+        assert!(waits(g.decide(G2, H, 110.0, human.read(G2))));
+        assert!(waits(g.decide(G2, H, 115.0, None)), "no read: the clock restarts");
+        assert!(waits(g.decide(G2, H, 116.0, human.read(G2))));
+        assert!(waits(g.decide(G2, H, 116.0 + SPAWN_GATE_ALIVE_S - 0.1, human.read(G2))));
+        assert_eq!(g.decide(G2, H, 116.0 + SPAWN_GATE_ALIVE_S, human.read(G2)), alive);
+        assert_eq!(g.decide(G2, H, 150.0, human.read(G2)), GO);
+        // the next level: dead with a team (the deploy screen) for a long time never opens by the alive clock
+        let mut g = SpawnGate::new();
+        human.bump(G3);
+        human.update_soldier(G3, 2, 0);
+        assert_eq!(g.decide(G3, H, 0.0, human.read(G3)), FIRST);
+        assert!(waits(g.decide(G3, H, 300.0, human.read(G3))));
+        // the human deploys: the dead -> alive edge opens it as a join, not by the alive clock
+        human.update_soldier(G3, 2, A);
+        assert_eq!(
+            g.decide(G3, H, 301.0, human.read(G3)),
+            joined(2),
+            "dead -> alive with a team"
+        );
     }
 
     #[test]

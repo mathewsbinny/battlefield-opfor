@@ -288,21 +288,33 @@ each known flag on its own, so bits 16 to 18 map to no game input.
   - **A fresh join on this level.** The human's +0xA8 is kept with the generation it was read on
     (`bot_squads::pack_human_team`), and per-level flags record what was seen on this level
     (`bot_squads::observe_human`). The gate opens only on a fresh join seen on this level: +0xA8 going 0 -> non-zero,
-    or the human's soldier going not alive -> alive with a team. A team the engine kept from the last level (or the
-    last round) does not open it: the human must deploy (or change team) on the new level first.
+    the human's soldier going not alive -> alive with a team, or a different soldier (vtable + 0x30, kept per level by
+    `bot_squads::observe_soldier`) alive with a team (a restart that swaps the soldier within one update). A team the
+    engine kept from the last level (or the last round) does not open it by itself.
+  - **Alive with a team, no join edge (EXIT-CRASH-FIX-2b).** If every read on a level is "alive with a team" (a
+    finalize that is not a round end, or one that arrives after the next deploy), no edge is ever seen; the gate then
+    opens after 25 s of unbroken "alive with a team" reads on the level (`bot_squads::SPAWN_GATE_ALIVE_S`), with its
+    own log line. An alive human with a team has joined, and the faulting path is a spawn before the join. A read
+    that is not alive with a team, or a decision with no read, starts the 25 s again; a human on the deploy screen
+    (not alive) never opens the gate this way.
   - **Timeout.** 60 s (`bot_squads::SPAWN_GATE_TIMEOUT_S`), and only while no human `ServerPlayer` has been seen on
     the level (a session with no human, a future dedicated mode, needs its own signal). A human seen without a fresh
     join (the post-load "press to continue" screen, alt-tab, a slow menu, a kept team) keeps the gate closed for as
     long as it takes.
-  - **Log lines.** `server level load #N (0x00574FB0 | round end | holder fallback ...): ...` at each new generation;
+  - **Round-end hook.** The round-end bump comes from the host's stats-commit vtable detour, installed once a stats
+    listener exists; its line says so (`persist: hooked stats commit ... bump the bot spawn gate's level generation`).
+    If a multiplayer level runs 120 s with no hook, `persist: WARNING: no stats commit hook ...` is logged once per
+    session.
+  - **Log lines.** `server level load #N (0x00574FB0): ...` at each server level load, and `level generation #N (round
+    end | holder fallback ..., no level load): ...` for the other bumps (acceptance counts level loads by the first);
     `bot spawn waits for the human's team join (level #N, ...)` once, `bot spawn still waits ... (..., human team T
     carried over, no fresh join yet | ..., human seen: no timeout | no human seen yet, waited S s)` every 30 s, then
-    `bot spawn gate open: the human joined team T (level #N, waited S s)` or `... timeout, no human ServerPlayer seen
-    ...`. The gate is asked only when a dead bot's 90-tick respawn cooldown is due; a closed gate re-asks after 15
+    `bot spawn gate open: the human joined team T (level #N, waited S s)`, `... the human has been alive on team T for
+    25 s with no join edge seen (...)` or `... timeout, no human ServerPlayer seen ...`. The gate is asked only when a dead bot's 90-tick respawn cooldown is due; a closed gate re-asks after 15
     ticks (about 0.5 s) without costing the bot a whole cooldown.
   - **A faulted spawn.** Logged as `spawn skipped ...: SpawnFaulted (fault at 0x........ code 0x........; ...)` every
-    time ("inside the spawn call" is a static atomic depth around 0x0072D910, so it survives the fault and a nested
-    spawn cannot clear it), and it
+    time ("inside the spawn call" is a static atomic depth around 0x0072D910, compared with the depth before the
+    guarded body, so it survives the fault and a nested spawn neither clears nor fakes the outer mark), and it
     stops every bot spawn on that level (`bot spawns stopped on this level: ...`), not only that bot's: the fault
     means the level is not ready for bot spawns and a half-built soldier is already in it, so each further spawn
     risks another. Acceptance counts any SpawnFaulted as a failure. The destructor's two faulting reads are guarded
