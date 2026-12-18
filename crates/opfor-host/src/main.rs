@@ -40,6 +40,7 @@ mod fire_gate;
 mod gfx_api;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
+mod image_layout;
 mod imports;
 mod ini;
 mod input_scheme;
@@ -97,10 +98,10 @@ static READY_FLAG_PATH: OnceLock<PathBuf> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 #[used]
 static mut FROSTBITE_ARENA: std::mem::MaybeUninit<[u8; ARENA_SIZE]> = std::mem::MaybeUninit::uninit();
+// image_layout::ARENA_SIZE, 0x01C20000 (HOST-11, was 0x01B00000): from any start past the host's first page
+// (0x00101000) it covers the game's whole image (to 0x01D13000), however small the host gets
 #[cfg(target_arch = "x86")]
-// 0x01C20000 (HOST-11, was 0x01B00000): from any start past the host's first page (0x00101000) it covers the game's
-// whole image (to 0x01D13000), however small the host gets now that the bot code is in opfor_bots.dll
-const ARENA_SIZE: usize = 0x01C2_0000;
+use image_layout::{ARENA_SIZE, GAME_IMAGE_BASE, GAME_IMAGE_END};
 
 // The exe's static TLS (9 zero bytes, `_tls_index` at 0x0187AC7C, no callbacks) gets no block of its own under the
 // manual mapping: its index stays 0, the host's block. Its one user (0x005185F0) is replaced by
@@ -457,10 +458,16 @@ fn main() {
             "=== OPFOREngine.exe host starting (host_base=0x{host_base:08X}, arena=0x{arena_va:08X}, root={}) ===",
             root.display()
         ));
+        if host_base != image_layout::HOST_IMAGE_BASE {
+            log_line(&format!(
+                "WARNING: the host is mapped at 0x{host_base:08X}, not its link base 0x{:08X} (image_layout.rs)",
+                image_layout::HOST_IMAGE_BASE
+            ));
+        }
         // LIVE-05: the host's own statics before the arena must end below the game's image (0x00400000); a host that
         // outgrew the space has its statics overwritten by the mapping (first seen as a crash in an atomic counter at
         // 0x004010E0, round LIVE-05)
-        if arena_va > 0x0040_0000 {
+        if arena_va > GAME_IMAGE_BASE {
             log_line_sync(&format!(
                 "FATAL: the host image reaches 0x{arena_va:08X}, past 0x00400000 where BFBC2Game.exe maps: shrink the host"
             ));
@@ -468,7 +475,7 @@ fn main() {
         }
         // HOST-11: a much smaller host would start the arena so low that it ends before the game's image does
         // (0x01D13000)
-        if arena_va + ARENA_SIZE < 0x01D1_3000 {
+        if arena_va + ARENA_SIZE < GAME_IMAGE_END {
             log_line_sync(&format!(
                 "FATAL: the arena at 0x{arena_va:08X} ends before 0x01D13000, where BFBC2Game.exe's image ends: grow the arena"
             ));

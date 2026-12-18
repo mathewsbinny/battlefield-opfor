@@ -1,5 +1,5 @@
 //! Manual 32-bit x86 PE loader for mapping `BFBC2Game.exe` (build 795745) at its
-//! fixed native address (`0x00400000`) inside `OPFOREngine.exe` (`/BASE:0x10000000`).
+//! fixed native address (`0x00400000`) inside `OPFOREngine.exe` (`/BASE:0x00100000`, `image_layout::HOST_IMAGE_BASE`).
 
 use std::ffi::{CString, c_void};
 use std::fs;

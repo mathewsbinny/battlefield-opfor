@@ -1,7 +1,8 @@
 //! Build script for `OPFOREngine.exe` (re-hosted 32-bit x86 Frostbite 1.5 host).
 //!
-//! - Links at fixed high base `0x10000000` so `0x00400000..0x01D13000` is completely
-//!   free for mapping `BFBC2Game.exe` (build 795745) at its native un-relocated address.
+//! - Links at the fixed base `src/image_layout.rs` names (`HOST_IMAGE_BASE`, 0x00100000), so the host's statics end
+//!   below `0x00400000` and its BSS arena reserves the game's range for mapping `BFBC2Game.exe` (build 795745) at its
+//!   native un-relocated address.
 //! - Enables `/LARGEADDRESSAWARE` (4 GB on 64-bit Windows) and `/SAFESEH:NO` (so
 //!   Frostbite's un-registered x86 SEH frames execute cleanly).
 //! - Embeds `../../config/opfor.ico` directly into the host PE resources via `rc.exe`.
@@ -10,6 +11,12 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// The host's address-space layout, shared with the crate (`src/image_layout.rs`, round CODE-BUGS1).
+#[allow(dead_code)]
+mod image_layout {
+    include!("src/image_layout.rs");
+}
 
 fn find_rc_exe() -> Option<PathBuf> {
     if Command::new("rc.exe").arg("/?").output().is_ok() {
@@ -35,11 +42,15 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     if target_os == "windows" && target_arch == "x86" {
-        // Link at 0x00100000 (CW13-live) so the host's .text/.rdata/.data end below 0x00400000, where the
-        // zero-disk-size BSS arena that follows them covers 0x00400000..0x01D13000: the kernel reserves the game's
-        // whole range with the image, before any heap or stack. The bot code (Nemesis, causeway, the bot bridge)
-        // lives in opfor_bots.dll above the game (HOST-11); `tools/host_headroom.ps1` checks the room left in CI.
-        println!("cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x00100000");
+        // Link at image_layout::HOST_IMAGE_BASE, 0x00100000 (CW13-live), so the host's .text/.rdata/.data end below
+        // 0x00400000, where the zero-disk-size BSS arena that follows them covers 0x00400000..0x01D13000: the kernel
+        // reserves the game's whole range with the image, before any heap or stack. The bot code (Nemesis, causeway,
+        // the bot bridge) lives in opfor_bots.dll above the game (HOST-11); `tools/host_headroom.ps1` checks the room
+        // left in CI.
+        println!(
+            "cargo:rustc-link-arg-bin=OPFOREngine=/BASE:0x{:08X}",
+            image_layout::HOST_IMAGE_BASE
+        );
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/DYNAMICBASE:NO");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/FIXED");
         println!("cargo:rustc-link-arg-bin=OPFOREngine=/LARGEADDRESSAWARE");

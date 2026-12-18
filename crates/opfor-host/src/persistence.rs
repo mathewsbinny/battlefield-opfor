@@ -170,6 +170,27 @@ pub mod rules {
         merged
     }
 
+    /// `Unlocks::compute` runs on the unlocks manager inside the server object (`lea ecx, [server+0xDC]` at all three
+    /// callers: the join handler 0x865F12, 0x8660EC and the stats-arrived handler 0x86C04E).
+    pub const SERVER_UNLOCKS_OFF: usize = 0xDC;
+    /// The server's scoring object (`mov ecx, [server+0x24]` before the attach at 0x86BF2A; the join adds the
+    /// player's scoring record to it at 0x865DD2 - 0x865DD7, before `Unlocks::compute`).
+    pub const SERVER_SCORING_OFF: usize = 0x24;
+    /// The attach's third argument, stored at record +0x42F: with it set the round's kills and deaths also refresh the
+    /// player's `form` and the attach copies `rank` / `form` / `level` from the stats to the player, as a full answer
+    /// from EA's stats service does (0x860F40, 0x86C0AC, 0x86D46E).
+    pub const ATTACH_REFLECT: u8 = 1;
+
+    /// The server object whose unlocks manager is `mgr` (the `this` of `Unlocks::compute`), and the address that holds
+    /// its scoring object's pointer.
+    #[must_use]
+    pub const fn scoring_slot_of_unlocks_mgr(mgr: usize) -> Option<usize> {
+        match mgr.checked_sub(SERVER_UNLOCKS_OFF) {
+            Some(server) if server != 0 => Some(server + SERVER_SCORING_OFF),
+            _ => None,
+        }
+    }
+
     /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
     #[must_use]
     pub fn read_all_progression(ini_text: &str) -> bool {
@@ -207,6 +228,10 @@ const STATS_LISTENER_GLOBAL: usize = 0x0156_6B68;
 const LISTENER_COMMIT_SLOT: usize = 0x20 / 4;
 
 const FIND_PLAYER_STATS: usize = 0x0084_8AC0;
+/// PERS-SCORE-2 (round CODE-BUGS1): the scoring object's attach (`__thiscall`, `ret 0xC`: player, stats, flag), which
+/// stores the stats object in the player's scoring record (+0x24) so the round's kills, deaths, team kills and
+/// `sc_*` score reach it. Its only caller is the stats-arrived handler (0x86BF30), which EA's stats service drives.
+const SCORING_ATTACH_STATS: usize = 0x0086_6240;
 const STATS_SET: usize = 0x007D_26C0;
 const TREE_INCREMENT: usize = 0x0042_C300;
 
@@ -676,7 +701,45 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
             }
         }
     }
+    unsafe { attach_stats_to_scoring(mgr, player, player_stats) };
     unsafe { orig(mgr, edx, player, player_stats) };
+}
+
+/// PERS-SCORE-2 / C10 (round CODE-BUGS1): hand the filled stats object to the player's scoring record, as the
+/// stats-arrived handler does (0x86BF2A - 0x86BF30: the attach on `[server+0x24]`, then `Unlocks::compute`). Offline
+/// EA's service never answers, so without this the record's stats pointer stays 0 and the round's scoring (`kills`,
+/// `deaths`, `teamkills`, the `sc_*` score) is added to nothing: the career save never saw a kill. With it, DICE's own
+/// rules decide what counts: a human's kill of a bot scores, a bot's kill and the bot's death are skipped by the
+/// AI-player tests (0x86C12D, 0x865D7F), the human's death to a bot counts (PERS-SCORE-1, BOT-SCO-1 - 3).
+#[cfg(target_arch = "x86")]
+unsafe fn attach_stats_to_scoring(mgr: *mut c_void, player: *mut c_void, player_stats: *mut c_void) {
+    // `__thiscall` called as `__fastcall` with a null edx, as the module's other game calls are (the flag byte goes in
+    // a full stack slot)
+    type AttachFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, u32);
+    let Some(slot) = rules::scoring_slot_of_unlocks_mgr(mgr as usize) else {
+        return;
+    };
+    let scoring = match crate::levelfix::seh::read_u32(slot) {
+        Some(p) if p != 0 => p as usize as *mut c_void,
+        _ => {
+            crate::log_line("persist: no scoring object at the join: the round's kills will not reach the career");
+            return;
+        }
+    };
+    let attach: AttachFn = unsafe { std::mem::transmute(SCORING_ATTACH_STATS) };
+    unsafe {
+        attach(
+            scoring,
+            std::ptr::null_mut(),
+            player,
+            player_stats,
+            u32::from(rules::ATTACH_REFLECT),
+        )
+    };
+    crate::log_line(&format!(
+        "persist: attached the local stats 0x{:08X} to the scoring record (scoring 0x{:08X}, PERS-SCORE-2)",
+        player_stats as usize, scoring as usize
+    ));
 }
 
 #[cfg(target_arch = "x86")]
@@ -1083,6 +1146,15 @@ mod tests {
             rules::stats_paths_for_era_idx(root, 3),
             rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc1)
         );
+    }
+
+    #[test]
+    fn the_scoring_slot_is_the_server_s_plus_0x24() {
+        // Unlocks::compute's `this` is server+0xDC; the scoring object pointer is at server+0x24 (CODE-BUGS1)
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0x1000_00DC), Some(0x1000_0024));
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0xDC), None);
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0x10), None);
+        assert_eq!(rules::ATTACH_REFLECT, 1);
     }
 
     #[test]

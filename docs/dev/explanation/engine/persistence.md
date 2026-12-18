@@ -52,6 +52,16 @@ types 3 and 4, cleared for 0, 1 and 9), else from the last start type the start 
 (hooked at 0x8639D0) seeds the local player from the same session's file, so local stats feed the game's own unlock
 engine. Files are written atomically.
 
+### Kills reach the career
+The round's scoring adds `kills`, `deaths`, `teamkills` and the `sc_*` score through the player's scoring record,
+and only when the record points at a stats object (+0x24, PERS-SCORE-2). Only EA's answer sets that pointer (the
+attach 0x866240, called from the stats-arrived handler at 0x86BF30), so offline the scoring added nothing and the
+career kept no kills. After seeding the local player's stats, the host makes the same attach call on the server's
+scoring object, with the flag set as in a full answer. The game's own rules then decide what counts: a human's
+kill of a bot scores, a bot's kills and a bot's death do not (bots have no record), and a human killed by a bot gets
+the death, which the scoring adds at 0x86C0B5 before its AI-killer test at 0x86C12D (PERS-SCORE-1; read statically,
+a live round confirms it).
+
 ### Where each game's data goes
 | Data | BFBC2 and Vietnam | BFBC1 | BF1943 | BF1943+ |
 |---|---|---|---|---|

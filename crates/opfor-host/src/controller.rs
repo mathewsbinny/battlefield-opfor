@@ -104,13 +104,21 @@ static SONY_STATE: Mutex<Option<SonyState>> = Mutex::new(None);
 /// Raw-input device handle -> Sony product id (`None`: a non-Sony HID device), so the device info is asked once.
 static DEVICES: Mutex<Option<HashMap<usize, Option<u32>>>> = Mutex::new(None);
 
-/// Parse `controller_prompts=` from `opfor.ini` text.
+/// Parse `controller_prompts` from `opfor.ini` text, in any section, the way [`crate::ini`] reads every other key:
+/// the key in any case, spaces around `=` allowed, `;` / `#` lines skipped, the value maybe quoted (CODE-BUGS1: the
+/// old `strip_prefix("controller_prompts=")` ignored `controller_prompts = xbox`).
 #[must_use]
 pub fn parse_prompt_pref(ini_text: &str) -> PromptPref {
-    for raw in ini_text.lines() {
+    for raw in crate::ini::strip_bom(ini_text).lines() {
         let line = raw.trim();
-        if let Some(val) = line.strip_prefix("controller_prompts=") {
-            match val.trim().to_ascii_lowercase().as_str() {
+        if line.starts_with(';') || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("controller_prompts") {
+            match val.trim().trim_matches('"').trim().to_ascii_lowercase().as_str() {
                 "ps3" | "ps4" | "ps5" | "playstation" | "sony" | "dualshock" | "dualsense" => {
                     return PromptPref::PlayStation;
                 }
@@ -620,6 +628,29 @@ mod tests {
         assert_eq!(parse_prompt_pref("controller_prompts=xbox360\n"), PromptPref::Xbox);
         assert_eq!(parse_prompt_pref("controller_prompts=auto\n"), PromptPref::Auto);
         assert_eq!(parse_prompt_pref("other=1\n"), PromptPref::Auto);
+    }
+
+    #[test]
+    fn prompt_pref_is_read_like_every_other_ini_key() {
+        // CODE-BUGS1: spaces around '=', the key's case, a quoted value, a section header, a BOM
+        assert_eq!(parse_prompt_pref("controller_prompts = xbox\n"), PromptPref::Xbox);
+        assert_eq!(
+            parse_prompt_pref("[input]\r\nController_Prompts\t=  ps3  \r\n"),
+            PromptPref::PlayStation
+        );
+        assert_eq!(parse_prompt_pref("controller_prompts = \"xbox\"\n"), PromptPref::Xbox);
+        assert_eq!(
+            parse_prompt_pref("\u{FEFF}controller_prompts=ps3\n"),
+            PromptPref::PlayStation
+        );
+        // a commented-out line is not the setting
+        assert_eq!(parse_prompt_pref("; controller_prompts = ps3\n"), PromptPref::Auto);
+        assert_eq!(
+            parse_prompt_pref("# controller_prompts=xbox\ncontroller_prompts = ps3\n"),
+            PromptPref::PlayStation
+        );
+        // a key that only starts with the name is another key
+        assert_eq!(parse_prompt_pref("controller_prompts_old = xbox\n"), PromptPref::Auto);
     }
 
     #[test]
