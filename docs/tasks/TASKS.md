@@ -2,26 +2,28 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1103 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 125, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 737, Dropped or merged 152.
+1108 tasks; the suite at version 0.42.0. Lanes: In progress 5, Ready to merge 0, Queued next 128, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 737, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (3)
+## In progress (5)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
 | UNINSTALL-ERAS | bfo | release | The era port steps write through the install ledger, so a single-era uninstall also restores the folder: Follow-up of UNINSTALL-RESTORE (the user, 2026-12-11), built on its branch: the BFBC1, BF1943 and Onslaught port steps, mp-navmeshes, mp-bots and gm3-data are captured in the ledger like the core steps, so uninstall ... | uninstall-eras |  |
+| CODE-BUGS1 | bfo, suite | repos | Five code bugs DOCS-STD1b found: the patch-site regenerator, controller_prompts with spaces, the CLI banner's encoding, the host's /BASE stated three ways, bot kills never in the career save (C10): 1. bfo's regen_patch_sites.ps1 called the deleted spec/probes/patch_sites.py: the suite gets bc2tools patch-sites --rust (bc2-devtools::patch_sites, the probe's --rust output line for line), the script calls it. 2. ... | code-bugs1 |  |
+| PATCH-TABLE-SYNC | bfo, suite | repos | The patch-site table follows battlefield-opfor's guard retirements; bc2tools patch-sites --check [--bfo] in CI: The table applied 393 records (325 SITES lines) while bfo's vendored patch_sites.rs held 89: bfo retired 254 guards by hand (2ce86a9, 753b270, badf9ee) and added 21 (2ce86a9, 7fce269) without the table. Now each ... | patch-table-sync |  |
 
 ## Ready to merge (0)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 
-## Queued next (125)
+## Queued next (128)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
@@ -150,6 +152,9 @@
 | DOCS-STD-XENOLITH | xenolith | docs | xenolith's docs rewritten to the DOCS-STD0 standard: A rewrite round after DOCS-STD-BFO: xenolith's docs per DOCS-STD0's mapping table, links valid. Queued. | DOCS-STD-BFO |  |
 | DOCS-STD0 | all | docs | One documentation standard for every repository: inventory every doc, choose the standard, a style guide, a doc template and an old-to-new mapping table (read-only plan): The user, 2026-12-11 (housekeeping item 14): professional docs across all five repositories (bfo, the suite, xenolith, nemesis, causeway), written as by a software engineer and detailed enough for a junior developer ... |  |  |
 | XM-DEDUPE2 | suite, xenolith | repos | The rest of the suite's xenolith forks: port the suite-only parts to xenolith, then re-export: TEST-PRUNE2 re-exported the bc2-convert / shaderdb / meshindex modules whose xenolith copy is equal or ahead. Still forked because the suite's copy is ahead or has no twin: bc2-formats::shaderdb::merge (SHDB-MRG-1 ... |  |  |
+| PAD-AIM-ERA | bfo | input | Mouse aims as BFBC2 PC in every game; a pad aims with each game's own Xbox 360 aimer (BFBC2, BF1943 + knife, Onslaught u3, BFBC1): User ruling 2026-12-12: 'mouse aim between all three games should be at bfbc2 settings. for controller lets stick with their console original values.' Facts (round AIM-XBOX-CHECK): BFBC2 PC's stock levels play DICE's ... |  |  |
+| PAD-AIM-ERA-2 | bfo | input | BFBC1's mouse aims as BFBC2 PC too (DICE's patched aimer on every BFBC1 level); Setup takes the BFBC2 Xbox 360 copy for BFBC2's pad aimer: User rulings 2026-12-12: 'Mouse on BFBC1 should use BFBC2's setting if it will be read and registered the same.' and 'Setup can ask for console copy'. Verified (static): BFBC1 runs in the same engine; its Xbox aimer ... | PAD-AIM-ERA |  |
+| SUITE-CW-PIN-2 | suite | navai | bc2-causeway pins causeway bb625f4, causeway's main after merge train 7 (was 261123d): Round TRAIN8-PREP (_rounds/train8-prep/results.json): rust/bc2-causeway/Cargo.toml and Cargo.lock move from causeway 261123d to bb625f4 (causeway main pushed by MERGE-T7, with CW-I686-GOLDEN's deterministic maths ... |  |  |
 
 ## Queued: battlefield-opfor's phase (7)
 
