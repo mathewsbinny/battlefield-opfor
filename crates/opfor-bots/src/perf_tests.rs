@@ -152,16 +152,31 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         ControlPath::DirectInput,
     );
     // a fresh bridge per run: no plans, claims or counters carried over
-    let nav = NavHandle::load(&level.path, 4).expect("load");
+    // BOT_PERF_REBUILD_TILES: tiles rebuilt per tick after destruction (default 2, the game's: causeway_rebuild_tiles)
+    let rebuild_tiles: u32 = std::env::var("BOT_PERF_REBUILD_TILES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2);
+    let nav = NavHandle::load(&level.path, rebuild_tiles).expect("load");
     // BOT_PERF_PLAN_BUDGET: the per-frame plan budget in search work ("none": unlimited, BOT-PERF-0b's behaviour)
     if let Ok(v) = std::env::var("BOT_PERF_PLAN_BUDGET") {
         let b = v.parse::<u64>().ok();
         nav.with(|n| n.set_plan_budget(b));
     }
+    // BOT_PERF_PLAN_BUDGET_US: the per-frame plan time budget, microseconds ("none": unlimited)
+    if let Ok(v) = std::env::var("BOT_PERF_PLAN_BUDGET_US") {
+        let b = v.parse::<u64>().ok();
+        nav.with(|n| n.set_plan_budget_us(b));
+    }
     // Round BOT-PERF-1: BOT_PERF_LIVE=1 adds what live play has and the plain bench lacks: an object of the level
     // collapsing every second (destruction moves the bridge's version, as Rush does) and up to 8 team vehicles at
     // their ground spawners driving back and forth 15 m (their board points move between polygons).
     let live = std::env::var("BOT_PERF_LIVE").ok().as_deref() == Some("1");
+    // BOT_PERF_COLLAPSE_EVERY: frames between collapses with BOT_PERF_LIVE (default 30; 0: none)
+    let collapse_every: u32 = std::env::var("BOT_PERF_COLLAPSE_EVERY")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30);
     let objects: Vec<u32> = {
         let mut o: Vec<u32> = nav.level.parts.keys().into_iter().map(|(o, _)| o).collect();
         o.dedup();
@@ -199,6 +214,14 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
             (pid, team, [s[0] + off, s[1], s[2] + off])
         })
         .collect();
+    // round BOT-PERF-1: on the ground, as the game spawns a soldier: a spawn seed above the walkable surface (MP_005
+    // has seeds 10 m up) left bots standing in the air, every plan from there OffMesh
+    for slot in &mut pos {
+        use nemesis_nav::NavWorld;
+        if let Some(q) = ground.nearest(crate::hpd_nav::fb_to_nemesis(slot.2), LocomotionDomain::Foot, 30.0) {
+            slot.2 = crate::opfor_nemesis::nemesis_to_fb(q);
+        }
+    }
     let (mut frame_us, mut step_us, mut host_us) = (Vec::new(), Vec::new(), Vec::new());
     let (mut lines, mut line_bytes, mut firing_frames) = (0usize, 0usize, 0usize);
     let mut digest = 0xCBF2_9CE4_8422_2325u64;
@@ -247,8 +270,8 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
                 alive: true,
             });
         }
-        if live && frame > 0 && frame % 30 == 0 && !objects.is_empty() {
-            let object = objects[(frame / 30) as usize % objects.len()];
+        if live && collapse_every > 0 && frame > 0 && frame % collapse_every == 0 && !objects.is_empty() {
+            let object = objects[(frame / collapse_every) as usize % objects.len()];
             b.push_nav_events([nemesis_nav::NavEvent::ObjectCollapsed { object }]);
         }
         b.end_vehicle_tick(dt);
@@ -335,9 +358,10 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
                 let st = a
                     .agent_index_of(pid)
                     .and_then(|i| a.manager().nav_status(nemesis_proto::AgentId::new(i, 0)));
-                planned_samples.1 += 1;
-                if st.is_some_and(|s| !s.legs.is_empty()) {
-                    planned_samples.0 += 1;
+                // bots with a goal (as the live line counts them): a bot at its goal holds no plan
+                if let Some(s) = st.filter(|s| s.goal.is_some()) {
+                    planned_samples.1 += 1;
+                    planned_samples.0 += u32::from(!s.legs.is_empty());
                 }
             }
         }

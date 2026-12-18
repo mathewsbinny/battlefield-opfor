@@ -823,11 +823,11 @@ fn lock(m: &Mutex<CausewayNav>) -> MutexGuard<'_, CausewayNav> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Search work all bot plans of one server frame may spend together (round BOT-PERF-1; causeway
-/// `BridgeOptions::plan_budget`): a plan that runs out goes on in the bot's next frame. A search expansion costs
-/// about 10 us with the danger overlay (BOT-PERF-0: a 10,661-expansion `NoPath` took ~110 ms), so this caps the plans'
-/// share of a frame near 8 ms on the reference laptop.
-pub const PLAN_BUDGET_WORK: u64 = 800;
+/// The per-frame plan budget (causeway `BridgeOptions::plan_budget_us`; round BOT-PERF-1): none. Measured on MP_012GR
+/// and MP_005 with 31 bots, a 4 ms budget kept every frame under 21 ms without destruction but left only 8-64% of
+/// the bots with a goal holding a plan: a plan's set-up (10-50 ms, not sliceable) is most of its cost. Unbudgeted,
+/// 99-100% hold one. Set it once set-ups are cheap (BOT-PERF-1 results.json, follow-ups).
+pub const PLAN_BUDGET_US: Option<u64> = None;
 
 impl NavHandle {
     /// Loads `cwnav` (and the `.cwscene` beside it when present) and builds the bridge: foot / ground / boat classes
@@ -869,7 +869,8 @@ impl NavHandle {
             boat: classes.boat,
             tick_hz: 30,
             rebuild_budget: Some(RebuildBudget::tiles(rebuild_tiles.max(1))),
-            plan_budget: Some(PLAN_BUDGET_WORK),
+            plan_budget: None,
+            plan_budget_us: PLAN_BUDGET_US,
             mm: MmOptions {
                 class_time_permille: vehicle_values(&classes),
                 ..MmOptions::default()
