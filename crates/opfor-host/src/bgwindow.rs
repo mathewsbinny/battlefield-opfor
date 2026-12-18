@@ -9,8 +9,9 @@
 //! never be foreground fails and the fullscreen retry of 0x9EEA30 loops. This module keeps the window out of the way:
 //!
 //! - the game's main window (the class whose window procedure is `0x0056AB20`; other top-level windows such as the
-//!   dialog library's error boxes keep their place and stay visible, but never activate either) is created with `WS_EX_NOACTIVATE | WS_EX_APPWINDOW` (on
-//!   the taskbar), at the bottom-right of the primary monitor's work area, and kept at the bottom of the z-order, so
+//!   dialog library's error boxes keep their place and stay visible, but never activate either) is created with
+//!   `WS_EX_NOACTIVATE` (`WS_EX_APPWINDOW`, a taskbar button, only with `OPFOR_BACKGROUND_WINDOW_TASKBAR=1`), at the
+//!   bottom-right of the primary monitor's work area, and kept at the bottom of the z-order, so
 //!   every other window stays in front of it (never topmost);
 //! - `ShowWindow` shows without activating; `SetWindowPos` / `MoveWindow` keep that place and the bottom of the
 //!   z-order and never activate;
@@ -45,6 +46,7 @@ static ON: AtomicBool = AtomicBool::new(false);
 static GAME_HWND: AtomicUsize = AtomicUsize::new(0);
 static POS: OnceLock<(Option<i32>, Option<i32>)> = OnceLock::new();
 static BLOCKED: AtomicU32 = AtomicU32::new(0);
+static TASKBAR: AtomicBool = AtomicBool::new(false);
 
 const WS_EX_NOACTIVATE: DWORD = 0x0800_0000;
 const WS_EX_APPWINDOW: DWORD = 0x0004_0000;
@@ -111,6 +113,10 @@ pub fn init() {
         return;
     }
     let _ = POS.set(std::env::var("OPFOR_BACKGROUND_WINDOW_POS").map_or((None, None), |v| parse_pos(&v)));
+    TASKBAR.store(
+        std::env::var("OPFOR_BACKGROUND_WINDOW_TASKBAR").is_ok_and(|v| env_on(&v)),
+        Ordering::Relaxed,
+    );
     ON.store(true, Ordering::Relaxed);
     crate::log_line(
         "bgwindow: OPFOR_BACKGROUND_WINDOW on: no activation, no foreground, no cursor clip, active flag held at 0, \
@@ -208,14 +214,21 @@ fn place(w: i32, h: i32) -> (i32, i32) {
     (px.unwrap_or((r - w).max(l)), py.unwrap_or((b - h).max(t)))
 }
 
-/// `CreateWindowEx*` arguments for the game's main window: no activation, on the taskbar, never topmost, out of the
-/// way. Returns (ex_style, x, y).
+/// `CreateWindowEx*` arguments for the game's main window: no activation, never topmost, out of the way; on the
+/// taskbar only with `OPFOR_BACKGROUND_WINDOW_TASKBAR=1` (a taskbar button / Alt-Tab entry lets a click activate even a
+/// WS_EX_NOACTIVATE window: REVIEW-BG1 proofs p3a / p3 had the game in the foreground for 9.5 s and 6.5 s with it, the
+/// LIVE-BG-1 runs 0 of 5,700 samples without it). Returns (ex_style, x, y).
 pub fn adjust_create(ex: DWORD, x: i32, y: i32, w: i32, h: i32) -> (DWORD, i32, i32) {
     if !enabled() {
         return (ex, x, y);
     }
     let (nx, ny) = if w > 0 && h > 0 { place(w, h) } else { (x, y) };
-    ((ex | WS_EX_NOACTIVATE | WS_EX_APPWINDOW) & !WS_EX_TOPMOST, nx, ny)
+    let app = if TASKBAR.load(Ordering::Relaxed) {
+        WS_EX_APPWINDOW
+    } else {
+        0
+    };
+    ((ex | WS_EX_NOACTIVATE | app) & !WS_EX_TOPMOST, nx, ny)
 }
 
 /// Any other top-level window of the game's process (the dialog library's boxes, anything made during a level
