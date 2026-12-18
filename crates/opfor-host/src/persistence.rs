@@ -207,6 +207,22 @@ pub mod rules {
             None => last_start_type.and_then(session_of_start),
         }
     }
+
+    /// How long a multiplayer level may run with no stats-commit hook before the once-per-session warning (review
+    /// EXIT-CRASH-FIX-2b N2): the hook goes in once a stats listener exists (the unlock computation or a UI frame),
+    /// normally within seconds of the join; without it no round end bumps the bot spawn gate's level generation.
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    pub const COMMIT_HOOK_WARN_MS: u32 = 120_000;
+
+    /// Whether the missing-commit-hook warning is due: a multiplayer start (by its type) noted at least
+    /// [`COMMIT_HOOK_WARN_MS`] ago and still no hook.
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    #[must_use]
+    pub fn commit_hook_warning_due(hooked: bool, last_start_type: Option<i32>, ms_since_start: Option<u32>) -> bool {
+        !hooked
+            && matches!(last_start_type.and_then(session_of_start), Some(Session::Multiplayer))
+            && ms_since_start.is_some_and(|ms| ms >= COMMIT_HOOK_WARN_MS)
+    }
 }
 
 use rules::Session;
@@ -506,8 +522,26 @@ pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize
 pub unsafe fn ensure_commit_hook() {
     if ORIG_COMMIT.get().is_none() {
         unsafe { hook_stats_commit() };
+        if !COMMIT_HOOK_WARNED.load(Ordering::Relaxed)
+            && rules::commit_hook_warning_due(
+                ORIG_COMMIT.get().is_some(),
+                crate::start_queue::last_start_type(),
+                crate::start_queue::ms_since_last_start(),
+            )
+            && !COMMIT_HOOK_WARNED.swap(true, Ordering::Relaxed)
+        {
+            crate::log_line(&format!(
+                "persist: WARNING: no stats commit hook {} s into a multiplayer level: round ends do not save stats \
+                 or bump the bot spawn gate's level generation (EXIT-CRASH-FIX-2 SF2) until it is in",
+                rules::COMMIT_HOOK_WARN_MS / 1000
+            ));
+        }
     }
 }
+
+/// The missing-commit-hook warning was logged (once per session).
+#[cfg(target_arch = "x86")]
+static COMMIT_HOOK_WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_arch = "x86")]
 unsafe fn hook_stats_commit() {
@@ -533,7 +567,13 @@ unsafe fn hook_stats_commit() {
     {
         let detour_bytes = (detour_stats_commit as *const () as usize).to_le_bytes();
         if unsafe { crate::hooks::write_code(slot_addr, &detour_bytes) } {
-            crate::log_line(&format!("persist: hooked stats commit vtable slot @ 0x{slot_addr:08X}"));
+            crate::log_line(&format!(
+                "persist: hooked stats commit vtable slot @ 0x{slot_addr:08X} (round ends save stats and bump the bot spawn gate's level generation)"
+            ));
+        } else {
+            crate::log_line(&format!(
+                "persist: WARNING: the stats commit vtable slot @ 0x{slot_addr:08X} could not be written: round ends do not save stats or bump the bot spawn gate's level generation this session"
+            ));
         }
     }
 }
@@ -938,6 +978,24 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review EXIT-CRASH-FIX-2b N2: the missing-commit-hook warning, only on a multiplayer level after the wait.
+    #[test]
+    fn the_commit_hook_warning_is_due_only_on_a_multiplayer_level_without_the_hook() {
+        let late = Some(rules::COMMIT_HOOK_WARN_MS);
+        assert!(rules::commit_hook_warning_due(false, Some(1), late));
+        assert!(!rules::commit_hook_warning_due(true, Some(1), late), "hooked");
+        assert!(
+            !rules::commit_hook_warning_due(false, Some(3), late),
+            "a campaign level"
+        );
+        assert!(
+            !rules::commit_hook_warning_due(false, Some(1), Some(rules::COMMIT_HOOK_WARN_MS - 1)),
+            "too early"
+        );
+        assert!(!rules::commit_hook_warning_due(false, None, late), "no start noted");
+        assert!(!rules::commit_hook_warning_due(false, Some(1), None));
+    }
 
     #[test]
     fn stats_are_written_atomically() {
