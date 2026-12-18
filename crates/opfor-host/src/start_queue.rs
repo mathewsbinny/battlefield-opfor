@@ -162,6 +162,8 @@ fn note_queued_starts(ui: usize) {
     for (kind, level) in fresh {
         LAST_START_TYPE.store(kind, Ordering::Release);
         crate::onslaught_hud::on_level_started(&level);
+        // PAD-AIM-ERA: the pad's console aimer set follows the level (Onslaught's levels play Onslaught's)
+        crate::padaimer::on_level_started(&level);
         // TODO(licensing, deferred): the per-level licence decision (OPFOR's PersistenceLevelStarted) goes here.
         crate::log_line(&format!(
             "start queue: start type {kind} of '{level}' queued - level start noted"

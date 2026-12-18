@@ -31,6 +31,7 @@ mod split_store;
 mod stext_guard;
 mod suite_cli;
 mod verify_module;
+mod xbox_copy;
 
 pub(crate) use games::bf1943::{
     bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943,
@@ -210,7 +211,8 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mp-bots" => stockmp_ai::cmd_mp_bots(root, &args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(root, &args[1..]),
-        "drop-module-aimers" => console_aimer::cmd_drop_module_aimers(root, &args[1..]),
+        "extract-console-aimers" => console_aimer::cmd_extract_console_aimers(root, &args[1..]),
+        "patch-module-aimers" => console_aimer::cmd_patch_module_aimers(root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
         "bf1943-recipe" => recipe_cli::cmd_bf1943_recipe(&args[1..]),
         "bf1943-assemble" => recipe_cli::cmd_bf1943_assemble(root, &args[1..]),
@@ -277,8 +279,9 @@ fn print_usage() {
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
-           opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
-           opfor-cli drop-module-aimers [--opfor <dir>] [--check]   (FIX-01: ww2_common / Onslaught levels leave the aimer to mp_common)\n\
+           opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <bundle|DefaultHaloAimer.dbx> [--set bfbc2|bf1943|onslaught|bfbc1] [--knife <file>] [--out config/<set ini>]\n\
+           opfor-cli extract-console-aimers [--opfor <dir>] [--bfbc2 <dir>] [--bfbc2-xbox <iso|god|stfs|dir|bundle>] [--bf1943-xbox <p>] [--onslaught-xbox <p>] [--bfbc1-xbox <p>]   (each game's pad aimer from the player's discs)\n\
+           opfor-cli patch-module-aimers [--opfor <dir>] [--bfbc2 <dir>] [--check]   (BF1943 / Onslaught / BFBC1 levels take BFBC2 PC's aimer: DICE's patched copy)\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
            opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill]
@@ -294,7 +297,7 @@ fn print_usage() {
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli causeway-bakes [--era bfbc2,vietnam,bfbc1,bf1943|all] [--levels a,b] [--force] [--threads <n>] [--keep-prepared] [--opfor <dir>]   (every MP level's causeway bake)\n\
-           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc2-xbox <iso|god|stfs|dir|bundle>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status [--opfor <dir>] [--json]\n\
            opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>] [--dry-run]   (also install --uninstall; all: the folder as before the install)\n\
            opfor-cli sync-cache\n\

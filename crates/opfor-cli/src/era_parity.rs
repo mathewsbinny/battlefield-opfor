@@ -1690,6 +1690,9 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                 )?;
             }
             patch_bfbc1_levels(&xenolith, &opfor)?;
+            // PAD-AIM-ERA-2: every BFBC1 level carries BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+            // patched copy), so the mouse plays BFBC1 at BFBC2's settings (idempotent; port-bfbc1 does it too)
+            crate::console_aimer::patch_module_aimers(&opfor, &["bfbc1"], None)?;
             // BC1-UI-01: the loading movies join the main menu before its pass below; the era startup and the era
             // localization overlay are rebuilt from the cache copies the steps above repaired
             crate::bfbc1_ui::run(&opfor, false)?;
@@ -1789,8 +1792,9 @@ pub fn cmd_era_ui_input_parity(default_root: &Path, args: &[String]) -> Result<(
                     "[era-parity] deploy screen of kit set {kit_set}: {} ingame bundle(s) updated",
                     d.updated
                 );
-                // FIX-01: ww2_common leaves the DefaultHaloAimer to BFBC2 PC's mp_common
-                crate::console_aimer::drop_module_aimers(&opfor, &["bf1943"])?;
+                // PAD-AIM-ERA: ww2_common carries BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+                // patched copy), so the mouse plays BF1943 at BFBC2's settings
+                crate::console_aimer::patch_module_aimers(&opfor, &["bf1943"], None)?;
             }
         }
         other => {

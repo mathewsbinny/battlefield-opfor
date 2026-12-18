@@ -140,6 +140,10 @@ struct SetupApp {
     bfbc1_iso: String,
     bf1943_xbla: String,
     onslaught_dir: String,
+    /// The player's BFBC2 Xbox 360 copy (PAD-AIM-ERA-2, optional): a disc image, a Games on Demand copy (its header
+    /// file or `.data` folder), an STFS package, an extracted folder or `mp_common`'s
+    /// `level-00.fbrb`, read only for BFBC2's pad aimer (`--bfbc2-xbox`); empty: BFBC2's pads keep the PC aimer.
+    bfbc2_xbox: String,
     enable_vietnam: bool,
     enable_bfbc1: bool,
     enable_bf1943: bool,
@@ -189,6 +193,7 @@ impl Default for SetupApp {
             bfbc1_iso: String::new(),
             bf1943_xbla: bf1943_xbla.clone(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: true,
             enable_bfbc1: false,
             enable_bf1943: !bf1943_xbla.is_empty(),
@@ -330,6 +335,11 @@ impl SetupApp {
             args.push("--onslaught-dir".to_owned());
             args.push(self.onslaught_dir.trim().to_owned());
         }
+        // PAD-AIM-ERA-2: BFBC2's own pad aimer, read from the player's Xbox 360 copy (optional, never shipped)
+        if !self.bfbc2_xbox.trim().is_empty() {
+            args.push("--bfbc2-xbox".to_owned());
+            args.push(self.bfbc2_xbox.trim().to_owned());
+        }
         if repair {
             args.push("--repair".to_owned());
         }
@@ -374,6 +384,11 @@ impl SetupApp {
             if self.onslaught_dir.trim().is_empty() || !p.is_dir() {
                 return Err("Onslaught is enabled but Xbox Onslaught levels directory is empty or missing.".to_owned());
             }
+        }
+        // optional: only a path that was typed must exist (an image or bundle file, or an extracted folder)
+        let x = self.bfbc2_xbox.trim();
+        if !x.is_empty() && !Path::new(x).exists() {
+            return Err(format!("BFBC2 Xbox 360 copy not found: {x}"));
         }
         Ok(())
     }
@@ -608,6 +623,24 @@ impl eframe::App for SetupApp {
                         {
                             self.onslaught_dir = p;
                             self.enable_onslaught = true;
+                        }
+                        ui.end_row();
+
+                        // PAD-AIM-ERA-2: read only for BFBC2's controller aim (its console original); never shipped
+                        ui.label("BFBC2 Xbox 360 copy (optional, pad aim):").on_hover_text(
+                            "Your BFBC2 Xbox 360 copy: the disc image (.iso), a Games on Demand copy (the file \
+                                 without an extension next to its .data folder, or that folder), an STFS package \
+                                 or the extracted folder. Setup reads only its controller aim settings, so a pad \
+                                 aims in BFBC2 as on the console. Left empty, pads use the PC aim settings.",
+                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.bfbc2_xbox).desired_width(480.0));
+                        if ui.button("Browse...").clicked()
+                            && let Some(p) = pick_file(
+                                "Select BFBC2 Xbox 360 copy (ISO, or Games on Demand / STFS file)",
+                                "ISO Images (*.iso)|*.iso|Games on Demand / STFS (*.*)|*.*",
+                            )
+                        {
+                            self.bfbc2_xbox = p;
                         }
                         ui.end_row();
                     });
@@ -849,6 +882,7 @@ mod tests {
             bfbc1_iso: r"C:\bfbc1.iso".into(),
             bf1943_xbla: String::new(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: true,
             enable_bf1943: false,
@@ -902,6 +936,7 @@ mod tests {
             bfbc1_iso: String::new(),
             bf1943_xbla: r"C:\bf1943.xbla".into(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: false,
             enable_bf1943: true,
@@ -1010,6 +1045,33 @@ mod tests {
         }
     }
 
+    /// PAD-AIM-ERA-2: the optional BFBC2 Xbox 360 copy reaches the CLI as `--bfbc2-xbox` (install and repair alike,
+    /// whichever eras are on); left empty, nothing is passed; a typed path that is not there is refused.
+    #[test]
+    fn the_bfbc2_xbox_copy_is_optional_and_reaches_the_cli() {
+        let mut a = app(false);
+        let args = a.build_install_args(false, false);
+        assert!(!args.iter().any(|x| x == "--bfbc2-xbox"), "{args:?}");
+        a.bfbc2_xbox = r" C:\bfbc2-x360.iso ".into();
+        for repair in [false, true] {
+            a.enable_bf1943 = repair;
+            let args = a.build_install_args(repair, false);
+            let at = args.iter().position(|x| x == "--bfbc2-xbox").expect("passed");
+            assert_eq!(args[at + 1], r"C:\bfbc2-x360.iso");
+            opfor_vfs::cli_spec::check("install", &args[1..]).unwrap_or_else(|e| panic!("{args:?}: {e}"));
+        }
+        let tmp = std::env::temp_dir();
+        a.bfbc2_dir = tmp.to_string_lossy().into_owned();
+        a.enable_bf1943 = false;
+        a.bfbc2_xbox = tmp.join("no-such-bfbc2-x360.iso").to_string_lossy().into_owned();
+        let err = a.validate_install_paths().unwrap_err();
+        assert!(err.contains("BFBC2 Xbox 360"), "{err}");
+        a.bfbc2_xbox = tmp.to_string_lossy().into_owned();
+        assert!(a.validate_install_paths().is_ok());
+        a.bfbc2_xbox.clear();
+        assert!(a.validate_install_paths().is_ok());
+    }
+
     /// SETUP-09: Setup runs only a CLI that names its own option table.
     #[test]
     fn a_stale_or_foreign_cli_is_refused() {
@@ -1041,6 +1103,7 @@ mod tests {
             bfbc1_iso: String::new(),
             bf1943_xbla: String::new(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: true,
             enable_bf1943: false,

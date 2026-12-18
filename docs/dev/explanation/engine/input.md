@@ -36,14 +36,33 @@ The engine rules behind this page are in `<suite>/spec/engine/input.md` (INP-*),
   through the setters 0x7CC820 and 0x7CC840 and store a float with no clamp.
 
 ### The games' aimers
-Decoded from each game's data. `DefaultHaloAimer` has the same partition and instance GUIDs in all three games.
+Decoded from each game's data (round AIM-XBOX-CHECK, 2026-12-12). `DefaultHaloAimer` has the same partition GUID
+(`1F8A5AB4`) and instance GUIDs in every game; the console games have fewer instances. Speeds are yaw / pitch; the
+PC's are on another scale than the stick's, because the PC aimer also carries the mouse turn.
 
-| Game | Input curve | Yaw / pitch speed | Acceleration | Aim assist |
-|---|---|---|---|---|
-| BFBC2 PC | 0.3x + 0.4x^4 + 0.3x^8 | 50 / 105 | none | off |
-| BFBC2 Xbox | 0.1x + 0.4x^2 | 3.5 / 2.5 | 1.5x above 90 % stick | on |
-| BF1943 | 0.3x + 0.4x^4 + 0.3x^8 (linear when zoomed) | 4 / 1.5 | none | on |
-| BFBC1 | 0.3x + 0.7x^4 | 4.5 / 1.5 | none | on, the same terms as BF1943 |
+| Game | Partition the weapons use | Input curve | Yaw / pitch speed | Acceleration | Aim assist |
+|---|---|---|---|---|---|
+| BFBC2 PC, retail | `mp_common` (7 instances) | 0.3x + 0.4x^4 + 0.3x^8 | 50 / 50, 105 / 60 | none | `Suck*` on 5 of 7 |
+| BFBC2 PC, DICE's last patch | 42 stock level patch bundles (`Package/levels`) | as retail | 5000 / 5000 | none | as retail |
+| BFBC2 Xbox | `mp_common` (7) | 0.1x + 0.4x^2 | 3.5 / 2.5 | 1.5x above 90 % stick | on, `SuckUserInputMultiplier` 0.8 |
+| Onslaught (Xbox, title update u3) | `mp2_common` (7) | 0.1x + 0.4x^2 | 3.5 / 2.5 | 1.5x above 90 % stick | on, `SuckUserInputMultiplier` 0.5 |
+| BF1943 (XBLA) | `beach/defaulthaloaimer` (6) | 0.3x + 0.4x^4 + 0.3x^8 | 3.5 / 1.5 | none | on for every class used |
+| BF1943 bayonets, Japanese wrench | `defaultknifehaloaimer` (2) | 0.3x + 0.4x^4 + 0.3x^8 | 4 / 1.5 | flags on, multiplier 0 | on |
+| BFBC1 | `defaulthaloaimer` (2, no `ZoomedInputPolynomial`) | 0.3x + 0.7x^4 | 4.5 / 1.5 | flags on, multiplier 0 | on |
+
+BF1943's `objects/soldiers/common/defaulthaloaimer` (4 / 1.5) is a minor copy only the US expack and a leftover sniper
+rifle use. The 13 stock patch bundles without an aimer (`bc1_harvest_day_*`, `bc1_oasis_*`, `mp_sp_002*`,
+`mp_sp_005*`) keep the retail 50 / 105.
+
+BFBC1 runs in the same engine and reads its mouse aim the same way as BFBC2 (round PAD-AIM-ERA-2, **static only**):
+its Xbox aimer partition is not installed (xenolith keeps console copies of PC-owned partitions out), so its weapons'
+references (`defaulthaloaimer/467d18bb` and `/bf54914a`, from 238 weapon partitions across the installed level
+bundles) resolve to BFBC2 PC's own
+`DefaultHaloAimer` instances, the same `HaloAimerData` class, and the aimer math 0x626540 (called from 0x629E10 and
+0x62A080) reads only the instance's fields, with no game mode or era check. One BFBC1 weapon differs:
+`us_rif_xm8` (in `sp_01_greenacres` only) carries its own inline `HaloAimerData` with Xbox stick values (1.4 / 0.5,
+`SuckUserInputMultiplier` 0.7); `patch-module-aimers` points it at the shared `defaulthaloaimer/467d18bb` like the
+other BFBC1 rifles, leaving the inline instance unused.
 
 BF1943 and BFBC1 also have a prone pose (BFBC2 does not) and their own pad layouts: BF1943 has 8 soldier presets plus
 plane, bombing raid, vehicle and mounted-gun curves; BFBC1 has Xbox and PS3 maps, vehicle and laser-designator inputs,
@@ -89,14 +108,31 @@ string, not an asset swap. `controller_prompts = auto | xbox | ps3` in `config/o
 `auto`). Art already on screen does not refresh until its movie reads `extern.platform` again.
 
 ### The aimer swap
-`padaimer.rs` gives a pad the console aimer:
-1. The player extracts it from their own Xbox 360 disc:
-   `opfor-cli extract-console-aimer --pc <PC mp_common level-00.fbrb> --xbox <Xbox mp_common level-00.fbrb>`, which
-   writes `config/opfor_console_aimer.ini`. It is never shipped.
-2. A background thread finds the live `HaloAimerData` instances by their PC values in private read-write memory,
-   every 3 s until found, and checks each still holds what it wrote before writing again.
-3. While a pad is active it writes the console curve, speeds, acceleration and `Suck*` terms; with keyboard and mouse
-   it restores the saved PC values.
+The mouse aims as BFBC2 PC in every game; a pad aims as each game's console original
+([decision 0019](../../../decisions/0019-mouse-aims-as-bfbc2-pads-as-each-console-original.md)).
+
+- **Mouse:** BF1943's `ww2_common`, every Onslaught level and every BFBC1 level (not its `mp_common` / `sp_common`
+  HUD folders) carry the DICE-patched PC aimer from the player's own `Package/levels` patch bundle
+  (`opfor-cli patch-module-aimers`, run by the BF1943 and BFBC1 era parity and the Onslaught and BFBC1 ports), so
+  they turn as BFBC2's stock levels do.
+- **Pads:** `padaimer.rs` swaps in the console set of the game being played:
+  1. Setup writes one ini per console game from the player's disc (`opfor_vfs::AimerSet`; never shipped):
+     `config/opfor_console_aimer.ini` (BFBC2 Xbox), `_bf1943.ini`, `_onslaught.ini`, `_bfbc1.ini`. The BF1943,
+     Onslaught and BFBC1 ports call it; BFBC2's set comes from Setup's optional BFBC2 Xbox 360 input (a disc image,
+     a Games on Demand copy (header file or `.data` folder), an STFS package, an extracted folder or `mp_common`'s
+     bundle; install step `console-aimers`, `opfor-cli install --bfbc2-xbox`),
+     which copies only `mp_common`'s `level-00.fbrb` into `work\bfbc2\extracted`. `opfor-cli extract-console-aimers`
+     runs every set, and
+     `extract-console-aimer --set <set>` one. Each `[aimerN]` section is one PC instance with the console values of
+     the same GUID. BF1943's knife aimer goes on the PC instance `CE2E9E89`, which BF1943 Vanilla's bayonets and
+     Japanese wrench point at (`era-tags`); a GUID BF1943 or BFBC1 lacks takes its primary instance.
+  2. The host loads every set and picks the session's by era and level (Vietnam plays BFBC2's, BF1943+ BF1943's,
+     `ONS_` levels Onslaught's); a set not extracted falls back to BFBC2's. It logs
+     `padaimer: console set <set> for <era> '<level>'`.
+  3. A background thread finds the live `HaloAimerData` instances by their PC values (50 / 105 or 5000) in private
+     read-write memory, every 3 s until found, and checks each still holds what it wrote before writing again.
+  4. While a pad is active it writes the console curve, speeds, acceleration and `Suck*` terms; with keyboard and
+     mouse it restores the saved PC values. Each switch logs the set and the first instance's live speeds.
 
 Whether the PC's aimer code applies `Suck*` at all is not proven (**static only**).
 
@@ -115,8 +151,11 @@ mappings (`opfor-cli era-ui-input-parity --era bfbc1 | bf1943`, `crates/opfor-cl
 ## Limits
 - The PC has no controller settings page: the Xbox settings movie's controls tab, schemes, vibration and stick presets
   have no PC twin.
-- BF1943's ported `ww2_common` holds a `DefaultHaloAimer` with yaw = pitch = 5000. If it wins the shared GUIDs, the
-  aimer swap never fires in BF1943 and its mouse turn rate is not BFBC2's (**static only**).
+- DICE's patched aimer has the same speeds in all 7 instances, so the live instances are matched to the ini's
+  sections by address order (**static only**).
+- Without the BFBC2 Xbox 360 copy in Setup, `opfor_console_aimer.ini` is not written and BFBC2's pads (and those of a
+  game whose own set is missing) keep the PC aimer. The Games on Demand (SVOD) and STFS readers are proven on
+  synthetic copies only.
 
 ## See also
 - [Input patch sites](../../reference/host-patches/input.md)

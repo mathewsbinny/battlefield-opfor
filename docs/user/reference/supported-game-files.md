@@ -19,6 +19,7 @@ every file from your own copies of the games; Battlefield OPFOR ships none of th
 | BFBC1 | a disc image (`.iso`) of your Xbox 360 Battlefield: Bad Company disc | **BFBC1 Xbox 360 ISO** | `--bfbc1-iso <file>` | the file is an Xbox 360 disc image (XISO) |
 | BF1943 | your Xbox Live Arcade package of Battlefield 1943 | **BF1943 XBLA File** | `--bf1943-xbla <file>` | the file is an Xbox 360 package (STFS: `LIVE`, `PIRS` or `CON`) |
 | Onslaught | the Onslaught levels from the Xbox 360 BFBC2 add-on: an extracted `levels` folder, or the add-on's package files | **Onslaught Xbox Levels Dir** | `--onslaught-dir <folder>` | the folder exists |
+| BFBC2 pad aim (optional) | a disc image (`.iso`) of your Xbox 360 BFBC2 disc, a Games on Demand copy (the file without an extension next to its `.data` folder, or that folder), an STFS package, or its extracted folder. Setup reads only its controller aim settings (one file, `mp_common`'s `level-00.fbrb`), so a pad aims in BFBC2 as on the console; left empty, BFBC2's pads use the PC aim | **BFBC2 Xbox 360 copy (optional, pad aim)** | `--bfbc2-xbox <file or folder>` | the path exists; a file it cannot read is a warning, not an error |
 
 ## Requirements between the games
 - **BF1943** is built partly from BFBC2's files. It needs the Vietnam expansion and BFBC2's campaign levels in your

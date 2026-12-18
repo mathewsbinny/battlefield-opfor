@@ -5,6 +5,7 @@
 //! both 32-bit (`i686-pc-windows-msvc` `dinput8.dll`) and 64-bit (`OPFOR.exe`
 //! launcher and `opfor-cli`).
 
+pub mod aimer_sets;
 pub mod cli_spec;
 pub mod commands;
 pub mod config;
@@ -19,6 +20,7 @@ pub mod modes;
 pub mod router;
 pub mod userdata;
 
+pub use aimer_sets::AimerSet;
 pub use commands::{CommandDisplay, CommandSettings};
 pub use config::{ensure_launch_ini, launch_ini_path};
 pub use launch_ini::LaunchIni;
