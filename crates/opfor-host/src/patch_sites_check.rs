@@ -395,7 +395,7 @@ fn the_bots_code_pointer_slots_hold_the_table_s_pointers() {
             .get(&a)
             .unwrap_or_else(|| panic!("{slot} 0x{a:08X} is no applied table site"));
         assert!(
-            origs.iter().any(|o| *o == want.as_slice()),
+            origs.contains(&want.as_slice()),
             "{slot} 0x{a:08X}: the bots expect {want:02X?}, the table has {origs:02X?}"
         );
     }
