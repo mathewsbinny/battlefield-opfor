@@ -35,3 +35,8 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
 - **Licence notices in the release zip:** `THIRD-PARTY-NOTICES.txt` and the LGPL-2.1 text in `THIRD_PARTY_LICENSES\`
   cover the XMA2 audio decoder inside `utility\xenolith.exe` and, when the zip includes it, `utility\bfbc2.exe`: its
   licence, the exact source and commit, and how to rebuild either program with a changed decoder.
+
+### Fixed
+- **Memory growth when the game starts behind another window:** a game started while another program had the
+  foreground grew by 1-2 MB a second until it crashed after about 15-20 minutes, in every game (DICE's BFBC2 does
+  the same). Its memory now stays flat.

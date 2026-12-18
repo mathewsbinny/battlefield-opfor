@@ -428,6 +428,14 @@ unsafe fn install_dx11_present_hook(_game_hwnd: HWND) {
             "dx_overlay: hooked IDXGISwapChain::Present vtable[8] @ 0x{present_slot:08X} (orig=0x{orig_addr:08X})"
         ));
     }
+    // ONS-LEAK-1: `[debug] dxgi_output_probe` counts who asks DXGI for outputs
+    #[cfg(target_arch = "x86")]
+    if let Some(root) = opfor_root() {
+        let text = crate::ini::read(&root.join("config").join("opfor.ini"));
+        if crate::ini::get_bool(&text, "debug", "dxgi_output_probe", false) {
+            unsafe { crate::dxgi_probe::install(sc, dev) };
+        }
+    }
 
     unsafe {
         com_release(ctx);

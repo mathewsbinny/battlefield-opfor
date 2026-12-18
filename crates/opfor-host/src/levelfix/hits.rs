@@ -122,6 +122,8 @@ pub fn report_lines(why: &str) -> Vec<String> {
     }
     // not a guard (never retired): the BC1FIX1 lock-order fix's count, logged with the guards' report
     out.extend(crate::render_sync::report_line());
+    // ONS-LEAK-1: the containing-output lookup's count (not a guard either)
+    out.extend(crate::output_ref::report_line());
     out
 }
 
