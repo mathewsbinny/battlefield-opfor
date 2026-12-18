@@ -1,7 +1,8 @@
 //! DICE's per-frame fullscreen retry held until the game window is really in the foreground (round ONS-FOCUS-1).
 //!
 //! The present 0x9EEA30 decides once a frame whether to enter fullscreen. It reads the active flag 0x155D024 (getter
-//! 0x4E2500; the window procedure 0x56AB20 sets it on `WM_ACTIVATE` and on button releases), the leave request
+//! 0x4E2500; the window procedure 0x56AB20 sets and clears it on `WM_ACTIVATE` and `WM_NCACTIVATE`, which share the
+//! handler 0x56AC81, and sets it on button releases), the leave request
 //! 0x155D026 (0x4E2540), the settings' fullscreen wish (settings +0x35, the settings object at renderer +0x40), the
 //! pending mode change (renderer +0x186) and the current fullscreen state (renderer +0x184). It enters when +0x184 is
 //! 0, the flag is set and the settings ask for fullscreen; `bl` holds that decision. At 0x9EEB95 (`test bl, bl`) it
@@ -20,8 +21,9 @@
 //! foreground window. While it is not, the frame goes on as one in which DICE decided not to enter (0x9EEBD1); the
 //! next frame decides again, so fullscreen is entered on the first frame after the game gets the foreground back.
 //! With the game in the foreground nothing changes (one `GetForegroundWindow` call on the frames that enter).
-//! Leaving fullscreen, the mode-change path (0x9EEADC - 0x9EEB65, which calls 0x9E1150 once per mode change with the
-//! state it already has) and every other branch are DICE's.
+//! Leaving fullscreen, the mode-change path (0x9EEADC - 0x9EEB65, which calls 0x9E1150 twice per mode change: windowed
+//! at 0x9EEAE7 / 0x9EEAF2, then with the state +0x184 already holds at 0x9EEB5F / 0x9EEB65) and every other branch
+//! are DICE's.
 //!
 //! A background run (bgwindow.rs, `OPFOR_BACKGROUND_WINDOW`) holds the active flag at 0 and refuses a fullscreen
 //! settings.ini, so DICE's decision is already "do not enter"; the detour also never lets it enter while that mode is
@@ -65,6 +67,9 @@ pub fn decide(background: bool, game_window: usize, foreground: usize) -> Decisi
     if background {
         Decision::Background
     } else if game_window != 0 && foreground == game_window {
+        // game_window is never 0 in the game: the present returns at 0x9EEAAE unless it runs on the thread of the
+        // window 0x155D020 holds, so the stub runs only once that window exists; the test only keeps a null pair
+        // (null foreground during a switch, null window) from counting as the game in front
         Decision::Allow
     } else {
         Decision::NotForeground
@@ -209,6 +214,8 @@ mod tests {
         note(Decision::Allow);
         note(Decision::Background);
         let line = report_line().expect("a report after a decision");
+        HOLDING.store(false, Ordering::Relaxed);
+        CHANGES.store(0, Ordering::Relaxed);
         for c in [&ALLOWED, &HELD, &HELD_BACKGROUND] {
             c.store(0, Ordering::Relaxed);
         }

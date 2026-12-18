@@ -649,7 +649,8 @@ foreground (round ONS-FOCUS-1). Not in HK0: added after it.
   `mov`; `pushad` / `popad` around the host call, so every register is DICE's on both exits.
 - **What it must preserve:** DICE's decision when it does not enter (bl = 0 goes to 0x9EEBD1 as before), and its
   enter path when the game is in the foreground (0x9EEB9B with ecx = esi). The leave branch (0x9EEB6A), the
-  mode-change path (0x9EEADC - 0x9EEB65) and the frame pacing are untouched.
+  mode-change path (0x9EEADC - 0x9EEB65, which calls 0x9E1150 twice per mode change: windowed at 0x9EEAE7 /
+  0x9EEAF2, then with the state +0x184 already holds at 0x9EEB5F / 0x9EEB65) and the frame pacing are untouched.
 - **Callers and reach:** 0x9EEA30 runs once per presented frame on the window's thread. bl is set when the renderer
   is not fullscreen (+0x184 = 0), the active flag 0x155D024 is set and the settings ask for fullscreen (settings
   +0x35). The host log's `fullscreen_focus:` lines say when the retry is held or runs again, and the exit report
@@ -670,7 +671,7 @@ foreground (round ONS-FOCUS-1). Not in HK0: added after it.
 - **How it is verified:** `cargo test -p opfor-host fullscreen_focus`; the bytes by the pending-site test against
   the game image; live: see ONS-FOCUS-1's results.
 - **History:** added 2026-12-18 by ONS-FOCUS-1.
-- **Code:** `crates/opfor-host/src/fullscreen_focus.rs:35`. **Table record:**
+- **Code:** `crates/opfor-host/src/fullscreen_focus.rs:37`. **Table record:**
   `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.fullscreen_focus.enter_retry`.
 
 ## Sources
