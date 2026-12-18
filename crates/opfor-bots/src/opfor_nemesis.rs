@@ -136,6 +136,10 @@ const TEAM_DATA_KIT_COUNT_OFFSET: usize = 0x2C;
 const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
 const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
+/// The interactable the player's interact step (0x5727A0) picked (the "hold to use" prompt) and its hold time
+/// accumulator (round BOT-RUSH-1 diagnostics, read for bots holding interact).
+const SERVER_PLAYER_USE_TARGET_OFFSET: usize = 0xC98;
+const SERVER_PLAYER_USE_HOLD_OFFSET: usize = 0xD7C;
 
 /// The theatre commander's replan interval in steps: Nemesis's `StrategicCommanderPolicy` default, which the manager
 /// runs with (round BOT-36 reads the mode state on these steps).
@@ -480,6 +484,9 @@ pub struct McomSnap {
     /// In play now: its stage has started (round BOT-37: a live M-COM's arm or defuse interaction is enabled; always
     /// true for `nemesis_objectives.txt`'s, which cannot tell).
     pub in_play: bool,
+    /// DICE's use values of its arm and defuse interactions (round BOT-RUSH-1; unknown for the side-file's).
+    pub arm_use: crate::mcom_watch::UseParams,
+    pub defuse_use: crate::mcom_watch::UseParams,
 }
 
 /// Complete per-frame Frostbite server world snapshot fed into `OpforNemesisAdapter`.
@@ -610,7 +617,8 @@ pub fn map_command_to_frostbite(
         || cmd.actions.contains(ActionFlags::DEPLOY_CHUTE)
         || cmd.actions.contains(ActionFlags::HEAL_OR_REVIVE)
         || cmd.actions.contains(ActionFlags::REPAIR)
-        || cmd.actions.contains(ActionFlags::RESUPPLY);
+        || cmd.actions.contains(ActionFlags::RESUPPLY)
+        || cmd.actions.contains(ActionFlags::INTERACT);
 
     let effective_path = if requires_direct {
         ControlPath::DirectInput
@@ -2078,28 +2086,40 @@ pub const ARM_HOLD_S: f32 = 2.0;
 pub const DEFUSE_HOLD_S: f32 = 5.0;
 
 /// The use points of the M-COMs in play (round BOT-08): an unarmed one is armed by the attackers (the defenders'
-/// other side), an armed one defused by its defenders.
+/// other side), an armed one defused by its defenders. Round BOT-RUSH-1: each carries its interaction's own hold
+/// time, use radius, use angle and forward axis as DICE's data has them (the hold falls back to [`ARM_HOLD_S`] /
+/// [`DEFUSE_HOLD_S`] when unread).
 pub fn use_points(mcoms: &[McomSnap]) -> Vec<nemesis_ai::UsePoint> {
     mcoms
         .iter()
         .filter(|m| m.in_play && !m.destroyed)
         .map(|m| {
-            let (team, kind, hold_s) = if m.armed {
-                (m.defender_team, nemesis_ai::UseKind::Defuse, DEFUSE_HOLD_S)
+            let (team, kind, hold_s, params) = if m.armed {
+                (
+                    m.defender_team,
+                    nemesis_ai::UseKind::Defuse,
+                    DEFUSE_HOLD_S,
+                    m.defuse_use,
+                )
             } else {
                 (
                     if m.defender_team == 1 { 2 } else { 1 },
                     nemesis_ai::UseKind::Arm,
                     ARM_HOLD_S,
+                    m.arm_use,
                 )
             };
-            nemesis_ai::UsePoint {
-                zone: ZoneId(m.zone_id),
-                position: fb_to_nemesis(m.pos_fb),
-                team: FactionId(team),
+            let mut p = nemesis_ai::UsePoint::new(
+                ZoneId(m.zone_id),
+                fb_to_nemesis(m.pos_fb),
+                FactionId(team),
                 kind,
-                hold_s,
-            }
+                params.hold_s.unwrap_or(hold_s),
+            );
+            p.radius_m = params.radius_m;
+            p.angle_deg = params.angle_deg;
+            p.facing = params.facing_fb.map(fb_to_nemesis);
+            p
         })
         .collect()
 }
@@ -2730,6 +2750,17 @@ impl FrameBatcher {
     /// M-COMs). A stage taken by the defenders' bases left stays destroyed. Every bot picks again when the M-COMs
     /// in play change (a new stage, a planted charge). Returns whether they changed.
     pub fn observe_mcoms(&mut self, reads: &[crate::mcom_watch::InteractionRead]) -> bool {
+        self.observe_mcoms_on(0, reads)
+    }
+
+    /// [`Self::observe_mcoms`] for the level whose entity owner is `level` (round BOT-RUSH-1): on another level the
+    /// M-COMs read so far, and the stages taken among them, are dropped first.
+    pub fn observe_mcoms_on(&mut self, level: usize, reads: &[crate::mcom_watch::InteractionRead]) -> bool {
+        if self.mcom_watch.set_level(level) {
+            crate::host::log_line("opfor_nemesis: M-COMs: a new level, the last level's M-COMs dropped");
+            self.static_mcoms.clear();
+            self.bases_only = bases_only(&self.static_flags, &self.static_mcoms);
+        }
         if !self.mcom_watch.observe(reads) {
             return false;
         }
@@ -2753,6 +2784,21 @@ impl FrameBatcher {
             mcoms.iter().filter(|m| m.in_play).count(),
             mcoms.iter().filter(|m| m.armed).count(),
             mcoms.iter().filter(|m| m.destroyed).count(),
+        ));
+        // Round BOT-RUSH-1: the same read as JSON, timed and with each M-COM, for the live checks.
+        let each: Vec<String> = mcoms
+            .iter()
+            .map(|m| {
+                format!(
+                    r#"{{"zone":{},"pos":[{:.1},{:.1},{:.1}],"in_play":{},"armed":{},"destroyed":{}}}"#,
+                    m.zone_id, m.pos_fb[0], m.pos_fb[1], m.pos_fb[2], m.in_play, m.armed, m.destroyed
+                )
+            })
+            .collect();
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_mode","kind":"mcoms","t":{:.1},"level":"{level:#x}","mcoms":[{}]}}"#,
+            update_clock_s(),
+            each.join(",")
         ));
         self.static_mcoms = mcoms;
         self.bases_only = bases_only(&self.static_flags, &self.static_mcoms);
@@ -3134,6 +3180,8 @@ pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<Mco
                         armed: false,
                         destroyed: false,
                         in_play: true,
+                        arm_use: Default::default(),
+                        defuse_use: Default::default(),
                     });
                 }
             }
@@ -4568,6 +4616,28 @@ mod ais_hooks {
         ));
     }
 
+    /// Round BOT-RUSH-1 diagnostics, once a second per bot while it holds interact: the interactable the game's
+    /// interact step picked for it (player +0xC98: 0 = no "hold to use" prompt) and its hold accumulator (+0xD7C),
+    /// with the aim the bot is given (radians, Frostbite yaw / pitch). For the live check of DICE's use test.
+    fn log_use_progress(player: usize, inp: &FrostbiteEntryInputState) {
+        static LAST: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
+        let now = update_clock_s();
+        let Ok(mut last) = LAST.try_lock() else {
+            return;
+        };
+        let t = last.entry(player).or_insert(-1.0);
+        if now - *t < 1.0 && now >= *t {
+            return;
+        }
+        *t = now;
+        let target = guarded_u32(player.wrapping_add(SERVER_PLAYER_USE_TARGET_OFFSET)).unwrap_or(0);
+        let hold = guarded_u32(player.wrapping_add(SERVER_PLAYER_USE_HOLD_OFFSET)).map_or(-1.0, f32::from_bits);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_use","player":"{player:#x}","prompt":"{target:#x}","hold_s":{hold:.2},"yaw":{:.3},"pitch":{:.3}}}"#,
+            inp.aim_yaw_rad, inp.aim_pitch_rad
+        ));
+    }
+
     /// Pushes a `FrostbiteEntryInputState` directly into a virtual `ServerPlayer`'s `EntryInput*`
     /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
     /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
@@ -4585,6 +4655,10 @@ mod ais_hooks {
             },
             None,
         );
+
+        if inp.interact {
+            log_use_progress(player, inp);
+        }
 
         // Construct a clean 208-byte `EntryInputState` on stack via `0x0061_C790`.
         let mut state_buf = [0u32; 52]; // 208 bytes >= 0xCC
@@ -7536,11 +7610,23 @@ mod ais_hooks {
             LIVE_RUSH_BASES_LEFT.load(Ordering::Relaxed),
             LIVE_RUSH_BASE_COUNT.load(Ordering::Relaxed),
         );
+        // Round BOT-RUSH-1: the M-COMs every half second (a few dozen registered entities), so an arm, a defuse or
+        // a stage reaches the use board within one read; the mode state on the commander's replan steps.
+        let now = update_clock_s();
+        let last = f32::from_bits(LAST_MCOM_READ_S.load(Ordering::Relaxed));
+        if now - last >= MCOM_READ_INTERVAL_S || now < last {
+            LAST_MCOM_READ_S.store(now.to_bits(), Ordering::Relaxed);
+            let (level, reads) = read_live_interactions();
+            let _ = batcher.observe_mcoms_on(level, &reads);
+        }
         if adapter.mode_state_due() && !batcher.has_mode_snapshot() {
-            let _ = batcher.observe_mcoms(&read_live_interactions());
             batcher.set_mode_snapshot(read_live_mode());
         }
     }
+
+    /// Seconds between two reads of the registered interactions.
+    const MCOM_READ_INTERVAL_S: f32 = 0.5;
+    static LAST_MCOM_READ_S: AtomicU32 = AtomicU32::new(0);
 
     /// Plain reads for a walk that runs inside one SEH guard (a fault ends the whole walk).
     struct RawMemory;
@@ -7555,17 +7641,9 @@ mod ais_hooks {
         }
     }
 
-    /// The level's interaction entities (round BOT-MODES-2): (entity owner, interactions, reads since the walk).
-    static INTERACTIONS: Mutex<(usize, Vec<usize>, u32)> = Mutex::new((0, Vec::new(), 0));
-    /// Reads between walks while none is found yet (the level's entities may not exist at the first reads).
-    const INTERACTION_REWALK_READS: u32 = 10;
-
-    /// The level's `ServerInteractionEntity`s from the entity owner's ring (`crate::mcom_watch::ring_interactions`;
-    /// the per-type iterator never lists them), walked again when the owner changes (a new level) and, while none
-    /// is found, every [`INTERACTION_REWALK_READS`] reads. A cached entity whose vtable no longer reads as an
-    /// interaction's starts a new walk.
-    fn level_interactions() -> Vec<usize> {
-        use crate::mcom_watch as mw;
+    /// The server level's entity owner (the game context +0x04; 0x567DF0 stores it there and at the level +0x84):
+    /// it tells one level's interactions from another's. 0 when unreadable.
+    fn level_owner() -> usize {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let mut owner = 0usize;
@@ -7579,72 +7657,185 @@ mod ais_hooks {
             },
             None,
         );
-        if !crate::ptr::is_user_ptr(owner) {
-            return Vec::new();
+        if crate::ptr::is_user_ptr(owner) { owner } else { 0 }
+    }
+
+    /// Every `ServerInteractionEntity` alive, registered by the create and destroy detours (round BOT-RUSH-1).
+    static INTERACTIONS: Mutex<crate::mcom_watch::InteractionRegistry> =
+        Mutex::new(crate::mcom_watch::InteractionRegistry::new());
+    static ORIG_INTERACTION_CREATE: AtomicUsize = AtomicUsize::new(0);
+    static ORIG_INTERACTION_DTOR: AtomicUsize = AtomicUsize::new(0);
+
+    fn registry() -> std::sync::MutexGuard<'static, crate::mcom_watch::InteractionRegistry> {
+        INTERACTIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `GameInteractionEntityData`'s create (0x6FDC20, through the factory record slot 0x01427B90): two stack
+    /// arguments, `ret 8`, the entity (or 0) in eax; ecx is passed through untouched. The new entity is registered
+    /// with the level owner of the moment.
+    unsafe extern "thiscall" fn interaction_create_detour(this: usize, info: usize, memory: usize) -> usize {
+        type CreateFn = unsafe extern "thiscall" fn(usize, usize, usize) -> usize;
+        let orig: CreateFn = unsafe { std::mem::transmute(ORIG_INTERACTION_CREATE.load(Ordering::Acquire)) };
+        let entity = unsafe { orig(this, info, memory) };
+        if entity != 0 {
+            let owner = level_owner();
+            registry().insert(entity, owner);
         }
-        let Ok(mut g) = INTERACTIONS.try_lock() else {
-            return Vec::new();
+        entity
+    }
+
+    /// `ServerInteractionEntity`'s scalar deleting destructor (vtable 0x01423AA8 slot 3, 0x6A83E0): `this` in ecx,
+    /// the flags on the stack, `ret 4`. The entity leaves the registry before it is destroyed.
+    unsafe extern "thiscall" fn interaction_dtor_detour(this: usize, flags: u32) -> usize {
+        type DtorFn = unsafe extern "thiscall" fn(usize, u32) -> usize;
+        registry().remove(this);
+        let orig: DtorFn = unsafe { std::mem::transmute(ORIG_INTERACTION_DTOR.load(Ordering::Acquire)) };
+        unsafe { orig(this, flags) }
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualProtect(address: *mut c_void, size: usize, new_protect: u32, old_protect: *mut u32) -> i32;
+    }
+
+    /// Points the code pointer at `slot` (a vtable or factory record entry in the exe's read-only data) at
+    /// `replacement`, only when it holds `expected`: the original, or `None` (another build, or already patched).
+    unsafe fn patch_code_pointer(slot: usize, expected: usize, replacement: usize) -> Option<usize> {
+        let p = slot as *mut usize;
+        if unsafe { std::ptr::read_volatile(p) } != expected {
+            return None;
+        }
+        let mut old = 0u32;
+        if unsafe { VirtualProtect(p.cast(), 4, 0x04, &raw mut old) } == 0 {
+            return None;
+        }
+        unsafe { std::ptr::write_volatile(p, replacement) };
+        let mut ignored = 0u32;
+        unsafe { VirtualProtect(p.cast(), 4, old, &raw mut ignored) };
+        Some(expected)
+    }
+
+    /// Round BOT-RUSH-1: registers every server interaction at creation and forgets it at destruction (the only way
+    /// to find the M-COMs: the per-type iterator never lists them). Installed before any level loads.
+    fn install_interaction_registry() -> usize {
+        use crate::mcom_watch as mw;
+        // The originals are stored before the slots point at the detours.
+        ORIG_INTERACTION_CREATE.store(mw::INTERACTION_CREATE, Ordering::Release);
+        ORIG_INTERACTION_DTOR.store(mw::INTERACTION_DTOR, Ordering::Release);
+        let create = unsafe {
+            patch_code_pointer(
+                mw::INTERACTION_CREATE_SLOT,
+                mw::INTERACTION_CREATE,
+                interaction_create_detour as *const () as usize,
+            )
         };
-        let stale = g.1.iter().any(|&e| guarded_u32(e) != Some(mw::INTERACTION_VTABLE));
-        let due = g.0 != owner || stale || (g.1.is_empty() && g.2 >= INTERACTION_REWALK_READS);
-        if due {
-            let mut walked = (0usize, Vec::new());
+        let dtor = create.and_then(|_| unsafe {
+            patch_code_pointer(
+                mw::INTERACTION_DTOR_SLOT,
+                mw::INTERACTION_DTOR,
+                interaction_dtor_detour as *const () as usize,
+            )
+        });
+        crate::host::log_line(&format!(
+            "opfor_nemesis: interaction registry: create 0x01427B90 {}, destroy 0x01423AB4 {}",
+            if create.is_some() {
+                "hooked"
+            } else {
+                "NOT hooked (unexpected pointer)"
+            },
+            if dtor.is_some() { "hooked" } else { "NOT hooked" },
+        ));
+        usize::from(create.is_some()) + usize::from(dtor.is_some())
+    }
+
+    /// An entity's transform (`TRANSFORM_FN`): its position and forward axis (rows +0x30 and +0x20), Frostbite.
+    fn read_entity_transform_fb(ent: usize) -> Option<([f32; 3], [f32; 3])> {
+        if !crate::ptr::is_user_ptr(ent) {
+            return None;
+        }
+        type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
+        let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
+        let mut m = [0.0f32; 16];
+        let ok = crate::host::seh::call(
+            || {
+                let p = unsafe { get_transform(ent, std::ptr::null_mut()) };
+                if p.is_null() {
+                    return 0;
+                }
+                for (i, v) in m.iter_mut().enumerate() {
+                    *v = unsafe { *p.add(i) };
+                }
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        let pos = [m[12], m[13], m[14]];
+        let fwd = [m[8], m[9], m[10]];
+        (ok != 0 && pos.iter().chain(&fwd).all(|v| v.is_finite())).then_some((pos, fwd))
+    }
+
+    /// (level owner, total registered, the level's, arm, defuse) of the last `interactions registered` line.
+    static REGISTRY_LOGGED: Mutex<(usize, usize, usize, usize, usize)> = Mutex::new((0, 0, 0, 0, 0));
+
+    /// Round BOT-37: the level's arm / defuse interactions (`crate::mcom_watch`). Since round BOT-RUSH-1 from the
+    /// creation registry: (the level owner, the reads). An entity that no longer reads as an interaction (its
+    /// memory was reused) is forgotten. Logs an `interactions registered` line when the counts change.
+    fn read_live_interactions() -> (usize, Vec<crate::mcom_watch::InteractionRead>) {
+        use crate::mcom_watch as mw;
+        let level = level_owner();
+        let (entities, total, inserts, removals) = {
+            let r = registry();
+            (r.level(level), r.len(), r.inserts, r.removals)
+        };
+        let mut out = Vec::new();
+        let mut gone = Vec::new();
+        for e in entities {
+            let transform = read_entity_transform_fb(e);
+            let mut read = None;
             let ok = crate::host::seh::call(
                 || {
-                    walked = mw::ring_interactions(&RawMemory, owner);
+                    read = mw::read_interaction(&RawMemory, e, transform);
                     1
                 },
                 None,
             )
             .is_ok();
-            let kinds: Vec<u32> = walked
-                .1
-                .iter()
-                .filter_map(|&e| entity_data(e).and_then(|d| guarded_u32(d + mw::DATA_TYPE_OFFSET)))
-                .collect();
-            crate::host::log_line(&format!(
-                r#"{{"ev":"bot_mode","kind":"interactions","owner":"{owner:#x}","walked":{},"found":{},"arm":{},"defuse":{},"ok":{ok}}}"#,
-                walked.0,
-                walked.1.len(),
-                kinds.iter().filter(|&&k| k == mw::IE_ARM_SDK).count(),
-                kinds.iter().filter(|&&k| k == mw::IE_DEFUSE_SDK).count(),
-            ));
-            *g = (owner, if ok { walked.1 } else { Vec::new() }, 0);
-        } else {
-            g.2 = g.2.saturating_add(1);
-        }
-        g.1.clone()
-    }
-
-    /// Round BOT-37: the level's arm / defuse interactions (`crate::mcom_watch`): type and team from the data (+0xC:
-    /// +0xAC, +0xA0), the enabled bit (+0x26 bit 3), the position from the entity's transform. Since round
-    /// BOT-MODES-2 from the entity owner's ring (`level_interactions`).
-    fn read_live_interactions() -> Vec<crate::mcom_watch::InteractionRead> {
-        use crate::mcom_watch as mw;
-        let mut out = Vec::new();
-        for e in level_interactions() {
-            let Some(data) = entity_data(e) else {
-                continue;
-            };
-            let Some(kind) = guarded_u32(data + mw::DATA_TYPE_OFFSET) else {
-                continue;
-            };
-            if kind != mw::IE_ARM_SDK && kind != mw::IE_DEFUSE_SDK {
-                continue;
+            match read {
+                Some(r) => out.push(r),
+                None if !ok || guarded_u32(e) != Some(mw::INTERACTION_VTABLE) => gone.push(e),
+                None => {}
             }
-            let (Some(flags), Some(pos_fb)) = (guarded_u8(e + mw::ENTITY_FLAGS_OFFSET), read_entity_pos_fb(e)) else {
-                continue;
-            };
-            out.push(mw::InteractionRead {
-                kind,
-                team: guarded_u32(data + mw::DATA_TEAM_OFFSET)
-                    .and_then(|t| u16::try_from(t).ok())
-                    .filter(|t| (1..=2).contains(t)),
-                pos_fb,
-                enabled: flags & mw::ENTITY_ENABLED_BIT != 0,
-            });
         }
-        out
+        if !gone.is_empty() {
+            let mut r = registry();
+            for e in &gone {
+                r.forget(*e);
+            }
+        }
+        let arm = out.iter().filter(|r| r.kind == mw::IE_ARM_SDK).count();
+        let defuse = out.iter().filter(|r| r.kind == mw::IE_DEFUSE_SDK).count();
+        let now = (level, total, out.len(), arm, defuse);
+        if let Ok(mut last) = REGISTRY_LOGGED.try_lock()
+            && *last != now
+        {
+            *last = now;
+            let p = out
+                .iter()
+                .find(|r| r.kind == mw::IE_ARM_SDK)
+                .map(|r| r.params)
+                .unwrap_or_default();
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"interactions registered","level":"{level:#x}","registered":{total},"read":{},"arm":{arm},"defuse":{defuse},"gone":{},"inserts":{inserts},"removals":{removals},"arm_hold_s":{:?},"radius_m":{:?},"angle_deg":{:?},"occlusion":{}}}"#,
+                out.len(),
+                gone.len(),
+                p.hold_s.unwrap_or(-1.0),
+                p.radius_m.unwrap_or(-1.0),
+                p.angle_deg.unwrap_or(-1.0),
+                p.occlusion_test,
+            ));
+        }
+        (level, out)
     }
 
     /// Dispatches a Nemesis `BotControlOutput` directly to a live Frostbite AI input object
@@ -9156,6 +9347,7 @@ mod ais_hooks {
     pub fn install() -> usize {
         install_combat_log_hooks();
         install_variant_pass_hook();
+        install_interaction_registry();
         let mut installed = 0usize;
         if let Some(t) = unsafe {
             crate::host::install_detour(AIS_SLOT7_PUSH, &AIS_SLOT7_PUSH_PROLOGUE, slot7_entry as *const c_void)
@@ -9699,6 +9891,8 @@ mod tests {
                 armed: true,
                 destroyed: false,
                 in_play: true,
+                arm_use: Default::default(),
+                defuse_use: Default::default(),
             }],
             team1_tickets: 15,
             team2_tickets: 40,
@@ -10692,6 +10886,8 @@ mod tests {
                 armed: false,
                 destroyed: false,
                 in_play: true,
+                arm_use: Default::default(),
+                defuse_use: Default::default(),
             })
             .collect();
         batcher.set_objectives(Vec::new(), mcoms);
@@ -10994,6 +11190,7 @@ mod tests {
             team: Some(if kind == IE_ARM_SDK { 1 } else { 2 }),
             pos_fb: [x, 0.0, z],
             enabled: on,
+            params: Default::default(),
         };
         // Stage 1 (A, B) in play, stage 2 (C, D) not yet; A armed.
         let reads = vec![
@@ -11056,6 +11253,8 @@ mod tests {
             armed,
             destroyed,
             in_play,
+            arm_use: Default::default(),
+            defuse_use: Default::default(),
         };
         let pts = use_points(&[
             m(101, false, false, true),
@@ -11073,6 +11272,53 @@ mod tests {
             (ZoneId(102), FactionId(2), nemesis_ai::UseKind::Defuse, DEFUSE_HOLD_S)
         );
         assert_eq!(pts[0].position, fb_to_nemesis([10.0, 0.0, 5.0]));
+        assert_eq!(
+            (pts[0].radius_m, pts[0].facing),
+            (None, None),
+            "no DICE values read: the defaults"
+        );
+    }
+
+    /// Round BOT-RUSH-1: the interactions' own hold time, radius, angle and forward axis reach the use points (the
+    /// arm side's for an unarmed M-COM, the defuse side's for an armed one), in Nemesis's frame.
+    #[test]
+    fn use_points_carry_dice_use_values() {
+        use crate::mcom_watch::UseParams;
+        let arm = UseParams {
+            hold_s: Some(1.5),
+            radius_m: Some(2.5),
+            angle_deg: Some(45.0),
+            occlusion_test: true,
+            facing_fb: Some([0.0, 0.0, -1.0]),
+        };
+        let defuse = UseParams {
+            hold_s: Some(6.0),
+            radius_m: Some(3.0),
+            ..arm
+        };
+        let m = |zone_id, armed| McomSnap {
+            zone_id,
+            pos_fb: [10.0, 70.0, 5.0],
+            defender_team: 2,
+            armed,
+            destroyed: false,
+            in_play: true,
+            arm_use: arm,
+            defuse_use: defuse,
+        };
+        let pts = use_points(&[m(101, false), m(102, true)]);
+        assert_eq!(
+            (pts[0].hold_s, pts[0].radius_m, pts[0].angle_deg),
+            (1.5, Some(2.5), Some(45.0))
+        );
+        assert_eq!(
+            pts[0].facing,
+            Some(Vec3::new(0.0, 1.0, 0.0)),
+            "Frostbite -z is Nemesis +y"
+        );
+        assert_eq!((pts[1].hold_s, pts[1].radius_m), (6.0, Some(3.0)));
+        // The aim point is the radius ahead on the axis.
+        assert_eq!(pts[0].aim_point(), Vec3::new(10.0, -5.0 + 2.5, 70.0));
     }
 
     /// Round BOT-12: Squad Deathmatch's four bases give the bases, the middle (weighted) and the pairs' midpoints;

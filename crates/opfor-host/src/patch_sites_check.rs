@@ -200,6 +200,11 @@ const PENDING_SUITE: &[usize] = &[
     // says bfbc1 / retire until its exit-crash-fix branch lands) and the new lf.vo.sp_6c47fc_guard
     0x00AF_82B0,
     0x006C_47FC,
+    // BOT-RUSH-1 (opfor-bots opfor_nemesis.rs install_interaction_registry, code pointers in read-only data, checked
+    // against their original values before they are swapped): GameInteractionEntityData's factory create slot
+    // (0x6FDC20) and ServerInteractionEntity's vtable slot 3 (the scalar deleting destructor 0x6A83E0)
+    0x0142_7B90,
+    0x0142_3AB4,
 ];
 
 #[test]
