@@ -349,9 +349,62 @@ pub const HUMAN_ALIVE_WITH_TEAM: u32 = 8;
 /// How long the human must be read alive with a team, without a break, on one level before the gate opens with no
 /// join edge seen (review EXIT-CRASH-FIX-2b S1): a level whose every read is "alive with a team" (a soldier swapped
 /// within one update on a restart, a finalize that is not a round end, a finalize after the next deploy) would
-/// otherwise keep the bots off the map for the whole level. An alive human with a team has joined: the faulting
-/// path is a spawn before the join.
+/// otherwise keep the bots off the map for the whole level. The clock runs only while [`alive_clock_ready`] shows
+/// the generation live (review EXIT-CRASH-FIX-2c F1: "alive" alone may be the end-of-round screen or the last
+/// level's soldier during a load); it is sampled at the gate's decisions.
 pub const SPAWN_GATE_ALIVE_S: f32 = 25.0;
+
+/// A closed gate with a human seen logs one WARNING per level after this long (review EXIT-CRASH-FIX-2c F1: the gate
+/// prefers waiting to opening early, so a live run must be able to see a stuck gate).
+pub const SPAWN_GATE_STUCK_S: f32 = 120.0;
+
+/// What was known at a generation's bump (review EXIT-CRASH-FIX-2c F1), each word tagged with its generation
+/// (`(generation << 32) | value`) like [`pack_human_team`]: the spawn holder read at the bump (0 for the holder
+/// fallback, whose bump is itself a holder change, or when unreadable), the human's last non-zero soldier, and whether
+/// the bump was the server level load itself (1) rather than a round end or the fallback (0).
+#[derive(Copy, Clone, Eq, PartialEq, Debug, Default)]
+pub struct GenStart {
+    /// `(generation << 32) | holder at the bump`.
+    pub holder: u64,
+    /// `(generation << 32) | the human's last non-zero soldier at the bump`.
+    pub soldier: u64,
+    /// `(generation << 32) | 1 for the server level load, 0 otherwise`.
+    pub load: u64,
+}
+
+impl GenStart {
+    /// The record for a bump to `level`.
+    #[must_use]
+    pub const fn new(level: LevelGen, holder: u32, soldier: u32, level_load: bool) -> Self {
+        let tag = (level as u64) << 32;
+        Self {
+            holder: tag | holder as u64,
+            soldier: tag | soldier as u64,
+            load: tag | level_load as u64,
+        }
+    }
+}
+
+/// Whether the alive clock may run on `level` (review EXIT-CRASH-FIX-2c F1): the generation is shown live, ALL of
+/// - the bump's record is this generation's (a torn or older record never counts);
+/// - the spawn holder is non-zero and differs from the one read at the bump (a level-ready signal: a round end
+///   restarted in place, an end-of-round screen or a load still on the old level's holder never runs the clock);
+/// - the human's soldier (`soldier` as kept by [`observe_soldier`]) is non-zero on this generation and differs from
+///   the one at the bump, or the bump was the server level load and the human was read not alive on this
+///   generation since (`flags`, [`observe_human`]).
+#[must_use]
+pub const fn alive_clock_ready(level: LevelGen, start: GenStart, holder: u32, soldier: u64, flags: u64) -> bool {
+    let tag = level as u64;
+    if start.holder >> 32 != tag || start.soldier >> 32 != tag || start.load >> 32 != tag {
+        return false;
+    }
+    if holder == 0 || holder == start.holder as u32 {
+        return false;
+    }
+    let new_soldier = soldier >> 32 == tag && soldier as u32 != 0 && soldier as u32 != start.soldier as u32;
+    let load_and_seen_dead = start.load as u32 == 1 && flags >> 32 == tag && (flags as u32) & HUMAN_SAW_DEAD != 0;
+    new_soldier || load_and_seen_dead
+}
 
 /// Fold one read of the human (`raw` = `+ 0xA8`, `alive` = its soldier alive, `new_soldier` = [`observe_soldier`]
 /// saw a different soldier than before on this level) on `level` into the per-level flags `prev`
@@ -437,18 +490,20 @@ pub struct HumanRead {
     pub team: u32,
     /// A fresh join was seen on this level ([`human_fresh_on`]).
     pub fresh: bool,
-    /// The last read on this level was alive with a team ([`HUMAN_ALIVE_WITH_TEAM`]).
+    /// The last read on this level was alive with a team ([`HUMAN_ALIVE_WITH_TEAM`]) AND the generation is shown
+    /// live ([`alive_clock_ready`]): what runs the alive clock.
     pub alive: bool,
 }
 
-/// The human on `level` for the gate, from the stored team ([`pack_human_team`]) and flags ([`observe_human`]).
+/// The human on `level` for the gate, from the stored team ([`pack_human_team`]) and flags ([`observe_human`]);
+/// `ready` is [`alive_clock_ready`] for this level.
 #[must_use]
-pub const fn human_read(team: u64, flags: u64, level: LevelGen) -> Option<HumanRead> {
+pub const fn human_read(team: u64, flags: u64, level: LevelGen, ready: bool) -> Option<HumanRead> {
     match human_team_on(team, level) {
         Some(t) => Some(HumanRead {
             team: t,
             fresh: human_fresh_on(flags, level),
-            alive: (flags >> 32) as u32 == level && (flags as u32) & HUMAN_ALIVE_WITH_TEAM != 0,
+            alive: ready && (flags >> 32) as u32 == level && (flags as u32) & HUMAN_ALIVE_WITH_TEAM != 0,
         }),
         None => None,
     }
@@ -500,6 +555,8 @@ pub struct SpawnGate {
     /// Since when the human has been read alive with a team without a break on this level (review
     /// EXIT-CRASH-FIX-2b S1).
     alive_since_s: Option<f32>,
+    /// The level's stuck-gate WARNING was logged.
+    stuck_warned: bool,
     open: Option<GateOpen>,
     halted_at: Option<usize>,
 }
@@ -514,6 +571,7 @@ impl SpawnGate {
             human_seen: false,
             carried: false,
             alive_since_s: None,
+            stuck_warned: false,
             open: None,
             halted_at: None,
         }
@@ -548,6 +606,8 @@ impl SpawnGate {
             return GateDecision::Halted;
         }
         if holder == 0 {
+            // review EXIT-CRASH-FIX-2c F1: a holder gap (load, teardown) breaks the alive clock
+            self.alive_since_s = None;
             return QUIET;
         }
         if self.open.is_some() {
@@ -590,6 +650,18 @@ impl SpawnGate {
             self.last_log_s = now_s;
         }
         GateDecision::Wait { first: false, remind }
+    }
+
+    /// Once per level: the gate is still closed [`SPAWN_GATE_STUCK_S`] after its first wait with a human seen (log a
+    /// WARNING; review EXIT-CRASH-FIX-2c F1).
+    pub fn stuck_warning_due(&mut self, now_s: f32) -> bool {
+        let due = !self.stuck_warned
+            && self.open.is_none()
+            && self.halted_at.is_none()
+            && self.human_seen
+            && self.first_wait_s.is_some_and(|t0| now_s - t0 >= SPAWN_GATE_STUCK_S);
+        self.stuck_warned |= due;
+        due
     }
 
     /// Whether a human ServerPlayer was seen on the gate's level.
@@ -1761,6 +1833,10 @@ mod tests {
         team: u64,
         flags: u64,
         soldier: u64,
+        /// The bump's record ([`GenStart`]).
+        start: GenStart,
+        /// The spawn holder as the gate reads it (the tests pass the same value to `decide`).
+        holder: usize,
     }
     impl Human {
         fn new() -> Self {
@@ -1768,9 +1844,20 @@ mod tests {
                 team: pack_human_team(0, u32::MAX),
                 flags: 0,
                 soldier: 0,
+                start: GenStart::default(),
+                holder: H,
             }
         }
+        /// The server level load's bump (0x00574FB0).
         fn bump(&mut self, level: LevelGen) {
+            self.bump_as(level, true);
+        }
+        /// A round end's bump (no level load).
+        fn bump_round_end(&mut self, level: LevelGen) {
+            self.bump_as(level, false);
+        }
+        fn bump_as(&mut self, level: LevelGen, level_load: bool) {
+            self.start = GenStart::new(level, self.holder as u32, self.soldier as u32, level_load);
             self.team = pack_human_team(level, u32::MAX);
         }
         /// A read with no soldier pointer (never a new soldier).
@@ -1786,7 +1873,8 @@ mod tests {
             self.flags = observe_human(self.flags, level, raw, soldier != 0, new_soldier);
         }
         fn read(&self, level: LevelGen) -> Option<HumanRead> {
-            human_read(self.team, self.flags, level)
+            let ready = alive_clock_ready(level, self.start, self.holder as u32, self.soldier, self.flags);
+            human_read(self.team, self.flags, level, ready)
         }
     }
     fn waits(d: GateDecision) -> bool {
@@ -2137,29 +2225,39 @@ mod tests {
         assert!(!human.read(G3).is_some_and(|h| h.fresh));
     }
 
-    /// Review EXIT-CRASH-FIX-2b S1 (b): a level whose every read is "alive with a team" (no join edge at all) opens
-    /// after SPAWN_GATE_ALIVE_S of unbroken reads, with its own reason; a break (a read not alive with a team, or no
-    /// read) starts the clock again; a dead human never opens it this way.
+    /// Review EXIT-CRASH-FIX-2b S1 (b) with review EXIT-CRASH-FIX-2c F1: a level whose every read is "alive with a
+    /// team" (no join edge at all) opens after SPAWN_GATE_ALIVE_S of unbroken ready reads, with its own reason, once
+    /// the generation is shown live (a new holder and a soldier that is not the one at the bump); a break (a read not
+    /// alive with a team, or no read) starts the clock again; a dead human never opens it this way.
     #[test]
     fn an_alive_human_with_no_join_edge_opens_after_the_alive_time() {
         const A: u32 = 0x3100_0010;
+        const H2: usize = 0x2C00_0080;
         let alive = GateDecision::Go {
             opened: Some(GateOpen::HumanAlive(2)),
         };
         let mut g = SpawnGate::new();
         let mut human = Human::new();
-        human.bump(G2);
+        human.bump(G2); // no soldier known at the bump, holder H
+        human.holder = H2; // the new level's holder
         human.update_soldier(G2, 2, A);
-        assert_eq!(g.decide(G2, H, 100.0, human.read(G2)), FIRST);
-        assert!(waits(g.decide(G2, H, 110.0, human.read(G2))));
-        assert!(waits(g.decide(G2, H, 115.0, None)), "no read: the clock restarts");
-        assert!(waits(g.decide(G2, H, 116.0, human.read(G2))));
-        assert!(waits(g.decide(G2, H, 116.0 + SPAWN_GATE_ALIVE_S - 0.1, human.read(G2))));
-        assert_eq!(g.decide(G2, H, 116.0 + SPAWN_GATE_ALIVE_S, human.read(G2)), alive);
-        assert_eq!(g.decide(G2, H, 150.0, human.read(G2)), GO);
+        assert!(human.read(G2).is_some_and(|h| h.alive), "shown live");
+        assert_eq!(g.decide(G2, H2, 100.0, human.read(G2)), FIRST);
+        assert!(waits(g.decide(G2, H2, 110.0, human.read(G2))));
+        assert!(waits(g.decide(G2, H2, 115.0, None)), "no read: the clock restarts");
+        assert!(waits(g.decide(G2, H2, 116.0, human.read(G2))));
+        assert!(waits(g.decide(
+            G2,
+            H2,
+            116.0 + SPAWN_GATE_ALIVE_S - 0.1,
+            human.read(G2)
+        )));
+        assert_eq!(g.decide(G2, H2, 116.0 + SPAWN_GATE_ALIVE_S, human.read(G2)), alive);
+        assert_eq!(g.decide(G2, H2, 150.0, human.read(G2)), GO);
         // the next level: dead with a team (the deploy screen) for a long time never opens by the alive clock
         let mut g = SpawnGate::new();
         human.bump(G3);
+        human.holder = H;
         human.update_soldier(G3, 2, 0);
         assert_eq!(g.decide(G3, H, 0.0, human.read(G3)), FIRST);
         assert!(waits(g.decide(G3, H, 300.0, human.read(G3))));
@@ -2170,6 +2268,132 @@ mod tests {
             joined(2),
             "dead -> alive with a team"
         );
+    }
+
+    /// Review EXIT-CRASH-FIX-2c F1 (a): a round end bumps while the human is alive on the end-of-round screen with
+    /// the same soldier and the same holder: however long that lasts, the alive clock never opens the gate (not even
+    /// when the holder changes, as long as the soldier is the one at the bump).
+    #[test]
+    fn a_round_end_generation_read_alive_stays_closed() {
+        const A: u32 = 0x3100_0010;
+        let mut g = SpawnGate::new();
+        let mut human = Human::new();
+        human.bump(G1);
+        human.update_soldier(G1, 0, 0);
+        human.update_soldier(G1, 1, A);
+        assert_eq!(g.decide(G1, H, 1.0, human.read(G1)), joined(1));
+        human.bump_round_end(G2);
+        let mut t = 2.0;
+        while t < 400.0 {
+            human.update_soldier(G2, 1, A);
+            assert!(waits(g.decide(G2, H, t, human.read(G2))), "t {t}");
+            t += 5.0;
+        }
+        human.holder = 0x2C00_0080; // a level-ready signal, but the soldier is still the end-of-round one
+        human.update_soldier(G2, 1, A);
+        assert!(waits(g.decide(G2, human.holder, 500.0, human.read(G2))));
+        assert!(waits(g.decide(G2, human.holder, 600.0, human.read(G2))));
+        assert!(g.team_carried(), "the round's team is carried, never a join");
+    }
+
+    /// Review EXIT-CRASH-FIX-2c F1 (b): a level load bumps while the server still updates the human's old soldier
+    /// (alive, team kept) for a long load, even with a new holder: no alive-clock open; the human dying or being
+    /// absent once on the new generation lets the clock run (and the respawn is a join anyway).
+    #[test]
+    fn a_level_load_with_the_old_soldier_still_alive_stays_closed() {
+        const A: u32 = 0x3100_0010;
+        const H2: usize = 0x2C00_0080;
+        let mut g = SpawnGate::new();
+        let mut human = Human::new();
+        human.bump(G1);
+        human.update_soldier(G1, 0, 0);
+        human.update_soldier(G1, 2, A);
+        assert_eq!(g.decide(G1, H, 1.0, human.read(G1)), joined(2));
+        human.bump(G2);
+        human.holder = H2;
+        let mut t = 2.0;
+        while t < 400.0 {
+            human.update_soldier(G2, 2, A);
+            assert!(waits(g.decide(G2, H2, t, human.read(G2))), "t {t}");
+            t += 5.0;
+        }
+        // ready only after a not-alive read on this load generation
+        assert!(!alive_clock_ready(
+            G2,
+            human.start,
+            H2 as u32,
+            human.soldier,
+            human.flags
+        ));
+        human.update_soldier(G2, 2, 0);
+        assert!(alive_clock_ready(
+            G2,
+            human.start,
+            H2 as u32,
+            human.soldier,
+            human.flags
+        ));
+        // a round-end generation never takes the dead read as enough
+        let start = GenStart::new(G2, H as u32, A, false);
+        assert!(!alive_clock_ready(G2, start, H2 as u32, human.soldier, human.flags));
+        // a record from another generation never counts
+        let old = GenStart::new(G1, 0, 0, true);
+        assert!(!alive_clock_ready(
+            G2,
+            old,
+            H2 as u32,
+            pack_human_team(G2, 0x3300_0030),
+            human.flags
+        ));
+    }
+
+    /// Review EXIT-CRASH-FIX-2c F1 (c): a holder gap (0 reads) resets the alive clock, and the clock is not ready
+    /// on the holder read at the bump.
+    #[test]
+    fn a_holder_gap_resets_the_alive_clock() {
+        const A: u32 = 0x3100_0010;
+        const H2: usize = 0x2C00_0080;
+        let mut g = SpawnGate::new();
+        let mut human = Human::new();
+        human.bump(G2);
+        human.holder = H2;
+        human.update_soldier(G2, 1, A);
+        assert_eq!(g.decide(G2, H2, 0.0, human.read(G2)), FIRST);
+        assert!(waits(g.decide(G2, H2, 20.0, human.read(G2))));
+        assert_eq!(g.decide(G2, 0, 21.0, human.read(G2)), WAIT, "a holder gap");
+        assert!(waits(g.decide(G2, H2, 22.0, human.read(G2))), "the clock restarts here");
+        assert!(waits(g.decide(G2, H2, 22.0 + SPAWN_GATE_ALIVE_S - 0.1, human.read(G2))));
+        assert_eq!(
+            g.decide(G2, H2, 22.0 + SPAWN_GATE_ALIVE_S, human.read(G2)),
+            GateDecision::Go {
+                opened: Some(GateOpen::HumanAlive(1))
+            }
+        );
+        // the bump's own holder is no level-ready signal
+        human.holder = H;
+        assert!(!human.read(G2).is_some_and(|h| h.alive));
+    }
+
+    /// Review EXIT-CRASH-FIX-2c F1: a closed gate with a human seen warns once per level after SPAWN_GATE_STUCK_S;
+    /// never with no human, never once open, and again on the next level.
+    #[test]
+    fn a_stuck_gate_warns_once_per_level() {
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 0.0, None), FIRST);
+        assert!(!g.stuck_warning_due(SPAWN_GATE_STUCK_S + 1.0), "no human seen");
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 0.0, carried_read(1)), FIRST);
+        assert!(!g.stuck_warning_due(SPAWN_GATE_STUCK_S - 0.1));
+        assert!(g.stuck_warning_due(SPAWN_GATE_STUCK_S));
+        assert!(!g.stuck_warning_due(SPAWN_GATE_STUCK_S + 60.0), "once per level");
+        assert_eq!(g.decide(G2, H, 200.0, carried_read(1)), FIRST);
+        assert!(
+            g.stuck_warning_due(200.0 + SPAWN_GATE_STUCK_S),
+            "the next level warns again"
+        );
+        let mut g = SpawnGate::new();
+        assert_eq!(g.decide(G1, H, 0.0, joined_read(1)), joined(1));
+        assert!(!g.stuck_warning_due(500.0), "open");
     }
 
     #[test]

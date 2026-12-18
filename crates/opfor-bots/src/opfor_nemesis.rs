@@ -2196,6 +2196,16 @@ static HUMAN_LEVEL_FLAGS: AtomicU64 = AtomicU64::new(0);
 /// The human's last non-zero soldier on the level it was read on (`bot_squads::observe_soldier`): a different soldier
 /// alive with a team on the same level is a fresh join (review EXIT-CRASH-FIX-2b S1).
 static HUMAN_SOLDIER: AtomicU64 = AtomicU64::new(0);
+/// The human's `ServerPlayer` on the generation it was seen on (`(generation << 32) | player`; review
+/// EXIT-CRASH-FIX-2c F2). The gate assumes ONE local human: the first non-AI player outside the bot set on a
+/// generation. A different such player restarts the soldier record (never a "new soldier" edge), so two players
+/// alternating can not fake a join.
+static HUMAN_PLAYER: AtomicU64 = AtomicU64::new(u64::MAX);
+/// What was known at the last bump (`bot_squads::GenStart`, review EXIT-CRASH-FIX-2c F1), one word each, tagged with
+/// the generation; `u64::MAX` before any bump (never matches: the alive clock does not run).
+static GEN_START_HOLDER: AtomicU64 = AtomicU64::new(u64::MAX);
+static GEN_START_SOLDIER: AtomicU64 = AtomicU64::new(u64::MAX);
+static GEN_START_LOAD: AtomicU64 = AtomicU64::new(u64::MAX);
 /// Whether the level-load detour is in (else the holder fallback keys the levels).
 static LEVEL_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
 /// The holder fallback's last holder (used only while the level-load detour is missing).
@@ -2220,14 +2230,28 @@ pub(crate) fn human_engine_team() -> Option<u32> {
     crate::bot_squads::human_team_on(HUMAN_ENGINE_TEAM.load(Ordering::Acquire), level_generation())
 }
 
-/// The human on `level` as the gate sees it (team read on this level, fresh join seen on this level).
+/// The human on `level` as the gate sees it (team read on this level, fresh join seen on this level, and whether
+/// it is alive with a team on a generation shown live, `bot_squads::alive_clock_ready`, with `holder` the spawn
+/// holder read now).
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
-pub(crate) fn human_on_level(level: crate::bot_squads::LevelGen) -> Option<crate::bot_squads::HumanRead> {
-    crate::bot_squads::human_read(
-        HUMAN_ENGINE_TEAM.load(Ordering::Acquire),
-        HUMAN_LEVEL_FLAGS.load(Ordering::Acquire),
+pub(crate) fn human_on_level(
+    level: crate::bot_squads::LevelGen,
+    holder: usize,
+) -> Option<crate::bot_squads::HumanRead> {
+    let flags = HUMAN_LEVEL_FLAGS.load(Ordering::Acquire);
+    let start = crate::bot_squads::GenStart {
+        holder: GEN_START_HOLDER.load(Ordering::Acquire),
+        soldier: GEN_START_SOLDIER.load(Ordering::Acquire),
+        load: GEN_START_LOAD.load(Ordering::Acquire),
+    };
+    let ready = crate::bot_squads::alive_clock_ready(
         level,
-    )
+        start,
+        holder as u32,
+        HUMAN_SOLDIER.load(Ordering::Acquire),
+        flags,
+    );
+    crate::bot_squads::human_read(HUMAN_ENGINE_TEAM.load(Ordering::Acquire), flags, level, ready)
 }
 
 /// A new level generation (round EXIT-CRASH-FIX-2): the human's team is unknown on it, and the spawn gate moves to
@@ -2237,8 +2261,15 @@ pub(crate) fn human_on_level(level: crate::bot_squads::LevelGen) -> Option<crate
 /// `level_load` is true for the server level load itself: its line reads "server level load #N (0x00574FB0)"; a
 /// round end or the holder fallback reads "level generation #N (cause, no level load)" (review EXIT-CRASH-FIX-2b N3:
 /// acceptance greps count level loads by the first wording).
-fn bump_level_generation(why: &str, level_load: bool) {
+/// `holder` is the spawn holder read at the bump (0 for the holder fallback, whose bump is itself a holder change):
+/// the alive clock waits for a different one (review EXIT-CRASH-FIX-2c F1).
+fn bump_level_generation(why: &str, level_load: bool, holder: u32) {
     let level = LEVEL_GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+    let start =
+        crate::bot_squads::GenStart::new(level, holder, HUMAN_SOLDIER.load(Ordering::Acquire) as u32, level_load);
+    GEN_START_HOLDER.store(start.holder, Ordering::Release);
+    GEN_START_SOLDIER.store(start.soldier, Ordering::Release);
+    GEN_START_LOAD.store(start.load, Ordering::Release);
     HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, u32::MAX), Ordering::Release);
     crate::host::log_line(&if level_load {
         format!("opfor_nemesis: server level load #{level} ({why}): bot spawn gate closed until the human's team join")
@@ -2249,10 +2280,10 @@ fn bump_level_generation(why: &str, level_load: bool) {
     });
 }
 
-/// The `0x00574FB0` detour's body (round EXIT-CRASH-FIX-2).
+/// The `0x00574FB0` detour's body (round EXIT-CRASH-FIX-2); `holder` is the spawn holder read at its entry.
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
-fn on_server_level_load() {
-    bump_level_generation("0x00574FB0", true);
+fn on_server_level_load(holder: u32) {
+    bump_level_generation("0x00574FB0", true, holder);
 }
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
@@ -3274,6 +3305,10 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     // review EXIT-CRASH-FIX-2b N5: no join flags or soldier carried into a new session on the same generation
     HUMAN_LEVEL_FLAGS.store(u64::from(level_generation()) << 32, Ordering::Release);
     HUMAN_SOLDIER.store(u64::from(level_generation()) << 32, Ordering::Release);
+    HUMAN_PLAYER.store(u64::MAX, Ordering::Release);
+    for w in [&GEN_START_HOLDER, &GEN_START_SOLDIER, &GEN_START_LOAD] {
+        w.store(u64::MAX, Ordering::Release);
+    }
     IN_SPAWN_CALL.reset();
     if let Ok(mut g) = SPAWN_GATE.lock() {
         *g = crate::bot_squads::SpawnGate::new();
@@ -3481,7 +3516,12 @@ pub fn on_mp_round_finalize() {
     }
     // EXIT-CRASH-FIX-2 (review SF2): the next round may restart without the server level load 0x00574FB0; a new
     // generation closes the spawn gate until the human's fresh join either way (a reload after it bumps once more).
-    bump_level_generation("round end", false);
+    // the holder at the round end: the alive clock waits for a new one (review EXIT-CRASH-FIX-2c F1)
+    #[cfg(target_arch = "x86")]
+    let holder = ais_hooks::server_context_ptrs().0 as u32;
+    #[cfg(not(target_arch = "x86"))]
+    let holder = 0;
+    bump_level_generation("round end", false, holder);
     let opfor_root = match OPFOR_ROOT_DIR.lock() {
         Ok(g) => match g.clone() {
             Some(p) => p,
@@ -3780,7 +3820,7 @@ mod ais_hooks {
     /// - `ServerPlayerManager*` = `*(ctx + 0x2C)`
     /// - `holder` = `*(*(ctx + 0x30) + 0x78)` where `*(holder + 0x04) = TeamKitTable*` (`0x0066_E7B8`)
     ///   and `*(holder + 0x08) = ServerSpawnManager*` (`0x0055_59E9`).
-    fn server_context_ptrs() -> (usize, usize) {
+    pub(super) fn server_context_ptrs() -> (usize, usize) {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let mut holder = 0usize;
@@ -3956,7 +3996,7 @@ mod ais_hooks {
         use crate::bot_squads::{GateDecision, GateOpen};
         let level = level_generation();
         let (holder, _) = server_context_ptrs();
-        let human = human_on_level(level);
+        let human = human_on_level(level, holder);
         let now = update_clock_s();
         let Ok(mut g) = SPAWN_GATE.try_lock() else {
             return false;
@@ -3991,6 +4031,13 @@ mod ais_hooks {
                             "no human seen yet"
                         },
                         g.waited_s(now)
+                    ));
+                }
+                if g.stuck_warning_due(now) {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: WARNING: the bot spawn gate is still closed {:.0} s into level #{level} with the human seen (human team {}): no join edge, and the generation not shown live (holder change + new soldier); bots wait",
+                        g.waited_s(now),
+                        human_text()
                     ));
                 }
                 false
@@ -5351,7 +5398,7 @@ mod ais_hooks {
         if !LEVEL_HOOK_INSTALLED.load(Ordering::Relaxed) {
             let (holder, _) = server_context_ptrs();
             if HOLDER_FALLBACK.try_lock().is_ok_and(|mut f| f.changed(holder)) {
-                bump_level_generation("holder fallback, the level-load hook is missing", false);
+                bump_level_generation("holder fallback, the level-load hook is missing", false, 0);
             }
         }
         if !ps.is_ai && VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| !s.contains(&player)) {
@@ -5364,8 +5411,15 @@ mod ais_hooks {
             } else {
                 0
             };
-            let (kept, new_soldier) =
-                crate::bot_squads::observe_soldier(HUMAN_SOLDIER.load(Ordering::Acquire), level, soldier);
+            // review EXIT-CRASH-FIX-2c F2: one human per generation; another such player restarts the record
+            let me = (u64::from(level) << 32) | u64::from(player as u32);
+            let same_player = HUMAN_PLAYER.swap(me, Ordering::AcqRel) == me;
+            let (kept, new_soldier) = if same_player {
+                crate::bot_squads::observe_soldier(HUMAN_SOLDIER.load(Ordering::Acquire), level, soldier)
+            } else {
+                // the first read of this player on this generation: its soldier is not "new"
+                crate::bot_squads::observe_soldier(u64::from(level) << 32, level, soldier)
+            };
             HUMAN_SOLDIER.store(kept, Ordering::Release);
             HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, raw), Ordering::Release);
             let _ = HUMAN_LEVEL_FLAGS.try_update(Ordering::AcqRel, Ordering::Acquire, |f| {
@@ -6986,7 +7040,8 @@ mod ais_hooks {
     /// The server level load's entry (round EXIT-CRASH-FIX-2): every register and the flags kept, the counter
     /// bumped, then the original.
     unsafe extern "cdecl" fn on_server_level_load_entry() {
-        super::on_server_level_load();
+        // the spawn holder at the load's start (SEH-guarded reads; review EXIT-CRASH-FIX-2c F1)
+        super::on_server_level_load(server_context_ptrs().0 as u32);
     }
 
     #[unsafe(naked)]

@@ -291,12 +291,22 @@ each known flag on its own, so bits 16 to 18 map to no game input.
     the human's soldier going not alive -> alive with a team, or a different soldier (vtable + 0x30, kept per level by
     `bot_squads::observe_soldier`) alive with a team (a restart that swaps the soldier within one update). A team the
     engine kept from the last level (or the last round) does not open it by itself.
-  - **Alive with a team, no join edge (EXIT-CRASH-FIX-2b).** If every read on a level is "alive with a team" (a
+  - **Alive with a team, no join edge (EXIT-CRASH-FIX-2b, -2c).** If every read on a level is "alive with a team" (a
     finalize that is not a round end, or one that arrives after the next deploy), no edge is ever seen; the gate then
-    opens after 25 s of unbroken "alive with a team" reads on the level (`bot_squads::SPAWN_GATE_ALIVE_S`), with its
-    own log line. An alive human with a team has joined, and the faulting path is a spawn before the join. A read
-    that is not alive with a team, or a decision with no read, starts the 25 s again; a human on the deploy screen
-    (not alive) never opens the gate this way.
+    opens after 25 s of "alive with a team" on a generation shown live (`bot_squads::SPAWN_GATE_ALIVE_S`), with its
+    own log line. "Alive" alone proves nothing on a new generation (the end-of-round screen after a round-end bump,
+    or the last level's soldier still updated during a load), so the clock runs only while
+    `bot_squads::alive_clock_ready` holds, ALL of: the spawn holder is non-zero and differs from the one read at the
+    bump (`bot_squads::GenStart`; a round end restarted in place never shows this); the human's soldier differs from
+    the one at the bump, or the bump was the level load itself and the human was read not alive since. The clock is
+    sampled at the gate's decisions (the 15-tick re-asks), not at every read: a decision that sees the human not
+    alive with a team, not ready, with no read, or a 0 holder starts the 25 s again. A human on the deploy screen
+    (not alive) never opens the gate this way. The gate prefers waiting to opening early: if it is still closed
+    120 s into a level with the human seen (`bot_squads::SPAWN_GATE_STUCK_S`), one `WARNING: the bot spawn gate is
+    still closed ...` line per level says so, so a live run sees a stuck gate.
+  - **One human (EXIT-CRASH-FIX-2c F2).** The gate assumes one local human: the first non-AI player outside the bot
+    set on a generation. Another such player restarts the soldier record (never a "new soldier" edge), so two
+    players alternating cannot fake a join; their teams still feed the same team word, as before.
   - **Timeout.** 60 s (`bot_squads::SPAWN_GATE_TIMEOUT_S`), and only while no human `ServerPlayer` has been seen on
     the level (a session with no human, a future dedicated mode, needs its own signal). A human seen without a fresh
     join (the post-load "press to continue" screen, alt-tab, a slow menu, a kept team) keeps the gate closed for as
@@ -310,8 +320,9 @@ each known flag on its own, so bits 16 to 18 map to no game input.
     `bot spawn waits for the human's team join (level #N, ...)` once, `bot spawn still waits ... (..., human team T
     carried over, no fresh join yet | ..., human seen: no timeout | no human seen yet, waited S s)` every 30 s, then
     `bot spawn gate open: the human joined team T (level #N, waited S s)`, `... the human has been alive on team T for
-    25 s with no join edge seen (...)` or `... timeout, no human ServerPlayer seen ...`. The gate is asked only when a dead bot's 90-tick respawn cooldown is due; a closed gate re-asks after 15
-    ticks (about 0.5 s) without costing the bot a whole cooldown.
+    25 s with no join edge seen (...)` or `... timeout, no human ServerPlayer seen ...`. The gate is asked only when
+    a dead bot's 90-tick respawn cooldown is due; a closed gate re-asks after 15 ticks (about 0.5 s) without costing
+    the bot a whole cooldown.
   - **A faulted spawn.** Logged as `spawn skipped ...: SpawnFaulted (fault at 0x........ code 0x........; ...)` every
     time ("inside the spawn call" is a static atomic depth around 0x0072D910, compared with the depth before the
     guarded body, so it survives the fault and a nested spawn neither clears nor fakes the outer mark), and it
