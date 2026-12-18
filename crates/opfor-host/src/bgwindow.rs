@@ -403,7 +403,7 @@ mod tests {
         assert!(resolve_override("SetForegroundWindow").is_none());
         assert_eq!(activation_wparam(WM_ACTIVATE, 1), 1);
         assert!(!reactivates(WM_LBUTTONUP));
-        assert!(!is_game_class(std::ptr::null_mut(), b"x\0".as_ptr().cast(), false));
+        assert!(!is_game_class(std::ptr::null_mut(), c"x".as_ptr().cast(), false));
         assert_eq!(other_top_level_ex(0x100), 0x100);
     }
 
