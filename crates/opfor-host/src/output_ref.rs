@@ -21,7 +21,8 @@
 //! is released only when a new one replaces it: if `EnumOutputs(0)` then also fails with an error other than
 //! `DXGI_ERROR_NOT_FOUND`, the previous output stays at +0x74 (all four callers ignore `al`, and two of the readers of
 //! +0x74 dereference it unchecked, so a null there would crash; DICE's stale pointer stayed alive only through its
-//! leak). No realistic trigger is known. DICE's retry of fullscreen is left as it is.
+//! leak). No realistic trigger is known. DICE's per-frame retry of fullscreen behind another window is held by
+//! fullscreen_focus.rs (ONS-FOCUS-1).
 
 #[cfg(target_arch = "x86")]
 use std::ffi::c_void;

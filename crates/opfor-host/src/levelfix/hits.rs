@@ -124,6 +124,8 @@ pub fn report_lines(why: &str) -> Vec<String> {
     out.extend(crate::render_sync::report_line());
     // ONS-LEAK-1: the containing-output lookup's count (not a guard either)
     out.extend(crate::output_ref::report_line());
+    // ONS-FOCUS-1: the fullscreen retry's decisions (not a guard either)
+    out.extend(crate::fullscreen_focus::report_line());
     out
 }
 
