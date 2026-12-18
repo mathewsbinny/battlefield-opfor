@@ -80,9 +80,10 @@ pub const OWN_STAGES: &[OwnStage] = &[
     own("bfbc1.movies", 1, true, &[BFBC1_RS]),
     own("bfbc1.mp-loaders", 1, true, &[BFBC1_RS]),
     own("navmesh-inject.bfbc1", 1, true, &[BFBC1_RS]),
+    // v2 (MERGE-T8): PAD-AIM-ERA-2 patches DICE's PC aimer into every BFBC1 level here
     own(
         "era-parity.bfbc1",
-        1,
+        2,
         true,
         &[
             "src/era_parity.rs",
