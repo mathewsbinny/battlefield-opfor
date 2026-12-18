@@ -414,16 +414,20 @@ each known flag on its own, so bits 16 to 18 map to no game input.
     the scalar-deleting destructor 0x574F90, which only the server level's vtable 0x01418700 references. The detour
     holds at the entry, before any member is freed, on whatever thread runs it (the server thread at a round end,
     the main thread at a quit to the menu). It then waits, bounded at 64 sleeps of 1 ms (about 1 s at worst), for
-    the bots' game-call section of a server player update under way on another thread. Squad orders and scans, team
-    balance joins and leaves, spawns, name checks and capture-point discovery all run inside that section and check
-    the hold inside it. The site is listed in `patch_sites_check.rs`'s `PENDING_SUITE`.
+    the bots' game-call section of a server player update that was under way on another thread when the teardown
+    began; a section that begins later sees the hold, so the next player's update does not extend the wait. The
+    section covers the whole of the player update's game calls: the hold's own tick, squad orders and scans, team
+    balance joins and leaves, spawns, name checks, soldier and seat reads, the seat takeover and capture-point
+    discovery. Each checks the hold inside it. The site is listed in `patch_sites_check.rs`'s `PENDING_SUITE`.
   - **Lift.** The server level load 0x574FB0 detour now also sees the load return (it calls the original with the
     same five arguments). The hold is keyed by the level object, not by the order of events: with threaded loading
     the next level's load can enter before the old level's destructor. It lifts once the last returned load's level
     object was not torn down, is the server's live level (the server object's +0x9C), and its generation is shown
     live: the human's join (or the alive clock), or the spawn gate opening. While held, only the hold's own tick asks
     the gate (at most every 0.1 s), and only after that load, so a session with no human opens it on the timeout
-    counted from the load.
+    counted from the load. A load that fails while the server keeps its old level never lifts the hold: it lasts
+    until the next load returns, with the 30 s reminder in the log. BFBC2 drops to the menu on a failed load, so
+    this is not expected in play.
   - **RoundOver and boot.** The round-over handler holds before the round-end bump, until that bump's generation is
     live; a teardown after it holds on its own terms. With both detours in, the menu before the first level is held
     like a reload. Without both, only round-over holds.
