@@ -204,11 +204,15 @@ pub mod rules {
         /// stats whose value moved since the last read
         pub changed: usize,
         /// the first read of the object after its fill: every counter counted from 0, its template default (DICE
-        /// zeroes the filled counters before the first hand-over, live round-end-stats r1 / r2)
+        /// zeroes the filled counters before the first hand-over, live round-end-stats r1 / r2), unless
+        /// [`Observed::from_seed`]
         pub first_read: bool,
-        /// on the first read: seeded counters found below their seeded value (the zeroing seen); 0 on a first read
-        /// with a non-empty career is a finding (the read came before the zeroing: the career would count twice)
+        /// on the first read: seeded counters found below their seeded value (the zeroing seen)
         pub zeroed: usize,
+        /// a first read that saw no zeroing (`zeroed` 0) of an object filled with a non-empty career (REVIEW-RES3 N2):
+        /// it came before DICE's zeroing (a round-over direct read with the finalize skipped, a teardown hand-over
+        /// after an early quit), so it counted from the seeded values, not from 0 (the career would count twice)
+        pub from_seed: bool,
         /// a later read in which the object looked reset ([`is_object_reset`]): its fallen counters are taken as the
         /// new baseline, not counted, and nothing is counted again. A round has none; one is a finding (1 per read)
         pub resets: usize,
@@ -216,17 +220,22 @@ pub mod rules {
         pub penalties: usize,
     }
 
-    /// Whether a later read whose counters fell (`fallen`: name and new value) is an object reset rather than a score
-    /// penalty (review ROUND-END-STATS F3): it is when a counter fell to 0 (its template default), when a fallen
-    /// counter is not a score bucket (`kills`, `deaths`, `teamkills` ... never fall in DICE's scoring), or when more
-    /// than one counter fell at once. A lone `sc_*` bucket that fell and stayed above 0 is a penalty.
+    /// Whether a later read whose counters fell (`fallen`: name and new value) is an object reset rather than score
+    /// penalties (review ROUND-END-STATS F3, REVIEW-RES3 N3): it is when a fallen counter is not a score bucket
+    /// (`kills`, `deaths`, `teamkills` ... never fall in DICE's scoring), or when every counter of the read is 0
+    /// (`all_counters_zero`: the object back at its template defaults). Score buckets (`sc_*`) that fell while every
+    /// other counter held are penalties, however many fell and even to exactly 0 (a team-kill costs `sc_general` and
+    /// `sc_team` at once). The one case left: a reset of an object whose only non-zero counters were score buckets
+    /// and that did not reach 0 everywhere is counted as penalties.
     #[must_use]
-    pub fn is_object_reset(fallen: &[(&str, f32)]) -> bool {
-        match fallen {
-            [] => false,
-            [(name, value)] => *value == 0.0 || !name.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("sc_")),
-            _ => true,
+    pub fn is_object_reset(fallen: &[(&str, f32)], all_counters_zero: bool) -> bool {
+        if fallen.is_empty() {
+            return false;
         }
+        all_counters_zero
+            || fallen
+                .iter()
+                .any(|(name, _)| !name.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("sc_")))
     }
 
     /// The round's ledger (round ROUND-END-STATS, PERS-SCORE-3): what the local player's stats object counted for
@@ -246,6 +255,11 @@ pub mod rules {
         /// objects filled and not yet read (their first read counts from 0)
         unread: std::collections::BTreeSet<usize>,
         pending: std::collections::BTreeMap<String, Pending>,
+        /// fills so far: one per join of the local player, so one per level (each join makes a new stats object,
+        /// 0x85F7B0 at 0x865DA2, and a new scoring record, 0x8634E0 at 0x865DD2)
+        fills: u64,
+        /// the fill each object was filled by
+        filled_by: std::collections::BTreeMap<usize, u64>,
     }
 
     impl RoundLedger {
@@ -255,6 +269,42 @@ pub mod rules {
             self.seen
                 .insert(object, read.iter().map(|(k, &(v, _))| (k.clone(), v)).collect());
             self.unread.insert(object);
+            self.fills += 1;
+            self.filled_by.insert(object, self.fills);
+        }
+
+        /// REVIEW-RES3 N1 (review F7's test, keyed on the fill): whether a join that finds `object` (read now:
+        /// `read`) is a repeat in the same level, the object already in play. It is when `object` is the latest fill's
+        /// object, at least one of its counters was non-zero when last known (a fresh object at a reused address holds
+        /// its template defaults, 0), and no counter is below its last known value (the last read, or the fill's
+        /// baseline when not read yet). Then the join neither folds, re-seeds nor attaches again. DICE makes a new
+        /// stats object on each join (0x85F7B0 at 0x865DA2) and a new scoring record (0x8634E0, its constructor
+        /// zeroes the stats pointer +0x24 at 0x862ABF), so a second join of the local player finds a fresh object and
+        /// this guard is defensive: it keeps a re-seed from overwriting a counted object.
+        #[must_use]
+        pub fn is_repeat_fill(&self, object: usize, read: &ObjectRead) -> bool {
+            if self.fills == 0 || self.filled_by.get(&object) != Some(&self.fills) {
+                return false;
+            }
+            let Some(seen) = self.seen.get(&object) else {
+                return false;
+            };
+            let counter = |k: ValueKind| matches!(k, ValueKind::Increment | ValueKind::Decrement);
+            let held = read.iter().filter(|&(_, &(v, k))| v.is_finite() && counter(k));
+            let mut any_known = false;
+            for (name, &(value, kind)) in held {
+                let last = seen.get(name).copied().unwrap_or(0.0);
+                any_known |= last != 0.0;
+                let fell = if kind == ValueKind::Increment {
+                    value < last
+                } else {
+                    value > last
+                };
+                if fell {
+                    return false;
+                }
+            }
+            any_known
         }
 
         /// Fold a read of `object` into the round. An object never read before counts from zero (a counter in a
@@ -269,6 +319,10 @@ pub mod rules {
                 ..Observed::default()
             };
             let is_counter = |k: ValueKind| matches!(k, ValueKind::Increment | ValueKind::Decrement);
+            let all_counters_zero = read
+                .values()
+                .filter(|(v, k)| v.is_finite() && is_counter(*k))
+                .all(|(v, _)| *v == 0.0);
             let fell = |value: f32, prev: f32, kind: ValueKind| match kind {
                 ValueKind::Increment => value < prev,
                 ValueKind::Decrement => value > prev,
@@ -283,8 +337,15 @@ pub mod rules {
                 .collect();
             if first {
                 out.zeroed = fallen.len();
+                // REVIEW-RES3 N2: no zeroing seen while the fill put a non-zero counter in: this read came before
+                // DICE's zeroing, so the object still holds the seeded career and counts from it
+                out.from_seed = fallen.is_empty()
+                    && read.iter().any(|(name, &(_, kind))| {
+                        is_counter(kind) && seen.get(name).is_some_and(|&v| v != 0.0 && v.is_finite())
+                    });
             }
-            let reset = !first && is_object_reset(&fallen);
+            let from_zero = first && !out.from_seed;
+            let reset = !first && is_object_reset(&fallen, all_counters_zero);
             if reset {
                 out.resets = 1;
             }
@@ -294,7 +355,7 @@ pub mod rules {
                 }
                 let last = seen.get(name).copied().unwrap_or(0.0);
                 seen.insert(name.clone(), value);
-                let prev = if first && is_counter(kind) { 0.0 } else { last };
+                let prev = if from_zero && is_counter(kind) { 0.0 } else { last };
                 let delta = value - prev;
                 if delta == 0.0 {
                     continue;
@@ -307,7 +368,7 @@ pub mod rules {
                         } else {
                             delta > 0.0
                         };
-                        if wrong_way && (first || reset) {
+                        if wrong_way && (from_zero || reset) {
                             // below the template default on a first read, or a reset's fallen counter: re-baselined
                             continue;
                         }
@@ -419,16 +480,6 @@ pub mod rules {
             Some(server) if server != 0 => Some(server + SERVER_SCORING_OFF),
             _ => None,
         }
-    }
-
-    /// MERGE-T8 review R3-2, REVIEW-RES2 R3 / R4: a join whose scoring record (this level's, new on each level)
-    /// already holds the stats object `stats` (`record_stats`, its +0x24) is a repeat in the same level: neither
-    /// re-seeded from the file (that would overwrite the round's counts) nor attached a second time (0x866240
-    /// registers a stats listener through 0x863950 on each call). Remembered addresses are not used: a new level may
-    /// bring the scoring and stats objects back at the same addresses, with a new record whose +0x24 is 0.
-    #[must_use]
-    pub fn is_repeat_join(record_stats: Option<usize>, stats: usize) -> bool {
-        stats != 0 && record_stats == Some(stats)
     }
 
     /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
@@ -646,6 +697,10 @@ struct PersistState {
     campaign: BTreeMap<String, f32>,
     /// the multiplayer round's ledger: what the local stats object gained, not yet in `stats`
     ledger: rules::RoundLedger,
+    /// REVIEW-RES3 N4: the session each local stats object was filled in. A hand-over goes by it, not by the
+    /// single-player byte at hand-over time, so a late teardown finalize of the last session's object never writes
+    /// into the other session's file
+    filled: BTreeMap<usize, Session>,
 }
 
 /// Add the ledger's round to the career map (round ROUND-END-STATS) and, when `write`, save `stats.txt`; `why` names
@@ -738,7 +793,12 @@ static LAST_ROUND_OVER: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 /// zeroing was seen (a first read with no counter below the seeded career is a finding: it came before the zeroing).
 fn observed_text(o: &rules::Observed) -> String {
     let mut t = format!("{} reset read(s), {} score penalt(ies)", o.resets, o.penalties);
-    if o.first_read {
+    if o.from_seed {
+        t.push_str(
+            ", first read after the fill: no zeroing seen, counted from the seeded career (the read came before \
+             DICE's zeroing, REVIEW-RES3 N2)",
+        );
+    } else if o.first_read {
         t.push_str(&format!(
             ", first read after the fill: counted from 0, zeroing seen in {} counter(s)",
             o.zeroed
@@ -806,6 +866,7 @@ pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize
             campaign_path,
             campaign,
             ledger: rules::RoundLedger::default(),
+            filled: BTreeMap::new(),
         });
     }
 
@@ -1002,7 +1063,22 @@ unsafe extern "fastcall" fn detour_stats_commit(
         let name = unsafe { crate::win32::from_ansi_ptr((stats as usize + STATS_OWNER_ID_OFF + 8) as *const u8) }
             .unwrap_or_default();
         if owner == LOCAL_PLAYER_ID.load(Ordering::Relaxed) || is_local_name(&name) {
-            let session = current_session();
+            // REVIEW-RES3 N4: the session the object was filled in; the engine's byte only for an object never filled
+            let now = current_session();
+            let filled_in = STATE
+                .lock()
+                .ok()
+                .and_then(|g| g.as_ref().and_then(|st| st.filled.get(&(stats as usize)).copied()));
+            let session = filled_in.or(now);
+            if let (Some(f), Some(n)) = (filled_in, now)
+                && f != n
+            {
+                crate::log_line(&format!(
+                    "persist: a hand-over of the local stats 0x{:08X} filled in a {f:?} session arrives in a {n:?} \
+                     session: it goes by its fill (REVIEW-RES3 N4)",
+                    stats as usize
+                ));
+            }
             let c = session.map(|s| rules::commit(s, handover)).unwrap_or_default();
             let what = match handover {
                 rules::CHECKPOINT => "checkpoint",
@@ -1186,27 +1262,32 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
-    let campaign = current_session() == Some(Session::Campaign);
+    let session = current_session();
+    let campaign = session == Some(Session::Campaign);
     let scoring = unsafe { scoring_of(mgr) };
-    // review R3-2 / REVIEW-RES2 R3, R4: a repeat join in the same level. The player's scoring record is new on each
-    // level and its stats pointer (+0x24) stays 0 until the attach, so a record that already holds this stats object
-    // means this level's attach and fill are done: no second attach (0x866240 registers a stats listener through
-    // 0x863950 on each call), no re-seed (it would overwrite the round's counts), no fold. A new level, or a session
-    // change, has a new record, even when the scoring object and the stats object come back at the same addresses
-    let record_stats = scoring.and_then(|sc| unsafe { record_stats_of(sc, player) });
-    if rules::is_repeat_join(record_stats, player_stats as usize) {
+    // REVIEW-RES3 N1 (review R3-2, F7): a repeat join in the same level that finds the object already in play (the
+    // latest fill's object, no counter below its last known value). No fold, no re-seed (it would overwrite the
+    // round's counts), no second attach (0x866240 registers a stats listener through 0x863950 on each call). DICE
+    // makes a new stats object (0x85F7B0 at 0x865DA2) and a new scoring record (0x8634E0 at 0x865DD2) on each join,
+    // so a second join normally finds a fresh object and fills it like a new level's join
+    let (now_read, _) = unsafe { read_object(player_stats) };
+    let repeat = STATE.lock().ok().is_some_and(|g| {
+        g.as_ref()
+            .is_some_and(|st| st.ledger.is_repeat_fill(player_stats as usize, &now_read))
+    });
+    if repeat {
         let mut changed = 0;
-        if !campaign {
-            let (now, _) = unsafe { read_object(player_stats) };
-            if let Ok(mut g) = STATE.lock()
-                && let Some(st) = g.as_mut()
-            {
-                changed = st.ledger.observe(player_stats as usize, &now).changed;
-            }
+        if !campaign
+            && let Ok(mut g) = STATE.lock()
+            && let Some(st) = g.as_mut()
+            && st.filled.get(&(player_stats as usize)) == Some(&Session::Multiplayer)
+        {
+            changed = st.ledger.observe(player_stats as usize, &now_read).changed;
         }
         crate::log_line(&format!(
-            "persist: the local stats 0x{:08X} are already attached to this level's scoring record: no re-seed, no \
-             second attach, no fold; {changed} stat(s) changed since the last read (review R3-2, REVIEW-RES2 R3/R4)",
+            "persist: the local stats 0x{:08X} are already in play on this level (the latest fill's object, no \
+             counter below its last read): no re-seed, no second attach, no fold; {changed} stat(s) changed since the \
+             last read (REVIEW-RES3 N1)",
             player_stats as usize
         ));
         unsafe { orig(mgr, edx, player, player_stats) };
@@ -1252,43 +1333,28 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
             unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
         }
     }
-    if !campaign
-        && let Ok(mut g) = STATE.lock()
+    if let Ok(mut g) = STATE.lock()
         && let Some(st) = g.as_mut()
     {
         // the object as filled and attached is the ledger's baseline (read after the attach, which writes into the
-        // stats itself); its first read counts the round from 0 (DICE zeroes the filled counters)
+        // stats itself); its first read counts the round from 0 once DICE's zeroing is seen, else from the seed.
+        // A campaign fill is baselined too (the repeat guard), and every fill records its session (N4)
         let (read, untyped) = unsafe { read_object(player_stats) };
         st.ledger.baseline(player_stats as usize, &read);
+        if let Some(s) = session {
+            st.filled.insert(player_stats as usize, s);
+        }
         crate::log_line(&format!(
-            "persist: filled the local stats object 0x{:08X} from stats.txt: {set} set, {refused} refused (no such \
+            "persist: filled the local stats object 0x{:08X} from {}: {set} set, {refused} refused (no such \
              stat){}; read back {} stat(s), {untyped} untyped: {}",
             player_stats as usize,
+            if campaign { "stats_campaign.txt" } else { "stats.txt" },
             if attached { ", attached" } else { ", NOT attached" },
             read.len(),
             read_brief(&read)
         ));
     }
     unsafe { orig(mgr, edx, player, player_stats) };
-}
-
-/// The stats pointer (+0x24) of `player`'s record in the scoring object `scoring`, as the attach 0x866240 finds the
-/// record (0x866248 - 0x866265: index `player + 0x154` into the record array `[scoring + 8, scoring + 0xC)`); `None`
-/// when there is no record yet.
-#[cfg(target_arch = "x86")]
-unsafe fn record_stats_of(scoring: usize, player: *mut c_void) -> Option<usize> {
-    use crate::levelfix::seh::read_u32;
-    let idx = read_u32(player as usize + 0x154)? as usize;
-    let base = read_u32(scoring + 8)? as usize;
-    let end = read_u32(scoring + 0xC)? as usize;
-    if base == 0 || end <= base || idx >= (end - base) / 4 {
-        return None;
-    }
-    let record = read_u32(base + idx * 4)? as usize;
-    if record == 0 {
-        return None;
-    }
-    read_u32(record + 0x24).map(|p| p as usize)
 }
 
 /// PERS-SCORE-2 / C10 (round CODE-BUGS1): hand the filled stats object to the player's scoring record, as the
@@ -1767,31 +1833,90 @@ mod tests {
         assert_eq!(rules::ATTACH_REFLECT, 1);
     }
 
-    /// REVIEW-RES2 R3 / R4: a repeat join is told by this level's scoring record holding the stats object, never by
-    /// remembered addresses: a new level's record (stats pointer 0) attaches and fills again even when the scoring
-    /// and stats objects come back at the same addresses, and a campaign session after a multiplayer one (its own
-    /// record) is seeded from the campaign's file.
+    /// REVIEW-RES3 N1: a second join of the local player in one level that finds the object already in play (the
+    /// latest fill's object, no counter below its last read) neither folds, re-seeds nor recounts: a 7-kill round on
+    /// a 24-kill career saves 31, not 60. Wiring order as in the detour: fill (baseline), hand-overs, the second
+    /// join's guard, more hand-overs, the round end's fold.
     #[test]
-    fn a_repeat_join_is_this_level_s_record_holding_the_stats() {
-        // the same level: the record already holds the stats
-        assert!(rules::is_repeat_join(Some(0x2000), 0x2000));
-        // a new level (or a campaign session) at the same addresses: a new record, stats pointer 0
-        assert!(!rules::is_repeat_join(Some(0), 0x2000));
-        // no record yet, or a record holding other stats
-        assert!(!rules::is_repeat_join(None, 0x2000));
-        assert!(!rules::is_repeat_join(Some(0x4000), 0x2000));
-        assert!(!rules::is_repeat_join(Some(0), 0), "no stats object: never a repeat");
-        // across generations with a reused address: the fresh object is filled and baselined again, and its first
-        // read counts from 0 (not against the last level's values)
+    fn a_second_join_in_a_level_neither_re_seeds_nor_recounts_the_career() {
         use rules::ValueKind::Increment;
+        let dir = std::env::temp_dir().join(format!("bfo-stats-rejoin-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut st = PersistState {
+            stats_path: dir.join("stats.txt"),
+            stats: career(&[("kills", 24.0)]),
+            campaign_path: dir.join(rules::CAMPAIGN_FILE),
+            campaign: BTreeMap::new(),
+            ledger: rules::RoundLedger::default(),
+            filled: BTreeMap::new(),
+        };
+        let kills = |k: f32| obj(&[("kills", k, Increment)]);
+        let o = 0x2985_BE60;
+        // the join: not a repeat (never filled), fold nothing, seed 24, baseline
+        assert!(!st.ledger.is_repeat_fill(o, &kills(0.0)));
+        st.ledger.baseline(o, &kills(24.0));
+        // DICE zeroes, the round counts 5 kills: the first read counts from 0
+        st.ledger.observe(o, &kills(5.0));
+        assert_eq!(st.ledger.pending_add("kills"), 5.0);
+        // the second join in the same level finds the same object at 5: a repeat (no fold, no re-seed)
+        assert!(st.ledger.is_repeat_fill(o, &kills(5.0)));
+        st.ledger.observe(o, &kills(5.0));
+        // two more kills, then the round's end
+        st.ledger.observe(o, &kills(7.0));
+        assert!(fold_round(&mut st, "the round's end", false));
+        assert_eq!(st.stats.get("kills"), Some(&31.0));
+        // a fresh object at the same address (template defaults) is a new fill, never a repeat
+        assert!(!st.ledger.is_repeat_fill(o, &kills(0.0)));
+        // nor is the last level's object once a later fill happened
+        st.ledger.baseline(0x3000, &kills(31.0));
+        assert!(!st.ledger.is_repeat_fill(o, &kills(7.0)));
+        // an object filled and not read yet is in play while it holds the seed
+        assert!(st.ledger.is_repeat_fill(0x3000, &kills(31.0)));
+        // an empty career's object is never told from a fresh one: filled again
         let mut l = rules::RoundLedger::default();
-        let o = 0x2000;
-        l.baseline(o, &obj(&[("kills", 10.0, Increment)]));
-        l.observe(o, &obj(&[("kills", 4.0, Increment)]));
-        let _ = l.take_pending();
-        l.baseline(o, &obj(&[("kills", 14.0, Increment)]));
-        let first = l.observe(o, &obj(&[("kills", 3.0, Increment)]));
-        assert!(first.first_read);
+        l.baseline(1, &kills(0.0));
+        assert!(!l.is_repeat_fill(1, &kills(0.0)));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// REVIEW-RES3 N2: a first read with no zeroing seen of an object filled with a non-empty career (a round-over
+    /// direct read with the finalize skipped, a teardown hand-over after an early quit) counts from the seed: career
+    /// kills 24, a direct read of 26 saves 26, not 50.
+    #[test]
+    fn a_first_read_before_the_zeroing_counts_from_the_seed() {
+        use rules::ValueKind::{Increment, Set};
+        let base = career(&[("kills", 24.0), ("sc_general", 1230.0), ("elo", 1000.0)]);
+        let mut l = rules::RoundLedger::default();
+        let o = 0x1000;
+        l.baseline(
+            o,
+            &obj(&[
+                ("kills", 24.0, Increment),
+                ("sc_general", 1230.0, Increment),
+                ("sc_team", 0.0, Increment),
+                ("elo", 1000.0, Set),
+            ]),
+        );
+        let first = l.observe(
+            o,
+            &obj(&[
+                ("kills", 26.0, Increment),
+                ("sc_general", 1430.0, Increment),
+                ("sc_team", 20.0, Increment),
+                ("elo", 1000.0, Set),
+            ]),
+        );
+        assert!(first.first_read && first.from_seed);
+        assert_eq!(first.zeroed, 0);
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(after.get("kills"), Some(&26.0));
+        assert_eq!(after.get("sc_general"), Some(&1430.0));
+        assert_eq!(after.get("sc_team"), Some(&20.0));
+        // an empty career's first read counts from 0 as before (nothing to tell the zeroing by)
+        let mut l = rules::RoundLedger::default();
+        l.baseline(2, &obj(&[("kills", 0.0, Increment)]));
+        let o2 = l.observe(2, &obj(&[("kills", 3.0, Increment)]));
+        assert!(o2.first_read && !o2.from_seed);
         assert_eq!(l.pending_add("kills"), 3.0);
     }
 
@@ -1848,6 +1973,7 @@ mod tests {
                 changed: 3,
                 first_read: true,
                 zeroed: 3,
+                from_seed: false,
                 resets: 0,
                 penalties: 0
             }
@@ -1920,8 +2046,9 @@ mod tests {
         assert_eq!(after.get("sc_general"), Some(&1630.0));
     }
 
-    /// REVIEW-RES2 R2: a later read where two counters fall (a team-kill penalty on two score buckets) re-baselines
-    /// them and counts nothing again: a 6-kill round stays 6 kills.
+    /// REVIEW-RES2 R2, REVIEW-RES3 N3: a later read where two score buckets fall (a team-kill penalty on
+    /// `sc_general` and `sc_team`) counts both as penalties and never counts the round again: a 6-kill round stays 6
+    /// kills, and the score loses the 30 points.
     #[test]
     fn a_later_fall_never_counts_the_round_again() {
         use rules::ValueKind::Increment;
@@ -1951,10 +2078,25 @@ mod tests {
                 ("sc_team", 10.0, Increment),
             ]),
         );
-        assert_eq!((later.first_read, later.resets, later.changed), (false, 1, 1));
+        assert_eq!(
+            (later.first_read, later.resets, later.penalties, later.changed),
+            (false, 0, 2, 3)
+        );
         assert_eq!(l.pending_add("kills"), 6.0);
-        assert_eq!(l.pending_add("sc_general"), 400.0);
-        assert_eq!(l.pending_add("sc_team"), 20.0);
+        assert_eq!(l.pending_add("sc_general"), 380.0);
+        assert_eq!(l.pending_add("sc_team"), 10.0);
+        // a kills fall is a reset: the fallen counters re-baselined, nothing counted again
+        let reset = l.observe(
+            o,
+            &obj(&[
+                ("kills", 2.0, Increment),
+                ("sc_general", 100.0, Increment),
+                ("sc_team", 10.0, Increment),
+            ]),
+        );
+        assert_eq!((reset.resets, reset.penalties, reset.changed), (1, 0, 0));
+        assert_eq!(l.pending_add("kills"), 6.0);
+        assert_eq!(l.pending_add("sc_general"), 380.0);
     }
 
     /// The fill the engine refused (the object kept its template defaults, 0): the round's counts still add to the
@@ -2118,16 +2260,26 @@ mod tests {
         assert_eq!(l.pending_add("kills"), 4.0);
     }
 
-    /// Review F3: a lone score bucket that falls and stays above 0 is a penalty (a negative change); a counter that
-    /// falls to 0, a fallen `kills` / `deaths`, or several counters falling at once is an object reset.
+    /// Review F3, REVIEW-RES3 N3: score buckets that fall while every other counter holds are penalties (negative
+    /// changes), also several at once or down to exactly 0; a fallen `kills` / `deaths`, or a read with every counter
+    /// at 0, is an object reset.
     #[test]
     fn a_lone_score_drop_is_a_penalty_and_anything_else_a_reset() {
         use rules::ValueKind::Increment;
-        assert!(!rules::is_object_reset(&[]));
-        assert!(!rules::is_object_reset(&[("sc_team", 10.0)]));
-        assert!(rules::is_object_reset(&[("sc_team", 0.0)]));
-        assert!(rules::is_object_reset(&[("kills", 3.0)]));
-        assert!(rules::is_object_reset(&[("sc_team", 10.0), ("sc_general", 5.0)]));
+        assert!(!rules::is_object_reset(&[], false));
+        assert!(!rules::is_object_reset(&[], true));
+        assert!(!rules::is_object_reset(&[("sc_team", 10.0)], false));
+        assert!(
+            !rules::is_object_reset(&[("sc_team", 0.0)], false),
+            "a penalty to exactly 0"
+        );
+        assert!(rules::is_object_reset(&[("sc_team", 0.0)], true), "every counter at 0");
+        assert!(rules::is_object_reset(&[("kills", 3.0)], false));
+        assert!(!rules::is_object_reset(
+            &[("sc_team", 10.0), ("sc_general", 5.0)],
+            false
+        ));
+        assert!(rules::is_object_reset(&[("sc_team", 10.0), ("deaths", 1.0)], false));
         let mut l = rules::RoundLedger::default();
         let o = 1;
         l.baseline(o, &obj(&[("kills", 5.0, Increment), ("sc_team", 100.0, Increment)]));
@@ -2156,6 +2308,7 @@ mod tests {
             campaign_path: dir.join(rules::CAMPAIGN_FILE),
             campaign: BTreeMap::new(),
             ledger: rules::RoundLedger::default(),
+            filled: BTreeMap::new(),
         };
         let read = |k: f32, d: f32| obj(&[("kills", k, Increment), ("deaths", d, Increment)]);
         let (a, b) = (0xA000, 0xB000);

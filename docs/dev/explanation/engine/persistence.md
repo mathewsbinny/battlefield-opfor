@@ -4,7 +4,7 @@ type: explanation
 audience: developer
 status: current
 owner: host
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-18
 ---
 # Persistence
 
@@ -60,15 +60,27 @@ The host (`crates/opfor-host/src/persistence.rs`):
   generation and roster);
 - a round that never reached its end (quit, or a new level's join) is added on quit or at that join, once. Objects
   stay known across the join, so a late teardown hand-over of the last level's object counts only its own gain;
-- the first read of the object after its fill counts every counter from 0: DICE zeroes the counters the host
-  filled before the object's first hand-over and from then on counts only the round (live: kills 24 -> 0, time
-  272.8 -> 130), so the fill's career values are gone by the first read. The log says how many seeded counters were
-  found below their seeded value; none, with a non-empty career, is a finding (the read came before the zeroing);
-- on a later read, a counter that falls is either a score penalty or an object reset. A lone `sc_*` bucket that
-  falls and stays above 0 is a penalty (a negative change). It is a reset when a counter falls to 0, when the fallen
-  counter is not a score bucket (`kills`, `deaths` and the like never fall), or when more than one counter falls at
-  once. A reset re-baselines the fallen counters and counts nothing again; a round has none, and each reset read is
-  logged as a finding;
+- the first read of the object after its fill counts every counter from 0 when it shows DICE's zeroing: DICE
+  zeroes the counters the host filled before the object's first hand-over and from then on counts only the round
+  (live: kills 24 -> 0, time 272.8 -> 130, every first read so far). Where the zeroing happens is not settled: the
+  static candidates are the stats-arrived handler 0x86BEB0, which copies the service's answer into the player's
+  object (0x7E85A0 at 0x86BF0B: it clears the object's value tree, then copies every node), and the listener's slot
+  +0x38 (0x84F2E0: finalize, then 0x7E85A0 at 0x84F356 copies the listener's running copy at +0x130 into its
+  argument); no direct caller of either was found for an offline round. So a first read that shows no zeroing (no
+  counter below its seeded value) of an object filled with a non-empty career came before it (a round-over direct
+  read with the finalize skipped, a teardown hand-over after an early quit) and counts from the seeded values. This
+  loses at most the seeded part of a round that beat the career in every seeded counter, instead of doubling the
+  career;
+- on a later read, a counter that falls is either a score penalty or an object reset. Score buckets (`sc_*`) that
+  fall while every other counter holds are penalties (negative changes), also several at once (a team-kill costs
+  `sc_general` and `sc_team`) or down to exactly 0. It is a reset when a fallen counter is not a score bucket
+  (`kills`, `deaths` and the like never fall) or when every counter of the read is 0. A reset re-baselines the
+  fallen counters and counts nothing again; a round has none, and each reset read is logged as a finding. Left
+  over: a reset of an object whose only non-zero counters were score buckets, and that did not reach 0 everywhere,
+  counts as penalties;
+- a hand-over goes by the session the object was filled in, not by the single-player byte at the hand-over, so a
+  late teardown finalize of the last session's object never writes into the other session's file; the byte decides
+  only for an object never filled;
 - in a campaign session a finalize writes `stats_campaign.txt`, beside `stats.txt`, in the same `name=value` format;
   a checkpoint writes nothing.
 
@@ -98,12 +110,18 @@ The attach does two more things a full answer would (review of MERGE-T8):
 - it reads the stats' `score` and sends it to the player's client in a network message (0x842AD0, 0x64ECD0,
   0xC0A390): the career score the client shows. The round's score is not touched.
 
-The attach registers a stats listener each time it runs (0x863950), so the host attaches once per level: a later
-join of the local player whose scoring record (found as the attach finds it: index player +0x154 into the record
-array at scoring +8) already holds this stats object at +0x24 skips the attach, the re-seed from the file (which
-would overwrite the kills the round has already counted) and the fold. Each level's record is new, with its stats
-pointer at 0 until the attach, so a new level or a campaign session is always attached and filled again, even when
-the scoring and stats objects come back at the same addresses.
+The attach registers a stats listener each time it runs (0x863950). Each join of a player makes a new stats object
+(0x85F7B0 at 0x865DA2, stored under the player's key, so the key then finds it) and a new scoring record (0x8634E0
+at 0x865DD2; its constructor zeroes the stats pointer +0x24 at 0x862ABF), and `Unlocks::compute(player, 0)` at the
+end of the join handler 0x865D70 is where the host fills and attaches. The join handler runs from 0x653930 whenever
+the connection's player exists (0x653C31), and 0x653930 runs from 0x653CA0, which the message handler at 0x839D00
+(vtable 0x1432EB0) calls: nothing in that path stops a second run for the same player in one level, though the live
+logs show one join per level. A second join therefore normally finds a fresh object and fills it like a new level's
+join. As a guard, a join that finds the latest fill's object still in play (at least one counter non-zero when last
+known, none below its last read or its fill) skips the attach, the re-seed from the file (which would overwrite the
+kills the round has already counted) and the fold. A fresh object at a reused address holds its template defaults,
+below the last read, so it is filled again; an empty career's object cannot be told from a fresh one and is filled
+again (nothing to double).
 
 ### Where each game's data goes
 | Data | BFBC2 and Vietnam | BFBC1 | BF1943 | BF1943+ |
