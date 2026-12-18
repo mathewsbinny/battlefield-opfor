@@ -1324,6 +1324,8 @@ impl OpforNemesisAdapter {
 
     /// Runs the level's bots on causeway: the bridge becomes the manager's `NavWorld` (round CW13).
     pub fn install_causeway(&mut self, nav: NavHandle) {
+        // the new bridge's failed-plan memo counters start at zero (re-review BOT-PERF-0b N2)
+        lock_diag::memo_reset();
         self.manager.set_nav_world(Box::new(nav.world()));
         self.nav = Some(nav);
     }
@@ -3757,11 +3759,28 @@ pub(crate) mod lock_diag {
         MEMO_MISSES.store(misses, Ordering::Relaxed);
     }
 
-    /// Since the last line; a new level's bridge starts its counters at zero again.
-    fn delta(now: &AtomicU64, logged: &AtomicU64) -> u64 {
+    /// The previous level's counts not yet logged when a new level's bridge installed (re-review BOT-PERF-0b N2).
+    static MEMO_HITS_CARRY: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES_CARRY: AtomicU64 = AtomicU64::new(0);
+
+    /// A new level's bridge is installed: its counters start at zero, so the old level's unlogged counts are carried
+    /// into the next line and the baselines reset.
+    pub fn memo_reset() {
+        for (now, logged, carry) in [
+            (&MEMO_HITS, &MEMO_HITS_LOGGED, &MEMO_HITS_CARRY),
+            (&MEMO_MISSES, &MEMO_MISSES_LOGGED, &MEMO_MISSES_CARRY),
+        ] {
+            let n = now.swap(0, Ordering::Relaxed);
+            let l = logged.swap(0, Ordering::Relaxed);
+            carry.fetch_add(n.saturating_sub(l), Ordering::Relaxed);
+        }
+    }
+
+    /// Since the last line, with any carried counts of the previous level.
+    fn delta(now: &AtomicU64, logged: &AtomicU64, carry: &AtomicU64) -> u64 {
         let n = now.load(Ordering::Relaxed);
         let l = logged.swap(n, Ordering::Relaxed);
-        if n >= l { n - l } else { n }
+        n.saturating_sub(l) + carry.swap(0, Ordering::Relaxed)
     }
 
     /// Notes that `site` now holds the bot state on this thread.
@@ -3820,8 +3839,8 @@ pub(crate) mod lock_diag {
             tid(),
             sum_us as f64 / 1000.0 / f64::from(steps.max(1)),
             STEPS_OVER_FRAME.swap(0, Ordering::Relaxed),
-            delta(&MEMO_HITS, &MEMO_HITS_LOGGED),
-            delta(&MEMO_MISSES, &MEMO_MISSES_LOGGED),
+            delta(&MEMO_HITS, &MEMO_HITS_LOGGED, &MEMO_HITS_CARRY),
+            delta(&MEMO_MISSES, &MEMO_MISSES_LOGGED, &MEMO_MISSES_CARRY),
         )
     }
 }
