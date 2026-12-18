@@ -406,6 +406,39 @@ each known flag on its own, so bits 16 to 18 map to no game input.
     in every era as seatbelts
   ([`lf.vo.sp_af82b0_guard`, `lf.vo.sp_6c47fc_guard`](host-patches/levelfix-vo.md#lf-vo-sp_6c47fc_guard)); their
   exit hit counts must be 0.
+- **The level hold (STALE-PTR-2).** From a level's teardown until a new level has loaded and is live, no squad order,
+  target scan, bot spawn, join, leave, name check or capture-point discovery reaches the game
+  (`bot_squads::LevelHold`; MERGE-RES F1: an order in that window faulted in the order handler 0x659400 on the dying
+  level's capture point).
+  - **Teardown.** The bots DLL detours the server level destructor 0x570CF0. It is the only path: its one caller is
+    the scalar-deleting destructor 0x574F90, which only the server level's vtable 0x01418700 references. The detour
+    holds at the entry, before any member is freed, on whatever thread runs it (the server thread at a round end,
+    the main thread at a quit to the menu). It then waits, bounded at 64 sleeps of 1 ms (about 1 s at worst), for
+    the bots' game-call section of a server player update that was under way on another thread when the teardown
+    began; a section that begins later sees the hold, so the next player's update does not extend the wait. The
+    section covers the whole of the player update's game calls: the hold's own tick, squad orders and scans, team
+    balance joins and leaves, spawns, name checks, soldier and seat reads, the seat takeover and capture-point
+    discovery. Each checks the hold inside it. The site is listed in `patch_sites_check.rs`'s `PENDING_SUITE`.
+  - **Lift.** The server level load 0x574FB0 detour now also sees the load return (it calls the original with the
+    same five arguments). The hold is keyed by the level object, not by the order of events: with threaded loading
+    the next level's load can enter before the old level's destructor. It lifts once the last returned load's level
+    object was not torn down, is the server's live level (the server object's +0x9C), and its generation is shown
+    live: the human's join (or the alive clock), or the spawn gate opening. While held, only the hold's own tick asks
+    the gate (at most every 0.1 s), and only after that load, so a session with no human opens it on the timeout
+    counted from the load. A load that fails while the server keeps its old level never lifts the hold: it lasts
+    until the next load returns, with the 30 s reminder in the log. BFBC2 drops to the menu on a failed load, so
+    this is not expected in play.
+  - **RoundOver and boot.** The round-over handler holds before the round-end bump, until that bump's generation is
+    live; a teardown after it holds on its own terms. With both detours in, the menu before the first level is held
+    like a reload. Without both, only round-over holds.
+  - **Log lines.** These are JSON. All hold state is atomic. There are no escapes; the only bound is the teardown's
+    wait, about 1 s:
+    - `{"ev":"level_hold","kind":"held","cause":"teardown|round_over",...}` when a hold starts. The teardown line
+      carries the level object, the game context's owner, the level's own +0x84, the thread and the wait.
+    - `"kind":"still_held"` every 30 s while held.
+    - `"kind":"lifted"` when the hold lifts.
+    - `{"ev":"level_load","kind":"done",...}` at each load's return.
+    - `{"ev":"level_live","generation":N,...}` once per generation, the marker live plans wait on.
 - **Ammunition from the fallen (BOT-42, BF1943).** BF1943's own data gives primaries and pistols endless reserves
   (`NumberOfMagazines` -1) and refills its gadgets by itself; on that data no bot runs dry. The installed BF1943 carries
   BFBC2-convention magazines (Garand 8 x 6, Thompson 30 x 4, pistols 7 x 4) and its kits drop a bag at death that

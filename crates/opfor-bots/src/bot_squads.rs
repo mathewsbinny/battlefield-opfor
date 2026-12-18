@@ -37,6 +37,8 @@
 //! `user/commands.ini`); nemesis behaves the same either way.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 
 use nemesis_ai::{CommsEvent, MemberId, MemberObservation, OrderKind, RequestKind, SquadAction};
 use nemesis_proto::{AgentId, FactionId, ZoneId};
@@ -632,6 +634,372 @@ impl SpawnGate {
     pub fn halted_at(&self) -> Option<usize> {
         self.halted_at
     }
+
+    /// Whether the gate opened on `level`: the level was shown live (a halted gate does not count: a spawn fault on
+    /// a dying level must not lift a hold; review REVIEW-SP2 N2).
+    pub fn open_on(&self, level: LevelGen) -> bool {
+        self.level == level && self.open.is_some() && self.halted_at.is_none()
+    }
+}
+
+/// What holds the level ([`LevelHold`]; the `cause` of a `level_hold` line).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldCause {
+    /// No server level load has completed since the hooks went in (the menu before the first level).
+    Boot,
+    /// The server level destructor 0x570CF0 was entered: the level's members are freed from here on.
+    Teardown,
+    /// The scoring object's RoundOver handler 0x86FAD0 (the round's end; the level may be torn down after it).
+    RoundOver,
+}
+
+impl HoldCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Boot => "boot",
+            Self::Teardown => "teardown",
+            Self::RoundOver => "round_over",
+        }
+    }
+}
+
+/// A held level's reminder period.
+pub const HOLD_REMIND_S: f32 = 30.0;
+/// The most 1 ms sleeps a teardown waits for squad game calls under way on another thread ([`LevelHold::drain`];
+/// with the system timer's ~16 ms granularity, about one second at worst).
+pub const HOLD_DRAIN_STEPS: u32 = 64;
+
+/// "None" in the hold's packed words.
+const HOLD_NONE: u64 = u64::MAX;
+
+/// A load's level in one word (review REVIEW-SP5 SF2): its generation (high half), its level object (low half,
+/// bit 0 clear: a C++ object with a vtable is at least 4-aligned) and bit 0 set once that object was torn down. One
+/// word, so a load's store and a teardown's mark (a compare-exchange) can never interleave half-way.
+const fn level_pack(level: LevelGen, obj: usize) -> u64 {
+    ((level as u64) << 32) | (obj as u32 & !1) as u64
+}
+
+/// The packed level's object (bit 0 clear).
+const fn packed_obj(w: u64) -> u32 {
+    w as u32 & !1
+}
+
+/// Whether the packed level's object was torn down.
+const fn level_torn(w: u64) -> bool {
+    w & 1 != 0
+}
+
+/// A generation and a count in one word.
+const fn hold_pack(level: LevelGen, n: u32) -> u64 {
+    ((level as u64) << 32) | n as u64
+}
+
+/// The packed word's generation and count.
+const fn hold_unpack(w: u64) -> (LevelGen, u32) {
+    ((w >> 32) as u32, w as u32)
+}
+
+/// Round STALE-PTR-2 (MERGE-RES F1, reviews REVIEW-SP3/SP4): squad orders, target scans, bot spawns, joins and leaves
+/// held from a level's teardown until a new level has loaded, is the server's live level and is shown live.
+/// Lock-free: the destructor's detour runs on whatever thread frees the level, so every field is an atomic (no lock
+/// that could wait on one the server thread holds).
+///
+/// - Teardown (exact): the server level destructor 0x570CF0 is the one choke point of every teardown (its only
+///   caller is the scalar-deleting destructor 0x574F90, reached only through the server level's vtable 0x01418700);
+///   its detour counts the entry ([`Self::on_teardown`], with the level object) before any member is freed, then
+///   waits (bounded) for game calls under way on another thread ([`Self::drain`]).
+/// - Keyed by the level object, not by ordering (review REVIEW-SP4 SF1): the level load 0x574FB0 runs on the level
+///   object it loads ([`Self::on_load_entry`], [`Self::on_load_done`]). With threaded loading the next level's load
+///   may enter before the old level's destructor; a teardown of another object does not spoil it. Only a teardown of
+///   the loaded level itself does (a cancelled load, a quit), and then the next load is waited for.
+/// - Lift: the last returned load's level was not torn down, it is the server's live level (the caller reads the
+///   server's +0x9C; review REVIEW-SP4 N3), and its generation (or a later one) is shown live.
+/// - RoundOver: taken before the round-end generation bump, bound to that bump's generation; a live read on the
+///   dying generation never lifts it. A teardown after it holds on its own terms.
+/// - Boot: armed with both hooks in, the first level is held like a reloaded one. Without both hooks no teardown or
+///   boot hold is taken (it could never lift).
+/// - A load that fails while the server keeps the old level never lifts the hold (no returned load is the live level);
+///   it lasts until the next load, with the reminder (review REVIEW-SP5 NIT6; BFBC2 drops to the menu on a failed
+///   load).
+#[derive(Debug)]
+pub struct LevelHold {
+    armed: AtomicBool,
+    boot: AtomicBool,
+    /// Destructor entries, and the count the last lift covered.
+    teardowns: AtomicU32,
+    lifted: AtomicU32,
+    /// The RoundOver bound (`hold_pack(generation, 0)`), or `HOLD_NONE`.
+    round_over: AtomicU64,
+    /// The level load under way ([`level_pack`]: generation, level object, torn down since), or `HOLD_NONE`.
+    entered: AtomicU64,
+    /// The last load returned ([`level_pack`]), or `HOLD_NONE`.
+    done: AtomicU64,
+    lifts: AtomicU32,
+    /// The generation the level-live marker was given for, or `HOLD_NONE`.
+    marked: AtomicU64,
+    /// The bots' game-call section: `hold_pack(entry sequence, thread)` (thread 0: none). Each outermost entry takes
+    /// a new sequence number, so a teardown waits only for the section under way when it began (review
+    /// REVIEW-SP5 SF3), not for later ones (they see the hold).
+    calls: AtomicU64,
+    /// The section's nesting depth (its own thread only; review REVIEW-SP5 NIT5).
+    depth: AtomicU32,
+    /// Server-thread reminder clock (`f32` bits; `NaN` while not held).
+    held_since: AtomicU32,
+    reminded: AtomicU32,
+}
+
+impl Default for LevelHold {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LevelHold {
+    /// Nothing held, not armed (usable in a `static`).
+    pub const fn new() -> Self {
+        Self {
+            armed: AtomicBool::new(false),
+            boot: AtomicBool::new(false),
+            teardowns: AtomicU32::new(0),
+            lifted: AtomicU32::new(0),
+            round_over: AtomicU64::new(HOLD_NONE),
+            entered: AtomicU64::new(HOLD_NONE),
+            done: AtomicU64::new(HOLD_NONE),
+            lifts: AtomicU32::new(0),
+            marked: AtomicU64::new(HOLD_NONE),
+            calls: AtomicU64::new(0),
+            depth: AtomicU32::new(0),
+            held_since: AtomicU32::new(f32::NAN.to_bits()),
+            reminded: AtomicU32::new(0),
+        }
+    }
+
+    /// Both detours are in (the destructor's and the level load's): teardowns hold from now on, and the level
+    /// before the first completed load is held (boot).
+    pub fn arm(&self) {
+        if !self.armed.swap(true, SeqCst) && self.done.load(SeqCst) == HOLD_NONE {
+            self.boot.store(true, SeqCst);
+        }
+    }
+
+    /// The destructor's entry on `level_obj` (any thread). `true` when this started a hold.
+    pub fn on_teardown(&self, level_obj: usize) -> bool {
+        if !self.armed.load(SeqCst) {
+            return false;
+        }
+        let was = self.held();
+        self.teardowns.fetch_add(1, SeqCst);
+        let obj = level_obj as u32 & !1;
+        // the entered load first: a load's return copies it to `done` and then looks at it again
+        for slot in [&self.entered, &self.done] {
+            let _ = slot.try_update(SeqCst, SeqCst, |w| {
+                (w != HOLD_NONE && packed_obj(w) == obj && !level_torn(w)).then_some(w | 1)
+            });
+        }
+        !was
+    }
+
+    /// After [`Self::on_teardown`] on thread `tid`: wait (`wait` once per step, at most `max_steps` steps) until the
+    /// bots' game-call section under way on another thread when this began has ended (a section that began after
+    /// [`Self::on_teardown`] sees the hold, so it is not waited for). The steps waited, or `None` when the wait ran
+    /// out (the calls under way are let finish: never a hang). A section on `tid` itself is not waited for.
+    pub fn drain(&self, tid: u32, max_steps: u32, mut wait: impl FnMut()) -> Option<u32> {
+        let first = self.calls.load(SeqCst);
+        let owner = hold_unpack(first).1;
+        if owner == 0 || owner == tid {
+            return Some(0);
+        }
+        for step in 1..=max_steps {
+            wait();
+            if self.calls.load(SeqCst) != first {
+                return Some(step);
+            }
+        }
+        None
+    }
+
+    /// The RoundOver handler, before the round-end bump to `until`. `true` when this started a hold. An earlier
+    /// bound still pending gives way to the later one.
+    pub fn on_round_over(&self, until: LevelGen) -> bool {
+        let was = self.held();
+        let _ = self.round_over.try_update(SeqCst, SeqCst, |w| {
+            if w != HOLD_NONE && level_newer(hold_unpack(w).0, until) {
+                None
+            } else {
+                Some(hold_pack(until, 0))
+            }
+        });
+        !was
+    }
+
+    /// The server level load's entry on `level_obj`, after its generation bump to `level`.
+    /// One write: a teardown of the old object racing it marks the old word or nothing, never the new one.
+    pub fn on_load_entry(&self, level: LevelGen, level_obj: usize) {
+        self.entered.store(level_pack(level, level_obj), SeqCst);
+    }
+
+    /// The server level load returned: its generation (`None` without an entry seen).
+    pub fn on_load_done(&self) -> Option<LevelGen> {
+        self.load_done_with(|| {})
+    }
+
+    /// [`Self::on_load_done`] with `between` run after its read of the entered load and before its store (a test's
+    /// interleaving).
+    fn load_done_with(&self, between: impl FnOnce()) -> Option<LevelGen> {
+        let e = self.entered.load(SeqCst);
+        if e == HOLD_NONE {
+            return None;
+        }
+        between();
+        self.done.store(e, SeqCst);
+        // a teardown of this object that marked `entered` after the read above but looked at `done` before the
+        // store is carried over (the teardown marks `entered` then reads `done`; this stores `done` then reads
+        // `entered`: one of the two sees the other)
+        if !level_torn(e) && self.entered.load(SeqCst) == e | 1 {
+            let _ = self.done.compare_exchange(e, e | 1, SeqCst, SeqCst);
+        }
+        Some(hold_unpack(e).0)
+    }
+
+    /// The level object of the last returned load (0 before any).
+    pub fn loaded_level(&self) -> usize {
+        let d = self.done.load(SeqCst);
+        if d == HOLD_NONE { 0 } else { packed_obj(d) as usize }
+    }
+
+    /// The level load under way (the last entered): its generation and level object, `None` before any.
+    pub fn entered_level(&self) -> Option<(LevelGen, usize)> {
+        let e = self.entered.load(SeqCst);
+        (e != HOLD_NONE).then(|| (hold_unpack(e).0, packed_obj(e) as usize))
+    }
+
+    /// Whether anything is held.
+    pub fn held(&self) -> bool {
+        self.boot.load(SeqCst)
+            || self.teardowns.load(SeqCst) != self.lifted.load(SeqCst)
+            || self.round_over.load(SeqCst) != HOLD_NONE
+    }
+
+    /// What is held now (the teardown before the others), for the log.
+    pub fn cause(&self) -> Option<HoldCause> {
+        if self.teardowns.load(SeqCst) != self.lifted.load(SeqCst) {
+            Some(HoldCause::Teardown)
+        } else if self.boot.load(SeqCst) {
+            Some(HoldCause::Boot)
+        } else if self.round_over.load(SeqCst) != HOLD_NONE {
+            Some(HoldCause::RoundOver)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the level of `level` exists and is the server's: no teardown or boot pending, or the last returned
+    /// load's level object was not torn down, `server_live` (the server's live level, its +0x9C) is that object, and
+    /// `level` is its generation or a later one. The caller asks the spawn gate only then.
+    pub fn loaded_for(&self, level: LevelGen, server_live: usize) -> bool {
+        if self.teardowns.load(SeqCst) == self.lifted.load(SeqCst) && !self.boot.load(SeqCst) {
+            return true;
+        }
+        let d = self.done.load(SeqCst);
+        d != HOLD_NONE
+            && !level_torn(d)
+            && server_live != 0
+            && server_live as u32 == packed_obj(d)
+            && !level_newer(hold_unpack(d).0, level)
+    }
+
+    /// `level` was read live (the human's join or alive clock, or the spawn gate opened, on that generation), with
+    /// `server_live` the server's live level object: clear what that ends. `true` when the hold lifted.
+    pub fn release(&self, level: LevelGen, live: bool, server_live: usize) -> bool {
+        if !live || !self.held() {
+            return false;
+        }
+        let mut clear = true;
+        let t = self.teardowns.load(SeqCst);
+        let l = self.lifted.load(SeqCst);
+        if t != l || self.boot.load(SeqCst) {
+            if self.loaded_for(level, server_live) {
+                // a teardown since the reads above stays held (the count moved past `t`)
+                clear &= self.lifted.compare_exchange(l, t, SeqCst, SeqCst).is_ok();
+                self.boot.store(false, SeqCst);
+            } else {
+                clear = false;
+            }
+        }
+        let ro = self.round_over.load(SeqCst);
+        if ro != HOLD_NONE {
+            if level_newer(hold_unpack(ro).0, level) {
+                clear = false;
+            } else {
+                clear &= self.round_over.compare_exchange(ro, HOLD_NONE, SeqCst, SeqCst).is_ok();
+            }
+        }
+        if clear && !self.held() {
+            self.lifts.fetch_add(1, SeqCst);
+            return true;
+        }
+        false
+    }
+
+    /// Lifts so far (the squad poller drops what it read before a lift).
+    pub fn lifts(&self) -> u32 {
+        self.lifts.load(SeqCst)
+    }
+
+    /// Destructor entries so far (the caches go at each one).
+    pub fn teardowns(&self) -> u32 {
+        self.teardowns.load(SeqCst)
+    }
+
+    /// The bots' game-call section starts on thread `tid` (nonzero), whatever is held: every game call inside it
+    /// checks [`Self::held`] after this, so the teardown's [`Self::drain`] sees the section or the call sees the hold
+    /// (both sides `SeqCst`). One thread enters it (the server player update's); a nested entry on that thread (a
+    /// game call re-entering the update) only deepens it, the outermost one keeps the section (review
+    /// REVIEW-SP5 NIT5).
+    pub fn enter_calls(&self, tid: u32) {
+        if self.depth.fetch_add(1, SeqCst) == 0 {
+            let seq = hold_unpack(self.calls.load(SeqCst)).0.wrapping_add(1);
+            self.calls.store(hold_pack(seq, tid), SeqCst);
+        }
+    }
+
+    /// The bots' game-call section (one level of it) ended.
+    pub fn leave_calls(&self) {
+        let before = self.depth.try_update(SeqCst, SeqCst, |d| d.checked_sub(1));
+        if before == Ok(1) {
+            let seq = hold_unpack(self.calls.load(SeqCst)).0;
+            self.calls.store(hold_pack(seq, 0), SeqCst);
+        }
+    }
+
+    /// Server thread: the seconds held when a reminder is due ([`HOLD_REMIND_S`]); the clock restarts each hold.
+    pub fn remind_due(&self, now: f32) -> Option<f32> {
+        if !self.held() {
+            self.held_since.store(f32::NAN.to_bits(), SeqCst);
+            return None;
+        }
+        let since = f32::from_bits(self.held_since.load(SeqCst));
+        if since.is_nan() {
+            self.held_since.store(now.to_bits(), SeqCst);
+            self.reminded.store(now.to_bits(), SeqCst);
+            return None;
+        }
+        if now - f32::from_bits(self.reminded.load(SeqCst)) >= HOLD_REMIND_S {
+            self.reminded.store(now.to_bits(), SeqCst);
+            return Some(now - since);
+        }
+        None
+    }
+
+    /// The level-live marker for `level` (once per generation, `live` and nothing held): `true` to log it.
+    pub fn mark_live(&self, level: LevelGen, live: bool) -> bool {
+        live && !self.held() && self.marked.swap(level as u64, SeqCst) != level as u64
+    }
+
+    /// Whether the marker was given for `level`.
+    pub fn marked_on(&self, level: LevelGen) -> bool {
+        self.marked.load(SeqCst) == level as u64
+    }
 }
 
 /// "The body is inside the engine's spawn call" for the SEH-guarded spawn (EXIT-CRASH-FIX-2): a static atomic depth,
@@ -932,6 +1300,13 @@ impl SquadPoller {
     /// The level generation the poller holds.
     pub fn level(&self) -> LevelGen {
         self.level
+    }
+
+    /// Drops every order target and restarts the target scans (round STALE-PTR-2: at each lift of the level hold,
+    /// so no target read before or during a hold is used after it).
+    pub fn drop_targets(&mut self) {
+        self.targets.clear();
+        self.target_scans = 0;
     }
 
     /// Whether a capture point scan should register targets now: no target on this generation yet and fewer than
@@ -2719,5 +3094,373 @@ mod tests {
     fn bf1943_vanilla_bots_reach_three_kits() {
         assert_eq!(era_kits(opfor_vfs::ModeId::Bf1943), [0, 1, 2]);
         assert_eq!(clamp_kit_index(3, 3), 0);
+    }
+
+    /// The level object of generation `g` in the tests.
+    const fn obj(g: LevelGen) -> usize {
+        // wrapping: the same distinct, aligned objects on a 32-bit target (u32::MAX -> 0x0FFF_F000)
+        0x1000_0000usize.wrapping_add((g as usize).wrapping_mul(0x1000))
+    }
+
+    /// A load of generation `g` on its own object, entered and returned.
+    fn load(h: &LevelHold, g: LevelGen) {
+        h.on_load_entry(g, obj(g));
+        assert_eq!(h.on_load_done(), Some(g));
+    }
+
+    /// A hold armed and live on `level` after its first load (the boot hold lifted).
+    fn live_hold(level: LevelGen) -> LevelHold {
+        let h = LevelHold::new();
+        h.arm();
+        assert_eq!(h.cause(), Some(HoldCause::Boot));
+        h.on_load_entry(level, obj(level));
+        assert!(!h.release(level, true, obj(level)), "the load has not returned yet");
+        assert_eq!(h.on_load_done(), Some(level));
+        assert!(
+            !h.release(level, true, 0),
+            "not the server's live level yet (review REVIEW-SP4 N3)"
+        );
+        assert!(h.release(level, true, obj(level)));
+        assert!(h.mark_live(level, true));
+        assert!(!h.held());
+        h
+    }
+
+    /// STALE-PTR-2 / REVIEW-SP3: the destructor holds at once, on any generation; neither the dying generation's
+    /// live reads nor a load still under way lift it; the new level's load returning, its level the server's live one
+    /// and its generation live do.
+    #[test]
+    fn a_teardown_holds_until_a_new_load_has_returned_and_its_level_is_live() {
+        let h = live_hold(1);
+        assert!(h.on_teardown(obj(1)));
+        assert_eq!(h.cause(), Some(HoldCause::Teardown));
+        for _ in 0..1000 {
+            assert!(
+                !h.release(1, true, obj(1)),
+                "the dying generation's gate or human never lifts it"
+            );
+        }
+        h.on_load_entry(2, obj(2));
+        assert!(!h.loaded_for(2, obj(2)));
+        assert!(!h.release(2, true, obj(2)), "a load under way does not lift it");
+        assert_eq!(h.on_load_done(), Some(2));
+        assert!(!h.loaded_for(2, obj(1)), "the server still names the old level");
+        assert!(h.loaded_for(2, obj(2)));
+        assert!(
+            !h.release(1, true, obj(2)),
+            "a live read of the older generation does not lift it"
+        );
+        assert!(!h.release(2, false, obj(2)));
+        assert!(h.release(2, true, obj(2)));
+        assert!(!h.held());
+        assert_eq!(h.lifts(), 2);
+        assert!(h.mark_live(2, true));
+        assert!(!h.mark_live(2, true), "one marker per generation");
+    }
+
+    /// REVIEW-SP3 NEW-SF1: a quit to the menu, a long menu wait, then the same map hosted again (the new level may
+    /// even reuse the old object's address: the entry resets what was torn). Nothing times out.
+    #[test]
+    fn quit_then_a_long_menu_wait_then_the_same_map_holds_until_the_new_load() {
+        let h = live_hold(4);
+        assert!(h.on_teardown(obj(4)));
+        for _ in 0..600 {
+            assert!(!h.release(4, true, obj(4)));
+        }
+        h.on_load_entry(5, obj(4));
+        h.on_load_done();
+        assert!(h.release(5, true, obj(4)));
+    }
+
+    /// REVIEW-SP4 SF1: with threaded loading the next level's load may enter before the old level's destructor runs;
+    /// the old object's teardown holds only until the new level is live.
+    #[test]
+    fn an_older_level_torn_down_after_the_new_load_entered_does_not_spoil_it() {
+        let h = live_hold(1);
+        h.on_load_entry(2, obj(2));
+        assert!(h.on_teardown(obj(1)), "nothing was held: the teardown holds now");
+        assert!(!h.release(2, true, obj(2)), "the new load has not returned");
+        h.on_load_done();
+        assert!(h.release(2, true, obj(2)));
+        // and the older object torn down after the new load returned
+        let h = live_hold(1);
+        load(&h, 2);
+        assert!(h.on_teardown(obj(1)));
+        assert!(h.release(2, true, obj(2)));
+    }
+
+    /// REVIEW-SP5 SF2: the old level's teardown on another thread, on either side of the new load's entry, never
+    /// counts the new level as torn (the entry is one write of generation, object and flag).
+    #[test]
+    fn the_old_levels_teardown_around_the_new_entry_never_marks_the_new_level() {
+        for before_entry in [true, false] {
+            let h = live_hold(1);
+            if before_entry {
+                h.on_teardown(obj(1));
+            }
+            h.on_load_entry(2, obj(2));
+            if !before_entry {
+                h.on_teardown(obj(1));
+            }
+            assert_eq!(h.entered_level(), Some((2, obj(2))));
+            assert_eq!(
+                h.load_done_with(|| assert!(!h.on_teardown(obj(1)), "already held")),
+                Some(2)
+            );
+            assert!(h.loaded_for(2, obj(2)), "before_entry {before_entry}");
+            assert!(h.release(2, true, obj(2)), "before_entry {before_entry}");
+        }
+    }
+
+    /// REVIEW-SP5 SF2: the new level's own teardown between the load's return reading the entry and storing it is
+    /// carried over (the teardown found the old level in `done`).
+    #[test]
+    fn the_new_levels_teardown_during_the_loads_return_is_kept() {
+        let h = live_hold(1);
+        h.on_load_entry(2, obj(2));
+        assert_eq!(h.load_done_with(|| assert!(h.on_teardown(obj(2)))), Some(2));
+        assert_eq!(h.loaded_level(), obj(2));
+        assert!(!h.loaded_for(2, obj(2)));
+        assert!(!h.release(2, true, obj(2)), "torn down during its return");
+        load(&h, 3);
+        assert!(h.release(3, true, obj(3)));
+    }
+
+    /// The loaded level itself torn down (a cancelled load, a quit) holds until another load.
+    #[test]
+    fn the_loaded_level_torn_down_waits_for_the_next_load() {
+        let h = live_hold(1);
+        h.on_load_entry(2, obj(2));
+        h.on_teardown(obj(2));
+        h.on_load_done();
+        assert!(!h.loaded_for(2, obj(2)));
+        assert!(!h.release(2, true, obj(2)), "torn down during its load");
+        let h = live_hold(1);
+        load(&h, 2);
+        h.on_teardown(obj(1));
+        h.on_teardown(obj(2));
+        assert!(!h.release(2, true, obj(2)), "torn down after its load");
+        load(&h, 3);
+        assert!(h.release(3, true, obj(3)));
+    }
+
+    /// REVIEW-SP3 NEW-SF2: the hold does not depend on any read during the teardown: a generation change alone (no
+    /// load returned) keeps it.
+    #[test]
+    fn a_generation_change_without_a_returned_load_keeps_the_hold() {
+        let h = live_hold(1);
+        assert!(h.on_teardown(obj(1)));
+        for g in 2..6 {
+            assert!(!h.release(g, true, obj(1)));
+        }
+        assert!(h.held());
+    }
+
+    /// REVIEW-SP3 NEW-SF1 (b): RoundOver is taken before the bump; live reads of the round's own generation never lift
+    /// it; the round-end generation's lifts it when no teardown came (a restart without a reload); with a teardown,
+    /// only the reload does.
+    #[test]
+    fn round_over_before_the_bump_never_lifts_on_the_dying_generation() {
+        let h = live_hold(7);
+        assert!(h.on_round_over(8));
+        assert_eq!(h.cause(), Some(HoldCause::RoundOver));
+        for _ in 0..1000 {
+            assert!(!h.release(7, true, obj(7)));
+        }
+        assert!(
+            h.release(8, true, obj(7)),
+            "a restart without a reload: the next generation live"
+        );
+
+        let h = live_hold(7);
+        assert!(h.on_round_over(8));
+        assert!(!h.on_teardown(obj(7)), "already held");
+        assert_eq!(h.cause(), Some(HoldCause::Teardown));
+        assert!(
+            !h.release(8, true, obj(7)),
+            "the round-end generation is not the reload"
+        );
+        load(&h, 9);
+        assert!(h.release(9, true, obj(9)));
+        assert!(!h.held());
+    }
+
+    /// A RoundOver bound already pending keeps the later of the two.
+    #[test]
+    fn round_over_keeps_the_later_bound() {
+        let h = live_hold(1);
+        h.on_round_over(5);
+        h.on_round_over(3);
+        assert!(!h.release(4, true, obj(1)));
+        assert!(h.release(5, true, obj(1)));
+    }
+
+    /// A wrapping generation.
+    #[test]
+    fn the_hold_follows_a_wrapping_generation() {
+        let h = live_hold(u32::MAX);
+        assert!(h.on_round_over(0));
+        assert!(!h.release(u32::MAX, true, obj(u32::MAX)));
+        assert!(!h.on_teardown(obj(u32::MAX)), "already held by RoundOver");
+        load(&h, 1);
+        assert!(!h.release(u32::MAX, true, obj(1)));
+        assert!(h.release(1, true, obj(1)));
+    }
+
+    /// Without both detours nothing but RoundOver holds (a teardown hold could never lift).
+    #[test]
+    fn unarmed_the_teardown_does_not_hold() {
+        let h = LevelHold::new();
+        assert!(!h.held());
+        assert!(!h.on_teardown(obj(1)));
+        assert!(!h.held());
+        assert!(h.loaded_for(3, 0));
+        assert!(h.mark_live(3, true));
+    }
+
+    /// The teardown waits a bounded time for a game-call section on another thread, never for one on its own.
+    #[test]
+    fn the_teardown_waits_for_a_section_under_way_on_another_thread() {
+        let h = live_hold(1);
+        h.enter_calls(11);
+        let mut waits = 0;
+        assert_eq!(
+            h.drain(22, 3, || waits += 1),
+            None,
+            "still inside after the bound: not a hang"
+        );
+        assert_eq!(waits, 3);
+        assert_eq!(h.drain(11, 3, || panic!("its own thread")), Some(0));
+        h.leave_calls();
+        assert_eq!(h.drain(22, 3, || panic!("nothing under way")), Some(0));
+    }
+
+    /// REVIEW-SP5 SF3: the bounded path. A section that ends and a new one that begins (the next player's update)
+    /// ends the wait: the new one began after the teardown and sees the hold. Only the same section running on
+    /// runs the wait out.
+    #[test]
+    fn the_teardown_waits_only_for_the_section_under_way_when_it_began() {
+        let h = live_hold(1);
+        h.enter_calls(11);
+        h.on_teardown(obj(1));
+        let mut waits = 0;
+        let got = h.drain(22, 64, || {
+            waits += 1;
+            if waits == 2 {
+                h.leave_calls();
+                h.enter_calls(11);
+                assert!(h.held(), "the new section sees the hold");
+            }
+        });
+        assert_eq!(got, Some(2), "not until the thread is out of sections");
+        assert_eq!(waits, 2);
+        // the section now under way began after the teardown: a second teardown waits for it, bounded
+        let mut waits = 0;
+        assert_eq!(h.drain(22, 5, || waits += 1), None);
+        assert_eq!(waits, 5);
+        h.leave_calls();
+    }
+
+    /// REVIEW-SP5 NIT5: a nested section (a game call re-entering the player update) neither ends nor restarts the
+    /// outer one.
+    #[test]
+    fn a_nested_section_keeps_the_outer_one() {
+        let h = live_hold(1);
+        h.enter_calls(11);
+        h.enter_calls(11);
+        h.leave_calls();
+        let mut waits = 0;
+        assert_eq!(
+            h.drain(22, 3, || waits += 1),
+            None,
+            "the outer section is still under way"
+        );
+        h.leave_calls();
+        assert_eq!(h.drain(22, 3, || panic!("none under way")), Some(0));
+        h.leave_calls();
+        assert_eq!(h.drain(22, 3, || panic!("an unmatched leave changes nothing")), Some(0));
+        h.enter_calls(11);
+        assert_eq!(h.drain(22, 1, || {}), None, "the depth did not go below zero");
+    }
+
+    /// REVIEW-SP4 SF2: two threads. The game-call side marks its section, then checks the hold; the teardown side
+    /// counts the teardown, drains, then "frees". No call may run after the free.
+    #[test]
+    fn a_game_call_never_runs_on_a_freed_level_across_threads() {
+        use std::sync::Arc;
+        for _ in 0..50 {
+            let h = Arc::new(live_hold(1));
+            let freed = Arc::new(AtomicBool::new(false));
+            let stop = Arc::new(AtomicBool::new(false));
+            let caller = {
+                let (h, freed, stop) = (Arc::clone(&h), Arc::clone(&freed), Arc::clone(&stop));
+                std::thread::spawn(move || {
+                    let mut calls = 0u32;
+                    while !stop.load(SeqCst) {
+                        h.enter_calls(7);
+                        if !h.held() {
+                            assert!(!freed.load(SeqCst), "a call started on a freed level");
+                            calls += 1;
+                            std::hint::spin_loop();
+                            assert!(!freed.load(SeqCst), "the level was freed under a call");
+                        }
+                        h.leave_calls();
+                    }
+                    calls
+                })
+            };
+            std::thread::yield_now();
+            h.on_teardown(obj(1));
+            assert!(h.drain(9, u32::MAX, std::thread::yield_now).is_some());
+            freed.store(true, SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            stop.store(true, SeqCst);
+            caller.join().expect("no call on a freed level");
+        }
+    }
+
+    /// The reminder: due every HOLD_REMIND_S while held, its clock restarted by each hold.
+    #[test]
+    fn the_reminder_runs_only_while_held() {
+        let h = live_hold(1);
+        assert_eq!(h.remind_due(0.0), None);
+        h.on_teardown(obj(1));
+        assert_eq!(h.remind_due(10.0), None);
+        assert_eq!(h.remind_due(39.0), None);
+        assert_eq!(h.remind_due(40.0), Some(30.0));
+        assert_eq!(h.remind_due(60.0), None);
+        load(&h, 2);
+        assert!(h.release(2, true, obj(2)));
+        assert_eq!(h.remind_due(100.0), None);
+        h.on_teardown(obj(2));
+        assert_eq!(h.remind_due(200.0), None);
+        assert_eq!(h.remind_due(230.0), Some(30.0));
+    }
+
+    #[test]
+    fn the_spawn_gate_is_open_only_on_its_own_generation_and_not_when_halted() {
+        let mut g = SpawnGate::new();
+        let human = HumanRead {
+            team: 1,
+            fresh: true,
+            alive: true,
+        };
+        assert!(!g.open_on(3));
+        assert!(matches!(g.decide(3, 0x1000, 1.0, Some(human)), GateDecision::Go { .. }));
+        assert!(g.open_on(3));
+        assert!(!g.open_on(4), "a newer generation's gate is not open yet");
+        assert!(g.on_fault(3, 0x0072_D910));
+        assert!(!g.open_on(3), "a halted gate is not shown live");
+    }
+
+    #[test]
+    fn a_lift_drops_the_pollers_targets_and_restarts_the_scans() {
+        let mut p = SquadPoller::new();
+        p.on_level(1, 1);
+        assert!(p.set_target(0x2000_0000, 1, [0.0; 3], 1));
+        assert!(!p.wants_target_scan());
+        p.drop_targets();
+        assert_eq!(p.zone_target(1), None);
+        assert!(p.wants_target_scan());
     }
 }

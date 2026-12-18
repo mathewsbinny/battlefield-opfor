@@ -90,6 +90,16 @@ const SERVER_PLAYER_UPDATE_PROLOGUE: [u8; 6] = [0xD9, 0x44, 0x24, 0x04, 0x56, 0x
 /// and the host's log queue only.
 const SERVER_LEVEL_LOAD: usize = 0x0057_4FB0;
 const SERVER_LEVEL_LOAD_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xD8, 0x00, 0x00, 0x00];
+/// The server level destructor (round STALE-PTR-2, review REVIEW-SP3): thiscall on the server level (vtable
+/// 0x01418700). Its only caller is that vtable's scalar-deleting destructor 0x00574F90 (one `call rel32`, at
+/// 0x00574F93), and 0x00574F90 is referenced only by the vtable's slot 0: every teardown of a server level runs it
+/// (verified in engine/frostbite.bin: no other `call`/`jmp rel32` to either, no other absolute reference). The
+/// level's members go after its entry, the game context's level owner (+0x04/+0x28) further down. Prologue
+/// `push ebx; push esi; mov esi, ecx; mov dword [esi], 0x01418700` (10 bytes, whole instructions; the immediate is
+/// absolute and the image has no relocations, so the trampoline's copy runs as is; no branch in the function targets
+/// these bytes). Runs on whatever thread frees the level.
+const SERVER_LEVEL_DTOR: usize = 0x0057_0CF0;
+const SERVER_LEVEL_DTOR_PROLOGUE: [u8; 10] = [0x53, 0x56, 0x8B, 0xF1, 0xC7, 0x06, 0x00, 0x87, 0x41, 0x01];
 const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
@@ -2272,6 +2282,25 @@ static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
 static BALANCE_CFG: Mutex<Option<crate::team_balance::BalanceConfig>> = Mutex::new(None);
 /// The level's bot spawn gate (round EXIT-CRASH-FIX): wait for the human's team join; stop after a faulted spawn.
 static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_squads::SpawnGate::new());
+/// Round STALE-PTR-2 (review REVIEW-SP3): squad orders, target scans, bot spawns, joins and leaves held from a
+/// level's teardown (the server level destructor's entry, RoundOver) until a new level has loaded and is live
+/// (`bot_squads::LevelHold`; atomics only: the destructor's detour runs on whatever thread frees the level).
+static LEVEL_HOLD: crate::bot_squads::LevelHold = crate::bot_squads::LevelHold::new();
+
+/// Whether the level hold is on.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn level_held() -> bool {
+    LEVEL_HOLD.held()
+}
+
+/// Logs a new level hold (`extra`: more JSON fields, each starting with a comma).
+fn log_level_hold(cause: crate::bot_squads::HoldCause, level: crate::bot_squads::LevelGen, extra: &str) {
+    crate::host::log_line(&format!(
+        r#"{{"ev":"level_hold","kind":"held","cause":"{}","generation":{level},"level_loads":{}{extra}}}"#,
+        cause.as_str(),
+        LEVEL_LOADS.load(Ordering::Acquire)
+    ));
+}
 /// The spawn gate's level key (round EXIT-CRASH-FIX-2, [`level_generation`]): bumped by the detour on the server's
 /// level load `0x00574FB0` (LOAD-PH-2, before the level's entities exist), by each multiplayer round end
 /// ([`on_mp_round_finalize`]: a restart may not reload the level) and, only while that detour is missing, by each
@@ -2354,7 +2383,7 @@ pub(crate) fn human_on_level(
 /// acceptance greps count level loads by the first wording).
 /// `holder` is the spawn holder read at the bump (0 for the holder fallback, whose bump is itself a holder change):
 /// the alive clock waits for a different one (review EXIT-CRASH-FIX-2c F1).
-fn bump_level_generation(why: &str, level_load: bool, holder: u32) {
+fn bump_level_generation(why: &str, level_load: bool, holder: u32) -> crate::bot_squads::LevelGen {
     if level_load {
         LEVEL_LOADS.fetch_add(1, Ordering::AcqRel);
     }
@@ -2372,13 +2401,82 @@ fn bump_level_generation(why: &str, level_load: bool, holder: u32) {
             "opfor_nemesis: level generation #{level} ({why}, no level load): bot spawn gate closed until the human's team join"
         )
     });
+    level
 }
 
-/// The `0x00574FB0` detour's body (round EXIT-CRASH-FIX-2); `holder` is the spawn holder read at its entry.
+/// The `0x00574FB0` detour's body (round EXIT-CRASH-FIX-2); `holder` is the spawn holder read at its entry,
+/// `level_obj` the server level it loads (its `this`) and `server_obj` the server object of the load 0x0085F8A0 (its
+/// esi there: the live level is at +0x9C once the server tick promotes the loaded one from +0xA0).
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
-fn on_server_level_load(holder: u32) {
-    bump_level_generation("0x00574FB0", true, holder);
+fn on_server_level_load(holder: u32, level_obj: usize, server_obj: usize) {
+    let level = bump_level_generation("0x00574FB0", true, holder);
+    LEVEL_HOLD.on_load_entry(level, level_obj);
+    SERVER_OBJ.store(
+        (u64::from(level) << 32) | u64::from(server_obj as u32),
+        Ordering::SeqCst,
+    );
 }
+
+/// The server object of the last level load (0x0085F8A0's esi; review REVIEW-SP4 N3), with that load's generation
+/// (`(generation << 32) | object`; 0: none). Cleared when the level of the last load entered is torn down (a quit or
+/// a cancelled load; review REVIEW-SP5 NIT7): the server object may go with it, and the next load sets it again.
+static SERVER_OBJ: AtomicU64 = AtomicU64::new(0);
+/// The server's live level (+0x9C of the server object), read at most once per check.
+const SERVER_LIVE_LEVEL_OFFSET: usize = 0x9C;
+
+/// The `0x00574FB0` detour's return (review REVIEW-SP3): the level exists; the hold may lift once it is live. Same
+/// threads as the entry: atomics and the host's log queue only.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn on_server_level_load_done() {
+    if let Some(level) = LEVEL_HOLD.on_load_done() {
+        crate::host::log_line(&format!(
+            r#"{{"ev":"level_load","kind":"done","generation":{level},"level_loads":{},"held":{}}}"#,
+            LEVEL_LOADS.load(Ordering::Acquire),
+            LEVEL_HOLD.held()
+        ));
+    }
+}
+
+/// The server level destructor's entry (review REVIEW-SP3; `level` the server level, `owner` the game context's
+/// level owner and `own` the level's own +0x84 read now, a logged sanity check only), on `tid`, whatever thread that
+/// is: hold first, then wait (bounded, about 1 s at most) for the bots' game calls under way on another thread (the
+/// server player update's section, review REVIEW-SP4 SF2). Atomics, a short sleep and
+/// the host's log queue only: no lock the server thread may hold.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn on_server_level_teardown(level_obj: usize, owner: usize, own: Option<u32>, tid: u32) {
+    let newly = LEVEL_HOLD.on_teardown(level_obj);
+    // review REVIEW-SP5 NIT7: the last entered load's own level goes (a quit, a cancelled load): forget its server
+    // object. Keyed by that load's generation, so a newer load's store racing this is kept.
+    if let Some((generation, entered)) = LEVEL_HOLD.entered_level()
+        && entered as u32 == level_obj as u32 & !1
+    {
+        let _ = SERVER_OBJ.try_update(Ordering::SeqCst, Ordering::SeqCst, |w| {
+            ((w >> 32) as u32 == generation && w != 0).then_some(0)
+        });
+    }
+    let t0 = std::time::Instant::now();
+    let drained = LEVEL_HOLD
+        .drain(tid, crate::bot_squads::HOLD_DRAIN_STEPS, || {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        })
+        .map(|_| t0.elapsed().as_millis());
+    let own = own.map_or_else(|| "null".to_string(), |o| format!(r#""{o:#x}""#));
+    let extra = format!(
+        r#","level":"{level_obj:#x}","owner":"{owner:#x}","level_owner":{own},"thread":{tid},"server_thread":{},"newly_held":{newly},"drain_ms":{}"#,
+        SERVER_THREAD_ID.load(Ordering::Relaxed),
+        drained.map_or_else(|| "null".to_string(), |n| n.to_string())
+    );
+    log_level_hold(crate::bot_squads::HoldCause::Teardown, level_generation(), &extra);
+    if drained.is_none() {
+        crate::host::log_line(&format!(
+            "opfor_nemesis: WARNING: the server level teardown waited {} ms for the bots' game calls on another thread; the level is freed with them under way",
+            t0.elapsed().as_millis()
+        ));
+    }
+}
+
+/// The server thread (the server player update's), for the teardown's log.
+static SERVER_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
 static BOT_PLAYERS_LOCKFREE: crate::loadout::BotPlayers = crate::loadout::BotPlayers::new();
@@ -3719,6 +3817,18 @@ pub fn on_mp_round_finalize() {
     let holder = ais_hooks::server_context_ptrs().0 as u32;
     #[cfg(not(target_arch = "x86"))]
     let holder = 0;
+    // STALE-PTR-2: the level may be torn down after the round-over screen; nothing more goes to it from here. Held
+    // BEFORE the bump (review REVIEW-SP2 SF3b), bound to the bump's generation: a live read of the round's own
+    // generation never lifts it (review REVIEW-SP3 NEW-SF1).
+    let level = level_generation();
+    let until = level.wrapping_add(1);
+    if LEVEL_HOLD.on_round_over(until) {
+        log_level_hold(
+            crate::bot_squads::HoldCause::RoundOver,
+            level,
+            &format!(r#","until":{until}"#),
+        );
+    }
     bump_level_generation("round end", false, holder);
     let opfor_root = match OPFOR_ROOT_DIR.lock() {
         Ok(g) => match g.clone() {
@@ -4120,6 +4230,7 @@ mod ais_hooks {
     static mut TRAMP_BFIRE_S13: usize = 0;
     static mut TRAMP_SERVER_PLAYER_UPDATE: usize = 0;
     static mut TRAMP_SERVER_LEVEL_LOAD: usize = 0;
+    static mut TRAMP_SERVER_LEVEL_DTOR: usize = 0;
 
     #[repr(C)]
     struct EastlStringView {
@@ -4305,7 +4416,14 @@ mod ais_hooks {
     /// The spawn gate for one spawn attempt (rounds EXIT-CRASH-FIX, EXIT-CRASH-FIX-2): `true` to spawn now. Keyed by
     /// the level generation (`level_generation`), with the human's team as read on that level. Logs the level's
     /// first wait, a reminder every 30 s while it waits, and the opening.
+    /// STALE-PTR-2 (review REVIEW-SP3): nothing spawns while the level is held, and the gate is not asked then (its
+    /// timeout must not count through a teardown or a load; the hold's own tick asks it once the level has loaded).
     fn spawn_gate_allows() -> bool {
+        !level_held() && spawn_gate_decide()
+    }
+
+    /// The gate's decision for `spawn_gate_allows` and the level hold's tick, logged: `true` when open.
+    fn spawn_gate_decide() -> bool {
         use crate::bot_squads::{GateDecision, GateOpen};
         let level = level_generation();
         let (holder, _) = server_context_ptrs();
@@ -4505,7 +4623,11 @@ mod ais_hooks {
     }
 
     /// Calls `Player::getSoldier()` (vtable slot 12 = `+0x30`, verified in `0x0058_6EB3` / `0x0057_89B5`).
+    /// Nothing while the level is held (review REVIEW-SP5 SF4): the soldier may be a member of a level being freed.
     fn call_player_soldier(player: usize) -> usize {
+        if level_held() {
+            return 0;
+        }
         let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
             return 0;
         };
@@ -4799,6 +4921,11 @@ mod ais_hooks {
             return;
         }
         balance_generation(&manager_players(mgr));
+        // review REVIEW-SP2 SF2: no join or leave on a level being torn down or not yet live; the start and fill
+        // timers do not run meanwhile (the hold lifts on the human's join or the gate, never on these)
+        if level_held() {
+            return;
+        }
         let level = balance_level_key(holder);
         let mut new_level = false;
         let level_seen_at = BALANCE_LEVEL_SEEN.lock().map_or(now, |mut g| {
@@ -4896,7 +5023,10 @@ mod ais_hooks {
             if !VIRTUAL_BOTS_SPAWNED.swap(true, Ordering::AcqRel) {
                 LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
                 DISCOVERY_MISSES.store(0, Ordering::Relaxed);
-                discover_live_capture_points();
+                // STALE-PTR-2: held, the retry in the player update finds them once the level is live
+                if !level_held() {
+                    discover_live_capture_points();
+                }
             }
         }
         for action in actions {
@@ -6125,8 +6255,86 @@ mod ais_hooks {
             }
         }
         let key = level_load_key();
-        if PURGED_LEVEL_KEY.swap(key, Ordering::AcqRel) != key {
+        // STALE-PTR-2: and at each teardown (the destructor's entry), not only at the next load's bump
+        let teardowns = LEVEL_HOLD.teardowns();
+        let torn = PURGED_TEARDOWNS.swap(teardowns, Ordering::AcqRel) != teardowns;
+        if PURGED_LEVEL_KEY.swap(key, Ordering::AcqRel) != key || torn {
             purge_level_caches(key);
+        }
+        level_hold_tick();
+    }
+
+    /// The teardown count the caches were last purged on.
+    static PURGED_TEARDOWNS: AtomicU32 = AtomicU32::new(0);
+    /// When the hold's tick last asked the spawn gate (`f32` bits of `update_clock_s`).
+    static GATE_ASKED_AT: AtomicU32 = AtomicU32::new(0xFF80_0000);
+
+    /// Round STALE-PTR-2 (`bot_squads::LevelHold`, review REVIEW-SP3): server thread, top of the player update, no
+    /// lock held. The hold lifts on a generation shown live once a level load entered after the last teardown has
+    /// returned; once per generation the `level_live` marker live plans wait on.
+    fn level_hold_tick() {
+        let level = level_generation();
+        let now = update_clock_s();
+        if let Some(held_s) = LEVEL_HOLD.remind_due(now) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"level_hold","kind":"still_held","cause":"{}","generation":{level},"level_loads":{},"held_s":{held_s:.0}}}"#,
+                LEVEL_HOLD.cause().map_or("none", crate::bot_squads::HoldCause::as_str),
+                LEVEL_LOADS.load(Ordering::Acquire)
+            ));
+        }
+        let held = LEVEL_HOLD.held();
+        if !held && LEVEL_HOLD.marked_on(level) {
+            return;
+        }
+        // review REVIEW-SP4 N3: the loaded level must be the server's live one (+0x9C), not only loaded
+        let server = SERVER_OBJ.load(Ordering::SeqCst) as u32 as usize;
+        let server_live = if server == 0 {
+            0
+        } else {
+            guarded_u32(server.wrapping_add(SERVER_LIVE_LEVEL_OFFSET)).map_or(0, |v| v as usize)
+        };
+        if !LEVEL_HOLD.loaded_for(level, server_live) {
+            return;
+        }
+        // review REVIEW-SP3 N2: held, the gate is asked here (no spawn asks it while held), and only once the level
+        // has loaded: a session with no human opens it on the gate's timeout counted from after the load. At most
+        // every 0.1 s, not on every player's update (review REVIEW-SP4 N4).
+        if held && now - f32::from_bits(GATE_ASKED_AT.load(Ordering::Relaxed)) >= 0.1 {
+            GATE_ASKED_AT.store(now.to_bits(), Ordering::Relaxed);
+            let _ = spawn_gate_decide();
+        }
+        // live: the spawn gate open on this generation, or the human's join (or alive clock) read on it
+        let gate = SPAWN_GATE.try_lock().is_ok_and(|g| g.open_on(level));
+        let joined = !gate && {
+            let (holder, _) = server_context_ptrs();
+            holder != 0 && human_on_level(level, holder).is_some_and(|h| h.team != 0 && (h.fresh || h.alive))
+        };
+        let live = gate || joined;
+        if LEVEL_HOLD.release(level, live, server_live) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"level_hold","kind":"lifted","how":"{}","generation":{level},"level_loads":{},"owner":"{:#x}","level":"{:#x}","server_live":"{server_live:#x}"}}"#,
+                if gate { "spawn_gate_open" } else { "human_joined" },
+                LEVEL_LOADS.load(Ordering::Acquire),
+                level_owner(),
+                LEVEL_HOLD.loaded_level()
+            ));
+            // review REVIEW-SP2 N3: the capture points of a start that was held are read now, not ~4000 updates later
+            // (review REVIEW-SP5 SF1: a teardown since the lift is seen here, inside the section)
+            if NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed) > 0
+                && !LIVE_FLAGS_FOUND.load(Ordering::Relaxed)
+                && !level_held()
+            {
+                discover_live_capture_points();
+            }
+        }
+        if LEVEL_HOLD.mark_live(level, live) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"level_live","generation":{level},"level_loads":{},"owner":"{:#x}","map":"{}","why":"{}"}}"#,
+                LEVEL_LOADS.load(Ordering::Acquire),
+                level_owner(),
+                current_map_slug(),
+                if gate { "spawn_gate_open" } else { "human_joined" }
+            ));
         }
     }
 
@@ -6190,6 +6398,28 @@ mod ais_hooks {
                 r#"{{"ev":"bot_cmd","kind":"squad_level","from":{from},"generation":{level},"level_key":{load},"orders_stopped":{}}}"#,
                 poller.orders_stopped()
             ));
+        }
+    }
+    /// The level hold's lift count the squad poller last saw (`LevelHold::lifts`).
+    static SQUAD_LIFTS_SEEN: AtomicU32 = AtomicU32::new(0);
+
+    /// The bots' game-call section of the server player update (`LevelHold::enter_calls`, review REVIEW-SP4 SF2):
+    /// squad orders and scans, team balance joins and leaves, spawns, name checks, soldier and seat reads and
+    /// capture-point discovery all run inside it and check `level_held()` after it began; a teardown on another
+    /// thread waits for the section under way when it began. Dropping it ends the section (one level of it: a nested
+    /// entry, review REVIEW-SP5 NIT5, keeps the outer one).
+    struct GameCallSection;
+
+    impl GameCallSection {
+        fn enter() -> Self {
+            LEVEL_HOLD.enter_calls(lock_diag::tid().max(1));
+            Self
+        }
+    }
+
+    impl Drop for GameCallSection {
+        fn drop(&mut self) {
+            LEVEL_HOLD.leave_calls();
         }
     }
     /// The last batcher frame the squads were synced on.
@@ -6447,6 +6677,19 @@ mod ais_hooks {
         // STALE-PTR-1: nothing of an older level generation is used (its entities and players may be freed)
         let level = level_generation();
         poller_on_level(poller, level);
+        // STALE-PTR-2: from a level's teardown until a new one is loaded and live, no scan, squad call or order
+        // reaches the game (MERGE-RES F1: an order in that window faulted in 0x659400 on the dying level's capture
+        // point). This runs inside the player update's game-call section: a teardown on another thread waits for it
+        // to end (`LevelHold::drain`, review REVIEW-SP4 SF2).
+        if level_held() {
+            poller.end_poll();
+            return;
+        }
+        // nothing read before or during a hold is used after it
+        let lifts = LEVEL_HOLD.lifts();
+        if SQUAD_LIFTS_SEEN.swap(lifts, Ordering::Relaxed) != lifts {
+            poller.drop_targets();
+        }
         if poller.wants_target_scan() {
             let n = scan_squad_targets(poller, level);
             if n > 0 {
@@ -6465,6 +6708,11 @@ mod ais_hooks {
         let actions = adapter.sync_squads(poller, now_s);
         let profile = active_command_profile();
         BOT_SPOT_INPUT.store(profile.spots, Ordering::Relaxed);
+        // a teardown since the section began (held) stops the orders now; its free waits for this section to end
+        if level_held() {
+            poller.end_poll();
+            return;
+        }
         for e in poller.execute(&actions, &mut LiveSquadCalls, profile, level) {
             crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
         }
@@ -6512,6 +6760,12 @@ mod ais_hooks {
             return;
         }
         let dt = f32::from_bits(dt_bits);
+        SERVER_THREAD_ID.store(lock_diag::tid(), Ordering::Relaxed);
+        // STALE-PTR-2 (reviews REVIEW-SP4 SF2, REVIEW-SP5 SF1/SF4): from here on every game call checks `level_held()`
+        // inside this section (the hold's own tick and its capture-point read, the spawn gate, team balance, name
+        // checks, the soldier reads `call_player_soldier` / `read_soldier_health`, the seat takeover and seat guns,
+        // squad orders, spawns); a level teardown on another thread waits (bounded) for the section under way.
+        let _calls = GameCallSection::enter();
         // STALE-PTR-1: an old level's engine pointers go before anything of this frame uses them
         stale_pointer_tick();
 
@@ -6526,6 +6780,7 @@ mod ais_hooks {
         if want_bots > 0
             && NAME_CHECK_TICKS.fetch_add(1, Ordering::Relaxed) % 24_000 == 23_999
             && bots_verified_on_level()
+            && !level_held()
         {
             check_bot_names();
         }
@@ -6533,6 +6788,7 @@ mod ais_hooks {
         if want_bots > 0
             && !LIVE_FLAGS_FOUND.load(Ordering::Relaxed)
             && REDISCOVER_TICKS.fetch_add(1, Ordering::Relaxed) % 4000 == 3999
+            && !level_held()
         {
             discover_live_capture_points();
         }
@@ -7560,6 +7816,10 @@ mod ais_hooks {
     /// Reads a seated bot's guns (`crate::vehicle_weapons`) and counts their shots (`bot_veh` kind `shot`). `None`
     /// on foot, dead, or in a seat where the soldier keeps his own weapon.
     fn seat_gun_step(ps: &PlayerSnapRaw) -> Option<SeatGuns> {
+        // review REVIEW-SP5 SF4: the vehicle is a member of the level
+        if level_held() {
+            return None;
+        }
         let (vehicle, seat_no) = ps.seat?;
         if !ps.alive || cached_seat_kind(vehicle, seat_no) == Some(crate::bot_seats::SeatKind::Soldier) {
             return None;
@@ -7944,6 +8204,10 @@ mod ais_hooks {
     /// A human takes a seat a bot holds (the user's ruling 2026-12-05): on foot holding ChangeVehicle at a
     /// vehicle whose first human seat a bot holds, or seated pressing SelectEntry n for a bot's seat.
     fn human_seat_takeover(player: usize, ps: &PlayerSnapRaw) {
+        // review REVIEW-SP5 SF4: its seat moves call into the level's vehicles
+        if level_held() {
+            return;
+        }
         let now = seat_clock_s();
         let probe = crate::bot_seats::live::LiveSeats;
         let is_bot = |p: usize| VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&p));
@@ -8388,22 +8652,71 @@ mod ais_hooks {
 
     /// The server level load's entry (round EXIT-CRASH-FIX-2): every register and the flags kept, the counter
     /// bumped, then the original.
-    unsafe extern "cdecl" fn on_server_level_load_entry() {
+    unsafe extern "cdecl" fn on_server_level_load_entry(level_obj: usize, server_obj: usize) {
         // the spawn holder at the load's start (SEH-guarded reads; review EXIT-CRASH-FIX-2c F1)
-        super::on_server_level_load(server_context_ptrs().0 as u32);
+        super::on_server_level_load(server_context_ptrs().0 as u32, level_obj, server_obj);
     }
 
+    /// The server level load's return (review REVIEW-SP3).
+    unsafe extern "cdecl" fn on_server_level_load_return() {
+        super::on_server_level_load_done();
+    }
+
+    /// The load's entry: the callback (the level in ecx, the server object in esi from 0x0085F8A0) with every
+    /// register and the flags kept, then the original called with the
+    /// same five stack arguments (thiscall, `ret 0x14`; its one caller is 0x0085FA48), so that its return comes back
+    /// here for the second callback (eax and every other register kept), then `ret 0x14` to the caller. Each
+    /// `push [esp + 0x14]` pushes the next argument down (the one before it moved 4 bytes up).
     #[unsafe(naked)]
     unsafe extern "C" fn server_level_load_entry() {
         std::arch::naked_asm!(
             "pushad",
             "pushfd",
+            "push esi",
+            "push ecx",
             "call {cb}",
+            "add esp, 8",
+            "popfd",
+            "popad",
+            "push dword ptr [esp + 0x14]",
+            "push dword ptr [esp + 0x14]",
+            "push dword ptr [esp + 0x14]",
+            "push dword ptr [esp + 0x14]",
+            "push dword ptr [esp + 0x14]",
+            "call dword ptr [{tramp}]",
+            "pushad",
+            "pushfd",
+            "call {done}",
+            "popfd",
+            "popad",
+            "ret 0x14",
+            cb = sym on_server_level_load_entry,
+            done = sym on_server_level_load_return,
+            tramp = sym TRAMP_SERVER_LEVEL_LOAD,
+        );
+    }
+
+    /// The server level destructor's entry (review REVIEW-SP3): `level` is its `this`.
+    unsafe extern "cdecl" fn on_server_level_dtor_entry(level: usize) {
+        let own = guarded_u32(level.wrapping_add(0x84));
+        super::on_server_level_teardown(level, level_owner(), own, lock_diag::tid());
+    }
+
+    /// The destructor's entry: the hold before any member is freed, every register and the flags kept, then the
+    /// original (thiscall: `this` in ecx, no stack argument).
+    #[unsafe(naked)]
+    unsafe extern "C" fn server_level_dtor_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "push ecx",
+            "call {cb}",
+            "add esp, 4",
             "popfd",
             "popad",
             "jmp dword ptr [{tramp}]",
-            cb = sym on_server_level_load_entry,
-            tramp = sym TRAMP_SERVER_LEVEL_LOAD,
+            cb = sym on_server_level_dtor_entry,
+            tramp = sym TRAMP_SERVER_LEVEL_DTOR,
         );
     }
 
@@ -10272,7 +10585,7 @@ mod ais_hooks {
     /// A soldier's health: its `+ 0x2C` component's vtable `+ 0x08` (thiscall, float in ST0), as the capture-area
     /// count 0x724060 reads it. `None`: no soldier or a fault.
     fn read_soldier_health(soldier: usize) -> Option<f32> {
-        if !crate::ptr::is_user_ptr(soldier) {
+        if !crate::ptr::is_user_ptr(soldier) || level_held() {
             return None;
         }
         let comp = soldier + 0x2C;
@@ -10790,8 +11103,31 @@ mod ais_hooks {
                 "opfor_nemesis: ERROR: the server level load hook (0x00574FB0) is missing: the bot spawn gate keys levels by the spawn holder instead (a new non-zero holder is a new level)",
             );
         }
+        // STALE-PTR-2 (review REVIEW-SP3): the level hold's teardown signal; armed only with the load's return too
+        if let Some(t) = unsafe {
+            crate::host::install_detour(
+                SERVER_LEVEL_DTOR,
+                &SERVER_LEVEL_DTOR_PROLOGUE,
+                server_level_dtor_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SERVER_LEVEL_DTOR = t as usize };
+            installed += 1;
+            if LEVEL_HOOK_INSTALLED.load(Ordering::Acquire) {
+                LEVEL_HOLD.arm();
+            }
+        } else {
+            crate::host::log_line(
+                "opfor_nemesis: ERROR: the server level destructor hook (0x00570CF0) is missing: no level hold from a teardown (round-over holds only)",
+            );
+        }
         crate::host::log_line(&format!(
-            "opfor_nemesis: installed {installed}/14 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960, level load=0x00574FB0)"
+            "opfor_nemesis: installed {installed}/15 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960, level load=0x00574FB0, level destructor=0x00570CF0, level hold {})",
+            if LEVEL_HOLD.held() {
+                "armed: held until the first level is live"
+            } else {
+                "not armed"
+            }
         ));
         installed
     }
