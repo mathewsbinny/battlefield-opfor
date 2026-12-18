@@ -133,6 +133,9 @@ pub fn resolve_override(dll_name: &str, func_name: &str, real_proc: *const c_voi
         }
         return hook_xinput_get_state as *const c_void;
     } else if dll_name.eq_ignore_ascii_case("user32.dll") {
+        if let Some(p) = crate::bgwindow::resolve_override(func_name) {
+            return p;
+        }
         match func_name {
             "CreateWindowExA" => return hook_create_window_a as *const c_void,
             "CreateWindowExW" => return hook_create_window_w as *const c_void,
@@ -378,8 +381,15 @@ unsafe extern "system" fn hook_create_window_a(
     inst: HINSTANCE,
     param: LPVOID,
 ) -> HWND {
+    let top = parent.is_null() && (style & WS_CHILD) == 0;
+    let (ex, x, y) = if top {
+        crate::bgwindow::adjust_create(ex, x, y, w, h)
+    } else {
+        (ex, x, y)
+    };
     let hwnd = unsafe { win32::CreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
-    if parent.is_null() && (style & WS_CHILD) == 0 {
+    if top {
+        crate::bgwindow::note_game_window(hwnd);
         unsafe { brand_window(hwnd, style) };
     }
     hwnd
@@ -399,8 +409,15 @@ unsafe extern "system" fn hook_create_window_w(
     inst: HINSTANCE,
     param: LPVOID,
 ) -> HWND {
+    let top = parent.is_null() && (style & WS_CHILD) == 0;
+    let (ex, x, y) = if top {
+        crate::bgwindow::adjust_create(ex, x, y, w, h)
+    } else {
+        (ex, x, y)
+    };
     let hwnd = unsafe { win32::CreateWindowExW(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
-    if parent.is_null() && (style & WS_CHILD) == 0 {
+    if top {
+        crate::bgwindow::note_game_window(hwnd);
         unsafe { brand_window(hwnd, style) };
     }
     hwnd

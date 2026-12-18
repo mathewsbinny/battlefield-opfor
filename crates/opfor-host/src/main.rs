@@ -19,6 +19,7 @@
 
 mod apt_addproperty;
 mod apt_tree;
+mod bgwindow;
 mod bots;
 mod capture;
 mod console_hud;
@@ -578,6 +579,8 @@ fn main() {
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
         // LIVE-CAP-01: [dev] capture_dir, back-buffer captures on request
         capture::init(&root, &opfor_ini);
+        // LIVE-BG-1: [dev] background_window, a window that never takes the desktop (unattended test runs)
+        bgwindow::init(&opfor_ini);
         net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
         server_browser::init(&root);
         console_services::init(&root);
