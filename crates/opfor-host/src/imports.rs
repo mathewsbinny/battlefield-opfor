@@ -382,14 +382,17 @@ unsafe extern "system" fn hook_create_window_a(
     param: LPVOID,
 ) -> HWND {
     let top = parent.is_null() && (style & WS_CHILD) == 0;
-    let (ex, x, y) = if top {
+    let game = top && crate::bgwindow::is_game_class(inst, cls.cast(), false);
+    let (ex, x, y) = if game {
         crate::bgwindow::adjust_create(ex, x, y, w, h)
     } else {
         (ex, x, y)
     };
     let hwnd = unsafe { win32::CreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
-    if top {
+    if game {
         crate::bgwindow::note_game_window(hwnd);
+    }
+    if top {
         unsafe { brand_window(hwnd, style) };
     }
     hwnd
@@ -410,14 +413,17 @@ unsafe extern "system" fn hook_create_window_w(
     param: LPVOID,
 ) -> HWND {
     let top = parent.is_null() && (style & WS_CHILD) == 0;
-    let (ex, x, y) = if top {
+    let game = top && crate::bgwindow::is_game_class(inst, cls.cast(), true);
+    let (ex, x, y) = if game {
         crate::bgwindow::adjust_create(ex, x, y, w, h)
     } else {
         (ex, x, y)
     };
     let hwnd = unsafe { win32::CreateWindowExW(ex, cls, name, style, x, y, w, h, parent, menu, inst, param) };
-    if top {
+    if game {
         crate::bgwindow::note_game_window(hwnd);
+    }
+    if top {
         unsafe { brand_window(hwnd, style) };
     }
     hwnd

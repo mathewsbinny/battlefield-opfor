@@ -1097,11 +1097,20 @@ unsafe extern "system" fn hook_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
     }
 
     if let Some(&orig) = ORIG_WNDPROC.get() {
-        unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) }
+        // LIVE-BG-1: in a background run the game is never told it is active (the active flag 0x155D024 stays 0)
+        let wparam = crate::bgwindow::activation_wparam(msg, wparam);
+        let r = unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) };
+        if crate::bgwindow::reactivates(msg) {
+            // the window procedure sets the flag on every button release: clear it again before anything reads it
+            unsafe { CallWindowProcW(orig, hwnd, WM_ACTIVATE_MSG, 0, 0) };
+        }
+        r
     } else {
         0
     }
 }
+
+const WM_ACTIVATE_MSG: u32 = 0x0006;
 
 const HTCLIENT: u16 = 1;
 const WM_LBUTTONUP: u32 = 0x0202;
