@@ -3,11 +3,14 @@
 //! 0 / 8 / 16 / 31 bots and one human, timed per frame.
 //!
 //! `cargo test --release --target i686-pc-windows-msvc -p opfor-bots perf_ -- --ignored --nocapture` (the game's
-//! own target; add `--features nemesis-prof` for the per-phase split). `BOT_PERF_CWNAV` names the `.cwnav` (else
+//! own target; add `--features nemesis-prof` with `BOT_PERF_PROF=1` for the per-phase split). `BOT_PERF_CWNAV` names the `.cwnav` (else
 //! `BFO_ROOT`'s MP_012GR), `BOT_PERF_BOTS` the counts (`0,8,16,31`), `BOT_PERF_FRAMES` the measured frames (1800,
 //! one minute at 30 Hz, after 150 warm-up frames). One `bot-perf-level {...}` JSON line per count; `digest` hashes
 //! every bot command of the run, so two builds that must behave the same show the same digest. `BOT_PERF_GATE=1`
-//! makes the 31-bot run a regression gate ([`GATE_US`]).
+//! makes the 31-bot run a regression gate ([`GATE_US`]). `BOT_PERF_JITTER_MM` (round BOT-PERF-0b) nudges every bot
+//! by up to that many millimetres each frame, as the game's physics does (a refused bot here otherwise stays bit
+//! for bit still, the failed-plan memo's best case); `memo` reports the bridge's failed plans answered from memory
+//! (`hits`) against the leg executors' failures.
 //!
 //! The game is not here: no memory reads, no input pushes, no damage (nobody dies), and the bots move kinematically
 //! (3.5 m/s along their commands, at the foot mesh's height, a step off the mesh refused). What the figures cover is
@@ -172,7 +175,22 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
     let (mut frame_us, mut step_us, mut host_us) = (Vec::new(), Vec::new(), Vec::new());
     let (mut lines, mut line_bytes, mut firing_frames) = (0usize, 0usize, 0usize);
     let mut digest = 0xCBF2_9CE4_8422_2325u64;
+    let jitter_m: f32 = std::env::var("BOT_PERF_JITTER_MM")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(0.0)
+        / 1000.0;
+    let nav = a.causeway().expect("causeway installed").clone();
     for frame in 0..WARMUP + frames {
+        if jitter_m > 0.0 {
+            for &mut (pid, _, ref mut p) in &mut pos {
+                // deterministic, in [-1, 1] per axis
+                let h = (frame.wrapping_mul(0x9E37_79B9) ^ pid.wrapping_mul(0x85EB_CA6B)).wrapping_mul(0xC2B2_AE35);
+                let u = |k: u32| ((h >> k) & 0xFF) as f32 / 127.5 - 1.0;
+                p[0] += jitter_m * u(0);
+                p[2] += jitter_m * u(8);
+            }
+        }
         if frame == WARMUP {
             reset_phases();
             lines = 0;
@@ -300,7 +318,7 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         "bot-perf-level {{\"cwnav\":\"{}\",\"bots\":{bots},\"frames\":{frames},\"concealment\":{concealment},\
          \"frame\":{},\"step\":{},\"host_other\":{},\"per_bot_median_us\":{:.2},\"per_bot_p95_us\":{:.2},\
          \"phase_mean_us\":{},\"log_lines_per_s\":{:.1},\"log_bytes_per_s\":{:.0},\"firing_frame_share\":{:.3},\
-         \"digest\":\"{digest:016x}\",\"legs_total\":{{\"frames\":{},\"plans\":{},\"world\":{},\"check\":{},\"stuck\":{},\"failures\":{},\"last_failure_by_bot\":{:?}}}}}",
+         \"digest\":\"{digest:016x}\",\"jitter_mm\":{:.1},\"memo\":{{\"hits\":{},\"executor_failures\":{}}},\"legs_total\":{{\"frames\":{},\"plans\":{},\"world\":{},\"check\":{},\"stuck\":{},\"failures\":{},\"last_failure_by_bot\":{:?}}}}}",
         level
             .path
             .file_name()
@@ -315,6 +333,9 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         lines as f64 / (n * dt as f64),
         line_bytes as f64 / (n * dt as f64),
         firing_frames as f64 / n,
+        jitter_m * 1000.0,
+        nav.with(|n| n.failures_reused()),
+        legs[4],
         WARMUP + frames,
         legs[0],
         legs[1],

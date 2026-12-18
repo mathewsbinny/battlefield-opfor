@@ -3744,6 +3744,25 @@ pub(crate) mod lock_diag {
     static STEPS_OVER_FRAME: AtomicU32 = AtomicU32::new(0);
     /// A 30 Hz server frame, microseconds.
     const FRAME_US: u32 = 33_333;
+    /// Round BOT-PERF-0b: the bridge's failed-plan memo, as last read (cumulative per level: hits answered from
+    /// memory, misses searched), and as last logged.
+    static MEMO_HITS: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES: AtomicU64 = AtomicU64::new(0);
+    static MEMO_HITS_LOGGED: AtomicU64 = AtomicU64::new(0);
+    static MEMO_MISSES_LOGGED: AtomicU64 = AtomicU64::new(0);
+
+    /// The bridge's failed-plan memo counters (read once a second on the server thread with the nav counters).
+    pub fn memo(hits: u64, misses: u64) {
+        MEMO_HITS.store(hits, Ordering::Relaxed);
+        MEMO_MISSES.store(misses, Ordering::Relaxed);
+    }
+
+    /// Since the last line; a new level's bridge starts its counters at zero again.
+    fn delta(now: &AtomicU64, logged: &AtomicU64) -> u64 {
+        let n = now.load(Ordering::Relaxed);
+        let l = logged.swap(n, Ordering::Relaxed);
+        if n >= l { n - l } else { n }
+    }
 
     /// Notes that `site` now holds the bot state on this thread.
     pub fn held(site: u32) {
@@ -3782,8 +3801,8 @@ pub(crate) mod lock_diag {
     }
 
     /// The log line's text: misses by holding site, misses on the holder's own thread, the longest step and its
-    /// thread, and (round BOT-PERF-0) the window's step count, mean step and steps longer than a 30 Hz frame;
-    /// resets the counters.
+    /// thread, (round BOT-PERF-0) the window's step count, mean step and steps longer than a 30 Hz frame, and (round
+    /// BOT-PERF-0b) the failed-plan memo's hits and misses since the last line; resets the counters.
     pub fn take_line() -> String {
         let sites: Vec<String> = MISS_SITE
             .iter()
@@ -3793,7 +3812,7 @@ pub(crate) mod lock_diag {
         let sum_us = STEP_SUM_US.swap(0, Ordering::Relaxed);
         format!(
             "\"miss_by_site\":[{}],\"miss_same_thread\":{},\"step_max_ms\":{:.1},\"step_tid\":{},\"tid\":{},\
-             \"steps\":{steps},\"step_mean_ms\":{:.2},\"steps_over_frame\":{}",
+             \"steps\":{steps},\"step_mean_ms\":{:.2},\"steps_over_frame\":{},\"memo_hits\":{},\"memo_misses\":{}",
             sites.join(","),
             MISS_SAME_THREAD.swap(0, Ordering::Relaxed),
             f64::from(STEP_MAX_US.swap(0, Ordering::Relaxed)) / 1000.0,
@@ -3801,6 +3820,8 @@ pub(crate) mod lock_diag {
             tid(),
             sum_us as f64 / 1000.0 / f64::from(steps.max(1)),
             STEPS_OVER_FRAME.swap(0, Ordering::Relaxed),
+            delta(&MEMO_HITS, &MEMO_HITS_LOGGED),
+            delta(&MEMO_MISSES, &MEMO_MISSES_LOGGED),
         )
     }
 }
@@ -7306,6 +7327,10 @@ mod ais_hooks {
                 ));
             }
             if frame.is_multiple_of(30) {
+                if let Some(nav) = adapter.causeway() {
+                    let c = nav.counters();
+                    super::lock_diag::memo(c.failures_reused, c.failures_fresh);
+                }
                 vehicle_need_step(batcher, adapter);
             }
             // Live-run telemetry (docs/dev/how-to/run-a-live-bot-test.md): every occupied vehicle's pose twice a
