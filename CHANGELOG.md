@@ -19,7 +19,9 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
 - **BF1943:** its four maps with BF1943's own menus, HUD, fonts and its game-specific systems (air raids, repair
   stations, landing gear).
 - **Offline multiplayer with bots:** host a multiplayer match on your own PC and fill it with computer-controlled
-  players. Setup builds the navigation data the bots need from your own game files.
+  players. Setup builds the navigation data the bots need from your own game files. The bots join one by one once
+  you are on a team, like players filling a server, and are all in before the round's start hold ends; a team
+  without you keeps one slot free, so switching teams works without the "too many players" refusal.
 - **Controllers:** Xbox and PlayStation pads, with button prompts that switch between keyboard, Xbox and
   PlayStation as you use them. A pad aims with each game's own console aim (turn speeds, stick curve and aim assist of
   BFBC2, Onslaught, BF1943 and BFBC1 on Xbox 360), read from your discs (BFBC2's from an optional BFBC2 Xbox 360
@@ -27,6 +29,8 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
   Onslaught and BFBC1.
 - **Separate saves per game:** each game keeps its own settings, key bindings, career stats and campaign progress,
   under `Documents\Battlefield OPFOR` unless you choose another folder (`[paths] userdata` in `config\opfor.ini`).
+  A multiplayer round's kills, deaths and score are added to your career once, when the round ends (or when you
+  quit before it ends).
 - **Offline by design:** the game engine talks to nothing beyond your own PC. Online sign-in screens are removed.
 - **Licence notices in the release zip:** `THIRD-PARTY-NOTICES.txt` and the LGPL-2.1 text in `THIRD_PARTY_LICENSES\`
   cover the XMA2 audio decoder inside `utility\xenolith.exe` and, when the zip includes it, `utility\bfbc2.exe`: its

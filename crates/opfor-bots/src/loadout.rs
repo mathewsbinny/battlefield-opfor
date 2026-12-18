@@ -76,6 +76,16 @@ impl BotPlayers {
         })
     }
 
+    /// Drops a player (a bot that left the server, round BOT-JOIN-1).
+    pub fn remove(&self, player: usize) {
+        if player == 0 {
+            return;
+        }
+        for s in &self.0 {
+            let _ = s.compare_exchange(player, 0, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
+
     #[must_use]
     pub fn contains(&self, player: usize) -> bool {
         player != 0 && self.0.iter().any(|s| s.load(Ordering::Acquire) == player)

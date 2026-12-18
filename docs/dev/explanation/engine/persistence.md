@@ -39,13 +39,42 @@ one engine, and each needs its own career, settings and saves without touching t
 The server's stats manager hands each changed stats object to the listener's slot +0x20 with a second argument
 (PERS-SAVE-2):
 - **0, the checkpoint** (0x84CAE0, every 300 s of a round; switch `Server.DisableCheckpoints`);
-- **1, the finalize** (0x84CB90; switch `Server.DisableFinalize`), run at a round's end (0x86FAD0) and at every
-  campaign save (0x687EC0, CAMP-SAVE-4).
+- **1, the finalize** (0x84CB90; switch `Server.DisableFinalize`), run at a round's end (0x86FAD0), at every
+  campaign save (0x687EC0, CAMP-SAVE-4), and also mid-round: the listener's slot +0x38 (0x84F2E0) finalizes every
+  changed object before it copies the listener's running copy out (live: right after the human's redeploy following
+  a death), and the level's teardown finalizes too (0x86ADAC, in the game object's destructor 0x86ACD0). The other
+  callers (0x853AA3, 0x858564, 0x858594) sit in functions with no static references.
 
-The host's detour (`crates/opfor-host/src/persistence.rs`) writes only on the local player's finalize:
-- in a multiplayer session it writes the career (`stats.txt`) and ends the Onslaught round clock;
-- in a campaign session it writes `stats_campaign.txt`, beside `stats.txt`, in the same `name=value` format;
-- a checkpoint writes nothing.
+A finalize is therefore not a round end (round ROUND-END-STATS). The round's end is the scoring object's "RoundOver"
+handler 0x86FAD0 (`__thiscall(winning team, flag)`, `ret 8`), called only by the scoring object's message handler
+0x870070 for its event 0x18 (jump table 0x8711FC), the event it logs as `RoundOver` with `WinningTeam` and `Side`.
+
+The host (`crates/opfor-host/src/persistence.rs`):
+- in a multiplayer session, every hand-over of the local player's object (checkpoint or finalize) feeds the round's
+  ledger: each counter's rise since the previous read of that object is counted once; nothing is written;
+- the round end (its 0x86FAD0 detour, after the original's own finalize) reads the local object once more itself,
+  because the original's finalize is conditional (the stats manager, the scoring flag +0x2A that fewer than 4 counted
+  players clear, the listener, `Server.DisableFinalize`); it then adds the round to the career by DICE's value
+  kinds (`PersistentValueType`, read from each value node's template: Increment adds, Set replaces, High / Low keep
+  the higher / lower), writes `stats.txt` once, ends the Onslaught round clock and tells the bots (their level
+  generation and roster);
+- a round that never reached its end (quit, or a new level's join) is added on quit or at that join, once. Objects
+  stay known across the join, so a late teardown hand-over of the last level's object counts only its own gain;
+- the first read of the object after its fill counts every counter from 0: DICE zeroes the counters the host
+  filled before the object's first hand-over and from then on counts only the round (live: kills 24 -> 0, time
+  272.8 -> 130), so the fill's career values are gone by the first read. The log says how many seeded counters were
+  found below their seeded value; none, with a non-empty career, is a finding (the read came before the zeroing);
+- on a later read, a counter that falls is either a score penalty or an object reset. A lone `sc_*` bucket that
+  falls and stays above 0 is a penalty (a negative change). It is a reset when a counter falls to 0, when the fallen
+  counter is not a score bucket (`kills`, `deaths` and the like never fall), or when more than one counter falls at
+  once. A reset re-baselines the fallen counters and counts nothing again; a round has none, and each reset read is
+  logged as a finding;
+- in a campaign session a finalize writes `stats_campaign.txt`, beside `stats.txt`, in the same `name=value` format;
+  a checkpoint writes nothing.
+
+Before ROUND-END-STATS each finalize merged the object into the career by `max` and wrote it: a mid-round finalize
+ended the round for the bots, and a career larger than the object kept the round's kills out (train 8: career kills
+24, round 9 kills, saved 24).
 
 The session comes from the UI manager's single-player byte (+0x82CC0, set by the start queue 0x951E00 for start
 types 3 and 4, cleared for 0, 1 and 9), else from the last start type the start queue saw. The unlock computation
@@ -69,9 +98,12 @@ The attach does two more things a full answer would (review of MERGE-T8):
 - it reads the stats' `score` and sends it to the player's client in a network message (0x842AD0, 0x64ECD0,
   0xC0A390): the career score the client shows. The round's score is not touched.
 
-The attach registers a stats listener each time it runs (0x863950), so the host attaches once per scoring record and
-stats object: a later join of the local player with the same pair skips both the attach and the re-seed from the
-file, which would overwrite the kills the round has already counted.
+The attach registers a stats listener each time it runs (0x863950), so the host attaches once per level: a later
+join of the local player whose scoring record (found as the attach finds it: index player +0x154 into the record
+array at scoring +8) already holds this stats object at +0x24 skips the attach, the re-seed from the file (which
+would overwrite the kills the round has already counted) and the fold. Each level's record is new, with its stats
+pointer at 0 until the attach, so a new level or a campaign session is always attached and filled again, even when
+the scoring and stats objects come back at the same addresses.
 
 ### Where each game's data goes
 | Data | BFBC2 and Vietnam | BFBC1 | BF1943 | BF1943+ |
@@ -127,7 +159,11 @@ DLC, Veteran and SPECACT items never granted. That work is deferred to the end o
   exactly as DICE ranks them, instead of a second unlock system.
 - **A folder per game.** Separate folders keep each game's settings, bindings and saves apart, and leave the base
   game's own data untouched.
-- **Write on finalize only.** Checkpoints would rewrite the career every 300 s and end the Onslaught clock early.
+- **Write at the round's end only.** Checkpoints and mid-round finalizes would rewrite the career and end the
+  Onslaught clock early; the ledger counts each kill once whichever hand-over sees it. The trade-off: the round
+  lives only in memory until its end, the quit or the next join, so a crash mid-round loses that round's stats
+  (before ROUND-END-STATS a mid-round finalize had saved them up to that point, wrongly as a round end). A
+  pending-round side file is a possible later addition.
 
 ## Limits
 - The award engine for BF1943 and BFBC1 is not built; their award tables are mapped in the spec.

@@ -16,6 +16,14 @@
 //! multiplayer round, never at a checkpoint and never from the campaign; the Onslaught round clock ends only then.
 //! Before SP-2 the detour ignored the argument: every campaign save rewrote `stats.txt` from the campaign player's
 //! stats, and the 300 s checkpoints ended the Onslaught clock.
+//!
+//! **The round's end is not a finalize (round ROUND-END-STATS).** A finalize also runs mid-round (the listener's slot
+//! +0x38 0x84F2E0, live: after the human's redeploy following a death) and at the level's teardown, so the round's
+//! end is hooked where DICE ends it: the scoring object's "RoundOver" handler 0x86FAD0 ([`rules::ROUND_OVER`]). Every
+//! multiplayer hand-over only feeds the round's ledger ([`rules::RoundLedger`]: each counter's rise counted once);
+//! the round end adds the round to the career by DICE's value kinds ([`rules::apply_round`]), writes `stats.txt`
+//! once, ends the Onslaught clock and tells the bots (their level generation). A round left unfinished (quit, or a
+//! new level's join) is added on quit or at that join, once.
 
 #![allow(dead_code, non_snake_case)]
 
@@ -88,34 +96,295 @@ pub mod rules {
     pub struct Commit {
         /// write `stats_campaign.txt`
         pub campaign_file: bool,
-        /// write `stats.txt` (the multiplayer career)
-        pub career_file: bool,
-        /// a real round end: `onslaught_hud::on_round_ended()`
-        pub round_ended: bool,
+        /// read the local multiplayer stats object into the round's ledger ([`RoundLedger`]); `stats.txt` itself is
+        /// written only at the round's end ([`ROUND_OVER`]) or on quit, never by a hand-over
+        pub career_ledger: bool,
     }
 
-    /// The hand-over `handover` (the listener's argument) of a `session` stats object. Only a finalize writes: in a
-    /// multiplayer session it is the round's end (the career file, the Onslaught clock), in a campaign session a
-    /// campaign save or the level's end (the campaign file). A checkpoint, and any other value, writes nothing.
+    /// The hand-over `handover` (the listener's argument) of a `session` stats object.
+    ///
+    /// Round ROUND-END-STATS: a finalize is NOT a round end. Besides the round end 0x86FAD0 it runs from the stats
+    /// listener's slot +0x38 (0x84F2E0, which finalizes every changed object before it copies the listener's
+    /// running copy into its argument; live: right after the human's redeploy following a death), from the level
+    /// teardown (0x86ADAC in the game object's destructor 0x86ACD0) and from each campaign save (0x687EC0), among
+    /// others (0x853AA3, 0x858564, 0x858594, in functions with no static references). So a
+    /// multiplayer hand-over, checkpoint or finalize, only feeds the round's ledger; the round's end is
+    /// [`ROUND_OVER`]. In a campaign session a finalize (a campaign save or the level's end) writes the campaign
+    /// file, as before. Any other value does nothing.
     #[must_use]
     pub const fn commit(session: Session, handover: i32) -> Commit {
         match (session, handover) {
-            (Session::Multiplayer, FINALIZE) => Commit {
+            (Session::Multiplayer, CHECKPOINT | FINALIZE) => Commit {
                 campaign_file: false,
-                career_file: true,
-                round_ended: true,
+                career_ledger: true,
             },
             (Session::Campaign, FINALIZE) => Commit {
                 campaign_file: true,
-                career_file: false,
-                round_ended: false,
+                career_ledger: false,
             },
             _ => Commit {
                 campaign_file: false,
-                career_file: false,
-                round_ended: false,
+                career_ledger: false,
             },
         }
+    }
+
+    /// The scoring object's round end (round ROUND-END-STATS): `__thiscall(winning_team, flag)`, `ret 8`, called only
+    /// by the scoring object's message handler 0x870070 for its event type 0x18 (jump table 0x8711FC, entry 24 ->
+    /// 0x870E57), the event it logs as "RoundOver" ("WinningTeam", "WinningTeamCount", "Side"), at 0x870F21. It
+    /// writes each player's time played, the round's outcome stats (0x857420), and finalizes (0x84CB90 at 0x86FCF6,
+    /// when the stats manager exists and the scoring flag +0x2A is set).
+    pub const ROUND_OVER: usize = 0x0086_FAD0;
+    /// Its prologue: `sub esp, 0xFC` (6 bytes, no relative operand).
+    pub const ROUND_OVER_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xFC, 0x00, 0x00, 0x00];
+    /// Two round-end calls this close together are one round end (a defensive guard; one call per round is DICE's).
+    pub const ROUND_OVER_REPEAT_MS: u64 = 5_000;
+
+    /// DICE's `PersistentValueType` (typeinfo `game_shared`: Set 0, High 1, Low 2, Increment 3, Decrement 4): how a
+    /// stat is written to the career. The stats object's value node holds its template (`PersistentValueTemplateData`)
+    /// at +0x24; the template's `ValueType` is at +0x18 (`WritePolicy` +0x14, read by the sync 0x7D25F0).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ValueKind {
+        Set,
+        High,
+        Low,
+        Increment,
+        Decrement,
+    }
+
+    impl ValueKind {
+        /// DICE's raw `ValueType`; `None` for a value outside the enum.
+        #[must_use]
+        pub const fn from_dice(raw: u32) -> Option<Self> {
+            match raw {
+                0 => Some(Self::Set),
+                1 => Some(Self::High),
+                2 => Some(Self::Low),
+                3 => Some(Self::Increment),
+                4 => Some(Self::Decrement),
+                _ => None,
+            }
+        }
+
+        /// The kind of a stat whose template could not be read: the ratings OPFOR's career holds are Set, the
+        /// unlock flags (`ul_*`) High, every other stat a counter (Increment), as `kills`, `deaths`, `teamkills` and
+        /// the `sc_*` score buckets are in `MP_Template` (PERS-DATA-2).
+        #[must_use]
+        pub fn fallback(name: &str) -> Self {
+            const SET: &[&str] = &["elo", "elo0", "elo1", "form", "rank", "level", "veteran"];
+            if SET.iter().any(|s| name.eq_ignore_ascii_case(s)) {
+                Self::Set
+            } else if name.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("ul_")) {
+                Self::High
+            } else {
+                Self::Increment
+            }
+        }
+    }
+
+    /// One read of a stats object: every value node, by name, with its kind.
+    pub type ObjectRead = std::collections::BTreeMap<String, (f32, ValueKind)>;
+
+    /// What the round changed in one stat, not yet in the career.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum Pending {
+        /// a counter's change (Increment: > 0; Decrement: < 0)
+        Add(f32),
+        /// a Set stat's last value
+        Set(f32),
+        /// a High stat's highest value this round
+        High(f32),
+        /// a Low stat's lowest value this round
+        Low(f32),
+    }
+
+    /// What one ledger read found.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct Observed {
+        /// stats whose value moved since the last read
+        pub changed: usize,
+        /// the first read of the object after its fill: every counter counted from 0, its template default (DICE
+        /// zeroes the filled counters before the first hand-over, live round-end-stats r1 / r2)
+        pub first_read: bool,
+        /// on the first read: seeded counters found below their seeded value (the zeroing seen); 0 on a first read
+        /// with a non-empty career is a finding (the read came before the zeroing: the career would count twice)
+        pub zeroed: usize,
+        /// a later read in which the object looked reset ([`is_object_reset`]): its fallen counters are taken as the
+        /// new baseline, not counted, and nothing is counted again. A round has none; one is a finding (1 per read)
+        pub resets: usize,
+        /// score buckets (`sc_*`) that fell while nothing else did: a score penalty, counted as a negative change
+        pub penalties: usize,
+    }
+
+    /// Whether a later read whose counters fell (`fallen`: name and new value) is an object reset rather than a score
+    /// penalty (review ROUND-END-STATS F3): it is when a counter fell to 0 (its template default), when a fallen
+    /// counter is not a score bucket (`kills`, `deaths`, `teamkills` ... never fall in DICE's scoring), or when more
+    /// than one counter fell at once. A lone `sc_*` bucket that fell and stayed above 0 is a penalty.
+    #[must_use]
+    pub fn is_object_reset(fallen: &[(&str, f32)]) -> bool {
+        match fallen {
+            [] => false,
+            [(name, value)] => *value == 0.0 || !name.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("sc_")),
+            _ => true,
+        }
+    }
+
+    /// The round's ledger (round ROUND-END-STATS, PERS-SCORE-3): what the local player's stats object counted for
+    /// the round, added to the career once.
+    ///
+    /// DICE zeroes the counters the host fills from `stats.txt` before the object's first hand-over and from then
+    /// on counts only the round (live round-end-stats r1 / r2: kills 24 -> 0, time 272.8 -> 130). So the first read
+    /// of an object after its fill counts every counter from 0 (review REVIEW-RES2 R1: not inferred from falls,
+    /// which a round that beats a small career never shows), and each later read counts a counter's rise since the
+    /// previous read. A later fall is a lone score penalty (a negative change) or an object reset (the fallen
+    /// counters re-baselined, nothing counted again: R2). A Set / High / Low stat keeps its last / highest / lowest
+    /// value. Before ROUND-END-STATS every finalize merged the object into the career by `max` (MV0-11) and lost the
+    /// round whenever the object held less than the career (train 8 s02: career kills 24, round 9 kills, saved 24).
+    #[derive(Debug, Clone, Default)]
+    pub struct RoundLedger {
+        seen: std::collections::BTreeMap<usize, std::collections::BTreeMap<String, f32>>,
+        /// objects filled and not yet read (their first read counts from 0)
+        unread: std::collections::BTreeSet<usize>,
+        pending: std::collections::BTreeMap<String, Pending>,
+    }
+
+    impl RoundLedger {
+        /// `object`'s values right after the fill (the seeded career): its first read counts from 0 and reports
+        /// whether the zeroing was seen; later reads count from the read before.
+        pub fn baseline(&mut self, object: usize, read: &ObjectRead) {
+            self.seen
+                .insert(object, read.iter().map(|(k, &(v, _))| (k.clone(), v)).collect());
+            self.unread.insert(object);
+        }
+
+        /// Fold a read of `object` into the round. An object never read before counts from zero (a counter in a
+        /// fresh object starts at its template default, 0), and so does the first read after a fill. Every object
+        /// read stays known (review F1: no object is forgotten at a new level's join, so a late hand-over of the
+        /// last level's object counts only its gain; a reused address is re-baselined by the fill).
+        pub fn observe(&mut self, object: usize, read: &ObjectRead) -> Observed {
+            let first = self.unread.remove(&object);
+            let seen = self.seen.entry(object).or_default();
+            let mut out = Observed {
+                first_read: first,
+                ..Observed::default()
+            };
+            let is_counter = |k: ValueKind| matches!(k, ValueKind::Increment | ValueKind::Decrement);
+            let fell = |value: f32, prev: f32, kind: ValueKind| match kind {
+                ValueKind::Increment => value < prev,
+                ValueKind::Decrement => value > prev,
+                _ => false,
+            };
+            let fallen: Vec<(&str, f32)> = read
+                .iter()
+                .filter(|(_, (v, _))| v.is_finite())
+                .filter_map(|(name, &(value, kind))| {
+                    fell(value, seen.get(name).copied().unwrap_or(0.0), kind).then_some((name.as_str(), value))
+                })
+                .collect();
+            if first {
+                out.zeroed = fallen.len();
+            }
+            let reset = !first && is_object_reset(&fallen);
+            if reset {
+                out.resets = 1;
+            }
+            for (name, &(value, kind)) in read {
+                if !value.is_finite() {
+                    continue;
+                }
+                let last = seen.get(name).copied().unwrap_or(0.0);
+                seen.insert(name.clone(), value);
+                let prev = if first && is_counter(kind) { 0.0 } else { last };
+                let delta = value - prev;
+                if delta == 0.0 {
+                    continue;
+                }
+                let slot = self.pending.get(name).copied();
+                let next = match kind {
+                    ValueKind::Increment | ValueKind::Decrement => {
+                        let wrong_way = if kind == ValueKind::Increment {
+                            delta < 0.0
+                        } else {
+                            delta > 0.0
+                        };
+                        if wrong_way && (first || reset) {
+                            // below the template default on a first read, or a reset's fallen counter: re-baselined
+                            continue;
+                        }
+                        if wrong_way {
+                            out.penalties += 1;
+                        }
+                        match slot {
+                            Some(Pending::Add(a)) => Pending::Add(a + delta),
+                            _ => Pending::Add(delta),
+                        }
+                    }
+                    ValueKind::Set => Pending::Set(value),
+                    ValueKind::High => match slot {
+                        Some(Pending::High(h)) => Pending::High(h.max(value)),
+                        _ => Pending::High(value),
+                    },
+                    ValueKind::Low => match slot {
+                        Some(Pending::Low(l)) => Pending::Low(l.min(value)),
+                        _ => Pending::Low(value),
+                    },
+                };
+                self.pending.insert(name.clone(), next);
+                out.changed += 1;
+            }
+            out
+        }
+
+        /// Whether the round changed anything not yet in the career.
+        #[must_use]
+        pub fn has_pending(&self) -> bool {
+            !self.pending.is_empty()
+        }
+
+        /// A pending counter's change (0 when none): for the log lines.
+        #[must_use]
+        pub fn pending_add(&self, name: &str) -> f32 {
+            match self.pending.get(name) {
+                Some(Pending::Add(a)) => *a,
+                _ => 0.0,
+            }
+        }
+
+        /// Hand the round over (it is empty afterwards).
+        pub fn take_pending(&mut self) -> std::collections::BTreeMap<String, Pending> {
+            std::mem::take(&mut self.pending)
+        }
+    }
+
+    /// The career after one round: counters add, Set stats replace, High / Low keep the higher / lower value. The
+    /// file holds non-zero values only, so a stat that ends at 0 leaves the map.
+    #[must_use]
+    pub fn apply_round(
+        career: &std::collections::BTreeMap<String, f32>,
+        round: &std::collections::BTreeMap<String, Pending>,
+    ) -> std::collections::BTreeMap<String, f32> {
+        let mut out = career.clone();
+        for (name, &p) in round {
+            let old = out.get(name).copied();
+            let new = match p {
+                Pending::Add(d) => old.unwrap_or(0.0) + d,
+                Pending::Set(v) => v,
+                Pending::High(v) => old.map_or(v, |o| o.max(v)),
+                Pending::Low(v) => old.map_or(v, |o| o.min(v)),
+            };
+            if new.is_finite() && new != 0.0 {
+                out.insert(name.clone(), new);
+            } else {
+                out.remove(name);
+            }
+        }
+        out
+    }
+
+    /// Whether a round-end call `ms_since_last` after the previous one is a repeat of it.
+    #[must_use]
+    pub fn round_over_is_repeat(ms_since_last: Option<u64>) -> bool {
+        ms_since_last.is_some_and(|ms| ms < ROUND_OVER_REPEAT_MS)
     }
 
     /// A start request's type that starts a campaign session (the consumer 0x951E00: cases 3 = `newSP` /
@@ -129,45 +398,6 @@ pub mod rules {
             0 | 1 | 9 => Some(Session::Multiplayer),
             _ => None,
         }
-    }
-
-    /// `MV0-11` / `PERS-SCORE-2` (`C10`): Merge a finalized multiplayer stats handover into the
-    /// persisted career map. Frostbite's offline stats tree can drop or under-report aggregate
-    /// `kills` on round finalize while still recording per-weapon `kills_*` counters (or hand over
-    /// a zeroed subset). This preserves monotonic career totals and reconciles `kills` against the
-    /// sum of per-weapon kill counters so round kills are never lost.
-    #[must_use]
-    pub fn merge_career_snapshot(
-        existing: &std::collections::BTreeMap<String, f32>,
-        incoming: &std::collections::BTreeMap<String, f32>,
-    ) -> std::collections::BTreeMap<String, f32> {
-        let mut merged = existing.clone();
-        for (k, &v) in incoming {
-            if !v.is_finite() || v <= 0.0 {
-                continue;
-            }
-            let prev = merged.get(k).copied().unwrap_or(0.0);
-            merged.insert(k.clone(), prev.max(v));
-        }
-        // Reconcile aggregate `kills` with the sum of per-weapon `kills_*` keys (PERS-SCORE-2 / C10).
-        let weapon_kills: f32 = merged
-            .iter()
-            .filter(|(k, _)| {
-                let kl = k.to_ascii_lowercase();
-                (kl.starts_with("kills_") || kl.ends_with("_kills"))
-                    && kl != "kills"
-                    && !kl.contains("assist")
-                    && !kl.contains("streak")
-            })
-            .map(|(_, &v)| v.max(0.0))
-            .sum();
-        if weapon_kills > 0.0 {
-            let agg = merged.get("kills").copied().unwrap_or(0.0);
-            if weapon_kills > agg {
-                merged.insert("kills".to_string(), weapon_kills);
-            }
-        }
-        merged
     }
 
     /// `Unlocks::compute` runs on the unlocks manager inside the server object (`lea ecx, [server+0xDC]` at all three
@@ -191,12 +421,14 @@ pub mod rules {
         }
     }
 
-    /// MERGE-T8 review R3-2: the stats object already attached to this scoring record (the same `(scoring, stats)`
-    /// pair as the last attach) is neither re-seeded from the file (that would overwrite the round's counted kills)
-    /// nor attached a second time (0x866240 registers a stats listener through 0x863950 on each call).
+    /// MERGE-T8 review R3-2, REVIEW-RES2 R3 / R4: a join whose scoring record (this level's, new on each level)
+    /// already holds the stats object `stats` (`record_stats`, its +0x24) is a repeat in the same level: neither
+    /// re-seeded from the file (that would overwrite the round's counts) nor attached a second time (0x866240
+    /// registers a stats listener through 0x863950 on each call). Remembered addresses are not used: a new level may
+    /// bring the scoring and stats objects back at the same addresses, with a new record whose +0x24 is 0.
     #[must_use]
-    pub fn is_repeat_attach(last: Option<(usize, usize)>, now: (usize, usize)) -> bool {
-        last == Some(now)
+    pub fn is_repeat_join(record_stats: Option<usize>, stats: usize) -> bool {
+        stats != 0 && record_stats == Some(stats)
     }
 
     /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
@@ -218,7 +450,7 @@ pub mod rules {
 
     /// How long a multiplayer level may run with no stats-commit hook before the once-per-session warning (review
     /// EXIT-CRASH-FIX-2b N2): the hook goes in once a stats listener exists (the unlock computation or a UI frame),
-    /// normally within seconds of the join; without it no round end bumps the bot spawn gate's level generation.
+    /// normally within seconds of the join; without it the round's stats object is never read into the ledger.
     #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
     pub const COMMIT_HOOK_WARN_MS: u32 = 120_000;
 
@@ -263,6 +495,11 @@ const PLAYER_ID_OFF: usize = 0x18;
 const STATS_OWNER_ID_OFF: usize = 0x08;
 const STATS_MAP_ANCHOR: usize = 0x9C;
 const STATS_MAP_FIRST: usize = 0xA0;
+/// A value node's template (`PersistentValueTemplateData`; 0x7D25F0 reads its `WritePolicy` at +0x14, 0x7E85A0
+/// copies it with the node).
+const STATS_NODE_TEMPLATE_OFF: usize = 0x24;
+/// The template's `ValueType` (typeinfo: `PersistentValueTemplateData`, ValueType @24).
+const TEMPLATE_VALUE_TYPE_OFF: usize = 0x18;
 
 const STATE_BITS_OFF: usize = 0x94;
 const STATE_BIT_COUNT_OFF: usize = 0x9C;
@@ -340,8 +577,10 @@ pub fn snapshot_campaign_stats() -> BTreeMap<String, f32> {
 /// and `user/stats_campaign.txt` now: the host's quit path calls it before it ends the game, so a finalize whose write
 /// failed is not lost. Neither map ever holds a checkpoint's snapshot ([`rules::commit`]).
 pub fn flush_stats(why: &str) {
-    let Ok(g) = STATE.lock() else { return };
-    let Some(st) = g.as_ref() else { return };
+    let Ok(mut g) = STATE.lock() else { return };
+    let Some(st) = g.as_mut() else { return };
+    // a round left unfinished goes into the career once, here (ROUND-END-STATS); the write below saves it
+    fold_round(st, why, false);
     for (path, stats, kind) in [
         (&st.stats_path, &st.stats, Session::Multiplayer),
         (&st.campaign_path, &st.campaign, Session::Campaign),
@@ -405,6 +644,53 @@ struct PersistState {
     /// `user/stats_campaign.txt`: the campaign's stats
     campaign_path: PathBuf,
     campaign: BTreeMap<String, f32>,
+    /// the multiplayer round's ledger: what the local stats object gained, not yet in `stats`
+    ledger: rules::RoundLedger,
+}
+
+/// Add the ledger's round to the career map (round ROUND-END-STATS) and, when `write`, save `stats.txt`; `why` names
+/// the moment for the log. Returns whether the career changed (only then is `stats.txt` written).
+fn fold_round(st: &mut PersistState, why: &str, write: bool) -> bool {
+    if !st.ledger.has_pending() {
+        return false;
+    }
+    let (kills, deaths) = (st.ledger.pending_add("kills"), st.ledger.pending_add("deaths"));
+    let round = st.ledger.take_pending();
+    let before = st.stats.clone();
+    st.stats = rules::apply_round(&before, &round);
+    let sc: f32 = round
+        .iter()
+        .filter(|(k, _)| k.starts_with("sc_"))
+        .map(|(_, p)| match p {
+            rules::Pending::Add(a) => *a,
+            _ => 0.0,
+        })
+        .sum();
+    crate::log_line(&format!(
+        "persist: round added to the career on {why}: {} stat(s) changed, kills +{kills}, deaths +{deaths}, sc_* +{sc} (career kills {}, deaths {})",
+        round.len(),
+        st.stats.get("kills").copied().unwrap_or(0.0),
+        st.stats.get("deaths").copied().unwrap_or(0.0),
+    ));
+    if st.stats == before {
+        crate::log_line("persist: the round left the career as it was: stats.txt not rewritten");
+        return false;
+    }
+    if write {
+        match write_stats(&st.stats_path, &st.stats, Session::Multiplayer) {
+            Ok(()) => crate::log_line(&format!(
+                "persist: saved {} stats to {}",
+                st.stats.len(),
+                st.stats_path.display()
+            )),
+            // the session keeps them either way (the quit path writes them)
+            Err(e) => crate::log_line(&format!(
+                "persist: writing {} failed ({e}) - stats NOT saved to disk (kept for this session)",
+                st.stats_path.display()
+            )),
+        }
+    }
+    true
 }
 
 /// The session of a hand-over happening now: the engine's single-player byte, else the start queue's last start.
@@ -419,8 +705,11 @@ fn current_session() -> Option<Session> {
 
 static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
 static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
-/// The last `(scoring record, local stats)` pair attached ([`rules::is_repeat_attach`], review R3-2).
-static ATTACHED: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+/// The local player's 8-byte stats key (player +0x18, the key `FIND_PLAYER_STATS` 0x848AC0 looks up; 0 = none yet):
+/// the round end reads the local object through it (review ROUND-END-STATS F2).
+static LOCAL_PLAYER_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Multiplayer hand-overs of the local object so far: the round end tells whether its original's finalize ran.
+static LOCAL_HANDOVERS: AtomicU32 = AtomicU32::new(0);
 static ALL_PROGRESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_arch = "x86")]
@@ -436,6 +725,27 @@ static ORIG_COMPUTE: OnceLock<UnlocksComputeFn> = OnceLock::new();
 static ORIG_APPLY_LICENSES: OnceLock<ApplyLicensesFn> = OnceLock::new();
 #[cfg(target_arch = "x86")]
 static ORIG_COMMIT: OnceLock<StatsCommitFn> = OnceLock::new();
+/// The scoring object's round end 0x86FAD0: `__thiscall(winning_team, flag)` called as `__fastcall` (edx unused).
+#[cfg(target_arch = "x86")]
+type RoundOverFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, i32, u32);
+#[cfg(target_arch = "x86")]
+static ORIG_ROUND_OVER: OnceLock<RoundOverFn> = OnceLock::new();
+/// When the last round end ran (for [`rules::round_over_is_repeat`]).
+#[cfg(target_arch = "x86")]
+static LAST_ROUND_OVER: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// One ledger read for the log: its reset reads and penalties, and on the first read after a fill whether DICE's
+/// zeroing was seen (a first read with no counter below the seeded career is a finding: it came before the zeroing).
+fn observed_text(o: &rules::Observed) -> String {
+    let mut t = format!("{} reset read(s), {} score penalt(ies)", o.resets, o.penalties);
+    if o.first_read {
+        t.push_str(&format!(
+            ", first read after the fill: counted from 0, zeroing seen in {} counter(s)",
+            o.zeroed
+        ));
+    }
+    t
+}
 
 /// Write through `<file>.tmp` and replace the file, so a crash or a locked file never leaves a cut stats.txt
 /// (OPFOR's SaveStats: MoveFileEx with replace and write-through). On a failed replace the round's stats stay in
@@ -495,6 +805,7 @@ pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize
             stats,
             campaign_path,
             campaign,
+            ledger: rules::RoundLedger::default(),
         });
     }
 
@@ -521,6 +832,23 @@ pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize
             let _ = ORIG_APPLY_LICENSES.set(unsafe { std::mem::transmute::<*const c_void, ApplyLicensesFn>(tramp) });
             installed += 1;
         }
+        // ROUND-END-STATS: the round's end, where DICE ends it
+        if let Some(tramp) = unsafe {
+            crate::hooks::install_detour(
+                rules::ROUND_OVER,
+                &rules::ROUND_OVER_PROLOGUE,
+                detour_round_over as *const c_void,
+            )
+        } {
+            let _ = ORIG_ROUND_OVER.set(unsafe { std::mem::transmute::<*const c_void, RoundOverFn>(tramp) });
+            installed += 1;
+        } else {
+            crate::log_line(&format!(
+                "persist: WARNING: the round-end hook 0x{:08X} is not in (prologue differs): round ends do not save \
+                 stats.txt or bump the bot spawn gate's level generation; a round's stats are saved on quit",
+                rules::ROUND_OVER
+            ));
+        }
     }
     installed
 }
@@ -541,8 +869,8 @@ pub unsafe fn ensure_commit_hook() {
             && !COMMIT_HOOK_WARNED.swap(true, Ordering::Relaxed)
         {
             crate::log_line(&format!(
-                "persist: WARNING: no stats commit hook {} s into a multiplayer level: round ends do not save stats \
-                 or bump the bot spawn gate's level generation (EXIT-CRASH-FIX-2 SF2) until it is in",
+                "persist: WARNING: no stats commit hook {} s into a multiplayer level: the round's stats are not read \
+                 into the career until it is in (the round's end itself is hooked apart: 0x86FAD0)",
                 rules::COMMIT_HOOK_WARN_MS / 1000
             ));
         }
@@ -578,70 +906,90 @@ unsafe fn hook_stats_commit() {
         let detour_bytes = (detour_stats_commit as *const () as usize).to_le_bytes();
         if unsafe { crate::hooks::write_code(slot_addr, &detour_bytes) } {
             crate::log_line(&format!(
-                "persist: hooked stats commit vtable slot @ 0x{slot_addr:08X} (round ends save stats and bump the bot spawn gate's level generation)"
+                "persist: hooked stats commit vtable slot @ 0x{slot_addr:08X} (every hand-over of the local stats feeds the round's ledger)"
             ));
         } else {
             crate::log_line(&format!(
-                "persist: WARNING: the stats commit vtable slot @ 0x{slot_addr:08X} could not be written: round ends do not save stats or bump the bot spawn gate's level generation this session"
+                "persist: WARNING: the stats commit vtable slot @ 0x{slot_addr:08X} could not be written: the round's stats are not read into the career this session"
             ));
         }
     }
 }
 
-/// The stats object's non-zero values, by name.
+/// Every value node of a stats object, by name, with DICE's value kind (round ROUND-END-STATS): the node's value
+/// +0x14, its template +0x24 (`PersistentValueTemplateData`; `ValueType` at +0x18), else [`rules::ValueKind::fallback`].
+/// The second value counts the nodes whose template could not be read.
 #[cfg(target_arch = "x86")]
-unsafe fn read_stats(stats: *mut c_void) -> BTreeMap<String, f32> {
+unsafe fn read_object(stats: *mut c_void) -> (rules::ObjectRead, usize) {
     type TreeNextFn = unsafe extern "cdecl" fn(*mut c_void) -> *mut c_void;
     let next: TreeNextFn = unsafe { std::mem::transmute(TREE_INCREMENT) };
     let end = stats as usize + STATS_MAP_ANCHOR;
     let mut node = unsafe { *((stats as usize + STATS_MAP_FIRST) as *const usize) };
-    let mut snapshot = BTreeMap::new();
+    let mut read = rules::ObjectRead::new();
+    let mut untyped = 0usize;
     let mut steps = 0usize;
     while node != 0 && node != end && steps < 20_000 {
         let name_ptr = unsafe { *((node + 0x10) as *const *const u8) };
         let value = unsafe { *((node + 0x14) as *const f32) };
-        if value != 0.0
-            && let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) }
+        if let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) }
             && !name.is_empty()
         {
-            snapshot.insert(name, value);
+            let kind = crate::levelfix::seh::read_u32(node + STATS_NODE_TEMPLATE_OFF)
+                .filter(|&t| t != 0)
+                .and_then(|t| crate::levelfix::seh::read_u32(t as usize + TEMPLATE_VALUE_TYPE_OFF))
+                .and_then(rules::ValueKind::from_dice);
+            let kind = kind.unwrap_or_else(|| {
+                untyped += 1;
+                rules::ValueKind::fallback(&name)
+            });
+            read.insert(name, (value, kind));
         }
         node = unsafe { next(node as *mut c_void) as usize };
         steps += 1;
     }
-    snapshot
+    (read, untyped)
 }
 
-/// Keep `snapshot` as the session's `kind` stats and write its file.
-fn store_stats(kind: Session, snapshot: BTreeMap<String, f32>) {
+/// The non-zero values of a read (the files hold non-zero values only).
+fn nonzero(read: &rules::ObjectRead) -> BTreeMap<String, f32> {
+    read.iter()
+        .filter(|(_, (v, _))| *v != 0.0 && v.is_finite())
+        .map(|(k, &(v, _))| (k.clone(), v))
+        .collect()
+}
+
+/// A few stats of a read for the log: `name=value(kind)`.
+fn read_brief(read: &rules::ObjectRead) -> String {
+    ["kills", "deaths", "sc_general", "sc_team", "time", "elo", "form"]
+        .iter()
+        .filter_map(|n| read.get(*n).map(|(v, k)| format!("{n}={v}({k:?})")))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Keep `snapshot` as the campaign's stats and write `stats_campaign.txt` (a campaign save or a level's end).
+fn store_campaign(snapshot: BTreeMap<String, f32>) {
     let Ok(mut g) = STATE.lock() else { return };
     let Some(st) = g.as_mut() else { return };
-    let (path, map) = match kind {
-        Session::Multiplayer => (&st.stats_path, &mut st.stats),
-        Session::Campaign => (&st.campaign_path, &mut st.campaign),
-    };
-    let final_snap = if kind == Session::Multiplayer {
-        rules::merge_career_snapshot(map, &snapshot)
-    } else {
-        snapshot
-    };
-    match write_stats(path, &final_snap, kind) {
+    match write_stats(&st.campaign_path, &snapshot, Session::Campaign) {
         Ok(()) => crate::log_line(&format!(
             "persist: saved {} stats to {}",
-            final_snap.len(),
-            path.display()
+            snapshot.len(),
+            st.campaign_path.display()
         )),
         // the session keeps them either way (the next finalize or the quit path writes them)
         Err(e) => crate::log_line(&format!(
             "persist: writing {} failed ({e}) - stats NOT saved to disk (kept for this session)",
-            path.display()
+            st.campaign_path.display()
         )),
     }
-    *map = final_snap;
+    st.campaign = snapshot;
 }
 
-/// The listener's slot +0x20 (PERS-SAVE-2): `handover` is 0 for the 300 s checkpoint, 1 for the finalize (a round's
-/// end, every campaign save). Only the local player's finalize writes, to the file of its session ([`rules::commit`]).
+/// The listener's slot +0x20 (PERS-SAVE-2): `handover` is 0 for the 300 s checkpoint, 1 for the finalize. Only the
+/// local player's object counts ([`rules::commit`]): in a multiplayer session every hand-over feeds the round's
+/// ledger and writes nothing (the round's end is [`detour_round_over`]); in a campaign session a finalize writes
+/// `stats_campaign.txt`.
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn detour_stats_commit(
     listener: *mut c_void,
@@ -656,46 +1004,141 @@ unsafe extern "fastcall" fn detour_stats_commit(
         if owner == LOCAL_PLAYER_ID.load(Ordering::Relaxed) || is_local_name(&name) {
             let session = current_session();
             let c = session.map(|s| rules::commit(s, handover)).unwrap_or_default();
-            crate::log_line(&format!(
-                "persist: stats hand-over {handover} ({}) in a {} session: {}",
-                match handover {
-                    rules::CHECKPOINT => "checkpoint",
-                    rules::FINALIZE => "finalize",
-                    _ => "unknown",
-                },
-                match session {
-                    Some(Session::Campaign) => "campaign",
-                    Some(Session::Multiplayer) => "multiplayer",
-                    None => "unknown",
-                },
-                if c.career_file {
-                    "career stats.txt written"
-                } else if c.campaign_file {
-                    "stats_campaign.txt written"
-                } else {
-                    "nothing written"
+            let what = match handover {
+                rules::CHECKPOINT => "checkpoint",
+                rules::FINALIZE => "finalize",
+                _ => "unknown",
+            };
+            if c.career_ledger {
+                LOCAL_HANDOVERS.fetch_add(1, Ordering::AcqRel);
+                let (read, untyped) = unsafe { read_object(stats) };
+                if let Ok(mut g) = STATE.lock()
+                    && let Some(st) = g.as_mut()
+                {
+                    let o = st.ledger.observe(stats as usize, &read);
+                    crate::log_line(&format!(
+                        "persist: stats hand-over {handover} ({what}) in a multiplayer session: object 0x{:08X}, {} \
+                         stat(s) changed, {}, {untyped} untyped; round so far kills +{} deaths +{}; stats.txt not \
+                         written (the round's end writes it); {}",
+                        stats as usize,
+                        o.changed,
+                        observed_text(&o),
+                        st.ledger.pending_add("kills"),
+                        st.ledger.pending_add("deaths"),
+                        read_brief(&read)
+                    ));
                 }
-            ));
-            if c.career_file || c.campaign_file {
-                let snapshot = unsafe { read_stats(stats) };
-                store_stats(
-                    if c.career_file {
-                        Session::Multiplayer
-                    } else {
-                        Session::Campaign
+            } else {
+                crate::log_line(&format!(
+                    "persist: stats hand-over {handover} ({what}) in a {} session: {}",
+                    match session {
+                        Some(Session::Campaign) => "campaign",
+                        Some(Session::Multiplayer) => "multiplayer",
+                        None => "unknown",
                     },
-                    snapshot,
-                );
-            }
-            if c.round_ended {
-                crate::onslaught_hud::on_round_ended();
-                crate::bots::on_mp_round_finalize();
+                    if c.campaign_file {
+                        "stats_campaign.txt written"
+                    } else {
+                        "nothing written"
+                    }
+                ));
+                if c.campaign_file {
+                    let (read, _) = unsafe { read_object(stats) };
+                    store_campaign(nonzero(&read));
+                }
             }
         }
     }
     if let Some(&orig) = ORIG_COMMIT.get() {
         unsafe { orig(listener, edx, stats, handover) };
     }
+}
+
+/// The scoring object's round end 0x86FAD0 ([`rules::ROUND_OVER`], round ROUND-END-STATS). The original runs first
+/// (its finalize hands the local object over: the ledger takes the round's last changes); then, in a multiplayer
+/// session, the round goes into the career and `stats.txt` once, the Onslaught clock ends and the bots are told
+/// (their level generation, their roster). A second call within [`rules::ROUND_OVER_REPEAT_MS`] is logged only.
+#[cfg(target_arch = "x86")]
+unsafe extern "fastcall" fn detour_round_over(scoring: *mut c_void, edx: *mut c_void, winning_team: i32, flag: u32) {
+    let handovers_before = LOCAL_HANDOVERS.load(Ordering::Acquire);
+    if let Some(&orig) = ORIG_ROUND_OVER.get() {
+        unsafe { orig(scoring, edx, winning_team, flag) };
+    }
+    let finalized = LOCAL_HANDOVERS.load(Ordering::Acquire) != handovers_before;
+    let now = std::time::Instant::now();
+    let since = LAST_ROUND_OVER.lock().ok().and_then(|mut g| {
+        let prev = g.replace(now);
+        prev.map(|p| now.duration_since(p).as_millis() as u64)
+    });
+    let session = current_session();
+    if rules::round_over_is_repeat(since) {
+        crate::log_line(&format!(
+            "persist: round over again {} ms after the last (0x{:08X}, winning team {winning_team}): ignored",
+            since.unwrap_or(0),
+            rules::ROUND_OVER
+        ));
+        return;
+    }
+    if session != Some(Session::Multiplayer) {
+        crate::log_line(&format!(
+            "persist: round over (0x{:08X}, winning team {winning_team}) outside a multiplayer session: nothing saved",
+            rules::ROUND_OVER
+        ));
+        return;
+    }
+    crate::log_line(&format!(
+        "persist: round over (0x{:08X}, winning team {winning_team}, flag {}): the round's end",
+        rules::ROUND_OVER,
+        flag & 0xFF
+    ));
+    // review F2: the original's finalize (0x84CB90 at 0x86FCF6) is conditional (the stats manager, the scoring flag
+    // +0x2A cleared below 4 counted players, the listener, Server.DisableFinalize), so the local object is read here
+    // as well; when the finalize did hand it over this read changes nothing
+    let direct = unsafe { read_local_object() };
+    if let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        match &direct {
+            Some((object, read)) => {
+                let o = st.ledger.observe(*object, read);
+                crate::log_line(&format!(
+                    "persist: round over: the original's finalize {} the local object; read it directly \
+                     (0x{object:08X}): {} stat(s) changed, {}",
+                    if finalized { "handed over" } else { "did NOT hand over" },
+                    o.changed,
+                    observed_text(&o)
+                ));
+            }
+            None => crate::log_line(&format!(
+                "persist: round over: the original's finalize {} the local object; no local object to read directly",
+                if finalized { "handed over" } else { "did NOT hand over" }
+            )),
+        }
+        if !fold_round(st, "the round's end", true) {
+            crate::log_line("persist: the round changed no career stat: stats.txt not rewritten");
+        }
+    }
+    crate::onslaught_hud::on_round_ended();
+    crate::bots::on_mp_round_finalize();
+}
+
+/// The local player's stats object, looked up by its key as the fill does (`FIND_PLAYER_STATS` 0x848AC0, `thiscall`
+/// on the stats service with a pointer to the 8-byte key; null when not found), and read.
+#[cfg(target_arch = "x86")]
+unsafe fn read_local_object() -> Option<(usize, rules::ObjectRead)> {
+    type FindStatsFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
+    let key = LOCAL_PLAYER_KEY.load(Ordering::Acquire);
+    let service = crate::levelfix::seh::read_u32(STATS_SERVICE_GLOBAL).filter(|&p| p != 0)? as usize as *mut c_void;
+    if key == 0 {
+        return None;
+    }
+    let find_stats: FindStatsFn = unsafe { std::mem::transmute(FIND_PLAYER_STATS) };
+    let object = unsafe { find_stats(service, std::ptr::null_mut(), (&raw const key).cast()) };
+    if object.is_null() {
+        return None;
+    }
+    let (read, _) = unsafe { read_object(object) };
+    Some((object as usize, read))
 }
 
 #[cfg(target_arch = "x86")]
@@ -732,6 +1175,10 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
     let local = is_local_name(&name);
     if local {
         LOCAL_PLAYER_ID.store(id, Ordering::Relaxed);
+        LOCAL_PLAYER_KEY.store(
+            unsafe { std::ptr::read_unaligned(id_ptr as *const u64) },
+            Ordering::Release,
+        );
     }
     unsafe { hook_stats_commit() };
     if !local {
@@ -739,15 +1186,27 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
-    // review R3-2: a join of the local player whose stats this scoring record already holds keeps them as they are
+    let campaign = current_session() == Some(Session::Campaign);
     let scoring = unsafe { scoring_of(mgr) };
-    let last = ATTACHED.lock().map(|g| *g).unwrap_or(None);
-    if let Some(sc) = scoring
-        && rules::is_repeat_attach(last, (sc, player_stats as usize))
-    {
+    // review R3-2 / REVIEW-RES2 R3, R4: a repeat join in the same level. The player's scoring record is new on each
+    // level and its stats pointer (+0x24) stays 0 until the attach, so a record that already holds this stats object
+    // means this level's attach and fill are done: no second attach (0x866240 registers a stats listener through
+    // 0x863950 on each call), no re-seed (it would overwrite the round's counts), no fold. A new level, or a session
+    // change, has a new record, even when the scoring object and the stats object come back at the same addresses
+    let record_stats = scoring.and_then(|sc| unsafe { record_stats_of(sc, player) });
+    if rules::is_repeat_join(record_stats, player_stats as usize) {
+        let mut changed = 0;
+        if !campaign {
+            let (now, _) = unsafe { read_object(player_stats) };
+            if let Ok(mut g) = STATE.lock()
+                && let Some(st) = g.as_mut()
+            {
+                changed = st.ledger.observe(player_stats as usize, &now).changed;
+            }
+        }
         crate::log_line(&format!(
-            "persist: the local stats 0x{:08X} are already attached to scoring 0x{sc:08X}: no re-seed, no second \
-             attach (review R3-2)",
+            "persist: the local stats 0x{:08X} are already attached to this level's scoring record: no re-seed, no \
+             second attach, no fold; {changed} stat(s) changed since the last read (review R3-2, REVIEW-RES2 R3/R4)",
             player_stats as usize
         ));
         unsafe { orig(mgr, edx, player, player_stats) };
@@ -756,25 +1215,34 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
 
     // the local player starts from its session's file: the career in multiplayer, the campaign's stats in a campaign
     // session (so a campaign save's finalize never carries the career into stats_campaign.txt)
-    let campaign = current_session() == Some(Session::Campaign);
     let mut veteran = None;
-    if let Ok(g) = STATE.lock()
-        && let Some(st) = g.as_ref()
+    let (mut set, mut refused) = (0usize, 0usize);
+    if let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
     {
+        if !campaign {
+            // a round left unfinished on the last level (quit to the menu, a level change) goes into the career
+            // before the fill, once (ROUND-END-STATS). The last level's objects stay known (review F1): a late
+            // hand-over of one counts only its gain since its last read
+            fold_round(st, "a new level's join (the last round did not end)", true);
+        }
         let seed = if campaign { &st.campaign } else { &st.stats };
         veteran = seed.get("veteran").copied();
         for (k, &v) in seed {
             if let Ok(ck) = CString::new(k.as_str()) {
-                unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
+                if unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) }.is_null() {
+                    refused += 1;
+                } else {
+                    set += 1;
+                }
             }
         }
     }
+    let mut attached = false;
     if let Some(sc) = scoring
         && unsafe { attach_stats_to_scoring(sc, player, player_stats) }
     {
-        if let Ok(mut g) = ATTACHED.lock() {
-            *g = Some((sc, player_stats as usize));
-        }
+        attached = true;
         // review R3-1: the attach (0x866240, 0x8662BE - 0x86632E) writes the player's own veteran value
         // (player + 0xDC8, 0x532230: EA's answer fills it online, offline it stays 0) into the stats' "veteran" when
         // they differ; the career's value is put back
@@ -784,7 +1252,43 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
             unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
         }
     }
+    if !campaign
+        && let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        // the object as filled and attached is the ledger's baseline (read after the attach, which writes into the
+        // stats itself); its first read counts the round from 0 (DICE zeroes the filled counters)
+        let (read, untyped) = unsafe { read_object(player_stats) };
+        st.ledger.baseline(player_stats as usize, &read);
+        crate::log_line(&format!(
+            "persist: filled the local stats object 0x{:08X} from stats.txt: {set} set, {refused} refused (no such \
+             stat){}; read back {} stat(s), {untyped} untyped: {}",
+            player_stats as usize,
+            if attached { ", attached" } else { ", NOT attached" },
+            read.len(),
+            read_brief(&read)
+        ));
+    }
     unsafe { orig(mgr, edx, player, player_stats) };
+}
+
+/// The stats pointer (+0x24) of `player`'s record in the scoring object `scoring`, as the attach 0x866240 finds the
+/// record (0x866248 - 0x866265: index `player + 0x154` into the record array `[scoring + 8, scoring + 0xC)`); `None`
+/// when there is no record yet.
+#[cfg(target_arch = "x86")]
+unsafe fn record_stats_of(scoring: usize, player: *mut c_void) -> Option<usize> {
+    use crate::levelfix::seh::read_u32;
+    let idx = read_u32(player as usize + 0x154)? as usize;
+    let base = read_u32(scoring + 8)? as usize;
+    let end = read_u32(scoring + 0xC)? as usize;
+    if base == 0 || end <= base || idx >= (end - base) / 4 {
+        return None;
+    }
+    let record = read_u32(base + idx * 4)? as usize;
+    if record == 0 {
+        return None;
+    }
+    read_u32(record + 0x24).map(|p| p as usize)
 }
 
 /// PERS-SCORE-2 / C10 (round CODE-BUGS1): hand the filled stats object to the player's scoring record, as the
@@ -1078,29 +1582,26 @@ mod tests {
         assert!(stats_text(&BTreeMap::new(), Session::Campaign).starts_with("; OPFOR campaign stats"));
     }
 
-    /// PERS-SAVE-2's two hand-overs in each session (the user's rulings of 2026-11-28).
+    /// PERS-SAVE-2's two hand-overs in each session (the user's rulings of 2026-11-28; ROUND-END-STATS: a
+    /// multiplayer hand-over is never the round's end and never writes stats.txt).
     #[test]
-    fn only_a_finalize_writes_and_each_session_its_own_file() {
+    fn a_multiplayer_hand_over_only_feeds_the_ledger_and_a_campaign_finalize_writes_its_file() {
         use rules::*;
         let none = Commit::default();
-        // multiplayer: the checkpoint writes nothing and ends no round; the finalize is the round's end
-        assert_eq!(commit(Session::Multiplayer, CHECKPOINT), none);
-        assert_eq!(
-            commit(Session::Multiplayer, FINALIZE),
-            Commit {
-                campaign_file: false,
-                career_file: true,
-                round_ended: true
-            }
-        );
-        // campaign: a save's finalize writes the campaign file only, never stats.txt, never a round end
+        let ledger = Commit {
+            campaign_file: false,
+            career_ledger: true,
+        };
+        // multiplayer: the checkpoint and the finalize (round end, respawn, teardown alike) feed the ledger only
+        assert_eq!(commit(Session::Multiplayer, CHECKPOINT), ledger);
+        assert_eq!(commit(Session::Multiplayer, FINALIZE), ledger);
+        // campaign: a save's finalize writes the campaign file only, never stats.txt
         assert_eq!(commit(Session::Campaign, CHECKPOINT), none);
         assert_eq!(
             commit(Session::Campaign, FINALIZE),
             Commit {
                 campaign_file: true,
-                career_file: false,
-                round_ended: false
+                career_ledger: false,
             }
         );
         // a value the engine never passes: nothing
@@ -1266,30 +1767,468 @@ mod tests {
         assert_eq!(rules::ATTACH_REFLECT, 1);
     }
 
+    /// REVIEW-RES2 R3 / R4: a repeat join is told by this level's scoring record holding the stats object, never by
+    /// remembered addresses: a new level's record (stats pointer 0) attaches and fills again even when the scoring
+    /// and stats objects come back at the same addresses, and a campaign session after a multiplayer one (its own
+    /// record) is seeded from the campaign's file.
     #[test]
-    fn a_second_join_with_the_same_record_and_stats_is_no_new_attach() {
-        assert!(!rules::is_repeat_attach(None, (0x1000, 0x2000)));
-        assert!(rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x2000)));
-        // a new level's scoring record, or other stats: attach again
-        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x3000, 0x2000)));
-        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x4000)));
+    fn a_repeat_join_is_this_level_s_record_holding_the_stats() {
+        // the same level: the record already holds the stats
+        assert!(rules::is_repeat_join(Some(0x2000), 0x2000));
+        // a new level (or a campaign session) at the same addresses: a new record, stats pointer 0
+        assert!(!rules::is_repeat_join(Some(0), 0x2000));
+        // no record yet, or a record holding other stats
+        assert!(!rules::is_repeat_join(None, 0x2000));
+        assert!(!rules::is_repeat_join(Some(0x4000), 0x2000));
+        assert!(!rules::is_repeat_join(Some(0), 0), "no stats object: never a repeat");
+        // across generations with a reused address: the fresh object is filled and baselined again, and its first
+        // read counts from 0 (not against the last level's values)
+        use rules::ValueKind::Increment;
+        let mut l = rules::RoundLedger::default();
+        let o = 0x2000;
+        l.baseline(o, &obj(&[("kills", 10.0, Increment)]));
+        l.observe(o, &obj(&[("kills", 4.0, Increment)]));
+        let _ = l.take_pending();
+        l.baseline(o, &obj(&[("kills", 14.0, Increment)]));
+        let first = l.observe(o, &obj(&[("kills", 3.0, Increment)]));
+        assert!(first.first_read);
+        assert_eq!(l.pending_add("kills"), 3.0);
     }
 
     #[test]
-    fn mv0_11_career_merge_reconciles_weapon_kills_and_preserves_monotonic_totals() {
-        let mut existing = BTreeMap::new();
-        existing.insert("score".to_string(), 1200.0);
-        existing.insert("kills".to_string(), 10.0);
-        let mut incoming = BTreeMap::new();
-        incoming.insert("score".to_string(), 800.0); // lower partial handover must not clobber
-        incoming.insert("kills_m1_garand".to_string(), 14.0);
-        incoming.insert("kills_thompson".to_string(), 9.0);
-        incoming.insert("kills_assist".to_string(), 5.0); // assists excluded
-        let merged = rules::merge_career_snapshot(&existing, &incoming);
-        assert_eq!(merged.get("score"), Some(&1200.0));
-        assert_eq!(merged.get("kills"), Some(&23.0));
+    fn all_progression_defaults_on() {
         assert!(rules::read_all_progression(""));
         assert!(!rules::read_all_progression("[unlocks]\nall_progression = 0\n"));
         assert!(rules::read_all_progression("[unlocks]\nall_progression = true\n"));
+    }
+
+    fn obj(items: &[(&str, f32, rules::ValueKind)]) -> rules::ObjectRead {
+        items.iter().map(|&(n, v, k)| (n.to_string(), (v, k))).collect()
+    }
+
+    fn career(items: &[(&str, f32)]) -> BTreeMap<String, f32> {
+        items.iter().map(|&(n, v)| (n.to_string(), v)).collect()
+    }
+
+    /// PERS-SCORE-3 (train 8 s02) with DICE's zeroing (live round-end-stats r1): career kills 24 / deaths 3; the
+    /// object is zeroed after the fill and counts the round: 9 kills and 2 deaths over two mid-round finalizes and the
+    /// round end. The career gains exactly 9 / 2, once.
+    #[test]
+    fn a_round_s_counters_reach_the_career_once_across_mid_round_finalizes() {
+        use rules::ValueKind::{Increment, Set};
+        let base = career(&[
+            ("kills", 24.0),
+            ("deaths", 3.0),
+            ("elo", 1000.0),
+            ("sc_general", 1230.0),
+        ]);
+        let mut l = rules::RoundLedger::default();
+        let o = 0x2888_7C90;
+        l.baseline(
+            o,
+            &obj(&[
+                ("kills", 24.0, Increment),
+                ("deaths", 3.0, Increment),
+                ("elo", 1000.0, Set),
+                ("sc_general", 1230.0, Increment),
+                ("sc_team", 0.0, Increment),
+            ]),
+        );
+        // the first respawn's finalize: 1 kill, 1 death, counted from 0
+        let r1 = obj(&[
+            ("kills", 1.0, Increment),
+            ("deaths", 1.0, Increment),
+            ("elo", 1000.0, Set),
+            ("sc_general", 50.0, Increment),
+            ("sc_team", 0.0, Increment),
+        ]);
+        assert_eq!(
+            l.observe(o, &r1),
+            rules::Observed {
+                changed: 3,
+                first_read: true,
+                zeroed: 3,
+                resets: 0,
+                penalties: 0
+            }
+        );
+        // the same values handed over again (a checkpoint with nothing new): nothing counted twice
+        assert_eq!(l.observe(o, &r1), rules::Observed::default());
+        // the second respawn's finalize: 8 more kills, 1 more death, a team score
+        let r2 = obj(&[
+            ("kills", 9.0, Increment),
+            ("deaths", 2.0, Increment),
+            ("elo", 1012.0, Set),
+            ("sc_general", 400.0, Increment),
+            ("sc_team", 20.0, Increment),
+        ]);
+        l.observe(o, &r2);
+        assert_eq!(l.pending_add("kills"), 9.0);
+        assert_eq!(l.pending_add("deaths"), 2.0);
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(after.get("kills"), Some(&33.0));
+        assert_eq!(after.get("deaths"), Some(&5.0));
+        assert_eq!(after.get("sc_general"), Some(&1630.0));
+        assert_eq!(after.get("sc_team"), Some(&20.0));
+        assert_eq!(
+            after.get("elo"),
+            Some(&1012.0),
+            "a Set stat takes the round's last value"
+        );
+        // the round end's finalize after that changes nothing more: the career does not grow again
+        l.observe(o, &r2);
+        assert!(!l.has_pending());
+        assert_eq!(rules::apply_round(&after, &l.take_pending()), after);
+    }
+
+    /// REVIEW-RES2 R1: a round that beats a small career shows no fall at its first read; it still counts from 0
+    /// (career kills 2 / deaths 1 / time 100 / sc_general 1230; the round 5 / 3 / 250 / 400 -> 7 / 4 / 350 / 1630).
+    #[test]
+    fn the_first_read_after_the_fill_counts_from_zero_without_a_fall() {
+        use rules::ValueKind::Increment;
+        let base = career(&[("kills", 2.0), ("deaths", 1.0), ("time", 100.0), ("sc_general", 1230.0)]);
+        let mut l = rules::RoundLedger::default();
+        let o = 0x1000;
+        l.baseline(
+            o,
+            &obj(&[
+                ("kills", 2.0, Increment),
+                ("deaths", 1.0, Increment),
+                ("time", 100.0, Increment),
+                ("sc_general", 1230.0, Increment),
+            ]),
+        );
+        let o1 = l.observe(
+            o,
+            &obj(&[
+                ("kills", 5.0, Increment),
+                ("deaths", 3.0, Increment),
+                ("time", 250.0, Increment),
+                ("sc_general", 400.0, Increment),
+            ]),
+        );
+        assert!(o1.first_read);
+        assert_eq!(
+            (o1.zeroed, o1.resets, o1.penalties),
+            (1, 0, 0),
+            "sc_general's fall is the zeroing, not a penalty"
+        );
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(after.get("kills"), Some(&7.0));
+        assert_eq!(after.get("deaths"), Some(&4.0));
+        assert_eq!(after.get("time"), Some(&350.0));
+        assert_eq!(after.get("sc_general"), Some(&1630.0));
+    }
+
+    /// REVIEW-RES2 R2: a later read where two counters fall (a team-kill penalty on two score buckets) re-baselines
+    /// them and counts nothing again: a 6-kill round stays 6 kills.
+    #[test]
+    fn a_later_fall_never_counts_the_round_again() {
+        use rules::ValueKind::Increment;
+        let mut l = rules::RoundLedger::default();
+        let o = 0x1000;
+        l.baseline(
+            o,
+            &obj(&[
+                ("kills", 20.0, Increment),
+                ("sc_general", 900.0, Increment),
+                ("sc_team", 0.0, Increment),
+            ]),
+        );
+        l.observe(
+            o,
+            &obj(&[
+                ("kills", 5.0, Increment),
+                ("sc_general", 400.0, Increment),
+                ("sc_team", 20.0, Increment),
+            ]),
+        );
+        let later = l.observe(
+            o,
+            &obj(&[
+                ("kills", 6.0, Increment),
+                ("sc_general", 380.0, Increment),
+                ("sc_team", 10.0, Increment),
+            ]),
+        );
+        assert_eq!((later.first_read, later.resets, later.changed), (false, 1, 1));
+        assert_eq!(l.pending_add("kills"), 6.0);
+        assert_eq!(l.pending_add("sc_general"), 400.0);
+        assert_eq!(l.pending_add("sc_team"), 20.0);
+    }
+
+    /// The fill the engine refused (the object kept its template defaults, 0): the round's counts still add to the
+    /// career instead of being lost to a `max` against it (the old merge's train 8 s02 result: delta 0 / 0).
+    #[test]
+    fn a_refused_fill_still_adds_the_round_to_the_career() {
+        use rules::ValueKind::Increment;
+        let base = career(&[("kills", 24.0), ("deaths", 3.0)]);
+        let mut l = rules::RoundLedger::default();
+        let o = 0x1000;
+        l.baseline(o, &obj(&[("kills", 0.0, Increment), ("deaths", 0.0, Increment)]));
+        l.observe(o, &obj(&[("kills", 9.0, Increment), ("deaths", 2.0, Increment)]));
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(after.get("kills"), Some(&33.0));
+        assert_eq!(after.get("deaths"), Some(&5.0));
+    }
+
+    /// An object never filled (handed over without a fill) counts from zero; a later read in which a counter fell
+    /// (an object reset) re-baselines it, never a negative round and never a second count.
+    #[test]
+    fn an_unknown_object_counts_from_zero_and_a_falling_counter_is_a_reset() {
+        use rules::ValueKind::{Decrement, Increment};
+        let mut l = rules::RoundLedger::default();
+        let seen = l.observe(7, &obj(&[("kills", 2.0, Increment)]));
+        assert_eq!((seen.changed, seen.first_read, seen.resets), (1, false, 0));
+        let reset = l.observe(7, &obj(&[("kills", 1.0, Increment)]));
+        assert_eq!((reset.changed, reset.resets), (0, 1));
+        l.observe(7, &obj(&[("kills", 3.0, Increment)]));
+        assert_eq!(
+            l.pending_add("kills"),
+            4.0,
+            "2, then the reset to 1 (re-baselined), then +2"
+        );
+        // a Decrement counter counts its falls only
+        l.observe(8, &obj(&[("lives", 5.0, Decrement)]));
+        assert_eq!(l.pending_add("lives"), 0.0, "a rise of a Decrement counter is a reset");
+        l.observe(8, &obj(&[("lives", 3.0, Decrement)]));
+        assert_eq!(l.pending_add("lives"), -2.0);
+        // non-finite values are ignored
+        assert_eq!(
+            l.observe(7, &obj(&[("kills", f32::NAN, Increment)])),
+            rules::Observed::default()
+        );
+    }
+
+    /// High / Low keep the higher / lower of the career and the round; a stat ending at 0 leaves the file.
+    #[test]
+    fn high_low_and_set_follow_dice_s_value_kinds() {
+        use rules::ValueKind::{High, Low, Set};
+        let base = career(&[("best_streak", 7.0), ("fastest", 30.0), ("ul_rept", 1.0), ("form", 2.0)]);
+        let mut l = rules::RoundLedger::default();
+        l.baseline(
+            1,
+            &obj(&[("best_streak", 7.0, High), ("fastest", 30.0, Low), ("form", 2.0, Set)]),
+        );
+        l.observe(
+            1,
+            &obj(&[("best_streak", 5.0, High), ("fastest", 40.0, Low), ("form", 0.0, Set)]),
+        );
+        l.observe(
+            1,
+            &obj(&[("best_streak", 4.0, High), ("fastest", 25.0, Low), ("form", 0.0, Set)]),
+        );
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(
+            after.get("best_streak"),
+            Some(&7.0),
+            "the career's 7 beats the round's 5"
+        );
+        assert_eq!(after.get("fastest"), Some(&25.0));
+        assert_eq!(after.get("form"), None, "Set to 0: gone from the non-zero file");
+        assert_eq!(after.get("ul_rept"), Some(&1.0), "untouched stats stay");
+    }
+
+    /// Live (round-end-stats r1 / r2): DICE zeroes the filled object's counters before the first hand-over and then
+    /// counts the round only (kills 24 -> 0, time 272.8 -> 130). The first read counts every counter from 0, so the
+    /// round's kills reach the career (PERS-SCORE-3's lost kills); a Set stat keeps its value.
+    #[test]
+    fn dice_s_reset_after_the_fill_counts_the_round_from_zero() {
+        use rules::ValueKind::{Increment, Set};
+        let base = career(&[
+            ("kills", 24.0),
+            ("deaths", 3.0),
+            ("sc_general", 1230.0),
+            ("time", 272.75),
+            ("elo", 1000.0),
+        ]);
+        let mut l = rules::RoundLedger::default();
+        let o = 0x2985_7E50;
+        l.baseline(
+            o,
+            &obj(&[
+                ("kills", 24.0, Increment),
+                ("deaths", 3.0, Increment),
+                ("sc_general", 1230.0, Increment),
+                ("sc_team", 0.0, Increment),
+                ("time", 272.75, Increment),
+                ("elo", 1000.0, Set),
+            ]),
+        );
+        let o1 = l.observe(
+            o,
+            &obj(&[
+                ("kills", 5.0, Increment),
+                ("deaths", 2.0, Increment),
+                ("sc_general", 400.0, Increment),
+                ("sc_team", 20.0, Increment),
+                ("time", 130.0, Increment),
+                ("elo", 1000.0, Set),
+            ]),
+        );
+        assert!(o1.first_read);
+        assert_eq!(
+            o1.zeroed, 4,
+            "kills, deaths, sc_general and time below the seeded career"
+        );
+        assert_eq!(l.pending_add("kills"), 5.0);
+        assert_eq!(l.pending_add("sc_team"), 20.0);
+        // the round end's read: one more kill, counted normally
+        l.observe(
+            o,
+            &obj(&[
+                ("kills", 6.0, Increment),
+                ("deaths", 2.0, Increment),
+                ("sc_general", 450.0, Increment),
+                ("sc_team", 20.0, Increment),
+                ("time", 250.0, Increment),
+                ("elo", 1000.0, Set),
+            ]),
+        );
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(after.get("kills"), Some(&30.0));
+        assert_eq!(after.get("deaths"), Some(&5.0));
+        assert_eq!(after.get("sc_general"), Some(&1680.0));
+        assert_eq!(after.get("sc_team"), Some(&20.0));
+        assert_eq!(after.get("time"), Some(&522.75));
+        assert_eq!(after.get("elo"), Some(&1000.0));
+    }
+
+    /// Review F1: the last level's object stays known after the next join. A late hand-over of it (the teardown
+    /// finalize after the new join) counts only its gain since its last read, never the career it was filled with;
+    /// the same address reused by a later level's object is re-baselined by the fill.
+    #[test]
+    fn a_late_hand_over_of_the_last_level_s_object_never_adds_the_career() {
+        use rules::ValueKind::Increment;
+        let mut l = rules::RoundLedger::default();
+        let (a, b) = (0x1000, 0x2000);
+        l.baseline(a, &obj(&[("kills", 24.0, Increment)]));
+        l.observe(a, &obj(&[("kills", 6.0, Increment)]));
+        assert_eq!(l.pending_add("kills"), 6.0);
+        let _ = l.take_pending(); // the join folds the unfinished round
+        l.baseline(b, &obj(&[("kills", 30.0, Increment)]));
+        // the teardown finalize of A arrives after B's fill, with one more kill made before the level ended
+        l.observe(a, &obj(&[("kills", 7.0, Increment)]));
+        assert_eq!(l.pending_add("kills"), 1.0, "only A's gain");
+        l.observe(b, &obj(&[("kills", 2.0, Increment)]));
+        assert_eq!(l.pending_add("kills"), 3.0);
+        // the address A reused by a later level's object: the fill re-baselines it, its first read counts from 0
+        l.baseline(a, &obj(&[("kills", 32.0, Increment)]));
+        l.observe(a, &obj(&[("kills", 1.0, Increment)]));
+        assert_eq!(l.pending_add("kills"), 4.0);
+    }
+
+    /// Review F3: a lone score bucket that falls and stays above 0 is a penalty (a negative change); a counter that
+    /// falls to 0, a fallen `kills` / `deaths`, or several counters falling at once is an object reset.
+    #[test]
+    fn a_lone_score_drop_is_a_penalty_and_anything_else_a_reset() {
+        use rules::ValueKind::Increment;
+        assert!(!rules::is_object_reset(&[]));
+        assert!(!rules::is_object_reset(&[("sc_team", 10.0)]));
+        assert!(rules::is_object_reset(&[("sc_team", 0.0)]));
+        assert!(rules::is_object_reset(&[("kills", 3.0)]));
+        assert!(rules::is_object_reset(&[("sc_team", 10.0), ("sc_general", 5.0)]));
+        let mut l = rules::RoundLedger::default();
+        let o = 1;
+        l.baseline(o, &obj(&[("kills", 5.0, Increment), ("sc_team", 100.0, Increment)]));
+        l.observe(o, &obj(&[("kills", 1.0, Increment), ("sc_team", 20.0, Increment)]));
+        let pen = l.observe(o, &obj(&[("kills", 1.0, Increment), ("sc_team", 15.0, Increment)]));
+        assert_eq!((pen.changed, pen.resets, pen.penalties), (1, 0, 1));
+        assert_eq!(l.pending_add("sc_team"), 15.0, "+20, then the -5 penalty");
+        // an object reset: every counter back to 0, counted nowhere
+        let reset = l.observe(o, &obj(&[("kills", 0.0, Increment), ("sc_team", 0.0, Increment)]));
+        assert_eq!((reset.changed, reset.resets, reset.penalties), (0, 1, 0));
+        assert_eq!(l.pending_add("kills"), 1.0);
+        assert_eq!(l.pending_add("sc_team"), 15.0);
+    }
+
+    /// Review F10: the wiring folds each change into the career exactly once across the round end, a hand-over
+    /// after it, the next level's join (and a late hand-over of the last level's object) and the quit.
+    #[test]
+    fn fold_round_adds_each_change_exactly_once_from_round_end_to_quit() {
+        use rules::ValueKind::Increment;
+        let dir = std::env::temp_dir().join(format!("bfo-stats-fold-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let stats_path = dir.join("stats.txt");
+        let mut st = PersistState {
+            stats_path: stats_path.clone(),
+            stats: career(&[("kills", 24.0), ("deaths", 3.0)]),
+            campaign_path: dir.join(rules::CAMPAIGN_FILE),
+            campaign: BTreeMap::new(),
+            ledger: rules::RoundLedger::default(),
+        };
+        let read = |k: f32, d: f32| obj(&[("kills", k, Increment), ("deaths", d, Increment)]);
+        let (a, b) = (0xA000, 0xB000);
+        // level 1: the fill, a mid-round finalize, the round end's own read (the object counts the round from 0)
+        st.ledger.baseline(a, &read(24.0, 3.0));
+        st.ledger.observe(a, &read(3.0, 1.0));
+        st.ledger.observe(a, &read(6.0, 2.0));
+        assert!(fold_round(&mut st, "the round's end", true));
+        assert_eq!(
+            parse_stats_txt(&fs::read_to_string(&stats_path).unwrap()),
+            career(&[("kills", 30.0), ("deaths", 5.0)])
+        );
+        // a repeated round end with nothing new writes nothing
+        assert!(!fold_round(&mut st, "the round's end", true));
+        // a hand-over after the round end (a kill on the end screen)
+        st.ledger.observe(a, &read(7.0, 2.0));
+        // the next level's join folds it, then fills B
+        assert!(fold_round(&mut st, "a new level's join", true));
+        st.ledger.baseline(b, &read(31.0, 5.0));
+        // the last level's teardown finalize arrives late: nothing new on A
+        st.ledger.observe(a, &read(7.0, 2.0));
+        assert!(!st.ledger.has_pending());
+        // level 2 is quit unfinished: the quit's fold adds B's round once
+        st.ledger.observe(b, &read(2.0, 1.0));
+        assert!(fold_round(&mut st, "quit", false));
+        assert!(!fold_round(&mut st, "quit", false));
+        assert_eq!(st.stats, career(&[("kills", 33.0), ("deaths", 6.0)]));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dice_value_types_and_the_fallback() {
+        use rules::ValueKind;
+        assert_eq!(ValueKind::from_dice(0), Some(ValueKind::Set));
+        assert_eq!(ValueKind::from_dice(1), Some(ValueKind::High));
+        assert_eq!(ValueKind::from_dice(2), Some(ValueKind::Low));
+        assert_eq!(ValueKind::from_dice(3), Some(ValueKind::Increment));
+        assert_eq!(ValueKind::from_dice(4), Some(ValueKind::Decrement));
+        assert_eq!(ValueKind::from_dice(5), None);
+        assert_eq!(ValueKind::fallback("kills"), ValueKind::Increment);
+        assert_eq!(ValueKind::fallback("sc_team"), ValueKind::Increment);
+        assert_eq!(ValueKind::fallback("ELO"), ValueKind::Set);
+        assert_eq!(ValueKind::fallback("ul_rept"), ValueKind::High);
+        assert_eq!(ValueKind::fallback("ul"), ValueKind::Increment);
+        assert_eq!(
+            ValueKind::fallback("é"),
+            ValueKind::Increment,
+            "no panic on a short non-ASCII name"
+        );
+    }
+
+    /// The round end: the prologue the detour checks is `sub esp, 0xFC`; a repeat within 5 s is one round end.
+    #[test]
+    fn the_round_end_hook_and_its_repeat_guard() {
+        assert_eq!(rules::ROUND_OVER, 0x0086_FAD0);
+        assert_eq!(rules::ROUND_OVER_PROLOGUE, [0x81, 0xEC, 0xFC, 0x00, 0x00, 0x00]);
+        assert!(!rules::round_over_is_repeat(None));
+        assert!(rules::round_over_is_repeat(Some(0)));
+        assert!(rules::round_over_is_repeat(Some(rules::ROUND_OVER_REPEAT_MS - 1)));
+        assert!(!rules::round_over_is_repeat(Some(rules::ROUND_OVER_REPEAT_MS)));
+    }
+
+    /// The parser the career file goes through and the text it is written as round-trip the round's result.
+    #[test]
+    fn the_career_after_a_round_round_trips_through_stats_txt() {
+        use rules::ValueKind::Increment;
+        let base = parse_stats_txt("; comment\nkills=24\ndeaths=3\nsc_team=20\n");
+        let mut l = rules::RoundLedger::default();
+        l.baseline(1, &obj(&[("kills", 24.0, Increment), ("deaths", 3.0, Increment)]));
+        l.observe(1, &obj(&[("kills", 1.0, Increment), ("deaths", 0.0, Increment)]));
+        let after = rules::apply_round(&base, &l.take_pending());
+        assert_eq!(parse_stats_txt(&stats_text(&after, Session::Multiplayer)), after);
+        assert_eq!(after.get("kills"), Some(&25.0));
+        assert_eq!(after.get("sc_team"), Some(&20.0));
     }
 }

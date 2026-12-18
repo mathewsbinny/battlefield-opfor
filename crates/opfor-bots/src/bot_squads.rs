@@ -101,14 +101,8 @@ pub fn is_playing_team(team: u16) -> bool {
     (1..=MAX_TEAMS).contains(&team)
 }
 
-/// The team of the `index`-th bot the host creates, dealt round-robin over `team_count` teams (2 for Conquest,
-/// Rush and Squad Rush; 4 for Squad Deathmatch). Out-of-range counts are clamped to 1..=4.
-pub fn team_for_bot(index: u32, team_count: u16) -> u16 {
-    let n = u32::from(team_count.clamp(1, MAX_TEAMS));
-    (index % n) as u16 + 1
-}
-
-/// The mode's teams and players a team (round BOT-12), for dealing the bots: DICE's sizes per mode and era.
+/// The mode's teams and players a team (round BOT-12): DICE's sizes per mode and era; since round BOT-JOIN-1 the
+/// team caps used when the level's cap table (0x01505054) is not readable (`crate::team_balance`).
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct ModeRoster {
     pub teams: u16,
@@ -132,64 +126,6 @@ pub fn mode_roster(kind: Option<crate::mode_state::ModeKind>, era: &str, kill_te
             teams: 2,
             per_team: big,
         },
-    }
-}
-
-/// The team of each of `count` bots: round-robin over the roster's teams, skipping a team once it is full (its
-/// humans count), so a human's team gets one bot fewer; bots that fit nowhere are not created.
-///
-/// `unplaced_humans` are humans on no team yet (round BOT-MODES-2: the bots are dealt before the human has picked
-/// a side, live-train-2's Squad Rush dealt 8 bots for 4 v 4 with `human_team` 0). Each still takes a place: the
-/// team with the most room left (the last such team on a tie, as round-robin fills the first ones first) keeps one
-/// free for them, which is where the game's auto-balance puts a joining player.
-pub fn deal_teams(count: u32, roster: ModeRoster, human_teams: &[u16], unplaced_humans: u32) -> Vec<u16> {
-    let teams = roster.teams.clamp(1, MAX_TEAMS);
-    let mut room: Vec<u32> = (1..=teams)
-        .map(|t| {
-            let humans = human_teams.iter().filter(|&&h| h == t).count() as u32;
-            roster.per_team.saturating_sub(humans)
-        })
-        .collect();
-    for _ in 0..unplaced_humans {
-        let most = room.iter().copied().max().unwrap_or(0);
-        if most == 0 {
-            break;
-        }
-        if let Some(t) = room.iter().rposition(|&r| r == most) {
-            room[t] -= 1;
-        }
-    }
-    let mut out = Vec::new();
-    let mut next = 0usize;
-    while out.len() < count as usize && room.iter().any(|r| *r > 0) {
-        let t = next % room.len();
-        next += 1;
-        if room[t] > 0 {
-            room[t] -= 1;
-            out.push(t as u16 + 1);
-        }
-    }
-    out
-}
-
-/// [`team_for_bot`] with the human counted on `human_team`'s side (`[dev] human_team`, BF43-TR2): the deal starts
-/// with the other teams and ends with the human's, so an odd bot goes to another side and the human's team has one
-/// bot fewer. The server's auto team join (0x573FC0) puts a joining player on the smaller team even over a
-/// requested one: with 31 bots dealt 16 / 15 the human asking for team 1 landed on team 2 (train 2, t1c).
-/// `human_team` 0 or outside 1..=`team_count` deals as [`team_for_bot`].
-pub fn team_for_bot_beside_human(index: u32, team_count: u16, human_team: u16) -> u16 {
-    let n = team_count.clamp(1, MAX_TEAMS);
-    if !(1..=n).contains(&human_team) {
-        return team_for_bot(index, n);
-    }
-    // the deal order without the human's team, then the human's team last
-    let k = (index % u32::from(n)) as u16;
-    if k + 1 == n {
-        human_team
-    } else if k + 1 < human_team {
-        k + 1
-    } else {
-        k + 2
     }
 }
 
@@ -891,22 +827,131 @@ pub enum Executed {
     },
 }
 
+/// An order target registered by the capture point scan: its zone, position and the level generation it was read
+/// on (round STALE-PTR-1).
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct OrderTarget {
+    pub zone: u32,
+    pub pos_fb: [f32; 3],
+    pub level: LevelGen,
+}
+
+/// Whether a listed bot is gone (round STALE-PTR-1): its address is no longer in the manager's players, or it is
+/// there as another player (the freed bot's memory reused by a new level's player: the pid read there now, `pid_now`,
+/// is not the bot's; an unreadable one counts as gone too).
+#[must_use]
+pub fn bot_gone(listed_by_manager: bool, bot_pid: u32, pid_now: Option<u32>) -> bool {
+    !listed_by_manager || pid_now != Some(bot_pid)
+}
+
+/// Whether generation `a` is newer than `b` (wrapping: a u32 generation never runs 2^31 levels ahead).
+#[must_use]
+pub const fn level_newer(a: LevelGen, b: LevelGen) -> bool {
+    (a.wrapping_sub(b) as i32) > 0
+}
+
 /// Keeps each player's squad fields between polls, turns them into nemesis observations, finds new squad orders,
 /// and carries out nemesis's squad actions.
+///
+/// Round STALE-PTR-1: everything it keeps (players, order targets, order sequences) belongs to ONE level generation
+/// ([`SquadPoller::on_level`]). A new generation drops it all before any use, because the engine frees a level's
+/// entities and players with the level: a capture point kept from level 1 was handed to the order handler 0x659400
+/// on level 2 (HANG-REPRO-1: first-chance AV at 0x00FFE857, then a fatal call through 0x00561140 or a spin at
+/// 0x0054C312 on the server thread). A target is used only when it was registered on the poller's generation, and
+/// one failed order call stops orders for the rest of that level load (the faulted handler has already half-written
+/// game state; SEH hides the fault, it does not undo it). The stop and the order sequences follow the level load, not
+/// the generation, which also moves at round ends and stats finalizes (round REVIEW-SP1 SF1).
 #[derive(Clone, Default, Debug)]
 pub struct SquadPoller {
+    /// The level generation `players` and `targets` belong to.
+    level: LevelGen,
+    /// The level load `seen_seq` and the order stop belong to (round REVIEW-SP1 SF1: the generation also moves at
+    /// every round end and stats finalize, a human respawn included, without a new level; those must neither lift
+    /// an order stop nor re-report the squads' orders).
+    load: u32,
     players: BTreeMap<u32, PolledPlayer>,
-    /// Order target references -> (zone, position), from the capture point scan.
-    targets: BTreeMap<u32, (u32, [f32; 3])>,
+    /// Order target references -> zone, position and the generation they were read on.
+    targets: BTreeMap<u32, OrderTarget>,
     /// The newest order sequence handed on per (team, squad).
     seen_seq: BTreeMap<(u16, u8), u32>,
     /// Players observed since the last [`SquadPoller::end_poll`].
     fresh: std::collections::BTreeSet<u32>,
+    /// A call to the order handler failed on this level load: no more orders until the next one.
+    orders_stopped: bool,
+    /// The stop is still to be logged (once, [`SquadPoller::take_orders_stopped`]).
+    stop_unlogged: bool,
+    /// Target scans run on this generation ([`SquadPoller::wants_target_scan`]).
+    target_scans: u32,
+    /// A whole poll period ran since the last reset: `players` is the full roster again (round REVIEW-SP1 N3).
+    roster_complete: bool,
 }
+
+/// Target scans a generation gets while it has no targets (one per squad sync, about 1 s each; 2 min covers a slow
+/// level load): Squad Deathmatch and modes without capture points stop asking after these.
+pub const MAX_TARGET_SCANS: u32 = 120;
 
 impl SquadPoller {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Moves the poller to level generation `level` of level load `load` (round STALE-PTR-1; `load` is the server's
+    /// level load count, or the generation itself where the load hook is missing). A different generation drops every
+    /// player and order target of the old one (`true` when it did); a different load also drops the order sequences
+    /// and lifts an order stop. A generation bump within one load (round end, stats finalize, a human respawn) keeps
+    /// them (round REVIEW-SP1 SF1). Call it with the current values before any observe / execute / scan of a server
+    /// frame.
+    pub fn on_level(&mut self, level: LevelGen, load: u32) -> bool {
+        if load != self.load {
+            *self = Self {
+                level,
+                load,
+                ..Self::default()
+            };
+            return true;
+        }
+        if level == self.level {
+            return false;
+        }
+        self.level = level;
+        self.players.clear();
+        self.fresh.clear();
+        self.targets.clear();
+        self.target_scans = 0;
+        self.roster_complete = false;
+        true
+    }
+
+    /// Whether `players` holds the full roster: a whole poll period ([`SquadPoller::end_poll`]) ran since the last
+    /// reset. Right after one it holds only the players observed since, and a squad sync on that would read the
+    /// missing ones as gone (round REVIEW-SP1 N3).
+    pub fn roster_complete(&self) -> bool {
+        self.roster_complete
+    }
+
+    /// The level generation the poller holds.
+    pub fn level(&self) -> LevelGen {
+        self.level
+    }
+
+    /// Whether a capture point scan should register targets now: no target on this generation yet and fewer than
+    /// [`MAX_TARGET_SCANS`] scans run on it. Counts the scan.
+    pub fn wants_target_scan(&mut self) -> bool {
+        if !self.targets.is_empty() || self.target_scans >= MAX_TARGET_SCANS {
+            return false;
+        }
+        self.target_scans += 1;
+        true
+    }
+
+    /// Whether orders are stopped on this level load (a failed order call).
+    pub fn orders_stopped(&self) -> bool {
+        self.orders_stopped
+    }
+
+    /// `true` once after orders were stopped on this generation (the caller logs it once).
+    pub fn take_orders_stopped(&mut self) -> bool {
+        std::mem::take(&mut self.stop_unlogged)
     }
 
     /// Reads one player's fields (once per server frame per player is plenty; it is cheap).
@@ -931,11 +976,34 @@ impl SquadPoller {
     pub fn end_poll(&mut self) {
         let fresh = std::mem::take(&mut self.fresh);
         self.players.retain(|pid, _| fresh.contains(pid));
+        self.roster_complete = true;
     }
 
-    /// Registers an order target: a capture point (or M-COM) entity and its zone.
-    pub fn set_target(&mut self, entity: u32, zone: u32, pos_fb: [f32; 3]) {
-        self.targets.insert(entity, (zone, pos_fb));
+    /// Forgets a player that left the server at once (round BOT-JOIN-1; its pid may be reused before the next poll).
+    pub fn forget(&mut self, pid: u32) {
+        self.players.remove(&pid);
+        self.fresh.remove(&pid);
+    }
+
+    /// Registers an order target: a capture point (or M-COM) entity and its zone, read on generation `level`. A newer
+    /// generation moves the poller to it first ([`SquadPoller::on_level`]); an older one is refused (`false`): the
+    /// entity may already be freed.
+    pub fn set_target(&mut self, entity: u32, zone: u32, pos_fb: [f32; 3], level: LevelGen) -> bool {
+        if level_newer(level, self.level) {
+            self.on_level(level, self.load);
+        } else if level != self.level {
+            return false;
+        }
+        self.targets.insert(entity, OrderTarget { zone, pos_fb, level });
+        true
+    }
+
+    /// A registered target of this generation.
+    fn target(&self, entity: u32) -> Option<(u32, [f32; 3])> {
+        self.targets
+            .get(&entity)
+            .filter(|t| t.level == self.level)
+            .map(|t| (t.zone, t.pos_fb))
     }
 
     /// The zone an order target names. `+0xB8C` points at a weak-reference cell whose word is the target object
@@ -945,18 +1013,18 @@ impl SquadPoller {
         if target == 0 {
             return None;
         }
-        self.targets.get(&target).copied().or_else(|| {
+        self.target(target).or_else(|| {
             let inner = mem.read_u32(target as usize)?;
-            self.targets
-                .get(&inner.wrapping_sub(4))
-                .or_else(|| self.targets.get(&inner))
-                .copied()
+            self.target(inner.wrapping_sub(4)).or_else(|| self.target(inner))
         })
     }
 
-    /// The order target object of `zone` (the lowest registered entity of that zone).
+    /// The order target object of `zone` (the lowest entity of that zone registered on this generation).
     pub fn zone_target(&self, zone: u32) -> Option<u32> {
-        self.targets.iter().find(|(_, (z, _))| *z == zone).map(|(&e, _)| e)
+        self.targets
+            .iter()
+            .find(|(_, t)| t.zone == zone && t.level == self.level)
+            .map(|(&e, _)| e)
     }
 
     /// The polled player a weak-reference word points into ([`PLAYER_REF_OFFSETS`]).
@@ -1077,16 +1145,25 @@ impl SquadPoller {
 
     /// Carries out nemesis's squad actions. Joins and leaders go to the game through `calls`; a bot leader's order
     /// is placed in the game when `profile` shows orders, the leader is a polled bot and the game shows it leading
-    /// that squad (B3), and its zone has a target object.
+    /// that squad (B3), and its zone has a target object registered on this generation.
+    ///
+    /// Round STALE-PTR-1: `level` is the generation now; when the poller does not hold it (a level change since its
+    /// last [`SquadPoller::on_level`]) nothing goes to the game (`stale_level`). The first failed order call stops
+    /// orders for the rest of the generation (`orders_stopped`).
     pub fn execute(
-        &self,
+        &mut self,
         actions: &[SquadAction],
         calls: &mut dyn SquadCalls,
         profile: CommandProfile,
+        level: LevelGen,
     ) -> Vec<Executed> {
         let mut out = Vec::new();
+        let stale = level != self.level;
         for a in actions {
             match *a {
+                SquadAction::Join { member, .. } | SquadAction::MakeLeader { member, .. } if stale => {
+                    out.push(Executed::UnknownPlayer { pid: member.0 });
+                }
                 SquadAction::Join { member, squad, .. } => match self.players.get(&member.0) {
                     Some(p) if !p.human => out.push(Executed::Joined {
                         pid: member.0,
@@ -1113,6 +1190,10 @@ impl SquadPoller {
                     let shown = profile.game_orders;
                     let (placed, why) = if !shown {
                         (false, "display")
+                    } else if stale {
+                        (false, "stale_level")
+                    } else if self.orders_stopped {
+                        (false, "orders_stopped")
                     } else {
                         match self.players.get(&leader.0) {
                             None => (false, "unknown_player"),
@@ -1125,6 +1206,10 @@ impl SquadPoller {
                             },
                         }
                     };
+                    if why == "call_failed" {
+                        self.orders_stopped = true;
+                        self.stop_unlogged = true;
+                    }
                     out.push(Executed::Order {
                         pid: leader.0,
                         squad,
@@ -1349,77 +1434,28 @@ mod tests {
     }
 
     #[test]
-    fn teams_one_to_four_and_round_robin_bot_teams() {
+    fn teams_one_to_four() {
         assert_eq!(
             (0..=5).map(team_from_raw).collect::<Vec<_>>(),
             [None, Some(1), Some(2), Some(3), Some(4), None]
-        );
-        assert_eq!(
-            (0..8).map(|i| team_for_bot(i, 2)).collect::<Vec<_>>(),
-            [1, 2, 1, 2, 1, 2, 1, 2]
-        );
-        assert_eq!(
-            (0..8).map(|i| team_for_bot(i, 4)).collect::<Vec<_>>(),
-            [1, 2, 3, 4, 1, 2, 3, 4]
-        );
-        assert_eq!(team_for_bot(5, 9), 2, "clamped to four teams");
-        assert_eq!(team_for_bot(5, 0), 1);
-        // the human's side is dealt last, so with an odd count it has one bot fewer (train 2, t1c)
-        let deal = |bots: u32, teams: u16, human: u16| {
-            let mut n = [0u32; 5];
-            for i in 0..bots {
-                n[usize::from(team_for_bot_beside_human(i, teams, human))] += 1;
-            }
-            n
-        };
-        assert_eq!(deal(31, 2, 1), [0, 15, 16, 0, 0]);
-        assert_eq!(deal(31, 2, 2), [0, 16, 15, 0, 0]);
-        assert_eq!(deal(16, 2, 1), [0, 8, 8, 0, 0]);
-        assert_eq!(deal(16, 2, 2), [0, 8, 8, 0, 0]);
-        assert_eq!(deal(31, 2, 0), [0, 16, 15, 0, 0], "no human_team: as before");
-        assert_eq!(deal(31, 2, 3), [0, 16, 15, 0, 0], "out of range: as before");
-        assert_eq!(deal(7, 4, 2), [0, 2, 1, 2, 2]);
-        assert_eq!(
-            (0..4).map(|i| team_for_bot_beside_human(i, 4, 2)).collect::<Vec<_>>(),
-            [1, 3, 4, 2]
         );
         assert!(is_playing_team(4) && !is_playing_team(5) && !is_playing_team(0));
     }
 
     #[test]
-    fn bots_are_dealt_by_the_modes_roster() {
+    fn the_modes_roster_gives_dices_team_sizes() {
         use crate::mode_state::ModeKind;
-        let sdm = mode_roster(Some(ModeKind::SquadDeathmatch), "bc2", 4);
-        assert_eq!(sdm, ModeRoster { teams: 4, per_team: 4 });
-        // 16 asked, a human on team 2: 15 bots, team 2 gets 3.
-        let d = deal_teams(16, sdm, &[2], 0);
-        assert_eq!(d.len(), 15);
-        assert_eq!(d.iter().filter(|&&t| t == 2).count(), 3);
-        assert!(
-            (1..=4u16)
-                .filter(|t| *t != 2)
-                .all(|t| d.iter().filter(|&&x| x == t).count() == 4)
-        );
-        // Squad Rush: 4 v 4 with the human.
-        let sqr = deal_teams(16, mode_roster(Some(ModeKind::SquadRush), "vietnam", 0), &[1], 0);
-        assert_eq!(sqr, vec![1, 2, 1, 2, 1, 2, 2]);
-        // The human on no team yet still takes a place (live-train-2 m4: 8 bots for 4 v 4): 7 bots, 4 v 3, and the
-        // game puts the human on the short team.
-        let sqr_unplaced = deal_teams(16, mode_roster(Some(ModeKind::SquadRush), "bc2", 0), &[], 1);
-        assert_eq!(sqr_unplaced, vec![1, 2, 1, 2, 1, 2, 1]);
-        // Conquest 16 a side: 31 bots, team 2 one short; SDM 4 x 4: 15 bots, the last squad one short.
-        let cq = deal_teams(32, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[], 1);
-        assert_eq!((cq.len(), cq.iter().filter(|&&t| t == 2).count()), (31, 15));
-        let sd = deal_teams(16, sdm, &[], 1);
-        assert_eq!((sd.len(), sd.iter().filter(|&&t| t == 4).count()), (15, 3));
-        // Conquest in BFBC2 deals as before; BFBC1 caps at 12 a side.
         assert_eq!(
-            deal_teams(4, mode_roster(Some(ModeKind::Conquest), "bc2", 0), &[], 0),
-            vec![1, 2, 1, 2]
+            mode_roster(Some(ModeKind::SquadDeathmatch), "bc2", 4),
+            ModeRoster { teams: 4, per_team: 4 }
         );
         assert_eq!(
-            deal_teams(31, mode_roster(Some(ModeKind::Rush), "bc1", 0), &[1], 0).len(),
-            23
+            mode_roster(Some(ModeKind::SquadRush), "vietnam", 0),
+            ModeRoster { teams: 2, per_team: 4 }
+        );
+        assert_eq!(
+            mode_roster(Some(ModeKind::Rush), "bc1", 0),
+            ModeRoster { teams: 2, per_team: 12 }
         );
         assert_eq!(mode_roster(None, "bc2", 0), ModeRoster { teams: 2, per_team: 16 });
     }
@@ -1482,8 +1518,8 @@ mod tests {
         m.player(P2, 1, 0, 0, (0x3000_0000, 5, 1));
         m.player(P3, 2, 1, SQUAD_FLAG_LEADER, (0x2000_0100, 2, 0));
         let mut p = SquadPoller::new();
-        p.set_target(0x2000_0000, 3, [1.0, 2.0, 3.0]);
-        p.set_target(0x2000_0100, 4, [4.0, 5.0, 6.0]);
+        p.set_target(0x2000_0000, 3, [1.0, 2.0, 3.0], 0);
+        p.set_target(0x2000_0100, 4, [4.0, 5.0, 6.0], 0);
         for (ptr, pid) in [(P1, 1), (P2, 2), (P3, 3)] {
             p.observe(&m, ptr, pid, pid == 1);
         }
@@ -1553,7 +1589,7 @@ mod tests {
             },
         ];
         let mut rec = Recorder::default();
-        let done = p.execute(&actions, &mut rec, CommandProfile::NONE);
+        let done = p.execute(&actions, &mut rec, CommandProfile::NONE, 0);
         assert_eq!(rec.joins, vec![(P1, 0)], "a human is never moved");
         assert_eq!(rec.leaders, vec![P2]);
         assert_eq!(
@@ -1571,7 +1607,7 @@ mod tests {
         assert!(rec.orders.is_empty(), "Faithful BFBC1: no game order");
         assert_eq!(done[4], Executed::UnknownPlayer { pid: 99 });
         // Shown, but pid 10 does not lead squad 0 in the game (B3: the host checks; the server would not).
-        let shown = p.execute(&actions[3..4], &mut Recorder::default(), CommandProfile::ALL);
+        let shown = p.execute(&actions[3..4], &mut Recorder::default(), CommandProfile::ALL, 0);
         assert!(matches!(
             shown[0],
             Executed::Order {
@@ -1628,7 +1664,7 @@ mod tests {
         m.player(P1, 1, 0, SQUAD_FLAG_LEADER, (0, 0, 0));
         m.player(P2, 1, 1, SQUAD_FLAG_LEADER, (0, 0, 0));
         let mut p = SquadPoller::new();
-        p.set_target(0x2000_0000, 2, [0.0; 3]);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 0);
         p.observe(&m, P1, 10, false);
         p.observe(&m, P2, 11, true);
         let order = |leader: u32, squad: u8, zone: u32| SquadAction::PlaceOrder {
@@ -1644,6 +1680,7 @@ mod tests {
             &[order(10, 0, 2), order(10, 0, 7), order(11, 1, 2), order(10, 1, 2)],
             &mut rec,
             CommandProfile::ALL,
+            0,
         );
         let whys: Vec<&str> = done
             .iter()
@@ -1658,6 +1695,259 @@ mod tests {
             bot_cmd_json(&done[0], 3.0),
             r#"{"ev":"bot_cmd","t":3.0,"kind":"order","pid":10,"squad":0,"zone":2,"attack":false,"shown":true,"placed":true,"why":"placed"}"#
         );
+    }
+
+    /// Round STALE-PTR-1 (HANG-REPRO-1): a squad leader's order on level 2 must never reach the order handler with a
+    /// level-1 capture point. One leader, a zone-2 order.
+    fn stale_ptr_setup(level: LevelGen) -> (Blob, SquadPoller) {
+        let mut m = Blob::default();
+        m.player(P1, 1, 0, SQUAD_FLAG_LEADER, (0, 0, 0));
+        let mut p = SquadPoller::new();
+        p.on_level(level, level);
+        p.observe(&m, P1, 10, false);
+        m.put_u32(0x3000_0000, 0x2000_0004);
+        (m, p)
+    }
+
+    fn order_zone(zone: u32) -> SquadAction {
+        SquadAction::PlaceOrder {
+            leader: MemberId(10),
+            team: FactionId(1),
+            squad: 0,
+            zone: ZoneId(zone),
+            position: nemesis_proto::Vec3::ZERO,
+            kind: OrderKind::Attack,
+        }
+    }
+
+    fn whys(done: &[Executed]) -> Vec<&'static str> {
+        done.iter()
+            .map(|e| match e {
+                Executed::Order { why, .. } => *why,
+                Executed::UnknownPlayer { .. } => "unknown_player",
+                _ => "?",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_new_level_generation_drops_the_old_levels_targets_players_and_sequences() {
+        let (m, mut p) = stale_ptr_setup(1);
+        assert!(p.set_target(0x2000_0000, 2, [0.0; 3], 1));
+        assert_eq!(p.zone_target(2), Some(0x2000_0000));
+        assert!(!p.on_level(1, 1), "the same generation keeps everything");
+        assert_eq!(p.zone_target(2), Some(0x2000_0000));
+        // quit to the menu and host level 2 (Squad Deathmatch: no capture point registers)
+        assert!(p.on_level(2, 2));
+        assert_eq!(p.level(), 2);
+        assert_eq!(
+            p.zone_target(2),
+            None,
+            "a level-1 capture point never names a level-2 zone"
+        );
+        assert!(p.resolve_target(&m, 0x2000_0000).is_none());
+        assert!(
+            p.resolve_target(&m, 0x3000_0000).is_none(),
+            "nor through a weak-reference cell"
+        );
+        assert!(p.observations(|_| None).is_empty(), "the level-1 players are gone too");
+    }
+
+    #[test]
+    fn a_level_2_order_never_reaches_the_handler_with_a_level_1_target() {
+        // the HANG-REPRO-1 sequence: Conquest level 1 registers zone 2, level 2 registers none
+        let (m, mut p) = stale_ptr_setup(1);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 1);
+        let mut rec = Recorder::default();
+        let done = p.execute(&[order_zone(2)], &mut rec, CommandProfile::ALL, 1);
+        assert_eq!(whys(&done), ["placed"]);
+        p.on_level(2, 2);
+        p.observe(&m, P1, 10, false);
+        let mut rec = Recorder::default();
+        let done = p.execute(&[order_zone(2)], &mut rec, CommandProfile::ALL, 2);
+        assert_eq!(whys(&done), ["no_target"]);
+        assert!(rec.orders.is_empty());
+        // a Conquest level 2: only its own points are used, never the lowest (stale) entity of the zone
+        p.set_target(0x2100_0000, 2, [0.0; 3], 2);
+        let done = p.execute(&[order_zone(2)], &mut rec, CommandProfile::ALL, 2);
+        assert_eq!(whys(&done), ["placed"]);
+        assert_eq!(rec.orders, vec![(P1, 0x2100_0000)]);
+    }
+
+    #[test]
+    fn a_poller_behind_the_current_generation_sends_nothing_to_the_game() {
+        let (_, mut p) = stale_ptr_setup(4);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 4);
+        let mut rec = Recorder::default();
+        let actions = [
+            order_zone(2),
+            SquadAction::Join {
+                member: MemberId(10),
+                team: FactionId(1),
+                squad: 3,
+            },
+            SquadAction::MakeLeader {
+                member: MemberId(10),
+                team: FactionId(1),
+                squad: 0,
+            },
+        ];
+        let done = p.execute(&actions, &mut rec, CommandProfile::ALL, 5);
+        assert_eq!(whys(&done), ["stale_level", "unknown_player", "unknown_player"]);
+        assert!(rec.orders.is_empty() && rec.joins.is_empty() && rec.leaders.is_empty());
+    }
+
+    #[test]
+    fn targets_read_on_an_older_generation_are_refused_and_newer_ones_move_the_poller() {
+        let (_, mut p) = stale_ptr_setup(7);
+        assert!(
+            !p.set_target(0x2000_0000, 1, [0.0; 3], 6),
+            "an older generation's entity may be freed"
+        );
+        assert_eq!(p.zone_target(1), None);
+        assert!(p.set_target(0x2000_0100, 1, [0.0; 3], 8));
+        assert_eq!(p.level(), 8);
+        assert_eq!(p.zone_target(1), Some(0x2000_0100));
+        // the generation wraps without a false "older"
+        let mut q = SquadPoller::new();
+        q.on_level(u32::MAX, u32::MAX);
+        assert!(q.set_target(0x2000_0000, 1, [0.0; 3], 0));
+        assert_eq!(q.level(), 0);
+        assert!(level_newer(1, u32::MAX) && !level_newer(u32::MAX, 1));
+    }
+
+    struct FailingOrders(usize);
+
+    impl SquadCalls for FailingOrders {
+        fn join_squad(&mut self, _: usize, _: u8) -> bool {
+            true
+        }
+        fn make_leader(&mut self, _: usize) -> bool {
+            true
+        }
+        fn place_order(&mut self, _: usize, _: usize) -> bool {
+            self.0 += 1;
+            false
+        }
+        fn spot(&mut self, _: usize, _: usize) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_failed_order_call_stops_orders_for_the_rest_of_the_generation_and_is_logged_once() {
+        let (m, mut p) = stale_ptr_setup(3);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 3);
+        let mut calls = FailingOrders(0);
+        let done = p.execute(&[order_zone(2), order_zone(2)], &mut calls, CommandProfile::ALL, 3);
+        assert_eq!(whys(&done), ["call_failed", "orders_stopped"]);
+        assert_eq!(calls.0, 1, "the faulted handler is never called again on this level");
+        assert!(p.orders_stopped());
+        assert!(p.take_orders_stopped());
+        assert!(!p.take_orders_stopped(), "logged once");
+        let done = p.execute(&[order_zone(2)], &mut calls, CommandProfile::ALL, 3);
+        assert_eq!(whys(&done), ["orders_stopped"]);
+        assert_eq!(calls.0, 1);
+        // the next level starts with orders on
+        p.on_level(4, 4);
+        p.observe(&m, P1, 10, false);
+        p.set_target(0x2100_0000, 2, [0.0; 3], 4);
+        let mut rec = Recorder::default();
+        assert_eq!(
+            whys(&p.execute(&[order_zone(2)], &mut rec, CommandProfile::ALL, 4)),
+            ["placed"]
+        );
+    }
+
+    #[test]
+    fn a_generation_bump_without_a_level_load_keeps_the_order_stop_and_the_sequences() {
+        // REVIEW-SP1 SF1: a human's respawn (stats finalize) or a round end bumps the generation on the same level
+        let (m, mut p) = stale_ptr_setup(3);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 3);
+        let mut calls = FailingOrders(0);
+        assert_eq!(
+            whys(&p.execute(&[order_zone(2)], &mut calls, CommandProfile::ALL, 3)),
+            ["call_failed"]
+        );
+        p.seen_seq.insert((1, 0), 9);
+        assert!(p.on_level(4, 3), "the respawn bump drops the pointers");
+        assert_eq!(p.zone_target(2), None);
+        assert!(p.observations(|_| None).is_empty());
+        assert!(
+            p.orders_stopped(),
+            "the faulted handler stays off for the rest of the level"
+        );
+        assert_eq!(
+            p.seen_seq.get(&(1, 0)),
+            Some(&9),
+            "orders already seen are not reported again"
+        );
+        p.observe(&m, P1, 10, false);
+        p.set_target(0x2000_0000, 2, [0.0; 3], 4);
+        assert_eq!(
+            whys(&p.execute(&[order_zone(2)], &mut calls, CommandProfile::ALL, 4)),
+            ["orders_stopped"]
+        );
+        assert_eq!(calls.0, 1);
+        // the next level load lifts the stop and forgets the sequences
+        assert!(p.on_level(5, 4));
+        assert!(!p.orders_stopped());
+        assert!(p.seen_seq.is_empty());
+        // a load with the same generation (the holder fallback's key is the generation itself) resets too
+        p.seen_seq.insert((1, 0), 2);
+        assert!(p.on_level(5, 5));
+        assert!(p.seen_seq.is_empty());
+    }
+
+    #[test]
+    fn targets_stamped_with_the_generation_read_before_a_scan_are_refused_after_a_bump_during_it() {
+        // REVIEW-SP1 SF3: discovery reads the generation once, before walking the points. A bump (round end) during
+        // the walk moves the poller on; the walk's points keep the older stamp and are refused, never taken as new.
+        let (_, mut p) = stale_ptr_setup(5);
+        let read_gen = p.level();
+        assert!(p.set_target(0x2000_0000, 1, [0.0; 3], read_gen));
+        p.on_level(6, 5); // the bump lands mid-walk
+        assert!(!p.set_target(0x2000_0100, 2, [0.0; 3], read_gen));
+        assert_eq!(p.zone_target(1), None);
+        assert_eq!(p.zone_target(2), None);
+        assert!(p.wants_target_scan(), "the new generation scans again");
+    }
+
+    #[test]
+    fn the_roster_is_complete_only_after_a_whole_poll_period_since_a_reset() {
+        // REVIEW-SP1 N3: the squad sync skips the period a reset fell in
+        let (m, mut p) = stale_ptr_setup(1);
+        assert!(!p.roster_complete());
+        p.end_poll();
+        assert!(p.roster_complete());
+        p.on_level(2, 1);
+        assert!(!p.roster_complete());
+        p.observe(&m, P1, 10, false);
+        p.end_poll();
+        assert!(p.roster_complete());
+        assert!(!p.on_level(2, 1));
+        assert!(p.roster_complete(), "no reset, no wait");
+    }
+
+    #[test]
+    fn a_bot_is_gone_when_its_address_left_or_holds_another_player() {
+        assert!(!bot_gone(true, 7, Some(7)), "still the bot");
+        assert!(bot_gone(false, 7, Some(7)), "freed with the level");
+        assert!(bot_gone(true, 7, Some(12)), "the address is a new level's player now");
+        assert!(bot_gone(true, 7, None), "unreadable");
+    }
+
+    #[test]
+    fn target_scans_stop_once_a_generation_has_targets_or_after_the_cap() {
+        let (_, mut p) = stale_ptr_setup(1);
+        for _ in 0..MAX_TARGET_SCANS {
+            assert!(p.wants_target_scan());
+        }
+        assert!(!p.wants_target_scan(), "Squad Deathmatch: no endless scans");
+        p.on_level(2, 2);
+        assert!(p.wants_target_scan(), "a new generation scans again");
+        p.set_target(0x2000_0000, 1, [0.0; 3], 2);
+        assert!(!p.wants_target_scan());
     }
 
     #[test]

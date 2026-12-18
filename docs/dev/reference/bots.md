@@ -163,13 +163,63 @@ each known flag on its own, so bits 16 to 18 map to no game input.
 ### 3.1 Commanders and squads
 - `opfor_nemesis.rs` creates one Nemesis commander per team. It mirrors the game's own squads under them (B2 and B3),
   so the human's squad and the bots' squads share one plan. The host supports teams 1 to 4 (Squad Deathmatch).
-- **Teams by mode (BOT-MODES).** With `bot_teams = auto` (the default) the host waits for the mode, then deals the
-  bots by the mode's roster: Squad Deathmatch four teams of four (as many teams as the level has kill counters),
-  Squad Rush 4 v 4, everything else 16 a side in BFBC2 and Vietnam and 12 a side in BFBC1 and BF1943. The human's
-  team counts its human, and bots that fit nowhere are not created (a `bot_mode` `deal` log line). A human not yet
-  on a team (the deal comes before the human picks one) takes a place on the team with the most room
-  (`human_unplaced`; round BOT-MODES-2: Squad Rush dealt 8 bots for 4 v 4). A number 1-4
-  forces that many teams, dealt round-robin.
+- **Joining and leaving (BOT-JOIN-1).** The bots no longer all appear at the first server tick. `team_balance.rs`
+  (pure, unit-tested) holds one rule for the fill, a human's switch, a bot leaving and a level change: each team's
+  target is its share of humans + `nemesis_bots`, humans first, as even as the level's cap table allows (0x01505054,
+  `TeamData.MaxPlayerCount` per team: 16 in Conquest and Rush, 4 in the squad modes; a readable 0 stays 0; the mode's
+  roster sizes when the table is unreadable; `bot_teams` 1-4 limits the teams used, and a bot on a team outside them
+  leaves first). Bots count against the caps like humans.
+  - **Fill.** Nothing joins before the human's engine team is set on this level (`human_engine_team()`); with no
+    human seen, the fill starts 60 s after the level was first seen. Then the bots join one at a time, jittered,
+    spread over `bot_fill_s` (12 s) but ending 1 s before the start hold ends (3 s at least, so a human placed late
+    gets a short fill and no second hold), the most-short team first, so the teams stay within one of each other. BFBC2 has no warm-up phase (BOT-JOIN-RE): the round runs from the level load, and the
+    only pre-round element is the level's start hold (`LevelDescription.StartDelayTime`, 15 s: nobody deploys
+    before it ends). The hold is counted from the level's first sight by the balance, not from the human's
+    placement. The balance starts a new level on a level generation (EXIT-CRASH-FIX-2) that came with a server
+    level load (0x574FB0) or freed the bots (quit to the menu and host again): the bots the engine freed leave no
+    host state behind and the new level fills again. A generation with every bot still in play keeps the balance's
+    level: a stats finalize (`persistence`, hand-over 1) also comes at the human's respawn after a death, and such a
+    bump must not restart the start hold mid-round (a `"kind":"generation"` line each, with `new_level`). The fill ends inside it; `bot_join = at_start` joins everyone at once instead.
+  - **Join path.** Create (0x575570, local slot 0), name (0x531F00), `EntryInput` (0x623390 / 0x531C20), then the
+    engine's own team join 0x56D980(player, team, 1, 1), the human's auto-team path: cap check, DICE's team setter
+    0x5485D0 (team events, replication), auto squad. 0x532F60, used until this round, is not a `ServerPlayer` team
+    setter and faulted at 0x006D5687 on every bot. A refused join deletes the player again; three in a row pause
+    joins for 30 s, doubling to 240 s while refusals go on (a `"kind":"joins_paused"` line; the rest of the fill then
+    comes one bot per refill delay); a join resets it. Then
+    the scoring join (0x865D70). A persona that left is not used again in the same match, so the roster never counts
+    one bot twice.
+  - **Leave path.** As DICE's AI unspawn (0x72B520): the release 0x572CB0 (leaves its controllable, releases a
+    living soldier), the scoring leave 0x865F60 (the human disconnect's), the manager's delete 0x55BC60, and only
+    after a delete that returned, the host's per-bot state purged (every pointer- and pid-keyed map, the agent's
+    setup, the squad poller, the nemesis entity through `FrameBatcher::remove_player` at once, roster stats kept for
+    the match's end). It runs from another player's update (0x55BC60 adjusts the update loop's index; the player
+    being updated never leaves). A faulted release or delete stops leaves on that level and quarantines the bot: it
+    is not deleted, never deploys, is skipped by the update hook, and never counts as a human, a seat to take over or
+    a balance member that may leave. The human disconnect (0x65BE90) also posts message (0x26, 0x11, player); that
+    is the counterpart of the connection's 0x26 join message, which a bot never sends, so it is not posted for bots
+    (the scoreboard row's removal is a live check).
+    Which bot: a dead one first; else (`bot_remove_alive`, the user's D1) the living one out of a vehicle, not on an
+    objective, not in a human's squad, farthest from an enemy, the newest on ties.
+  - **Switching teams.** DICE's check (0x56DA60, `Server.AutoBalance` on by default) refuses a switch to a team
+    that is not smaller ("The team you try to switch to has too many players", reason 0), a full team (reason 3),
+    within 20 s of the last switch, and while a team is at 10 % tickets or less. With `bot_switch_room = headroom`
+    (the default until the switch hook, BOT-JOIN-2) the team a switch goes to keeps one slot free (31 bots: 16 v
+    15), so the switch passes and the team left behind becomes the one with the free slot, with no kick.
+    `make_room` fills every team; the hook will then remove one bot of the target team and refill the old team after
+    `bot_refill_delay_s` (3 s). A team over its target loses a bot at once (the user's D1: the switch never waits);
+    a team short of its target after the fill gets one after the refill delay.
+  - **Deploy timing.** A bot deploys after the start hold (counted from the level's first sight), after its deploy screen (2 s after a mid-round join) and
+    15 s after a death (`HumanPlayerEntityData.PlayerKilledDelay`, the human's "YOU CAN SPAWN IN" countdown);
+    `bot_start_delay_s`, `bot_respawn_delay_s` change them.
+  - **Log lines.** `{"ev":"team_balance","kind":"start"|"join"|"leave",...}` (counts per team, caps, joins, leaves),
+    `bot joined player=... team=N engine_team=N squad=N`, `bot left player=... release=Ok(1) scoring_leave=Ok(1)
+    delete=Ok(1)`.
+  - **Settings** (`[dev]`): `bot_join = dynamic | at_start`, `bot_fill_s = 12`, `bot_refill_delay_s = 3`,
+    `bot_remove_alive = true`, `bot_switch_room = headroom | make_room`, `bot_start_delay_s = 15`,
+    `bot_respawn_delay_s = 15`. Test aid: `bot_leave_test_s = N` makes one bot of the team with the most players leave
+    N s after the fill's start, and again every 60 s, three times (a `"kind":"leave_test"` line each); a level
+    generation starts the count again. A leave from the smaller team would open a two-player gap, and DICE's
+    `Server.AutoBalance` then moves a dead player (the human, in the first live run) to the short side.
 - **M-COMs are armed and defused by bots (BOT-08).** The M-COMs in play (read live, below) are use points: the
   attackers' to arm (2 s hold), the defenders' to defuse an armed one (5 s). One bot per M-COM claims it, walks to it,
   faces it and holds interact (`EIA_INTERACT`) under the game's own use test (since BOT-RUSH-1 with each

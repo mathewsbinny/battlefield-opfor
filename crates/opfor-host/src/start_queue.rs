@@ -174,6 +174,8 @@ fn note_queued_starts(ui: usize) {
         crate::onslaught_hud::on_level_started(&level);
         // PAD-AIM-ERA: the pad's console aimer set follows the level (Onslaught's levels play Onslaught's)
         crate::padaimer::on_level_started(&level);
+        // STALE-PTR-1: the dev deploy aids drop the previous level's HUD objects
+        crate::era_ui::on_level_started();
         // TODO(licensing, deferred): the per-level licence decision (OPFOR's PersistenceLevelStarted) goes here.
         crate::log_line(&format!(
             "start queue: start type {kind} of '{level}' queued - level start noted"

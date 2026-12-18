@@ -19,9 +19,39 @@ pub const fn is_user_ptr(p: usize) -> bool {
     p >= PTR_MIN && p <= PTR_MAX
 }
 
+/// Whether `vt` can be a game vtable: inside the game image's `.rdata` (0x01405000..=0x014EF10F of `BFBC2Game.exe`,
+/// docs/dev/reference/host-patches/levelfix-vo.md), where every vtable lives. Round REVIEW-SP1 SF2: `.text` and
+/// `.data` words are no vtables (a freed object's first word in either would have its slots called).
+#[must_use]
+pub const fn is_game_vtable(vt: usize) -> bool {
+    vt >= 0x0140_5000 && vt <= 0x014E_F10F
+}
+
+/// Whether `f` can be a game function: inside the game image's code (0x00400000..=0x01400000). Round STALE-PTR-1: a
+/// vtable slot read from a freed object can hold any word, a stack address too (live k2_mp001cq: a DEP fault on the
+/// main thread's stack at 0x01F9DD60 inside a guarded call); never call one outside the code.
+#[must_use]
+pub const fn is_game_code(f: usize) -> bool {
+    f >= 0x0040_0000 && f <= 0x0140_0000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_game_image_words_are_called() {
+        assert!(is_game_vtable(0x0146_4268) && is_game_code(0x0065_9400));
+        for f in [0x01F9_DD60usize, 0x1C00_6C00, 0x1000_0000, 0, 0x01D2_0001] {
+            assert!(!is_game_code(f), "{f:#X}");
+        }
+        assert!(!is_game_vtable(0x1C00_6BF0));
+        // .rdata only: not the code, not .data (round REVIEW-SP1 SF2)
+        assert!(is_game_vtable(0x0141_88D8) && is_game_vtable(0x0140_5000) && is_game_vtable(0x014E_F10F));
+        for vt in [0x0065_9400usize, 0x0140_4FFC, 0x014E_F110, 0x01D2_0000] {
+            assert!(!is_game_vtable(vt), "{vt:#X}");
+        }
+    }
 
     #[test]
     fn objects_above_the_2_gb_line_are_objects() {

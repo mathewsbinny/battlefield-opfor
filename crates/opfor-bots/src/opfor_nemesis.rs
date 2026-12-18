@@ -93,7 +93,6 @@ const SERVER_LEVEL_LOAD_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xD8, 0x00, 0x00, 0x00]
 const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
-const SERVER_PLAYER_SET_TEAM_ID: usize = 0x0053_2F60;
 /// The player's own online identity setter (thiscall(player, &identity), `ret 4`): copies the
 /// `OnlineIdentity` into `player + 0x18`. The human's join sets it (call at `0x0065_3A99`); the
 /// scoreboard-stats builder `0x0086_14E0` copies `player + 0x18` into each row record at
@@ -1708,6 +1707,11 @@ impl OpforNemesisAdapter {
         self.apply_entity_setup();
     }
 
+    /// Forgets a pid's profile and role (round BOT-JOIN-1: the player left; the engine reuses pids).
+    pub fn forget_agent_setup(&mut self, entity_index: u32) {
+        self.entity_setup.remove(&entity_index);
+    }
+
     /// A bot's role, by entity index.
     pub fn set_agent_role(&mut self, entity_index: u32, role: AgentRole) {
         self.setup_mut(entity_index).role = Some(role);
@@ -2236,7 +2240,16 @@ const ADAPTER_BOUNDS_MAX_FB: [f32; 3] = [2048.0, 2048.0, 2048.0];
 static HOST_CONTRACT_EVERY_S: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_area_guard` (round BOT-38, default on).
 static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
+/// `[dev] round_tickets` (round ROUND-END-STATS, a test aid): Conquest's tickets are set down to it once per level
+/// generation (0 = off); [`DEV_ROUND_TICKETS_GEN`] is the generation it was applied on (`u32::MAX`: none yet).
+static DEV_ROUND_TICKETS: AtomicU32 = AtomicU32::new(0);
+static DEV_ROUND_TICKETS_GEN: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The last try of `[dev] round_tickets` that found no counter (review ROUND-END-STATS F9c: at most one a second).
+static DEV_ROUND_TICKETS_TRY: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// Whether the bots' first join ran (the capture points are looked up then).
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
+/// The bots' team balance settings (round BOT-JOIN-1, `[dev] bot_join` and friends; set by `init_global`).
+static BALANCE_CFG: Mutex<Option<crate::team_balance::BalanceConfig>> = Mutex::new(None);
 /// The level's bot spawn gate (round EXIT-CRASH-FIX): wait for the human's team join; stop after a faulted spawn.
 static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_squads::SpawnGate::new());
 /// The spawn gate's level key (round EXIT-CRASH-FIX-2, [`level_generation`]): bumped by the detour on the server's
@@ -2244,6 +2257,10 @@ static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_s
 /// ([`on_mp_round_finalize`]: a restart may not reload the level) and, only while that detour is missing, by each
 /// change of the non-zero spawn holder ([`crate::bot_squads::HolderFallback`]).
 static LEVEL_GENERATION: AtomicU32 = AtomicU32::new(0);
+/// The server level loads alone (the `0x00574FB0` detour's bumps; round BOT-JOIN-1): the bot balance starts a new
+/// level on these, or when a bump freed the bots, not on every generation (before ROUND-END-STATS a stats finalize at a
+/// human's respawn also bumped one, live BOT-JOIN-1 j1-j3; the host now calls the round end from 0x86FAD0 only).
+static LEVEL_LOADS: AtomicU32 = AtomicU32::new(0);
 /// The human's per-level join flags (`bot_squads::observe_human`): a fresh join seen on this level opens the gate,
 /// a team kept from the last level does not (review EXIT-CRASH-FIX-2 SF1).
 static HUMAN_LEVEL_FLAGS: AtomicU64 = AtomicU64::new(0);
@@ -2318,6 +2335,9 @@ pub(crate) fn human_on_level(
 /// `holder` is the spawn holder read at the bump (0 for the holder fallback, whose bump is itself a holder change):
 /// the alive clock waits for a different one (review EXIT-CRASH-FIX-2c F1).
 fn bump_level_generation(why: &str, level_load: bool, holder: u32) {
+    if level_load {
+        LEVEL_LOADS.fetch_add(1, Ordering::AcqRel);
+    }
     let level = LEVEL_GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
     let start =
         crate::bot_squads::GenStart::new(level, holder, HUMAN_SOLDIER.load(Ordering::Acquire) as u32, level_load);
@@ -2550,6 +2570,9 @@ pub struct FrameBatcher {
     from_plan: BTreeSet<u32>,
     /// The level's M-COMs read live from their interactions (round BOT-37).
     mcom_watch: crate::mcom_watch::McomWatch,
+    /// Players that left the server (round BOT-JOIN-1): despawned at the next flush; a new player with the same
+    /// pid spawns a frame later (a Nemesis step applies its despawns after its spawns).
+    left: Vec<EntityId>,
 }
 
 impl Default for FrameBatcher {
@@ -2580,7 +2603,23 @@ impl FrameBatcher {
             picked: BTreeMap::new(),
             from_plan: BTreeSet::new(),
             mcom_watch: crate::mcom_watch::McomWatch::new(),
+            left: Vec::new(),
         }
+    }
+
+    /// A player left the server (round BOT-JOIN-1): its entity goes at the next flush and nothing of it stays here
+    /// (the engine reuses player ids).
+    pub fn remove_player(&mut self, pid: u32) {
+        if let Some(ent) = self.entities.remove(&pid)
+            && ent.spawned
+        {
+            self.left.push(EntityId::new(pid, 0));
+        }
+        self.seen_this_frame.remove(&pid);
+        self.cached_outputs.remove(&pid);
+        self.retarget.remove(&pid);
+        self.picked.remove(&pid);
+        self.from_plan.remove(&pid);
     }
 
     /// The combat area guard.
@@ -3045,6 +3084,8 @@ impl FrameBatcher {
             ..FrostbiteWorldSnapshot::default()
         };
         snap.events.append(&mut self.pending_events);
+        let left = std::mem::take(&mut self.left);
+        snap.despawns.extend(left.iter().copied());
         snap.vehicles = std::mem::take(&mut self.vehicles);
         snap.nav_events.append(&mut self.pending_nav);
 
@@ -3076,7 +3117,8 @@ impl FrameBatcher {
                 ent.spawned = false;
                 snap.despawns.push(rec.entity_id);
             } else if !ent.spawned {
-                if crate::bot_squads::is_playing_team(ent.team_id) {
+                // a pid that left this frame spawns again only after its despawn (next frame)
+                if crate::bot_squads::is_playing_team(ent.team_id) && !left.contains(&rec.entity_id) {
                     ent.spawned = true;
                     ent.spawned_team = ent.team_id;
                     snap.spawns.push(rec);
@@ -3255,14 +3297,12 @@ pub struct AisRest2Config {
     pub human_team: u16,
     /// `[dev] human_trace` (a test aid, off by default): the human's spawns, seat changes and position every 5 s.
     pub human_trace: bool,
+    /// `[dev] bot_join`, `bot_fill_s`, `bot_refill_delay_s`, `bot_remove_alive`, `bot_switch_room`,
+    /// `bot_start_delay_s`, `bot_respawn_delay_s` (round BOT-JOIN-1); `bots` and `team_count` come from
+    /// `nemesis_bots` and `bot_teams`.
+    pub balance: crate::team_balance::BalanceConfig,
 }
 
-/// The teams the virtual bots are dealt to (`[dev] bot_teams`; 0: the mode's).
-static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(0);
-/// Server player updates waited for the mode's counters before dealing the bots (round BOT-12).
-static MODE_WAIT_UPDATES: AtomicU32 = AtomicU32::new(0);
-/// Updates to wait at most (about 30 s with one human at 30 Hz); then the bots are dealt over two teams.
-const MODE_WAIT_MAX: u32 = 900;
 /// `[dev] bot_seat_takeover` (on by default).
 static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 /// `[dev] human_ride_request` (off by default).
@@ -3390,11 +3430,13 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     AIS_HOLD_JUMP_PID.store(cfg.ai_hold_jump.unwrap_or(u32::MAX), Ordering::Release);
     AIS_HOLD_THROTTLE_PID.store(cfg.ai_hold_throttle.unwrap_or(u32::MAX), Ordering::Release);
     NEMESIS_VIRTUAL_BOT_COUNT.store(cfg.nemesis_bots.min(31), Ordering::Release);
-    BOT_TEAM_COUNT.store(
-        u32::from(cfg.bot_teams.min(crate::bot_squads::MAX_TEAMS)),
-        Ordering::Release,
-    );
-    MODE_WAIT_UPDATES.store(0, Ordering::Release);
+    if let Ok(mut g) = BALANCE_CFG.lock() {
+        *g = Some(crate::team_balance::BalanceConfig {
+            bots: cfg.nemesis_bots.min(31),
+            team_count: cfg.bot_teams.min(crate::bot_squads::MAX_TEAMS),
+            ..cfg.balance
+        });
+    }
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
     HUMAN_ENGINE_TEAM.store(
         crate::bot_squads::pack_human_team(level_generation(), u32::MAX),
@@ -3521,6 +3563,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     BOT_SCORING_JOIN.store(cfg.causeway.bot_scoring_join, Ordering::Release);
     COMBAT_LOG_EVERY_S.store(cfg.causeway.combat_log_every_s, Ordering::Release);
     AREA_GUARD_ON.store(cfg.causeway.area_guard, Ordering::Release);
+    DEV_ROUND_TICKETS.store(cfg.causeway.round_tickets, Ordering::Release);
     HOST_CONTRACT_EVERY_S.store(cfg.causeway.host_contract_every_s, Ordering::Release);
     #[cfg(target_arch = "x86")]
     ais_hooks::reset_host_contract();
@@ -3573,6 +3616,8 @@ struct ActiveRosterBot {
 static OPFOR_ROOT_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static ACTIVE_ROSTER: Mutex<Option<crate::bot_roster::BotRoster>> = Mutex::new(None);
 static ACTIVE_MATCH_BOTS: Mutex<BTreeMap<usize, ActiveRosterBot>> = Mutex::new(BTreeMap::new());
+/// Bots that left during the match (round BOT-JOIN-1): their roster stats still count at the match's end.
+static DEPARTED_MATCH_BOTS: Mutex<Vec<ActiveRosterBot>> = Mutex::new(Vec::new());
 static ACTIVE_MATCH_ERA_NS: Mutex<String> = Mutex::new(String::new());
 static ACTIVE_MATCH_MAP: Mutex<String> = Mutex::new(String::new());
 
@@ -3609,7 +3654,9 @@ fn current_map_slug() -> String {
 }
 
 /// Persists updated virtual bot XP, rank-ups, career stats, and map `TacticalMemory` on
-/// multiplayer round finalize. Strictly bypassed on Singleplayer campaign sessions.
+/// a multiplayer round's end: the host calls it from the scoring object's RoundOver handler 0x86FAD0 (round
+/// ROUND-END-STATS; before it, from every stats finalize, which also comes mid-round). Strictly bypassed on
+/// Singleplayer campaign sessions.
 pub fn on_mp_round_finalize() {
     #[cfg(target_arch = "x86")]
     if matches!(crate::host::last_start_type(), Some(3 | 4)) {
@@ -3652,7 +3699,12 @@ pub fn on_mp_round_finalize() {
     {
         roster.match_counter = roster.match_counter.saturating_add(1);
         let mut updated = 0usize;
-        for bot in bots_guard.values() {
+        // bots that left during the match count too (round BOT-JOIN-1)
+        let departed = DEPARTED_MATCH_BOTS
+            .lock()
+            .map(|mut d| std::mem::take(&mut *d))
+            .unwrap_or_default();
+        for bot in bots_guard.values().chain(departed.iter()) {
             if let Some(entry) = roster.get_mut(bot.roster_id) {
                 let won = winning_team == Some(bot.team_id);
                 // Baseline participation score proportional to active combat ticks (until
@@ -3866,7 +3918,9 @@ pub(crate) enum BotCreateStep {
     OnlineId,
     /// A fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`).
     EntryInput,
-    /// The team (`0x0053_2F60`).
+    /// The engine's team join (`0x0056_D980`: cap check, DICE's team setter `0x0054_85D0`, auto squad). Until
+    /// round BOT-JOIN-1 this was `0x0053_2F60`, which is not a `ServerPlayer` team setter (it belongs to another
+    /// object type and faulted at `0x006D_5687` after storing the team).
     Team,
 }
 
@@ -4275,7 +4329,8 @@ mod ais_hooks {
         }
         if ok_spawn != 0 {
             crate::host::log_line(&format!(
-                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns) primary={primary}"
+                "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns) primary={primary} t={:.1}",
+                update_clock_s()
             ));
             return Ok(());
         }
@@ -4374,29 +4429,90 @@ mod ais_hooks {
         String::from_utf8_lossy(&buf[..end]).into_owned()
     }
 
-    /// Spawns `count` virtual `ServerPlayer`s (`is_ai = false`, Omni-bot / CreateFakeClient model)
-    /// into `ServerPlayerManager` (`0x0057_5570`), populated from the per-era persistent `BotRoster`
-    /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
-    /// `AgentPerformanceProfile`, attaches a fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`),
-    /// assigns alternating Team 1 / Team 2 via `0x0053_2F60`, and loads persisted map `TacticalMemory`.
-    /// The team of each bot to create (round BOT-12), or `None` while the mode's counters are not readable yet (auto
-    /// teams only). `player` is the server player whose update runs (the human, before any bot exists).
-    fn bot_team_plan(want: u32, player: usize) -> Option<Vec<u16>> {
-        let forced = BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16;
-        let human_team = HUMAN_TEAM.load(Ordering::Relaxed) as u16;
-        if forced > 0 {
-            // the human counts on their [dev] human_team side, so that side gets one bot fewer (BF43-TR2)
-            return Some(
-                (0..want)
-                    .map(|i| crate::bot_squads::team_for_bot_beside_human(i, forced, human_team))
-                    .collect(),
-            );
+    // ---- Bot joins and leaves (round BOT-JOIN-1) ----------------------------------------------------------------
+    //
+    // The bots join the server one by one after the human is placed, through the engine's own team join (0x56D980,
+    // the human's auto-team path: cap check, DICE's team setter 0x5485D0, auto squad), and leave it the way DICE's
+    // own AI players do (0x72B520: 0x572CB0 release, then the manager's delete 0x55BC60; plus the scoring leave
+    // 0x865F60 the human's disconnect does, as every bot had the scoring join). `crate::team_balance` decides.
+
+    /// The match's bot roster: loaded at the first join of the process, with spares for replacements.
+    struct MatchRoster {
+        entries: Vec<crate::bot_roster::BotRosterEntry>,
+        match_id: u64,
+        /// The next entry to try (round robin over the entries not in play).
+        next: usize,
+        /// Bots joined so far (the fallback name's index).
+        joined: u32,
+    }
+
+    static MATCH_ROSTER: Mutex<Option<MatchRoster>> = Mutex::new(None);
+    /// The balance (one level at a time).
+    static TEAM_BALANCE: Mutex<Option<crate::team_balance::TeamBalance>> = Mutex::new(None);
+    /// When the balance last ran (`update_clock_s` bits).
+    static BALANCE_LAST_S: AtomicU32 = AtomicU32::new(0);
+    /// The balance runs at most this often (seconds): two players' worth of reads per update would be wasted.
+    const BALANCE_EVERY_S: f32 = 0.25;
+    /// The level the balance last saw and when it first saw it (for the no-human fallback start).
+    static BALANCE_LEVEL_SEEN: Mutex<(usize, f32)> = Mutex::new((0, 0.0));
+    /// The level generation and the level-load count the balance last saw, and its own level count (round BOT-JOIN-1).
+    static BALANCE_GEN_SEEN: AtomicU32 = AtomicU32::new(u32::MAX);
+    static BALANCE_LOADS_SEEN: AtomicU32 = AtomicU32::new(0);
+    static BALANCE_EPOCH: AtomicUsize = AtomicUsize::new(0);
+    /// Players whose scoring join ran (their leave runs the scoring leave).
+    static SCORING_JOINED: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+    /// Bots whose leave faulted in the engine (review S1): they stay in the bot sets (never taken for a human), keep
+    /// their slot in the balance, and are never driven, deployed or made to leave again.
+    static QUARANTINED: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+    /// Each joined bot's player id (the pid-keyed state of a bot the engine freed with its level is purged by it).
+    static BOT_PIDS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+    /// A leave faulted inside the engine: no more leaves on this level (the level key).
+    static LEAVES_HALTED: AtomicUsize = AtomicUsize::new(0);
+    /// Join / leave counts (the `team_balance` lines and the host contract check).
+    static BALANCE_JOINS: AtomicU32 = AtomicU32::new(0);
+    static BALANCE_LEAVES: AtomicU32 = AtomicU32::new(0);
+    /// `[dev] bot_leave_test_s` leaves done.
+    static LEAVE_TESTS_DONE: AtomicU32 = AtomicU32::new(0);
+
+    /// `ServerPlayerManager` -> its player list (EASTL vector of `ServerPlayer*`, begin / end).
+    const PLAYER_MGR_LIST_BEGIN: usize = 0x58;
+    const PLAYER_MGR_LIST_END: usize = 0x5C;
+    /// The level's team cap table: an EASTL vector (begin `0x0150_5054`, end `0x0150_5058`) of 8-byte entries
+    /// indexed by team (`[0]` neutral): `TeamData.MaxPlayerCount`, `TeamData.MaxPlayersPerSquad`. Filled per level
+    /// by 0x5616D0; read by the join 0x56D980 and the switch check 0x56DA60.
+    const TEAM_CAP_TABLE_BEGIN: usize = 0x0150_5054;
+    const TEAM_CAP_TABLE_END: usize = 0x0150_5058;
+    /// The engine's team join (cdecl: player, team, auto squad, cap check; returns `al` = joined). The human's auto
+    /// team join (0x573FC0, call at 0x57414C) calls it with (player, team, 1, from request).
+    const SERVER_PLAYER_JOIN_TEAM: usize = 0x0056_D980;
+    /// The player's release (thiscall on the player): leaves its controllable, releases a living soldier, resets
+    /// its lists (0x56D6D0). DICE's AI unspawn (0x72B63D) and the connection paths call it before the delete.
+    const SERVER_PLAYER_RELEASE: usize = 0x0057_2CB0;
+    /// The scoring leave (thiscall on `*(ServerGameContext + 0x48)`, argument the player; skips AI players), the
+    /// human's disconnect's (0x65BF59) counterpart of the scoring join 0x865D70.
+    const SERVER_SCORING_LEAVE: usize = 0x0086_5F60;
+    /// `ServerPlayerManager`'s delete (thiscall on the manager, argument the player, `ret 4`): unlinks the player
+    /// (adjusting the update loop's index at `+0x68`, so it is safe inside 0x578A40's loop for any player but the
+    /// one being updated), clears its id slot and info row, and runs its deleting destructor.
+    const SERVER_PLAYER_MGR_DELETE: usize = 0x0055_BC60;
+
+    /// The level's team caps (`[0]` neutral); empty when the table is unreadable.
+    fn read_team_caps() -> Vec<u32> {
+        let (Some(begin), Some(end)) = (guarded_u32(TEAM_CAP_TABLE_BEGIN), guarded_u32(TEAM_CAP_TABLE_END)) else {
+            return Vec::new();
+        };
+        let (begin, end) = (begin as usize, end as usize);
+        if !crate::ptr::is_user_ptr(begin) || end < begin || (end - begin) % 8 != 0 {
+            return Vec::new();
         }
+        let n = ((end - begin) / 8).min(crate::team_balance::MAX_TEAMS + 1);
+        (0..n).map(|t| guarded_u32(begin + t * 8).unwrap_or(0)).collect()
+    }
+
+    /// The caps when the level's table is not readable: DICE's sizes for the mode and era
+    /// (`crate::bot_squads::mode_roster`; Squad Deathmatch: as many teams as the level has kill counters).
+    fn fallback_team_caps() -> Vec<u32> {
         let snap = read_live_mode();
-        let kind = snap.kind();
-        if kind.is_none() && MODE_WAIT_UPDATES.fetch_add(1, Ordering::Relaxed) < MODE_WAIT_MAX {
-            return None;
-        }
         let kill_teams = snap
             .counters
             .iter()
@@ -4404,49 +4520,296 @@ mod ais_hooks {
             .map(|c| c.team)
             .collect::<BTreeSet<_>>()
             .len();
-        let era = current_era_namespace();
-        let roster = crate::bot_squads::mode_roster(kind, &era, kill_teams);
-        // A human not on a team yet counts on their [dev] human_team side when that test aid is set (BF43-FIX-15
-        // moves them there before their first spawn).
-        let human = crate::bot_squads::read_squad_fields(&LiveMemory, player)
-            .and_then(|f| f.team)
-            .or_else(|| (1..=roster.teams).contains(&human_team).then_some(human_team));
-        // Round BOT-MODES-2: the human counts even before picking a side (no bot exists yet, so `player` is the
-        // human; live-train-2's Squad Rush dealt 8 bots with `human_team` 0).
-        let unplaced = u32::from(human.is_none());
-        let plan = crate::bot_squads::deal_teams(want, roster, human.as_slice(), unplaced);
-        crate::host::log_line(&format!(
-            r#"{{"ev":"bot_mode","kind":"deal","mode":"{}","era":"{era}","teams":{},"per_team":{},"human_team":{},"human_unplaced":{unplaced},"asked":{want},"dealt":{}}}"#,
-            kind.map_or("unknown", |k| k.key()),
-            roster.teams,
-            roster.per_team,
-            human.map_or(0, u32::from),
-            plan.len()
-        ));
-        Some(plan)
+        let r = crate::bot_squads::mode_roster(snap.kind(), &current_era_namespace(), kill_teams);
+        std::iter::once(0)
+            .chain(std::iter::repeat_n(r.per_team, usize::from(r.teams)))
+            .collect()
     }
 
-    fn spawn_virtual_server_players(plan: &[u16]) {
-        let count = u32::try_from(plan.len()).unwrap_or(0);
-        let mgr = server_player_manager();
-        if mgr == 0 {
+    /// Every `ServerPlayer` in the manager's list, in its order (the newest join last).
+    fn manager_players(mgr: usize) -> Vec<usize> {
+        let (Some(begin), Some(end)) = (
+            guarded_u32(mgr.wrapping_add(PLAYER_MGR_LIST_BEGIN)),
+            guarded_u32(mgr.wrapping_add(PLAYER_MGR_LIST_END)),
+        ) else {
+            return Vec::new();
+        };
+        let (begin, end) = (begin as usize, end as usize);
+        if !crate::ptr::is_user_ptr(begin) || end < begin || end - begin > 4 * 128 {
+            return Vec::new();
+        }
+        (begin..end)
+            .step_by(4)
+            .filter_map(|a| guarded_u32(a).map(|p| p as usize))
+            .filter(|&p| crate::ptr::is_user_ptr(p))
+            .collect()
+    }
+
+    /// The balance's view of the server: every player's team, life, seat and squad, and the nearest living enemy.
+    fn balance_members(players: &[usize]) -> Vec<crate::team_balance::Member> {
+        let bots = VIRTUAL_BOT_PLAYERS.try_lock().map(|s| s.clone()).unwrap_or_default();
+        let quarantined = QUARANTINED.lock().map(|s| s.clone()).unwrap_or_default();
+        let snaps: Vec<(usize, PlayerSnapRaw)> = players
+            .iter()
+            .filter_map(|&p| read_player_snapshot(p).map(|s| (p, s)))
+            .collect();
+        let human_squads: Vec<(Option<u16>, Option<u8>)> = snaps
+            .iter()
+            .filter(|(p, s)| !s.is_ai && !bots.contains(p))
+            .filter_map(|(p, _)| crate::bot_squads::read_squad_fields(&LiveMemory, *p))
+            .map(|f| (f.team, f.squad))
+            .collect();
+        snaps
+            .iter()
+            .map(|(p, s)| {
+                let enemy_dist = s.pos_fb.and_then(|a| {
+                    snaps
+                        .iter()
+                        .filter(|(_, o)| o.alive && o.team_id != s.team_id && o.team_id != 0)
+                        .filter_map(|(_, o)| o.pos_fb)
+                        .map(|b| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt())
+                        .min_by(f32::total_cmp)
+                });
+                let bot = bots.contains(p);
+                let human_squadmate = bot
+                    && crate::bot_squads::read_squad_fields(&LiveMemory, *p).is_some_and(|f| {
+                        f.squad.is_some_and(|q| u32::from(q) != crate::bot_squads::NO_SQUAD)
+                            && human_squads.contains(&(f.team, f.squad))
+                    });
+                crate::team_balance::Member {
+                    key: *p,
+                    team: s.team_id,
+                    bot,
+                    alive: s.alive,
+                    in_vehicle: s.in_vehicle,
+                    // not read yet (arming / defusing / capturing): BOT-JOIN-2 with the mode state
+                    on_objective: false,
+                    human_squadmate,
+                    enemy_dist,
+                    stuck: bot && quarantined.contains(p),
+                }
+            })
+            .collect()
+    }
+
+    /// The balance's level key: its own level count ([`balance_generation`]); the level's spawn holder before the
+    /// first generation is seen (the level-load hook missing and no holder fallback bump yet).
+    fn balance_level_key(holder: usize) -> usize {
+        match BALANCE_EPOCH.load(Ordering::Acquire) {
+            0 => holder,
+            e => e,
+        }
+    }
+
+    /// The balance's levels (review EXIT-CRASH-FIX-2 bumps, live BOT-JOIN-1): on each new level generation the bots
+    /// the engine freed are forgotten ([`forget_freed_bots`]); the balance starts a new level when the generation
+    /// came with a server level load or freed bots (quit to the menu and host again, a round restart that drops the
+    /// players), and keeps its level when the bots are all still in play (a round end without a reload: no start
+    /// hold, roster or leave-test reset; mid-round finalizes no longer bump since ROUND-END-STATS).
+    fn balance_generation(players: &[usize]) {
+        let generation = level_generation();
+        let prev = BALANCE_GEN_SEEN.swap(generation, Ordering::AcqRel);
+        if prev == generation {
             return;
         }
-        type CreatePlayerFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, *const EastlStringView) -> usize;
-        type OpNewFn = unsafe extern "cdecl" fn(usize) -> usize;
-        type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
-        type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
-        type SetTeamIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
-        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
+        let loads = LEVEL_LOADS.load(Ordering::Acquire);
+        let loads_prev = BALANCE_LOADS_SEEN.swap(loads, Ordering::AcqRel);
+        let freed = forget_freed_bots(players);
+        let new_level = prev == u32::MAX || loads != loads_prev || freed > 0;
+        if new_level {
+            BALANCE_EPOCH.fetch_add(1, Ordering::AcqRel);
+            VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
+            LEAVE_TESTS_DONE.store(0, Ordering::Relaxed);
+        }
+        crate::host::log_line(&format!(
+            r#"{{"ev":"team_balance","kind":"generation","generation":{generation},"level_loads":{loads},"players":{},"bots_freed":{freed},"new_level":{new_level},"level":{}}}"#,
+            players.len(),
+            BALANCE_EPOCH.load(Ordering::Acquire)
+        ));
+    }
 
-        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
-        let create_player: CreatePlayerFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
-        let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
-        let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
-        let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
-        let set_team: SetTeamIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_TEAM_ID) };
+    /// One balance step, from a server player update (`current` is the player being updated: it never leaves in
+    /// this step). Rate-limited to [`BALANCE_EVERY_S`].
+    fn team_balance_tick(current: usize) {
+        let now = update_clock_s();
+        if now - f32::from_bits(BALANCE_LAST_S.load(Ordering::Relaxed)) < BALANCE_EVERY_S {
+            return;
+        }
+        BALANCE_LAST_S.store(now.to_bits(), Ordering::Relaxed);
+        let (holder, mgr) = server_context_ptrs();
+        if holder == 0 || mgr == 0 {
+            return;
+        }
+        balance_generation(&manager_players(mgr));
+        let level = balance_level_key(holder);
+        let mut new_level = false;
+        let level_seen_at = BALANCE_LEVEL_SEEN.lock().map_or(now, |mut g| {
+            if g.0 != level {
+                new_level = g.0 != 0;
+                *g = (level, now);
+            }
+            g.1
+        });
+        // a later level of the session draws its replacements from the roster as saved at the last match's end
+        // (review N6); the bots in play stay
+        if new_level && let Ok(mut r) = MATCH_ROSTER.lock() {
+            *r = None;
+        }
+        let Ok(mut tb_guard) = TEAM_BALANCE.try_lock() else {
+            return;
+        };
+        let tb = tb_guard.get_or_insert_with(|| {
+            let mut cfg = BALANCE_CFG.lock().ok().and_then(|g| *g).unwrap_or_default();
+            match_roster_once(cfg.bots);
+            // the same match fills the same way; the next match differently
+            cfg.seed = MATCH_ROSTER
+                .lock()
+                .ok()
+                .and_then(|g| g.as_ref().map(|r| r.match_id))
+                .unwrap_or(0);
+            crate::team_balance::TeamBalance::new(cfg)
+        });
+        let players = manager_players(mgr);
+        let members = balance_members(&players);
+        let caps = read_team_caps();
+        let caps = if caps.len() > 1 { caps } else { fallback_team_caps() };
+        // the spawn gate's fallback: no human ServerPlayer seen on this level within its timeout (a teamless human
+        // that is seen keeps the fill waiting, as the gate does)
+        let force_start =
+            human_engine_team().is_none() && now - level_seen_at >= crate::bot_squads::SPAWN_GATE_TIMEOUT_S;
+        let was_started = tb.started_at().is_some();
+        let snap = crate::team_balance::Snapshot {
+            now_s: now,
+            level,
+            level_since_s: level_seen_at,
+            members: &members,
+            caps: &caps,
+            force_start,
+            exclude: current,
+        };
+        let mut actions = tb.step(&snap);
+        // `[dev] bot_leave_test_s`: one bot leaves at that time after the start, then every 60 s, three times
+        let test_at = tb.config().leave_test_s;
+        let done = LEAVE_TESTS_DONE.load(Ordering::Relaxed);
+        if test_at > 0.0
+            && actions.is_empty()
+            && done < 3
+            && let Some(at) = tb.started_at()
+            && now - at >= test_at + 60.0 * done as f32
+            && let Some(team) = members
+                .iter()
+                .find(|m| !m.bot && m.team != 0)
+                .map(|m| m.team)
+                .or(Some(1))
+        {
+            let teams = u16::try_from(caps.len().saturating_sub(1)).unwrap_or(2).clamp(1, 4);
+            // the team with the most players (ties: the one a switch of the human's goes to), so the leave never
+            // opens a two-player gap: DICE's Server.AutoBalance moved the dead human to the short side in the first
+            // live run, and that move's stats finalize read as a round end
+            let target = crate::team_balance::switch_target(team, teams);
+            let size = |t: u16| members.iter().filter(|m| m.team == t).count();
+            let team = (1..=teams).max_by_key(|&t| (size(t), t == target)).unwrap_or(target);
+            if let Some(m) = crate::team_balance::pick_leaver(&members, team, true, current) {
+                LEAVE_TESTS_DONE.store(done + 1, Ordering::Relaxed);
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"team_balance","kind":"leave_test","t":{now:.1},"n":{},"team":{team},"player":"{:#x}","alive":{}}}"#,
+                    done + 1,
+                    m.key,
+                    m.alive
+                ));
+                actions.push(crate::team_balance::Action::Leave {
+                    key: m.key,
+                    team,
+                    alive: m.alive,
+                    why: crate::team_balance::LeaveWhy::OverTarget,
+                });
+            }
+        }
+        if !was_started && let Some(at) = tb.started_at() {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"team_balance","kind":"start","t":{at:.1},"caps":{caps:?},"players":{},"bots":{},"to_join":{},"join":"{:?}","room":"{:?}","window_s":{:.1},"force_start":{force_start}}}"#,
+                members.len(),
+                members.iter().filter(|m| m.bot).count(),
+                tb.fill_left(),
+                tb.config().join,
+                tb.config().switch_room,
+                tb.config().fill_window_s,
+            ));
+            if !VIRTUAL_BOTS_SPAWNED.swap(true, Ordering::AcqRel) {
+                LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
+                DISCOVERY_MISSES.store(0, Ordering::Relaxed);
+                discover_live_capture_points();
+            }
+        }
+        for action in actions {
+            match action {
+                // a pause that started earlier in this step skips the step's other joins
+                crate::team_balance::Action::Join { .. } if tb.joins_paused(now) => {}
+                crate::team_balance::Action::Join { team } => match join_one_bot(mgr, team) {
+                    Some(player) => {
+                        tb.joined(player, now);
+                        BALANCE_JOINS.fetch_add(1, Ordering::Relaxed);
+                        log_balance_counts("join", now, team, player, &caps);
+                    }
+                    None => {
+                        if tb.join_failed(now) {
+                            crate::host::log_line(&format!(
+                                r#"{{"ev":"team_balance","kind":"joins_paused","t":{now:.1},"until":{:.1}}}"#,
+                                tb.joins_paused_until().unwrap_or(now)
+                            ));
+                        }
+                    }
+                },
+                crate::team_balance::Action::Leave { key, team, alive, why } => {
+                    if leave_bot(level, mgr, key, current) {
+                        tb.left(key);
+                        BALANCE_LEAVES.fetch_add(1, Ordering::Relaxed);
+                        crate::host::log_line(&format!(
+                            r#"{{"ev":"team_balance","kind":"leave","t":{now:.1},"team":{team},"player":"{key:#x}","alive":{alive},"why":"{}"}}"#,
+                            why.key()
+                        ));
+                    }
+                }
+            }
+        }
+    }
 
-        // Load per-era persistent BotRoster (and persisted map TacticalMemory if present).
+    /// A `team_balance` line with the counts per team after a join.
+    fn log_balance_counts(kind: &str, now: f32, team: u16, player: usize, caps: &[u32]) {
+        let (_, mgr) = server_context_ptrs();
+        let mut counts = [0u32; crate::team_balance::MAX_TEAMS + 1];
+        let members = balance_members(&manager_players(mgr));
+        for m in &members {
+            if let Some(c) = counts.get_mut(usize::from(m.team)) {
+                *c += 1;
+            }
+        }
+        // would DICE's check (counts only) let the human switch now? (headroom: yes after the fill)
+        let teams = u16::try_from(caps.len().saturating_sub(1)).unwrap_or(2).clamp(1, 4);
+        let switch_ok = members.iter().find(|m| !m.bot && m.team != 0).is_some_and(|h| {
+            crate::team_balance::switch_passes(
+                &members,
+                caps,
+                h.team,
+                crate::team_balance::switch_target(h.team, teams),
+            )
+        });
+        crate::host::log_line(&format!(
+            r#"{{"ev":"team_balance","kind":"{kind}","t":{now:.1},"team":{team},"player":"{player:#x}","counts":{:?},"caps":{caps:?},"switch_ok":{switch_ok},"joins":{},"leaves":{}}}"#,
+            &counts[1..],
+            BALANCE_JOINS.load(Ordering::Relaxed),
+            BALANCE_LEAVES.load(Ordering::Relaxed),
+        ));
+    }
+
+    /// Loads the match's roster (once) and its persisted map memory.
+    fn match_roster_once(want: u32) {
+        let Ok(mut g) = MATCH_ROSTER.lock() else {
+            return;
+        };
+        if g.is_some() {
+            return;
+        }
         let era_ns = current_era_namespace();
         let opfor_root = OPFOR_ROOT_DIR.lock().ok().and_then(|g| g.clone());
         let roster = if let Some(ref root) = opfor_root {
@@ -4473,153 +4836,460 @@ mod ais_hooks {
         } else {
             crate::bot_roster::BotRoster::default_for_era(&era_ns)
         };
+        // spares for the bots that join after one left (a different player joins, as on a real server)
+        let entries = roster.select_for_match(want as usize + 8);
         let match_id = roster.match_counter;
-        let selected = roster.select_for_match(count as usize);
         if let Ok(mut rg) = ACTIVE_ROSTER.lock() {
             *rg = Some(roster);
         }
-        if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
-            bg.clear();
-        }
-        if let Ok(mut names) = BOT_NAMES.lock() {
-            names.clear();
-        }
+        *g = Some(MatchRoster {
+            entries,
+            match_id,
+            next: 0,
+            joined: 0,
+        });
+    }
 
-        let mut created = 0u32;
-        let mut create_faults = 0u32;
-        for i in 0..count {
-            let entry = selected.get(i as usize);
-            let display_name = bot_display_name(entry.map(|e| e.name.as_str()), i);
-            // create_player copies the view into `player + 0xC2C` (`0x0056_4AE0` -> assign
-            // `0x0042_45B0`), so `name_str` may drop after the call.
-            let name_str = format!("{display_name}\0");
-            let identity = bot_online_identity(&display_name);
-            let bytes = name_str.as_bytes();
-            let view = EastlStringView {
-                begin: bytes.as_ptr(),
-                end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
-                cap: unsafe { bytes.as_ptr().add(bytes.len()) },
-            };
-            let team = plan.get(i as usize).copied().unwrap_or(1);
-            let mut player_ptr = 0usize;
-            // The argument is the player's local-player slot (one-based; the byte at `ServerPlayer + 0xC28`), which
-            // the client matches against its own local players: 0 is no local slot, as the engine's own AI players
-            // get (0x72D1D8). The old `0x1000 + i` stored slot `i`, so bot 1 held slot 1, the human's, and the
-            // client took that bot as its local player: the deploy screen showed the bot's team and spawned on it,
-            // which the server refused whenever the human's own team differed (BF43-FIX-15).
-            let local_slot = 0u32;
-            let _ = crate::host::seh::call(
+    /// The next roster entry not in play (`None`: an empty roster, the bot plays under a fallback name), and the
+    /// bot's index for that name.
+    fn next_roster_entry() -> (Option<crate::bot_roster::BotRosterEntry>, u32, u64) {
+        // in play now, or left during this match (its stats are already kept: a rejoin would count the match twice)
+        let mut in_play: BTreeSet<u32> = ACTIVE_MATCH_BOTS
+            .lock()
+            .map(|g| g.values().map(|b| b.roster_id).collect())
+            .unwrap_or_default();
+        if let Ok(d) = DEPARTED_MATCH_BOTS.lock() {
+            in_play.extend(d.iter().map(|b| b.roster_id));
+        }
+        let Ok(mut g) = MATCH_ROSTER.lock() else {
+            return (None, 0, 0);
+        };
+        let Some(r) = g.as_mut() else {
+            return (None, 0, 0);
+        };
+        let index = r.joined;
+        r.joined += 1;
+        let n = r.entries.len();
+        for i in 0..n {
+            let k = (r.next + i) % n;
+            if !in_play.contains(&r.entries[k].id) {
+                r.next = (k + 1) % n;
+                return (Some(r.entries[k].clone()), index, r.match_id);
+            }
+        }
+        (None, index, r.match_id)
+    }
+
+    /// Makes one virtual `ServerPlayer` (`is_ai = false`, the CreateFakeClient model) and joins it to `team` through
+    /// the engine: create (0x575570, local slot 0), its name (`OnlineIdentity`, 0x531F00), a fresh `EntryInput`
+    /// (0x623390 via 0x531C20), the engine's team join (0x56D980), the scoring join (0x865D70); then nemesis's
+    /// profile and role from the roster. A refused join deletes the half-made player again. Returns the player.
+    fn join_one_bot(mgr: usize, team: u16) -> Option<usize> {
+        type CreatePlayerFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32, *const EastlStringView) -> usize;
+        type OpNewFn = unsafe extern "cdecl" fn(usize) -> usize;
+        type EntryInputCtorFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        type SetEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        type JoinTeamFn = unsafe extern "cdecl" fn(usize, u32, u32, u32) -> u32;
+        type SetOnlineIdFn = unsafe extern "fastcall" fn(usize, *mut c_void, *const OnlineIdentity);
+
+        let set_online_id: SetOnlineIdFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ONLINE_ID) };
+        let create_player: CreatePlayerFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_CREATE_PLAYER) };
+        let fb_new: OpNewFn = unsafe { std::mem::transmute(FB_OPERATOR_NEW) };
+        let ei_ctor: EntryInputCtorFn = unsafe { std::mem::transmute(ENTRY_INPUT_CTOR) };
+        let set_ei: SetEntryInputFn = unsafe { std::mem::transmute(SERVER_PLAYER_SET_ENTRY_INPUT) };
+        let join_team: JoinTeamFn = unsafe { std::mem::transmute(SERVER_PLAYER_JOIN_TEAM) };
+
+        match_roster_once(NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed));
+        let (entry, index, match_id) = next_roster_entry();
+        let display_name = bot_display_name(entry.as_ref().map(|e| e.name.as_str()), index);
+        // create_player copies the view into `player + 0xC2C` (`0x0056_4AE0` -> assign `0x0042_45B0`), so
+        // `name_str` may drop after the call.
+        let name_str = format!("{display_name}\0");
+        let identity = bot_online_identity(&display_name);
+        let bytes = name_str.as_bytes();
+        let view = EastlStringView {
+            begin: bytes.as_ptr(),
+            end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
+            cap: unsafe { bytes.as_ptr().add(bytes.len()) },
+        };
+        let mut player = 0usize;
+        // The argument is the player's local-player slot (one-based; the byte at `ServerPlayer + 0xC28`), which the
+        // client matches against its own local players: 0 is no local slot, as the engine's own AI players get
+        // (0x72D1D8). A slot of 1 made the client take the bot as its local player (BF43-FIX-15).
+        let _ = crate::host::seh::call(
+            || {
+                player = unsafe { create_player(mgr, std::ptr::null_mut(), 0, &view as *const _) };
+                1
+            },
+            None,
+        );
+        if !crate::ptr::is_user_ptr(player) {
+            crate::host::log_line(&format!(
+                "opfor_nemesis: bot join team={team}: create_player returned {player:#010X}"
+            ));
+            return None;
+        }
+        let mut joined_team = false;
+        // Each step in its own guard, the identity first (BOT_CREATE_STEPS): the scoreboard prints the
+        // OnlineIdentity's name, not +0xC2C.
+        let faulted = run_bot_create_steps(|step| {
+            crate::host::seh::call(
                 || {
-                    player_ptr = unsafe { create_player(mgr, std::ptr::null_mut(), local_slot, &view as *const _) };
+                    match step {
+                        BotCreateStep::OnlineId => unsafe {
+                            set_online_id(player, std::ptr::null_mut(), &identity);
+                        },
+                        BotCreateStep::EntryInput => {
+                            let existing = unsafe { *((player + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
+                            if existing < 0x1_0000 {
+                                let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
+                                if mem >= 0x1_0000 {
+                                    let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
+                                    unsafe { set_ei(player, std::ptr::null_mut(), ei) };
+                                }
+                            }
+                        }
+                        // the engine's join: auto squad 1, cap check 1 (as the human's auto team join)
+                        BotCreateStep::Team => {
+                            joined_team = unsafe { join_team(player, u32::from(team), 1, 1) } & 0xFF != 0;
+                        }
+                    }
                     1
                 },
                 None,
-            );
-            if crate::ptr::is_user_ptr(player_ptr) {
-                // Each step in its own guard, the identity first (BOT_CREATE_STEPS): the
-                // scoreboard prints the OnlineIdentity's name, not +0xC2C.
-                let faulted = run_bot_create_steps(|step| {
-                    crate::host::seh::call(
-                        || {
-                            match step {
-                                BotCreateStep::OnlineId => unsafe {
-                                    set_online_id(player_ptr, std::ptr::null_mut(), &identity);
-                                },
-                                BotCreateStep::EntryInput => {
-                                    // Attach EntryInput (0x1A8 bytes) if not already present.
-                                    let existing_ei =
-                                        unsafe { *((player_ptr + SERVER_PLAYER_ENTRY_INPUT_OFFSET) as *const usize) };
-                                    if existing_ei < 0x1_0000 {
-                                        let mem = unsafe { fb_new(ENTRY_INPUT_SIZE) };
-                                        if mem >= 0x1_0000 {
-                                            let ei = unsafe { ei_ctor(mem, std::ptr::null_mut()) };
-                                            unsafe { set_ei(player_ptr, std::ptr::null_mut(), ei) };
-                                        }
-                                    }
-                                }
-                                // Deal the bots round-robin over the playing teams (1..=bot_teams).
-                                BotCreateStep::Team => unsafe {
-                                    set_team(player_ptr, std::ptr::null_mut(), i32::from(team));
-                                },
-                            }
-                            1
-                        },
-                        None,
-                    )
-                    .is_ok()
-                });
-                if !faulted.is_empty() {
-                    create_faults += 1;
-                    crate::host::log_line(&format!(
-                        "opfor_nemesis: bot create slot={i} player={player_ptr:#010X} faulted={faulted:?}"
-                    ));
-                }
+            )
+            .is_ok()
+        });
+        let engine_team = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
+        if !faulted.is_empty() || !joined_team {
+            crate::host::log_line(&format!(
+                "opfor_nemesis: bot join team={team} player={player:#010X} faulted={faulted:?} joined={joined_team} engine_team={engine_team}"
+            ));
+        }
+        if !joined_team {
+            // refused (team full) or faulted: the player goes again, as a never-joined one (no scoring record)
+            let (holder, _) = server_context_ptrs();
+            delete_player(balance_level_key(holder), mgr, player, false);
+            return None;
+        }
+        let shown = read_online_id_name(player);
+        if let Ok(mut names) = BOT_NAMES.lock() {
+            names.insert(player, display_name.clone());
+        }
+        if BOT_SCORING_JOIN.load(Ordering::Relaxed)
+            && join_scoring(player)
+            && let Ok(mut s) = SCORING_JOINED.lock()
+        {
+            s.insert(player);
+        }
+        if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
+            set.insert(player);
+        }
+        BOT_PLAYERS_LOCKFREE.insert(player);
+        let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET)).unwrap_or(0);
+        if let Ok(mut g) = BOT_PIDS.lock() {
+            g.insert(player, pid);
+        }
+        let squad = guarded_u32(player.wrapping_add(crate::bot_squads::PLAYER_SQUAD_OFFSET)).unwrap_or(u32::MAX);
+        if let Some(e) = entry.as_ref() {
+            let profile = e.build_performance_profile(WorldSeed(795_745), match_id);
+            if let Ok(mut ag) = GLOBAL_ADAPTER.lock()
+                && let Some(adapter) = ag.as_mut()
+            {
+                adapter.set_agent_performance_profile(pid, profile);
+                adapter.set_agent_role(pid, e.preferred_role);
             }
-            if crate::ptr::is_user_ptr(player_ptr) {
-                let shown = read_online_id_name(player_ptr);
-                if let Ok(mut names) = BOT_NAMES.lock() {
-                    names.insert(player_ptr, display_name.clone());
-                }
-                crate::host::log_line(&format!(
-                    "opfor_nemesis: bot name slot={i} player={player_ptr:#010X} name='{display_name}' online_id_name='{shown}' match={}",
-                    shown == display_name
-                ));
+            if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
+                bg.insert(
+                    player,
+                    ActiveRosterBot {
+                        roster_id: e.id,
+                        name: e.name.clone(),
+                        rank: e.rank,
+                        team_id: team,
+                        preferred_role: e.preferred_role,
+                        profile,
+                        prev_alive: false,
+                        deaths_observed: 0,
+                        ticks_alive: 0,
+                    },
+                );
             }
-            if crate::ptr::is_user_ptr(player_ptr) && BOT_SCORING_JOIN.load(Ordering::Relaxed) {
-                join_scoring(player_ptr);
-            }
-            if crate::ptr::is_user_ptr(player_ptr) {
-                if let Ok(mut set) = VIRTUAL_BOT_PLAYERS.lock() {
-                    set.insert(player_ptr);
-                }
-                BOT_PLAYERS_LOCKFREE.insert(player_ptr);
-                let pid = guarded_u32(player_ptr.wrapping_add(PLAYER_ID_OFFSET)).unwrap_or(i + 1);
-                if let Some(e) = entry {
-                    let profile = e.build_performance_profile(WorldSeed(795_745), match_id);
-                    if let Ok(mut ag) = GLOBAL_ADAPTER.lock()
-                        && let Some(adapter) = ag.as_mut()
-                    {
-                        adapter.set_agent_performance_profile(pid, profile);
-                        adapter.set_agent_role(pid, e.preferred_role);
-                    }
-                    if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock() {
-                        bg.insert(
-                            player_ptr,
-                            ActiveRosterBot {
-                                roster_id: e.id,
-                                name: e.name.clone(),
-                                rank: e.rank,
-                                team_id: team,
-                                preferred_role: e.preferred_role,
-                                profile,
-                                prev_alive: false,
-                                deaths_observed: 0,
-                                ticks_alive: 0,
-                            },
-                        );
-                    }
-                    crate::host::log_line(&format!(
-                        "opfor_nemesis: roster bot '{}' (rank={}, role={:?}, base={:.2}, form={:+.2}, eff={:.2}, ready={:.2}) -> pid={pid} team={team}",
-                        e.name,
-                        e.rank,
-                        e.preferred_role,
-                        profile.base_skill,
-                        profile.match_form,
-                        profile.effective_skill(),
-                        profile.effective_readiness(),
-                    ));
-                }
-                created += 1;
-            }
+            crate::host::log_line(&format!(
+                "opfor_nemesis: roster bot '{}' (rank={}, role={:?}, base={:.2}, form={:+.2}, eff={:.2}, ready={:.2}) -> pid={pid} team={team}",
+                e.name,
+                e.rank,
+                e.preferred_role,
+                profile.base_skill,
+                profile.match_form,
+                profile.effective_skill(),
+                profile.effective_readiness(),
+            ));
         }
         crate::host::log_line(&format!(
-            "opfor_nemesis: created {created}/{count} virtual ServerPlayers (is_ai=false, mgr={mgr:#010X}) create_faults={create_faults}"
+            "opfor_nemesis: bot joined player={player:#010X} pid={pid} name='{display_name}' online_id_name='{shown}' team={team} engine_team={engine_team} squad={squad}"
         ));
+        Some(player)
+    }
+
+    /// Forgets everything the host keeps per bot (its pointer and its pid can be reused by the next player).
+    fn purge_bot_state(player: usize, pid: u32) {
+        fn drop_key<K: Ord, V>(m: &Mutex<BTreeMap<K, V>>, k: &K) {
+            if let Ok(mut g) = m.lock() {
+                g.remove(k);
+            }
+        }
+        if let Ok(mut s) = VIRTUAL_BOT_PLAYERS.lock() {
+            s.remove(&player);
+        }
+        BOT_PLAYERS_LOCKFREE.remove(player);
+        drop_key(&BOT_PIDS, &player);
+        if let Ok(mut s) = SCORING_JOINED.lock() {
+            s.remove(&player);
+        }
+        if let Ok(mut bg) = ACTIVE_MATCH_BOTS.lock()
+            && let Some(b) = bg.remove(&player)
+            && let Ok(mut d) = DEPARTED_MATCH_BOTS.lock()
+        {
+            d.push(b);
+        }
+        drop_key(&BOT_NAMES, &player);
+        drop_key(&SPAWN_SKIP_LOGGED, &player);
+        drop_key(&SPAWN_COOLDOWN_TICKS, &player);
+        drop_key(&BOT_INPUT_PROBE_COUNT, &player);
+        drop_key(&SEAT_DRIVERS, &player);
+        drop_key(&TURRET_AIM, &player);
+        drop_key(&TAKEOVER_LAST, &player);
+        drop_key(&TAKEOVER_ALIVE_SINCE, &player);
+        drop_key(&POSE_LOG_LAST, &pid);
+        drop_key(&COVER_SEEN, &pid);
+        drop_key(&POSE_CTL, &pid);
+        drop_key(&AIR_LOGS, &pid);
+        drop_key(&SEAT_EYE_LOGGED, &pid);
+        drop_key(&HANDS, &pid);
+        drop_key(&FALLS, &pid);
+        drop_key(&LAUNCHERS, &pid);
+        drop_key(&MINES, &pid);
+        drop_key(&SIDEARMS, &pid);
+        drop_key(&SCAVENGE_GOAL, &pid);
+        drop_key(&FIRE_COUNTERS, &pid);
+        drop_key(&COMBAT_LINE_LAST, &pid);
+        if let Ok(mut g) = PRIMARY_CHECKED.lock() {
+            g.remove(&pid);
+        }
+        if let Ok(mut g) = HUMAN_SIGHTS.lock() {
+            g.retain(|&(b, h)| b != pid && h != pid);
+        }
+        if let Ok(mut g) = SQUAD_POLLER.lock()
+            && let Some(p) = g.as_mut()
+        {
+            p.forget(pid);
+        }
+        // at once, not queued (review N2): the server thread holds no batcher or adapter lock here, and a queued
+        // removal could drop the entity of a new player that reused the pid
+        if let Ok(mut g) = FRAME_BATCHER.lock()
+            && let Some(b) = g.as_mut()
+        {
+            b.remove_player(pid);
+        }
+        // the profile and role of the pid go too: a replacement without a roster entry starts fresh (review N3)
+        if let Ok(mut g) = GLOBAL_ADAPTER.lock()
+            && let Some(a) = g.as_mut()
+        {
+            a.forget_agent_setup(pid);
+        }
+    }
+
+    /// At a new level generation: the bots the engine freed with the old level (not in the manager's list now) leave
+    /// no state behind, so a player at a reused address is not taken for a bot and a reused pid starts fresh; the
+    /// balance's fill then joins new bots (EXIT-CRASH-FIX-2's live check: level 2 had no bots while creation ran once
+    /// per process). A match left this way is not recorded (its bots' personas are free again). Returns how many.
+    fn forget_freed_bots(players: &[usize]) -> usize {
+        let listed: Vec<(usize, u32)> = VIRTUAL_BOT_PLAYERS
+            .lock()
+            .map(|s| s.iter().copied().collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| {
+                (
+                    p,
+                    BOT_PIDS
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.get(&p).copied())
+                        .unwrap_or(u32::MAX),
+                )
+            })
+            .collect();
+        // STALE-PTR-1: a bot is gone when its address left the manager's list, and also when the address is in the
+        // list again as another player (a freed bot's memory reused by a new level's player: its pid differs).
+        // REVIEW-SP1 N1: a quarantined bot (its leave faulted half-way) goes only when its address left the list:
+        // while it is listed it stays a bot, never taken for a human, whatever its pid word reads now.
+        let quarantined: Vec<usize> = QUARANTINED
+            .lock()
+            .map(|q| q.iter().copied().collect())
+            .unwrap_or_default();
+        let gone: Vec<(usize, u32)> = listed
+            .into_iter()
+            .filter(|&(p, pid)| {
+                let listed = players.contains(&p);
+                if quarantined.contains(&p) {
+                    return !listed;
+                }
+                crate::bot_squads::bot_gone(listed, pid, guarded_u32(p.wrapping_add(PLAYER_ID_OFFSET)))
+            })
+            .collect();
+        for &(player, pid) in &gone {
+            purge_bot_state(player, pid);
+        }
+        // bots freed with their level: that match ended without a result (quit to the menu), so it is not recorded,
+        // and its personas are free again for this level's fill
+        if !gone.is_empty()
+            && let Ok(mut d) = DEPARTED_MATCH_BOTS.lock()
+        {
+            d.clear();
+        }
+        if let Ok(mut q) = QUARANTINED.lock() {
+            q.retain(|p| players.contains(p));
+        }
+        gone.len()
+    }
+
+    /// Tells the balance the bot's life; `true` when it is dead and may deploy now.
+    fn balance_may_deploy(player: usize, alive: bool) -> bool {
+        if QUARANTINED.try_lock().map_or(true, |q| q.contains(&player)) {
+            return false;
+        }
+        let now = update_clock_s();
+        let Ok(mut g) = TEAM_BALANCE.try_lock() else {
+            return false;
+        };
+        let Some(tb) = g.as_mut() else {
+            return false;
+        };
+        tb.observe_bot(player, alive, now);
+        !alive && tb.may_deploy(player, now)
+    }
+
+    /// A bot leaves the server (never `current`, the player whose update runs). `false` when it could not.
+    fn leave_bot(level: usize, mgr: usize, player: usize, current: usize) -> bool {
+        if player == current || LEAVES_HALTED.load(Ordering::Relaxed) == level {
+            return false;
+        }
+        if !VIRTUAL_BOT_PLAYERS.lock().is_ok_and(|s| s.contains(&player))
+            || QUARANTINED.lock().is_ok_and(|q| q.contains(&player))
+        {
+            return false;
+        }
+        delete_player(level, mgr, player, true)
+    }
+
+    /// The leave sequence of DICE's AI unspawn (0x72B520) with the human disconnect's scoring leave: release
+    /// (0x572CB0), the scoring leave (0x865F60, only after a scoring join), the manager's delete (0x55BC60), then the
+    /// host's per-bot state (review S1: only once the engine let the player go). A faulted release stops there (no
+    /// delete of a half-released player); a faulted release or delete leaves the bot quarantined. Any fault stops
+    /// the level's leaves.
+    ///
+    /// The human disconnect (0x65BE90) also posts (0x26, 0x11, player) through `*(ServerGameContext + 0x18)`'s
+    /// vtable +0x18 (at 0x65BF48, the only such post in the exe). It is the counterpart of the connection's own
+    /// channel-0x26 join message (0x653C87), which a connectionless bot never sent, so it is not posted here either
+    /// (review S5; the live check reads the scoreboard row's removal).
+    fn delete_player(level: usize, mgr: usize, player: usize, joined: bool) -> bool {
+        type ReleaseFn = unsafe extern "fastcall" fn(usize, *mut c_void);
+        type ScoringLeaveFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        type DeleteFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        let release: ReleaseFn = unsafe { std::mem::transmute(SERVER_PLAYER_RELEASE) };
+        let scoring_leave: ScoringLeaveFn = unsafe { std::mem::transmute(SERVER_SCORING_LEAVE) };
+        let delete: DeleteFn = unsafe { std::mem::transmute(SERVER_PLAYER_MGR_DELETE) };
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let pid = guarded_u32(player.wrapping_add(PLAYER_ID_OFFSET)).unwrap_or(u32::MAX);
+        let scored = SCORING_JOINED.lock().is_ok_and(|s| s.contains(&player));
+        let r1 = crate::host::seh::call(
+            || {
+                unsafe { release(player, std::ptr::null_mut()) };
+                1
+            },
+            None,
+        );
+        if r1.is_err() {
+            LEAVES_HALTED.store(level, Ordering::Relaxed);
+            quarantine(player);
+            crate::host::log_line(&format!(
+                "opfor_nemesis: bot left player={player:#010X} pid={pid} release={r1:?}: faulted, not deleted; quarantined (leaves stopped on this level)"
+            ));
+            return false;
+        }
+        let r2 = if scored && joined {
+            crate::host::seh::call(
+                || {
+                    let ctx = unsafe { get_ctx() };
+                    let scorer = if crate::ptr::is_user_ptr(ctx) {
+                        unsafe { *((ctx + SERVER_CTX_SCORING_OFFSET) as *const usize) }
+                    } else {
+                        0
+                    };
+                    if !crate::ptr::is_user_ptr(scorer) {
+                        return 0;
+                    }
+                    unsafe { scoring_leave(scorer, std::ptr::null_mut(), player) };
+                    1
+                },
+                None,
+            )
+        } else {
+            Ok(1)
+        };
+        let r3 = crate::host::seh::call(
+            || {
+                unsafe { delete(mgr, std::ptr::null_mut(), player) };
+                1
+            },
+            None,
+        );
+        if r3.is_ok() {
+            // the engine let it go: forget it everywhere (its pointer and pid may be reused from now on)
+            purge_bot_state(player, pid);
+            if let Ok(mut g) = TEAM_BALANCE.try_lock()
+                && let Some(tb) = g.as_mut()
+            {
+                tb.left(player);
+            }
+        } else {
+            quarantine(player);
+        }
+        let ok = r2.is_ok() && r3.is_ok();
+        if !ok {
+            LEAVES_HALTED.store(level, Ordering::Relaxed);
+        }
+        crate::host::log_line(&format!(
+            "opfor_nemesis: bot left player={player:#010X} pid={pid} release={r1:?} scoring_leave={r2:?} delete={r3:?}{}",
+            if r3.is_err() {
+                " (quarantined; leaves stopped on this level)"
+            } else if ok {
+                ""
+            } else {
+                " (leaves stopped on this level)"
+            }
+        ));
+        r3.is_ok()
+    }
+
+    /// A bot the engine may still hold after a faulted leave (review S1): kept in the bot sets so nothing takes it for
+    /// a human (the spawn gate's human team, the seat takeover, the balance), and never driven or deployed again.
+    fn quarantine(player: usize) {
+        if let Ok(mut q) = QUARANTINED.lock() {
+            q.insert(player);
+        }
+        if let Ok(mut s) = VIRTUAL_BOT_PLAYERS.lock() {
+            s.insert(player);
+        }
+        BOT_PLAYERS_LOCKFREE.insert(player);
     }
 
     /// Joins a virtual player to the server's scoring the way a joining client is (0x865D70 on
     /// `*(ServerGameContext + 0x48)`), so score awards to it find its record.
-    fn join_scoring(player: usize) {
+    fn join_scoring(player: usize) -> bool {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         type JoinFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize);
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
@@ -4643,6 +5313,7 @@ mod ais_hooks {
         crate::host::log_line(&format!(
             "opfor_nemesis: scoring join player={player:#010X} scorer={scorer:#010X} -> {r:?}"
         ));
+        r == Ok(1)
     }
 
     /// Round BOT-RUSH-1 diagnostics, once a second per bot while it holds interact: the interactable the game's
@@ -5053,6 +5724,9 @@ mod ais_hooks {
         let sdm = read_live_mode().kind() == Some(crate::mode_state::ModeKind::SquadDeathmatch);
         let mut neutral: Vec<[f32; 3]> = Vec::new();
         let mut iter_buf = [0u32; 8];
+        // The generation the points are read on, taken BEFORE the walk (round REVIEW-SP1 SF3, as in
+        // `scan_squad_targets`): read after an entity, a bump in between would stamp a freed level's point as new.
+        let read_gen = level_generation();
         let _ = crate::host::seh::call(
             || {
                 let ctx = unsafe { get_ctx() };
@@ -5113,10 +5787,11 @@ mod ais_hooks {
                             owner_team: initial,
                             contested: initial.is_none(),
                         });
-                        // A squad order names its target entity: the point is zone idx + 1 (BOT-SQ1).
+                        // A squad order names its target entity: the point is zone idx + 1 (BOT-SQ1), stamped with
+                        // the generation it was read on (STALE-PTR-1).
                         if let Ok(mut g) = SQUAD_POLLER.try_lock() {
                             g.get_or_insert_with(SquadPoller::new)
-                                .set_target(cp as u32, idx + 1, pos_fb);
+                                .set_target(cp as u32, idx + 1, pos_fb, read_gen);
                         }
                     }
                 }
@@ -5251,6 +5926,114 @@ mod ais_hooks {
 
     /// Every player's squad fields, polled each server frame (`on_server_player_update`).
     static SQUAD_POLLER: Mutex<Option<SquadPoller>> = Mutex::new(None);
+
+    // ---- Per-level engine pointers (round STALE-PTR-1) ------------------------------------------------------------
+    //
+    // HANG-REPRO-1: a capture point kept from level 1 reached the order handler on level 2. Every cache below holds
+    // engine pointers of ONE level; the engine frees them with it (quit to the menu, the next level), and the same
+    // addresses come back as other objects. The squad poller follows the level generation itself
+    // (`SquadPoller::on_level`); the bot sets are checked against the manager's players at each generation
+    // (`balance_generation` -> `forget_freed_bots`, by address and pid); the vehicle / seat / gun caches go at each
+    // server level load (`level_load_key`). The audit with every cache's status: _rounds/stale-ptr-1/results.json.
+
+    /// The level key of the vehicle / seat / gun caches: the server level loads (the 0x00574FB0 detour bumps it
+    /// before the level's entities exist), or the level generation while that detour is missing (the holder
+    /// fallback bumps only on a new spawn holder: a new level). A round end or a respawn's stats finalize without a
+    /// level load keeps the level's vehicles.
+    fn level_load_key() -> u32 {
+        if LEVEL_HOOK_INSTALLED.load(Ordering::Acquire) {
+            LEVEL_LOADS.load(Ordering::Acquire)
+        } else {
+            level_generation()
+        }
+    }
+
+    /// The level key the caches were last purged on.
+    static PURGED_LEVEL_KEY: AtomicU32 = AtomicU32::new(0);
+
+    /// Whether the bot sets were checked against the manager's players on this generation (the name check calls
+    /// 0x531F00 on each listed bot: never on an unchecked list).
+    fn bots_verified_on_level() -> bool {
+        BALANCE_GEN_SEEN.load(Ordering::Acquire) == level_generation()
+    }
+
+    /// Server thread, top of each server player update (cheap: two atomic loads when nothing changed).
+    fn stale_pointer_tick() {
+        if NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed) > 0 && !bots_verified_on_level() {
+            // the balance tick's own gate (a level's manager list is complete once the spawn holder exists)
+            let (holder, mgr) = server_context_ptrs();
+            if holder != 0 && mgr != 0 {
+                balance_generation(&manager_players(mgr));
+            }
+        }
+        let key = level_load_key();
+        if PURGED_LEVEL_KEY.swap(key, Ordering::AcqRel) != key {
+            purge_level_caches(key);
+        }
+    }
+
+    /// Drops every vehicle, seat, gun and kit pointer of the old level (the bots' own per-player state goes with
+    /// the bots, `purge_bot_state`).
+    fn purge_level_caches(key: u32) {
+        fn clear_map<K, V>(m: &Mutex<BTreeMap<K, V>>) -> usize {
+            m.lock().map_or(0, |mut g| std::mem::take(&mut *g).len())
+        }
+        let mut n = 0;
+        n += clear_map(&GUNS);
+        n += clear_map(&GUN_IDS);
+        n += clear_map(&SEAT_CACHE);
+        n += clear_map(&SEAT_DRIVERS);
+        n += clear_map(&TURRET_RIGS);
+        n += clear_map(&TURRET_AIM);
+        n += clear_map(&VEHICLE_GUNS);
+        n += clear_map(&GUN_SHOTS);
+        n += clear_map(&CRAFT_MOTION);
+        n += clear_map(&CRAFT_CREW);
+        n += clear_map(&AIR_LOGS);
+        n += clear_map(&TAKEOVER_LAST);
+        n += clear_map(&TAKEOVER_ALIVE_SINCE);
+        if let Ok(mut g) = GUNS_FORCE_LOG.lock() {
+            n += std::mem::take(&mut *g).len();
+        }
+        if let Ok(mut g) = PLANNER_VEHICLES.lock() {
+            n += std::mem::take(&mut *g).len();
+        }
+        if let Ok(mut g) = HUMAN_INTENT.lock() {
+            *g = None;
+        }
+        if let Ok(mut g) = LCVP_WATCH.lock() {
+            *g = None;
+        }
+        HUMAN_HELD_VEHICLE.store(0, Ordering::Release);
+        for row in &CACHED_TEAM_KITS {
+            for k in row {
+                k.store(0, Ordering::Release);
+            }
+        }
+        let vehicles = FRAME_BATCHER
+            .lock()
+            .ok()
+            .and_then(|mut g| g.as_mut().map(|b| b.tracker_mut().new_level()))
+            .unwrap_or(0);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"stale_ptr","kind":"level_purge","level_key":{key},"generation":{},"cache_entries":{n},"vehicles_gone":{vehicles}}}"#,
+            level_generation()
+        ));
+    }
+
+    /// Moves the poller to the current level generation (STALE-PTR-1) and logs when that dropped an old level's state.
+    /// Round REVIEW-SP1 SF1: the order stop and the order sequences follow the level load (`level_load_key`), the
+    /// pointers (players, order targets) the generation.
+    fn poller_on_level(poller: &mut SquadPoller, level: crate::bot_squads::LevelGen) {
+        let from = poller.level();
+        let load = level_load_key();
+        if poller.on_level(level, load) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_cmd","kind":"squad_level","from":{from},"generation":{level},"level_key":{load},"orders_stopped":{}}}"#,
+                poller.orders_stopped()
+            ));
+        }
+    }
     /// The last batcher frame the squads were synced on.
     static SQUAD_SYNC_FRAME: AtomicU32 = AtomicU32::new(0);
     /// Squads sync every this many batcher frames (about 1 s).
@@ -5386,14 +6169,20 @@ mod ais_hooks {
     /// A player's controllables (player vtable +0x2C and +0x30, thiscall, no args), SEH-guarded; 0 for none.
     fn player_controllables(player: usize) -> [usize; 2] {
         let mut out = [0usize; 2];
-        let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
+        // STALE-PTR-1: the vtable and its slots must be the game's (a freed player's words are called otherwise).
+        // REVIEW-SP1 SF2: exactly ServerPlayer's vtable (every player the poller holds is a server player, bots too:
+        // their seats are read through the same check); any other first word is not a live server player.
+        let Some(vt) = guarded_u32(player)
+            .filter(|&v| v == SERVER_PLAYER_VTABLE && crate::ptr::is_game_vtable(v as usize))
+            .map(|v| v as usize)
+        else {
             return out;
         };
         for (slot, o) in crate::bot_squads::PLAYER_CONTROLLABLE_VSLOTS.iter().zip(out.iter_mut()) {
             let Some(f) = guarded_u32(vt + slot).map(|f| f as usize) else {
                 continue;
             };
-            if !crate::ptr::is_user_ptr(f) {
+            if !crate::ptr::is_game_code(f) {
                 continue;
             }
             type GetFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -5409,6 +6198,76 @@ mod ais_hooks {
             *o = if crate::ptr::is_user_ptr(got) { got } else { 0 };
         }
         out
+    }
+
+    /// Round STALE-PTR-1: registers this level's capture points as order targets (zone = index + 1, a team's own
+    /// base point excluded, none in Squad Deathmatch: the same rule as [`discover_live_capture_points`], without its
+    /// objective side effects). Runs from [`squad_tick`] while the poller has no target on the current generation,
+    /// so a new generation, also one without a level load (a round end, a respawn's stats finalize), gets its
+    /// targets from the live level and never keeps a freed one. Returns how many it registered.
+    fn scan_squad_targets(poller: &mut SquadPoller, level: crate::bot_squads::LevelGen) -> usize {
+        if read_live_mode().kind() == Some(crate::mode_state::ModeKind::SquadDeathmatch) {
+            return 0;
+        }
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
+        type IterNextFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let create_iter: CreateIterFn = unsafe { std::mem::transmute(ENTITY_MGR_CREATE_ITER) };
+        let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
+        let mut points: Vec<(u32, usize)> = Vec::new();
+        let mut iter_buf = [0u32; 8];
+        let _ = crate::host::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if !crate::ptr::is_user_ptr(ctx) {
+                    return 1;
+                }
+                let level_obj = unsafe { *((ctx + 0x04) as *const usize) };
+                if !crate::ptr::is_user_ptr(level_obj) {
+                    return 1;
+                }
+                let ent_mgr = unsafe { *((level_obj + 0x04) as *const usize) };
+                if !crate::ptr::is_user_ptr(ent_mgr) {
+                    return 1;
+                }
+                unsafe {
+                    create_iter(
+                        ent_mgr,
+                        std::ptr::null_mut(),
+                        iter_buf.as_mut_ptr() as usize,
+                        CAPTURE_POINT_TYPEINFO,
+                    );
+                }
+                for idx in 0..32u32 {
+                    let cp = unsafe { iter_next(iter_buf.as_mut_ptr() as usize, std::ptr::null_mut()) };
+                    if !crate::ptr::is_user_ptr(cp) {
+                        break;
+                    }
+                    points.push((idx, cp));
+                }
+                1
+            },
+            None,
+        );
+        let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=4).contains(t));
+        let mut n = 0;
+        for (idx, cp) in points {
+            let Some(pos_fb) = read_entity_pos_fb(cp) else {
+                continue;
+            };
+            let data = guarded_u32(cp + 0x0C).unwrap_or(0) as usize;
+            if crate::ptr::is_user_ptr(data) {
+                let initial = side(guarded_u32(data + 0x120));
+                if initial.is_some() && initial == side(guarded_u32(data + 0x84)) {
+                    continue;
+                }
+            }
+            if poller.set_target(cp as u32, idx + 1, pos_fb, level) {
+                n += 1;
+            }
+        }
+        n
     }
 
     /// About once a second: the polled squads go to nemesis, its joins and leaders go into the game, bot leaders'
@@ -5427,12 +6286,34 @@ mod ais_hooks {
         let Some(poller) = g.as_mut() else {
             return;
         };
+        // STALE-PTR-1: nothing of an older level generation is used (its entities and players may be freed)
+        let level = level_generation();
+        poller_on_level(poller, level);
+        if poller.wants_target_scan() {
+            let n = scan_squad_targets(poller, level);
+            if n > 0 {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_cmd","kind":"targets","generation":{level},"n":{n}}}"#
+                ));
+            }
+        }
+        // REVIEW-SP1 N3: right after a reset the poller holds only the players observed since; a sync on that partial
+        // roster would read the rest as gone. Wait for one whole poll period.
+        if !poller.roster_complete() {
+            poller.end_poll();
+            return;
+        }
         let now_s = adapter.manager().clock_s();
         let actions = adapter.sync_squads(poller, now_s);
         let profile = active_command_profile();
         BOT_SPOT_INPUT.store(profile.spots, Ordering::Relaxed);
-        for e in poller.execute(&actions, &mut LiveSquadCalls, profile) {
+        for e in poller.execute(&actions, &mut LiveSquadCalls, profile, level) {
             crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        if poller.take_orders_stopped() {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"orders_stopped","generation":{level},"why":"call_failed: the order handler 0x659400 faulted; no squad orders until the next level"}}"#
+            ));
         }
         // Round BOT-11-14: the bots' spots / requests / claims, shown per the era's command profile; then the spots
         // the game shows (humans', auto-spot, the bots' own) go back to the spotted players' enemies.
@@ -5473,27 +6354,21 @@ mod ais_hooks {
             return;
         }
         let dt = f32::from_bits(dt_bits);
+        // STALE-PTR-1: an old level's engine pointers go before anything of this frame uses them
+        stale_pointer_tick();
 
-        // Once the first MP ServerPlayer ticks, spawn our requested virtual ServerPlayers once.
+        // Round BOT-JOIN-1: the bots join one by one once the human is placed and leave when a team holds too many
+        // (`crate::team_balance`), through the engine's own join and leave paths.
         let want_bots = NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed);
-        // Round BOT-12: with `bot_teams` auto, the bots wait for the mode's counters (Squad Deathmatch has four
-        // teams of four, Squad Rush two of four), at most MODE_WAIT_MAX updates.
-        let plan = (want_bots > 0 && !VIRTUAL_BOTS_SPAWNED.load(Ordering::Relaxed))
-            .then(|| bot_team_plan(want_bots, player))
-            .flatten();
-        if let Some(plan) = plan
-            && VIRTUAL_BOTS_SPAWNED
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
-                .is_ok()
-        {
-            spawn_virtual_server_players(&plan);
-            LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
-            DISCOVERY_MISSES.store(0, Ordering::Relaxed);
-            discover_live_capture_points();
+        if want_bots > 0 {
+            team_balance_tick(player);
         }
         // BOT-NAMES: about every 60 s, check that each virtual bot's OnlineIdentity still carries its
         // name (the scoreboard rows print it) and put it back if anything cleared it.
-        if want_bots > 0 && NAME_CHECK_TICKS.fetch_add(1, Ordering::Relaxed) % 24_000 == 23_999 {
+        if want_bots > 0
+            && NAME_CHECK_TICKS.fetch_add(1, Ordering::Relaxed) % 24_000 == 23_999
+            && bots_verified_on_level()
+        {
             check_bot_names();
         }
         // cw13-live: retry the capture points about every 10 s (server ticks of all players) until live ones exist.
@@ -5504,14 +6379,19 @@ mod ais_hooks {
             discover_live_capture_points();
         }
 
+        // review S1: a bot whose leave faulted is never driven again (it stays a bot for every human test)
+        if QUARANTINED.try_lock().is_ok_and(|q| q.contains(&player)) {
+            return;
+        }
         let Some(ps) = read_player_snapshot(player) else {
             return;
         };
         super::SERVER_PLAYER_UPDATE_S.store(super::update_clock_s().to_bits(), Ordering::Relaxed);
         let human = !ps.is_ai && !VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
         if let Ok(mut g) = SQUAD_POLLER.try_lock() {
-            g.get_or_insert_with(SquadPoller::new)
-                .observe(&LiveMemory, player, ps.pid, human);
+            let poller = g.get_or_insert_with(SquadPoller::new);
+            poller_on_level(poller, level_generation());
+            poller.observe(&LiveMemory, player, ps.pid, human);
         }
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
         // Round SIM-6: the aim the game holds before this update's command (only with `[dev] host_contract`).
@@ -5584,7 +6464,10 @@ mod ais_hooks {
         // EXIT-CRASH-FIX: not before the human's team join, and never again on a level where a spawn faulted. The
         // gate is asked only when the bot's cooldown is due (EXIT-CRASH-FIX-2: not every tick for every dead bot); a
         // closed gate re-asks after 15 ticks (~0.5 s) instead of costing the bot a whole 90-tick cooldown.
-        if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
+        // BOT-JOIN-1: and not before the level's start hold ends, the bot's deploy screen time or its respawn delay
+        // (`crate::team_balance`, DICE's 15 s each; the balance sees every bot's life each tick).
+        let may_deploy = is_virtual_bot && balance_may_deploy(player, ps.alive);
+        if may_deploy && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
             let due = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {
@@ -6164,6 +7047,8 @@ mod ais_hooks {
     static GUNS: Mutex<BTreeMap<usize, GunSnap>> = Mutex::new(BTreeMap::new());
     /// Stable nemesis ids for guns, by engine address.
     static GUN_IDS: Mutex<BTreeMap<usize, u32>> = Mutex::new(BTreeMap::new());
+    /// The next gun id (after `GUN_ID_BASE`; never reused in a process).
+    static NEXT_GUN_ID: AtomicU32 = AtomicU32::new(0);
     /// Gun ids start here (vehicles at 0x1_0000, players far below).
     const GUN_ID_BASE: u32 = 0x0002_0000;
     /// The occupant id the planner sees on a seat DICE forbids to bots (U3), or one the vehicle's
@@ -6350,8 +7235,10 @@ mod ais_hooks {
 
     /// The engine address of a vehicle or gun nemesis names.
     fn vehicle_ptr(e: EntityId) -> Option<usize> {
-        if let Ok(g) = GUN_IDS.try_lock()
-            && let Some((&ptr, _)) = g.iter().find(|(_, id)| **id == e.index())
+        // STALE-PTR-1: only a gun of the current scan (GUN_IDS keeps every gun ever seen on the level, destroyed
+        // ones too)
+        if let Ok(g) = GUNS.try_lock()
+            && let Some((&ptr, _)) = g.iter().find(|(_, s)| s.id == e.index())
         {
             return Some(ptr);
         }
@@ -7075,8 +7962,9 @@ mod ais_hooks {
                 let Ok(mut ids) = GUN_IDS.try_lock() else {
                     continue;
                 };
-                let n = ids.len() as u32;
-                *ids.entry(v).or_insert(GUN_ID_BASE + n)
+                // a counter, not the map's size: the map is emptied at each level load (STALE-PTR-1)
+                *ids.entry(v)
+                    .or_insert_with(|| GUN_ID_BASE + NEXT_GUN_ID.fetch_add(1, Ordering::Relaxed))
             };
             let occ = seats[0].occupant;
             guns.insert(
@@ -7687,6 +8575,59 @@ mod ais_hooks {
         );
     }
 
+    /// `[dev] round_tickets` (round ROUND-END-STATS): once per level generation, each Conquest ticket counter above
+    /// N is set to N through DICE's own setter 0x681A70 (`__thiscall(entity, tickets)`, `ret 4`; it clamps at 0 and
+    /// runs 0x6805B0, whose zero raises `OnReachZero` / `OnTeamWins`), so deaths and bleed end the round naturally
+    /// within a short live run. Off (0) by default; a test aid only.
+    fn apply_dev_round_tickets() {
+        let n = DEV_ROUND_TICKETS.load(Ordering::Relaxed);
+        let generation = level_generation();
+        if n == 0 || DEV_ROUND_TICKETS_GEN.load(Ordering::Acquire) == generation {
+            return;
+        }
+        if let Ok(mut last) = DEV_ROUND_TICKETS_TRY.lock() {
+            let now = std::time::Instant::now();
+            if last.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_secs(1)) {
+                return;
+            }
+            *last = Some(now);
+        }
+        type SetTicketsFn = unsafe extern "fastcall" fn(usize, *mut c_void, f32);
+        let set: SetTicketsFn = unsafe { std::mem::transmute(AIS_CONQUEST_TICKETS) };
+        let target = n as f32;
+        let mut seen = 0u32;
+        let mut lowered = 0u32;
+        for_each_entity(crate::mode_state::TICKET_COUNTER_TYPEINFO, 8, |_, e| {
+            seen += 1;
+            if let Some(v) = guarded_u32(e + 0x80).map(f32::from_bits).filter(|v| v.is_finite())
+                && v > target
+            {
+                let _ = crate::host::seh::call(
+                    || {
+                        unsafe { set(e, std::ptr::null_mut(), target) };
+                        1
+                    },
+                    None,
+                );
+                // the setter leaves a counter alone when its +0x8C is set (review F9b): count what it took
+                if guarded_u32(e + 0x80)
+                    .map(f32::from_bits)
+                    .is_some_and(|now| now <= target)
+                {
+                    lowered += 1;
+                }
+            }
+        });
+        // no counter yet (the level's entities not up, or not Conquest): try again on the next refresh
+        if seen == 0 {
+            return;
+        }
+        DEV_ROUND_TICKETS_GEN.store(generation, Ordering::Release);
+        crate::host::log_line(&format!(
+            "opfor_nemesis: [dev] round_tickets {n}: {lowered} of {seen} ticket counter(s) set to {n} (level generation #{generation})"
+        ));
+    }
+
     /// Round BOT-36: the mode's counters and flags as every player sees them (offsets and type objects:
     /// `mode_state.rs`). Flags keep `discover_live_capture_points`'s zone ids (iterator index + 1) and skip the
     /// teams' bases the same way.
@@ -7769,6 +8710,7 @@ mod ais_hooks {
     /// Before a step: the Rush M-COMs synced with the defenders' bases (from the life counter's events), and on a
     /// commander replan step the mode's state read for it (round BOT-36).
     fn refresh_mode(batcher: &mut FrameBatcher, adapter: &OpforNemesisAdapter) {
+        apply_dev_round_tickets();
         batcher.sync_rush_bases_left(
             LIVE_RUSH_BASES_LEFT.load(Ordering::Relaxed),
             LIVE_RUSH_BASE_COUNT.load(Ordering::Relaxed),
@@ -7987,6 +8929,12 @@ mod ais_hooks {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         for e in entities {
+            // STALE-PTR-1: the transform is a game call: only on an entity that still is an interaction (a missed
+            // destructor or an old level's entry would hand it freed memory)
+            if guarded_u32(e) != Some(mw::INTERACTION_VTABLE) {
+                gone.push(e);
+                continue;
+            }
             let transform = read_entity_transform_fb(e);
             let mut read = None;
             let ok = crate::host::seh::call(

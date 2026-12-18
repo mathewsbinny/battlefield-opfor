@@ -195,6 +195,9 @@ const PENDING_SUITE: &[usize] = &[
     // vendored copy follows): the global pad update's detour and the client input's no-device `je`
     0x007C_C4A0,
     0x007D_24F9,
+    // ROUND-END-STATS: 0x0086FAD0 (the scoring object's RoundOver handler, persistence.rs detour_round_over; prologue
+    // 81 EC FC 00 00 00).
+    0x0086_FAD0,
 ];
 
 #[test]
