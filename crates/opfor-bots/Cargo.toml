@@ -28,8 +28,8 @@ nemesis-ai = { git = "https://github.com/mathewsbinny/nemesis.git", rev = "3818d
 # causeway (round CW13): the MP bots' navigation (.cwnav worlds, the nemesis NavWorld bridge, steering output,
 # budgeted destruction rebuilds); run-time crates only, no external dependencies (causeway-build without its
 # `parallel` feature is the tile rebuilder).
-causeway-format = { git = "https://github.com/mathewsbinny/causeway.git", rev = "d2e089f2668a06651e5c309fb9e0c529f1a2e5b3" }
-causeway-runtime = { git = "https://github.com/mathewsbinny/causeway.git", rev = "d2e089f2668a06651e5c309fb9e0c529f1a2e5b3" }
-causeway-steer = { git = "https://github.com/mathewsbinny/causeway.git", rev = "d2e089f2668a06651e5c309fb9e0c529f1a2e5b3" }
-causeway-nemesis = { git = "https://github.com/mathewsbinny/causeway.git", rev = "d2e089f2668a06651e5c309fb9e0c529f1a2e5b3" }
-causeway-build = { git = "https://github.com/mathewsbinny/causeway.git", rev = "d2e089f2668a06651e5c309fb9e0c529f1a2e5b3", default-features = false }
+causeway-format = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e464d4a980e96904d99e3e82e77e5cc6998cda22" }
+causeway-runtime = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e464d4a980e96904d99e3e82e77e5cc6998cda22" }
+causeway-steer = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e464d4a980e96904d99e3e82e77e5cc6998cda22" }
+causeway-nemesis = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e464d4a980e96904d99e3e82e77e5cc6998cda22" }
+causeway-build = { git = "https://github.com/mathewsbinny/causeway.git", rev = "e464d4a980e96904d99e3e82e77e5cc6998cda22", default-features = false }
