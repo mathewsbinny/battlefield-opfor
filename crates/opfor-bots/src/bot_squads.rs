@@ -3098,7 +3098,8 @@ mod tests {
 
     /// The level object of generation `g` in the tests.
     const fn obj(g: LevelGen) -> usize {
-        0x1000_0000 + (g as usize) * 0x1000
+        // wrapping: the same distinct, aligned objects on a 32-bit target (u32::MAX -> 0x0FFF_F000)
+        0x1000_0000usize.wrapping_add((g as usize).wrapping_mul(0x1000))
     }
 
     /// A load of generation `g` on its own object, entered and returned.
