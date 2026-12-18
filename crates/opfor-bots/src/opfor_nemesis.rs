@@ -3621,9 +3621,13 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
         *c = Some(cfg.causeway.clone());
     }
 
-    if let Ok(mut guard) = GLOBAL_ADAPTER.lock() {
-        *guard = Some(AdapterSlot(adapter));
-    }
+    // The old adapter (the last level's bridge, whose drop joins its rebuild worker) is dropped after the lock is
+    // released, so the server thread's readers never wait on that join (review BP2 S4).
+    let old = GLOBAL_ADAPTER
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.replace(AdapterSlot(adapter)));
+    drop(old);
 
     let mut batcher = FrameBatcher::new();
     let obj_path = opfor_root.join("config").join("nemesis_objectives.txt");

@@ -808,6 +808,17 @@ pub struct LoadedLevel {
 pub struct NavHandle {
     inner: Arc<Mutex<CausewayNav>>,
     pub level: Arc<LoadedLevel>,
+    /// The level's tile builder, built once and shared by the in-line path and the worker (review BP2 N3).
+    rebuilder: Arc<Rebuilder>,
+}
+
+/// The shared [`Rebuilder`] run in-line.
+struct InLine(Arc<Rebuilder>);
+
+impl causeway_runtime::TileBuilder for InLine {
+    fn build(&self, job: &causeway_runtime::RebuildJob) -> Option<causeway_format::nav::NavTile> {
+        causeway_runtime::TileBuilder::build(&*self.0, job)
+    }
 }
 
 impl std::fmt::Debug for NavHandle {
@@ -883,9 +894,10 @@ impl NavHandle {
             },
             ..BridgeOptions::default()
         };
+        let rebuilder = Arc::new(Rebuilder::new(&classes.all));
         let nav = CausewayNav::new(bytes, opts)
             .map_err(|e| format!("{}: {e:?}", cwnav.display()))?
-            .with_rebuilder(Box::new(Rebuilder::new(&classes.all)));
+            .with_rebuilder(Box::new(InLine(Arc::clone(&rebuilder))));
         Ok(Self {
             // Send is asserted by `NavHandle` (server thread only); upstream `+ Send` would remove it.
             #[allow(clippy::arc_with_non_send_sync)]
@@ -897,6 +909,7 @@ impl NavHandle {
                 parts,
                 sites,
             }),
+            rebuilder,
         })
     }
 
@@ -905,8 +918,7 @@ impl NavHandle {
     /// tile (one MP_012GR / MP_005 tile took 20-50 ms to build on it). The game's loader turns it on; tests that
     /// rebuild with `rebuild_step` and read the world at once keep the in-line builder.
     pub fn use_rebuild_worker(self) -> Self {
-        let classes = self.level.classes.all.clone();
-        lock(&self.inner).set_rebuild_worker(Arc::new(Rebuilder::new(&classes)));
+        lock(&self.inner).set_rebuild_worker(Arc::clone(&self.rebuilder) as _);
         self
     }
 

@@ -158,12 +158,13 @@ fn run(level: &Level, bots: u32, frames: u32) -> RunReport {
         .and_then(|v| v.parse().ok())
         .unwrap_or(2);
     let nav = NavHandle::load(&level.path, rebuild_tiles).expect("load");
-    // BOT_PERF_WORKER=0: tiles built in-line on the server thread (before round BOT-PERF-2); else on a worker, as
-    // the game's loader does
-    let nav = if std::env::var("BOT_PERF_WORKER").ok().as_deref() == Some("0") {
-        nav
-    } else {
+    // BOT_PERF_WORKER=1: tiles built on a worker, as the game's loader does (round BOT-PERF-2; the digest then
+    // depends on when the worker finishes); by default in-line on the server thread, so digests are deterministic
+    // (review BP2 N4)
+    let nav = if std::env::var("BOT_PERF_WORKER").ok().as_deref() == Some("1") {
         nav.use_rebuild_worker()
+    } else {
+        nav
     };
     // BOT_PERF_PLAN_BUDGET: the per-frame plan budget in search work ("none": unlimited, BOT-PERF-0b's behaviour)
     if let Ok(v) = std::env::var("BOT_PERF_PLAN_BUDGET") {
