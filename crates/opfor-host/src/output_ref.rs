@@ -66,7 +66,7 @@ pub fn report_line() -> Option<String> {
     let calls = CALLS.load(Ordering::Relaxed);
     (calls > 0).then(|| {
         format!(
-            "output_ref: containing output looked up {calls} time(s) at 0x{FIND_OUTPUT_FN:08X}; {} output reference(s) released that DICE's code leaked",
+            "output_ref: containing output looked up {calls} time(s) at 0x{FIND_OUTPUT_FN:08X} (DICE's code leaked at least one output reference per lookup); {} non-matching output(s) released",
             RELEASED.load(Ordering::Relaxed)
         )
     })
