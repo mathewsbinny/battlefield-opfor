@@ -11,7 +11,7 @@ applies-to: BFBC2Game.exe 795745
 
 Covers: host core: the mapping, the frame hook, the menu dispatcher, the start queue.
 
-**Static only:** checked against the executable and its decompiled database, not in a live run. 25 sites: 18 keep, 4 fix, 3 retire.
+**Static only:** checked against the executable and its decompiled database, not in a live run (ONS-LEAK-1's site was also run live). 26 sites: 19 keep, 4 fix, 3 retire.
 
 The host's own machinery: the image mapping and TLS index, the in-memory transport, the scoring minimum, the UI
 manager's per-frame flag update (0x92A160, the host's frame callback), the main-menu FSCommand dispatcher (0x77BC10),
@@ -57,6 +57,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 | [`in.imports.binkopen`](#in-imports-binkopen) | 0x01405A64 | iat | all | **keep** | 1 |
 | [`in.imports.createwindowexa`](#in-imports-createwindowexa) | 0x014058AC | iat | all | **keep** | 0 |
 | [`in.imports.createwindowexw`](#in-imports-createwindowexw) | not imported | iat | all | **retire** | 1 |
+| [`core.output_ref.find_output`](#core-output_ref-find_output) | 0x009E07F0 | detour | all | **keep** (ONS-LEAK-1) | 1 |
 
 ## Trail, site by site
 
@@ -596,6 +597,41 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Verdict (HK0):** **retire**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
 - **Code:** `crates/opfor-host/src/imports.rs:137`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `in.imports.createwindowexw`.
+
+<a id="core-output_ref-find_output"></a>
+
+### `core.output_ref.find_output`: 0x009E07F0 (detour)
+
+**What it is.** The D3D11 renderer's containing-output lookup, replaced so it no longer leaks DXGI outputs (round
+ONS-LEAK-1). Not in HK0: added after it.
+
+- **Site:** DC0's function 0x009E07F0, 304 bytes, at its start; original `83 EC 70 53 56`; patch: E9 <rel32 to
+  find_output_entry>. The original is never called.
+- **Gate:** always (era `all`; the renderer is shared). A prologue mismatch is logged and DICE's lookup stays.
+- **Convention:** thiscall(ecx = renderer), no stack arguments, plain ret, result in `al`. All four callers ignore
+  `al`.
+- **What it must preserve:** the same output kept at renderer +0x74. The walk uses the adapter at +0x70, the window
+  at +0x160, `EnumOutputs` and `GetDesc` (`DesktopCoordinates` at desc +0x40). The window centre is truncated toward
+  zero and tested half-open; with no match, output 0 is kept. +0x74 holds exactly one reference. The next lookup or
+  the destructor 0x9F4070 releases it.
+- **Callers and reach:** 0x9E0FE8 (swap-chain create), 0x9EEB00 (present: the mode and resize path), 0x9EEBA9
+  (present: the per-frame fullscreen retry), 0x9FBF30 (renderer init). The host log's `output_ref:` line counts the
+  calls per site.
+- **Why it exists:** root cause **engine**. DICE's lookup never releases the outputs that do not hold the window
+  centre. It also AddRefs the one it keeps on top of `EnumOutputs`' reference, so every call leaks at least one
+  12,808-byte output. The present (0x9EEA30) calls it every frame while the window counts as active (0x155D024) but
+  `SetFullscreenState` (0x9D801E) fails. That is the state of a game started behind another window: memory grew by
+  1-2 MB a second, in BFBC2 as in Onslaught, until the 32-bit process ran out of memory.
+- **Evidence:** two full dumps 260 s apart held +26,725 DXGI output objects (+342 MB) and nothing else that grew. A
+  DXGI probe (`[debug] dxgi_output_probe`) counted 40-95 lookups a second in that state. The independent review
+  REVIEW-LEAK1 disassembled 0x9E07F0-0x9E091F and its four call sites and found the references balanced.
+- **Risks and defects:**
+  - DICE's per-frame fullscreen retry still runs behind another window; it no longer leaks.
+- **How it is verified:** `cargo test -p opfor-host output_ref`; live: ONS_MP_002 behind another window, 69,367
+  lookups, memory flat (0.006 MB/s).
+- **History:** added 2026-12-18 by ONS-LEAK-1; reviewed by REVIEW-LEAK1.
+- **Code:** `crates/opfor-host/src/output_ref.rs:31`. **Table record:**
+  `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.output_ref.find_output`.
 
 ## Sources
 

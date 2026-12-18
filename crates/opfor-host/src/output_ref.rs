@@ -17,8 +17,11 @@
 //!
 //! The detour replaces 0x9E07F0 with the same walk and the same result, with the references counted: the kept output
 //! holds the one reference `EnumOutputs` gave, every other output is released. An enumeration error other than
-//! `DXGI_ERROR_NOT_FOUND` ends the walk (DICE's loop would read the previous output again). DICE's retry of fullscreen
-//! is left as it is.
+//! `DXGI_ERROR_NOT_FOUND` ends the walk (DICE's loop would read the previous output again). The previous kept output
+//! is released only when a new one replaces it: if `EnumOutputs(0)` then also fails with an error other than
+//! `DXGI_ERROR_NOT_FOUND`, the previous output stays at +0x74 (all four callers ignore `al`, and two of the readers of
+//! +0x74 dereference it unchecked, so a null there would crash; DICE's stale pointer stayed alive only through its
+//! leak). No realistic trigger is known. DICE's retry of fullscreen is left as it is.
 
 #[cfg(target_arch = "x86")]
 use std::ffi::c_void;
@@ -41,6 +44,20 @@ const DESKTOP_COORDS_OFF: usize = 0x40;
 /// Calls of the detour, and outputs released that DICE's code would have leaked.
 static CALLS: AtomicU32 = AtomicU32::new(0);
 static RELEASED: AtomicU32 = AtomicU32::new(0);
+/// The four calls of 0x9E07F0 in the image: swap-chain create, the mode/resize path of the present, the present's
+/// fullscreen retry, renderer init.
+pub const CALL_SITES: [usize; 4] = [0x009E_0FE8, 0x009E_EB00, 0x009E_EBA9, 0x009F_BF30];
+/// Calls per site in `CALL_SITES` order, then any other return address.
+static BY_SITE: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+
+/// The `BY_SITE` slot of a return address (`call rel32` is 5 bytes).
+#[must_use]
+pub fn site_slot(return_address: usize) -> usize {
+    CALL_SITES
+        .iter()
+        .position(|&s| s + 5 == return_address)
+        .unwrap_or(CALL_SITES.len())
+}
 
 /// A Win32 `RECT`.
 #[repr(C)]
@@ -65,9 +82,16 @@ pub fn holds_centre(window: Rect, desktop: Rect) -> bool {
 pub fn report_line() -> Option<String> {
     let calls = CALLS.load(Ordering::Relaxed);
     (calls > 0).then(|| {
+        let mut by_site: Vec<String> = CALL_SITES
+            .iter()
+            .zip(&BY_SITE)
+            .map(|(s, n)| format!("0x{s:08X} {}", n.load(Ordering::Relaxed)))
+            .collect();
+        by_site.push(format!("other {}", BY_SITE[CALL_SITES.len()].load(Ordering::Relaxed)));
         format!(
-            "output_ref: containing output looked up {calls} time(s) at 0x{FIND_OUTPUT_FN:08X} (DICE's code leaked at least one output reference per lookup); {} non-matching output(s) released",
-            RELEASED.load(Ordering::Relaxed)
+            "output_ref: containing output looked up {calls} time(s) at 0x{FIND_OUTPUT_FN:08X} (DICE's code leaked at least one output reference per lookup); {} non-matching output(s) released; by call site: {}",
+            RELEASED.load(Ordering::Relaxed),
+            by_site.join(", ")
         )
     })
 }
@@ -113,15 +137,19 @@ unsafe fn output_desktop(output: *mut c_void) -> Option<Rect> {
 
 /// 0x9E07F0 with its references counted (see the module text). `renderer` is the thiscall `this`.
 #[cfg(target_arch = "x86")]
-unsafe extern "C" fn find_output_impl(renderer: usize) -> u8 {
+unsafe extern "C" fn find_output_impl(renderer: usize, return_address: usize) -> u8 {
     CALLS.fetch_add(1, Ordering::Relaxed);
+    BY_SITE[site_slot(return_address)].fetch_add(1, Ordering::Relaxed);
     let kept = (renderer + OUTPUT_OFF) as *mut *mut c_void;
-    unsafe {
-        if !(*kept).is_null() {
-            vcall_release(*kept);
+    // DICE releases the kept output at entry; here it is released only once a new one replaces it (see `replace`)
+    let previous = unsafe { *kept };
+    // store `new` (one reference, now owned by +0x74) and drop the previous output's reference
+    let replace = |new: *mut c_void| unsafe {
+        *kept = new;
+        if !previous.is_null() {
+            vcall_release(previous);
         }
-        *kept = std::ptr::null_mut();
-    }
+    };
     let mut window = Rect::default();
     unsafe { GetWindowRect(*((renderer + HWND_OFF) as *const *mut c_void), &mut window) };
     let adapter = unsafe { *((renderer + ADAPTER_OFF) as *const *mut c_void) };
@@ -135,7 +163,7 @@ unsafe extern "C" fn find_output_impl(renderer: usize) -> u8 {
         // DICE ignores GetDesc's result: a failed one leaves its buffer as it was, here an empty rectangle
         let desktop = unsafe { output_desktop(out) }.unwrap_or_default();
         if holds_centre(window, desktop) {
-            unsafe { *kept = out };
+            replace(out);
             return 1;
         }
         unsafe { vcall_release(out) };
@@ -145,22 +173,29 @@ unsafe extern "C" fn find_output_impl(renderer: usize) -> u8 {
     let mut out = std::ptr::null_mut();
     let hr = unsafe { enum_outputs(adapter, 0, &mut out) };
     if hr == DXGI_ERROR_NOT_FOUND {
+        // no outputs at all: DICE's result (+0x74 null, 0)
+        replace(std::ptr::null_mut());
         return 0;
     }
-    if hr >= 0 {
-        unsafe { *kept = out };
+    if hr >= 0 && !out.is_null() {
+        replace(out);
+        return 1;
     }
-    1
+    // EnumOutputs failed with another error twice: keep the previous output (its reference is still held) rather
+    // than leave +0x74 null, which 0x9E0920 and 0x9F72F0 dereference without a check; 0 when there was none
+    u8::from(!previous.is_null())
 }
 
-/// thiscall entry (ecx = renderer, no stack arguments, result in `al`).
+/// thiscall entry (ecx = renderer, no stack arguments, result in `al`; eax is the result register, so it is free).
 #[cfg(target_arch = "x86")]
 #[unsafe(naked)]
 unsafe extern "C" fn find_output_entry() {
     std::arch::naked_asm!(
+        "mov eax, [esp]",
+        "push eax",
         "push ecx",
         "call {imp}",
-        "add esp, 4",
+        "add esp, 8",
         "ret",
         imp = sym find_output_impl,
     );
@@ -228,7 +263,27 @@ mod tests {
     }
 
     #[test]
-    fn no_report_before_a_call() {
-        assert!(report_line().is_none() || CALLS.load(Ordering::Relaxed) > 0);
+    fn report_only_after_a_call() {
+        // no test calls the detour, so this test alone moves the counters
+        assert_eq!(CALLS.load(Ordering::Relaxed), 0);
+        assert!(report_line().is_none());
+        CALLS.store(3, Ordering::Relaxed);
+        RELEASED.store(2, Ordering::Relaxed);
+        let line = report_line();
+        CALLS.store(0, Ordering::Relaxed);
+        RELEASED.store(0, Ordering::Relaxed);
+        let line = line.expect("a report after a call");
+        assert!(line.contains("looked up 3 time(s) at 0x009E07F0"), "{line}");
+        assert!(line.contains("2 non-matching output(s) released"), "{line}");
+        assert!(line.contains("0x009EEBA9 0") && line.ends_with("other 0"), "{line}");
+    }
+
+    #[test]
+    fn return_addresses_map_to_their_call_sites() {
+        assert_eq!(site_slot(0x009E_0FED), 0);
+        assert_eq!(site_slot(0x009E_EB05), 1);
+        assert_eq!(site_slot(0x009E_EBAE), 2);
+        assert_eq!(site_slot(0x009F_BF35), 3);
+        assert_eq!(site_slot(0x009E_EBA9), 4);
     }
 }
