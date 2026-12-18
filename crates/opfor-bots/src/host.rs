@@ -80,6 +80,16 @@ pub fn active_kit_count() -> Option<u8> {
     }
 }
 
+/// Asks the host to release the BF1943 landing craft cradled at `pos` (Frostbite world position), the release a
+/// human driver's throttle gets (round BOT-15). False without a host or when the host's queue is full.
+#[must_use]
+pub fn request_lcvp_release(pos: [f32; 3]) -> bool {
+    let Some(h) = HOST.get() else {
+        return false;
+    };
+    unsafe { (h.request_lcvp_release)(pos.as_ptr()) }
+}
+
 /// The active era from the host's mode state; `None` when it is unavailable.
 #[must_use]
 pub fn active_mode() -> Option<ModeId> {
@@ -186,6 +196,7 @@ mod tests {
         assert_eq!(active_documents(), None);
         assert_eq!(active_kit_count(), None);
         assert_eq!(active_mode(), None);
+        assert!(!request_lcvp_release([0.0; 3]));
         assert!(unsafe { install_detour(0x0040_1000, &[0x90; 5], std::ptr::null()) }.is_none());
     }
 }

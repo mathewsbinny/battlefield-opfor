@@ -55,6 +55,10 @@ fn fill(buf: &mut Name, s: &str) {
 }
 
 /// Point the buffers at the era's names (each mode switch; the sites read them at load time).
+#[allow(
+    clippy::deref_addrof,
+    reason = "the buffers are static muts: a reference through the raw pointer, not `&mut HUD_NAME` (static_mut_refs)"
+)]
 pub fn update_for_mode(mode: ModeId) {
     let (hud, icons, data) = names(mode);
     unsafe {
@@ -83,6 +87,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(
+        clippy::deref_addrof,
+        reason = "reads static muts through raw pointers (static_mut_refs)"
+    )]
     fn eras_get_names_their_content_holds() {
         assert_eq!(
             names(ModeId::Vietnam),

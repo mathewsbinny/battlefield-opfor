@@ -46,10 +46,10 @@ the same time; the on-screen button prompts follow the device you used last.
 | `look_speed` | a number above 0, up to 4 | `1.0` | multiplies the right stick's turn speed |
 
 The button prompts switch between keyboard, Xbox and PlayStation art by themselves. To fix them to one style, add
-this line to `opfor.ini`, written exactly like this, with no spaces around `=`:
+this line to `opfor.ini` (in the `[input]` section or any other):
 
 ```ini
-controller_prompts=xbox
+controller_prompts = xbox
 ```
 
 The values are `auto` (the default), `xbox` and `ps3`.
@@ -62,7 +62,6 @@ Start a match and move the right stick: with `stick_preset = southpaw` the left 
 |---|---|---|
 | The pad does nothing | Windows does not see it as an Xbox (XInput) pad | check it in Windows' game controller settings; PlayStation pads are not supported yet |
 | A setting has no effect | a typo in the key or value; unknown values fall back to the default | check the spelling against the table |
-| `controller_prompts` has no effect | spaces around `=` | write `controller_prompts=xbox` with no spaces |
 
 ## See also
 - [Config files](../reference/config-files.md)

@@ -20,11 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use nemesis_ai::{
-    AgentPerformanceProfile, AgentRole, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier, SquadAction,
-    TacticalAgentManager, TelemetryMask, ZoneObjective,
+    AgentPerformanceProfile, AgentRole, ContactSource, MemberId, MemoryError, OrderVerdict, SensorConfig, SkillTier,
+    SquadAction, TacticalAgentManager, TelemetryMask, ZoneObjective,
 };
 use nemesis_core::{NemesisRuntime, RuntimeConfig, WorkBudget};
 use nemesis_nav::{NavEvent, NavMesh, PolyFlags, PolyId, WaypointGraph};
@@ -82,6 +82,14 @@ const AIS_BFIRE_SLOT13_PROLOGUE: [u8; 6] = [0x56, 0x57, 0x8B, 0xF1, 0x33, 0xFF];
 // Verified BFBC2 build 795745 virtual-ServerPlayer (CreateFakeClient) engine addresses:
 const SERVER_PLAYER_UPDATE: usize = 0x0057_8960;
 const SERVER_PLAYER_UPDATE_PROLOGUE: [u8; 6] = [0xD9, 0x44, 0x24, 0x04, 0x56, 0x51];
+/// The server's level load (LOAD-PH-2: 0x0085F8A0 -> here; "Init AI", "Spawn entities", "Load save game"), one call
+/// per server level load, before any of the level's entities exist. Round EXIT-CRASH-FIX-2 counts the calls as the
+/// spawn gate's level generation. Prologue `sub esp, 0xD8` (position-independent; verified in engine/frostbite.bin
+/// and by DC0, the suite's opfor.probes.ai_server_level_load record). Runs on the engine's `ServerLoad` thread
+/// (0x0086B8AA -> 0x00517BD0, thread proc 0x0085FAE0) or inline from 0x0086B8E4: the detour's body touches atomics
+/// and the host's log queue only.
+const SERVER_LEVEL_LOAD: usize = 0x0057_4FB0;
+const SERVER_LEVEL_LOAD_PROLOGUE: [u8; 6] = [0x81, 0xEC, 0xD8, 0x00, 0x00, 0x00];
 const SERVER_GAME_CONTEXT_INSTANCE: usize = 0x0054_7BF0;
 const SERVER_PLAYER_MGR_CREATE_PLAYER: usize = 0x0057_5570;
 const SERVER_PLAYER_SET_ENTRY_INPUT: usize = 0x0053_1C20;
@@ -128,6 +136,10 @@ const TEAM_DATA_KIT_COUNT_OFFSET: usize = 0x2C;
 const ENTRY_INPUT_SIZE: usize = 0x1A8;
 const SERVER_PLAYER_ENTRY_INPUT_OFFSET: usize = 0xC38;
 const SERVER_PLAYER_IDLE_TIMER_OFFSET: usize = 0xD70;
+/// The interactable the player's interact step (0x5727A0) picked (the "hold to use" prompt) and its hold time
+/// accumulator (round BOT-RUSH-1 diagnostics, read for bots holding interact).
+const SERVER_PLAYER_USE_TARGET_OFFSET: usize = 0xC98;
+const SERVER_PLAYER_USE_HOLD_OFFSET: usize = 0xD7C;
 
 /// The theatre commander's replan interval in steps: Nemesis's `StrategicCommanderPolicy` default, which the manager
 /// runs with (round BOT-36 reads the mode state on these steps).
@@ -147,6 +159,8 @@ const EIA_ROLL: usize = 6;
 /// `EiaSwitchPrimaryWeapon`: back to the primary weapon (round BOT-38, `crate::weapon_select`).
 const EIA_SWITCH_PRIMARY: i32 = 7;
 const EIA_FIRE: i32 = 8;
+/// `EiaFireCountermeasure` (BF43-FIX-6789: BF1943's aircraft bombs fire on it).
+const EIA_FIRE_COUNTERMEASURE: i32 = 11;
 const EIA_ALT_FIRE: i32 = 12;
 /// `EiaZoom`: aim down the sights, held (round BOT-40).
 const EIA_ZOOM: i32 = 14;
@@ -161,8 +175,21 @@ const EIA_SPRINT: i32 = 31;
 const EIA_STATIC_GADGET: i32 = 34;
 const EIA_DYNAMIC_GADGET1: i32 = 35;
 const EIA_DYNAMIC_GADGET2: i32 = 36;
+/// `EiaMeleeAttack` (`EntryInputActionEnum` 37 in the game's TypeInfo; round BOT-44).
+const EIA_MELEE_ATTACK: i32 = 37;
 const EIA_THROW_GRENADE: i32 = 38;
 const EIA_ORDER: i32 = 39;
+/// Whether bots may press the spot / order input (round BOT-11-14: the era's [`crate::bot_squads::CommandProfile`]
+/// shows spots; off in BFBC1 Faithful). Updated by the squad tick.
+static BOT_SPOT_INPUT: AtomicBool = AtomicBool::new(true);
+/// The player's command display choices (`user/commands.ini`, task BOT-14), read at install.
+static COMMAND_SETTINGS: std::sync::OnceLock<opfor_vfs::CommandSettings> = std::sync::OnceLock::new();
+
+/// The active era's command profile (task BOT-14): the era and the player's saved display choice.
+fn active_command_profile() -> crate::bot_squads::CommandProfile {
+    let settings = COMMAND_SETTINGS.get().copied().unwrap_or_default();
+    crate::bot_squads::CommandProfile::for_settings(crate::host::active_mode(), &settings)
+}
 
 // Verified `ServerPlayer` & `EntityData` field offsets (`airraid.rs`, `bf1943.rs`, the suite's task `RE-01`).
 const PLAYER_TEAM_OFFSET: usize = 0xA8;
@@ -457,6 +484,9 @@ pub struct McomSnap {
     /// In play now: its stage has started (round BOT-37: a live M-COM's arm or defuse interaction is enabled; always
     /// true for `nemesis_objectives.txt`'s, which cannot tell).
     pub in_play: bool,
+    /// DICE's use values of its arm and defuse interactions (round BOT-RUSH-1; unknown for the side-file's).
+    pub arm_use: crate::mcom_watch::UseParams,
+    pub defuse_use: crate::mcom_watch::UseParams,
 }
 
 /// Complete per-frame Frostbite server world snapshot fed into `OpforNemesisAdapter`.
@@ -554,6 +584,13 @@ pub struct FrostbiteEntryInputState {
     pub vehicle_yaw: f32,
     pub vehicle_collective: f32,
     pub seat_command: SeatCommand,
+    /// Hold an aeroplane's landing gear up (round BOT-15; `EiaDynamicGadget2` in the air partition, BF43-RE-01).
+    pub gear_up: bool,
+    /// Fire the seat's countermeasure weapon: BF1943's aircraft bombs (round BOT-15; BF43-FIX-6789).
+    pub countermeasure: bool,
+    /// A melee swing on `EiaMeleeAttack` (37): the stuck ladder's first stage at a breach (ROADMAP 11.2, round
+    /// BOT-44).
+    pub melee: bool,
 }
 
 /// Dispatched per-bot control output from `OpforNemesisAdapter`.
@@ -580,7 +617,8 @@ pub fn map_command_to_frostbite(
         || cmd.actions.contains(ActionFlags::DEPLOY_CHUTE)
         || cmd.actions.contains(ActionFlags::HEAL_OR_REVIVE)
         || cmd.actions.contains(ActionFlags::REPAIR)
-        || cmd.actions.contains(ActionFlags::RESUPPLY);
+        || cmd.actions.contains(ActionFlags::RESUPPLY)
+        || cmd.actions.contains(ActionFlags::INTERACT);
 
     let effective_path = if requires_direct {
         ControlPath::DirectInput
@@ -647,6 +685,9 @@ pub fn map_command_to_frostbite(
                 vehicle_yaw: cmd.vehicle_controls.yaw_rate,
                 vehicle_collective: cmd.vehicle_controls.collective,
                 seat_command: cmd.seat_command,
+                gear_up: cmd.actions.contains(ActionFlags::GEAR_UP),
+                countermeasure: cmd.actions.contains(ActionFlags::FIRE_COUNTERMEASURE),
+                melee: cmd.actions.contains(ActionFlags::MELEE),
             })
         }
     }
@@ -722,13 +763,18 @@ pub fn write_entry_input_guarded(state_ptr: usize, input: &FrostbiteEntryInputSt
         input.use_gadget || input.heal_or_revive || input.repair || input.resupply,
     );
     push_eia(EIA_THROW_GRENADE, input.throw_ordnance);
-    push_eia(EIA_ORDER, input.spot_target);
+    // A spot is pressed only where the era's command display shows spots (round BOT-11-14; BFBC1 Faithful: none).
+    push_eia(EIA_ORDER, input.spot_target && BOT_SPOT_INPUT.load(Ordering::Relaxed));
     push_eia(EIA_SWITCH_PRIMARY, input.switch_primary);
+    push_eia(EIA_FIRE_COUNTERMEASURE, input.countermeasure);
+    push_eia(EIA_MELEE_ATTACK, input.melee);
+    // In an aeroplane's seat `EiaDynamicGadget2` is the landing gear, held up (BF43-RE-01; the host's gear watch
+    // holds it the same way for the human).
+    push_eia(EIA_DYNAMIC_GADGET2, input.gear_up || input.desired_slot == Some(4));
     if let Some(slot) = input.desired_slot {
         match slot {
             2 => push_eia(EIA_STATIC_GADGET, true),
             3 => push_eia(EIA_DYNAMIC_GADGET1, true),
-            4 => push_eia(EIA_DYNAMIC_GADGET2, true),
             _ => {}
         }
     }
@@ -744,6 +790,8 @@ pub struct OpforNemesisAdapter {
     runtime: NemesisRuntime,
     manager: TacticalAgentManager,
     hpd_layers: Vec<(HpdRouteGraph, HpdLayer)>,
+    /// Route graphs with fewer nodes are not used (round BOT-MODES-2; [`MIN_ROUTE_NODES`]).
+    min_route_nodes: usize,
     default_path: ControlPath,
     tick: u64,
     last_outputs: Vec<BotControlOutput>,
@@ -759,6 +807,14 @@ pub struct OpforNemesisAdapter {
     human_ride_last: BTreeMap<u32, f32>,
     /// The commanders' last logged postures (round BOT-36).
     posture_watch: crate::mode_state::PostureWatch,
+    /// The use board's counters last logged (round BOT-08).
+    use_stats_logged: nemesis_ai::UseStats,
+    /// Each team's hunt orders last logged (round BOT-12).
+    hunt_logged: BTreeMap<u16, Vec<u32>>,
+    /// Each seated bot's last logged overwatch (vantages chosen, reason, clock s; round BOT-MODES-2).
+    overwatch_logged: BTreeMap<u32, (u32, &'static str, f32)>,
+    /// Each bot's target choice last logged (round BOT-TARGET-DOMAIN): target, class, weapon.
+    target_logged: BTreeMap<u32, (u32, nemesis_ai::TargetClass, Option<nemesis_ai::Arm>)>,
     /// Each Conquest flag's owner as last told to Nemesis (round BOT-41): a `ZoneControlChanged` goes out only when it
     /// changes. Sending every flag every step invalidated every squad order at every plan, so the squads' 20 s
     /// order hysteresis never held and a squad's order flipped between two flags about every second.
@@ -769,6 +825,56 @@ pub struct OpforNemesisAdapter {
     facing: BTreeMap<u32, f32>,
     /// Each bot's last command: (intent, fire primary), by entity index (the combat log's fight state).
     last_command: BTreeMap<u32, (HighLevelIntent, bool)>,
+    /// Fire only at live full-awareness sight, and each new sighting (rounds BOT-17 / BOT-18).
+    awareness: crate::awareness_audit::AwarenessAudit,
+    /// Rounds BOT-20 / BOT-22: reaction, time to first hit, aim error, snaps and movement (`bot_aimstat` lines).
+    aim_audit: crate::aim_audit::AimAudit,
+}
+
+/// One cover event as a `bot_cover` line (round BOT-44): `{"ev":"bot_cover","t","pid","event","why","source","full",
+/// "destructible","pos"}`; `why` is the leave reason (null otherwise), `pos` the spot in the game's frame.
+pub fn cover_event_line(now_s: f32, pid: u32, e: &nemesis_ai::CoverEvent) -> String {
+    let why = match e.kind {
+        nemesis_ai::CoverEventKind::Leave(w) => format!("\"{}\"", w.name()),
+        _ => "null".to_string(),
+    };
+    let p = nemesis_to_fb(e.spot.pos);
+    format!(
+        r#"{{"ev":"bot_cover","t":{now_s:.1},"pid":{pid},"event":"{}","why":{why},"source":"{}","full":{},"destructible":{},"pos":[{:.1},{:.1},{:.1}]}}"#,
+        e.kind.name(),
+        e.spot.source.name(),
+        e.spot.full,
+        e.spot.destructible,
+        p[0],
+        p[1],
+        p[2]
+    )
+}
+
+/// A bot's cover counters for its `bot_combat` line (round BOT-44): `"cover":"<phase>","cov":{...}`; times in
+/// seconds (cumulative over the match).
+pub fn cover_json(c: Option<&nemesis_ai::CoverStatus>) -> String {
+    let Some(c) = c else {
+        return "\"cover\":null".to_string();
+    };
+    let s = &c.stats;
+    format!(
+        r#""cover":"{}","cov":{{"moves":{},"arrivals":{},"peeks":{},"baked":{},"sampled":{},"in_s":{:.1},"in_fire_s":{:.1},"open_fire_s":{:.1},"reload_s":{:.1},"heal_s":{:.1},"destroyed":{},"exposed":{},"empty":{}}}"#,
+        c.phase.name(),
+        s.moves,
+        s.arrivals,
+        s.peeks,
+        s.baked,
+        s.sampled,
+        s.in_cover_s,
+        s.in_cover_fire_s,
+        s.open_fire_s,
+        s.reload_in_cover_s,
+        s.heal_in_cover_s,
+        s.dropped_destroyed,
+        s.dropped_exposed,
+        s.searches_empty
+    )
 }
 
 /// What the host asked for one bot, by entity index, until (and after) it reaches the bot's agent.
@@ -828,6 +934,7 @@ impl OpforNemesisAdapter {
             runtime,
             manager,
             hpd_layers: Vec::new(),
+            min_route_nodes: MIN_ROUTE_NODES,
             default_path,
             tick: 0,
             last_outputs: Vec::new(),
@@ -836,15 +943,33 @@ impl OpforNemesisAdapter {
             entity_setup: BTreeMap::new(),
             human_ride_last: BTreeMap::new(),
             posture_watch: crate::mode_state::PostureWatch::default(),
+            use_stats_logged: nemesis_ai::UseStats::default(),
+            hunt_logged: BTreeMap::new(),
+            overwatch_logged: BTreeMap::new(),
+            target_logged: BTreeMap::new(),
             flag_owner_sent: BTreeMap::new(),
             facing: BTreeMap::new(),
             last_command: BTreeMap::new(),
+            awareness: crate::awareness_audit::AwarenessAudit::default(),
+            aim_audit: crate::aim_audit::AimAudit::default(),
         }
     }
 
     /// A bot's facing (Nemesis yaw) as its last command aimed, if it has one.
     pub fn facing_of(&self, entity_index: u32) -> Option<f32> {
         self.facing.get(&entity_index).copied()
+    }
+
+    /// The contact a bot fights or watches: its target choice (round BOT-TARGET-DOMAIN: what its kit can hurt, which
+    /// need not be the perception's top threat), else the perception's top threat. The audits judge fire and aim
+    /// against this contact (round BOT-BLINDFIRE: judged against the top threat, a shot at a soldier in sight while a
+    /// tank out of sight was the top threat counted as blind).
+    fn fight_target(&self, agent: nemesis_proto::AgentId) -> Option<&nemesis_ai::ContactRecord> {
+        let belief = self.manager.belief_for(agent)?;
+        self.manager
+            .target_choice(agent)
+            .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target))
+            .or_else(|| belief.primary_threat())
     }
 
     /// One bot's fight state for the combat log: last intent, whether it was told to fire, contacts, contacts in
@@ -859,7 +984,8 @@ impl OpforNemesisAdapter {
             .transforms
             .get(EntityId::new(entity_index, 0))
             .map(|t| t.position);
-        let threat = belief.primary_threat().map(|c| {
+        let primary = self.fight_target(agent);
+        let threat = primary.map(|c| {
             (
                 c.entity_id.index(),
                 my_pos.map_or(-1.0, |p| p.distance(c.last_known_pos)),
@@ -871,7 +997,131 @@ impl OpforNemesisAdapter {
             contacts: belief.contact_count() as u32,
             visible: belief.contacts().filter(|c| c.currently_visible).count() as u32,
             threat,
+            threat_aw: primary.map(|c| c.awareness()),
+            threat_src: primary.map(|c| contact_source_name(c.source)),
+            fire_gate: self.awareness.fire_gate(entity_index),
         })
+    }
+
+    /// Rounds BOT-17 / BOT-18: counts each bot's fire against its primary threat's awareness (`blind_fire` must stay
+    /// 0) and, with `[dev] bot_combat_log`, writes a `bot_aware` line for each new sighting of an enemy.
+    fn audit_awareness(&mut self, commands: &[AgentCommand], dt_s: f32) {
+        self.awareness.tick(dt_s);
+        let log = COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0;
+        let components = self.runtime.components();
+        let agents = self.runtime.agents();
+        let mut lines = Vec::new();
+        for cmd in commands {
+            let Some(belief) = self.manager.belief_for(cmd.agent_id) else {
+                continue;
+            };
+            let me = cmd.entity_id.index();
+            let target = self.fight_target(cmd.agent_id).copied();
+            self.awareness
+                .count_fire(me, target.as_ref(), cmd.actions.contains(ActionFlags::FIRE_PRIMARY));
+            if !log {
+                continue;
+            }
+            let my_faction = components.factions.get(cmd.entity_id).copied();
+            let Some(my_pos) = components.transforms.get(cmd.entity_id).map(|t| t.position) else {
+                continue;
+            };
+            let targets: Vec<crate::awareness_audit::AuditTarget> = components
+                .factions
+                .iter()
+                .filter(|(id, f)| *id != cmd.entity_id && my_faction.is_some_and(|m| m.hostile_to(Some(**f))))
+                .map(|(id, _)| crate::awareness_audit::AuditTarget {
+                    id,
+                    flags: components.flags.get(id).copied().unwrap_or(EntityStateFlags::NONE),
+                    human: agents.agent_for_entity(id).is_none(),
+                })
+                .collect();
+            let dist = |id: EntityId| {
+                components
+                    .transforms
+                    .get(id)
+                    .map_or(-1.0, |t| t.position.distance(my_pos))
+            };
+            lines.extend(self.awareness.sightings(me, belief, &targets, dist));
+        }
+        let now = self.awareness.clock_s();
+        for s in lines {
+            if !self.awareness.take_line() {
+                break;
+            }
+            crate::host::log_line(&s.line(now));
+        }
+    }
+
+    /// Rounds BOT-20 / BOT-22: each bot's aim and movement this step against the truth the host reads (the threat's
+    /// true body, never shown to the bot), plus the hits `shot_stats` credited since the last step; with
+    /// `[dev] bot_combat_log` a cumulative `bot_aimstat` line every six log periods.
+    fn audit_aim(&mut self, commands: &[AgentCommand], dt_s: f32) {
+        self.aim_audit.tick(dt_s);
+        for (shooter, target) in crate::aim_audit::take_pending_hits() {
+            self.aim_audit.note_hit(shooter, target);
+        }
+        let components = self.runtime.components();
+        let posture = |f: EntityStateFlags| {
+            nemesis_ai::posture_index(
+                f.contains(EntityStateFlags::CROUCHED),
+                f.contains(EntityStateFlags::PRONE),
+            )
+        };
+        for cmd in commands {
+            let me = cmd.entity_id.index();
+            let flags = components
+                .flags
+                .get(cmd.entity_id)
+                .copied()
+                .unwrap_or(EntityStateFlags::NONE);
+            let on_foot = flags.contains(EntityStateFlags::ALIVE) && !flags.contains(EntityStateFlags::IN_VEHICLE);
+            let primary = self.fight_target(cmd.agent_id).copied();
+            let eye = components
+                .transforms
+                .get(cmd.entity_id)
+                .map(|t| t.position + Vec3::new(0.0, 0.0, nemesis_ai::EYE_HEIGHT_M[posture(flags)]));
+            let body = primary.and_then(|c| {
+                let tf = components
+                    .flags
+                    .get(c.entity_id)
+                    .copied()
+                    .unwrap_or(EntityStateFlags::NONE);
+                components
+                    .transforms
+                    .get(c.entity_id)
+                    .map(|t| t.position + Vec3::new(0.0, 0.0, nemesis_ai::BODY_AIM_HEIGHT_M[posture(tf)]))
+            });
+            let view = crate::aim_audit::StepView {
+                bot: me,
+                on_foot,
+                aim: cmd.aim_dir,
+                move_dir: cmd.move_dir,
+                moving: cmd.desired_speed > 0.1 && cmd.move_dir.length_sq() > 1e-6,
+                fire: cmd.actions.contains(ActionFlags::FIRE_PRIMARY),
+                crouch: cmd.actions.contains(ActionFlags::CROUCH),
+                sprint: cmd.actions.contains(ActionFlags::SPRINT),
+                threat: primary.map(|c| (c.entity_id.index(), c.engageable())),
+                eye,
+                body,
+            };
+            self.aim_audit
+                .observe(&view, dt_s, nemesis_ai::HUMAN_MAX_TURN_RATE_RAD_PER_SEC);
+        }
+        let every = COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) as f32;
+        if every > 0.0 && self.aim_audit.line_due(every * 6.0) {
+            crate::host::log_line(&self.aim_audit.line());
+        }
+    }
+
+    /// The aim audit (rounds BOT-20 / BOT-22).
+    pub fn aim_audit(&self) -> &crate::aim_audit::AimAudit {
+        &self.aim_audit
+    }
+
+    /// Every bot's fire counters summed (`blind_fire` must be 0).
+    pub fn fire_gate_totals(&self) -> crate::awareness_audit::FireGate {
+        self.awareness.totals()
     }
 
     /// Whether the next step is a theatre-commander replan (the host reads the mode state for it then).
@@ -910,9 +1160,65 @@ impl OpforNemesisAdapter {
             let Some(posture) = self.manager.team_plan(FactionId(team)).map(|p| p.posture) else {
                 continue;
             };
+            let before = self.posture_watch.last(team);
             if let Some(line) = self.posture_watch.observe(team, posture, self.manager.mode_state()) {
                 crate::host::log_line(&line);
+                // The same change as a JSON line (round BOT-MODES-2: train 2's analysis looked for one).
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_mode","kind":"posture","team":{team},"from":"{before:?}","to":"{posture:?}","mode":"{}"}}"#,
+                    self.manager.mode_state().map_or("-", |m| m.mode.as_str()),
+                ));
             }
+            // Hunting squads (round BOT-12): each team's hunt targets, when they change.
+            let hunt: Vec<u32> = self
+                .manager
+                .team_plan(FactionId(team))
+                .map(|p| {
+                    p.tasks
+                        .iter()
+                        .filter_map(|t| t.zone.map(|z| z.0))
+                        .filter(|z| *z >= nemesis_ai::HUNT_SEARCH_ZONE_BASE)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !hunt.is_empty() && self.hunt_logged.get(&team) != Some(&hunt) {
+                let profile = self.manager.mode_profile(FactionId(team));
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_mode","kind":"hunt","team":{team},"phase":"{:?}","zones":{hunt:?}}}"#,
+                    profile.phase
+                ));
+                self.hunt_logged.insert(team, hunt);
+            }
+        }
+        // Objectives used by holding interact (round BOT-08): claims, uses started, give-ups.
+        let stats = self.manager.use_board().stats;
+        if stats != self.use_stats_logged {
+            let board = self.manager.use_board();
+            let points: Vec<String> = board
+                .points()
+                .iter()
+                .map(|p| {
+                    format!(
+                        r#"{{"zone":{},"team":{},"kind":"{:?}","claimant":{}}}"#,
+                        p.zone.0,
+                        p.team.0,
+                        p.kind,
+                        board
+                            .claimant(p.zone)
+                            .and_then(|a| self.runtime.agents().get(a))
+                            .map(|r| r.entity_id)
+                            .map_or_else(|| "null".to_string(), |e: EntityId| e.index().to_string())
+                    )
+                })
+                .collect();
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"use","claims":{},"uses_started":{},"timeouts":{},"points":[{}]}}"#,
+                stats.claims,
+                stats.uses_started,
+                stats.timeouts,
+                points.join(",")
+            ));
+            self.use_stats_logged = stats;
         }
     }
 
@@ -1027,6 +1333,133 @@ impl OpforNemesisAdapter {
         self.manager.set_seat_eye(EntityId::new(entity_index, 0), eye);
     }
 
+    /// A seated bot's craft, by entity index (round BOT-15; `crate::craft`): a driver of a helicopter, aeroplane or
+    /// boat flies or steers it with nemesis's pilot; `None` clears it.
+    pub fn set_craft(&mut self, entity_index: u32, craft: Option<nemesis_ai::CraftState>) {
+        self.manager.set_craft(EntityId::new(entity_index, 0), craft);
+    }
+
+    /// What a bot's pilot did on its last step, by entity index: the output and its axis-sign flips so far.
+    pub fn pilot_output(&self, entity_index: u32) -> Option<(nemesis_ai::PilotOutput, u32)> {
+        let entity = EntityId::new(entity_index, 0);
+        let po = self.manager.pilot_output_of(entity)?;
+        Some((po, self.manager.pilot_flips_of(entity)))
+    }
+
+    /// Whether a seated bot's seat has a gun of its own (round BOT-45b; `crate::vehicle_weapons`): an armed crew
+    /// keeps its seat at the end of a drive, and its driver's overwatch moves it when it sees nothing.
+    pub fn set_seat_gun(&mut self, entity_index: u32, armed: bool) {
+        self.manager.set_seat_gun(EntityId::new(entity_index, 0), armed);
+    }
+
+    /// What a seated soldier is to the other side's weapons, by entity index (round BOT-TARGET-DOMAIN): its seat's
+    /// vehicle class; `None` clears it (on foot, or a seat whose vehicle is not known).
+    pub fn set_seat_class(&mut self, entity_index: u32, class: Option<nemesis_ai::TargetClass>) {
+        self.manager.set_seat_class(EntityId::new(entity_index, 0), class);
+    }
+
+    /// Rockets a bot's launcher slot has left (round BOT-TARGET-DOMAIN); `None`: unknown.
+    pub fn set_launcher_rounds(&mut self, entity_index: u32, rounds: Option<u32>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_launcher_rounds(agent, rounds);
+        }
+    }
+
+    /// A bot's kit weapons as their DICE data reads (round BOT-TARGET-DOMAIN-2; `crate::weapon_state::kit_arms`);
+    /// `None`: the role's kit.
+    pub fn set_kit_arms(&mut self, entity_index: u32, arms: Option<nemesis_ai::KitArms>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_kit_arms(agent, arms);
+        }
+    }
+
+    /// A seated bot's seat guns as their DICE data reads (round BOT-TARGET-DOMAIN-2;
+    /// `crate::vehicle_weapons::seat_arms`); `None`: on foot, or unread.
+    pub fn set_seat_arms(&mut self, entity_index: u32, arms: Option<nemesis_ai::SeatArms>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_seat_arms(agent, arms);
+        }
+    }
+
+    /// AT mines a bot's kit has left (round BOT-TARGET-DOMAIN-2; `crate::weapon_state::mine_rounds`).
+    pub fn set_mine_rounds(&mut self, entity_index: u32, rounds: Option<u32>) {
+        if let Some(agent) = self.agent_index_of(entity_index) {
+            self.manager.set_mine_rounds(agent, rounds);
+        }
+    }
+
+    /// A bot's `bot_target` line (round BOT-TARGET-DOMAIN), when its target, the target's class or its weapon
+    /// changed: `arm` is `primary`, `launcher`, `secondary` (a seat's `EiaAltFire` gun) or `none` (it holds fire:
+    /// nothing of use against that class).
+    pub fn target_line(&mut self, entity_index: u32, now_s: f32) -> Option<String> {
+        let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
+        let Some(c) = self.manager.target_choice(agent) else {
+            self.target_logged.remove(&entity_index);
+            return None;
+        };
+        let key = (c.target.index(), c.class, c.arm);
+        if self.target_logged.get(&entity_index) == Some(&key) {
+            return None;
+        }
+        self.target_logged.insert(entity_index, key);
+        let comps = self.runtime.components();
+        let dist = comps
+            .transforms
+            .get(EntityId::new(entity_index, 0))
+            .zip(comps.transforms.get(c.target))
+            .map_or(-1.0, |(a, b)| a.position.distance(b.position));
+        Some(format!(
+            r#"{{"ev":"bot_target","t":{now_s:.1},"pid":{entity_index},"target":{},"class":"{}","arm":"{}","dist":{dist:.1}}}"#,
+            c.target.index(),
+            c.class.label(),
+            c.arm.map_or("none", nemesis_ai::Arm::label)
+        ))
+    }
+
+    /// A seated bot's overwatch line (round BOT-MODES-2; train 2 counted 0 overwatch moves with no line to say
+    /// why): logged when it chooses a vantage, and when the reason it stays changes (at most every 10 s).
+    pub fn overwatch_line(&mut self, entity_index: u32, now_s: f32) -> Option<String> {
+        let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
+        let (moves, vantage, why) = self.manager.overwatch_status(agent)?;
+        let due = match self.overwatch_logged.get(&entity_index) {
+            None => true,
+            Some(&(m, w, t)) => m != moves || (w != why && now_s - t >= 10.0),
+        };
+        if !due {
+            return None;
+        }
+        self.overwatch_logged.insert(entity_index, (moves, why, now_s));
+        let vantage = vantage.map(nemesis_to_fb).map_or_else(
+            || "null".to_string(),
+            |p| format!("[{:.1},{:.1},{:.1}]", p[0], p[1], p[2]),
+        );
+        Some(format!(
+            r#"{{"ev":"bot_veh","t":{now_s:.1},"pid":{entity_index},"kind":"overwatch","moves":{moves},"why":"{why}","vantage":{vantage}}}"#
+        ))
+    }
+
+    /// The cover events since the last call as `bot_cover` log lines (round BOT-44; positions in the game's frame).
+    /// Peeks are left out (counted in the fight-state line's `cov`); claims, arrivals and leaves carry the spot.
+    pub fn cover_lines(&mut self, now_s: f32) -> Vec<String> {
+        self.manager
+            .take_cover_events()
+            .into_iter()
+            .filter(|e| !matches!(e.event.kind, nemesis_ai::CoverEventKind::Peek))
+            .map(|e| cover_event_line(now_s, e.entity.index(), &e.event))
+            .collect()
+    }
+
+    /// A bot's cover state (round BOT-44), by entity index.
+    pub fn cover_of(&self, entity_index: u32) -> Option<nemesis_ai::CoverStatus> {
+        let agent = self.runtime.agents().agent_for_entity(EntityId::new(entity_index, 0))?;
+        self.manager.cover_status(agent)
+    }
+
+    /// The runtime blocks the bots' stuck ladder placed (ROADMAP 11.1 / 11.2): how many are live.
+    pub fn area_blocks_live(&self) -> usize {
+        self.manager.area_blocks().blocks().len()
+    }
+
     /// The level's ground cover for the bots' sight (round BOT-17; `None`: no grass).
     pub fn set_concealment(&mut self, grid: Option<nemesis_ai::ConcealmentGrid>) {
         self.manager.set_concealment(grid);
@@ -1099,9 +1532,46 @@ impl OpforNemesisAdapter {
         ));
     }
 
+    /// Squad Deathmatch's search points (round BOT-12), Frostbite positions with weights.
+    pub fn set_search_points_fb(&mut self, points: &[([f32; 3], f32)]) {
+        let pts: Vec<nemesis_ai::SearchPoint> = points
+            .iter()
+            .map(|&(p, weight)| nemesis_ai::SearchPoint {
+                position: fb_to_nemesis(p),
+                weight,
+            })
+            .collect();
+        self.manager.set_search_points(&pts);
+    }
+
     /// This tick's stationary guns (round BOT-LIVE1).
     pub fn set_emplacements(&mut self, guns: &[nemesis_ai::Emplacement]) {
         self.manager.set_emplacements(guns);
+    }
+
+    /// The smallest route graph used as navigation (round BOT-MODES-2; default [`MIN_ROUTE_NODES`]).
+    pub fn set_min_route_nodes(&mut self, nodes: usize) {
+        self.min_route_nodes = nodes;
+    }
+
+    /// The bots' communications since the last call (round BOT-11-14): spots, requests, claims.
+    pub fn take_comms(&mut self) -> Vec<nemesis_ai::CommsEvent> {
+        self.manager.take_comms_events()
+    }
+
+    /// The player id of a bot's agent (its game squad member), for carrying out its communications.
+    pub fn pid_of_agent(&self, agent: nemesis_proto::AgentId) -> Option<u32> {
+        self.manager
+            .game_squads()
+            .member_of_agent(agent)
+            .map(|(_, m)| m.member.0)
+    }
+
+    /// A spot the game shows `team` on the player `pid` (a human's, auto-spot, or a bot's own echoed): that team's
+    /// bots count it as spotted from the next tick, as the team's players see it on the minimap.
+    pub fn observe_game_spot(&mut self, team: u16, pid: u32) {
+        self.manager
+            .observe_spot(FactionId(team), EntityId::new(pid, 0), Tick(self.tick));
     }
 
     /// Decision B2's switch: a bot squad leader hands the lead to a human who joins (on by default).
@@ -1133,10 +1603,15 @@ impl OpforNemesisAdapter {
                 portals: portals.len(),
             };
         }
+        // Round BOT-MODES-2: a route graph too small to cover a level is no navigation. DICE's Vietnam levels ship
+        // a 3,328-byte infantry pathdata.hpd (NAM_MP_002CQ: 13 nodes, 12 edges, every flag off it); planned on it,
+        // live-train-2's bots never left their spawn. Real levels have thousands (BFBC2 / BF1943 / BFBC1: 1,251 to
+        // 490,040 infantry nodes in the live logs), so below MIN_ROUTE_NODES the flat grid is used instead.
+        let min_nodes = self.min_route_nodes;
         let layers: Vec<(&HpdRouteGraph, HpdLayer)> = self
             .hpd_layers
             .iter()
-            .filter(|(g, _)| !g.nodes.is_empty())
+            .filter(|(g, _)| g.nodes.len() >= min_nodes.max(1))
             .map(|(g, l)| (g, *l))
             .collect();
         if layers.is_empty() {
@@ -1292,6 +1767,10 @@ impl OpforNemesisAdapter {
                 contested: mcom.armed,
             });
         }
+        // Round BOT-08: the M-COMs in play as use points: unarmed ones for the attackers to arm, armed ones for the
+        // defenders to defuse (every player's HUD marks them; a planted charge blinks).
+        let uses = use_points(&snap.mcoms);
+        self.manager.set_use_points(&uses);
 
         for s in &snap.spawns {
             let flags = entity_state_flags(s.alive, s.in_vehicle, &s.cues);
@@ -1327,6 +1806,12 @@ impl OpforNemesisAdapter {
                 velocity: fb_to_nemesis(u.vel_fb),
                 health: u.health,
                 flags,
+                // Nemesis protocol 0.5 (round BOT-PROTO-05): the side and the seat's domain on every update, so a
+                // human who changes team or boards a vehicle is that on this frame. A bot's domain stays out: its
+                // seats are driven through the leg executor and nemesis's pilot (BOT-15), and a vehicle domain would
+                // hand an air or naval bot to nemesis's simple domain controllers instead.
+                faction: Some(FactionId(u.team_id)),
+                domain: (!u.is_ai).then_some(u.domain),
             });
         }
 
@@ -1374,6 +1859,8 @@ impl OpforNemesisAdapter {
                         velocity: fb_to_nemesis(v.vel_fb),
                         health,
                         flags,
+                        faction: Some(FactionId(v.team_id)),
+                        domain: Some(v.kind.domain()),
                     });
                 }
             }
@@ -1408,6 +1895,8 @@ impl OpforNemesisAdapter {
             self.log_postures();
         }
         self.log_decisions(&out.commands);
+        self.audit_awareness(&out.commands, input.dt_seconds);
+        self.audit_aim(&out.commands, input.dt_seconds);
         for cmd in &out.commands {
             let e = cmd.entity_id.index();
             if let Some(yaw) = facing_yaw(cmd) {
@@ -1417,13 +1906,34 @@ impl OpforNemesisAdapter {
                 .insert(e, (cmd.intent, cmd.actions.contains(ActionFlags::FIRE_PRIMARY)));
         }
         let components = self.runtime.components();
+        // A bot flying or steering with nemesis's pilot (round BOT-15) gets its seat's controller: its craft's live
+        // domain (the runtime keeps the domain an entity spawned with). Other seats keep the path they had.
+        let live_domain: BTreeMap<u32, LocomotionDomain> = snap
+            .updates
+            .iter()
+            .chain(snap.spawns.iter())
+            .filter(|u| {
+                matches!(
+                    u.domain,
+                    LocomotionDomain::RotaryAir | LocomotionDomain::FixedWingAir | LocomotionDomain::Naval
+                )
+            })
+            .map(|u| (u.entity_id.index(), u.domain))
+            .collect();
+        let manager = &self.manager;
         self.last_outputs.clear();
         self.last_outputs.extend(out.commands.iter().map(|cmd| {
-            let domain = components
-                .domains
-                .get(cmd.entity_id)
+            let piloted = live_domain
+                .get(&cmd.entity_id.index())
                 .copied()
-                .unwrap_or(LocomotionDomain::Foot);
+                .filter(|_| manager.pilot_output_of(cmd.entity_id).is_some());
+            let domain = piloted.unwrap_or_else(|| {
+                components
+                    .domains
+                    .get(cmd.entity_id)
+                    .copied()
+                    .unwrap_or(LocomotionDomain::Foot)
+            });
             let yaw = components.transforms.get(cmd.entity_id).map_or(0.0, |t| t.yaw_rad);
             map_command_to_frostbite(cmd, domain, yaw, self.default_path)
         }));
@@ -1440,6 +1950,28 @@ pub struct BotCombatState {
     pub visible: u32,
     /// The primary threat: entity index and distance (metres; -1 when the bot's own position is unknown).
     pub threat: Option<(u32, f32)>,
+    /// The primary threat's awareness, `0..=1` (rounds BOT-17 / BOT-18).
+    pub threat_aw: Option<f32>,
+    /// How the primary threat was last sensed: `visual`, `heard`, `hit`, `callout`.
+    pub threat_src: Option<&'static str>,
+    /// The bot's fire counters since the session began.
+    pub fire_gate: crate::awareness_audit::FireGate,
+}
+
+/// The `bot_combat` line's name of a contact source.
+pub fn contact_source_name(s: ContactSource) -> &'static str {
+    match s {
+        ContactSource::Visual => "visual",
+        ContactSource::Auditory => "heard",
+        ContactSource::Damage => "hit",
+        ContactSource::Report => "callout",
+    }
+}
+
+/// Round BOT-PROTO-05: the `nemesis_identity` log line, a human's side and seat domain as its Nemesis updates now
+/// carry them (once at its spawn, then on each change).
+pub fn identity_line(pid: u32, team: u16, domain: LocomotionDomain, t: f32) -> String {
+    format!(r#"{{"ev":"nemesis_identity","t":{t:.2},"pid":{pid},"team":{team},"domain":"{domain:?}"}}"#)
 }
 
 /// Round BOT-DETECT: the `bot_detect_human` log line when bot `bot` first has human `threat` as its visible primary
@@ -1550,6 +2082,87 @@ fn same_objective(a: [f32; 3], b: [f32; 3]) -> bool {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2) < 1.0
 }
 
+/// The fewest nodes a level's `pathdata.hpd` route graph needs to be the bots' navigation (round BOT-MODES-2): DICE's
+/// Vietnam levels ship placeholder graphs of about a dozen nodes; real levels have over a thousand.
+pub const MIN_ROUTE_NODES: usize = 200;
+
+/// DICE's hold times (BFBC2 Rush and BFBC1 Gold Rush alike: `HoldToInteractTime` arm 2 s, defuse 5 s; BOT-RE2 R8d).
+pub const ARM_HOLD_S: f32 = 2.0;
+pub const DEFUSE_HOLD_S: f32 = 5.0;
+
+/// The use points of the M-COMs in play (round BOT-08): an unarmed one is armed by the attackers (the defenders'
+/// other side), an armed one defused by its defenders. Round BOT-RUSH-1: each carries its interaction's own hold
+/// time, use radius, use angle and forward axis as DICE's data has them (the hold falls back to [`ARM_HOLD_S`] /
+/// [`DEFUSE_HOLD_S`] when unread).
+pub fn use_points(mcoms: &[McomSnap]) -> Vec<nemesis_ai::UsePoint> {
+    mcoms
+        .iter()
+        .filter(|m| m.in_play && !m.destroyed)
+        .map(|m| {
+            let (team, kind, hold_s, params) = if m.armed {
+                (
+                    m.defender_team,
+                    nemesis_ai::UseKind::Defuse,
+                    DEFUSE_HOLD_S,
+                    m.defuse_use,
+                )
+            } else {
+                (
+                    if m.defender_team == 1 { 2 } else { 1 },
+                    nemesis_ai::UseKind::Arm,
+                    ARM_HOLD_S,
+                    m.arm_use,
+                )
+            };
+            let mut p = nemesis_ai::UsePoint::new(
+                ZoneId(m.zone_id),
+                fb_to_nemesis(m.pos_fb),
+                FactionId(team),
+                kind,
+                params.hold_s.unwrap_or(hold_s),
+            );
+            p.radius_m = params.radius_m;
+            p.angle_deg = params.angle_deg;
+            p.facing = params.facing_fb.map(fb_to_nemesis);
+            p
+        })
+        .collect()
+}
+
+/// Squad Deathmatch's search points (round BOT-12) from its four squads' base points: each base, the middle (worth
+/// more: the shared vehicle and the most traffic) and the midpoint of each pair of bases. Level data every player
+/// knows from the map; Frostbite positions with weights.
+pub fn search_points_from_bases(bases: &[[f32; 3]]) -> Vec<([f32; 3], f32)> {
+    if bases.is_empty() {
+        return Vec::new();
+    }
+    let n = bases.len() as f32;
+    let mid = |a: [f32; 3], b: [f32; 3]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0];
+    let centre = [
+        bases.iter().map(|b| b[0]).sum::<f32>() / n,
+        bases.iter().map(|b| b[1]).sum::<f32>() / n,
+        bases.iter().map(|b| b[2]).sum::<f32>() / n,
+    ];
+    let mut out: Vec<([f32; 3], f32)> = bases.iter().map(|&b| (b, 1.0)).collect();
+    out.push((centre, 1.5));
+    for i in 0..bases.len() {
+        for j in i + 1..bases.len() {
+            out.push((mid(bases[i], bases[j]), 1.0));
+        }
+    }
+    // Points closer than 15 m to an earlier one add nothing.
+    let mut kept: Vec<([f32; 3], f32)> = Vec::new();
+    for (p, w) in out {
+        let near = kept
+            .iter()
+            .any(|(q, _)| (p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2) < 15.0 * 15.0);
+        if !near {
+            kept.push((p, w));
+        }
+    }
+    kept
+}
+
 /// The fallback objective when the commander has no plan for a bot yet (BOT-MOVE1; since round BOT-37 only then):
 /// the M-COMs in play when the level has any (Rush: its capture points are only the sides' spawn bases), else the
 /// Conquest flags its team does not hold (all flags when it holds every one); the nearest to `pos_fb`, spread over
@@ -1616,9 +2229,116 @@ static AIS_HOLD_THROTTLE_PID: AtomicU32 = AtomicU32::new(u32::MAX);
 static NEMESIS_VIRTUAL_BOT_COUNT: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_combat_log` (round BOT-38): seconds between fight-state lines; 0 = off (no deaths or minute lines).
 static COMBAT_LOG_EVERY_S: AtomicU32 = AtomicU32::new(0);
+/// The live adapter's world bounds (Frostbite Y-up).
+const ADAPTER_BOUNDS_MIN_FB: [f32; 3] = [-2048.0, -256.0, -2048.0];
+const ADAPTER_BOUNDS_MAX_FB: [f32; 3] = [2048.0, 2048.0, 2048.0];
+/// `[dev] host_contract` (round SIM-6): seconds between `host_contract` lines; 0 = off.
+static HOST_CONTRACT_EVERY_S: AtomicU32 = AtomicU32::new(0);
 /// `[dev] bot_area_guard` (round BOT-38, default on).
 static AREA_GUARD_ON: AtomicBool = AtomicBool::new(true);
 static VIRTUAL_BOTS_SPAWNED: AtomicBool = AtomicBool::new(false);
+/// The level's bot spawn gate (round EXIT-CRASH-FIX): wait for the human's team join; stop after a faulted spawn.
+static SPAWN_GATE: Mutex<crate::bot_squads::SpawnGate> = Mutex::new(crate::bot_squads::SpawnGate::new());
+/// The spawn gate's level key (round EXIT-CRASH-FIX-2, [`level_generation`]): bumped by the detour on the server's
+/// level load `0x00574FB0` (LOAD-PH-2, before the level's entities exist), by each multiplayer round end
+/// ([`on_mp_round_finalize`]: a restart may not reload the level) and, only while that detour is missing, by each
+/// change of the non-zero spawn holder ([`crate::bot_squads::HolderFallback`]).
+static LEVEL_GENERATION: AtomicU32 = AtomicU32::new(0);
+/// The human's per-level join flags (`bot_squads::observe_human`): a fresh join seen on this level opens the gate,
+/// a team kept from the last level does not (review EXIT-CRASH-FIX-2 SF1).
+static HUMAN_LEVEL_FLAGS: AtomicU64 = AtomicU64::new(0);
+/// The human's last non-zero soldier on the level it was read on (`bot_squads::observe_soldier`): a different soldier
+/// alive with a team on the same level is a fresh join (review EXIT-CRASH-FIX-2b S1).
+static HUMAN_SOLDIER: AtomicU64 = AtomicU64::new(0);
+/// The human's `ServerPlayer` on the generation it was seen on (`(generation << 32) | player`; review
+/// EXIT-CRASH-FIX-2c F2). The gate assumes ONE local human: the first non-AI player outside the bot set on a
+/// generation. A different such player restarts the soldier record (never a "new soldier" edge), so two players
+/// alternating can not fake a join.
+static HUMAN_PLAYER: AtomicU64 = AtomicU64::new(u64::MAX);
+/// What was known at the last bump (`bot_squads::GenStart`, review EXIT-CRASH-FIX-2c F1), one word each, tagged with
+/// the generation; `u64::MAX` before any bump (never matches: the alive clock does not run).
+static GEN_START_HOLDER: AtomicU64 = AtomicU64::new(u64::MAX);
+static GEN_START_SOLDIER: AtomicU64 = AtomicU64::new(u64::MAX);
+static GEN_START_LOAD: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Whether the level-load detour is in (else the holder fallback keys the levels).
+static LEVEL_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
+/// The holder fallback's last holder (used only while the level-load detour is missing).
+static HOLDER_FALLBACK: Mutex<crate::bot_squads::HolderFallback> = Mutex::new(crate::bot_squads::HolderFallback::new());
+/// The local human's `ServerPlayer + 0xA8` as last read by the server player update, with the level generation it
+/// was read on (`bot_squads::pack_human_team`; `u32::MAX` = no human seen on that level). Reset by each level load.
+static HUMAN_ENGINE_TEAM: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Inside the engine's spawn call 0x0072D910 (round EXIT-CRASH-FIX-2, `bot_squads::SpawnCallMark`).
+static IN_SPAWN_CALL: crate::bot_squads::SpawnCallMark = crate::bot_squads::SpawnCallMark::new();
+
+/// The spawn gate's level key (round EXIT-CRASH-FIX-2): the count of server level loads seen; 0 before the first
+/// one or when the level-load hook is missing. For BOT-JOIN-1 and anything else keyed per level.
+pub(crate) fn level_generation() -> crate::bot_squads::LevelGen {
+    LEVEL_GENERATION.load(Ordering::Acquire)
+}
+
+/// The local human's raw engine team read on the current level: `None` while no human ServerPlayer has been seen
+/// on it (round EXIT-CRASH-FIX-2; a previous level's team never counts). For BOT-JOIN-1; the gate itself uses
+/// [`human_on_level`] (team + fresh join).
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+pub(crate) fn human_engine_team() -> Option<u32> {
+    crate::bot_squads::human_team_on(HUMAN_ENGINE_TEAM.load(Ordering::Acquire), level_generation())
+}
+
+/// The human on `level` as the gate sees it (team read on this level, fresh join seen on this level, and whether
+/// it is alive with a team on a generation shown live, `bot_squads::alive_clock_ready`, with `holder` the spawn
+/// holder read now).
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+pub(crate) fn human_on_level(
+    level: crate::bot_squads::LevelGen,
+    holder: usize,
+) -> Option<crate::bot_squads::HumanRead> {
+    let flags = HUMAN_LEVEL_FLAGS.load(Ordering::Acquire);
+    let start = crate::bot_squads::GenStart {
+        holder: GEN_START_HOLDER.load(Ordering::Acquire),
+        soldier: GEN_START_SOLDIER.load(Ordering::Acquire),
+        load: GEN_START_LOAD.load(Ordering::Acquire),
+    };
+    let ready = crate::bot_squads::alive_clock_ready(
+        level,
+        start,
+        holder as u32,
+        HUMAN_SOLDIER.load(Ordering::Acquire),
+        flags,
+    );
+    crate::bot_squads::human_read(HUMAN_ENGINE_TEAM.load(Ordering::Acquire), flags, level, ready)
+}
+
+/// A new level generation (round EXIT-CRASH-FIX-2): the human's team is unknown on it, and the spawn gate moves to
+/// it at its next decision. Atomics and the host's log queue only: it runs on the engine's `ServerLoad` thread
+/// (the level load 0x0085F8A0 is that thread's body: 0x0086B8AA creates it through 0x00517BD0 with proc 0x0085FAE0;
+/// or inline from 0x0086B8E4), on the round-end listener's thread, or on the server thread (holder fallback).
+/// `level_load` is true for the server level load itself: its line reads "server level load #N (0x00574FB0)"; a
+/// round end or the holder fallback reads "level generation #N (cause, no level load)" (review EXIT-CRASH-FIX-2b N3:
+/// acceptance greps count level loads by the first wording).
+/// `holder` is the spawn holder read at the bump (0 for the holder fallback, whose bump is itself a holder change):
+/// the alive clock waits for a different one (review EXIT-CRASH-FIX-2c F1).
+fn bump_level_generation(why: &str, level_load: bool, holder: u32) {
+    let level = LEVEL_GENERATION.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+    let start =
+        crate::bot_squads::GenStart::new(level, holder, HUMAN_SOLDIER.load(Ordering::Acquire) as u32, level_load);
+    GEN_START_HOLDER.store(start.holder, Ordering::Release);
+    GEN_START_SOLDIER.store(start.soldier, Ordering::Release);
+    GEN_START_LOAD.store(start.load, Ordering::Release);
+    HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, u32::MAX), Ordering::Release);
+    crate::host::log_line(&if level_load {
+        format!("opfor_nemesis: server level load #{level} ({why}): bot spawn gate closed until the human's team join")
+    } else {
+        format!(
+            "opfor_nemesis: level generation #{level} ({why}, no level load): bot spawn gate closed until the human's team join"
+        )
+    });
+}
+
+/// The `0x00574FB0` detour's body (round EXIT-CRASH-FIX-2); `holder` is the spawn holder read at its entry.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn on_server_level_load(holder: u32) {
+    bump_level_generation("0x00574FB0", true, holder);
+}
 static VIRTUAL_BOT_PLAYERS: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 /// The same players for the spawn's variant-pass hook, which may not take a lock (round BOT-43, `crate::loadout`).
 static BOT_PLAYERS_LOCKFREE: crate::loadout::BotPlayers = crate::loadout::BotPlayers::new();
@@ -1663,7 +2383,14 @@ pub fn classify_vehicle_domain_opt(name_sid: &str) -> Option<LocomotionDomain> {
     {
         Some(LocomotionDomain::FixedWingAir)
     } else if s.contains("uh60")
+        || s.contains("uh-60")
+        || s.contains("uh1")
+        || s.contains("uh-1")
+        || s.contains("black hawk")
         || s.contains("ah64")
+        || s.contains("ah-64")
+        || s.contains("mi-24")
+        || s.contains("mi-28")
         || s.contains("mi24")
         || s.contains("mi28")
         || s.contains("havoc")
@@ -1679,6 +2406,8 @@ pub fn classify_vehicle_domain_opt(name_sid: &str) -> Option<LocomotionDomain> {
         Some(LocomotionDomain::RotaryAir)
     } else if s.contains("pbr")
         || s.contains("lcvp")
+        || s.contains("rhib")
+        || s.contains("pbl")
         || s.contains("boat")
         || s.contains("landing")
         || s.contains("craft")
@@ -1742,11 +2471,14 @@ pub fn classify_agent_role(name_sid: &str) -> AgentRole {
 
 #[derive(Copy, Clone)]
 struct LiveEntityState {
-    /// In Nemesis, with the side it was spawned on (`spawned_team`). Nemesis takes an entity's side only at its
-    /// spawn (an `EntityUpdate` carries none), so an entity joins Nemesis once it is on a playing team, and a team
-    /// change is a despawn then a fresh spawn (round BOT-DETECT).
+    /// In Nemesis, with the side it was spawned on (`spawned_team`). An entity joins Nemesis once it is on a playing
+    /// team (round BOT-DETECT). Since Nemesis protocol 0.5 (round BOT-PROTO-05) every update carries the side, so a
+    /// human's team change applies in place on that frame; a bot's is still a despawn then a fresh spawn, because
+    /// its agent (squad, command node, objective) is bound to its side when Nemesis registers it.
     spawned: bool,
     spawned_team: u16,
+    /// A human's side and domain as last sent to Nemesis (the `nemesis_identity` log line on a change).
+    sent_identity: Option<(u16, LocomotionDomain)>,
     has_pos: bool,
     last_pos_fb: [f32; 3],
     last_move_target_fb: [f32; 3],
@@ -1759,6 +2491,8 @@ struct LiveEntityState {
     is_ai: bool,
     cues: SoldierCues,
     fire_hold_s: f32,
+    /// The soldier's last health read (0..100), alive and on foot; `None` when not read.
+    health: Option<f32>,
 }
 
 impl Default for LiveEntityState {
@@ -1766,6 +2500,7 @@ impl Default for LiveEntityState {
         Self {
             spawned: false,
             spawned_team: 0,
+            sent_identity: None,
             has_pos: false,
             last_pos_fb: [0.0; 3],
             last_move_target_fb: [0.0; 3],
@@ -1778,6 +2513,7 @@ impl Default for LiveEntityState {
             is_ai: false,
             cues: SoldierCues::default(),
             fire_hold_s: 0.0,
+            health: None,
         }
     }
 }
@@ -2024,6 +2760,17 @@ impl FrameBatcher {
     /// M-COMs). A stage taken by the defenders' bases left stays destroyed. Every bot picks again when the M-COMs
     /// in play change (a new stage, a planted charge). Returns whether they changed.
     pub fn observe_mcoms(&mut self, reads: &[crate::mcom_watch::InteractionRead]) -> bool {
+        self.observe_mcoms_on(0, reads)
+    }
+
+    /// [`Self::observe_mcoms`] for the level whose entity owner is `level` (round BOT-RUSH-1): on another level the
+    /// M-COMs read so far, and the stages taken among them, are dropped first.
+    pub fn observe_mcoms_on(&mut self, level: usize, reads: &[crate::mcom_watch::InteractionRead]) -> bool {
+        if self.mcom_watch.set_level(level) {
+            crate::host::log_line("opfor_nemesis: M-COMs: a new level, the last level's M-COMs dropped");
+            self.static_mcoms.clear();
+            self.bases_only = bases_only(&self.static_flags, &self.static_mcoms);
+        }
         if !self.mcom_watch.observe(reads) {
             return false;
         }
@@ -2047,6 +2794,21 @@ impl FrameBatcher {
             mcoms.iter().filter(|m| m.in_play).count(),
             mcoms.iter().filter(|m| m.armed).count(),
             mcoms.iter().filter(|m| m.destroyed).count(),
+        ));
+        // Round BOT-RUSH-1: the same read as JSON, timed and with each M-COM, for the live checks.
+        let each: Vec<String> = mcoms
+            .iter()
+            .map(|m| {
+                format!(
+                    r#"{{"zone":{},"pos":[{:.1},{:.1},{:.1}],"in_play":{},"armed":{},"destroyed":{}}}"#,
+                    m.zone_id, m.pos_fb[0], m.pos_fb[1], m.pos_fb[2], m.in_play, m.armed, m.destroyed
+                )
+            })
+            .collect();
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_mode","kind":"mcoms","t":{:.1},"level":"{level:#x}","mcoms":[{}]}}"#,
+            update_clock_s(),
+            each.join(",")
         ));
         self.static_mcoms = mcoms;
         self.bases_only = bases_only(&self.static_flags, &self.static_mcoms);
@@ -2116,6 +2878,22 @@ impl FrameBatcher {
         self.frames_stepped
     }
 
+    /// The objectives as the host holds them, as the `host_contract` line's `obj` (round SIM-6): the flags the
+    /// commander is given (none on Rush) and the M-COMs.
+    pub fn objectives_json(&self) -> String {
+        let flags: Vec<(u32, Option<u16>)> = if self.bases_only || !self.static_mcoms.is_empty() {
+            Vec::new()
+        } else {
+            self.static_flags.iter().map(|f| (f.zone_id, f.owner_team)).collect()
+        };
+        let mcoms: Vec<(u32, bool, bool, bool)> = self
+            .static_mcoms
+            .iter()
+            .map(|m| (m.zone_id, m.in_play, m.armed, m.destroyed))
+            .collect();
+        crate::host_contract::objectives_json(&flags, &mcoms)
+    }
+
     pub fn update_move_target(&mut self, pid: u32, pos_fb: [f32; 3]) {
         self.entities.entry(pid).or_default().last_move_target_fb = pos_fb;
     }
@@ -2131,6 +2909,29 @@ impl FrameBatcher {
             firing: entry.alive && entry.fire_hold_s > 0.0,
             spotted: raw.spotted_kind.is_some_and(spotted_cue),
         };
+    }
+
+    /// Records an entity's health read for this frame (after `observe_and_maybe_step`): Nemesis gets the health in
+    /// the snapshot and a `DamageTaken` for every drop of at least [`crate::shot_stats::MIN_DROP`] while alive
+    /// (FIX-T5-BOTS: before, only death sent one and the health was always 100, so no living bot was ever under
+    /// fire: LIVE-TRAIN-5 MP_005 / MP_012GR logged in-cover and open fire time 0 s with 71 / 103 enemy kills).
+    /// `None` (dead, seated, or no read) forgets the last read.
+    pub fn observe_health(&mut self, pid: u32, health: Option<f32>) {
+        let entry = self.entities.entry(pid).or_default();
+        let now = health
+            .filter(|h| h.is_finite() && entry.alive)
+            .map(|h| h.clamp(0.0, 100.0));
+        if let (Some(prev), Some(h)) = (entry.health, now)
+            && prev - h >= crate::shot_stats::MIN_DROP
+        {
+            self.pending_events.push(WorldEvent::DamageTaken {
+                victim: EntityId::new(pid, 0),
+                attacker: None,
+                amount: prev - h,
+                impact_pos: fb_to_nemesis(entry.last_pos_fb),
+            });
+        }
+        entry.health = now;
     }
 
     /// Records a live entity observation (AI or human). If `pid` was already seen in the current
@@ -2260,7 +3061,7 @@ impl FrameBatcher {
                 role: ent.role,
                 pos_fb,
                 vel_fb: ent.vel_fb,
-                health: if ent.alive { 100.0 } else { 0.0 },
+                health: if ent.alive { ent.health.unwrap_or(100.0) } else { 0.0 },
                 max_health: 100.0,
                 alive: ent.alive,
                 is_ai: ent.is_ai,
@@ -2269,7 +3070,8 @@ impl FrameBatcher {
             };
             // Round BOT-DETECT: a human's ServerPlayer ticks for some seconds on team 0 before it joins a side (live
             // train 5, nav-bake probe: 146-366 frames); spawned then, it stayed of no side and no bot ever saw it.
-            if ent.spawned && ent.spawned_team != ent.team_id {
+            // Round BOT-PROTO-05: the update carries the side, so only a bot's team change re-adds it.
+            if ent.spawned && ent.is_ai && ent.spawned_team != ent.team_id {
                 // Despawns come after spawns in a Nemesis step: the fresh spawn waits for the next frame.
                 ent.spawned = false;
                 snap.despawns.push(rec.entity_id);
@@ -2281,6 +3083,16 @@ impl FrameBatcher {
                 }
             } else {
                 snap.updates.push(rec);
+            }
+            // A human's side or seat domain as Nemesis now has it (protocol 0.5): one line per change.
+            if ent.spawned && !ent.is_ai && ent.sent_identity != Some((ent.team_id, ent.domain)) {
+                ent.sent_identity = Some((ent.team_id, ent.domain));
+                crate::host::log_line(&identity_line(
+                    pid,
+                    ent.team_id,
+                    ent.domain,
+                    adapter.manager().clock_s(),
+                ));
             }
         }
 
@@ -2394,6 +3206,8 @@ pub fn decode_objectives_sidefile(text: &str) -> (Vec<ConquestFlagSnap>, Vec<Mco
                         armed: false,
                         destroyed: false,
                         in_play: true,
+                        arm_use: Default::default(),
+                        defuse_use: Default::default(),
                     });
                 }
             }
@@ -2424,8 +3238,8 @@ pub struct AisRest2Config {
     /// `[dev] bot_squad_lead_to_human` (decision B2; on unless set false): a bot squad leader hands the lead to a
     /// human who joins its squad.
     pub squad_lead_to_human: bool,
-    /// `[dev] bot_teams` (1..=4, default 2): the teams the virtual bots are dealt to (4 for Squad Deathmatch until
-    /// BOT-12's mode detection sets it).
+    /// `[dev] bot_teams` (1..=4; 0 or `auto`, the default since round BOT-12: the mode's own teams and team sizes,
+    /// `crate::bot_squads::mode_roster`): the teams the virtual bots are dealt to.
     pub bot_teams: u16,
     /// `[dev] bot_seat_takeover` (the user's ruling 2026-12-05; on unless set false): a human may take any seat a
     /// bot holds; the bot moves to a free seat or gets out (`crate::bot_seats`).
@@ -2443,8 +3257,12 @@ pub struct AisRest2Config {
     pub human_trace: bool,
 }
 
-/// The teams the virtual bots are dealt to (`[dev] bot_teams`).
-static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(2);
+/// The teams the virtual bots are dealt to (`[dev] bot_teams`; 0: the mode's).
+static BOT_TEAM_COUNT: AtomicU32 = AtomicU32::new(0);
+/// Server player updates waited for the mode's counters before dealing the bots (round BOT-12).
+static MODE_WAIT_UPDATES: AtomicU32 = AtomicU32::new(0);
+/// Updates to wait at most (about 30 s with one human at 30 Hz); then the bots are dealt over two teams.
+const MODE_WAIT_MAX: u32 = 900;
 /// `[dev] bot_seat_takeover` (on by default).
 static SEAT_TAKEOVER: AtomicBool = AtomicBool::new(true);
 /// `[dev] human_ride_request` (off by default).
@@ -2573,10 +3391,26 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     AIS_HOLD_THROTTLE_PID.store(cfg.ai_hold_throttle.unwrap_or(u32::MAX), Ordering::Release);
     NEMESIS_VIRTUAL_BOT_COUNT.store(cfg.nemesis_bots.min(31), Ordering::Release);
     BOT_TEAM_COUNT.store(
-        u32::from(cfg.bot_teams.clamp(1, crate::bot_squads::MAX_TEAMS)),
+        u32::from(cfg.bot_teams.min(crate::bot_squads::MAX_TEAMS)),
         Ordering::Release,
     );
+    MODE_WAIT_UPDATES.store(0, Ordering::Release);
     VIRTUAL_BOTS_SPAWNED.store(false, Ordering::Release);
+    HUMAN_ENGINE_TEAM.store(
+        crate::bot_squads::pack_human_team(level_generation(), u32::MAX),
+        Ordering::Release,
+    );
+    // review EXIT-CRASH-FIX-2b N5: no join flags or soldier carried into a new session on the same generation
+    HUMAN_LEVEL_FLAGS.store(u64::from(level_generation()) << 32, Ordering::Release);
+    HUMAN_SOLDIER.store(u64::from(level_generation()) << 32, Ordering::Release);
+    HUMAN_PLAYER.store(u64::MAX, Ordering::Release);
+    for w in [&GEN_START_HOLDER, &GEN_START_SOLDIER, &GEN_START_LOAD] {
+        w.store(u64::MAX, Ordering::Release);
+    }
+    IN_SPAWN_CALL.reset();
+    if let Ok(mut g) = SPAWN_GATE.lock() {
+        *g = crate::bot_squads::SpawnGate::new();
+    }
 
     if !active {
         crate::host::log_line(&format!(
@@ -2592,7 +3426,7 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     } else {
         ControlPath::HybridOrder
     };
-    let mut adapter = OpforNemesisAdapter::new(795_745, [-2048.0, -256.0, -2048.0], [2048.0, 2048.0, 2048.0], path);
+    let mut adapter = OpforNemesisAdapter::new(795_745, ADAPTER_BOUNDS_MIN_FB, ADAPTER_BOUNDS_MAX_FB, path);
     adapter.set_squad_lead_to_human(cfg.squad_lead_to_human);
     SEAT_TAKEOVER.store(cfg.seat_takeover, Ordering::Relaxed);
     HUMAN_RIDE_REQUEST.store(cfg.human_ride_request, Ordering::Relaxed);
@@ -2667,6 +3501,18 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
             off_x as f32,
             off_z as f32,
         );
+        for (g, l) in adapter
+            .hpd_layers
+            .iter()
+            .filter(|(g, _)| g.nodes.len() < adapter.min_route_nodes)
+        {
+            crate::host::log_line(&format!(
+                "opfor_nemesis: {} route graph of {} nodes not used (fewer than {}: a placeholder, no level coverage)",
+                l.name(),
+                g.nodes.len(),
+                adapter.min_route_nodes
+            ));
+        }
         crate::host::log_line(&format!("opfor_nemesis: navigation source: {source}"));
     }
     CAUSEWAY_ACTIVE.store(causeway.is_ok(), Ordering::Release);
@@ -2675,6 +3521,9 @@ pub fn init_global(opfor_root: &Path, cfg: &AisRest2Config) {
     BOT_SCORING_JOIN.store(cfg.causeway.bot_scoring_join, Ordering::Release);
     COMBAT_LOG_EVERY_S.store(cfg.causeway.combat_log_every_s, Ordering::Release);
     AREA_GUARD_ON.store(cfg.causeway.area_guard, Ordering::Release);
+    HOST_CONTRACT_EVERY_S.store(cfg.causeway.host_contract_every_s, Ordering::Release);
+    #[cfg(target_arch = "x86")]
+    ais_hooks::reset_host_contract();
     if let Ok(mut c) = CAUSEWAY_CFG.lock() {
         *c = Some(cfg.causeway.clone());
     }
@@ -2766,6 +3615,14 @@ pub fn on_mp_round_finalize() {
     if matches!(crate::host::last_start_type(), Some(3 | 4)) {
         return;
     }
+    // EXIT-CRASH-FIX-2 (review SF2): the next round may restart without the server level load 0x00574FB0; a new
+    // generation closes the spawn gate until the human's fresh join either way (a reload after it bumps once more).
+    // the holder at the round end: the alive clock waits for a new one (review EXIT-CRASH-FIX-2c F1)
+    #[cfg(target_arch = "x86")]
+    let holder = ais_hooks::server_context_ptrs().0 as u32;
+    #[cfg(not(target_arch = "x86"))]
+    let holder = 0;
+    bump_level_generation("round end", false, holder);
     let opfor_root = match OPFOR_ROOT_DIR.lock() {
         Ok(g) => match g.clone() {
             Some(p) => p,
@@ -3050,6 +3907,7 @@ mod ais_hooks {
     static mut TRAMP_BFIRE_S10: usize = 0;
     static mut TRAMP_BFIRE_S13: usize = 0;
     static mut TRAMP_SERVER_PLAYER_UPDATE: usize = 0;
+    static mut TRAMP_SERVER_LEVEL_LOAD: usize = 0;
 
     #[repr(C)]
     struct EastlStringView {
@@ -3063,7 +3921,7 @@ mod ais_hooks {
     /// - `ServerPlayerManager*` = `*(ctx + 0x2C)`
     /// - `holder` = `*(*(ctx + 0x30) + 0x78)` where `*(holder + 0x04) = TeamKitTable*` (`0x0066_E7B8`)
     ///   and `*(holder + 0x08) = ServerSpawnManager*` (`0x0055_59E9`).
-    fn server_context_ptrs() -> (usize, usize) {
+    pub(super) fn server_context_ptrs() -> (usize, usize) {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
         let mut holder = 0usize;
@@ -3160,9 +4018,9 @@ mod ais_hooks {
                 let kit = unsafe { kit_lookup(kit_reg, std::ptr::null_mut(), kit_id) };
                 if crate::ptr::is_user_ptr(kit) {
                     let vt = unsafe { *(kit as *const usize) };
-                    if vt >= 0x0040_0000 && vt <= 0x01D2_0000 {
+                    if (0x0040_0000..=0x01D2_0000).contains(&vt) {
                         let add_ref_addr = unsafe { *(vt as *const usize) };
-                        if add_ref_addr >= 0x0040_0000 && add_ref_addr <= 0x01D2_0000 {
+                        if (0x0040_0000..=0x01D2_0000).contains(&add_ref_addr) {
                             let add_ref: AddRefFn = unsafe { std::mem::transmute(add_ref_addr) };
                             unsafe { add_ref(kit, std::ptr::null_mut()) };
                         }
@@ -3207,10 +4065,117 @@ mod ais_hooks {
                 }
                 true
             }
+            Err((SpawnSkip::SpawnFaulted, detail)) => {
+                // every time (not once per change): each one is a half-built soldier left in the level
+                crate::host::log_line(&format!(
+                    "opfor_nemesis: spawn skipped player={player:#010X} team={team_id}: SpawnFaulted{detail}"
+                ));
+                if let Ok(mut g) = SPAWN_SKIP_LOGGED.try_lock() {
+                    g.insert(player, SpawnSkip::SpawnFaulted);
+                }
+                false
+            }
             Err((skip, detail)) => {
                 log_spawn_skip(player, team_id, skip, &detail);
                 false
             }
+        }
+    }
+
+    /// The SEH filter for the spawn call: keep the exception code and the faulting address, handle every one.
+    unsafe extern "C" fn spawn_fault_filter(ctx: *mut c_void, code: u32, addr: usize) -> u32 {
+        if !ctx.is_null() {
+            unsafe { *ctx.cast::<(u32, usize)>() = (code, addr) };
+        }
+        1
+    }
+
+    /// The spawn gate for one spawn attempt (rounds EXIT-CRASH-FIX, EXIT-CRASH-FIX-2): `true` to spawn now. Keyed by
+    /// the level generation (`level_generation`), with the human's team as read on that level. Logs the level's
+    /// first wait, a reminder every 30 s while it waits, and the opening.
+    fn spawn_gate_allows() -> bool {
+        use crate::bot_squads::{GateDecision, GateOpen};
+        let level = level_generation();
+        let (holder, _) = server_context_ptrs();
+        let human = human_on_level(level, holder);
+        let now = update_clock_s();
+        let Ok(mut g) = SPAWN_GATE.try_lock() else {
+            return false;
+        };
+        let human_text = || {
+            human.map_or_else(
+                || "unseen".to_string(),
+                |h| {
+                    if h.team != 0 && !h.fresh {
+                        format!("{} carried over, no fresh join yet", h.team)
+                    } else {
+                        h.team.to_string()
+                    }
+                },
+            )
+        };
+        match g.decide(level, holder, now, human) {
+            GateDecision::Wait { first, remind } => {
+                if first {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn waits for the human's team join (level #{level}, human team {}, at most {:.0} s if no human is seen)",
+                        human_text(),
+                        crate::bot_squads::SPAWN_GATE_TIMEOUT_S
+                    ));
+                } else if remind {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn still waits for the human's team join (level #{level}, human team {}, {}, waited {:.0} s)",
+                        human_text(),
+                        if g.human_seen() {
+                            "human seen: no timeout"
+                        } else {
+                            "no human seen yet"
+                        },
+                        g.waited_s(now)
+                    ));
+                }
+                if g.stuck_warning_due(now) {
+                    crate::host::log_line(&format!(
+                        "opfor_nemesis: WARNING: the bot spawn gate is still closed {:.0} s into level #{level} with the human seen (human team {}): no join edge, and the generation not shown live (holder change + new soldier); bots wait",
+                        g.waited_s(now),
+                        human_text()
+                    ));
+                }
+                false
+            }
+            GateDecision::Go { opened } => {
+                match opened {
+                    Some(GateOpen::HumanJoined(team)) => crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn gate open: the human joined team {team} (level #{level}, waited {:.1} s)",
+                        g.waited_s(now)
+                    )),
+                    Some(GateOpen::HumanAlive(team)) => crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn gate open: the human has been alive on team {team} for {:.0} s with no join edge seen (level #{level}, waited {:.1} s)",
+                        crate::bot_squads::SPAWN_GATE_ALIVE_S,
+                        g.waited_s(now)
+                    )),
+                    Some(GateOpen::Timeout) => crate::host::log_line(&format!(
+                        "opfor_nemesis: bot spawn gate open: timeout, no human ServerPlayer seen after {:.1} s (level #{level}, spawning anyway)",
+                        g.waited_s(now)
+                    )),
+                    None => {}
+                }
+                true
+            }
+            GateDecision::Halted => false,
+        }
+    }
+
+    /// A faulted spawn: stop the level's bot spawns (logged once per level).
+    fn halt_spawns_after_fault(fault_addr: usize) {
+        let level = level_generation();
+        if let Ok(mut g) = SPAWN_GATE.lock()
+            && g.on_fault(level, fault_addr)
+        {
+            let at = g.halted_at().unwrap_or(fault_addr);
+            crate::host::log_line(&format!(
+                "opfor_nemesis: bot spawns stopped on this level: a spawn faulted at {at:#010X}, a half-built soldier is in the level"
+            ));
         }
     }
 
@@ -3247,6 +4212,12 @@ mod ais_hooks {
         let mut tried = 0usize;
         // The first refused entity's facts: its pointer, team (+0x2C) and flags byte (+0x26; 0x72D910 needs bit 3).
         let mut refused: Option<(usize, Option<u32>, Option<u8>)> = None;
+        // EXIT-CRASH-FIX: the fault's (code, address) from the filter; whether the body was inside 0x72D910 (a fault
+        // there leaks a half-built soldier) is IN_SPAWN_CALL, a static atomic (EXIT-CRASH-FIX-2: a plain local's
+        // stores around an extern call could be merged away).
+        let mut fault: (u32, usize) = (0, 0);
+        // review EXIT-CRASH-FIX-2b N1: relative to the depth before the body, so a nested spawn keeps an outer mark
+        let depth_before = IN_SPAWN_CALL.depth();
 
         let seh_res = crate::host::seh::call(
             || {
@@ -3269,7 +4240,9 @@ mod ais_hooks {
                     }
                     tried += 1;
                     let id = unsafe { get_id(ent_slot, std::ptr::null_mut()) };
+                    IN_SPAWN_CALL.enter();
                     let res = unsafe { spawn_player(spawn_mgr, std::ptr::null_mut(), player, id) };
+                    IN_SPAWN_CALL.leave();
                     if res != 0 {
                         chosen_id = id;
                         ok_spawn = res;
@@ -3285,9 +4258,21 @@ mod ais_hooks {
                 }
                 1
             },
-            None,
+            Some((spawn_fault_filter, (&raw mut fault).cast())),
         );
 
+        let faulted_in_spawn_call = IN_SPAWN_CALL.ended_inside(depth_before);
+        if seh_res.is_err() && faulted_in_spawn_call {
+            // written by the filter through the pointer handed to the host: read it back as memory
+            let (code, addr) = unsafe { std::ptr::read_volatile(&raw const fault) };
+            halt_spawns_after_fault(addr);
+            return Err((
+                SpawnSkip::SpawnFaulted,
+                format!(
+                    " (fault at {addr:#010X} code {code:#010X}; spawn_mgr {spawn_mgr:#010X}, {tried} of {list_count} tried)"
+                ),
+            ));
+        }
         if ok_spawn != 0 {
             crate::host::log_line(&format!(
                 "opfor_nemesis: SPAWNED virtual bot player={player:#010X} team={team_id} spawn_id={chosen_id:#X} kit={kit_ptr:#010X} slot={slot_hint} (from {list_count} team spawns) primary={primary}"
@@ -3311,13 +4296,13 @@ mod ais_hooks {
         let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
             return 0;
         };
-        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&vt) {
             return 0;
         }
         let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x30)).map(|v| v as usize) else {
             return 0;
         };
-        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&fn_addr) {
             return 0;
         }
         type GetSoldierFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -3394,7 +4379,55 @@ mod ais_hooks {
     /// (`user/<era>/bot_roster.toml`), rolls each bot's deterministic `match_form` into Nemesis's
     /// `AgentPerformanceProfile`, attaches a fresh `EntryInput` (`0x0062_3390` via `0x0053_1C20`),
     /// assigns alternating Team 1 / Team 2 via `0x0053_2F60`, and loads persisted map `TacticalMemory`.
-    fn spawn_virtual_server_players(count: u32) {
+    /// The team of each bot to create (round BOT-12), or `None` while the mode's counters are not readable yet (auto
+    /// teams only). `player` is the server player whose update runs (the human, before any bot exists).
+    fn bot_team_plan(want: u32, player: usize) -> Option<Vec<u16>> {
+        let forced = BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16;
+        let human_team = HUMAN_TEAM.load(Ordering::Relaxed) as u16;
+        if forced > 0 {
+            // the human counts on their [dev] human_team side, so that side gets one bot fewer (BF43-TR2)
+            return Some(
+                (0..want)
+                    .map(|i| crate::bot_squads::team_for_bot_beside_human(i, forced, human_team))
+                    .collect(),
+            );
+        }
+        let snap = read_live_mode();
+        let kind = snap.kind();
+        if kind.is_none() && MODE_WAIT_UPDATES.fetch_add(1, Ordering::Relaxed) < MODE_WAIT_MAX {
+            return None;
+        }
+        let kill_teams = snap
+            .counters
+            .iter()
+            .filter(|c| c.kind == crate::mode_state::CounterKind::Kills)
+            .map(|c| c.team)
+            .collect::<BTreeSet<_>>()
+            .len();
+        let era = current_era_namespace();
+        let roster = crate::bot_squads::mode_roster(kind, &era, kill_teams);
+        // A human not on a team yet counts on their [dev] human_team side when that test aid is set (BF43-FIX-15
+        // moves them there before their first spawn).
+        let human = crate::bot_squads::read_squad_fields(&LiveMemory, player)
+            .and_then(|f| f.team)
+            .or_else(|| (1..=roster.teams).contains(&human_team).then_some(human_team));
+        // Round BOT-MODES-2: the human counts even before picking a side (no bot exists yet, so `player` is the
+        // human; live-train-2's Squad Rush dealt 8 bots with `human_team` 0).
+        let unplaced = u32::from(human.is_none());
+        let plan = crate::bot_squads::deal_teams(want, roster, human.as_slice(), unplaced);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_mode","kind":"deal","mode":"{}","era":"{era}","teams":{},"per_team":{},"human_team":{},"human_unplaced":{unplaced},"asked":{want},"dealt":{}}}"#,
+            kind.map_or("unknown", |k| k.key()),
+            roster.teams,
+            roster.per_team,
+            human.map_or(0, u32::from),
+            plan.len()
+        ));
+        Some(plan)
+    }
+
+    fn spawn_virtual_server_players(plan: &[u16]) {
+        let count = u32::try_from(plan.len()).unwrap_or(0);
         let mgr = server_player_manager();
         if mgr == 0 {
             return;
@@ -3467,12 +4500,7 @@ mod ais_hooks {
                 end: unsafe { bytes.as_ptr().add(bytes.len() - 1) },
                 cap: unsafe { bytes.as_ptr().add(bytes.len()) },
             };
-            // the human counts on their [dev] human_team side, so that side gets one bot fewer (BF43-TR2)
-            let team = crate::bot_squads::team_for_bot_beside_human(
-                i,
-                BOT_TEAM_COUNT.load(Ordering::Relaxed) as u16,
-                HUMAN_TEAM.load(Ordering::Relaxed) as u16,
-            );
+            let team = plan.get(i as usize).copied().unwrap_or(1);
             let mut player_ptr = 0usize;
             // The argument is the player's local-player slot (one-based; the byte at `ServerPlayer + 0xC28`), which
             // the client matches against its own local players: 0 is no local slot, as the engine's own AI players
@@ -3617,6 +4645,28 @@ mod ais_hooks {
         ));
     }
 
+    /// Round BOT-RUSH-1 diagnostics, once a second per bot while it holds interact: the interactable the game's
+    /// interact step picked for it (player +0xC98: 0 = no "hold to use" prompt) and its hold accumulator (+0xD7C),
+    /// with the aim the bot is given (radians, Frostbite yaw / pitch). For the live check of DICE's use test.
+    fn log_use_progress(player: usize, inp: &FrostbiteEntryInputState) {
+        static LAST: Mutex<BTreeMap<usize, f32>> = Mutex::new(BTreeMap::new());
+        let now = update_clock_s();
+        let Ok(mut last) = LAST.try_lock() else {
+            return;
+        };
+        let t = last.entry(player).or_insert(-1.0);
+        if now - *t < 1.0 && now >= *t {
+            return;
+        }
+        *t = now;
+        let target = guarded_u32(player.wrapping_add(SERVER_PLAYER_USE_TARGET_OFFSET)).unwrap_or(0);
+        let hold = guarded_u32(player.wrapping_add(SERVER_PLAYER_USE_HOLD_OFFSET)).map_or(-1.0, f32::from_bits);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_use","player":"{player:#x}","prompt":"{target:#x}","hold_s":{hold:.2},"yaw":{:.3},"pitch":{:.3}}}"#,
+            inp.aim_yaw_rad, inp.aim_pitch_rad
+        ));
+    }
+
     /// Pushes a `FrostbiteEntryInputState` directly into a virtual `ServerPlayer`'s `EntryInput*`
     /// (`player + 0xC38`) via `EntryInput::pushState` (`0x0062_34B0`), and sets soldier aim via
     /// `ServerSoldierEntity::setAuthoritativeAim` (`0x006A_6460`) when alive.
@@ -3634,6 +4684,10 @@ mod ais_hooks {
             },
             None,
         );
+
+        if inp.interact {
+            log_use_progress(player, inp);
+        }
 
         // Construct a clean 208-byte `EntryInputState` on stack via `0x0061_C790`.
         let mut state_buf = [0u32; 52]; // 208 bytes >= 0xCC
@@ -3769,7 +4823,7 @@ mod ais_hooks {
         if crate::ptr::is_user_ptr(target_ent) {
             type ProcessEntryInputFn = unsafe extern "fastcall" fn(usize, *mut c_void, i32);
             let vtable = guarded_u32(target_ent).unwrap_or(0) as usize;
-            let process_fn_addr = if vtable >= 0x0040_0000 && vtable <= 0x01AF_0000 {
+            let process_fn_addr = if (0x0040_0000..=0x01AF_0000).contains(&vtable) {
                 guarded_u32(vtable + 0x110).unwrap_or(0) as usize
             } else {
                 0
@@ -3777,7 +4831,7 @@ mod ais_hooks {
             let probe = bot_input_probe_due(player);
             let before = if probe { read_entity_pos_fb(target_ent) } else { None };
             let mut called = false;
-            if process_fn_addr >= 0x0040_0000 && process_fn_addr <= 0x0140_0000 {
+            if (0x0040_0000..=0x0140_0000).contains(&process_fn_addr) {
                 let process_fn: ProcessEntryInputFn = unsafe { std::mem::transmute(process_fn_addr) };
                 let _ = crate::host::seh::call(
                     || {
@@ -3920,6 +4974,68 @@ mod ais_hooks {
     /// Discovers live `ServerCapturePointEntity` (`TypeInfo = 0x01BF_2E88`) positions in the active
     /// `ServerLevel` (`*(ctx + 0x04) + 0x04` = `EntityManager*`) and registers them as Conquest flags
     /// in `FrameBatcher`. Falls back to the midpoint between US/RU bases if no capture points exist.
+    /// Points at least `min_m` apart (on the ground plane) among `pts`, counted greedily.
+    fn distinct_points(pts: &[[f32; 3]], min_m: f32) -> usize {
+        let mut kept: Vec<[f32; 3]> = Vec::new();
+        for p in pts {
+            if kept
+                .iter()
+                .all(|q| (p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2) >= min_m * min_m)
+            {
+                kept.push(*p);
+            }
+        }
+        kept.len()
+    }
+
+    /// Each team's spawn area (round BOT-MODES-2): the middle of the team's spawn points from the spawn manager
+    /// (`0x006F_FE90`, the list the spawn screen offers), teams 1 ..= `teams`; a team with no readable spawn point is
+    /// left out.
+    fn team_spawn_centroids(teams: u16) -> Vec<[f32; 3]> {
+        let (holder, _) = server_context_ptrs();
+        if holder == 0 {
+            return Vec::new();
+        }
+        let spawn_mgr = guarded_u32(holder.wrapping_add(0x08)).unwrap_or(0) as usize;
+        if !crate::ptr::is_user_ptr(spawn_mgr) {
+            return Vec::new();
+        }
+        type GetTeamSpawnsFn = unsafe extern "fastcall" fn(usize, *mut c_void, u32) -> usize;
+        let get_spawns: GetTeamSpawnsFn = unsafe { std::mem::transmute(SPAWN_MGR_GET_TEAM_SPAWNS) };
+        let mut out = Vec::new();
+        for team in 1..=teams {
+            let mut ents: Vec<usize> = Vec::new();
+            let _ = crate::host::seh::call(
+                || {
+                    let vec_ptr = unsafe { get_spawns(spawn_mgr, std::ptr::null_mut(), u32::from(team)) };
+                    if !crate::ptr::is_user_ptr(vec_ptr) {
+                        return 1;
+                    }
+                    let begin = unsafe { *(vec_ptr as *const usize) };
+                    let end = unsafe { *((vec_ptr + 4) as *const usize) };
+                    if !crate::ptr::is_user_ptr(begin) || end <= begin || (end - begin) > 4096 {
+                        return 1;
+                    }
+                    for i in 0..(end - begin) / 4 {
+                        ents.push(unsafe { *((begin + i * 4) as *const usize) });
+                    }
+                    1
+                },
+                None,
+            );
+            let pos: Vec<[f32; 3]> = ents.into_iter().filter_map(read_entity_pos_fb).collect();
+            if !pos.is_empty() {
+                let n = pos.len() as f32;
+                out.push([
+                    pos.iter().map(|p| p[0]).sum::<f32>() / n,
+                    pos.iter().map(|p| p[1]).sum::<f32>() / n,
+                    pos.iter().map(|p| p[2]).sum::<f32>() / n,
+                ]);
+            }
+        }
+        out
+    }
+
     fn discover_live_capture_points() {
         type CtxFn = unsafe extern "cdecl" fn() -> usize;
         type CreateIterFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, usize);
@@ -3929,6 +5045,13 @@ mod ais_hooks {
         let iter_next: IterNextFn = unsafe { std::mem::transmute(ENTITY_ITER_NEXT) };
 
         let mut flags = Vec::new();
+        // Teams' base points (owned by a team and takeable only by it): Squad Deathmatch's four squads' bases.
+        let mut bases: Vec<[f32; 3]> = Vec::new();
+        // Round BOT-MODES-2: in Squad Deathmatch every point a squad starts owning is its base, whatever it may be
+        // taken by (live-train-2 MP_006SDM: points 0 / 2 / 3 / 4 owned by teams 4 / 1 / 2 / 3, takeable by nobody
+        // named, so they passed for four flags and the bases were never seen), and no point is a flag.
+        let sdm = read_live_mode().kind() == Some(crate::mode_state::ModeKind::SquadDeathmatch);
+        let mut neutral: Vec<[f32; 3]> = Vec::new();
         let mut iter_buf = [0u32; 8];
         let _ = crate::host::seh::call(
             || {
@@ -3963,8 +5086,10 @@ mod ais_hooks {
                         // A team's base point (owned by it and takeable only by it) is nobody's objective; any other
                         // point starts owned by its initial owner.
                         let data = guarded_u32(cp + 0x0C).unwrap_or(0) as usize;
+                        // Teams 1-4 (round BOT-12: Squad Deathmatch's bases belong to teams 3 and 4 too; read as
+                        // 1-2 only, they passed for neutral flags).
                         let side =
-                            |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=2).contains(t));
+                            |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=4).contains(t));
                         let (initial, only_by) = if crate::ptr::is_user_ptr(data) {
                             (side(guarded_u32(data + 0x120)), side(guarded_u32(data + 0x84)))
                         } else {
@@ -3974,7 +5099,12 @@ mod ais_hooks {
                             "opfor_nemesis: capture point {idx} at {pos_fb:?}: initial owner {initial:?}, takeable only by                              {only_by:?}, owner now {:?}",
                             guarded_u32(cp + 0x7C)
                         ));
-                        if initial.is_some() && initial == only_by {
+                        if initial.is_some() && (initial == only_by || sdm) {
+                            bases.push(pos_fb);
+                            continue;
+                        }
+                        if sdm {
+                            neutral.push(pos_fb);
                             continue;
                         }
                         flags.push(ConquestFlagSnap {
@@ -4013,6 +5143,57 @@ mod ais_hooks {
                 }
             }
             flags = reachable_flags(flags, linked.as_deref());
+        }
+
+        // Squad Deathmatch (round BOT-12): no flags, only the squads' bases. No fallback objective: the squads hunt,
+        // sweeping search points made from the bases (level data every player knows).
+        if flags.is_empty() && (bases.len() >= 3 || sdm) {
+            // Round BOT-MODES-2: MP_006SDM's four base points all read the same position (206, 104, 190), so the
+            // bases are the squads' spawn areas (each team's spawn points' middle, as the spawn screen shows them)
+            // when those spread over the map; the points' own positions otherwise.
+            let spawn_bases = team_spawn_centroids(crate::bot_squads::MAX_TEAMS);
+            let from = if distinct_points(&spawn_bases, 15.0) >= 3 {
+                "spawns"
+            } else {
+                "points"
+            };
+            if from == "spawns" {
+                bases = spawn_bases;
+            }
+            let mut search = search_points_from_bases(&bases);
+            // A point no squad owns (the middle's) is searched too.
+            for p in &neutral {
+                if search
+                    .iter()
+                    .all(|(q, _)| (p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2) >= 15.0 * 15.0)
+                {
+                    search.push((*p, 1.5));
+                }
+            }
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"search_points","bases":{},"from":"{from}","points":[{}]}}"#,
+                bases.len(),
+                search
+                    .iter()
+                    .map(|(p, w)| format!("[{:.1},{:.1},{:.1},{w}]", p[0], p[1], p[2]))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ));
+            let mut set = false;
+            if let Ok(mut g) = GLOBAL_ADAPTER.try_lock()
+                && let Some(a) = g.as_mut()
+            {
+                a.set_search_points_fb(&search);
+                set = true;
+            }
+            if let Ok(mut guard) = FRAME_BATCHER.try_lock()
+                && let Some(batcher) = guard.as_mut()
+            {
+                batcher.set_objectives(Vec::new(), Vec::new());
+            }
+            // Tried again at the next rediscovery when the adapter was busy.
+            LIVE_FLAGS_FOUND.store(set, Ordering::Relaxed);
+            return;
         }
 
         // The level's entities may not exist yet (the first discovery runs during the level load): the fallback
@@ -4066,7 +5247,7 @@ mod ais_hooks {
 
     // ---- Game squads (round BOT-SQ1) -------------------------------------------------------------------------
 
-    use crate::bot_squads::{CommandDisplay, GameMemory, SquadCalls, SquadPoller};
+    use crate::bot_squads::{GameMemory, SquadCalls, SquadPoller};
 
     /// Every player's squad fields, polled each server frame (`on_server_player_update`).
     static SQUAD_POLLER: Mutex<Option<SquadPoller>> = Mutex::new(None);
@@ -4126,6 +5307,108 @@ mod ais_hooks {
             .unwrap_or(0)
                 != 0
         }
+
+        /// 0x659400 with `leader` as the sender, both spot vectors empty, request type 0 and `target`: the server's
+        /// own order path for a squad leader (the callee pops 0x6C bytes: 4 + 0x30 + 0x30 + 4 + 4; ecx unused).
+        /// An empty fixed vector is begin = end = capacity = 0 (the handler only walks [begin, end) and frees
+        /// nothing), so no buffer of ours is ever touched.
+        fn place_order(&mut self, leader: usize, target: usize) -> bool {
+            if !crate::ptr::is_user_ptr(leader) || !crate::ptr::is_user_ptr(target) {
+                return false;
+            }
+            #[rustfmt::skip]
+            type OrderFn = unsafe extern "stdcall" fn(
+                u32,
+                u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32,
+                u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32,
+                u32,
+                u32,
+            );
+            let handler: OrderFn = unsafe { std::mem::transmute(crate::bot_squads::ORDER_HANDLER_FN) };
+            let (l, t) = (leader as u32, target as u32);
+            crate::host::seh::call(
+                || {
+                    #[rustfmt::skip]
+                    unsafe {
+                        handler(
+                            l,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0,
+                            t,
+                        )
+                    };
+                    1
+                },
+                None,
+            )
+            .unwrap_or(0)
+                != 0
+        }
+
+        /// What 0x659400 does for each enemy in its spot vector: 0x6B6A10(spotter, 2) on the enemy's controllables
+        /// (player vtable +0x2C, then +0x30 when it is another one); only across teams.
+        fn spot(&mut self, spotter: usize, enemy: usize) -> bool {
+            if !crate::ptr::is_user_ptr(spotter) || !crate::ptr::is_user_ptr(enemy) {
+                return false;
+            }
+            let (Some(st), Some(et)) = (
+                guarded_u32(spotter + crate::bot_squads::PLAYER_TEAM_OFFSET),
+                guarded_u32(enemy + crate::bot_squads::PLAYER_TEAM_OFFSET),
+            ) else {
+                return false;
+            };
+            if st == et {
+                return false;
+            }
+            type SpotFn = unsafe extern "fastcall" fn(usize, *mut c_void, usize, u32);
+            let spot_fn: SpotFn = unsafe { std::mem::transmute(crate::bot_squads::SPOT_FN) };
+            let ctrls = player_controllables(enemy);
+            let mut any = false;
+            for (i, &c) in ctrls.iter().enumerate() {
+                if c == 0 || (i == 1 && c == ctrls[0]) {
+                    continue;
+                }
+                any |= crate::host::seh::call(
+                    || {
+                        unsafe { spot_fn(c, std::ptr::null_mut(), spotter, crate::bot_squads::SPOT_KIND_ACTIVE) };
+                        1
+                    },
+                    None,
+                )
+                .unwrap_or(0)
+                    != 0;
+            }
+            any
+        }
+    }
+
+    /// A player's controllables (player vtable +0x2C and +0x30, thiscall, no args), SEH-guarded; 0 for none.
+    fn player_controllables(player: usize) -> [usize; 2] {
+        let mut out = [0usize; 2];
+        let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
+            return out;
+        };
+        for (slot, o) in crate::bot_squads::PLAYER_CONTROLLABLE_VSLOTS.iter().zip(out.iter_mut()) {
+            let Some(f) = guarded_u32(vt + slot).map(|f| f as usize) else {
+                continue;
+            };
+            if !crate::ptr::is_user_ptr(f) {
+                continue;
+            }
+            type GetFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
+            let get: GetFn = unsafe { std::mem::transmute(f) };
+            let mut got = 0usize;
+            let _ = crate::host::seh::call(
+                || {
+                    got = unsafe { get(player, std::ptr::null_mut()) };
+                    1
+                },
+                None,
+            );
+            *o = if crate::ptr::is_user_ptr(got) { got } else { 0 };
+        }
+        out
     }
 
     /// About once a second: the polled squads go to nemesis, its joins and leaders go into the game, bot leaders'
@@ -4146,9 +5429,27 @@ mod ais_hooks {
         };
         let now_s = adapter.manager().clock_s();
         let actions = adapter.sync_squads(poller, now_s);
-        let display = era_command_display();
-        for e in poller.execute(&actions, &mut LiveSquadCalls, display) {
+        let profile = active_command_profile();
+        BOT_SPOT_INPUT.store(profile.spots, Ordering::Relaxed);
+        for e in poller.execute(&actions, &mut LiveSquadCalls, profile) {
             crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        // Round BOT-11-14: the bots' spots / requests / claims, shown per the era's command profile; then the spots
+        // the game shows (humans', auto-spot, the bots' own) go back to the spotted players' enemies.
+        let comms = adapter.take_comms();
+        let done = poller.execute_comms(&comms, &mut LiveSquadCalls, profile, |a| adapter.pid_of_agent(a));
+        for e in done {
+            crate::host::log_line(&crate::bot_squads::bot_cmd_json(&e, now_s));
+        }
+        let shown = poller.spots_shown(&LiveMemory, player_controllables);
+        for &(team, pid) in &shown {
+            adapter.observe_game_spot(team, pid);
+        }
+        if !shown.is_empty() && frame.is_multiple_of(SQUAD_SYNC_EVERY * 10) {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_cmd","t":{now_s:.1},"kind":"spots_seen","n":{}}}"#,
+                shown.len()
+            ));
         }
         for o in poller.new_orders(&LiveMemory) {
             let verdict = adapter.observe_squad_order(&o, now_s);
@@ -4165,14 +5466,6 @@ mod ais_hooks {
         poller.end_poll();
     }
 
-    /// The display of squad commands for the active era (BOT-14 will read the user's choice; until then B1's
-    /// defaults).
-    fn era_command_display() -> CommandDisplay {
-        crate::host::active_mode()
-            .map(CommandDisplay::default_for)
-            .unwrap_or(CommandDisplay::Bfbc2Style)
-    }
-
     /// Per-server-frame hook on `ServerPlayer::update(float dt)` (`0x0057_8960`).
     /// Completely bypassed on Singleplayer (`start_type == 3 | 4`).
     unsafe extern "cdecl" fn on_server_player_update(player: usize, dt_bits: u32, _ret_addr: usize) {
@@ -4183,12 +5476,17 @@ mod ais_hooks {
 
         // Once the first MP ServerPlayer ticks, spawn our requested virtual ServerPlayers once.
         let want_bots = NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed);
-        if want_bots > 0
+        // Round BOT-12: with `bot_teams` auto, the bots wait for the mode's counters (Squad Deathmatch has four
+        // teams of four, Squad Rush two of four), at most MODE_WAIT_MAX updates.
+        let plan = (want_bots > 0 && !VIRTUAL_BOTS_SPAWNED.load(Ordering::Relaxed))
+            .then(|| bot_team_plan(want_bots, player))
+            .flatten();
+        if let Some(plan) = plan
             && VIRTUAL_BOTS_SPAWNED
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
                 .is_ok()
         {
-            spawn_virtual_server_players(want_bots);
+            spawn_virtual_server_players(&plan);
             LIVE_FLAGS_FOUND.store(false, Ordering::Relaxed);
             DISCOVERY_MISSES.store(0, Ordering::Relaxed);
             discover_live_capture_points();
@@ -4216,8 +5514,46 @@ mod ais_hooks {
                 .observe(&LiveMemory, player, ps.pid, human);
         }
         let is_virtual_bot = VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| s.contains(&player));
+        // Round SIM-6: the aim the game holds before this update's command (only with `[dev] host_contract`).
+        let contract_yaw = contract_yaw_read(player, &ps, is_virtual_bot);
         if human && SEAT_TAKEOVER.load(Ordering::Relaxed) {
             human_seat_takeover(player, &ps);
+        }
+        // EXIT-CRASH-FIX: the spawn gate's human is a player the bot set is known not to hold (a busy lock is not a
+        // human), and its team is the engine's (`+ 0xA8`), not the requested one. EXIT-CRASH-FIX-2: kept with the
+        // level generation it was read on (the generation is read first: a level load in between leaves the value
+        // on the old level, where it no longer counts).
+        // EXIT-CRASH-FIX-2 (review SF3): without the level-load detour, a new non-zero spawn holder is a new level.
+        if !LEVEL_HOOK_INSTALLED.load(Ordering::Relaxed) {
+            let (holder, _) = server_context_ptrs();
+            if HOLDER_FALLBACK.try_lock().is_ok_and(|mut f| f.changed(holder)) {
+                bump_level_generation("holder fallback, the level-load hook is missing", false, 0);
+            }
+        }
+        if !ps.is_ai && VIRTUAL_BOT_PLAYERS.try_lock().is_ok_and(|s| !s.contains(&player)) {
+            let level = level_generation();
+            let raw = guarded_u32(player.wrapping_add(PLAYER_TEAM_OFFSET)).unwrap_or(0);
+            // review EXIT-CRASH-FIX-2b S1: a different soldier on this level is a fresh join too (a restart may swap
+            // it within one update, never read dead). Only this update writes HUMAN_SOLDIER.
+            let soldier = if ps.alive {
+                call_player_soldier(player) as u32
+            } else {
+                0
+            };
+            // review EXIT-CRASH-FIX-2c F2: one human per generation; another such player restarts the record
+            let me = (u64::from(level) << 32) | u64::from(player as u32);
+            let same_player = HUMAN_PLAYER.swap(me, Ordering::AcqRel) == me;
+            let (kept, new_soldier) = if same_player {
+                crate::bot_squads::observe_soldier(HUMAN_SOLDIER.load(Ordering::Acquire), level, soldier)
+            } else {
+                // the first read of this player on this generation: its soldier is not "new"
+                crate::bot_squads::observe_soldier(u64::from(level) << 32, level, soldier)
+            };
+            HUMAN_SOLDIER.store(kept, Ordering::Release);
+            HUMAN_ENGINE_TEAM.store(crate::bot_squads::pack_human_team(level, raw), Ordering::Release);
+            let _ = HUMAN_LEVEL_FLAGS.try_update(Ordering::AcqRel, Ordering::Acquire, |f| {
+                Some(crate::bot_squads::observe_human(f, level, raw, ps.alive, new_soldier))
+            });
         }
         if human {
             human_vehicle_intent(&ps);
@@ -4245,11 +5581,13 @@ mod ais_hooks {
 
         // If a virtual bot is dead/unspawned, trigger a normal MP spawn at its team's spawn entity
         // (rate-limited to once every 90 ticks ≈ 3 seconds).
+        // EXIT-CRASH-FIX: not before the human's team join, and never again on a level where a spawn faulted. The
+        // gate is asked only when the bot's cooldown is due (EXIT-CRASH-FIX-2: not every tick for every dead bot); a
+        // closed gate re-asks after 15 ticks (~0.5 s) instead of costing the bot a whole 90-tick cooldown.
         if is_virtual_bot && !ps.alive && crate::bot_squads::is_playing_team(ps.team_id) {
-            let should_try = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
+            let due = if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
                 let c = cd.entry(player).or_insert(0);
                 if *c == 0 {
-                    *c = 90;
                     true
                 } else {
                     *c -= 1;
@@ -4258,8 +5596,14 @@ mod ais_hooks {
             } else {
                 false
             };
-            if should_try {
-                let _ = try_spawn_virtual_bot(player, ps.team_id, preferred_kit);
+            if due {
+                let go = spawn_gate_allows();
+                if let Ok(mut cd) = SPAWN_COOLDOWN_TICKS.try_lock() {
+                    cd.insert(player, if go { 90 } else { 15 });
+                }
+                if go {
+                    let _ = try_spawn_virtual_bot(player, ps.team_id, preferred_kit);
+                }
             }
         }
 
@@ -4295,19 +5639,61 @@ mod ais_hooks {
             primary_check(player, &ps);
         }
         let mut aim_target: Option<(u32, f32)> = None;
+        // BOT-45b: a seat's own guns (their magazine is the bot's reading; their shots are counted).
+        let seat_guns = if is_virtual_bot { seat_gun_step(&ps) } else { None };
+        let seat_class = if ps.alive && ps.in_vehicle {
+            let info = ps.seat.and_then(|(v, s)| cached_seat_info(v, s));
+            crate::bot_seats::seat_target_class(info.as_ref(), ps.domain)
+        } else {
+            None
+        };
+        let health = if ps.alive && !ps.in_vehicle {
+            read_soldier_health(call_player_soldier(player))
+        } else {
+            None
+        };
+        let mut contract_frame = None;
         let maybe_out = if let (Ok(mut batcher_guard), Ok(mut adapter_guard)) =
             (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock())
             && let (Some(batcher), Some(adapter)) = (batcher_guard.as_mut(), adapter_guard.as_mut())
         {
             super::lock_diag::held(1);
             refresh_mode(batcher, adapter);
+            // What every seated soldier is to the other side, bots and humans alike (round BOT-TARGET-DOMAIN-2: the
+            // seat's DICE data, `crate::bot_seats::seat_target_class`; an open seat is a rifleman's target).
+            if crate::bot_squads::is_playing_team(ps.team_id) {
+                adapter.set_seat_class(ps.pid, seat_class);
+            }
             if is_virtual_bot {
+                let armed = seat_guns.as_ref().is_some_and(|g| g.armed);
                 adapter.set_weapon_reading(
                     ps.pid,
-                    weapons
-                        .as_ref()
-                        .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand),
+                    if armed {
+                        seat_guns.as_ref().and_then(|g| g.reading)
+                    } else {
+                        weapons
+                            .as_ref()
+                            .and_then(crate::weapon_state::SoldierWeapons::reading_in_hand)
+                    },
                 );
+                adapter.set_seat_gun(ps.pid, armed);
+                // Round BOT-TARGET-DOMAIN(-2): its launcher's rounds, its kit's and seat's DICE AI data, its mines.
+                adapter.set_launcher_rounds(ps.pid, weapons.as_ref().and_then(crate::weapon_state::launcher_rounds));
+                adapter.set_kit_arms(ps.pid, weapons.as_ref().and_then(crate::weapon_state::kit_arms));
+                adapter.set_mine_rounds(ps.pid, weapons.as_ref().and_then(crate::weapon_state::mine_rounds));
+                adapter.set_seat_arms(ps.pid, seat_guns.as_ref().and_then(|g| g.arms));
+                if ps.alive
+                    && COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0
+                    && let Some(line) = adapter.target_line(ps.pid, seat_clock_s())
+                {
+                    crate::host::log_line(&line);
+                }
+                if ps.alive
+                    && ps.in_vehicle
+                    && let Some(line) = adapter.overwatch_line(ps.pid, seat_clock_s())
+                {
+                    crate::host::log_line(&line);
+                }
                 let st = adapter.combat_state(ps.pid);
                 aim_target = st
                     .and_then(|st| st.threat)
@@ -4341,8 +5727,12 @@ mod ais_hooks {
                 LIVE_TEAM2_TICKETS.load(Ordering::Relaxed),
             );
             batcher.observe_cues(ps.pid, ps.cues);
+            batcher.observe_health(ps.pid, health);
+            contract_frame = Some(batcher.frames_stepped());
             if is_virtual_bot {
                 seat_eye_step(adapter, &ps);
+                craft_step(adapter, &ps);
+                cover_step(adapter, &ps, seat_clock_s());
             }
             if CAUSEWAY_ACTIVE.load(Ordering::Relaxed) {
                 causeway_after_observe(batcher, adapter, player, &ps, dt);
@@ -4414,14 +5804,28 @@ mod ais_hooks {
                 inp.as_ref(),
                 weapons.as_ref(),
                 aim_target,
+                health,
             );
         }
 
+        let mut contract_cmd = None;
         if is_virtual_bot && let Some(BotControlOutput::DirectInput(mut inp)) = maybe_out {
             if ps.alive && !ps.in_vehicle {
+                // The launcher (round BOT-TARGET-DOMAIN) is not a gadget for the hands: its own switch.
+                let want_launcher = inp.desired_slot == Some(nemesis_ai::SLOT_LAUNCHER);
+                // The AT mines (round BOT-TARGET-DOMAIN-2): their own switch too.
+                let want_mine = inp.desired_slot == Some(nemesis_ai::SLOT_AT_MINE);
+                if want_launcher || want_mine {
+                    inp.desired_slot = None;
+                }
                 hands_step(&mut inp, ps.pid, now);
                 if let Some(w) = weapons.as_ref() {
-                    sidearm_step(&inp, ps.pid, now, w, call_player_soldier(player));
+                    let soldier = call_player_soldier(player);
+                    let busy = launcher_step(&mut inp, ps.pid, now, w, soldier, want_launcher)
+                        || mine_step(&mut inp, ps.pid, now, w, soldier, want_mine);
+                    if !busy {
+                        sidearm_step(&inp, ps.pid, now, w, call_player_soldier(player));
+                    }
                 }
             }
             fall_step(&mut inp, &ps, now);
@@ -4441,10 +5845,313 @@ mod ais_hooks {
             if hold_fire {
                 // A turret fires only when it points near the bot's aim (round BOT-16).
                 inp.fire_primary = false;
+                inp.fire_secondary = false;
+            }
+            // BOT-45b: a seat's gun on `EiaAltFire` (a coaxial gun) fires with the main gun's trigger: each gun
+            // reads its own input, and a seat that has one there gets it pressed too. Round BOT-TARGET-DOMAIN-2: a
+            // seat whose guns' DICE data read is told which trigger by Nemesis (the gun of use), so not coupled.
+            if inp.fire_primary && seat_guns.as_ref().is_some_and(|g| g.alt_fire && g.arms.is_none()) {
+                inp.fire_secondary = true;
+            }
+            lcvp_step(&ps, &inp);
+            // Round SIM-6: what this update commands (the stance before the pose button's own logic).
+            contract_cmd =
+                (HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) > 0).then(|| crate::host_contract::Commanded {
+                    stance: if inp.prone { 2 } else { u8::from(inp.crouch) },
+                    yaw: inp.aim_yaw_rad,
+                    enter: match act {
+                        crate::bot_seats::SeatAct::Enter { vehicle, seat } => Some((vehicle, seat)),
+                        _ => None,
+                    },
+                    switch: match act {
+                        crate::bot_seats::SeatAct::Switch { seat } => Some(seat),
+                        _ => None,
+                    },
+                    exit: matches!(act, crate::bot_seats::SeatAct::Exit { .. }),
+                    chute: inp.deploy_parachute,
+                });
+            if ps.alive && !ps.in_vehicle {
+                pose_step(&mut inp, &ps, now);
             }
             push_virtual_player_input(player, dt, &inp, bits);
             run_seat_act(player, ps.pid, act, event);
         }
+        if HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) > 0 {
+            let reads = crate::host_contract::Reads {
+                pid: ps.pid,
+                team: ps.team_id,
+                bot: is_virtual_bot,
+                alive: ps.alive,
+                in_vehicle: ps.in_vehicle,
+                seat: ps.seat,
+                seat_class: (ps.alive && ps.in_vehicle).then_some(seat_class.is_some()),
+                pos: ps.pos_fb,
+                pose: ps.cues.pose,
+                yaw: contract_yaw,
+                health,
+                mag: weapons.as_ref().and_then(|w| {
+                    w.reading_in_hand().map(|r| crate::host_contract::Mag {
+                        slot: w.current,
+                        in_mag: r.in_mag,
+                        capacity: r.capacity,
+                    })
+                }),
+            };
+            contract_step(now, &reads, contract_frame, contract_cmd.as_ref());
+        }
+    }
+
+    // ---- The host contract (round SIM-6, `crate::host_contract`) ----------------------------------------------
+
+    static HOST_CONTRACT: Mutex<Option<crate::host_contract::HostContract>> = Mutex::new(None);
+
+    /// Set: the next update starts a fresh host contract (tracks, counters and a new header line).
+    static HOST_CONTRACT_RESET: AtomicBool = AtomicBool::new(false);
+    /// The level (its entity owner) the host contract was last fed on.
+    static HOST_CONTRACT_LEVEL: AtomicUsize = AtomicUsize::new(0);
+
+    /// A fresh host contract for the next level (round SIM-6 review: `init_global` and a level change); taken by the
+    /// next `contract_step`, so the hook path never waits on the lock.
+    pub(super) fn reset_host_contract() {
+        HOST_CONTRACT_RESET.store(true, Ordering::Relaxed);
+    }
+    /// `ServerSoldierEntity` -> its aim (`+4`: the aim yaw the movement builder `0x006A_57F0` reads; BOT-MOVE1).
+    const SOLDIER_AIM_OFFSET: usize = 0x29C;
+
+    /// A bot's aim yaw as the game holds it before this update's command; `None` unless `[dev] host_contract` is on
+    /// and the bot is alive on foot.
+    fn contract_yaw_read(player: usize, ps: &PlayerSnapRaw, bot: bool) -> Option<f32> {
+        if !bot || !ps.alive || ps.in_vehicle || HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let soldier = call_player_soldier(player);
+        if soldier < 0x1_0000 || guarded_u32(soldier) != Some(SERVER_SOLDIER_VTABLE) {
+            return None;
+        }
+        let aim = guarded_u32(soldier.wrapping_add(SOLDIER_AIM_OFFSET))? as usize;
+        if aim < 0x1_0000 {
+            return None;
+        }
+        guarded_u32(aim.wrapping_add(4))
+            .map(f32::from_bits)
+            .filter(|y| y.is_finite())
+    }
+
+    /// One player update into the host contract; its line when due (the objectives and the foot mesh need the
+    /// batcher and the adapter: when either is busy the line waits for the next update).
+    fn contract_step(
+        now: f32,
+        reads: &crate::host_contract::Reads,
+        frame: Option<u64>,
+        cmd: Option<&crate::host_contract::Commanded>,
+    ) {
+        let every = HOST_CONTRACT_EVERY_S.load(Ordering::Relaxed);
+        let Ok(mut g) = HOST_CONTRACT.try_lock() else {
+            return;
+        };
+        if HOST_CONTRACT_RESET.swap(false, Ordering::Relaxed) {
+            *g = None;
+        }
+        let hc = match g.as_mut() {
+            Some(hc) => hc,
+            None => {
+                let hc = crate::host_contract::HostContract::new(every as f32);
+                crate::host::log_line(&hc.header_line(
+                    NEMESIS_VIRTUAL_BOT_COUNT.load(Ordering::Relaxed),
+                    (ADAPTER_BOUNDS_MIN_FB, ADAPTER_BOUNDS_MAX_FB),
+                ));
+                g.insert(hc)
+            }
+        };
+        if let Some(f) = frame {
+            hc.note_frame(f, now);
+        }
+        hc.observe(now, reads, cmd);
+        if !hc.line_due(now) {
+            return;
+        }
+        let (Ok(bg), Ok(ag)) = (FRAME_BATCHER.try_lock(), GLOBAL_ADAPTER.try_lock()) else {
+            return;
+        };
+        let obj = bg
+            .as_ref()
+            .map_or_else(|| "null".to_string(), FrameBatcher::objectives_json);
+        drop(bg);
+        let mut mesh = BTreeMap::new();
+        if let Some(nav) = ag.as_ref().and_then(|a| a.causeway()) {
+            for (pid, p) in hc.mesh_candidates() {
+                let near = nav
+                    .nearest_foot(fb_to_nemesis(p), crate::host_contract::MESH_SEARCH_M)
+                    .map(|n| crate::host_contract::mesh_offset(p, nemesis_to_fb(n)));
+                mesh.insert(pid, near);
+            }
+        }
+        drop(ag);
+        let line = hc.take_line(now, &mesh, &obj);
+        drop(g);
+        crate::host::log_line(&line);
+    }
+
+    // ---- Cover and stance (round BOT-44) ---------------------------------------------------------------------
+
+    /// Each bot's cover phase as last seen alive (its `bot_cover` death line reads it: Nemesis forgets the spot
+    /// once it sees the death).
+    static COVER_SEEN: Mutex<BTreeMap<u32, &'static str>> = Mutex::new(BTreeMap::new());
+    /// Each bot's pose button (`crate::pose_ctl`).
+    static POSE_CTL: Mutex<BTreeMap<u32, crate::pose_ctl::PoseCtl>> = Mutex::new(BTreeMap::new());
+
+    /// The cover events as `bot_cover` lines (with `[dev] bot_combat_log`), and the bot's phase for its death line.
+    fn cover_step(adapter: &mut OpforNemesisAdapter, ps: &PlayerSnapRaw, now: f32) {
+        let lines = adapter.cover_lines(now);
+        if COMBAT_LOG_EVERY_S.load(Ordering::Relaxed) > 0 {
+            for l in &lines {
+                crate::host::log_line(l);
+            }
+        }
+        if ps.alive
+            && let Ok(mut m) = COVER_SEEN.try_lock()
+        {
+            let phase = adapter.cover_of(ps.pid).map_or("none", |c| c.phase.name());
+            m.insert(ps.pid, phase);
+        }
+    }
+
+    /// The bot's phase as last seen alive.
+    fn cover_seen(pid: u32) -> &'static str {
+        COVER_SEEN
+            .try_lock()
+            .ok()
+            .and_then(|m| m.get(&pid).copied())
+            .unwrap_or("none")
+    }
+
+    /// The pose button from the wanted stance and the read pose (`crate::pose_ctl`).
+    fn pose_step(inp: &mut FrostbiteEntryInputState, ps: &PlayerSnapRaw, now: f32) {
+        if let Ok(mut m) = POSE_CTL.try_lock() {
+            let c = m.entry(ps.pid).or_default();
+            inp.crouch = c.step(
+                inp.crouch,
+                ps.cues.pose.map(|p| u8::try_from(p).unwrap_or(u8::MAX)),
+                now,
+            );
+        }
+    }
+
+    /// The bot's pose button counters: (presses, seconds the read pose differed from the wanted one).
+    fn pose_counters(pid: u32) -> Option<(u32, f32)> {
+        POSE_CTL
+            .try_lock()
+            .ok()
+            .and_then(|m| m.get(&pid).map(|c| (c.presses, c.mismatch_s)))
+    }
+
+    // ---- Aircraft and boats (round BOT-15, `crate::craft`) -----------------------------------------------------
+
+    /// Per vehicle: its motion (velocity from successive positions).
+    static CRAFT_MOTION: Mutex<BTreeMap<usize, crate::craft::Motion>> = Mutex::new(BTreeMap::new());
+    /// Per vehicle: (read at, occupied seats, seats), refreshed every second.
+    static CRAFT_CREW: Mutex<BTreeMap<usize, (f32, u8, u8)>> = Mutex::new(BTreeMap::new());
+    /// Per piloting bot: the vehicle and its `bot_air` log state.
+    static AIR_LOGS: Mutex<BTreeMap<u32, (usize, crate::craft::AirLog)>> = Mutex::new(BTreeMap::new());
+    /// Landing craft releases asked for by bot drivers.
+    static LCVP_WATCH: Mutex<Option<crate::craft::LcvpWatch>> = Mutex::new(None);
+    /// `bot_air` periodic lines, seconds.
+    const AIR_LOG_EVERY_S: f32 = 2.0;
+
+    fn craft_crew(vehicle: usize, now: f32) -> (u8, u8) {
+        let Ok(mut g) = CRAFT_CREW.try_lock() else {
+            return (1, 1);
+        };
+        if let Some(&(t, crew, seats)) = g.get(&vehicle)
+            && now - t < 1.0
+        {
+            return (crew, seats);
+        }
+        let seats = live_seats(vehicle);
+        let crew = seats.iter().filter(|s| s.occupant != 0).count();
+        let v = (
+            u8::try_from(crew).unwrap_or(u8::MAX),
+            u8::try_from(seats.len()).unwrap_or(u8::MAX),
+        );
+        if g.len() > 512 {
+            g.clear();
+        }
+        g.insert(vehicle, (now, v.0, v.1));
+        v
+    }
+
+    /// Hands a seated bot's craft (a helicopter, aeroplane or boat it sits in) to nemesis's pilot, and logs what a
+    /// piloting bot does (`bot_air`).
+    fn craft_step(adapter: &mut OpforNemesisAdapter, ps: &PlayerSnapRaw) {
+        let now = seat_clock_s();
+        let state = (|| {
+            if !ps.alive {
+                return None;
+            }
+            let (vehicle, _) = ps.seat?;
+            let kind = crate::craft::craft_kind(ps.domain)?;
+            let m = read_entity_matrix_fb(vehicle)?;
+            let vel = CRAFT_MOTION.try_lock().ok().map_or(Vec3::ZERO, |mut g| {
+                if g.len() > 512 {
+                    g.clear();
+                }
+                g.entry(vehicle).or_default().sample([m[12], m[13], m[14]], now)
+            });
+            let (crew, seats) = craft_crew(vehicle, now);
+            let landing = read_entity_name_sid(vehicle).is_some_and(|s| crate::craft::is_landing_craft(&s));
+            Some((vehicle, crate::craft::craft_state(kind, &m, vel, crew, seats, landing)))
+        })();
+        adapter.set_craft(ps.pid, state.map(|s| s.1));
+        let Ok(mut logs) = AIR_LOGS.try_lock() else {
+            return;
+        };
+        let (Some((vehicle, st)), Some((po, flips))) = (state, adapter.pilot_output(ps.pid)) else {
+            logs.remove(&ps.pid);
+            if state.is_none()
+                && let Ok(mut w) = LCVP_WATCH.try_lock()
+            {
+                w.get_or_insert_with(Default::default).left(ps.pid);
+            }
+            return;
+        };
+        let entry = logs.entry(ps.pid).or_insert((vehicle, crate::craft::AirLog::default()));
+        if entry.0 != vehicle {
+            *entry = (vehicle, crate::craft::AirLog::default());
+        }
+        for line in crate::craft::air_lines(&mut entry.1, now, ps.pid, vehicle, &st, &po, flips, AIR_LOG_EVERY_S) {
+            crate::host::log_line(&line);
+        }
+    }
+
+    /// A bot driving BF1943's landing craft opens its throttle: the host releases the cradle, as for the human
+    /// (BF43-RE-01; the release is the host's spawner hook).
+    fn lcvp_step(ps: &PlayerSnapRaw, inp: &FrostbiteEntryInputState) {
+        let Some((boat, 0)) = ps.seat else {
+            return;
+        };
+        if ps.domain != LocomotionDomain::Naval {
+            return;
+        }
+        let throttle = inp.vehicle_throttle.abs().max(inp.move_forward.abs());
+        let ask = LCVP_WATCH.try_lock().is_ok_and(|mut w| {
+            w.get_or_insert_with(Default::default)
+                .should_request(ps.pid, boat, true, throttle)
+        });
+        if !ask || !read_entity_name_sid(boat).is_some_and(|s| crate::craft::is_landing_craft(&s)) {
+            return;
+        }
+        let Some(pos) = read_entity_pos_fb(boat) else {
+            return;
+        };
+        let queued = crate::host::request_lcvp_release(pos);
+        crate::host::log_line(&format!(
+            r#"{{"ev":"bot_air","t":{:.1},"pid":{},"vehicle":"{boat:#x}","kind":"boat","event":"lcvp_release","queued":{queued},"pos":[{:.1},{:.1},{:.1}]}}"#,
+            seat_clock_s(),
+            ps.pid,
+            pos[0],
+            pos[1],
+            pos[2]
+        ));
     }
 
     // ---- Seats (round BOT-LIVE1, `crate::bot_seats`) --------------------------------------------------------
@@ -4465,7 +6172,9 @@ mod ais_hooks {
     /// The occupant id the planner sees on the seat held for a human walking to the vehicle (BOT-16).
     const HUMAN_HOLD_OCCUPANT: u32 = 0xFFFE;
     /// The planner's vehicles this scan: address, position, team (for the humans-first hold).
-    static PLANNER_VEHICLES: Mutex<Vec<(usize, [f32; 3], Option<u16>)>> = Mutex::new(Vec::new());
+    static PLANNER_VEHICLES: Mutex<Vec<PlannerVehicle>> = Mutex::new(Vec::new());
+    /// One planner vehicle: address, position, team.
+    type PlannerVehicle = (usize, [f32; 3], Option<u16>);
     /// The human's vehicle intent (`crate::bot_seats::HumanIntent`) and the vehicle it holds (0: none).
     static HUMAN_INTENT: Mutex<Option<crate::bot_seats::HumanIntent>> = Mutex::new(None);
     static HUMAN_HELD_VEHICLE: AtomicUsize = AtomicUsize::new(0);
@@ -4539,7 +6248,9 @@ mod ais_hooks {
     /// dies, when their seat changes (vehicle address and seat index), and every 5 s, with team and position, so a
     /// live test can measure where a team spawns and what an LCVP exit does.
     fn human_trace(ps: &PlayerSnapRaw) {
-        static LAST: Mutex<Option<(bool, Option<(usize, u8)>, f32)>> = Mutex::new(None);
+        /// The last trace: alive, the seat (vehicle, index), the time of the last periodic line.
+        type Last = (bool, Option<(usize, u8)>, f32);
+        static LAST: Mutex<Option<Last>> = Mutex::new(None);
         if !HUMAN_TRACE.load(Ordering::Relaxed) {
             return;
         }
@@ -4648,7 +6359,9 @@ mod ais_hooks {
     }
 
     /// Per (vehicle, seat): the turret rig (`crate::turret`), refreshed every few seconds.
-    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), (f32, crate::turret::Rig, bool)>> = Mutex::new(BTreeMap::new());
+    static TURRET_RIGS: Mutex<BTreeMap<(usize, u8), TurretRigEntry>> = Mutex::new(BTreeMap::new());
+    /// One turret rig entry: when it was read, the rig, and whether it is valid.
+    type TurretRigEntry = (f32, crate::turret::Rig, bool);
     /// Per bot: (vehicle, seat, its aim loops).
     static TURRET_AIM: Mutex<BTreeMap<usize, (usize, u8, crate::turret::TurretAim, u32)>> = Mutex::new(BTreeMap::new());
 
@@ -4717,6 +6430,198 @@ mod ais_hooks {
             fw[0] * m[1] + fw[1] * m[5] + fw[2] * m[9],
             fw[0] * m[2] + fw[1] * m[6] + fw[2] * m[10],
         ])
+    }
+
+    /// Per vehicle: (read at, each gun with the seat it belongs to), refreshed every few seconds (round BOT-45b).
+    static VEHICLE_GUNS: Mutex<BTreeMap<usize, (f32, crate::vehicle_weapons::OwnedGuns)>> = Mutex::new(BTreeMap::new());
+    /// Vehicles whose next guns read is logged even when unchanged (a crew just boarded; round BOT-MODES-2).
+    static GUNS_FORCE_LOG: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
+    /// Per (vehicle, gun index): (last read, its shot counter).
+    static GUN_SHOTS: Mutex<BTreeMap<(usize, u8), (f32, crate::vehicle_weapons::ShotCounter)>> =
+        Mutex::new(BTreeMap::new());
+
+    /// A vehicle's guns and their seats (`crate::vehicle_weapons`), logged once per vehicle.
+    fn vehicle_guns(vehicle: usize) -> crate::vehicle_weapons::OwnedGuns {
+        let now = seat_clock_s();
+        if let Ok(g) = VEHICLE_GUNS.try_lock()
+            && let Some((t, v)) = g.get(&vehicle)
+            && now - t < 10.0
+        {
+            return v.clone();
+        }
+        let seats = live_seats(vehicle);
+        let read = seats.first().and_then(|s0| {
+            let b = crate::turret::read_block(&LiveMemory, s0.ptr)?;
+            let rotors = crate::turret::rotors(&LiveMemory, &b);
+            let mut seat_comps =
+                vec![crate::turret::NO_PARENT; seats.iter().map(|s| usize::from(s.index) + 1).max().unwrap_or(0)];
+            for s in &seats {
+                if let Some(c) = guarded_u8(s.ptr + crate::turret::COMPONENT_INDEX) {
+                    seat_comps[usize::from(s.index)] = c;
+                }
+            }
+            let rigs: Vec<crate::turret::Rig> = (0..seat_comps.len())
+                .map(|s| crate::turret::rig_for_seat(&b.parents, &rotors, &seat_comps, s as u8))
+                .collect();
+            let guns = crate::vehicle_weapons::guns(&LiveMemory, &b);
+            Some((
+                crate::vehicle_weapons::owned_guns(&b.parents, &rigs, &seat_comps, &guns),
+                guns.len(),
+            ))
+        });
+        let (owned, n_guns) = read.unwrap_or_default();
+        if let Ok(mut g) = VEHICLE_GUNS.try_lock() {
+            // Logged when the read changes, not only the first time (round BOT-MODES: MP_004's vehicles were read
+            // at 6 s, before their weapons existed, and the train only ever saw that first "guns 0").
+            let forced = GUNS_FORCE_LOG.try_lock().is_ok_and(|mut f| f.remove(&vehicle));
+            if forced || g.get(&vehicle).is_none_or(|(_, old)| *old != owned) {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{now:.1},"kind":"guns","vehicle":"{vehicle:#x}","guns":{n_guns},"owned":[{}]}}"#,
+                    owned
+                        .iter()
+                        .map(|(s, g)| format!(r#"{{"i":{},"seat":{s},"eia":{}}}"#, g.index, g.fire_eia))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ));
+            }
+            g.insert(vehicle, (now, owned.clone()));
+        }
+        owned
+    }
+
+    /// The gunner's seats of a vehicle: seats other than the driver's with a gun of their own.
+    fn gunner_seats(vehicle: usize) -> Vec<u8> {
+        let mut s: Vec<u8> = vehicle_guns(vehicle)
+            .into_iter()
+            .map(|(s, _)| s)
+            .filter(|&s| s != 0)
+            .collect();
+        s.dedup();
+        s
+    }
+
+    /// A seated bot's own guns this frame.
+    struct SeatGuns {
+        /// The seat has a gun of its own.
+        armed: bool,
+        /// The first gun's magazine (the one on `EiaFire`).
+        reading: Option<nemesis_ai::WeaponReading>,
+        /// One of its guns reads `EiaAltFire`.
+        alt_fire: bool,
+        /// Its guns as DICE's AI rates them (round BOT-TARGET-DOMAIN-2; `None`: unread).
+        arms: Option<nemesis_ai::SeatArms>,
+    }
+
+    /// Reads a seated bot's guns (`crate::vehicle_weapons`) and counts their shots (`bot_veh` kind `shot`). `None`
+    /// on foot, dead, or in a seat where the soldier keeps his own weapon.
+    fn seat_gun_step(ps: &PlayerSnapRaw) -> Option<SeatGuns> {
+        let (vehicle, seat_no) = ps.seat?;
+        if !ps.alive || cached_seat_kind(vehicle, seat_no) == Some(crate::bot_seats::SeatKind::Soldier) {
+            return None;
+        }
+        let guns = crate::vehicle_weapons::seat_guns(&vehicle_guns(vehicle), seat_no);
+        let now = seat_clock_s();
+        let mut reading = None;
+        for (k, g) in guns.iter().enumerate() {
+            let Some(st) = crate::vehicle_weapons::gun_state(&LiveMemory, g) else {
+                continue;
+            };
+            if k == 0 {
+                reading = st.ammo.and_then(|a| a.reading());
+            }
+            let Ok(mut m) = GUN_SHOTS.try_lock() else {
+                continue;
+            };
+            let e = m.entry((vehicle, g.index)).or_default();
+            if now - e.0 > 1.0 {
+                e.1.forget();
+            }
+            e.0 = now;
+            if e.1.observe(st.shot_bit) {
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{now:.1},"pid":{},"kind":"shot","vehicle":"{vehicle:#x}","seat":{seat_no},"gun":{},"eia":{},"shots":{},"in_mag":{},"heat":{:.2},"overheated":{}}}"#,
+                    ps.pid,
+                    g.index,
+                    g.fire_eia,
+                    e.1.shots,
+                    st.ammo.map_or(-1, |a| i64::from(a.in_mag)),
+                    st.heat,
+                    st.overheated,
+                ));
+            }
+        }
+        Some(SeatGuns {
+            armed: !guns.is_empty(),
+            reading,
+            alt_fire: guns.iter().any(|g| g.fire_eia == EIA_ALT_FIRE as u32),
+            arms: crate::vehicle_weapons::seat_arms(&guns),
+        })
+    }
+
+    /// Vehicles whose gunner's seats were handed to causeway.
+    static GUNNER_SEATS_SET: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+    /// The team-need values last handed to causeway.
+    static NEED_LAST: Mutex<Vec<(EntityId, u32)>> = Mutex::new(Vec::new());
+
+    /// Once a second (round BOT-45b): each registered vehicle's gunner's seats to causeway (once), and each
+    /// vehicle's value by team need (`crate::causeway_nav::team_need_values`), logged when it changes.
+    fn vehicle_need_step(batcher: &mut FrameBatcher, adapter: &OpforNemesisAdapter) {
+        let Some(nav) = adapter.causeway() else {
+            return;
+        };
+        let mut needs = Vec::new();
+        let tracked: Vec<(EntityId, usize, String, u16, Vec<u8>)> = batcher
+            .tracker_mut()
+            .vehicles()
+            .filter(|v| v.alive && v.registered)
+            .map(|v| {
+                (
+                    v.entity,
+                    v.ptr,
+                    v.name_sid.clone(),
+                    v.team,
+                    v.seats.keys().copied().collect(),
+                )
+            })
+            .collect();
+        for (entity, ptr, sid, team, occupied) in tracked {
+            let Some(kind) = crate::causeway_nav::Bc2Vehicle::from_name_sid(&sid) else {
+                continue;
+            };
+            let guns = vehicle_guns(ptr);
+            let gunners = gunner_seats(ptr);
+            if !gunners.is_empty() && GUNNER_SEATS_SET.try_lock().is_ok_and(|mut s| s.insert(entity.index())) {
+                let ok = nav.set_gunner_seats(entity, &gunners);
+                crate::host::log_line(&format!(
+                    r#"{{"ev":"bot_veh","t":{:.1},"kind":"gunner_seats","vehicle":"{ptr:#x}","seats":{gunners:?},"ok":{ok}}}"#,
+                    seat_clock_s()
+                ));
+            }
+            needs.push(crate::causeway_nav::VehicleNeed {
+                entity,
+                team,
+                kind,
+                driver: occupied.contains(&0),
+                free_gun_seats: gunners.iter().filter(|s| !occupied.contains(s)).count() as u32,
+                armed: !guns.is_empty(),
+            });
+        }
+        let values = crate::causeway_nav::team_need_values(&needs);
+        nav.set_vehicle_values(&values);
+        if let Ok(mut last) = NEED_LAST.try_lock()
+            && *last != values
+        {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_veh","t":{:.1},"kind":"need","values":[{}]}}"#,
+                seat_clock_s(),
+                values
+                    .iter()
+                    .map(|(e, w)| format!("[{},{w}]", e.index()))
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ));
+            *last = values;
+        }
     }
 
     /// Where a seated bot looks from (round BOT-45): its seat's gun (the rig's elevation rotor, else its traverse
@@ -4788,6 +6693,18 @@ mod ais_hooks {
         ));
     }
 
+    /// A seat's data from the scan's seat tables (`None` until the vehicle is scanned; round BOT-TARGET-DOMAIN-2).
+    fn cached_seat_info(vehicle: usize, seat_no: u8) -> Option<SeatInfo> {
+        SEAT_CACHE
+            .try_lock()
+            .ok()?
+            .get(&vehicle)?
+            .1
+            .iter()
+            .find(|i| i.index == seat_no)
+            .copied()
+    }
+
     /// A seat's kind from the scan's seat tables (`None` until the vehicle is scanned).
     fn cached_seat_kind(vehicle: usize, seat_no: u8) -> Option<crate::bot_seats::SeatKind> {
         SEAT_CACHE
@@ -4825,7 +6742,10 @@ mod ais_hooks {
             zero[i] = (e, 0.0);
         }
         let gun = GUNS.try_lock().ok().is_some_and(|g| g.contains_key(&seat.0));
-        let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) {
+        // An aircraft's pilot seat flies with pitch and roll; a rotor there would read the same axes (round BOT-15).
+        let air_pilot =
+            seat.1 == 0 && matches!(inp.domain, LocomotionDomain::RotaryAir | LocomotionDomain::FixedWingAir);
+        let rig = if kind == Some(crate::bot_seats::SeatKind::Soldier) || air_pilot {
             crate::turret::Rig::default()
         } else {
             turret_rig(seat.0, seat.1)
@@ -4962,6 +6882,16 @@ mod ais_hooks {
             SeatAct::None | SeatAct::HoldChangeVehicle | SeatAct::PressChangeVehicle => None,
         };
         if let Some(e) = event {
+            // Round BOT-MODES-2: a new crew re-reads its vehicle's guns and logs them (live-train-2 m2: the
+            // vehicle's one guns line was its 8 s read; the line was logged only on a change).
+            if e.kind == "seated" {
+                if let Ok(mut g) = VEHICLE_GUNS.try_lock() {
+                    g.remove(&e.vehicle);
+                }
+                if let Ok(mut f) = GUNS_FORCE_LOG.try_lock() {
+                    f.insert(e.vehicle);
+                }
+            }
             crate::host::log_line(&crate::bot_seats::bot_veh_json(seat_clock_s(), pid, &e, ok));
         }
     }
@@ -5358,6 +7288,9 @@ mod ais_hooks {
                     f.ambiguous,
                 ));
             }
+            if frame.is_multiple_of(30) {
+                vehicle_need_step(batcher, adapter);
+            }
             // Live-run telemetry (docs/dev/how-to/run-a-live-bot-test.md): every occupied vehicle's pose twice a
             // second; speeds, rates and braking come from consecutive lines offline.
             if cfg.event_log && frame.is_multiple_of(15) {
@@ -5399,6 +7332,27 @@ mod ais_hooks {
                 batcher.tracker_mut().seat(seated_vehicle, seat as u8, ps.pid);
             }
         }
+    }
+
+    /// The server level load's entry (round EXIT-CRASH-FIX-2): every register and the flags kept, the counter
+    /// bumped, then the original.
+    unsafe extern "cdecl" fn on_server_level_load_entry() {
+        // the spawn holder at the load's start (SEH-guarded reads; review EXIT-CRASH-FIX-2c F1)
+        super::on_server_level_load(server_context_ptrs().0 as u32);
+    }
+
+    #[unsafe(naked)]
+    unsafe extern "C" fn server_level_load_entry() {
+        std::arch::naked_asm!(
+            "pushad",
+            "pushfd",
+            "call {cb}",
+            "popfd",
+            "popad",
+            "jmp dword ptr [{tramp}]",
+            cb = sym on_server_level_load_entry,
+            tramp = sym TRAMP_SERVER_LEVEL_LOAD,
+        );
     }
 
     #[unsafe(naked)]
@@ -5547,13 +7501,13 @@ mod ais_hooks {
         let Some(vt) = guarded_u32(player).map(|v| v as usize) else {
             return 0;
         };
-        if vt < 0x0040_0000 || vt > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&vt) {
             return 0;
         }
         let Some(fn_addr) = guarded_u32(vt.wrapping_add(0x2C)).map(|v| v as usize) else {
             return 0;
         };
-        if fn_addr < 0x0040_0000 || fn_addr > 0x01D2_0000 {
+        if !(0x0040_0000..=0x01D2_0000).contains(&fn_addr) {
             return 0;
         }
         type GetControlledFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> usize;
@@ -5796,7 +7750,7 @@ mod ais_hooks {
         });
         for_each_entity(CAPTURE_POINT_TYPEINFO, 32, |idx, cp| {
             snap.capture_points += 1;
-            let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=2).contains(t));
+            let side = |v: Option<u32>| v.and_then(|t| u16::try_from(t).ok()).filter(|t| (1..=4).contains(t));
             let (initial, only_by) = entity_data(cp).map_or((None, None), |d| {
                 (side(guarded_u32(d + 0x120)), side(guarded_u32(d + 0x84)))
             });
@@ -5819,40 +7773,263 @@ mod ais_hooks {
             LIVE_RUSH_BASES_LEFT.load(Ordering::Relaxed),
             LIVE_RUSH_BASE_COUNT.load(Ordering::Relaxed),
         );
+        // Round BOT-RUSH-1: the M-COMs every half second (a few dozen registered entities), so an arm, a defuse or
+        // a stage reaches the use board within one read; the mode state on the commander's replan steps.
+        let now = update_clock_s();
+        let last = f32::from_bits(LAST_MCOM_READ_S.load(Ordering::Relaxed));
+        if now - last >= MCOM_READ_INTERVAL_S || now < last {
+            LAST_MCOM_READ_S.store(now.to_bits(), Ordering::Relaxed);
+            let (level, reads) = read_live_interactions();
+            // Round SIM-6 review: a new level starts a fresh host contract (and header).
+            if level != 0 && HOST_CONTRACT_LEVEL.swap(level, Ordering::Relaxed) != level {
+                reset_host_contract();
+            }
+            let _ = batcher.observe_mcoms_on(level, &reads);
+        }
         if adapter.mode_state_due() && !batcher.has_mode_snapshot() {
-            let _ = batcher.observe_mcoms(&read_live_interactions());
             batcher.set_mode_snapshot(read_live_mode());
         }
     }
 
-    /// Round BOT-37: the level's arm / defuse interactions (`crate::mcom_watch`): type and team from the data (+0xC:
-    /// +0xAC, +0xA0), the enabled bit (+0x26 bit 3), the position from the entity's transform.
-    fn read_live_interactions() -> Vec<crate::mcom_watch::InteractionRead> {
+    /// Seconds between two reads of the registered interactions.
+    const MCOM_READ_INTERVAL_S: f32 = 0.5;
+    static LAST_MCOM_READ_S: AtomicU32 = AtomicU32::new(0);
+
+    /// Plain reads for a walk that runs inside one SEH guard (a fault ends the whole walk).
+    struct RawMemory;
+
+    impl GameMemory for RawMemory {
+        fn read_u32(&self, addr: usize) -> Option<u32> {
+            crate::ptr::is_user_ptr(addr).then(|| unsafe { std::ptr::read_volatile(addr as *const u32) })
+        }
+
+        fn read_u8(&self, addr: usize) -> Option<u8> {
+            crate::ptr::is_user_ptr(addr).then(|| unsafe { std::ptr::read_volatile(addr as *const u8) })
+        }
+    }
+
+    /// The server level's entity owner (the game context +0x04; 0x567DF0 stores it there and at the level +0x84):
+    /// it tells one level's interactions from another's. 0 when unreadable.
+    fn level_owner() -> usize {
+        type CtxFn = unsafe extern "cdecl" fn() -> usize;
+        let get_ctx: CtxFn = unsafe { std::mem::transmute(SERVER_GAME_CONTEXT_INSTANCE) };
+        let mut owner = 0usize;
+        let _ = crate::host::seh::call(
+            || {
+                let ctx = unsafe { get_ctx() };
+                if crate::ptr::is_user_ptr(ctx) {
+                    owner = unsafe { *((ctx + 0x04) as *const usize) };
+                }
+                1
+            },
+            None,
+        );
+        if crate::ptr::is_user_ptr(owner) { owner } else { 0 }
+    }
+
+    /// Every `ServerInteractionEntity` alive, registered by the create and destroy detours (round BOT-RUSH-1).
+    static INTERACTIONS: Mutex<crate::mcom_watch::InteractionRegistry> =
+        Mutex::new(crate::mcom_watch::InteractionRegistry::new());
+    static ORIG_INTERACTION_CREATE: AtomicUsize = AtomicUsize::new(0);
+    static ORIG_INTERACTION_DTOR: AtomicUsize = AtomicUsize::new(0);
+
+    fn registry() -> std::sync::MutexGuard<'static, crate::mcom_watch::InteractionRegistry> {
+        INTERACTIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    // Both detours lock and allocate (a BTreeMap insert) inside an `extern "thiscall"` fn: a panic there aborts the
+    // process (no catch_unwind); a poisoned lock is already taken over (registry()). Review R2-3, accepted as is.
+
+    /// `GameInteractionEntityData`'s create (0x6FDC20, through the factory record slot 0x01427B90): two stack
+    /// arguments, `ret 8`, the entity (or 0) in eax; ecx is passed through untouched. The new entity is registered
+    /// with the level owner of the moment.
+    unsafe extern "thiscall" fn interaction_create_detour(this: usize, info: usize, memory: usize) -> usize {
+        type CreateFn = unsafe extern "thiscall" fn(usize, usize, usize) -> usize;
+        let orig: CreateFn = unsafe { std::mem::transmute(ORIG_INTERACTION_CREATE.load(Ordering::Acquire)) };
+        let entity = unsafe { orig(this, info, memory) };
+        if entity != 0 {
+            let owner = level_owner();
+            registry().insert(entity, owner);
+        }
+        entity
+    }
+
+    /// `ServerInteractionEntity`'s scalar deleting destructor (vtable 0x01423AA8 slot 3, 0x6A83E0): `this` in ecx,
+    /// the flags on the stack, `ret 4`. The entity leaves the registry before it is destroyed.
+    unsafe extern "thiscall" fn interaction_dtor_detour(this: usize, flags: u32) -> usize {
+        type DtorFn = unsafe extern "thiscall" fn(usize, u32) -> usize;
+        registry().remove(this);
+        let orig: DtorFn = unsafe { std::mem::transmute(ORIG_INTERACTION_DTOR.load(Ordering::Acquire)) };
+        unsafe { orig(this, flags) }
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualProtect(address: *mut c_void, size: usize, new_protect: u32, old_protect: *mut u32) -> i32;
+    }
+
+    /// Points the code pointer at `slot` (a vtable or factory record entry in the exe's read-only data) at
+    /// `replacement`, only when it holds `expected`: the original, or `None` (another build, or already patched).
+    unsafe fn patch_code_pointer(slot: usize, expected: usize, replacement: usize) -> Option<usize> {
+        let p = slot as *mut usize;
+        if unsafe { std::ptr::read_volatile(p) } != expected {
+            return None;
+        }
+        let mut old = 0u32;
+        if unsafe { VirtualProtect(p.cast(), 4, 0x04, &raw mut old) } == 0 {
+            return None;
+        }
+        unsafe { std::ptr::write_volatile(p, replacement) };
+        let mut ignored = 0u32;
+        unsafe { VirtualProtect(p.cast(), 4, old, &raw mut ignored) };
+        Some(expected)
+    }
+
+    /// Round BOT-RUSH-1: registers every server interaction at creation and forgets it at destruction (the only way
+    /// to find the M-COMs: the per-type iterator never lists them). Installed before any level loads.
+    fn install_interaction_registry() -> usize {
         use crate::mcom_watch as mw;
-        let mut out = Vec::new();
-        for_each_entity(mw::INTERACTION_TYPEINFO, 128, |_, e| {
-            let Some(data) = entity_data(e) else {
-                return;
-            };
-            let Some(kind) = guarded_u32(data + mw::DATA_TYPE_OFFSET) else {
-                return;
-            };
-            if kind != mw::IE_ARM_SDK && kind != mw::IE_DEFUSE_SDK {
-                return;
-            }
-            let (Some(flags), Some(pos_fb)) = (guarded_u8(e + mw::ENTITY_FLAGS_OFFSET), read_entity_pos_fb(e)) else {
-                return;
-            };
-            out.push(mw::InteractionRead {
-                kind,
-                team: guarded_u32(data + mw::DATA_TEAM_OFFSET)
-                    .and_then(|t| u16::try_from(t).ok())
-                    .filter(|t| (1..=2).contains(t)),
-                pos_fb,
-                enabled: flags & mw::ENTITY_ENABLED_BIT != 0,
-            });
+        // The originals are stored before the slots point at the detours.
+        ORIG_INTERACTION_CREATE.store(mw::INTERACTION_CREATE, Ordering::Release);
+        ORIG_INTERACTION_DTOR.store(mw::INTERACTION_DTOR, Ordering::Release);
+        let create = unsafe {
+            patch_code_pointer(
+                mw::INTERACTION_CREATE_SLOT,
+                mw::INTERACTION_CREATE,
+                interaction_create_detour as *const () as usize,
+            )
+        };
+        let dtor = create.and_then(|_| unsafe {
+            patch_code_pointer(
+                mw::INTERACTION_DTOR_SLOT,
+                mw::INTERACTION_DTOR,
+                interaction_dtor_detour as *const () as usize,
+            )
         });
-        out
+        // MERGE-T8 review R2-1: never the create hook alone. Without the destructor hook freed interactions would stay
+        // registered (and the base destructor 0x006A2007 leaves the very vtable the reader's liveness test checks), so
+        // the create slot gets its original back and neither is hooked.
+        let create = if create.is_some() && dtor.is_none() {
+            let restored = unsafe {
+                patch_code_pointer(
+                    mw::INTERACTION_CREATE_SLOT,
+                    interaction_create_detour as *const () as usize,
+                    mw::INTERACTION_CREATE,
+                )
+            };
+            crate::host::log_line(&format!(
+                "opfor_nemesis: interaction registry: destroy slot 0x01423AB4 not hooked, create slot 0x01427B90 {}",
+                if restored.is_some() {
+                    "restored"
+                } else {
+                    "NOT restored (unexpected pointer)"
+                }
+            ));
+            None
+        } else {
+            create
+        };
+        crate::host::log_line(&format!(
+            "opfor_nemesis: interaction registry: create 0x01427B90 {}, destroy 0x01423AB4 {}",
+            if create.is_some() {
+                "hooked"
+            } else {
+                "NOT hooked (unexpected pointer)"
+            },
+            if dtor.is_some() { "hooked" } else { "NOT hooked" },
+        ));
+        usize::from(create.is_some()) + usize::from(dtor.is_some())
+    }
+
+    /// An entity's transform (`TRANSFORM_FN`): its position and forward axis (rows +0x30 and +0x20), Frostbite.
+    fn read_entity_transform_fb(ent: usize) -> Option<([f32; 3], [f32; 3])> {
+        if !crate::ptr::is_user_ptr(ent) {
+            return None;
+        }
+        type TransformFn = unsafe extern "fastcall" fn(usize, *mut c_void) -> *const f32;
+        let get_transform: TransformFn = unsafe { std::mem::transmute(TRANSFORM_FN) };
+        let mut m = [0.0f32; 16];
+        let ok = crate::host::seh::call(
+            || {
+                let p = unsafe { get_transform(ent, std::ptr::null_mut()) };
+                if p.is_null() {
+                    return 0;
+                }
+                for (i, v) in m.iter_mut().enumerate() {
+                    *v = unsafe { *p.add(i) };
+                }
+                1
+            },
+            None,
+        )
+        .unwrap_or(0);
+        let pos = [m[12], m[13], m[14]];
+        let fwd = [m[8], m[9], m[10]];
+        (ok != 0 && pos.iter().chain(&fwd).all(|v| v.is_finite())).then_some((pos, fwd))
+    }
+
+    /// (level owner, total registered, the level's, arm, defuse) of the last `interactions registered` line.
+    static REGISTRY_LOGGED: Mutex<(usize, usize, usize, usize, usize)> = Mutex::new((0, 0, 0, 0, 0));
+
+    /// Round BOT-37: the level's arm / defuse interactions (`crate::mcom_watch`). Since round BOT-RUSH-1 from the
+    /// creation registry: (the level owner, the reads). An entity that no longer reads as an interaction (its
+    /// memory was reused) is forgotten. Logs an `interactions registered` line when the counts change.
+    fn read_live_interactions() -> (usize, Vec<crate::mcom_watch::InteractionRead>) {
+        use crate::mcom_watch as mw;
+        let level = level_owner();
+        // MERGE-T8 review R2-2: the registry lock is held for the whole walk, so the destructor detour (which removes
+        // under the same lock before it calls DICE's destructor) cannot free an entity while it is read. The walk makes
+        // no engine call that creates or destroys entities (TRANSFORM_FN 0x610A20 and read_interaction only read), so
+        // the lock is never taken twice on one thread.
+        let mut reg = registry();
+        let (entities, total, inserts, removals, dropped) =
+            (reg.level(level), reg.len(), reg.inserts, reg.removals, reg.dropped);
+        let mut out = Vec::new();
+        let mut gone = Vec::new();
+        for e in entities {
+            let transform = read_entity_transform_fb(e);
+            let mut read = None;
+            let ok = crate::host::seh::call(
+                || {
+                    read = mw::read_interaction(&RawMemory, e, transform);
+                    1
+                },
+                None,
+            )
+            .is_ok();
+            match read {
+                Some(r) => out.push(r),
+                None if !ok || guarded_u32(e) != Some(mw::INTERACTION_VTABLE) => gone.push(e),
+                None => {}
+            }
+        }
+        for e in &gone {
+            reg.forget(*e);
+        }
+        drop(reg);
+        let arm = out.iter().filter(|r| r.kind == mw::IE_ARM_SDK).count();
+        let defuse = out.iter().filter(|r| r.kind == mw::IE_DEFUSE_SDK).count();
+        let now = (level, total, out.len(), arm, defuse);
+        if let Ok(mut last) = REGISTRY_LOGGED.try_lock()
+            && *last != now
+        {
+            *last = now;
+            let p = out
+                .iter()
+                .find(|r| r.kind == mw::IE_ARM_SDK)
+                .map(|r| r.params)
+                .unwrap_or_default();
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mode","kind":"interactions registered","level":"{level:#x}","registered":{total},"read":{},"arm":{arm},"defuse":{defuse},"gone":{},"inserts":{inserts},"removals":{removals},"dropped":{dropped},"arm_hold_s":{:?},"radius_m":{:?},"angle_deg":{:?},"occlusion":{}}}"#,
+                out.len(),
+                gone.len(),
+                p.hold_s.unwrap_or(-1.0),
+                p.radius_m.unwrap_or(-1.0),
+                p.angle_deg.unwrap_or(-1.0),
+                p.occlusion_test,
+            ));
+        }
+        (level, out)
     }
 
     /// Dispatches a Nemesis `BotControlOutput` directly to a live Frostbite AI input object
@@ -6142,12 +8319,13 @@ mod ais_hooks {
                 },
                 None,
             );
-            if is_ai && pid != 0 && pos.iter().all(|v| v.is_finite()) {
-                if let Ok(mut guard) = FRAME_BATCHER.try_lock()
-                    && let Some(batcher) = guard.as_mut()
-                {
-                    batcher.update_move_target(pid, pos);
-                }
+            if is_ai
+                && pid != 0
+                && pos.iter().all(|v| v.is_finite())
+                && let Ok(mut guard) = FRAME_BATCHER.try_lock()
+                && let Some(batcher) = guard.as_mut()
+            {
+                batcher.update_move_target(pid, pos);
             }
         }
         probe_log(|| {
@@ -6531,17 +8709,25 @@ mod ais_hooks {
         else {
             return;
         };
+        // Only when this observation made the front (FIX-T7-BOTS: an airborne bot outside makes none, and is not
+        // retargeted or logged every frame). `front` is the front itself; `goal` where this bot walks back to (before,
+        // the line logged the goal as `front`).
         if let Some(o) = picked
             && !was_blocked
+            && batcher.guard_mut().is_blocked(ps.team_id, o)
         {
             batcher.retarget_heading_to(ps.team_id, o);
+            let front = batcher.guard_mut().front_for(ps.team_id, o);
             crate::host::log_line(&format!(
-                "{{\"ev\":\"area_guard\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"pos\":[{:.1},{:.1},{:.1}],\"front\":[{:.1},{:.1},{:.1}],\"objective\":[{:.1},{:.1},{:.1}],\"turned_back\":{}}}",
+                "{{\"ev\":\"area_guard\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"pos\":[{:.1},{:.1},{:.1}],\"front\":[{:.1},{:.1},{:.1}],\"goal\":[{:.1},{:.1},{:.1}],\"objective\":[{:.1},{:.1},{:.1}],\"turned_back\":{}}}",
                 ps.pid,
                 ps.team_id,
                 pos[0],
                 pos[1],
                 pos[2],
+                front[0],
+                front[1],
+                front[2],
                 goal[0],
                 goal[1],
                 goal[2],
@@ -6614,6 +8800,104 @@ mod ais_hooks {
         inp.resupply = false;
         inp.fire_primary |= p.use_gadget;
         inp.switch_primary = p.switch_primary;
+    }
+
+    /// Every virtual bot's launcher switch (round BOT-TARGET-DOMAIN, `crate::weapon_state::LauncherSwitch`).
+    static LAUNCHERS: Mutex<BTreeMap<u32, crate::weapon_state::LauncherSwitch>> = Mutex::new(BTreeMap::new());
+
+    /// Takes the launcher out while Nemesis asks for it and puts it away after; the trigger waits for it to be in
+    /// hand. A rocket fired is logged (`bot_rocket`). Returns whether the launcher is wanted or in hand (the sidearm
+    /// switch then stays out of it).
+    fn launcher_step(
+        inp: &mut FrostbiteEntryInputState,
+        pid: u32,
+        now: f32,
+        w: &crate::weapon_state::SoldierWeapons,
+        soldier: usize,
+        want: bool,
+    ) -> bool {
+        // The kit's launcher slot by its weapon class (round BOT-TARGET-DOMAIN-2: an Assault's 40 mm too).
+        let Some(slot) = crate::weapon_state::launcher_slot(w) else {
+            if want {
+                inp.fire_primary = false;
+            }
+            return want;
+        };
+        let in_hand = w.current == slot;
+        if !want && !in_hand {
+            return false;
+        }
+        let Ok(mut m) = LAUNCHERS.try_lock() else {
+            inp.fire_primary = false;
+            return true;
+        };
+        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current, slot);
+        if let Some(to) = select {
+            let ok = select_slot(soldier, to);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_weapon","t":{now:.1},"pid":{pid},"from":{},"to":{to},"ok":{ok},"slots":{}}}"#,
+                w.current,
+                slots_json(w)
+            ));
+        }
+        if !trigger || !want {
+            inp.fire_primary = false;
+        } else if inp.fire_primary {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_rocket","t":{now:.1},"pid":{pid},"left":{},"wc":{}}}"#,
+                crate::weapon_state::launcher_rounds(w).map_or(-1, i64::from),
+                w.classes.get(slot as usize).copied().flatten().map_or(-1, i64::from)
+            ));
+        }
+        true
+    }
+
+    /// Every virtual bot's AT-mine switch (round BOT-TARGET-DOMAIN-2; the launcher's switch on the mines' slot).
+    static MINES: Mutex<BTreeMap<u32, crate::weapon_state::LauncherSwitch>> = Mutex::new(BTreeMap::new());
+
+    /// Takes the AT mines out while Nemesis lays them (`nemesis_ai::SLOT_AT_MINE`) and puts them away after; the
+    /// throw waits for them to be in hand. A mine thrown is logged (`bot_mine`). Returns whether the mines are
+    /// wanted or in hand.
+    fn mine_step(
+        inp: &mut FrostbiteEntryInputState,
+        pid: u32,
+        now: f32,
+        w: &crate::weapon_state::SoldierWeapons,
+        soldier: usize,
+        want: bool,
+    ) -> bool {
+        let Some(slot) = crate::weapon_state::mine_slot(w) else {
+            if want {
+                inp.fire_primary = false;
+            }
+            return want;
+        };
+        let in_hand = w.current == slot;
+        if !want && !in_hand {
+            return false;
+        }
+        let Ok(mut m) = MINES.try_lock() else {
+            inp.fire_primary = false;
+            return true;
+        };
+        let (select, trigger) = m.entry(pid).or_default().step(now, want, w.current, slot);
+        if let Some(to) = select {
+            let ok = select_slot(soldier, to);
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_weapon","t":{now:.1},"pid":{pid},"from":{},"to":{to},"ok":{ok},"slots":{}}}"#,
+                w.current,
+                slots_json(w)
+            ));
+        }
+        if !trigger || !want {
+            inp.fire_primary = false;
+        } else if inp.fire_primary {
+            crate::host::log_line(&format!(
+                r#"{{"ev":"bot_mine","t":{now:.1},"pid":{pid},"left":{}}}"#,
+                crate::weapon_state::mine_rounds(w).map_or(-1, i64::from)
+            ));
+        }
+        true
     }
 
     /// Every virtual bot's sidearm switch (round BOT-40, `crate::weapon_state`).
@@ -6923,16 +9207,16 @@ mod ais_hooks {
         inp: Option<&FrostbiteEntryInputState>,
         weapons: Option<&crate::weapon_state::SoldierWeapons>,
         aim_target: Option<(u32, f32)>,
+        health: Option<f32>,
     ) {
         // Hits and shots per range band (round BOT-40): every player's health, every bot's magazine.
         if let Ok(mut g) = SHOT_STATS.try_lock() {
             let stats = g.get_or_insert_with(crate::shot_stats::ShotStats::new);
-            let health = if ps.alive && !ps.in_vehicle {
-                read_soldier_health(call_player_soldier(player))
-            } else {
-                None
-            };
-            stats.observe_health(now, ps.pid, health);
+            // the update's one health read (alive and on foot; round SIM-6 review)
+            if let Some((shooter, target)) = stats.observe_health(now, ps.pid, health) {
+                // Round BOT-20: the aim audit's time to first hit (taken on the adapter's next step).
+                crate::aim_audit::queue_hit(shooter, target);
+            }
             if bot {
                 match weapons.and_then(|w| w.slot(w.current).map(|s| (w.current, s.in_mag))) {
                     Some((slot, mag)) => stats.observe_magazine(now, ps.pid, slot, mag, aim_target),
@@ -6973,6 +9257,16 @@ mod ais_hooks {
             }
             if let Some(d) = log.observe(now, ps.pid, ps.team_id, bot, ps.alive, ps.pos_fb, ps.in_vehicle) {
                 crate::host::log_line(&d.line());
+                // Round BOT-44: where the bot died, in cover or in the open (its phase as last seen alive).
+                if bot && !ps.in_vehicle {
+                    let phase = cover_seen(ps.pid);
+                    let in_cover = matches!(phase, "hidden" | "peek");
+                    crate::host::log_line(&format!(
+                        r#"{{"ev":"bot_cover","t":{now:.1},"pid":{},"event":"death","phase":"{phase}","in_cover":{in_cover},"cause":"{}"}}"#,
+                        ps.pid,
+                        d.cause.name()
+                    ));
+                }
             }
             if log.minute_due(now) {
                 // each team's tickets (Conquest) or lives (Rush) as the mode's counters read now; -1 = none
@@ -7027,11 +9321,18 @@ mod ais_hooks {
             m.remove(&ps.pid);
         }
         let fire = counters.unwrap_or_default();
-        let state = GLOBAL_ADAPTER
-            .try_lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid))));
-        let (state, facing) = state.unwrap_or((None, None));
+        let state = GLOBAL_ADAPTER.try_lock().ok().and_then(|g| {
+            g.as_ref()
+                .map(|a| (a.combat_state(ps.pid), a.facing_of(ps.pid), a.cover_of(ps.pid)))
+        });
+        let (state, facing, cover) = state.unwrap_or((None, None, None));
+        // Round BOT-44: cover phase and counters, the read pose and the pose button's counters.
+        let cover_txt = format!(
+            "{},\"pose\":{},\"pose_ctl\":{}",
+            super::cover_json(cover.as_ref()),
+            ps.cues.pose.map_or("null".to_string(), |p| p.to_string()),
+            pose_counters(ps.pid).map_or("null".to_string(), |(n, m)| format!("[{n},{m:.1}]"))
+        );
         let near = FRAME_BATCHER
             .try_lock()
             .ok()
@@ -7054,14 +9355,18 @@ mod ais_hooks {
         };
         let st_txt = match state {
             Some(st) => format!(
-                "\"intent\":\"{:?}\",\"firing\":{},\"contacts\":{},\"visible\":{},\"threat\":{},\"threat_m\":{:.0}",
+                "\"intent\":\"{:?}\",\"firing\":{},\"contacts\":{},\"visible\":{},\"threat\":{},\"threat_m\":{:.0},\"threat_aw\":{},\"threat_src\":{},\"fire_ticks\":{},\"blind_fire\":{}",
                 st.intent,
                 st.firing,
                 st.contacts,
                 st.visible,
                 st.threat.map_or("null".to_string(), |t| t.0.to_string()),
                 // a threat with no known position is -1 too (an infinite distance is not JSON)
-                st.threat.map(|t| t.1).filter(|d| d.is_finite()).unwrap_or(-1.0)
+                st.threat.map(|t| t.1).filter(|d| d.is_finite()).unwrap_or(-1.0),
+                st.threat_aw.map_or("null".to_string(), |a| format!("{a:.2}")),
+                st.threat_src.map_or("null".to_string(), |s| format!("\"{s}\"")),
+                st.fire_gate.fire_ticks,
+                st.fire_gate.blind_fire
             ),
             None => "\"intent\":null".to_string(),
         };
@@ -7071,7 +9376,7 @@ mod ais_hooks {
             |w| format!("\"slot\":{},\"slots\":{}", w.current, slots_json(w)),
         );
         crate::host::log_line(&format!(
-            "{{\"ev\":\"bot_combat\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"alive\":{},\"veh\":{},\"pos\":[{:.0},{:.0},{:.0}],\"facing_deg\":{:.0},{st_txt},\"fire_cmd\":{},\"fire_seen\":{},\"miss\":{},{ammo_txt},{near_txt}}}",
+            "{{\"ev\":\"bot_combat\",\"t\":{now:.1},\"pid\":{},\"team\":{},\"alive\":{},\"veh\":{},\"pos\":[{:.0},{:.0},{:.0}],\"facing_deg\":{:.0},{st_txt},\"fire_cmd\":{},\"fire_seen\":{},\"miss\":{},{ammo_txt},{near_txt},{cover_txt}}}",
             ps.pid,
             ps.team_id,
             ps.alive,
@@ -7233,6 +9538,7 @@ mod ais_hooks {
     pub fn install() -> usize {
         install_combat_log_hooks();
         install_variant_pass_hook();
+        install_interaction_registry();
         let mut installed = 0usize;
         if let Some(t) = unsafe {
             crate::host::install_detour(AIS_SLOT7_PUSH, &AIS_SLOT7_PUSH_PROLOGUE, slot7_entry as *const c_void)
@@ -7356,8 +9662,24 @@ mod ais_hooks {
             unsafe { TRAMP_SERVER_PLAYER_UPDATE = t as usize };
             installed += 1;
         }
+        // EXIT-CRASH-FIX-2: the spawn gate's level generation
+        if let Some(t) = unsafe {
+            crate::host::install_detour(
+                SERVER_LEVEL_LOAD,
+                &SERVER_LEVEL_LOAD_PROLOGUE,
+                server_level_load_entry as *const c_void,
+            )
+        } {
+            unsafe { TRAMP_SERVER_LEVEL_LOAD = t as usize };
+            LEVEL_HOOK_INSTALLED.store(true, Ordering::Release);
+            installed += 1;
+        } else {
+            crate::host::log_line(
+                "opfor_nemesis: ERROR: the server level load hook (0x00574FB0) is missing: the bot spawn gate keys levels by the spawn holder instead (a new non-zero holder is a new level)",
+            );
+        }
         crate::host::log_line(&format!(
-            "opfor_nemesis: installed {installed}/13 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960)"
+            "opfor_nemesis: installed {installed}/14 Nemesis/AIS-rest2 live hooks (ServerPlayer::update=0x00578960, level load=0x00574FB0)"
         ));
         installed
     }
@@ -7409,6 +9731,13 @@ pub fn install_hooks(opfor_root: &Path, cfg: &AisRest2Config) -> usize {
         return 0;
     }
     init_global(opfor_root, cfg);
+    let commands = opfor_vfs::CommandSettings::load(opfor_root);
+    let _ = COMMAND_SETTINGS.set(commands);
+    crate::host::log_line(&format!(
+        "opfor_nemesis: command display (user/commands.ini): bfbc1={} bf1943={}",
+        commands.bfbc1.as_str(),
+        commands.bf1943.as_str()
+    ));
     #[cfg(target_arch = "x86")]
     {
         ais_hooks::install()
@@ -7571,7 +9900,12 @@ mod tests {
             a.select_nav_source(Some((&side_polys, &[])), 0.0, 0.0),
             NavSource::TraversalSideFile { polys: 1, portals: 0 }
         ));
+        // Round BOT-MODES-2: a graph below MIN_ROUTE_NODES (this one has 2) is no navigation: the flat grid.
         let mut a = new_adapter();
+        a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
+        assert_eq!(a.select_nav_source(Some((&[], &[])), 0.0, 0.0), NavSource::FlatGrid);
+        let mut a = new_adapter();
+        a.set_min_route_nodes(2);
         a.load_hpd_bytes(&hpd, HpdLayer::Infantry).unwrap();
         let src = a.select_nav_source(Some((&[], &[])), 0.0, 0.0);
         assert!(matches!(&src, NavSource::HpdRouteGraph { layers, .. } if layers == &[(HpdLayer::Infantry, 2, 1)]));
@@ -7589,6 +9923,181 @@ mod tests {
         assert_eq!(polys.len(), 2);
         assert_eq!(portals.len(), 1);
         assert!(polys[0].water && polys[0].walkable);
+    }
+
+    #[test]
+    fn bots_fire_only_at_live_full_awareness_sight() {
+        // Rounds BOT-17 / BOT-18: two bots of opposite teams 15 m apart; every step's fire is counted against the
+        // firer's primary threat, and none may be blind.
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let soldier = |i: u32, team: u16, x: f32| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: LocomotionDomain::Foot,
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: true,
+            in_vehicle: false,
+            cues: SoldierCues::default(),
+        };
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        for _ in 0..120 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let _ = adapter.ingest_world_snapshot(&snap);
+        }
+        let g = adapter.fire_gate_totals();
+        assert_eq!(g.blind_fire, 0, "{g:?}");
+        assert!(g.fire_ticks > 0, "the two must fight in 4 s: {g:?}");
+        let st = adapter.combat_state(0);
+        assert!(st.is_some());
+        let Some(st) = st else { return };
+        assert_eq!(st.fire_gate, adapter.awareness.fire_gate(0));
+        if st.firing {
+            assert_eq!(st.threat_src, Some("visual"));
+            assert_eq!(st.threat_aw, Some(1.0));
+        }
+    }
+
+    /// Round BOT-BLINDFIRE: LIVE-TRAIN-8 counted blind_fire 4-37 per BFBC2 session (0 in train 7). Since
+    /// BOT-TARGET-DOMAIN a soldier fights the contact his kit can hurt, which need not be the perception's top threat:
+    /// with a tank seen close and then gone from sight (remembered, the top threat but not in sight) a rifleman rightly
+    /// shoots the soldier he sees, and the audit, which judged the top threat, called that blind. Every shot must be at
+    /// a contact in live sight at full awareness, judged on the contact the bot fights.
+    #[test]
+    fn a_shot_at_a_seen_soldier_with_a_lost_tank_as_top_threat_is_not_blind() {
+        let mut adapter = OpforNemesisAdapter::new(
+            795_747,
+            [-300.0, -10.0, -300.0],
+            [300.0, 120.0, 300.0],
+            ControlPath::HybridOrder,
+        );
+        let ent = |i: u32, team: u16, x: f32, tank: bool| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: if tank {
+                LocomotionDomain::Tracked
+            } else {
+                LocomotionDomain::Foot
+            },
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: !tank,
+            in_vehicle: tank,
+            cues: SoldierCues::default(),
+        };
+        // A rifleman (0), an enemy soldier 80 m off (1), and an enemy human's tank 10 m off (2) that drives out of
+        // sight (250 m) after 4 s: remembered where it was seen, it stays the top threat for a while.
+        let world = |tank_x: f32| vec![ent(0, 1, 0.0, false), ent(1, 2, 80.0, false), ent(2, 2, tank_x, true)];
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: world(10.0),
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        let agent = adapter.runtime.agents().agent_for_entity(EntityId::new(0, 0));
+        let mut top_threat_not_in_sight = 0;
+        let mut fired_at_unseen = 0;
+        for step in 0..300 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: world(if step < 120 { 10.0 } else { 250.0 }),
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let before = adapter.awareness.fire_gate(0).fire_ticks;
+            let _ = adapter.ingest_world_snapshot(&snap);
+            if adapter.awareness.fire_gate(0).fire_ticks > before
+                && let Some(a) = agent
+                && let Some(belief) = adapter.manager.belief_for(a)
+            {
+                if !belief.primary_threat().is_some_and(|c| c.engageable()) {
+                    top_threat_not_in_sight += 1;
+                }
+                // The contact it shot at, from Nemesis's own target choice: in live sight at full awareness.
+                let shot_at = adapter
+                    .manager
+                    .target_choice(a)
+                    .and_then(|c| belief.contacts().find(|r| r.entity_id == c.target));
+                if !shot_at.is_some_and(|c| c.engageable()) {
+                    fired_at_unseen += 1;
+                }
+            }
+        }
+        assert_eq!(fired_at_unseen, 0, "a shot at a contact not in live sight");
+        let g = adapter.fire_gate_totals();
+        assert!(
+            top_threat_not_in_sight > 0,
+            "the scene must have the bot fire while its top threat is out of sight: {g:?}"
+        );
+        assert_eq!(g.blind_fire, 0, "{g:?}");
+    }
+
+    #[test]
+    fn the_aim_audit_sees_human_reactions_no_snaps_and_strafes() {
+        // Rounds BOT-20 / BOT-22: the same two bots; the audit's reaction, error and movement counters.
+        let mut adapter = OpforNemesisAdapter::new(
+            795_746,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let soldier = |i: u32, team: u16, x: f32| ServerEntitySnap {
+            entity_id: EntityId::new(i, 0),
+            team_id: team,
+            domain: LocomotionDomain::Foot,
+            role: AgentRole::Rifleman,
+            pos_fb: [x, 0.0, 0.0],
+            vel_fb: [0.0, 0.0, 0.0],
+            health: 100.0,
+            max_health: 100.0,
+            alive: true,
+            is_ai: true,
+            in_vehicle: false,
+            cues: SoldierCues::default(),
+        };
+        let first = FrostbiteWorldSnapshot {
+            dt_seconds: 1.0 / 30.0,
+            spawns: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+            ..FrostbiteWorldSnapshot::default()
+        };
+        let _ = adapter.ingest_world_snapshot(&first);
+        for _ in 0..300 {
+            let snap = FrostbiteWorldSnapshot {
+                dt_seconds: 1.0 / 30.0,
+                updates: vec![soldier(0, 1, 0.0), soldier(1, 2, 15.0)],
+                ..FrostbiteWorldSnapshot::default()
+            };
+            let _ = adapter.ingest_world_snapshot(&snap);
+        }
+        let a = adapter.aim_audit();
+        assert!(a.engagements >= 1 && a.fire_steps > 0, "{}", a.line());
+        assert_eq!(a.snaps, 0, "{}", a.line());
+        // at least the 200 ms floor between full awareness and the first shot
+        assert!(a.reactions_ms().iter().all(|&r| r >= 199.0), "{:?}", a.reactions_ms());
+        assert!(a.strafe_steps > 0, "a fight at 15 m strafes: {}", a.line());
+        // (a queued hit is global: another test's adapter may take it first, so it is not asserted here)
+        assert!(a.engagements_hit <= a.engagements);
     }
 
     #[test]
@@ -7650,6 +10159,8 @@ mod tests {
                 armed: true,
                 destroyed: false,
                 in_play: true,
+                arm_use: Default::default(),
+                defuse_use: Default::default(),
             }],
             team1_tickets: 15,
             team2_tickets: 40,
@@ -7871,6 +10382,9 @@ mod tests {
                 contacts: 1,
                 visible,
                 threat: Some((threat, 20.0)),
+                threat_aw: None,
+                threat_src: None,
+                fire_gate: Default::default(),
             })
         };
         let human = |h: u32| h == 0;
@@ -7941,6 +10455,407 @@ mod tests {
         }
         let seen = seen.expect("a human who switched to the enemy side is never seen");
         assert!(seen <= 30, "seen {seen} frames after the switch (want under 1 s)");
+    }
+
+    /// One frame of the protocol-0.5 tests: bot pid 1 (team 1, at the origin, facing +x) and the human pid 0 as
+    /// given, flushed as one Nemesis step. Returns what Nemesis holds for the human after it: (in Nemesis, side,
+    /// domain).
+    #[allow(clippy::too_many_arguments)]
+    fn proto05_frame(
+        b: &mut FrameBatcher,
+        a: &mut OpforNemesisAdapter,
+        team: u16,
+        in_vehicle: bool,
+        domain: LocomotionDomain,
+        human_fb: [f32; 3],
+    ) -> (bool, Option<FactionId>, Option<LocomotionDomain>) {
+        proto05_frame_as(AgentRole::Rifleman, b, a, team, in_vehicle, domain, human_fb)
+    }
+
+    /// [`proto05_frame`] with the bot in `role`'s kit.
+    fn proto05_frame_as(
+        role: AgentRole,
+        b: &mut FrameBatcher,
+        a: &mut OpforNemesisAdapter,
+        team: u16,
+        in_vehicle: bool,
+        domain: LocomotionDomain,
+        human_fb: [f32; 3],
+    ) -> (bool, Option<FactionId>, Option<LocomotionDomain>) {
+        let dt = 1.0 / 30.0;
+        let _ = b.observe_and_maybe_step(
+            a,
+            1,
+            1,
+            true,
+            true,
+            false,
+            LocomotionDomain::Foot,
+            role,
+            Some([0.0, 0.0, 0.0]),
+            dt,
+            100,
+            100,
+        );
+        let _ = b.observe_and_maybe_step(
+            a,
+            0,
+            team,
+            false,
+            true,
+            in_vehicle,
+            domain,
+            AgentRole::Rifleman,
+            Some(human_fb),
+            dt,
+            100,
+            100,
+        );
+        b.flush_frame(a, 100, 100);
+        let human = EntityId::new(0, 0);
+        let c = a.runtime.components();
+        (
+            c.transforms.get(human).is_some(),
+            c.factions.get(human).copied(),
+            c.domains.get(human).copied(),
+        )
+    }
+
+    /// The bot's (pid 1) view of the human: (any state kept on it, detection meter, concealment).
+    fn proto05_view(a: &OpforNemesisAdapter) -> (bool, f32, f32) {
+        let human = EntityId::new(0, 0);
+        a.runtime
+            .agents()
+            .agent_for_entity(EntityId::new(1, 0))
+            .and_then(|ag| a.manager.belief_for(ag))
+            .map_or((false, 0.0, 0.0), |bel| {
+                (
+                    bel.knows(human),
+                    bel.detection(human).map_or(0.0, |d| d.meter),
+                    bel.concealment_of(human),
+                )
+            })
+    }
+
+    /// Round BOT-PROTO-05 (Nemesis protocol 0.5): a human's team change rides its update. On the first frame on the
+    /// bots' side it is no enemy (no contact, no meter, no threat); on the first frame back on the other side the
+    /// bot's meter on it is filling. It stays one Nemesis entity throughout (no despawn and re-add as BOT-DETECT).
+    #[test]
+    fn a_human_who_changes_team_is_an_enemy_or_not_within_one_frame() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let here = [20.0, 0.0, 0.0];
+        for _ in 0..30 {
+            proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        }
+        let st = a.combat_state(1);
+        assert!(
+            st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)),
+            "enemy 20 m in front not seen"
+        );
+
+        // Joins the bots' side.
+        let held = proto05_frame(&mut b, &mut a, 1, false, LocomotionDomain::Foot, here);
+        assert_eq!(
+            held,
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot)),
+            "one entity, side 1 on this frame"
+        );
+        assert!(
+            !proto05_view(&a).0,
+            "1 frame after joining the bots' side the bot still keeps state on it"
+        );
+        assert!(
+            a.combat_state(1).is_none_or(|s| s.threat.is_none() && s.contacts == 0),
+            "still a threat"
+        );
+        for f in 0..30 {
+            assert!(
+                proto05_frame(&mut b, &mut a, 1, false, LocomotionDomain::Foot, here).0,
+                "despawned at {f}"
+            );
+            assert!(!proto05_view(&a).0, "a teammate is a contact at frame {f}");
+        }
+
+        // Back to the other side.
+        let held = proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+        assert_eq!(held, (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)));
+        let meter = proto05_view(&a).1;
+        assert!(
+            meter > 0.0,
+            "1 frame after leaving the bots' side the meter has not started ({meter})"
+        );
+        let mut seen = None;
+        for f in 2..=30u32 {
+            proto05_frame(&mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            if seen.is_none()
+                && a.combat_state(1)
+                    .is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0))
+            {
+                seen = Some(f);
+            }
+        }
+        assert!(
+            seen.is_some_and(|f| f <= 6),
+            "seen at frame {seen:?} after the switch (BOT-DETECT: 4)"
+        );
+    }
+
+    /// Round BOT-PROTO-05: a human who boards a tank is `Tracked` in Nemesis on that frame (before: `Foot` all
+    /// match, BOT-DETECT's secondary note), and the bot's threat handling follows: in dense foliage on foot the human
+    /// stays hidden; in the tank the foliage does not hide it, it is seen and engaged; out again on foot, the foliage
+    /// counts on the first frame. The bot is an engineer: since round BOT-TARGET-DOMAIN only a kit that can hurt a
+    /// tank engages it (a rifleman holds fire and takes cover).
+    #[test]
+    fn a_human_who_boards_a_tank_is_a_tank_to_the_bots_and_a_soldier_again_on_foot() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let here = [30.0, 0.0, 0.0];
+        let mut g = nemesis_ai::ConcealmentGrid::new([-200.0, -200.0], 2.0);
+        g.add_volume(nemesis_ai::FoliageVolume {
+            base: fb_to_nemesis(here),
+            radius: 3.0,
+            height: 2.5,
+            density: 4.0,
+            opaque: false,
+        });
+        a.set_concealment(Some(g));
+        let mut b = FrameBatcher::new();
+        for f in 0..60 {
+            let held = proto05_frame_as(
+                AgentRole::Engineer,
+                &mut b,
+                &mut a,
+                2,
+                false,
+                LocomotionDomain::Foot,
+                here,
+            );
+            assert_eq!(held.2, Some(LocomotionDomain::Foot));
+            assert!(
+                a.combat_state(1).is_none_or(|s| s.visible == 0),
+                "seen in dense foliage on foot at frame {f}"
+            );
+        }
+
+        let held = proto05_frame_as(
+            AgentRole::Engineer,
+            &mut b,
+            &mut a,
+            2,
+            true,
+            LocomotionDomain::Tracked,
+            here,
+        );
+        assert_eq!(
+            held,
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Tracked)),
+            "a tank on this frame"
+        );
+        let mut seen = None;
+        let mut engaged = false;
+        for f in 2..=45u32 {
+            proto05_frame_as(
+                AgentRole::Engineer,
+                &mut b,
+                &mut a,
+                2,
+                true,
+                LocomotionDomain::Tracked,
+                here,
+            );
+            let st = a.combat_state(1);
+            if seen.is_none() && st.is_some_and(|s| s.visible > 0 && s.threat.is_some_and(|(t, _)| t == 0)) {
+                seen = Some(f);
+            }
+            engaged |= st.is_some_and(|s| s.intent == HighLevelIntent::Engage && s.threat.is_some_and(|(t, _)| t == 0));
+        }
+        assert!(
+            seen.is_some_and(|f| f <= 15),
+            "the tank in the foliage seen at frame {seen:?}"
+        );
+        assert!(engaged, "the tank is never engaged");
+        assert_eq!(proto05_view(&a).2, 0.0, "foliage hides a tank");
+
+        let held = proto05_frame_as(
+            AgentRole::Engineer,
+            &mut b,
+            &mut a,
+            2,
+            false,
+            LocomotionDomain::Foot,
+            here,
+        );
+        assert_eq!(
+            held,
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)),
+            "on foot again on this frame"
+        );
+        let conc = proto05_view(&a).2;
+        assert!(
+            conc > 0.2,
+            "1 frame after getting out the foliage does not count (concealment {conc})"
+        );
+        assert_eq!(
+            identity_line(0, 2, LocomotionDomain::Tracked, 12.5),
+            r#"{"ev":"nemesis_identity","t":12.50,"pid":0,"team":2,"domain":"Tracked"}"#
+        );
+    }
+
+    /// Round BOT-TARGET-DOMAIN: a human in a tank 30 m off is watched by a rifleman (`bot_target` arm none, no
+    /// fire) and engaged by an engineer with his launcher (`desired_slot` 5); out of the tank he is a rifle target.
+    #[test]
+    fn a_tank_is_left_to_the_engineers_launcher_and_its_crew_on_foot_to_the_rifle() {
+        for (role, arm) in [(AgentRole::Rifleman, "none"), (AgentRole::Engineer, "launcher")] {
+            let mut a = OpforNemesisAdapter::new(
+                7,
+                [-200.0, -10.0, -200.0],
+                [200.0, 50.0, 200.0],
+                ControlPath::DirectInput,
+            );
+            let mut b = FrameBatcher::new();
+            let here = [30.0, 0.0, 0.0];
+            let mut lines = Vec::new();
+            let mut fired = 0;
+            for f in 0..90 {
+                proto05_frame_as(role, &mut b, &mut a, 2, true, LocomotionDomain::Tracked, here);
+                lines.extend(a.target_line(1, f as f32 / 30.0));
+                fired += u32::from(a.combat_state(1).is_some_and(|s| s.firing));
+            }
+            let want = format!(r#""target":0,"class":"heavy_armour","arm":"{arm}""#);
+            assert!(lines.iter().any(|l| l.contains(&want)), "{role:?}: {lines:?}");
+            if role == AgentRole::Rifleman {
+                assert_eq!(fired, 0, "a rifleman fired on the tank");
+            }
+            proto05_frame_as(role, &mut b, &mut a, 2, false, LocomotionDomain::Foot, here);
+            let line = a.target_line(1, 3.1).unwrap_or_default();
+            assert!(
+                line.contains(r#""target":0,"class":"infantry","arm":"primary""#),
+                "{role:?} 1 frame after the crew got out: {line}"
+            );
+        }
+    }
+
+    /// Round BOT-PROTO-05: a bot's team change still re-adds it (its agent is bound to its side), and a bot's seat
+    /// domain stays out of its updates (its seats run through the leg executor, BOT-15).
+    #[test]
+    fn a_bots_team_change_re_adds_it_and_its_seat_domain_stays_out() {
+        let mut a = OpforNemesisAdapter::new(
+            7,
+            [-200.0, -10.0, -200.0],
+            [200.0, 50.0, 200.0],
+            ControlPath::DirectInput,
+        );
+        let mut b = FrameBatcher::new();
+        let dt = 1.0 / 30.0;
+        let bot = EntityId::new(2, 0);
+        let frame = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, team: u16, seat: Option<LocomotionDomain>| {
+            let _ = b.observe_and_maybe_step(
+                a,
+                2,
+                team,
+                true,
+                true,
+                seat.is_some(),
+                seat.unwrap_or(LocomotionDomain::Foot),
+                AgentRole::Rifleman,
+                Some([5.0, 0.0, 5.0]),
+                dt,
+                100,
+                100,
+            );
+            b.flush_frame(a, 100, 100);
+            let c = a.runtime.components();
+            (
+                c.transforms.get(bot).is_some(),
+                c.factions.get(bot).copied(),
+                c.domains.get(bot).copied(),
+            )
+        };
+        assert_eq!(
+            frame(&mut b, &mut a, 1, None),
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot))
+        );
+        assert_eq!(
+            frame(&mut b, &mut a, 1, Some(LocomotionDomain::RotaryAir)),
+            (true, Some(FactionId(1)), Some(LocomotionDomain::Foot)),
+            "a bot's seat domain reached Nemesis"
+        );
+        assert!(!frame(&mut b, &mut a, 2, None).0, "a bot's team change is a despawn");
+        assert_eq!(
+            frame(&mut b, &mut a, 2, None),
+            (true, Some(FactionId(2)), Some(LocomotionDomain::Foot)),
+            "then a spawn"
+        );
+    }
+
+    /// FIX-T5-BOTS (BOT-44): a living bot that loses health is under fire. LIVE-TRAIN-5 logged in-cover and open
+    /// fire time 0 s on MP_005 and MP_012GR: the batcher sent health 100 and a `DamageTaken` only on death.
+    #[test]
+    fn a_health_drop_while_alive_is_damage_taken() {
+        let mut batcher = FrameBatcher::new();
+        let mut adapter = OpforNemesisAdapter::new(
+            795_745,
+            [-100.0, -10.0, -100.0],
+            [100.0, 120.0, 100.0],
+            ControlPath::HybridOrder,
+        );
+        let dt = 1.0 / 30.0;
+        let see = |b: &mut FrameBatcher, a: &mut OpforNemesisAdapter, alive: bool, health: Option<f32>| {
+            let _ = b.observe_and_maybe_step(
+                a,
+                7,
+                1,
+                true,
+                alive,
+                false,
+                LocomotionDomain::Foot,
+                AgentRole::Rifleman,
+                Some([3.0, 0.0, 4.0]),
+                dt,
+                100,
+                100,
+            );
+            b.observe_health(7, health);
+        };
+        let damage = |b: &FrameBatcher| -> Vec<f32> {
+            b.pending_events
+                .iter()
+                .filter_map(|e| match *e {
+                    WorldEvent::DamageTaken { victim, amount, .. } if victim == EntityId::new(7, 0) => Some(amount),
+                    _ => None,
+                })
+                .collect()
+        };
+        see(&mut batcher, &mut adapter, true, Some(100.0));
+        assert!(damage(&batcher).is_empty(), "the first read is no hit");
+        batcher.pending_events.clear();
+        see(&mut batcher, &mut adapter, true, Some(70.0));
+        assert_eq!(damage(&batcher), vec![30.0], "a 30-point drop while alive");
+        assert_eq!(batcher.entities[&7].health, Some(70.0));
+        batcher.pending_events.clear();
+        // Healing and a drop under MIN_DROP are no hits.
+        see(&mut batcher, &mut adapter, true, Some(90.0));
+        see(&mut batcher, &mut adapter, true, Some(89.8));
+        assert!(damage(&batcher).is_empty());
+        // Seated (no read), then on foot again: the first read after the gap is no hit.
+        see(&mut batcher, &mut adapter, true, None);
+        see(&mut batcher, &mut adapter, true, Some(40.0));
+        assert!(damage(&batcher).is_empty());
+        // Dead: the read is dropped; death's own DamageTaken is the batcher's alive -> dead event.
+        batcher.pending_events.clear();
+        see(&mut batcher, &mut adapter, false, Some(0.0));
+        assert_eq!(damage(&batcher), vec![100.0], "only the death event");
+        assert_eq!(batcher.entities[&7].health, None);
     }
 
     #[test]
@@ -8239,6 +11154,8 @@ mod tests {
                 armed: false,
                 destroyed: false,
                 in_play: true,
+                arm_use: Default::default(),
+                defuse_use: Default::default(),
             })
             .collect();
         batcher.set_objectives(Vec::new(), mcoms);
@@ -8327,7 +11244,7 @@ mod tests {
     #[test]
     fn flags_no_soldier_can_walk_to_are_nobodys_objective() {
         // MP_005 (BOT-38): three middle flags joined by foot paths, two base flags on ground no path reaches.
-        let flags = vec![
+        let flags = [
             flag(1, 0.0),
             flag(2, 2000.0),
             flag(3, 100.0),
@@ -8541,6 +11458,7 @@ mod tests {
             team: Some(if kind == IE_ARM_SDK { 1 } else { 2 }),
             pos_fb: [x, 0.0, z],
             enabled: on,
+            params: Default::default(),
         };
         // Stage 1 (A, B) in play, stage 2 (C, D) not yet; A armed.
         let reads = vec![
@@ -8590,5 +11508,113 @@ mod tests {
         bot_frame(&mut b, &mut a, &[(1, 1, [0.0, 0.0, 0.0])]);
         let zones: Vec<u32> = b.static_mcoms.iter().filter(|m| m.in_play).map(|m| m.zone_id).collect();
         assert_eq!(zones.len(), 2);
+    }
+
+    /// Round BOT-08: M-COMs in play become use points: unarmed ones for the attackers to arm (2 s), armed ones for
+    /// their defenders to defuse (5 s); destroyed and later-stage ones none.
+    #[test]
+    fn mcoms_in_play_are_use_points_for_the_right_side() {
+        let m = |zone_id, armed, destroyed, in_play| McomSnap {
+            zone_id,
+            pos_fb: [10.0, 0.0, 5.0],
+            defender_team: 2,
+            armed,
+            destroyed,
+            in_play,
+            arm_use: Default::default(),
+            defuse_use: Default::default(),
+        };
+        let pts = use_points(&[
+            m(101, false, false, true),
+            m(102, true, false, true),
+            m(103, false, true, false),
+            m(104, false, false, false),
+        ]);
+        assert_eq!(pts.len(), 2);
+        assert_eq!(
+            (pts[0].zone, pts[0].team, pts[0].kind, pts[0].hold_s),
+            (ZoneId(101), FactionId(1), nemesis_ai::UseKind::Arm, ARM_HOLD_S)
+        );
+        assert_eq!(
+            (pts[1].zone, pts[1].team, pts[1].kind, pts[1].hold_s),
+            (ZoneId(102), FactionId(2), nemesis_ai::UseKind::Defuse, DEFUSE_HOLD_S)
+        );
+        assert_eq!(pts[0].position, fb_to_nemesis([10.0, 0.0, 5.0]));
+        assert_eq!(
+            (pts[0].radius_m, pts[0].facing),
+            (None, None),
+            "no DICE values read: the defaults"
+        );
+    }
+
+    /// Round BOT-RUSH-1: the interactions' own hold time, radius, angle and forward axis reach the use points (the
+    /// arm side's for an unarmed M-COM, the defuse side's for an armed one), in Nemesis's frame.
+    #[test]
+    fn use_points_carry_dice_use_values() {
+        use crate::mcom_watch::UseParams;
+        let arm = UseParams {
+            hold_s: Some(1.5),
+            radius_m: Some(2.5),
+            angle_deg: Some(45.0),
+            occlusion_test: true,
+            facing_fb: Some([0.0, 0.0, -1.0]),
+        };
+        let defuse = UseParams {
+            hold_s: Some(6.0),
+            radius_m: Some(3.0),
+            ..arm
+        };
+        let m = |zone_id, armed| McomSnap {
+            zone_id,
+            pos_fb: [10.0, 70.0, 5.0],
+            defender_team: 2,
+            armed,
+            destroyed: false,
+            in_play: true,
+            arm_use: arm,
+            defuse_use: defuse,
+        };
+        let pts = use_points(&[m(101, false), m(102, true)]);
+        assert_eq!(
+            (pts[0].hold_s, pts[0].radius_m, pts[0].angle_deg),
+            (1.5, Some(2.5), Some(45.0))
+        );
+        assert_eq!(
+            pts[0].facing,
+            Some(Vec3::new(0.0, 1.0, 0.0)),
+            "Frostbite -z is Nemesis +y"
+        );
+        assert_eq!((pts[1].hold_s, pts[1].radius_m), (6.0, Some(3.0)));
+        // The aim point is the radius ahead on the axis.
+        assert_eq!(pts[0].aim_point(), Vec3::new(10.0, -5.0 + 2.5, 70.0));
+    }
+
+    /// Round BOT-12: Squad Deathmatch's four bases give the bases, the middle (weighted) and the pairs' midpoints;
+    /// points within 15 m of an earlier one are dropped.
+    #[test]
+    fn squad_deathmatch_search_points_come_from_the_bases() {
+        let bases = [
+            [0.0, 0.0, 0.0],
+            [200.0, 0.0, 0.0],
+            [0.0, 0.0, 200.0],
+            [200.0, 0.0, 200.0],
+        ];
+        let pts = search_points_from_bases(&bases);
+        // 4 bases + the middle + 6 midpoints, less the two diagonals' midpoints (both the middle).
+        assert_eq!(pts.len(), 9);
+        assert!(
+            pts.iter()
+                .any(|(p, w)| *w > 1.0 && (p[0] - 100.0).abs() < 1e-3 && (p[2] - 100.0).abs() < 1e-3)
+        );
+        assert!(search_points_from_bases(&[]).is_empty());
+        // The adapter takes them and its squads hunt in Squad Deathmatch.
+        let mut a = OpforNemesisAdapter::new(
+            1,
+            [-300.0, -10.0, -300.0],
+            [300.0, 120.0, 300.0],
+            ControlPath::HybridOrder,
+        );
+        a.set_search_points_fb(&pts);
+        assert_eq!(a.manager().search_points().len(), 9);
     }
 }

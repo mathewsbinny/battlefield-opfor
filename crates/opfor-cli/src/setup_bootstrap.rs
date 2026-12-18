@@ -59,7 +59,8 @@ pub fn render_era_manifest(era: EraId, enabled: bool) -> String {
             .map_or_else(String::new, |b| format!("base = \"{}\"\r\n", b.slug()))
 }
 
-/// Atomically write `modules/<slug>/manifest.toml` for `mode`.
+/// Atomically write `modules/<slug>/manifest.toml` for `mode`, through the ledger when the folder has one (the era's
+/// owner records it: `install::manifests::write`, round FIX-T5-UNINST).
 pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<PathBuf, String> {
     let table = ModeTable::new(0x0F);
     let slug = table.spec(mode).slug;
@@ -67,7 +68,12 @@ pub fn write_mode_manifest(root: &Path, mode: ModeId, enabled: bool) -> Result<P
     fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
     let path = dir.join("manifest.toml");
     let text = render_mode_manifest(mode, enabled);
-    xenolith_ledger::atomic::write(&path, &[text.as_bytes()]).map_err(|e| format!("write {}: {e}", path.display()))?;
+    crate::install::manifests::write(
+        root,
+        &format!("modules/{slug}/manifest.toml"),
+        text.as_bytes(),
+        &format!("SETUP-G1 manifest ({slug}, enabled={enabled})"),
+    )?;
     Ok(path)
 }
 

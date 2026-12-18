@@ -53,9 +53,9 @@ reads every `install_detour` / `patch_verified` / `bytes_match` call in the host
 byte constants, and fails when a detour or patch is not at an applied table site, when its bytes disagree with the
 site's original bytes, or when an applied site is no longer named in the host (`patch_sites_check.rs`).
 
-**Limit:** `crates/opfor-host/tools/regen_patch_sites.ps1` regenerates `patch_sites.rs` through the suite's Python
-probe `spec/probes/patch_sites.py`, which the suite has deleted. Until a replacement exists, edit `patch_sites.rs`
-together with the table record by hand.
+`crates/opfor-host/tools/regen_patch_sites.ps1` regenerates `patch_sites.rs` with the suite's
+`bc2tools patch-sites --rust`. **Limit:** the retired probe's other checks (the table against the executable and
+the host's code locations) have no Rust replacement yet.
 
 **When you add, change or retire a site:** change the code, then its table record (bytes, function, gate, verdict,
 `issues`), then its section here (risks, how it is verified), then `patch_sites.rs`, and run `patch_sites_check`.
@@ -218,6 +218,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.net.ent_tick2c_null_guard`](levelfix-net.md#lf-net-ent_tick2c_null_guard) | 0x006B8BD0 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
 | [`lf.vo.sp_veh_slot_guard`](levelfix-vo.md#lf-vo-sp_veh_slot_guard) | 0x006BD434 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6c370a_guard`](levelfix-vo.md#lf-vo-sp_6c370a_guard) | 0x006C370A | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_6c47fc_guard`](levelfix-vo.md#lf-vo-sp_6c47fc_guard) | 0x006C47FC | guard | levelfix | all | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6c9e40_guard`](levelfix-vo.md#lf-vo-sp_6c9e40_guard) | 0x006C9E40 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_6ca0b0_guard`](levelfix-vo.md#lf-vo-sp_6ca0b0_guard) | 0x006CA0B0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.net.ent_get_u32_4c_guard`](levelfix-net.md#lf-net-ent_get_u32_4c_guard) | 0x006CDD50 | guard | levelfix | bfbc1 | retire | [levelfix-net](levelfix-net.md) |
@@ -350,7 +351,7 @@ Sorted by address; sites with no exe address last.
 | [`lf.vo.sp_aec8c0_guard`](levelfix-vo.md#lf-vo-sp_aec8c0_guard) | 0x00AEC8C0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.havok.havok.sp_phys_add_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_add_guard) | 0x00AF7140 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.havok.havok.sp_phys_cb24_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_cb24_guard) | 0x00AF82A0 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
-| [`lf.vo.sp_af82b0_guard`](levelfix-vo.md#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
+| [`lf.vo.sp_af82b0_guard`](levelfix-vo.md#lf-vo-sp_af82b0_guard) | 0x00AF82B0 | guard | levelfix | all | keep | [levelfix-vo](levelfix-vo.md) |
 | [`lf.vo.sp_af8560_guard`](levelfix-vo.md#lf-vo-sp_af8560_guard) | 0x00AF8560 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |
 | [`lf.havok.havok.sp_phys_a0_guard`](levelfix-havok.md#lf-havok-havok-sp_phys_a0_guard) | 0x00B02255 | guard | levelfix | bfbc1 | retire | [levelfix-havok](levelfix-havok.md) |
 | [`lf.vo.sp_b025d1_guard`](levelfix-vo.md#lf-vo-sp_b025d1_guard) | 0x00B025D1 | guard | levelfix | bfbc1 | retire | [levelfix-vo](levelfix-vo.md) |

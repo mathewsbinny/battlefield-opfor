@@ -184,12 +184,12 @@ fn star_level(s: &BTreeMap<String, f32>, id: &str) -> i32 {
 unsafe fn build_player_stats(ui: *mut c_void, stats: &BTreeMap<String, f32>) -> u32 {
     let mut ranks = Vec::new();
     let pers = unsafe { *((ui as usize + UI_PERSISTENCE) as *const *const u8) };
-    if !pers.is_null() {
-        if let Some((cnt, data)) = unsafe { read_array(pers.add(RANK_TABLE_OFF)) } {
-            for i in 0..cnt.min(80) {
-                let pts = unsafe { *(data.add(i * 0x3C + 0x24) as *const i32) };
-                ranks.push(pts);
-            }
+    if !pers.is_null()
+        && let Some((cnt, data)) = unsafe { read_array(pers.add(RANK_TABLE_OFF)) }
+    {
+        for i in 0..cnt.min(80) {
+            let pts = unsafe { *(data.add(i * 0x3C + 0x24) as *const i32) };
+            ranks.push(pts);
         }
     }
     let rank_thresh = |r: i32| -> i32 {
@@ -327,42 +327,42 @@ unsafe fn build_vehicle_grid(menu: *mut c_void, stats: &BTreeMap<String, f32>) -
     let mut rows = Vec::new();
     if !menu.is_null() {
         let menu_data = unsafe { *((menu as usize + MENU_DATA_OFF) as *const *const u8) };
-        if !menu_data.is_null() {
-            if let Some((cnt, data)) = unsafe { read_array(menu_data.add(VEHICLE_LIST_OFF + VEHICLE_ARRAY_OFF)) } {
-                for i in 0..cnt.min(128) {
-                    let v = unsafe { data.add(i * 0x48) };
-                    let id = unsafe { crate::win32::from_ansi_ptr(*(v as *const *const u8)) }.unwrap_or_default();
-                    let stat =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x24) as *const *const u8)) }.unwrap_or_default();
-                    let group = unsafe { *(v.add(0x10) as *const i32) };
-                    let column = unsafe { *(v.add(0x14) as *const i32) };
-                    let s3c =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x3C) as *const *const u8)) }.unwrap_or_default();
-                    let s18 =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x18) as *const *const u8)) }.unwrap_or_default();
-                    let s30 =
-                        unsafe { crate::win32::from_ansi_ptr(*(v.add(0x30) as *const *const u8)) }.unwrap_or_default();
-                    let p = unsafe { *(v.add(0x0C) as *const *const u8) };
-                    let sc = if !p.is_null() {
-                        unsafe { crate::win32::from_ansi_ptr(*(p.add(0x0C) as *const *const u8)) }
-                    } else {
-                        None
-                    };
-                    let row = unsafe {
-                        [
-                            make_text(&stat),
-                            make_int(column),
-                            make_int(group),
-                            make_text(&s3c),
-                            sc.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
-                            make_int(star_level(stats, &id)),
-                            make_text(&id),
-                            make_text(&s18),
-                            make_text(&s30),
-                        ]
-                    };
-                    rows.push(unsafe { make_array(&row) });
-                }
+        if !menu_data.is_null()
+            && let Some((cnt, data)) = unsafe { read_array(menu_data.add(VEHICLE_LIST_OFF + VEHICLE_ARRAY_OFF)) }
+        {
+            for i in 0..cnt.min(128) {
+                let v = unsafe { data.add(i * 0x48) };
+                let id = unsafe { crate::win32::from_ansi_ptr(*(v as *const *const u8)) }.unwrap_or_default();
+                let stat =
+                    unsafe { crate::win32::from_ansi_ptr(*(v.add(0x24) as *const *const u8)) }.unwrap_or_default();
+                let group = unsafe { *(v.add(0x10) as *const i32) };
+                let column = unsafe { *(v.add(0x14) as *const i32) };
+                let s3c =
+                    unsafe { crate::win32::from_ansi_ptr(*(v.add(0x3C) as *const *const u8)) }.unwrap_or_default();
+                let s18 =
+                    unsafe { crate::win32::from_ansi_ptr(*(v.add(0x18) as *const *const u8)) }.unwrap_or_default();
+                let s30 =
+                    unsafe { crate::win32::from_ansi_ptr(*(v.add(0x30) as *const *const u8)) }.unwrap_or_default();
+                let p = unsafe { *(v.add(0x0C) as *const *const u8) };
+                let sc = if !p.is_null() {
+                    unsafe { crate::win32::from_ansi_ptr(*(p.add(0x0C) as *const *const u8)) }
+                } else {
+                    None
+                };
+                let row = unsafe {
+                    [
+                        make_text(&stat),
+                        make_int(column),
+                        make_int(group),
+                        make_text(&s3c),
+                        sc.as_deref().map_or_else(|| make_undefined(), |s| make_text(s)),
+                        make_int(star_level(stats, &id)),
+                        make_text(&id),
+                        make_text(&s18),
+                        make_text(&s30),
+                    ]
+                };
+                rows.push(unsafe { make_array(&row) });
             }
         }
     }
@@ -435,6 +435,6 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
     if fire && unsafe { *((ui as usize + UI_STATS_HOLDER) as *const *mut c_void) }.is_null() {
         type SendEvtFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *const u8);
         let send: SendEvtFn = unsafe { std::mem::transmute(SEND_MENU_EVENT) };
-        unsafe { send(ui, std::ptr::null_mut(), b"unlockInfo\0".as_ptr()) };
+        unsafe { send(ui, std::ptr::null_mut(), c"unlockInfo".as_ptr().cast()) };
     }
 }

@@ -198,14 +198,15 @@ unsafe fn ensure_srv_lifecycle_hooks(view: usize, ctx: usize) {
             } else if is_10 {
                 // ID3D10Device::CreateShaderResourceView is vtable[63]
                 let dvt = unsafe { *(ctx as *const usize) };
-                if dvt >= 0x10000 && unsafe { IsBadReadPtr((dvt + 63 * 4) as *const c_void, 4) } == 0 {
-                    if let Some(orig) = unsafe { patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize) } {
-                        ORIG_CREATE_SRV.store(orig, Ordering::Release);
-                        crate::log_line(&format!(
-                            "levelfix: hooked ID3D10Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
-                        ));
-                        hooked = true;
-                    }
+                if dvt >= 0x10000
+                    && unsafe { IsBadReadPtr((dvt + 63 * 4) as *const c_void, 4) } == 0
+                    && let Some(orig) = unsafe { patch_vtable_slot(dvt, 63, detour_create_srv as *const () as usize) }
+                {
+                    ORIG_CREATE_SRV.store(orig, Ordering::Release);
+                    crate::log_line(&format!(
+                        "levelfix: hooked ID3D10Device::CreateShaderResourceView (dvt=0x{dvt:08X} orig=0x{orig:08X})"
+                    ));
+                    hooked = true;
                 }
             }
             if !hooked {
@@ -359,16 +360,18 @@ pub(super) unsafe extern "cdecl" fn opfor_is_bad_write_ptr(p: usize) -> u32 {
 #[must_use]
 pub const fn expected_for(mode: ModeId) -> usize {
     match mode {
-        ModeId::Bfbc1 => 41,
-        ModeId::Bf1943 => 15,
-        ModeId::Bfbc2 | ModeId::Vietnam => 12,
+        ModeId::Bfbc1 => 43,
+        ModeId::Bf1943 => 17,
+        ModeId::Bfbc2 | ModeId::Vietnam => 14,
     }
 }
 
 pub unsafe fn install(mode: ModeId) -> (usize, usize) {
-    // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, and the three
-    // D3D11 texture-binding guards (12 total). BF1943 adds only the 3 Trie concurrency locks (15 total).
-    // BFBC1 adds POOL_POP2_GUARD plus the remaining 25 BFBC1-specific render/vo guards (41 total; 251 retired).
+    // Every era: OPFOR's six level-load guards/probes (diag) plus PART_SETUP, STR_EQ, VO_WALK, the three
+    // D3D11 texture-binding guards and EXIT-CRASH-FIX's two soldier-destructor seatbelts 0x00AF82B0 / 0x006C47FC
+    // (14 total). BF1943 adds only the 3 Trie concurrency locks (17 total). BFBC1 adds POOL_POP2_GUARD plus the
+    // remaining 25 BFBC1-specific render/vo guards (43 total; 251 retired). All three counts confirmed live: train 8's
+    // host logs read levelfix=14/12, 17/15 and 43/41 before these counts were raised.
     let expected = expected_for(mode);
     let mut installed = 0usize;
     #[cfg(target_arch = "x86")]

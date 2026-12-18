@@ -113,6 +113,13 @@ pub const INSTALL_GRAPH: &[StepSpec] = &[
         era: EraScope::Core,
         deps: &["stage-engine"],
     },
+    // PAD-AIM-ERA-2: optional; skipped (no source) without `--bfbc2-xbox`
+    StepSpec {
+        id: "console-aimers",
+        label: "Read BFBC2's pad aimer from the player's BFBC2 Xbox 360 copy (optional, never shipped)",
+        era: EraScope::Core,
+        deps: &["stage-engine"],
+    },
     StepSpec {
         id: "build-hub",
         label: "Build Hub chrome & layout",
@@ -277,6 +284,10 @@ pub struct InstallOpts {
     pub bfbc1_iso: Option<PathBuf>,
     pub bf1943_xbla: Option<PathBuf>,
     pub onslaught_dir: Option<PathBuf>,
+    /// `--bfbc2-xbox <iso|dir|bundle>` (PAD-AIM-ERA-2, optional): the player's BFBC2 Xbox 360 copy, read only for its
+    /// pad aimer (`console-aimers`: `config/opfor_console_aimer.ini`); nothing from it is shipped. Without it BFBC2's
+    /// pads keep the PC aimer, as before.
+    pub bfbc2_xbox: Option<PathBuf>,
     pub bfbc1_mode: String,
     pub ww2_weapon_shaders: String,
     pub enable_vietnam: bool,
@@ -322,6 +333,21 @@ fn only_skips(step: &StepSpec, only: &[EraScope]) -> bool {
         },
         era => !only.contains(&era),
     }
+}
+
+/// The console modules an `--only` install re-ports (`console-movies` refuses only their old movies); None: every
+/// installed one (no `--only`). BF1943+'s overlay runs after the check and writes no console module.
+fn console_eras_ported(opts: &InstallOpts) -> Option<Vec<&'static str>> {
+    if opts.only.is_empty() {
+        return None;
+    }
+    let mut out: Vec<&'static str> = Vec::new();
+    for e in &opts.only {
+        if matches!(e, EraScope::Bfbc1 | EraScope::Bf1943 | EraScope::Onslaught) && !out.contains(&e.as_str()) {
+            out.push(e.as_str());
+        }
+    }
+    Some(out)
 }
 
 /// `--only bfbc1,bf1943`: the era names of [`EraScope`] other than `core`.
@@ -591,6 +617,12 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
                 );
             }
         }
+        "console-aimers" => {
+            if let Some(ref x) = opts.bfbc2_xbox {
+                material.push_str(&fingerprint_path(x));
+            }
+            outputs.push(opts.opfor.join("config").join(opfor_vfs::AimerSet::Bfbc2.ini_name()));
+        }
         "bfbc1-port" => {
             material.push_str(&format!("mode={}|", opts.bfbc1_mode));
             if let Some(ref iso) = opts.bfbc1_iso {
@@ -839,6 +871,7 @@ pub fn plan_install(opts: &InstallOpts, cache: &StepCache) -> Result<Vec<Planned
         let (input_hash, outputs) = step_hash_and_outputs(spec, opts);
         let action = match spec.era {
             _ if only_skips(spec, &opts.only) => StepAction::SkipOptOut,
+            _ if spec.id == "console-aimers" && opts.bfbc2_xbox.is_none() => StepAction::SkipNoSource,
             EraScope::Bfbc1 if !opts.enable_bfbc1 => StepAction::SkipOptOut,
             EraScope::Bfbc1 if opts.bfbc1_iso.is_none() => StepAction::SkipNoSource,
             EraScope::Bf1943 if !opts.enable_bf1943 => StepAction::SkipOptOut,
@@ -894,6 +927,10 @@ fn open_ledger(opfor: &Path) -> Result<Ledger, String> {
 /// manifest is owned, repairable, and cleanly revertible via `--uninstall`.
 fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
     let mut led = open_ledger(&opts.opfor)?;
+    // a manifest our own tools rewrote outside the ledger (an install from before FIX-T5-UNINST) is recorded first
+    for line in manifests::record_own_writes(&mut led, &opts.opfor, false)?.0 {
+        println!("[ledger] {line}");
+    }
     let table = opfor_vfs::ModeTable::new(0x0F);
     let era_modes: [(EraScope, ModeId, bool); 4] = [
         (EraScope::Core, ModeId::Bfbc2, true),
@@ -930,21 +967,7 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
             }
         }
     }
-    let ons_manifest = format!(
-        "id = \"onslaught\"\r\n\
-         name = \"Onslaught Co-op\"\r\n\
-         era_order = 4\r\n\
-         enabled = {}\r\n\
-         matchmaking_mod_id = \"BC2\"\r\n\
-         label = \"BFBC2Ons\"\r\n\
-         accent_hex = \"#f07b19\"\r\n\
-         subtitle = \"4 Co-op Maps · AI\"\r\n\
-         menu_config = \"menuConfig\"\r\n\
-         hud_config = \"hudConfig\"\r\n\
-         game_tips = \"Menu/GameTips/GameTips\"\r\n\
-         kit_count = 4\r\n",
-        opts.enable_onslaught
-    );
+    let ons_manifest = onslaught_manifest(opts.enable_onslaught);
     led.install(
         EraScope::Onslaught.ledger_owner(),
         &[("modules/onslaught/manifest.toml".to_string(), ons_manifest.into_bytes())],
@@ -956,9 +979,59 @@ fn commit_manifests_via_ledger(opts: &InstallOpts) -> Result<(), String> {
     Ok(())
 }
 
+/// The Onslaught module's manifest (`write-manifests`).
+fn onslaught_manifest(enabled: bool) -> String {
+    format!(
+        "id = \"onslaught\"\r\n\
+         name = \"Onslaught Co-op\"\r\n\
+         era_order = 4\r\n\
+         enabled = {enabled}\r\n\
+         matchmaking_mod_id = \"BC2\"\r\n\
+         label = \"BFBC2Ons\"\r\n\
+         accent_hex = \"#f07b19\"\r\n\
+         subtitle = \"4 Co-op Maps · AI\"\r\n\
+         menu_config = \"menuConfig\"\r\n\
+         hud_config = \"hudConfig\"\r\n\
+         game_tips = \"Menu/GameTips/GameTips\"\r\n\
+         kit_count = 4\r\n"
+    )
+}
+
+/// The manifest `write-manifests` writes for an era an install leaves out (`enabled = false`), under the era's own
+/// owner; None for the core and for BF1943+ (whose manifest is written only when it is chosen).
+fn opted_out_manifest(scope: EraScope) -> Option<(String, Vec<u8>)> {
+    let mode = match scope {
+        EraScope::Vietnam => ModeId::Vietnam,
+        EraScope::Bfbc1 => ModeId::Bfbc1,
+        EraScope::Bf1943 => ModeId::Bf1943,
+        EraScope::Onslaught => {
+            return Some((
+                "modules/onslaught/manifest.toml".to_string(),
+                onslaught_manifest(false).into_bytes(),
+            ));
+        }
+        EraScope::Core | EraScope::Bf1943Plus => return None,
+    };
+    let slug = opfor_vfs::ModeTable::new(0x0F).spec(mode).slug;
+    Some((
+        format!("modules/{slug}/manifest.toml"),
+        render_mode_manifest(mode, false).into_bytes(),
+    ))
+}
+
 /// Runs one step as the installer does: the pre-install record first (the first run only), then the step, then what a
-/// captured core step wrote is recorded in the ledger under its own owner (round UNINSTALL-RESTORE).
+/// captured core step wrote is recorded in the ledger under its own owner (round UNINSTALL-RESTORE), and what an era
+/// port step wrote under its era's (round UNINSTALL-ERAS).
 fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
+    run_step_with(step_id, opts, || execute_step(step_id, opts))
+}
+
+/// [`run_step`] with the step's work given (the e2e tests stand in for the steps that need console sources).
+///
+/// A step that fails still has what it wrote before it stopped recorded (round FIX-T6-MISC: train 6's BF1943 port
+/// stopped at Stage 3/3 before its capture, and `uninstall --era bf1943` left 216 of its files behind). The step's
+/// error is returned after the record; a record that fails too is named with it.
+fn run_step_with(step_id: &str, opts: &InstallOpts, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     if step_id != "preflight" && restore::PreInstall::ensure(&opts.opfor)? {
         println!(
             "  [ledger] recorded the folder before the install: {}",
@@ -966,11 +1039,54 @@ fn run_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
         );
     }
     let capture = restore::StepCapture::begin(&opts.opfor, step_id);
-    execute_step(step_id, opts)?;
-    if let Some(c) = capture {
-        println!("  [ledger] {}", c.finish(&opts.opfor)?);
+    let era_capture = eras::EraCapture::begin(&opts.opfor, step_id)?;
+    let res = work();
+    let recorded = finish_captures(&opts.opfor, capture, era_capture);
+    match (res, recorded) {
+        (Ok(()), Ok(lines)) => {
+            for line in lines {
+                println!("  [ledger] {line}");
+            }
+            Ok(())
+        }
+        (Ok(()), Err(e)) => Err(e),
+        (Err(e), Ok(lines)) => {
+            println!("  [ledger] {step_id} failed; what it wrote before it stopped is recorded:");
+            for line in lines {
+                println!("  [ledger] {line}");
+            }
+            Err(e)
+        }
+        (Err(e), Err(rec)) => Err(format!(
+            "{e}\n  [ledger] and what {step_id} wrote before it stopped could not be recorded: {rec}"
+        )),
     }
-    Ok(())
+}
+
+/// Records what a step wrote, through both captures (either may be None): their summary lines. Both are finished
+/// even when the first fails (an era capture's copies aside are removed only by its finish); the first error wins.
+fn finish_captures(
+    opfor: &Path,
+    capture: Option<restore::StepCapture>,
+    era_capture: Option<eras::EraCapture>,
+) -> Result<Vec<String>, String> {
+    let mut lines = Vec::new();
+    let mut err = None;
+    if let Some(c) = capture {
+        match c.finish(opfor) {
+            Ok(l) => lines.push(l),
+            Err(e) => err = Some(e),
+        }
+    }
+    if let Some(c) = era_capture {
+        match c.finish(opfor) {
+            Ok(l) => lines.extend(l),
+            Err(e) => {
+                err.get_or_insert(e);
+            }
+        }
+    }
+    err.map_or(Ok(lines), Err)
 }
 
 fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
@@ -1010,6 +1126,19 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             Ok(())
         }
         "input-maps" => crate::input_maps::build(&opts.opfor, &crate::input_maps::base_dir(&opts.opfor)).map(|_| ()),
+        "console-aimers" => {
+            // PAD-AIM-ERA-2: an optional input never fails the install; without the set BFBC2's pads keep the PC aimer
+            let hint = opts.bfbc2_xbox.as_deref();
+            match crate::console_aimer::extract_set(&opts.opfor, Some(&opts.bfbc2), opfor_vfs::AimerSet::Bfbc2, hint) {
+                Ok(Some(msg)) => println!("  [console-aimer] {msg}"),
+                Ok(None) => println!(
+                    "  [console-aimer] bfbc2: no Xbox 360 mp_common found in {} (BFBC2's pads keep the PC aimer)",
+                    hint.map_or_else(String::new, |h| h.display().to_string())
+                ),
+                Err(e) => println!("  [console-aimer] bfbc2: warning: {e} (BFBC2's pads keep the PC aimer)"),
+            }
+            Ok(())
+        }
         "build-hub" => crate::cmd_build_hub(&opts.opfor),
         "bfbc2-menus" => {
             let mut eras = vec!["bfbc2"];
@@ -1170,7 +1299,7 @@ fn execute_step(step_id: &str, opts: &InstallOpts) -> Result<(), String> {
             ];
             crate::port::cmd_port_onslaught(&opts.opfor, &a)
         }
-        "console-movies" => crate::stext_guard::guard(&opts.opfor),
+        "console-movies" => crate::stext_guard::guard(&opts.opfor, console_eras_ported(opts).as_deref()),
         "sync-cache" => {
             if !opts.enable_bf1943 && opts.opfor.join("modules").join("bf1943").is_dir() {
                 let _ = crate::setup_bootstrap::toggle_bf1943(&opts.opfor, false)?;
@@ -1291,44 +1420,66 @@ pub fn uninstall_eras(
 
     let mut led = open_ledger(opfor)?;
     let mut cache = StepCache::load(opfor);
-    let mut actions = Vec::new();
+    // a manifest our own tools rewrote outside the ledger is the owner's (FIX-T5-UNINST); a genuine edit still refuses
+    let (mut actions, recorded_late) = manifests::record_own_writes(&mut led, opfor, dry_run)?;
 
-    let owners: Vec<(EraScope, &str)> = scopes
-        .iter()
-        .flat_map(|&scope| {
-            let mut o = Vec::new();
-            if scope == EraScope::Bf1943Plus {
-                o.push((scope, crate::plus1943::LEDGER_OWNER));
+    for &scope in &scopes {
+        let family = scope.as_str();
+        let own = scope.ledger_owner();
+        let steps = eras::step_owners(&led, family)?;
+        // the core's manifest owner first, then its steps' owners (UNINSTALL-RESTORE); an era's step owners from the
+        // last step to the first (UNINSTALL-ERAS), then its manifest as an install without the era writes it
+        let mut owners: Vec<String> = Vec::new();
+        if scope == EraScope::Core {
+            owners.push(own.to_string());
+        }
+        owners.extend(steps.iter().cloned());
+        let opted_out = opted_out_manifest(scope).filter(|_| led.owner_files(own).is_ok_and(|f| !f.is_empty()));
+        if scope != EraScope::Core && opted_out.is_none() {
+            owners.push(own.to_string());
+        }
+        for owner in &owners {
+            actions.push(eras::uninstall_owner(&mut led, opfor, owner, dry_run)?);
+        }
+        if let Some((rel, bytes)) = opted_out {
+            // a dry run cannot check against a record it did not write: the late-recorded manifest is our own
+            if dry_run && recorded_late.contains(&rel) {
+                actions.push(format!(
+                    "{own}: {rel} would be written with enabled = false (as an install without {family} writes it)"
+                ));
+                continue;
             }
-            o.push((scope, scope.ledger_owner()));
-            // the core steps' own owners, last step first (UNINSTALL-RESTORE)
-            if scope == EraScope::Core {
-                o.extend(restore::CAPTURE_OWNERS.iter().rev().map(|w| (scope, *w)));
-            }
-            o
-        })
-        .collect();
-    for (scope, owner) in owners {
-        let plan = led
-            .uninstall(owner, dry_run)
-            .map_err(|e| format!("ledger uninstall {owner}: {e}"))?;
-        let summary = if plan.writes.is_empty() {
-            format!("{owner}: nothing recorded in ledger")
-        } else {
-            format!(
-                "{owner}: {} file(s) {}",
-                plan.writes.len(),
-                if dry_run { "would be reverted" } else { "reverted" }
+            led.install(
+                own,
+                &[(rel.clone(), bytes)],
+                false,
+                &format!("SETUP-G1 manifest ({family}, enabled=false): uninstalled"),
+                dry_run,
             )
-        };
-        actions.push(summary);
+            .map_err(|e| format!("ledger install {own}: {e}"))?;
+            actions.push(format!(
+                "{own}: {rel} {} with enabled = false (as an install without {family} writes it)",
+                if dry_run { "would be written" } else { "written" }
+            ));
+        }
         if !dry_run {
             cache.clear_era(scope);
+            // the core steps that wrote into this era's module run again on the next install
+            for o in &steps {
+                if let Some(step) = o.rsplit(':').next() {
+                    cache.entries.remove(step);
+                }
+            }
         }
     }
 
     if !dry_run {
         cache.save(opfor)?;
+        let families: Vec<&str> = scopes.iter().map(|s| s.as_str()).collect();
+        let pruned = eras::prune_empty_dirs(opfor, &families)?;
+        if pruned > 0 {
+            actions.push(format!("{pruned} empty folder(s) removed"));
+        }
         if opfor
             .join("engine")
             .join("Dist")
@@ -1336,7 +1487,18 @@ pub fn uninstall_eras(
             .join("package.mft")
             .is_file()
         {
-            let _ = crate::cmd_sync_cache(opfor);
+            drop(led);
+            // recorded as the install's own sync-cache step records it
+            let capture = restore::StepCapture::begin(opfor, "sync-cache");
+            let era_capture = eras::EraCapture::begin(opfor, "sync-cache")?;
+            // a sync-cache that fails part way still has what it wrote recorded (round FIX-T6-MISC)
+            let res = crate::cmd_sync_cache(opfor);
+            actions.extend(finish_captures(opfor, capture, era_capture)?);
+            if let Err(e) = res {
+                actions.push(format!(
+                    "sync-cache failed ({e}); what it wrote before it stopped is recorded"
+                ));
+            }
         }
     }
     Ok(actions)
@@ -1377,9 +1539,13 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
             let files = led.owner_files(scope.ledger_owner()).map_err(|e| e.to_string())?;
             println!("  ledger {:14} {} file(s)", scope.ledger_owner(), files.len());
         }
-        for owner in restore::CAPTURE_OWNERS {
-            let files = led.owner_files(owner).map_err(|e| e.to_string())?;
-            println!("  ledger {owner:26} {} file(s)", files.len());
+        // the core steps' and the era steps' own owners (UNINSTALL-RESTORE, UNINSTALL-ERAS)
+        for owner in led.records().map_err(|e| e.to_string())?.into_keys() {
+            if owner.matches(':').count() < 2 {
+                continue;
+            }
+            let files = led.owner_files(&owner).map_err(|e| e.to_string())?;
+            println!("  ledger {owner:34} {} file(s)", files.len());
         }
         println!(
             "  BF1943+ (bf1943plus): {}",
@@ -1400,6 +1566,7 @@ pub fn cmd_install_status(opfor: &Path, json: bool) -> Result<(), String> {
 
 /// CLI entrypoint:
 /// `opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--host <exe>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>]`
+/// `  [--onslaught-dir <dir>] [--bfbc2-xbox <iso|dir|bundle>]`
 /// `  [--bfbc1-mode oasis|mp|sp|all] [--ww2-weapon-shaders donor|translated] [--bf1943plus | --no-bf1943plus]`
 /// `  [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only <era,...>] [--repair] [--dry-run] [--json]`
 /// `opfor-cli install --status [--opfor <dir>] [--json]`
@@ -1476,6 +1643,7 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
     let bfbc1_iso = flag_val(args, "--bfbc1-iso");
     let bf1943_xbla = flag_val(args, "--bf1943-xbla");
     let onslaught_dir = flag_val(args, "--onslaught-dir");
+    let bfbc2_xbox = flag_val(args, "--bfbc2-xbox");
     let bfbc1_mode = flag_val(args, "--bfbc1-mode")
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "all".to_string());
@@ -1493,6 +1661,7 @@ fn parse_install_opts(opfor: &Path, args: &[String]) -> Result<InstallOpts, Stri
         bfbc1_iso,
         bf1943_xbla,
         onslaught_dir,
+        bfbc2_xbox,
         bfbc1_mode,
         ww2_weapon_shaders,
         enable_vietnam: !args.iter().any(|a| a == "--no-vietnam"),
@@ -1600,6 +1769,14 @@ fn run_plan(opts: &InstallOpts, cache: &mut StepCache, plan: &[PlannedStep]) -> 
 #[path = "install_restore.rs"]
 pub(crate) mod restore;
 
+/// The era port steps' writes through the ledger and the single-era uninstall (round UNINSTALL-ERAS).
+#[path = "install_eras.rs"]
+pub(crate) mod eras;
+
+/// The module manifests' writes through the ledger (round FIX-T5-UNINST).
+#[path = "install_manifest.rs"]
+pub(crate) mod manifests;
+
 #[cfg(test)]
 #[path = "install_e2e.rs"]
 mod e2e;
@@ -1629,6 +1806,7 @@ mod tests {
             bfbc1_iso: None,
             bf1943_xbla: None,
             onslaught_dir: None,
+            bfbc2_xbox: None,
             bfbc1_mode: "all".into(),
             ww2_weapon_shaders: "donor".into(),
             enable_vietnam: true,
@@ -1899,8 +2077,56 @@ mod tests {
         assert_eq!(action("bf1943-port"), StepAction::Run);
         assert_eq!(action("mp-navmeshes"), StepAction::SkipOptOut);
         assert_eq!(action("bfbc1-port"), StepAction::SkipOptOut);
+        // FIX-T7-UNINST: console-movies refuses only the re-ported console eras' movies
+        assert_eq!(action("console-movies"), StepAction::Run);
+        assert_eq!(console_eras_ported(&opts), Some(vec!["bf1943"]));
+        opts.only = parse_only("vietnam,onslaught,bf1943,bfbc1,bf1943plus").unwrap();
+        assert_eq!(console_eras_ported(&opts), Some(vec!["onslaught", "bf1943", "bfbc1"]));
+        opts.only = parse_only("vietnam").unwrap();
+        assert_eq!(console_eras_ported(&opts), Some(vec![]));
+        opts.only.clear();
+        assert_eq!(console_eras_ported(&opts), None);
         assert!(parse_only("core").is_err());
         assert!(parse_only("").is_err());
+    }
+
+    /// PAD-AIM-ERA-2: `console-aimers` runs only with the player's BFBC2 Xbox 360 copy, and a copy it cannot read
+    /// never fails the install (BFBC2's pads keep the PC aimer).
+    #[test]
+    fn console_aimers_runs_only_with_the_bfbc2_xbox_copy() {
+        let t = tmp("aimers");
+        let mut opts = base_opts(&t.0);
+        let action = |o: &InstallOpts| {
+            plan_install(o, &StepCache::default())
+                .unwrap()
+                .into_iter()
+                .find(|s| s.spec.id == "console-aimers")
+                .unwrap()
+                .action
+        };
+        assert_eq!(action(&opts), StepAction::SkipNoSource);
+        let args: Vec<String> = ["--bfbc2", "C:\\BFBC2", "--bfbc2-xbox", "C:\\bfbc2-x360.iso"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let parsed = parse_install_opts(&t.0, &args).unwrap();
+        assert_eq!(parsed.bfbc2_xbox, Some(PathBuf::from("C:\\bfbc2-x360.iso")));
+        opfor_vfs::cli_spec::check("install", &args).unwrap();
+        opts.bfbc2_xbox = Some(t.0.join("no-such.iso"));
+        assert_eq!(action(&opts), StepAction::Run);
+        // the input changes the step's hash; its output is BFBC2's pad set
+        let spec = INSTALL_GRAPH.iter().find(|s| s.id == "console-aimers").unwrap();
+        let (h1, out) = step_hash_and_outputs(spec, &opts);
+        assert_eq!(out, [opts.opfor.join("config").join("opfor_console_aimer.ini")]);
+        opts.bfbc2_xbox = Some(t.0.join("other.iso"));
+        assert_ne!(step_hash_and_outputs(spec, &opts).0, h1);
+        // --only leaves it out (a core step)
+        opts.only = parse_only("bfbc1").unwrap();
+        assert_eq!(action(&opts), StepAction::SkipOptOut);
+        // nothing readable there: a warning, not a failure
+        fs::create_dir_all(&opts.opfor).unwrap();
+        execute_step("console-aimers", &opts).unwrap();
+        assert!(!opts.opfor.join("config").join("opfor_console_aimer.ini").exists());
     }
 
     #[test]
@@ -2105,8 +2331,12 @@ mod tests {
             uninstall_eras(&opts.opfor, "vietnam", true, false).is_err(),
             "--keep-settings is for --era all"
         );
-        assert!(msgs[0].contains("1 file(s) reverted"), "{msgs:?}");
-        assert!(!opts.opfor.join("modules/vietnam/manifest.toml").exists());
+        // UNINSTALL-ERAS: the era's manifest is left as an install without the era writes it
+        assert!(msgs.iter().any(|m| m.contains("enabled = false")), "{msgs:?}");
+        assert_eq!(
+            fs::read(opts.opfor.join("modules/vietnam/manifest.toml")).unwrap(),
+            render_mode_manifest(ModeId::Vietnam, false).into_bytes()
+        );
         assert!(opts.opfor.join("modules/bfbc1/manifest.toml").is_file());
     }
 }

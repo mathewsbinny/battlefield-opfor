@@ -31,6 +31,7 @@ mod split_store;
 mod stext_guard;
 mod suite_cli;
 mod verify_module;
+mod xbox_copy;
 
 pub(crate) use games::bf1943::{
     bf1943_menu, deploy1943, fonts1943, icons1943, kits1943, loc1, plus1943, recipe_cli, recolour1943, weaponicon1943,
@@ -210,7 +211,8 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
         "mp-bots" => stockmp_ai::cmd_mp_bots(root, &args[1..]),
         "author-stockmp-ai" => stockmp_ai::cmd_author_stockmp_ai(root, &args[1..]),
         "extract-console-aimer" => console_aimer::cmd_extract_console_aimer(root, &args[1..]),
-        "drop-module-aimers" => console_aimer::cmd_drop_module_aimers(root, &args[1..]),
+        "extract-console-aimers" => console_aimer::cmd_extract_console_aimers(root, &args[1..]),
+        "patch-module-aimers" => console_aimer::cmd_patch_module_aimers(root, &args[1..]),
         "ww2-assets" => ww2_assets::cmd_ww2_assets(root, &args[1..]),
         "bf1943-recipe" => recipe_cli::cmd_bf1943_recipe(&args[1..]),
         "bf1943-assemble" => recipe_cli::cmd_bf1943_assemble(root, &args[1..]),
@@ -237,7 +239,7 @@ fn dispatch(root: &Path, args: &[String]) -> Result<(), String> {
 
 fn print_usage() {
     eprintln!(
-        "opfor-cli â€” Project OPFOR pure-Rust toolchain\n\
+        "opfor-cli: the Battlefield OPFOR toolchain (pure Rust)\n\
          usage:\n\
            opfor-cli setup-engine [\"C:\\Games\\Battlefield Bad Company 2\"] [--host <OPFOREngine.exe>]\n\
            opfor-cli setup-bfbc2 --bfbc2 <dir> --opfor <dir> [--host <OPFOREngine.exe>]\n\
@@ -277,8 +279,9 @@ fn print_usage() {
            opfor-cli apply-ai-template --bundle <level-00.fbrb> [--opfor <dir>] [--pack-grunt]\n\
            opfor-cli apply-sector-offsets --bundle <level-00.fbrb> --level <LEVEL> --hpd <PathData.hpd> [--layer Infantry|Vehicle]\n\
            opfor-cli author-stockmp-ai --level <mp_002> [--opfor <dir>] [--bots-per-team 8]\n\
-           opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> [--out config/opfor_console_aimer.ini]\n\
-           opfor-cli drop-module-aimers [--opfor <dir>] [--check]   (FIX-01: ww2_common / Onslaught levels leave the aimer to mp_common)\n\
+           opfor-cli extract-console-aimer --pc <mp_common/level-00.fbrb|DefaultHaloAimer.dbx> --xbox <bundle|DefaultHaloAimer.dbx> [--set bfbc2|bf1943|onslaught|bfbc1] [--knife <file>] [--out config/<set ini>]\n\
+           opfor-cli extract-console-aimers [--opfor <dir>] [--bfbc2 <dir>] [--bfbc2-xbox <iso|god|stfs|dir|bundle>] [--bf1943-xbox <p>] [--onslaught-xbox <p>] [--bfbc1-xbox <p>]   (each game's pad aimer from the player's discs)\n\
+           opfor-cli patch-module-aimers [--opfor <dir>] [--bfbc2 <dir>] [--check]   (BF1943 / Onslaught / BFBC1 levels take BFBC2 PC's aimer: DICE's patched copy)\n\
            opfor-cli ww2-assets [--assets <assets/ww2>] [--out <dir>]   (verify / reassemble the WW2 source files)\n\
            opfor-cli bf1943-recipe derive|made --install <modules/bf1943> --out <dir> [--bfbc2 <dir>] [--recipes <dir>] [--targets a,b]
            opfor-cli bf1943-assemble [--opfor <dir>] --bfbc2 <dir> [--recipes <dir>] [--made <dir>] [--force] [--targets a,b] [--fill]
@@ -294,7 +297,7 @@ fn print_usage() {
            opfor-cli suite-check [--opfor <dir>] [--suite-cli <bfbc2.exe>] [--json]\n\
            opfor-cli causeway-bake <level> [--era bfbc2] [--opfor <dir>] [--suite-cli <bfbc2.exe>]\n\
            opfor-cli causeway-bakes [--era bfbc2,vietnam,bfbc1,bf1943|all] [--levels a,b] [--force] [--threads <n>] [--keep-prepared] [--opfor <dir>]   (every MP level's causeway bake)\n\
-           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
+           opfor-cli install --bfbc2 <dir> [--opfor <dir>] [--bfbc1-iso <iso>] [--bf1943-xbla <pkg>] [--bfbc2-xbox <iso|god|stfs|dir|bundle>] [--bfbc1-mode oasis|mp|sp|all] [--no-vietnam] [--no-bfbc1] [--no-bf1943] [--only bfbc1,bf1943,..] [--repair] [--dry-run] [--json]\n\
            opfor-cli install --status [--opfor <dir>] [--json]\n\
            opfor-cli uninstall [--era vietnam|bfbc1|bf1943|bf1943plus|onslaught|core|all] [--keep-settings] [--opfor <dir>] [--dry-run]   (also install --uninstall; all: the folder as before the install)\n\
            opfor-cli sync-cache\n\
@@ -339,7 +342,7 @@ fn cmd_setup_engine(root: &Path, src: &Path, sources: &engine_stage::BinarySourc
 pub(crate) fn cmd_sync_cache(root: &Path) -> Result<(), String> {
     let modules = discover_modules(&root.join("modules")).map_err(|e| e.to_string())?;
     println!("Discovered {} modules:", modules.len());
-    let mut ledger = String::from("# Project OPFOR â€” Module Ledger State\n\n");
+    let mut ledger = String::from("# Battlefield OPFOR: module ledger state\n\n");
     for m in &modules {
         let has_bundles = m.has_content_bundles();
         println!(
@@ -611,5 +614,74 @@ mod cli_spec_tests {
         // `version` takes nothing and prints the identity
         assert!(super::dispatch(&root, &["version".to_string()]).is_ok());
         assert!(super::dispatch(&root, &["version".to_string(), "--x".to_string()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    //! CODE-BUGS1: no UTF-8 text that was once read as Windows-1252 and saved again (the usage banner and the ledger
+    //! header carried "\u{e2}\u{20ac}\u{201d}" for an em dash).
+    use std::path::{Path, PathBuf};
+
+    /// The second character of a two-byte UTF-8 sequence whose bytes were read as Windows-1252: 0x80-0xBF as that
+    /// code page prints them.
+    fn cp1252_continuation(c: char) -> bool {
+        matches!(c, '\u{a0}'..='\u{bf}')
+            || "\u{20ac}\u{201a}\u{192}\u{201e}\u{2026}\u{2020}\u{2021}\u{2c6}\u{2030}\u{160}\u{2039}\u{152}\u{17d}\
+                \u{2018}\u{2019}\u{201c}\u{201d}\u{2022}\u{2013}\u{2014}\u{2dc}\u{2122}\u{161}\u{203a}\u{153}\u{17e}\
+                \u{178}"
+                .contains(c)
+    }
+
+    /// The first mis-encoded spot in `text`: "\u{e2}\u{20ac}" (the lead of every U+2000-U+203F character, dashes and
+    /// quotes) or "\u{c2}" / "\u{c3}" before a Windows-1252 continuation.
+    fn mojibake(text: &str) -> Option<usize> {
+        let chars: Vec<(usize, char)> = text.char_indices().collect();
+        chars.windows(2).find_map(|w| {
+            let ((at, a), (_, b)) = (w[0], w[1]);
+            let bad =
+                (a == '\u{e2}' && b == '\u{20ac}') || (matches!(a, '\u{c2}' | '\u{c3}') && cp1252_continuation(b));
+            bad.then_some(at)
+        })
+    }
+
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn the_detector_finds_a_mis_encoded_dash() {
+        assert_eq!(mojibake("a \u{e2}\u{20ac}\u{201d} b"), Some(2));
+        assert_eq!(mojibake("caf\u{c3}\u{a9}"), Some(3));
+        assert_eq!(mojibake("a \u{2014} b, caf\u{e9}, \u{c3}x"), None);
+    }
+
+    #[test]
+    fn no_source_file_in_the_workspace_is_mis_encoded() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        rust_files(&crates, &mut files);
+        assert!(
+            files.len() > 50,
+            "the workspace's crates were not found from {}",
+            crates.display()
+        );
+        let bad: Vec<String> = files
+            .iter()
+            .filter_map(|f| {
+                let text = std::fs::read_to_string(f).ok()?;
+                let at = mojibake(&text)?;
+                let line = text[..at].lines().count();
+                Some(format!("{}:{line}", f.display()))
+            })
+            .collect();
+        assert!(bad.is_empty(), "UTF-8 read as Windows-1252 and saved again: {bad:?}");
     }
 }

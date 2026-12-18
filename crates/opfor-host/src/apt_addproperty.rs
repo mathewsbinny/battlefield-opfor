@@ -639,27 +639,26 @@ unsafe extern "fastcall" fn detour_set_member(
     name_ptr: *const *const u8,
     val: *mut c_void,
 ) {
-    if !val.is_null() {
-        if let Some(name) = unsafe { read_ea_string(name_ptr) } {
-            let table = this as usize;
-            let hit =
-                with_registry(|reg| reg.lookup_chain(table, &name, |t| unsafe { parent_member_table(t) })).flatten();
-            if let Some((owner_table, slot)) = hit {
-                let already_in = IN_ACCESSOR.with(|v| v.borrow().iter().any(|(t, n)| *t == owner_table && n == &name));
-                if !already_in {
-                    if slot.setter == 0 {
-                        // Read-only property: silently ignore writes per ActionScript 2 spec.
-                        return;
-                    }
-                    IN_ACCESSOR.with(|v| v.borrow_mut().push((owner_table, name.clone())));
-                    unsafe {
-                        invoke_apt_setter(slot.owner_obj as *mut c_void, slot.setter as *mut c_void, val);
-                    }
-                    IN_ACCESSOR.with(|v| {
-                        v.borrow_mut().pop();
-                    });
+    if !val.is_null()
+        && let Some(name) = unsafe { read_ea_string(name_ptr) }
+    {
+        let table = this as usize;
+        let hit = with_registry(|reg| reg.lookup_chain(table, &name, |t| unsafe { parent_member_table(t) })).flatten();
+        if let Some((owner_table, slot)) = hit {
+            let already_in = IN_ACCESSOR.with(|v| v.borrow().iter().any(|(t, n)| *t == owner_table && n == &name));
+            if !already_in {
+                if slot.setter == 0 {
+                    // Read-only property: silently ignore writes per ActionScript 2 spec.
                     return;
                 }
+                IN_ACCESSOR.with(|v| v.borrow_mut().push((owner_table, name.clone())));
+                unsafe {
+                    invoke_apt_setter(slot.owner_obj as *mut c_void, slot.setter as *mut c_void, val);
+                }
+                IN_ACCESSOR.with(|v| {
+                    v.borrow_mut().pop();
+                });
+                return;
             }
         }
     }

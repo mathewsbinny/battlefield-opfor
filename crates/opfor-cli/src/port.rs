@@ -577,11 +577,113 @@ fn extract_stfs(pkg_path: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String>
     Ok(extracted)
 }
 
+/// Every file under `dir` (sorted). Only lists: nothing is opened, so a read-only or shared folder is fine.
+///
+/// # Errors
+/// A folder that cannot be listed.
+pub fn extracted_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).map_err(|e| format!("list {}: {e}", d.display()))? {
+            let e = e.map_err(|e| format!("list {}: {e}", d.display()))?;
+            let ft = e
+                .file_type()
+                .map_err(|err| format!("stat {}: {err}", e.path().display()))?;
+            if ft.is_dir() {
+                stack.push(e.path());
+            } else if ft.is_file() {
+                out.push(e.path());
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// An already extracted XBLA package (`--xbla <folder>`) brought into `out_dir` as [`extract_stfs`] leaves it: each
+/// file read (read access only: the source folder may be read-only or shared with another process) and written
+/// beside the others unless the same-sized copy is there already. The source is never written; when it IS `out_dir`,
+/// its files are taken as they are. The copies get no attributes from the source, so a read-only source never makes a
+/// read-only copy a later run cannot replace (round FIX-T5-UNINST).
+///
+/// # Errors
+/// A source file that cannot be read, a copy that cannot be written.
+pub fn mirror_extracted(src: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let same = match (fs::canonicalize(src), fs::canonicalize(out_dir)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    let files = extracted_files(src)?;
+    if same {
+        return Ok(files);
+    }
+    let mut out = Vec::with_capacity(files.len());
+    for f in files {
+        let rel = f.strip_prefix(src).map_err(|e| e.to_string())?;
+        let dst = out_dir.join(rel);
+        let len = fs::metadata(&f)
+            .map_err(|e| format!("stat {}: {e}", f.display()))?
+            .len();
+        if !fs::metadata(&dst).is_ok_and(|m| m.is_file() && m.len() == len) {
+            if let Some(p) = dst.parent() {
+                fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
+            }
+            let bytes = fs::read(&f).map_err(|e| format!("read {}: {e}", f.display()))?;
+            fs::write(&dst, &bytes).map_err(|e| format!("write {}: {e}", dst.display()))?;
+        }
+        out.push(dst);
+    }
+    Ok(out)
+}
+
+/// Stage 3's menu export: `xenolith export-bf1943-menu` writes BF1943's menu art, fonts and UI sounds into
+/// `modules\bf1943\` from `xbla`, the STFS package or the folder it was extracted into (xenolith reads either, only
+/// reading: round FIX-T6-MISC, train 6's os error 5), then the Hub gets the logo.
+///
+/// # Errors
+/// xenolith failed, or the logo could not be copied.
+pub(crate) fn export_bf1943_menu(xenolith: &Path, xbla: &Path, opfor_dir: &Path) -> Result<(), String> {
+    let mod_dir = opfor_dir.join("modules").join("bf1943");
+    let msg = run_xenolith(
+        xenolith,
+        &[
+            "export-bf1943-menu".into(),
+            xbla.display().to_string(),
+            mod_dir.display().to_string(),
+        ],
+    )?;
+    println!("  {msg}");
+    install_bf1943_hub_logo(opfor_dir)
+}
+
+/// The Hub's BF1943 logo from the menu export's `art\x360\bf1943_logo.png`, when the export made one.
+///
+/// # Errors
+/// The copy failed.
+pub(crate) fn install_bf1943_hub_logo(opfor_dir: &Path) -> Result<(), String> {
+    let logo_src = opfor_dir
+        .join("modules")
+        .join("bf1943")
+        .join("art")
+        .join("x360")
+        .join("bf1943_logo.png");
+    if logo_src.is_file() {
+        let hub_logo = opfor_dir.join("modules").join("hub").join("logo_bf1943.png");
+        if let Some(p) = hub_logo.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
+        println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
+    }
+    Ok(())
+}
+
 pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), String> {
-    let xbla =
-        flag_val(args, "--xbla").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
-    let bfbc2_dir =
-        flag_val(args, "--bfbc2").ok_or("usage: opfor-cli port-bf1943 --xbla <file> --bfbc2 <dir> --opfor <dir>")?;
+    let xbla = flag_val(args, "--xbla")
+        .ok_or("usage: opfor-cli port-bf1943 --xbla <file|extracted folder> --bfbc2 <dir> --opfor <dir>")?;
+    let bfbc2_dir = flag_val(args, "--bfbc2")
+        .ok_or("usage: opfor-cli port-bf1943 --xbla <file|extracted folder> --bfbc2 <dir> --opfor <dir>")?;
     let opfor_dir = flag_val(args, "--opfor").unwrap_or_else(|| default_root.to_path_buf());
 
     let xenolith = opfor_dir.join("utility").join("xenolith.exe");
@@ -599,11 +701,20 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     fs::create_dir_all(&raw_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&mod_dir).map_err(|e| e.to_string())?;
 
-    println!(
-        "[Stage 1/3] Extracting BF1943 XBLA STFS package (read-only): {}",
-        xbla.display()
-    );
-    let files = extract_stfs(&xbla, &raw_dir)?;
+    let files = if xbla.is_dir() {
+        println!(
+            "[Stage 1/3] Taking the already extracted BF1943 XBLA package (read-only): {}",
+            xbla.display()
+        );
+        crate::preflight::validate_bf1943_source(&xbla)?;
+        mirror_extracted(&xbla, &raw_dir)?
+    } else {
+        println!(
+            "[Stage 1/3] Extracting BF1943 XBLA STFS package (read-only): {}",
+            xbla.display()
+        );
+        extract_stfs(&xbla, &raw_dir)?
+    };
     let mut fbrbs: Vec<PathBuf> = files
         .iter()
         .filter(|p| {
@@ -863,24 +974,7 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
     }
 
     println!("[Stage 3/3] Exporting BF1943 Hub logo, menu art, fonts, and UI SFX...");
-    let msg = run_xenolith(
-        &xenolith,
-        &[
-            "export-bf1943-menu".into(),
-            xbla.display().to_string(),
-            mod_dir.display().to_string(),
-        ],
-    )?;
-    println!("  {msg}");
-    let logo_src = mod_dir.join("art").join("x360").join("bf1943_logo.png");
-    if logo_src.is_file() {
-        let hub_logo = opfor_dir.join("modules").join("hub").join("logo_bf1943.png");
-        if let Some(p) = hub_logo.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        fs::copy(&logo_src, &hub_logo).map_err(|e| e.to_string())?;
-        println!("[Hub] Installed BF1943 logo -> {}", hub_logo.display());
-    }
+    export_bf1943_menu(&xenolith, &xbla, &opfor_dir)?;
     // Zero-state level staging (XM10 / WW2B5): when `modules/bf1943/levels/<lv>/` does not yet
     // exist on a clean install, seed each level and `ww2_common` from the converted `ported/`
     // XBLA bundles and stock `mp_common` overlays so shaders, SCR4b, CV12b, and era-parity run
@@ -1029,6 +1123,13 @@ pub fn cmd_port_bf1943(default_root: &Path, args: &[String]) -> Result<(), Strin
         "  era-tags (PACIFIC): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
     );
+    // PAD-AIM-ERA: a pad plays BF1943 with BF1943's own Xbox aimer (from the player's levels-common)
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Bf1943,
+        Some(xb_levels_dir.as_path()),
+    );
     println!("[Stage 3/3] BF1943 installed cleanly into {}", mod_dir.display());
     Ok(())
 }
@@ -1139,9 +1240,15 @@ pub fn cmd_port_onslaught(default_root: &Path, args: &[String]) -> Result<(), St
     )?;
     println!("{msg}");
 
-    // FIX-01: an Onslaught level leaves the DefaultHaloAimer to BFBC2 PC's mp_common (levels staged from the old
-    // build carry Vietnam's 5000 copy)
-    crate::console_aimer::drop_module_aimers(&opfor_dir, &["onslaught"])?;
+    // PAD-AIM-ERA: the mouse plays an Onslaught level with BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+    // patched copy); a pad with Onslaught's own Xbox aimer (title update u3's mp2_common)
+    crate::console_aimer::patch_module_aimers(&opfor_dir, &["onslaught"], Some(bfbc2_dir.as_path()))?;
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Onslaught,
+        Some(xb_levels_dir.as_path()),
+    );
 
     // Enrich newly staged Onslaught loader-00.fbrb / ingame-00.fbrb bundles on fresh installs
     // (stage-engine runs before onslaught-port creates modules/onslaught/levels/ons_mp_*).
@@ -2168,6 +2275,16 @@ pub fn cmd_port_bfbc1(default_root: &Path, args: &[String]) -> Result<(), String
     println!(
         "  era-tags (BC1): {} checked, {} updated",
         tag_rep.entries_checked, tag_rep.entries_updated
+    );
+    // PAD-AIM-ERA-2: the mouse plays a BFBC1 level with BFBC2 PC's aimer as BFBC2's stock levels have it (DICE's
+    // patched copy; BFBC1 reads the same DefaultHaloAimer instances through the same code). PAD-AIM-ERA: a pad plays
+    // BFBC1 with BFBC1's own Xbox aimer (from the player's level bundles)
+    crate::console_aimer::patch_module_aimers(&opfor_dir, &["bfbc1"], Some(bfbc2_dir.as_path()))?;
+    crate::console_aimer::extract_set_after_port(
+        &opfor_dir,
+        Some(bfbc2_dir.as_path()),
+        opfor_vfs::AimerSet::Bfbc1,
+        Some(raw_dir.as_path()),
     );
     println!(
         "  [timing] post-passes {:.1}s ({} bundle(s), {} settled skipped)",

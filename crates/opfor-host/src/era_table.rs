@@ -1173,6 +1173,75 @@ pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
     n
 }
 
+/// `EP2`: `0x459530` asset-lookup redirector for per-era gameplay data assets.
+///
+/// Leaves PC BFBC2 (era 0) and Vietnam (era 1) 100% untouched (`None`).
+#[must_use]
+pub fn ep2_redirect_asset(era_idx: usize, asset_name: &str) -> Option<&'static str> {
+    if era_idx < 2 {
+        return None;
+    }
+    let low = asset_name.to_ascii_lowercase();
+    match (era_idx, low.as_str()) {
+        (2, "menu/kitconfig") => Some("Menu/Pacific_KitConfig"),
+        (3, "menu/kitconfig") => Some("Menu/BC1_KitConfig"),
+        (2, "menu/hudconfig") => Some("Menu/Pacific_HudConfig"),
+        (3, "menu/hudconfig") => Some("Menu/BC1_HudConfig"),
+        _ => None,
+    }
+}
+
+/// `EP3`: map a kit rank bucket index to a valid kit slot for `era_idx`.
+///
+/// Supports >4 kit ranks for BFBC1 (`5` slots) while preserving stock 4-slot bounds for BC2/Vietnam
+/// and 3-slot bounds for BF1943 Pacific.
+#[must_use]
+pub fn ep3_bucket_to_slot(era_idx: usize, bucket: usize) -> Option<usize> {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let idx = clamp_era(era_idx as i32, count);
+    let slots = unsafe { ERA_ROWS[idx].kit_slots as usize };
+    (bucket < slots).then_some(bucket)
+}
+
+/// `EP4`: isolated career/stats namespace for `era_idx`.
+#[must_use]
+pub fn ep4_career_namespace(era_idx: usize) -> &'static str {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let idx = clamp_era(era_idx as i32, count);
+    unsafe { ERA_ROWS[idx].career_namespace }
+}
+
+/// `EP2`: validate that all configured era rows have distinct tags, labels, career namespaces,
+/// non-null `kit_config` pointers, and valid `kit_slots` (`1..=8`).
+#[allow(
+    clippy::needless_range_loop,
+    reason = "ERA_ROWS is a static mut: copying one row by index avoids a reference to the static (static_mut_refs)"
+)]
+pub fn ep2_validate_table() -> Result<(), String> {
+    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
+    let mut tags = std::collections::HashSet::new();
+    let mut namespaces = std::collections::HashSet::new();
+    for idx in 0..count {
+        let row = unsafe { ERA_ROWS[idx] };
+        if row.tag.is_empty() || !tags.insert(row.tag) {
+            return Err(format!("era {idx}: empty or duplicate tag {:?}", row.tag));
+        }
+        if row.career_namespace.is_empty() || !namespaces.insert(row.career_namespace) {
+            return Err(format!(
+                "era {idx}: empty or duplicate career_namespace {:?}",
+                row.career_namespace
+            ));
+        }
+        if row.kit_config.is_null() {
+            return Err(format!("era {idx}: null kit_config pointer"));
+        }
+        if !(1..=8).contains(&row.kit_slots) {
+            return Err(format!("era {idx}: invalid kit_slots {}", row.kit_slots));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(not(target_arch = "x86"))]
 pub unsafe fn install_all(table: &ModeTable, vietnam_offline: bool) -> usize {
     init_table(table, vietnam_offline, false);
@@ -1324,69 +1393,4 @@ mod tests {
         assert_eq!(ep4_career_namespace(2), "pacific");
         assert_eq!(ep4_career_namespace(3), "bc1");
     }
-}
-
-/// `EP2`: `0x459530` asset-lookup redirector for per-era gameplay data assets.
-///
-/// Leaves PC BFBC2 (era 0) and Vietnam (era 1) 100% untouched (`None`).
-#[must_use]
-pub fn ep2_redirect_asset(era_idx: usize, asset_name: &str) -> Option<&'static str> {
-    if era_idx < 2 {
-        return None;
-    }
-    let low = asset_name.to_ascii_lowercase();
-    match (era_idx, low.as_str()) {
-        (2, "menu/kitconfig") => Some("Menu/Pacific_KitConfig"),
-        (3, "menu/kitconfig") => Some("Menu/BC1_KitConfig"),
-        (2, "menu/hudconfig") => Some("Menu/Pacific_HudConfig"),
-        (3, "menu/hudconfig") => Some("Menu/BC1_HudConfig"),
-        _ => None,
-    }
-}
-
-/// `EP3`: map a kit rank bucket index to a valid kit slot for `era_idx`.
-///
-/// Supports >4 kit ranks for BFBC1 (`5` slots) while preserving stock 4-slot bounds for BC2/Vietnam
-/// and 3-slot bounds for BF1943 Pacific.
-#[must_use]
-pub fn ep3_bucket_to_slot(era_idx: usize, bucket: usize) -> Option<usize> {
-    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
-    let idx = clamp_era(era_idx as i32, count);
-    let slots = unsafe { ERA_ROWS[idx].kit_slots as usize };
-    (bucket < slots).then_some(bucket)
-}
-
-/// `EP4`: isolated career/stats namespace for `era_idx`.
-#[must_use]
-pub fn ep4_career_namespace(era_idx: usize) -> &'static str {
-    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
-    let idx = clamp_era(era_idx as i32, count);
-    unsafe { ERA_ROWS[idx].career_namespace }
-}
-
-/// `EP2`: validate that all configured era rows have distinct tags, labels, career namespaces,
-/// non-null `kit_config` pointers, and valid `kit_slots` (`1..=8`).
-pub fn ep2_validate_table() -> Result<(), String> {
-    let count = ERA_COUNT.load(Ordering::Acquire).min(4);
-    let mut tags = std::collections::HashSet::new();
-    let mut namespaces = std::collections::HashSet::new();
-    for idx in 0..count {
-        let row = unsafe { ERA_ROWS[idx] };
-        if row.tag.is_empty() || !tags.insert(row.tag) {
-            return Err(format!("era {idx}: empty or duplicate tag {:?}", row.tag));
-        }
-        if row.career_namespace.is_empty() || !namespaces.insert(row.career_namespace) {
-            return Err(format!(
-                "era {idx}: empty or duplicate career_namespace {:?}",
-                row.career_namespace
-            ));
-        }
-        if row.kit_config.is_null() {
-            return Err(format!("era {idx}: null kit_config pointer"));
-        }
-        if !(1..=8).contains(&row.kit_slots) {
-            return Err(format!("era {idx}: invalid kit_slots {}", row.kit_slots));
-        }
-    }
-    Ok(())
 }

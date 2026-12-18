@@ -56,6 +56,12 @@ pub const OBJECT_DATA_FORBIDDEN: usize = 0x23;
 pub const OBJECT_DATA_FORBIDDEN_FOR_HUMAN: usize = 0x24;
 /// `EntryComponentData.EntryClass`.
 pub const ENTRY_DATA_CLASS: usize = 0xB8;
+/// `EntryComponentData.IsShielded` (bool; round BOT-TARGET-DOMAIN-2).
+pub const ENTRY_DATA_SHIELDED: usize = 0xE2;
+/// `ObjectData.StrengthType` (u32 enum: 0 Infantry, 1 LightArmour, 2 HeavyArmour, 3 Helicopter).
+pub const OBJECT_DATA_STRENGTH_TYPE: usize = 0x0C;
+/// `ObjectData.HasExposedSoldier` (bool).
+pub const OBJECT_DATA_EXPOSED_SOLDIER: usize = 0x22;
 /// An entity's data (`LogicEntity + 0x0C`): for a vehicle its `VehicleEntityData`.
 pub const ENTITY_DATA: usize = 0x0C;
 /// `VehicleEntityData.MaxPlayersInVehicle` (-1: no cap).
@@ -172,6 +178,37 @@ pub struct SeatInfo {
     /// `EntryClass` (-1 when it does not read).
     pub entry_class: i32,
     pub entry_point: Option<[f32; 3]>,
+    /// `EntryComponentData.IsShielded` (round BOT-TARGET-DOMAIN-2; `None`: unread): false on an open seat (a
+    /// Humvee's or a Cav's gun, a quad bike, a boat, a stationary MG), whose soldier small arms can hit.
+    pub shielded: Option<bool>,
+    /// The seat `AIData`'s `ObjectData.StrengthType` (DICE's class of the vehicle to the AI's weapons).
+    pub strength_type: Option<u32>,
+    /// The seat `AIData`'s `ObjectData.HasExposedSoldier`.
+    pub exposed_soldier: Option<bool>,
+}
+
+/// What a soldier in this seat is to the other side's weapons (round BOT-TARGET-DOMAIN-2), by DICE's seat data: an
+/// open seat (`IsShielded` false, or `HasExposedSoldier`) makes him a soldier, a rifleman's target; a shielded seat
+/// the vehicle's `StrengthType` (light or heavy armour, helicopter); unread, the vehicle's domain. `None` on foot.
+#[must_use]
+pub fn seat_target_class(
+    seat: Option<&SeatInfo>,
+    domain: nemesis_proto::LocomotionDomain,
+) -> Option<nemesis_ai::TargetClass> {
+    use nemesis_ai::TargetClass;
+    if let Some(s) = seat {
+        if s.shielded == Some(false) || s.exposed_soldier == Some(true) {
+            return Some(TargetClass::Infantry);
+        }
+        if let Some(c) = s
+            .strength_type
+            .and_then(TargetClass::from_dice)
+            .filter(|c| c.is_vehicle())
+        {
+            return Some(c);
+        }
+    }
+    (domain != nemesis_proto::LocomotionDomain::Foot).then(|| TargetClass::of_domain(domain))
 }
 
 impl SeatInfo {
@@ -267,6 +304,11 @@ pub fn read_seats(mem: &dyn GameMemory, probe: &dyn SeatProbe, vehicle: usize) -
                 .and_then(|d| mem.read_u32(d + ENTRY_DATA_CLASS))
                 .map_or(-1, |v| v as i32),
             entry_point: probe.entry_point(seat),
+            shielded: data.and_then(|d| mem.read_u8(d + ENTRY_DATA_SHIELDED)).map(|v| v != 0),
+            strength_type: ai_data.and_then(|a| mem.read_u32(a + OBJECT_DATA_STRENGTH_TYPE)),
+            exposed_soldier: ai_data
+                .and_then(|a| mem.read_u8(a + OBJECT_DATA_EXPOSED_SOLDIER))
+                .map(|v| v != 0),
         });
     }
     out
@@ -1070,11 +1112,11 @@ mod tests {
         let mut p = Probe::default();
         m.d.insert(VEH + VEHICLE_SEATS_BEGIN, VEC as u32);
         m.d.insert(VEH + VEHICLE_SEATS_END, (VEC + 16) as u32);
-        for i in 0..4usize {
+        for (i, &occupant) in occupants.iter().enumerate().take(4) {
             let seat = 0x2200_0000 + i * 0x1000;
             let data = 0x2300_0000 + i * 0x1000;
             m.d.insert(VEC + 4 * i, seat as u32);
-            m.d.insert(seat + SEAT_OCCUPANT, occupants[i] as u32);
+            m.d.insert(seat + SEAT_OCCUPANT, occupant as u32);
             m.b.insert(seat + SEAT_DENY_AI, 0);
             m.b.insert(seat + SEAT_DENY_HUMAN, 0);
             m.d.insert(data + ENTRY_DATA_RADIUS, 2.5f32.to_bits());

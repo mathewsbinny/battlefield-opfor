@@ -35,9 +35,10 @@ skipped.
 | `--opfor` | folder | the current folder | the Battlefield OPFOR install to work on |
 | `--bfbc1-iso` | file | none | your BFBC1 Xbox 360 disc image |
 | `--bfbc1-mode` | `all`, `mp`, `sp`, `oasis` | `all` | what of BFBC1 to convert: everything, the multiplayer maps, the campaign, or a single map for a quick test |
-| `--bf1943-xbla` | file | none | your BF1943 Xbox Live Arcade package |
+| `--bf1943-xbla` | file or folder | none | your BF1943 Xbox Live Arcade package, or a folder it was already extracted to (only read) |
 | `--ww2-weapon-shaders` | `donor`, `translated` | `donor` | how BF1943's hand-held weapons are drawn; see [config files](config-files.md) |
 | `--onslaught-dir` | folder | none | your Xbox 360 Onslaught levels |
+| `--bfbc2-xbox` | file or folder | none | your BFBC2 Xbox 360 disc image, Games on Demand copy (header file or `.data` folder), STFS package or extracted folder, read only for BFBC2's controller aim; without it BFBC2's pads use the PC aim |
 | `--no-vietnam`, `--no-bfbc1`, `--no-bf1943`, `--no-onslaught` | | | leave that game out |
 | `--only` | `vietnam`, `bfbc1`, `bf1943`, `onslaught`, comma-separated | all | run only those games' steps, plus the shared steps they need |
 | `--repair` | | | run every step again, also the ones already done |
@@ -65,7 +66,7 @@ the other games need.
 Checks your sources, free disk space and memory before an install, and changes nothing.
 
 ```powershell
-.\utility\opfor-cli.exe preflight --bfbc2 "<bfbc2>" [--bfbc1-iso <file>] [--bf1943-xbla <file>] [--min-disk-gb <n>] [--json]
+.\utility\opfor-cli.exe preflight --bfbc2 "<bfbc2>" [--bfbc1-iso <file>] [--bf1943-xbla <file or folder>] [--min-disk-gb <n>] [--json]
 ```
 
 Each check prints `PASS`, `WARN` or `FAIL`.

@@ -116,10 +116,11 @@ expected.
 
 ```powershell
 cargo clippy --locked --all-targets -p opfor-vfs -p opfor-apt -p opfor-cli -p opfor-launcher -p opfor-setup -p opfor-bots-abi -- -D warnings
+cargo clippy --locked --all-targets --target i686-pc-windows-msvc -p opfor-host -p opfor-bots -- -D warnings
 ```
 
-These crates are clippy-clean, and CI fails on any warning in them. `opfor-host` and `opfor-bots` still carry
-warnings; CI reports them without failing.
+Every crate is clippy-clean, and CI fails on any warning. `opfor-host` and `opfor-bots` are checked as 32-bit code,
+as they ship. Where a lint is allowed, an `#[allow(..., reason = "...")]` says why.
 
 ## 8. Check the docs
 

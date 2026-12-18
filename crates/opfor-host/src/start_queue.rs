@@ -98,10 +98,19 @@ static FIRST_UI_TICK: AtomicU32 = AtomicU32::new(0);
 /// single-player byte cannot be read (`persistence::rules::session`).
 static LAST_START_TYPE: AtomicI32 = AtomicI32::new(NO_START);
 const NO_START: i32 = i32::MIN;
+/// `GetTickCount` at the last start noted (0: none yet; review EXIT-CRASH-FIX-2b N2).
+static LAST_START_TICK: AtomicU32 = AtomicU32::new(0);
 
 /// The type of the last start the queue saw (1 = hostMultiplayerLocal, 3 = a campaign level, 4 = continueSP ...).
 pub fn last_start_type() -> Option<i32> {
     Some(LAST_START_TYPE.load(Ordering::Acquire)).filter(|&t| t != NO_START)
+}
+
+/// Milliseconds since the last start the queue saw (`None`: none yet).
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+pub fn ms_since_last_start() -> Option<u32> {
+    let t0 = LAST_START_TICK.load(Ordering::Acquire);
+    (t0 != 0).then(|| unsafe { GetTickCount() }.wrapping_sub(t0))
 }
 
 #[link(name = "kernel32")]
@@ -161,7 +170,10 @@ fn note_queued_starts(ui: usize) {
     };
     for (kind, level) in fresh {
         LAST_START_TYPE.store(kind, Ordering::Release);
+        LAST_START_TICK.store(unsafe { GetTickCount() }.max(1), Ordering::Release);
         crate::onslaught_hud::on_level_started(&level);
+        // PAD-AIM-ERA: the pad's console aimer set follows the level (Onslaught's levels play Onslaught's)
+        crate::padaimer::on_level_started(&level);
         // TODO(licensing, deferred): the per-level licence decision (OPFOR's PersistenceLevelStarted) goes here.
         crate::log_line(&format!(
             "start queue: start type {kind} of '{level}' queued - level start noted"

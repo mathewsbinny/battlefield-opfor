@@ -311,10 +311,10 @@ unsafe extern "system" fn hook_get_attr_ex_w(
 // --- Window Branding ---
 
 fn current_window_title() -> String {
-    if let Ok(guard) = crate::hooks::STATE.lock() {
-        if let Some(st) = guard.as_ref() {
-            return format!("Project OPFOR — {}", st.table.spec(st.active).display_name);
-        }
+    if let Ok(guard) = crate::hooks::STATE.lock()
+        && let Some(st) = guard.as_ref()
+    {
+        return format!("Project OPFOR — {}", st.table.spec(st.active).display_name);
     }
     "Project OPFOR".to_string()
 }

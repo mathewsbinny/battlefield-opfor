@@ -53,6 +53,14 @@ installed with, so the repair can find those games' sources. `--era` takes `viet
 `core` or `all` (the default). With `--era all`, add `--keep-settings` to keep your settings and saves. Add
 `--dry-run` to see what would happen without changing anything.
 
+Taking one game out (`--era bf1943`, for example) leaves the folder as an install without that game would have it,
+including the files it changed in the shared `cache\` bundles. An install step that stopped part way still recorded
+what it wrote, so those files go too. The port's working copy of its source (`work\<game>\`) stays until
+`--era all`.
+
+For Battlefield 1943, `--bf1943-xbla` takes the Xbox Live Arcade package file or the folder it was extracted into
+(the one holding `dist\xenon\`). Either is only read.
+
 ## Check that it worked
 Run `.\utility\opfor-cli.exe install --status`. It lists what the install still holds.
 

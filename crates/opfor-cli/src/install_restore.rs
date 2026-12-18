@@ -47,13 +47,17 @@ pub const SWEEP_ROOTS: [&str; 5] = ["engine", "cache", "modules", "work", "user"
 /// - `display.ini`: the Hub's resolution / fullscreen choice (`save_display`);
 /// - `maps.ini`: the offline match catalogue the server browser reads;
 /// - `launch.ini`: the Hub's handoff to the engine (player name, clan tag, era, level);
-/// - `opfor_console_aimer.ini`: the console aim-assist values `extract-console-aimer` writes from the player's discs.
-pub const SETTINGS_FILES: [&str; 5] = [
+/// - `opfor_console_aimer*.ini`: each console game's aim-assist values `extract-console-aimer(s)` writes from the
+///   player's discs (`opfor_vfs::aimer_sets::AIMER_SET_INIS`: BFBC2, BF1943, Onslaught, BFBC1).
+pub const SETTINGS_FILES: [&str; 8] = [
     "config/opfor.ini",
     "config/display.ini",
     "config/maps.ini",
     "config/launch.ini",
     "config/opfor_console_aimer.ini",
+    "config/opfor_console_aimer_bf1943.ini",
+    "config/opfor_console_aimer_onslaught.ini",
+    "config/opfor_console_aimer_bfbc1.ini",
 ];
 
 /// Whether `rel` (install-relative, `/`-separated) is one of the player's settings or saves: the [`SETTINGS_FILES`],
@@ -87,6 +91,7 @@ pub fn capture_spec(step: &str) -> Option<(&'static str, &'static [&'static str]
 }
 
 /// The owners of [`capture_spec`], in install order.
+#[cfg(test)]
 pub const CAPTURE_OWNERS: [&str; 6] = [
     "opfor:core:stage-engine",
     "opfor:core:bootstrap-cache",
@@ -96,7 +101,7 @@ pub const CAPTURE_OWNERS: [&str; 6] = [
     "opfor:core:sync-cache",
 ];
 
-type Stat = (u64, u128);
+pub(super) type Stat = (u64, u128);
 
 fn stat_of(p: &Path) -> Option<Stat> {
     let m = fs::metadata(p).ok()?;
@@ -109,7 +114,7 @@ fn stat_of(p: &Path) -> Option<Stat> {
 }
 
 /// Every file under `opfor\<rel>` (or that one file), install-relative and `/`-separated, with its size and time.
-fn scan(opfor: &Path, rels: &[&str]) -> BTreeMap<String, Stat> {
+pub(super) fn scan(opfor: &Path, rels: &[&str]) -> BTreeMap<String, Stat> {
     fn walk(opfor: &Path, dir: &Path, out: &mut BTreeMap<String, Stat>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
         for e in rd.flatten() {
@@ -143,7 +148,7 @@ fn rel_of(opfor: &Path, p: &Path) -> String {
 }
 
 /// Every folder under `opfor\<root>` (the root included when it is there), install-relative.
-fn dirs_under(opfor: &Path, root: &str) -> Vec<String> {
+pub(super) fn dirs_under(opfor: &Path, root: &str) -> Vec<String> {
     fn walk(opfor: &Path, dir: &Path, out: &mut Vec<String>) {
         out.push(rel_of(opfor, dir));
         let Ok(rd) = fs::read_dir(dir) else { return };

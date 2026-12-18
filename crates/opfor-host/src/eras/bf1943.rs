@@ -151,7 +151,51 @@ struct GearWatch {
 }
 
 static STATIONS: Mutex<Option<HashMap<usize, Station>>> = Mutex::new(None);
-static BOAT_REQ: Mutex<Option<BoatRequest>> = Mutex::new(None);
+/// Queues a cradle release at `pos` (Frostbite world position of the boat). False when the queue is full.
+/// Not x86-only so the bot service and the tests can reach it.
+pub(crate) fn queue_boat_release(pos: [f32; 3]) -> bool {
+    let Ok(mut g) = BOAT_REQ.lock() else {
+        return false;
+    };
+    let now = Instant::now();
+    g.retain(|r| now.duration_since(r.posted) <= Duration::from_secs(2));
+    if g.len() >= BOAT_REQ_MAX {
+        return false;
+    }
+    g.push(BoatRequest { at: pos, posted: now });
+    BOAT_PENDING_HINT.store(true, Ordering::Release);
+    true
+}
+
+/// The bot service's entry (HostServices::request_lcvp_release, round BOT-15): a bot driver holding throttle in a
+/// cradled LCVP asks for the same release a human's throttle gets.
+pub fn request_boat_release(pos: [f32; 3]) -> bool {
+    queue_boat_release(pos)
+}
+
+/// Drops stale requests and claims the first within 4 m of the spawner at `sp`; true when one was claimed.
+#[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+fn claim_boat_request(q: &mut Vec<BoatRequest>, sp: [f32; 3], now: Instant) -> bool {
+    q.retain(|r| now.duration_since(r.posted) <= Duration::from_secs(2));
+    let hit = q.iter().position(|r| {
+        let dx = sp[0] - r.at[0];
+        let dy = sp[1] - r.at[1];
+        let dz = sp[2] - r.at[2];
+        dx * dx + dy * dy + dz * dz <= MATCH_RADIUS_SQ
+    });
+    if let Some(i) = hit {
+        q.remove(i);
+        true
+    } else {
+        false
+    }
+}
+
+/// Pending cradle releases, oldest first (round BOT-15: a queue, so a bot's request and the human's never overwrite
+/// each other; each is claimed by the spawner within 4 m of it, or dropped after 2 s).
+static BOAT_REQ: Mutex<Vec<BoatRequest>> = Mutex::new(Vec::new());
+/// At most this many pending releases.
+const BOAT_REQ_MAX: usize = 8;
 static BOAT_PENDING_HINT: AtomicBool = AtomicBool::new(false);
 static DRIVER_WATCH: Mutex<DriverWatch> = Mutex::new(DriverWatch { boat: 0, opened: false });
 static GEAR_WATCH: Mutex<GearWatch> = Mutex::new(GearWatch {
@@ -413,20 +457,14 @@ unsafe extern "fastcall" fn detour_restrict_input(player: *mut c_void, edx: *mut
     } else {
         false
     };
-    if trigger {
-        if let Some(pos) = unsafe { entity_position(ent) } {
-            if let Ok(mut req) = BOAT_REQ.lock() {
-                *req = Some(BoatRequest {
-                    at: pos,
-                    posted: Instant::now(),
-                });
-                BOAT_PENDING_HINT.store(true, Ordering::Release);
-                crate::log_line(&format!(
-                    "bf1943: LCVP throttle release requested at ({:.1}, {:.1}, {:.1})",
-                    pos[0], pos[1], pos[2]
-                ));
-            }
-        }
+    if trigger
+        && let Some(pos) = unsafe { entity_position(ent) }
+        && queue_boat_release(pos)
+    {
+        crate::log_line(&format!(
+            "bf1943: LCVP throttle release requested at ({:.1}, {:.1}, {:.1})",
+            pos[0], pos[1], pos[2]
+        ));
     }
 
     // 4. BF1943 Air Raid Bunker auto-fire (`HudData.VehicleType == 7` -> 5.0s AutoFireDelay -> EiaFire)
@@ -447,11 +485,11 @@ fn clear_plane_state() {
         gw.up = false;
         gw.key_was_down = false;
     }
-    if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel) {
-        if let Ok(mut gp) = GROUND_PROBE.lock() {
-            gp.want = false;
-            gp.height = -1.0;
-        }
+    if GROUND_PROBE_WANT.swap(false, Ordering::AcqRel)
+        && let Ok(mut gp) = GROUND_PROBE.lock()
+    {
+        gp.want = false;
+        gp.height = -1.0;
     }
 }
 
@@ -465,45 +503,25 @@ unsafe extern "fastcall" fn detour_spawner_update(self_ptr: *mut c_void, edx: *m
     if !BOAT_PENDING_HINT.load(Ordering::Acquire) {
         return;
     }
-    let req_at = {
-        let Ok(mut g) = BOAT_REQ.lock() else { return };
-        if let Some(ref r) = *g {
-            if r.posted.elapsed() > Duration::from_secs(2) {
-                *g = None;
-                BOAT_PENDING_HINT.store(false, Ordering::Release);
-                return;
-            }
-            r.at
-        } else {
-            BOAT_PENDING_HINT.store(false, Ordering::Release);
-            return;
-        }
-    };
     if let Some(sp) = unsafe { entity_position(self_ptr as usize) } {
-        let dx = sp[0] - req_at[0];
-        let dy = sp[1] - req_at[1];
-        let dz = sp[2] - req_at[2];
-        if dx * dx + dy * dy + dz * dz <= MATCH_RADIUS_SQ {
-            let claimed = if let Ok(mut g) = BOAT_REQ.lock() {
-                let had = g.is_some();
-                *g = None;
-                BOAT_PENDING_HINT.store(false, Ordering::Release);
-                had
-            } else {
-                false
-            };
-            if claimed {
-                let raise: RaiseFn = unsafe { std::mem::transmute(RAISE_EVENT_FN) };
-                let ok = guarded(|| {
-                    unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
-                    0
-                })
-                .is_some();
-                crate::log_line(&format!(
-                    "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
-                    if ok { "" } else { " - the raise faulted (guarded)" }
-                ));
-            }
+        let claimed = if let Ok(mut g) = BOAT_REQ.lock() {
+            let hit = claim_boat_request(&mut g, sp, Instant::now());
+            BOAT_PENDING_HINT.store(!g.is_empty(), Ordering::Release);
+            hit
+        } else {
+            false
+        };
+        if claimed {
+            let raise: RaiseFn = unsafe { std::mem::transmute(RAISE_EVENT_FN) };
+            let ok = guarded(|| {
+                unsafe { raise(self_ptr, std::ptr::null_mut(), HASH_RELEASE_EVENT, 0, 1) };
+                0
+            })
+            .is_some();
+            crate::log_line(&format!(
+                "bf1943: LCVP spawner raised OnOccupantInputTriggered (cradle released){}",
+                if ok { "" } else { " - the raise faulted (guarded)" }
+            ));
         }
     }
 }
@@ -522,11 +540,11 @@ unsafe fn station_dps(trigger: usize) -> f32 {
 unsafe extern "fastcall" fn detour_repair_handler(trigger: *mut c_void, edx: *mut c_void, event: *mut c_void) {
     if is_pacific_active() && !trigger.is_null() && !event.is_null() && unsafe { station_dps(trigger as usize) } < 0.0 {
         let hash = rd(event as usize + 0x0C).unwrap_or(0) as u32;
-        if hash != 0 {
-            if let Ok(mut g) = STATIONS.lock() {
-                let map = g.get_or_insert_with(HashMap::new);
-                map.entry(trigger as usize).or_default().on_event(hash);
-            }
+        if hash != 0
+            && let Ok(mut g) = STATIONS.lock()
+        {
+            let map = g.get_or_insert_with(HashMap::new);
+            map.entry(trigger as usize).or_default().on_event(hash);
         }
     }
     if let Some(&orig) = ORIG_REPAIR_HANDLER.get() {
@@ -664,47 +682,47 @@ pub unsafe fn install() -> usize {
     }
 
     // 3. Airfield Repair Stations (`0x00729C90` event handler + `0x007283CB` area test)
-    if unsafe { hooks::bytes_match(REPAIR_AREA_CALL, &REPAIR_AREA_CALL_BYTES) } {
-        if let Some(tramp) = unsafe {
+    if unsafe { hooks::bytes_match(REPAIR_AREA_CALL, &REPAIR_AREA_CALL_BYTES) }
+        && let Some(tramp) = unsafe {
             hooks::install_detour(
                 REPAIR_HANDLER,
                 &REPAIR_HANDLER_PROLOGUE,
                 detour_repair_handler as *const c_void,
             )
-        } {
-            let _ = ORIG_REPAIR_HANDLER.set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
-            // Allocate tiny cdecl thunk: push [esp+0x20]; push esi; push [esp+0x10]; push [esp+0x10]; call station_area_test; add esp, 0x10; ret
-            let thunk = unsafe {
-                win32::VirtualAlloc(
-                    std::ptr::null_mut(),
-                    64,
-                    MEM_COMMIT | MEM_RESERVE,
-                    PAGE_EXECUTE_READWRITE,
-                ) as *mut u8
-            };
-            if !thunk.is_null() {
-                let mut code = Vec::with_capacity(32);
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x20]); // push dword ptr [esp+0x20]
-                code.push(0x56); // push esi
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
-                code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
-                code.push(0xB8); // mov eax, station_area_test
-                code.extend_from_slice(&(station_area_test as *const () as u32).to_le_bytes());
-                code.extend_from_slice(&[0xFF, 0xD0]); // call eax
-                code.extend_from_slice(&[0x83, 0xC4, 0x10]); // add esp, 0x10
-                code.push(0xC3); // ret
-                unsafe {
-                    std::ptr::copy_nonoverlapping(code.as_ptr(), thunk, code.len());
-                    win32::FlushInstructionCache(win32::GetCurrentProcess(), thunk.cast(), code.len());
-                }
-                let mut call = [0u8; 5];
-                call[0] = 0xE8;
-                let rel = (thunk as isize - (REPAIR_AREA_CALL as isize + 5)) as i32;
-                call[1..5].copy_from_slice(&rel.to_le_bytes());
-                if unsafe { hooks::write_code(REPAIR_AREA_CALL, &call) } {
-                    installed += 1;
-                    crate::log_line("bf1943: airfield repair stations hooked");
-                }
+        }
+    {
+        let _ = ORIG_REPAIR_HANDLER.set(unsafe { std::mem::transmute::<*const c_void, RepairHandlerFn>(tramp) });
+        // Allocate tiny cdecl thunk: push [esp+0x20]; push esi; push [esp+0x10]; push [esp+0x10]; call station_area_test; add esp, 0x10; ret
+        let thunk = unsafe {
+            win32::VirtualAlloc(
+                std::ptr::null_mut(),
+                64,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_EXECUTE_READWRITE,
+            ) as *mut u8
+        };
+        if !thunk.is_null() {
+            let mut code = Vec::with_capacity(32);
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x20]); // push dword ptr [esp+0x20]
+            code.push(0x56); // push esi
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
+            code.extend_from_slice(&[0xFF, 0x74, 0x24, 0x10]); // push dword ptr [esp+0x10]
+            code.push(0xB8); // mov eax, station_area_test
+            code.extend_from_slice(&(station_area_test as *const () as u32).to_le_bytes());
+            code.extend_from_slice(&[0xFF, 0xD0]); // call eax
+            code.extend_from_slice(&[0x83, 0xC4, 0x10]); // add esp, 0x10
+            code.push(0xC3); // ret
+            unsafe {
+                std::ptr::copy_nonoverlapping(code.as_ptr(), thunk, code.len());
+                win32::FlushInstructionCache(win32::GetCurrentProcess(), thunk.cast(), code.len());
+            }
+            let mut call = [0u8; 5];
+            call[0] = 0xE8;
+            let rel = (thunk as isize - (REPAIR_AREA_CALL as isize + 5)) as i32;
+            call[1..5].copy_from_slice(&rel.to_le_bytes());
+            if unsafe { hooks::write_code(REPAIR_AREA_CALL, &call) } {
+                installed += 1;
+                crate::log_line("bf1943: airfield repair stations hooked");
             }
         }
     }
@@ -740,5 +758,32 @@ mod tests {
         assert_eq!(HORN_EIA, 35);
         assert_eq!(GEAR_EIA, 36);
         assert!((GEAR_HEIGHT_LIMIT - 60.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn boat_requests_queue_claim_nearest_match_and_expire() {
+        let t0 = Instant::now();
+        let mut q = vec![
+            BoatRequest {
+                at: [0.0, 0.0, 0.0],
+                posted: t0,
+            },
+            BoatRequest {
+                at: [100.0, 0.0, 0.0],
+                posted: t0,
+            },
+        ];
+        // A spawner 3 m from the second request claims it and leaves the first.
+        assert!(claim_boat_request(&mut q, [103.0, 0.0, 0.0], t0));
+        assert_eq!(q.len(), 1);
+        assert!(!claim_boat_request(&mut q, [50.0, 0.0, 0.0], t0));
+        assert_eq!(q.len(), 1);
+        // Older than 2 s: dropped unclaimed.
+        assert!(!claim_boat_request(
+            &mut q,
+            [0.0, 0.0, 0.0],
+            t0 + Duration::from_secs(3)
+        ));
+        assert!(q.is_empty());
     }
 }

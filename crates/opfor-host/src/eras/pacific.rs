@@ -122,7 +122,7 @@ fn award_sting(name: &str) -> Option<&'static str> {
 fn rank_sting_replaces(sound: Option<&str>) -> bool {
     match sound {
         None => true,
-        Some(s) if s.is_empty() => true,
+        Some("") => true,
         Some(s) => leaf_lower(s) == "award_unlock_separate_01_wave",
     }
 }
@@ -174,17 +174,18 @@ unsafe extern "fastcall" fn detour_play_ui_sound(
     mut name: *mut Bc2String,
     music: i32,
 ) {
-    if (music & 0xFF) == 0 && STINGS_ON.load(Ordering::Relaxed) && pacific_active() {
-        if let Some(n) = unsafe { read_bc2_string(name) } {
-            if let Some(sting) = award_sting(&n) {
-                let s = unsafe { sting_string(sting) };
-                if !s.is_null() {
-                    if STING_LOGS.fetch_add(1, Ordering::Relaxed) < 40 {
-                        crate::log_line(&format!("pacific: award sting {n} -> {sting}"));
-                    }
-                    name = s;
-                }
+    if (music & 0xFF) == 0
+        && STINGS_ON.load(Ordering::Relaxed)
+        && pacific_active()
+        && let Some(n) = unsafe { read_bc2_string(name) }
+        && let Some(sting) = award_sting(&n)
+    {
+        let s = unsafe { sting_string(sting) };
+        if !s.is_null() {
+            if STING_LOGS.fetch_add(1, Ordering::Relaxed) < 40 {
+                crate::log_line(&format!("pacific: award sting {n} -> {sting}"));
             }
+            name = s;
         }
     }
     if let Some(&orig) = ORIG_PLAY_UI_SOUND.get() {
@@ -256,7 +257,7 @@ unsafe extern "cdecl" fn configure_wake_map_image(packet: usize, minimap: usize)
             assign(
                 &mut name,
                 std::ptr::null_mut(),
-                b"Systems/UI/Shaders/PacificMinimap_Wake\0".as_ptr(),
+                c"Systems/UI/Shaders/PacificMinimap_Wake".as_ptr().cast(),
             );
             let mvt = *(manager as *const *const usize);
             let lookup: LookupFn = std::mem::transmute(*mvt.add(7));
@@ -345,27 +346,26 @@ pub unsafe fn install() -> usize {
     // 2. Minimap combat-area overlay bypass (`0x00921CF7` -> `0x00921E29`)
     if overlay_layout_ok {
         let stub = unsafe { alloc_exec(128) };
-        if !stub.is_null() {
-            if let Some(tramp) =
+        if !stub.is_null()
+            && let Some(tramp) =
                 unsafe { hooks::install_detour(MAP_OVERLAY_START, &MAP_OVERLAY_START_BYTES, stub as *const c_void) }
-            {
-                let base = stub as usize;
-                let mut code = Vec::with_capacity(96);
-                emit_save(&mut code);
-                code.push(0xB8);
-                code.extend_from_slice(&(should_hide_map_overlay as *const () as u32).to_le_bytes());
-                code.extend_from_slice(&[0xFF, 0xD0]); // call eax
-                emit_restore_fpu(&mut code);
-                code.extend_from_slice(&[0x84, 0xC0]); // test al, al
-                code.extend_from_slice(&[0x74, 0x07]); // jz stock (+7)
-                code.extend_from_slice(&[0x61, 0x9D]); // popad; popfd
-                emit_jmp(&mut code, base, MAP_OVERLAY_AFTER);
-                code.extend_from_slice(&[0x61, 0x9D]); // stock: popad; popfd
-                emit_jmp(&mut code, base, tramp as usize);
-                unsafe { commit_stub(stub, &code) };
-                installed += 1;
-                crate::log_line("pacific: minimap combat-area overlay bypass installed");
-            }
+        {
+            let base = stub as usize;
+            let mut code = Vec::with_capacity(96);
+            emit_save(&mut code);
+            code.push(0xB8);
+            code.extend_from_slice(&(should_hide_map_overlay as *const () as u32).to_le_bytes());
+            code.extend_from_slice(&[0xFF, 0xD0]); // call eax
+            emit_restore_fpu(&mut code);
+            code.extend_from_slice(&[0x84, 0xC0]); // test al, al
+            code.extend_from_slice(&[0x74, 0x07]); // jz stock (+7)
+            code.extend_from_slice(&[0x61, 0x9D]); // popad; popfd
+            emit_jmp(&mut code, base, MAP_OVERLAY_AFTER);
+            code.extend_from_slice(&[0x61, 0x9D]); // stock: popad; popfd
+            emit_jmp(&mut code, base, tramp as usize);
+            unsafe { commit_stub(stub, &code) };
+            installed += 1;
+            crate::log_line("pacific: minimap combat-area overlay bypass installed");
         }
     }
 
@@ -378,25 +378,24 @@ pub unsafe fn install() -> usize {
         }
     {
         let stub = unsafe { alloc_exec(128) };
-        if !stub.is_null() {
-            if let Some(tramp) =
+        if !stub.is_null()
+            && let Some(tramp) =
                 unsafe { hooks::install_detour(MAP_IMAGE_START, &MAP_OVERLAY_START_BYTES, stub as *const c_void) }
-            {
-                let base = stub as usize;
-                let mut code = Vec::with_capacity(96);
-                emit_save(&mut code);
-                code.extend_from_slice(&[0x56, 0x57]); // push esi (minimap); push edi (packet)
-                code.push(0xB8);
-                code.extend_from_slice(&(configure_wake_map_image as *const () as u32).to_le_bytes());
-                code.extend_from_slice(&[0xFF, 0xD0]); // call eax
-                code.extend_from_slice(&[0x83, 0xC4, 0x08]); // add esp, 8
-                emit_restore_fpu(&mut code);
-                code.extend_from_slice(&[0x61, 0x9D]); // popad; popfd
-                emit_jmp(&mut code, base, tramp as usize);
-                unsafe { commit_stub(stub, &code) };
-                installed += 1;
-                crate::log_line("pacific: Wake ocean minimap shader hook installed");
-            }
+        {
+            let base = stub as usize;
+            let mut code = Vec::with_capacity(96);
+            emit_save(&mut code);
+            code.extend_from_slice(&[0x56, 0x57]); // push esi (minimap); push edi (packet)
+            code.push(0xB8);
+            code.extend_from_slice(&(configure_wake_map_image as *const () as u32).to_le_bytes());
+            code.extend_from_slice(&[0xFF, 0xD0]); // call eax
+            code.extend_from_slice(&[0x83, 0xC4, 0x08]); // add esp, 8
+            emit_restore_fpu(&mut code);
+            code.extend_from_slice(&[0x61, 0x9D]); // popad; popfd
+            emit_jmp(&mut code, base, tramp as usize);
+            unsafe { commit_stub(stub, &code) };
+            installed += 1;
+            crate::log_line("pacific: Wake ocean minimap shader hook installed");
         }
     }
 
@@ -439,10 +438,10 @@ pub unsafe fn install() -> usize {
         }
     }
 
-    if let Ok(g) = crate::hooks::STATE.lock() {
-        if let Some(st) = g.as_ref() {
-            update_for_mode(st.active);
-        }
+    if let Ok(g) = crate::hooks::STATE.lock()
+        && let Some(st) = g.as_ref()
+    {
+        update_for_mode(st.active);
     }
 
     installed

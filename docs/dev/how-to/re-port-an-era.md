@@ -61,6 +61,10 @@ Placeholders on this page:
 
 Every other step is reported as `OPT-OUT`. For Onslaught, pass its source folder with `--onslaught-dir <folder>`.
 
+`console-movies` checks every installed console module, but with `--only` it refuses only the listed eras' movies. A
+module the run left alone that still has undrawable movies gets a `[console-movies:WARN]` line naming the repair to run
+(`install --only <era> --repair`); the run goes on.
+
 ### What re-runs
 
 Each step's input hash (kept in `ledger/step-cache.json`) includes the fingerprints of `utility\xenolith.exe` and of the

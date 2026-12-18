@@ -232,6 +232,7 @@ mod tests {
         let w = |p, s| SoldierWeapons {
             current: 0,
             slots: vec![p, s],
+            ..SoldierWeapons::default()
         };
         assert!(firearms_dry(&w(ammo(0, 0, Some(6)), None)), "rifleman, no sidearm");
         assert!(

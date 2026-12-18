@@ -20,7 +20,9 @@
 )]
 
 mod ai_runtime;
+mod aim_audit;
 mod area_guard;
+mod awareness_audit;
 mod bot_roster;
 mod bot_seats;
 mod bot_squads;
@@ -31,18 +33,22 @@ mod causeway_tests;
 mod combat_log;
 #[cfg(test)]
 mod contract_tests;
+mod craft;
 mod fall_watch;
 mod host;
+mod host_contract;
 mod hpd_nav;
 mod hpd_world;
 mod loadout;
 mod mcom_watch;
 mod mode_state;
 mod opfor_nemesis;
+mod pose_ctl;
 mod ptr;
 mod scavenge;
 mod shot_stats;
 mod turret;
+mod vehicle_weapons;
 mod weapon_select;
 mod weapon_state;
 

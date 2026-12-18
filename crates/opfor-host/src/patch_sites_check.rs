@@ -95,7 +95,9 @@ const COMPUTED: &[usize] = &[
 /// them as OPFOR's). A suite round adds them to the table and `tools/regen_patch_sites.ps1` vendors it; then they leave
 /// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
-/// FIX7a: 0x00F90CE0, the movie part lookup's diagnostic probe (logs a part no bundle has).
+/// PATCH-TABLE-SYNC vendored FIX7a's 0x00F90CE0 (lf.ui.movie_part_probe) and dropped the retired 0x00F9CAA0.
+/// MERGE-T8 vendored EXIT-CRASH-FIX's 0x00AF82B0 / 0x006C47FC, EXIT-CRASH-FIX-2's 0x00574FB0 and BOT-RUSH-1's
+/// 0x01427B90 / 0x01423AB4 (the suite's table records them since its merge-t8 f72cff2e).
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
@@ -112,8 +114,6 @@ const PENDING_SUITE: &[usize] = &[
     0x005A_C4C0,
     0x0078_EDA0,
     0x0078_FB70,
-    0x00F9_CAA0,
-    0x00F9_0CE0,
     0x0077_7B30,
     0x0095_A1B0,
     0x0091_8E50,
@@ -371,6 +371,38 @@ fn every_patch_constant_is_a_table_site_with_its_bytes() {
         problems.len(),
         problems.join("\n")
     );
+}
+
+/// MERGE-T8 review R1-3: the bots' code-pointer swaps (`patch_code_pointer` in opfor_nemesis.rs, not an
+/// `install_detour` the parser above reads) expect exactly the table's original pointers at its vtable-slot sites.
+#[test]
+fn the_bots_code_pointer_slots_hold_the_table_s_pointers() {
+    let src = include_str!("../../opfor-bots/src/mcom_watch.rs");
+    let value = |n: &str| -> usize {
+        let at = src
+            .find(&format!("pub const {n}: usize = 0x"))
+            .unwrap_or_else(|| panic!("mcom_watch.rs has no {n}"));
+        hex(&src[at + format!("pub const {n}: usize = 0x").len()..]).unwrap()
+    };
+    let table = table_bytes();
+    for (slot, original) in [
+        ("INTERACTION_CREATE_SLOT", "INTERACTION_CREATE"),
+        ("INTERACTION_DTOR_SLOT", "INTERACTION_DTOR"),
+    ] {
+        let (a, v) = (value(slot), value(original));
+        let want = u32::try_from(v).unwrap().to_le_bytes();
+        let origs = table
+            .get(&a)
+            .unwrap_or_else(|| panic!("{slot} 0x{a:08X} is no applied table site"));
+        assert!(
+            origs.contains(&want.as_slice()),
+            "{slot} 0x{a:08X}: the bots expect {want:02X?}, the table has {origs:02X?}"
+        );
+    }
+    let nemesis = include_str!("../../opfor-bots/src/opfor_nemesis.rs");
+    for slot in ["mw::INTERACTION_CREATE_SLOT", "mw::INTERACTION_DTOR_SLOT"] {
+        assert!(nemesis.contains(slot), "opfor_nemesis.rs no longer swaps {slot}");
+    }
 }
 
 #[test]

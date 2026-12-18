@@ -170,6 +170,35 @@ pub mod rules {
         merged
     }
 
+    /// `Unlocks::compute` runs on the unlocks manager inside the server object (`lea ecx, [server+0xDC]` at all three
+    /// callers: the join handler 0x865F12, 0x8660EC and the stats-arrived handler 0x86C04E).
+    pub const SERVER_UNLOCKS_OFF: usize = 0xDC;
+    /// The server's scoring object (`mov ecx, [server+0x24]` before the attach at 0x86BF2A; the join adds the
+    /// player's scoring record to it at 0x865DD2 - 0x865DD7, before `Unlocks::compute`).
+    pub const SERVER_SCORING_OFF: usize = 0x24;
+    /// The attach's third argument, stored at record +0x42F: with it set the round's kills and deaths also refresh the
+    /// player's `form` and the attach copies `rank` / `form` / `level` from the stats to the player, as a full answer
+    /// from EA's stats service does (0x860F40, 0x86C0AC, 0x86D46E).
+    pub const ATTACH_REFLECT: u8 = 1;
+
+    /// The server object whose unlocks manager is `mgr` (the `this` of `Unlocks::compute`), and the address that holds
+    /// its scoring object's pointer.
+    #[must_use]
+    pub const fn scoring_slot_of_unlocks_mgr(mgr: usize) -> Option<usize> {
+        match mgr.checked_sub(SERVER_UNLOCKS_OFF) {
+            Some(server) if server != 0 => Some(server + SERVER_SCORING_OFF),
+            _ => None,
+        }
+    }
+
+    /// MERGE-T8 review R3-2: the stats object already attached to this scoring record (the same `(scoring, stats)`
+    /// pair as the last attach) is neither re-seeded from the file (that would overwrite the round's counted kills)
+    /// nor attached a second time (0x866240 registers a stats listener through 0x863950 on each call).
+    #[must_use]
+    pub fn is_repeat_attach(last: Option<(usize, usize)>, now: (usize, usize)) -> bool {
+        last == Some(now)
+    }
+
     /// `MV0-11`: Read `[unlocks] all_progression` from `opfor.ini` (defaults to `true`).
     #[must_use]
     pub fn read_all_progression(ini_text: &str) -> bool {
@@ -185,6 +214,22 @@ pub mod rules {
             Some(_) => Some(Session::Campaign),
             None => last_start_type.and_then(session_of_start),
         }
+    }
+
+    /// How long a multiplayer level may run with no stats-commit hook before the once-per-session warning (review
+    /// EXIT-CRASH-FIX-2b N2): the hook goes in once a stats listener exists (the unlock computation or a UI frame),
+    /// normally within seconds of the join; without it no round end bumps the bot spawn gate's level generation.
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    pub const COMMIT_HOOK_WARN_MS: u32 = 120_000;
+
+    /// Whether the missing-commit-hook warning is due: a multiplayer start (by its type) noted at least
+    /// [`COMMIT_HOOK_WARN_MS`] ago and still no hook.
+    #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
+    #[must_use]
+    pub fn commit_hook_warning_due(hooked: bool, last_start_type: Option<i32>, ms_since_start: Option<u32>) -> bool {
+        !hooked
+            && matches!(last_start_type.and_then(session_of_start), Some(Session::Multiplayer))
+            && ms_since_start.is_some_and(|ms| ms >= COMMIT_HOOK_WARN_MS)
     }
 }
 
@@ -207,6 +252,10 @@ const STATS_LISTENER_GLOBAL: usize = 0x0156_6B68;
 const LISTENER_COMMIT_SLOT: usize = 0x20 / 4;
 
 const FIND_PLAYER_STATS: usize = 0x0084_8AC0;
+/// PERS-SCORE-2 (round CODE-BUGS1): the scoring object's attach (`__thiscall`, `ret 0xC`: player, stats, flag), which
+/// stores the stats object in the player's scoring record (+0x24) so the round's kills, deaths, team kills and
+/// `sc_*` score reach it. Its only caller is the stats-arrived handler (0x86BF30), which EA's stats service drives.
+const SCORING_ATTACH_STATS: usize = 0x0086_6240;
 const STATS_SET: usize = 0x007D_26C0;
 const TREE_INCREMENT: usize = 0x0042_C300;
 
@@ -370,6 +419,8 @@ fn current_session() -> Option<Session> {
 
 static STATE: Mutex<Option<PersistState>> = Mutex::new(None);
 static LOCAL_PLAYER_ID: AtomicU32 = AtomicU32::new(u32::MAX);
+/// The last `(scoring record, local stats)` pair attached ([`rules::is_repeat_attach`], review R3-2).
+static ATTACHED: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 static ALL_PROGRESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_arch = "x86")]
@@ -407,10 +458,10 @@ fn parse_stats_txt(txt: &str) -> BTreeMap<String, f32> {
         if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
             continue;
         }
-        if let Some((k, v)) = line.split_once('=') {
-            if let Ok(val) = v.trim().parse::<f32>() {
-                map.insert(k.trim().to_string(), val);
-            }
+        if let Some((k, v)) = line.split_once('=')
+            && let Ok(val) = v.trim().parse::<f32>()
+        {
+            map.insert(k.trim().to_string(), val);
         }
     }
     map
@@ -481,8 +532,26 @@ pub unsafe fn install(opfor_root: &Path, initial_era: opfor_vfs::EraId) -> usize
 pub unsafe fn ensure_commit_hook() {
     if ORIG_COMMIT.get().is_none() {
         unsafe { hook_stats_commit() };
+        if !COMMIT_HOOK_WARNED.load(Ordering::Relaxed)
+            && rules::commit_hook_warning_due(
+                ORIG_COMMIT.get().is_some(),
+                crate::start_queue::last_start_type(),
+                crate::start_queue::ms_since_last_start(),
+            )
+            && !COMMIT_HOOK_WARNED.swap(true, Ordering::Relaxed)
+        {
+            crate::log_line(&format!(
+                "persist: WARNING: no stats commit hook {} s into a multiplayer level: round ends do not save stats \
+                 or bump the bot spawn gate's level generation (EXIT-CRASH-FIX-2 SF2) until it is in",
+                rules::COMMIT_HOOK_WARN_MS / 1000
+            ));
+        }
     }
 }
+
+/// The missing-commit-hook warning was logged (once per session).
+#[cfg(target_arch = "x86")]
+static COMMIT_HOOK_WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_arch = "x86")]
 unsafe fn hook_stats_commit() {
@@ -508,7 +577,13 @@ unsafe fn hook_stats_commit() {
     {
         let detour_bytes = (detour_stats_commit as *const () as usize).to_le_bytes();
         if unsafe { crate::hooks::write_code(slot_addr, &detour_bytes) } {
-            crate::log_line(&format!("persist: hooked stats commit vtable slot @ 0x{slot_addr:08X}"));
+            crate::log_line(&format!(
+                "persist: hooked stats commit vtable slot @ 0x{slot_addr:08X} (round ends save stats and bump the bot spawn gate's level generation)"
+            ));
+        } else {
+            crate::log_line(&format!(
+                "persist: WARNING: the stats commit vtable slot @ 0x{slot_addr:08X} could not be written: round ends do not save stats or bump the bot spawn gate's level generation this session"
+            ));
         }
     }
 }
@@ -525,12 +600,11 @@ unsafe fn read_stats(stats: *mut c_void) -> BTreeMap<String, f32> {
     while node != 0 && node != end && steps < 20_000 {
         let name_ptr = unsafe { *((node + 0x10) as *const *const u8) };
         let value = unsafe { *((node + 0x14) as *const f32) };
-        if value != 0.0 {
-            if let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) } {
-                if !name.is_empty() {
-                    snapshot.insert(name, value);
-                }
-            }
+        if value != 0.0
+            && let Some(name) = unsafe { crate::win32::from_ansi_ptr(name_ptr) }
+            && !name.is_empty()
+        {
+            snapshot.insert(name, value);
         }
         node = unsafe { next(node as *mut c_void) as usize };
         steps += 1;
@@ -665,19 +739,98 @@ unsafe extern "fastcall" fn detour_unlocks_compute(
         return;
     }
 
+    // review R3-2: a join of the local player whose stats this scoring record already holds keeps them as they are
+    let scoring = unsafe { scoring_of(mgr) };
+    let last = ATTACHED.lock().map(|g| *g).unwrap_or(None);
+    if let Some(sc) = scoring
+        && rules::is_repeat_attach(last, (sc, player_stats as usize))
+    {
+        crate::log_line(&format!(
+            "persist: the local stats 0x{:08X} are already attached to scoring 0x{sc:08X}: no re-seed, no second \
+             attach (review R3-2)",
+            player_stats as usize
+        ));
+        unsafe { orig(mgr, edx, player, player_stats) };
+        return;
+    }
+
     // the local player starts from its session's file: the career in multiplayer, the campaign's stats in a campaign
     // session (so a campaign save's finalize never carries the career into stats_campaign.txt)
     let campaign = current_session() == Some(Session::Campaign);
-    if let Ok(g) = STATE.lock() {
-        if let Some(st) = g.as_ref() {
-            for (k, &v) in if campaign { &st.campaign } else { &st.stats } {
-                if let Ok(ck) = CString::new(k.as_str()) {
-                    unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
-                }
+    let mut veteran = None;
+    if let Ok(g) = STATE.lock()
+        && let Some(st) = g.as_ref()
+    {
+        let seed = if campaign { &st.campaign } else { &st.stats };
+        veteran = seed.get("veteran").copied();
+        for (k, &v) in seed {
+            if let Ok(ck) = CString::new(k.as_str()) {
+                unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
             }
         }
     }
+    if let Some(sc) = scoring
+        && unsafe { attach_stats_to_scoring(sc, player, player_stats) }
+    {
+        if let Ok(mut g) = ATTACHED.lock() {
+            *g = Some((sc, player_stats as usize));
+        }
+        // review R3-1: the attach (0x866240, 0x8662BE - 0x86632E) writes the player's own veteran value
+        // (player + 0xDC8, 0x532230: EA's answer fills it online, offline it stays 0) into the stats' "veteran" when
+        // they differ; the career's value is put back
+        if let Some(v) = veteran
+            && let Ok(ck) = CString::new("veteran")
+        {
+            unsafe { stats_set(player_stats, std::ptr::null_mut(), ck.as_ptr().cast(), v) };
+        }
+    }
     unsafe { orig(mgr, edx, player, player_stats) };
+}
+
+/// PERS-SCORE-2 / C10 (round CODE-BUGS1): hand the filled stats object to the player's scoring record, as the
+/// stats-arrived handler does (0x86BF2A - 0x86BF30: the attach on `[server+0x24]`, then `Unlocks::compute`). Offline
+/// EA's service never answers, so without this the record's stats pointer stays 0 and the round's scoring (`kills`,
+/// `deaths`, `teamkills`, the `sc_*` score) is added to nothing: the career save never saw a kill. With it, DICE's own
+/// rules decide what counts: a human's kill of a bot scores, a bot's kill and the bot's death are skipped by the
+/// AI-player tests (0x86C12D, 0x865D7F), the human's death to a bot counts (PERS-SCORE-1, BOT-SCO-1 - 3).
+///
+/// The same call also reads the stats' "score" and sends it to the player's client in a new network message
+/// (0x842AD0 finds the player's connection, 0x64ECD0 builds a type-3 message with the value at +0x12C and queues it
+/// through 0xC0A390): the career score the client shows, not the round's score base. Returns whether it attached.
+#[cfg(target_arch = "x86")]
+unsafe fn attach_stats_to_scoring(scoring: usize, player: *mut c_void, player_stats: *mut c_void) -> bool {
+    // `__thiscall` called as `__fastcall` with a null edx, as the module's other game calls are (the flag byte goes in
+    // a full stack slot)
+    type AttachFn = unsafe extern "fastcall" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, u32);
+    let scoring = scoring as *mut c_void;
+    let attach: AttachFn = unsafe { std::mem::transmute(SCORING_ATTACH_STATS) };
+    unsafe {
+        attach(
+            scoring,
+            std::ptr::null_mut(),
+            player,
+            player_stats,
+            u32::from(rules::ATTACH_REFLECT),
+        )
+    };
+    crate::log_line(&format!(
+        "persist: attached the local stats 0x{:08X} to the scoring record (scoring 0x{:08X}, PERS-SCORE-2)",
+        player_stats as usize, scoring as usize
+    ));
+    true
+}
+
+/// The scoring object of the server whose unlocks manager is `mgr` (`[server + 0x24]`), when there is one.
+#[cfg(target_arch = "x86")]
+unsafe fn scoring_of(mgr: *mut c_void) -> Option<usize> {
+    let slot = rules::scoring_slot_of_unlocks_mgr(mgr as usize)?;
+    match crate::levelfix::seh::read_u32(slot) {
+        Some(p) if p != 0 => Some(p as usize),
+        _ => {
+            crate::log_line("persist: no scoring object at the join: the round's kills will not reach the career");
+            None
+        }
+    }
 }
 
 #[cfg(target_arch = "x86")]
@@ -829,7 +982,7 @@ unsafe fn send_redeem_result(ui: *mut c_void, success: bool, message: &str) {
     let queue: QueueEvtFn = unsafe { std::mem::transmute(QUEUE_MENU_EVENT) };
     let make_bool: MakeBoolFn = unsafe { std::mem::transmute(MAKE_BOOL) };
 
-    unsafe { send(ui, std::ptr::null_mut(), b"redeemStart\0".as_ptr()) };
+    unsafe { send(ui, std::ptr::null_mut(), c"redeemStart".as_ptr().cast()) };
     let evt = unsafe { acquire(ui, std::ptr::null_mut()) };
     if evt.is_null() {
         return;
@@ -838,7 +991,7 @@ unsafe fn send_redeem_result(ui: *mut c_void, success: bool, message: &str) {
         return;
     };
     unsafe {
-        add_str(evt, std::ptr::null_mut(), b"redeemStop\0".as_ptr());
+        add_str(evt, std::ptr::null_mut(), c"redeemStop".as_ptr().cast());
         add_val(evt, std::ptr::null_mut(), make_bool(i32::from(success)));
         add_str(evt, std::ptr::null_mut(), cmsg.as_ptr().cast());
         queue(ui, std::ptr::null_mut(), evt);
@@ -876,6 +1029,24 @@ pub unsafe fn handle_menu_command(name: &str, args: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Review EXIT-CRASH-FIX-2b N2: the missing-commit-hook warning, only on a multiplayer level after the wait.
+    #[test]
+    fn the_commit_hook_warning_is_due_only_on_a_multiplayer_level_without_the_hook() {
+        let late = Some(rules::COMMIT_HOOK_WARN_MS);
+        assert!(rules::commit_hook_warning_due(false, Some(1), late));
+        assert!(!rules::commit_hook_warning_due(true, Some(1), late), "hooked");
+        assert!(
+            !rules::commit_hook_warning_due(false, Some(3), late),
+            "a campaign level"
+        );
+        assert!(
+            !rules::commit_hook_warning_due(false, Some(1), Some(rules::COMMIT_HOOK_WARN_MS - 1)),
+            "too early"
+        );
+        assert!(!rules::commit_hook_warning_due(false, None, late), "no start noted");
+        assert!(!rules::commit_hook_warning_due(false, Some(1), None));
+    }
 
     #[test]
     fn stats_are_written_atomically() {
@@ -1084,6 +1255,24 @@ mod tests {
             rules::stats_paths_for_era_idx(root, 3),
             rules::stats_paths_for_era(root, opfor_vfs::ModeId::Bfbc1)
         );
+    }
+
+    #[test]
+    fn the_scoring_slot_is_the_server_s_plus_0x24() {
+        // Unlocks::compute's `this` is server+0xDC; the scoring object pointer is at server+0x24 (CODE-BUGS1)
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0x1000_00DC), Some(0x1000_0024));
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0xDC), None);
+        assert_eq!(rules::scoring_slot_of_unlocks_mgr(0x10), None);
+        assert_eq!(rules::ATTACH_REFLECT, 1);
+    }
+
+    #[test]
+    fn a_second_join_with_the_same_record_and_stats_is_no_new_attach() {
+        assert!(!rules::is_repeat_attach(None, (0x1000, 0x2000)));
+        assert!(rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x2000)));
+        // a new level's scoring record, or other stats: attach again
+        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x3000, 0x2000)));
+        assert!(!rules::is_repeat_attach(Some((0x1000, 0x2000)), (0x1000, 0x4000)));
     }
 
     #[test]

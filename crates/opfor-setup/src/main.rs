@@ -8,6 +8,8 @@
 //! - Dry-run plan / files-it-will-write preview (`opfor-cli install --dry-run`)
 //! - Per-step progress parsed from `[N/M]` runner output
 //! - Repair (`--repair`) and per-era Uninstall (`--uninstall --era ...`) buttons
+//! - Squad command display per era (BFBC1, BF1943: Faithful or BFBC2-style; task BOT-14), written to
+//!   `user/commands.ini` on Install and Repair
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
@@ -138,6 +140,10 @@ struct SetupApp {
     bfbc1_iso: String,
     bf1943_xbla: String,
     onslaught_dir: String,
+    /// The player's BFBC2 Xbox 360 copy (PAD-AIM-ERA-2, optional): a disc image, a Games on Demand copy (its header
+    /// file or `.data` folder), an STFS package, an extracted folder or `mp_common`'s
+    /// `level-00.fbrb`, read only for BFBC2's pad aimer (`--bfbc2-xbox`); empty: BFBC2's pads keep the PC aimer.
+    bfbc2_xbox: String,
     enable_vietnam: bool,
     enable_bfbc1: bool,
     enable_bf1943: bool,
@@ -146,6 +152,8 @@ struct SetupApp {
     weapon_shaders: WeaponShaders,
     /// BF1943+ (`bf1943plus`), an optional extra era on BF1943 Vanilla (BF43-ERA-02); off on a fresh install.
     enable_bf1943plus: bool,
+    /// How squad commands are shown in BFBC1 and BF1943 (BOT-14).
+    commands: opfor_vfs::CommandSettings,
     uninstall_scope: UninstallScope,
     /// Uninstall of All Eras keeps the player's settings and saves (`--keep-settings`, UNINSTALL-RESTORE); off: the
     /// folder goes back exactly to what it was before the install.
@@ -185,6 +193,7 @@ impl Default for SetupApp {
             bfbc1_iso: String::new(),
             bf1943_xbla: bf1943_xbla.clone(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: true,
             enable_bfbc1: false,
             enable_bf1943: !bf1943_xbla.is_empty(),
@@ -192,6 +201,7 @@ impl Default for SetupApp {
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: bf1943plus_installed(&exe_dir),
+            commands: opfor_vfs::CommandSettings::load(&exe_dir),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: true,
@@ -325,6 +335,11 @@ impl SetupApp {
             args.push("--onslaught-dir".to_owned());
             args.push(self.onslaught_dir.trim().to_owned());
         }
+        // PAD-AIM-ERA-2: BFBC2's own pad aimer, read from the player's Xbox 360 copy (optional, never shipped)
+        if !self.bfbc2_xbox.trim().is_empty() {
+            args.push("--bfbc2-xbox".to_owned());
+            args.push(self.bfbc2_xbox.trim().to_owned());
+        }
         if repair {
             args.push("--repair".to_owned());
         }
@@ -332,6 +347,17 @@ impl SetupApp {
             args.push("--dry-run".to_owned());
         }
         args
+    }
+
+    /// BOT-14: writes the squad command display choices to `<opfor>/user/commands.ini` (Install and Repair).
+    fn save_command_settings(&self) -> Result<(), String> {
+        let root = self.opfor_dir.trim();
+        if root.is_empty() {
+            return Err("no OPFOR folder".into());
+        }
+        self.commands
+            .save(Path::new(root))
+            .map_err(|e| format!("user/commands.ini: {e}"))
     }
 
     /// `SETUP-R1`: Validate required source paths before spawning `opfor-cli install` so missing
@@ -349,8 +375,13 @@ impl SetupApp {
         }
         if self.enable_bf1943 {
             let p = PathBuf::from(self.bf1943_xbla.trim());
-            if self.bf1943_xbla.trim().is_empty() || !p.is_file() {
-                return Err("BF1943 is enabled but BF1943 XBLA package path is empty or missing.".to_owned());
+            // the STFS package, or the folder it was extracted into (holding dist\xenon\): opfor-cli takes either
+            let extracted = p.join("dist").join("xenon").is_dir();
+            if self.bf1943_xbla.trim().is_empty() || !(p.is_file() || extracted) {
+                return Err(
+                    "BF1943 is enabled but the BF1943 XBLA package (or extracted folder with dist\\xenon\\) is empty or missing."
+                        .to_owned(),
+                );
             }
         }
         if self.enable_onslaught {
@@ -358,6 +389,11 @@ impl SetupApp {
             if self.onslaught_dir.trim().is_empty() || !p.is_dir() {
                 return Err("Onslaught is enabled but Xbox Onslaught levels directory is empty or missing.".to_owned());
             }
+        }
+        // optional: only a path that was typed must exist (an image or bundle file, or an extracted folder)
+        let x = self.bfbc2_xbox.trim();
+        if !x.is_empty() && !Path::new(x).exists() {
+            return Err(format!("BFBC2 Xbox 360 copy not found: {x}"));
         }
         Ok(())
     }
@@ -594,6 +630,24 @@ impl eframe::App for SetupApp {
                             self.enable_onslaught = true;
                         }
                         ui.end_row();
+
+                        // PAD-AIM-ERA-2: read only for BFBC2's controller aim (its console original); never shipped
+                        ui.label("BFBC2 Xbox 360 copy (optional, pad aim):").on_hover_text(
+                            "Your BFBC2 Xbox 360 copy: the disc image (.iso), a Games on Demand copy (the file \
+                                 without an extension next to its .data folder, or that folder), an STFS package \
+                                 or the extracted folder. Setup reads only its controller aim settings, so a pad \
+                                 aims in BFBC2 as on the console. Left empty, pads use the PC aim settings.",
+                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.bfbc2_xbox).desired_width(480.0));
+                        if ui.button("Browse...").clicked()
+                            && let Some(p) = pick_file(
+                                "Select BFBC2 Xbox 360 copy (ISO, or Games on Demand / STFS file)",
+                                "ISO Images (*.iso)|*.iso|Games on Demand / STFS (*.*)|*.*",
+                            )
+                        {
+                            self.bfbc2_xbox = p;
+                        }
+                        ui.end_row();
                     });
 
                 ui.add_space(10.0);
@@ -635,6 +689,26 @@ impl eframe::App for SetupApp {
                         "Also install BF1943+ (optional extra era on BF1943 Vanilla)",
                     );
                 });
+                ui.horizontal(|ui| {
+                    ui.label("Squad commands:");
+                    for (era, name, enabled) in [
+                        (opfor_vfs::ModeId::Bfbc1, "BFBC1", self.enable_bfbc1),
+                        (opfor_vfs::ModeId::Bf1943, "BF1943", self.enable_bf1943),
+                    ] {
+                        ui.add_enabled_ui(enabled, |ui| {
+                            ui.label(name);
+                            let mut d = self.commands.display_for(era);
+                            egui::ComboBox::from_id_salt(("command_display", name))
+                                .selected_text(d.label())
+                                .show_ui(ui, |ui| {
+                                    for c in opfor_vfs::CommandDisplay::ALL {
+                                        ui.selectable_value(&mut d, c, c.label());
+                                    }
+                                });
+                            self.commands.set(era, d);
+                        });
+                    }
+                });
                 if self.enable_bf1943 && self.enable_bf1943plus {
                     ui.label(
                         egui::RichText::new(BF1943PLUS_NOTE)
@@ -661,6 +735,11 @@ impl eframe::App for SetupApp {
                     )
                     .clicked()
                 {
+                    if let Err(e) = self.save_command_settings()
+                        && let Ok(mut p) = self.progress.lock()
+                    {
+                        p.logs.push(e);
+                    }
                     let args = self.build_install_args(false, false);
                     self.spawn_cli("Install & Port", args, true);
                 }
@@ -680,6 +759,11 @@ impl eframe::App for SetupApp {
                     .add_enabled(can_run, egui::Button::new("Repair").min_size(egui::vec2(85.0, 32.0)))
                     .clicked()
                 {
+                    if let Err(e) = self.save_command_settings()
+                        && let Ok(mut p) = self.progress.lock()
+                    {
+                        p.logs.push(e);
+                    }
                     let args = self.build_install_args(true, false);
                     self.spawn_cli("Repair Install", args, false);
                 }
@@ -803,6 +887,7 @@ mod tests {
             bfbc1_iso: r"C:\bfbc1.iso".into(),
             bf1943_xbla: String::new(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: true,
             enable_bf1943: false,
@@ -810,6 +895,7 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Translated,
             enable_bf1943plus: false,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,
@@ -855,6 +941,7 @@ mod tests {
             bfbc1_iso: String::new(),
             bf1943_xbla: r"C:\bf1943.xbla".into(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: false,
             enable_bf1943: true,
@@ -862,12 +949,31 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Full,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: plus,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,
             auto_launched: false,
             progress: Arc::new(Mutex::new(SharedProgress::default())),
         }
+    }
+
+    /// BOT-14: Setup writes the squad command display choices where the host reads them.
+    #[test]
+    fn the_command_display_choice_is_saved_to_user_commands_ini() {
+        let root = std::env::temp_dir().join(format!("opfor-setup-commands-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut a = app(false);
+        a.opfor_dir = root.display().to_string();
+        a.commands
+            .set(opfor_vfs::ModeId::Bf1943, opfor_vfs::CommandDisplay::Bfbc2Style);
+        a.save_command_settings().expect("saved");
+        let back = opfor_vfs::CommandSettings::load(&root);
+        assert_eq!(back.bf1943, opfor_vfs::CommandDisplay::Bfbc2Style);
+        assert_eq!(back.bfbc1, opfor_vfs::CommandDisplay::Faithful, "the default");
+        a.opfor_dir = "  ".into();
+        assert!(a.save_command_settings().is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// BF43-ERA-02: choosing BF1943+ is a Repair with `--bf1943plus`, an option the CLI's table accepts. opfor-cli's
@@ -944,6 +1050,33 @@ mod tests {
         }
     }
 
+    /// PAD-AIM-ERA-2: the optional BFBC2 Xbox 360 copy reaches the CLI as `--bfbc2-xbox` (install and repair alike,
+    /// whichever eras are on); left empty, nothing is passed; a typed path that is not there is refused.
+    #[test]
+    fn the_bfbc2_xbox_copy_is_optional_and_reaches_the_cli() {
+        let mut a = app(false);
+        let args = a.build_install_args(false, false);
+        assert!(!args.iter().any(|x| x == "--bfbc2-xbox"), "{args:?}");
+        a.bfbc2_xbox = r" C:\bfbc2-x360.iso ".into();
+        for repair in [false, true] {
+            a.enable_bf1943 = repair;
+            let args = a.build_install_args(repair, false);
+            let at = args.iter().position(|x| x == "--bfbc2-xbox").expect("passed");
+            assert_eq!(args[at + 1], r"C:\bfbc2-x360.iso");
+            opfor_vfs::cli_spec::check("install", &args[1..]).unwrap_or_else(|e| panic!("{args:?}: {e}"));
+        }
+        let tmp = std::env::temp_dir();
+        a.bfbc2_dir = tmp.to_string_lossy().into_owned();
+        a.enable_bf1943 = false;
+        a.bfbc2_xbox = tmp.join("no-such-bfbc2-x360.iso").to_string_lossy().into_owned();
+        let err = a.validate_install_paths().unwrap_err();
+        assert!(err.contains("BFBC2 Xbox 360"), "{err}");
+        a.bfbc2_xbox = tmp.to_string_lossy().into_owned();
+        assert!(a.validate_install_paths().is_ok());
+        a.bfbc2_xbox.clear();
+        assert!(a.validate_install_paths().is_ok());
+    }
+
     /// SETUP-09: Setup runs only a CLI that names its own option table.
     #[test]
     fn a_stale_or_foreign_cli_is_refused() {
@@ -975,6 +1108,7 @@ mod tests {
             bfbc1_iso: String::new(),
             bf1943_xbla: String::new(),
             onslaught_dir: String::new(),
+            bfbc2_xbox: String::new(),
             enable_vietnam: false,
             enable_bfbc1: true,
             enable_bf1943: false,
@@ -982,6 +1116,7 @@ mod tests {
             bfbc1_mode: Bfbc1Mode::Oasis,
             weapon_shaders: WeaponShaders::Donor,
             enable_bf1943plus: false,
+            commands: opfor_vfs::CommandSettings::default(),
             uninstall_scope: UninstallScope::All,
             keep_settings: true,
             launch_after: false,

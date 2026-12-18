@@ -151,10 +151,10 @@ pub fn init(opfor_root: &Path) {
     let mut best_times = BTreeMap::new();
     if let Ok(txt) = fs::read_to_string(&file) {
         for raw in txt.lines() {
-            if let Some((k, v)) = raw.trim().split_once('=') {
-                if let Ok(secs) = v.trim().parse::<f64>() {
-                    best_times.insert(k.trim().to_string(), secs);
-                }
+            if let Some((k, v)) = raw.trim().split_once('=')
+                && let Ok(secs) = v.trim().parse::<f64>()
+            {
+                best_times.insert(k.trim().to_string(), secs);
             }
         }
     }
@@ -289,13 +289,13 @@ pub unsafe fn handle_command(cname: &str, cargs: &str) -> bool {
 }
 
 pub fn on_level_started(level: &str) {
-    if let Ok(mut g) = STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            st.level = level.to_string();
-            st.state = ClockState::Idle;
-            st.started_at = None;
-            st.last_send = None;
-        }
+    if let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        st.level = level.to_string();
+        st.state = ClockState::Idle;
+        st.started_at = None;
+        st.last_send = None;
     }
 }
 
@@ -363,32 +363,30 @@ unsafe fn send_hud_event(ui: *mut c_void, name: &str, text: &str, running: Optio
 
 pub fn on_round_ended() {
     let mut finish_msg: Option<String> = None;
-    if let Ok(mut g) = STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            if st.state == ClockState::Running {
-                if let Some(start) = st.started_at {
-                    let elapsed = start.elapsed().as_secs_f64();
-                    st.state = ClockState::Finished;
-                    let fmt = format_time(elapsed);
-                    finish_msg = Some(fmt.clone());
-                    if !st.level.is_empty() {
-                        let prev = st.best_times.get(&st.level).copied();
-                        if prev.is_none_or(|b| elapsed < b) {
-                            st.best_times.insert(st.level.clone(), elapsed);
-                            let mut out = String::from("[best]\n");
-                            for (k, v) in &st.best_times {
-                                out.push_str(&format!("{k}={v:.2}\n"));
-                            }
-                            if let Some(p) = st.file.parent() {
-                                let _ = fs::create_dir_all(p);
-                            }
-                            let _ = fs::write(&st.file, out);
-                        }
-                    }
-                    crate::log_line(&format!("onslaught: round finished in {fmt}"));
+    if let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
+        && st.state == ClockState::Running
+        && let Some(start) = st.started_at
+    {
+        let elapsed = start.elapsed().as_secs_f64();
+        st.state = ClockState::Finished;
+        let fmt = format_time(elapsed);
+        finish_msg = Some(fmt.clone());
+        if !st.level.is_empty() {
+            let prev = st.best_times.get(&st.level).copied();
+            if prev.is_none_or(|b| elapsed < b) {
+                st.best_times.insert(st.level.clone(), elapsed);
+                let mut out = String::from("[best]\n");
+                for (k, v) in &st.best_times {
+                    out.push_str(&format!("{k}={v:.2}\n"));
                 }
+                if let Some(p) = st.file.parent() {
+                    let _ = fs::create_dir_all(p);
+                }
+                let _ = fs::write(&st.file, out);
             }
         }
+        crate::log_line(&format!("onslaught: round finished in {fmt}"));
     }
     #[cfg(target_arch = "x86")]
     if let Some(fmt) = finish_msg {
@@ -404,28 +402,28 @@ pub unsafe fn on_ui_frame(ui: *mut c_void) {
     }
     let mut send_best: Option<String> = None;
     let mut send_time: Option<String> = None;
-    if let Ok(mut g) = STATE.lock() {
-        if let Some(st) = g.as_mut() {
-            match st.state {
-                ClockState::Idle => {
-                    st.state = ClockState::Running;
-                    st.started_at = Some(Instant::now());
-                    st.last_send = Some(Instant::now());
-                    if let Some(&best) = st.best_times.get(&st.level) {
-                        send_best = Some(format_time(best));
-                    }
-                    send_time = Some(format_time(0.0));
+    if let Ok(mut g) = STATE.lock()
+        && let Some(st) = g.as_mut()
+    {
+        match st.state {
+            ClockState::Idle => {
+                st.state = ClockState::Running;
+                st.started_at = Some(Instant::now());
+                st.last_send = Some(Instant::now());
+                if let Some(&best) = st.best_times.get(&st.level) {
+                    send_best = Some(format_time(best));
                 }
-                ClockState::Running => {
-                    if st.last_send.is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1)) {
-                        st.last_send = Some(Instant::now());
-                        if let Some(start) = st.started_at {
-                            send_time = Some(format_time(start.elapsed().as_secs_f64()));
-                        }
-                    }
-                }
-                ClockState::Finished => {}
+                send_time = Some(format_time(0.0));
             }
+            ClockState::Running => {
+                if st.last_send.is_none_or(|ls| ls.elapsed() >= Duration::from_secs(1)) {
+                    st.last_send = Some(Instant::now());
+                    if let Some(start) = st.started_at {
+                        send_time = Some(format_time(start.elapsed().as_secs_f64()));
+                    }
+                }
+            }
+            ClockState::Finished => {}
         }
     }
     if let Some(b) = send_best {

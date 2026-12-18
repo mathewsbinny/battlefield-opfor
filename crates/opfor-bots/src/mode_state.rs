@@ -18,9 +18,11 @@
 //!
 //! (An entity's data is at entity +0xC; offsets from spec BOT-GS-3, BOT-GS-4, BOT-GS-6, BOT-GS-8.)
 //!
-//! Not exposed yet, left `None`: the round clock (DICE's Conquest and Rush have none: GAME-TKT-3, GAME-RULES-1), an
-//! M-COM's armed state (where the game keeps it is open, BOT-GS-9; only `nemesis_objectives.txt` can say so), Squad
-//! Deathmatch's kill scores (Nemesis's `TeamScore` has no kill score, and kills toward a target are not tickets).
+//! Not exposed, left `None`: the round clock (DICE's Conquest and Rush have none: GAME-TKT-3, GAME-RULES-1). An M-COM's
+//! armed state comes from its arm / defuse interactions (round BOT-37, `crate::mcom_watch`). Squad Deathmatch's kills
+//! and target are each squad's `score` / `score_target` (round BOT-12: the scoreboard shows them). Rush's attackers are
+//! named (`attackers`, the life counter's `Attacker`). Hardcore is not read yet: the game's `Server.IsHardcore` has no
+//! reader found (BOT-34 follow-up), so `hardcore` stays false and the bots keep the normal spot rules.
 
 use std::collections::BTreeMap;
 
@@ -207,18 +209,22 @@ pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
                     tickets: Some(count_u32(c.value)),
                     tickets_max: c.start.map(count_u32),
                     flags_held: Some(u32::try_from(held).unwrap_or(u32::MAX)),
+                    ..TeamScore::default()
                 });
             }
         }
         ModeKind::Rush | ModeKind::SquadRush => {
             // The HUD shows the attackers' tickets; the defenders' counter is not on it.
             for c in s.counters.iter().filter(|c| c.kind == CounterKind::Lives) {
+                if c.attacker {
+                    st.attackers = Some(FactionId(c.team));
+                }
                 st.set_team(if c.attacker {
                     TeamScore {
                         team: FactionId(c.team),
                         tickets: Some(count_u32(c.value)),
                         tickets_max: c.start.map(count_u32),
-                        flags_held: None,
+                        ..TeamScore::default()
                     }
                 } else {
                     TeamScore {
@@ -246,7 +252,17 @@ pub fn mode_state(s: &GameModeSnapshot) -> Option<ModeState> {
                     .then(|| u32::try_from(s.mcoms.iter().filter(|m| !m.destroyed).count()).unwrap_or(u32::MAX))
             });
         }
-        ModeKind::SquadDeathmatch => {}
+        ModeKind::SquadDeathmatch => {
+            // Each squad's kills and the target, as the scoreboard shows them (round BOT-12).
+            for c in s.counters.iter().filter(|c| c.kind == CounterKind::Kills) {
+                st.set_team(TeamScore {
+                    team: FactionId(c.team),
+                    score: Some(count_u32(c.value)),
+                    score_target: c.start.map(count_u32).filter(|t| *t > 0),
+                    ..TeamScore::default()
+                });
+            }
+        }
     }
     Some(st)
 }
@@ -258,6 +274,12 @@ pub struct PostureWatch {
 }
 
 impl PostureWatch {
+    /// `team`'s last logged posture (Normal before the first).
+    #[must_use]
+    pub fn last(&self, team: u16) -> Posture {
+        self.last.get(&team).copied().unwrap_or(Posture::Normal)
+    }
+
     /// Records `team`'s posture; the log line when it changed (the first report of a team counts as a change from
     /// Normal only when it is not Normal).
     pub fn observe(&mut self, team: u16, posture: Posture, mode: Option<&ModeState>) -> Option<String> {
@@ -287,8 +309,8 @@ pub fn describe(st: &ModeState) -> String {
         .iter()
         .map(|t| {
             format!(
-                "team {} tickets {:?}/{:?} flags {:?}",
-                t.team.0, t.tickets, t.tickets_max, t.flags_held
+                "team {} tickets {:?}/{:?} flags {:?} score {:?}/{:?}",
+                t.team.0, t.tickets, t.tickets_max, t.flags_held, t.score, t.score_target
             )
         })
         .collect();
@@ -382,13 +404,15 @@ mod tests {
                     team: FactionId(1),
                     tickets: Some(61),
                     tickets_max: Some(200),
-                    flags_held: Some(1)
+                    flags_held: Some(1),
+                    ..TeamScore::default()
                 },
                 TeamScore {
                     team: FactionId(2),
                     tickets: Some(143),
                     tickets_max: Some(200),
-                    flags_held: Some(2)
+                    flags_held: Some(2),
+                    ..TeamScore::default()
                 },
             ]
         );
@@ -437,13 +461,15 @@ mod tests {
         assert_eq!(s.mcoms_per_stage(), 2);
         let st = mode_state(&s).unwrap();
         assert_eq!(st.mode, "bc2/rush");
+        assert_eq!(st.attackers, Some(FactionId(1)), "the life counter names the attackers");
         assert_eq!(
             st.team(FactionId(1)),
             Some(&TeamScore {
                 team: FactionId(1),
                 tickets: Some(64),
                 tickets_max: Some(100),
-                flags_held: None
+                flags_held: None,
+                ..TeamScore::default()
             })
         );
         assert_eq!(
@@ -504,7 +530,7 @@ mod tests {
     }
 
     #[test]
-    fn squad_deathmatch_names_the_mode_only() {
+    fn squad_deathmatch_reports_each_squads_kills_and_the_target() {
         let s = GameModeSnapshot {
             era: "bc2".into(),
             counters: (1..=4)
@@ -522,7 +548,15 @@ mod tests {
         };
         let st = mode_state(&s).unwrap();
         assert_eq!(st.mode, "bc2/squaddeathmatch");
-        assert!(st.teams.is_empty());
+        assert_eq!(st.teams.len(), 4);
+        assert!(
+            st.teams
+                .iter()
+                .all(|t| t.score == Some(12) && t.score_target == Some(50) && t.tickets.is_none())
+        );
+        assert_eq!(st.attackers, None);
+        let p = nemesis_ai::mode_profile(Some(&st), FactionId(3), &nemesis_ai::CommanderConfig::default());
+        assert!(p.hunt);
         assert!(st.objectives.is_empty());
         assert_eq!(st.objectives_remaining, None);
     }
@@ -546,11 +580,14 @@ mod tests {
     fn describe_names_objectives_charges_and_team_scores() {
         let st = ModeState {
             mode: "bc2/rush".into(),
+            attackers: None,
+            hardcore: false,
             teams: vec![TeamScore {
                 team: FactionId(1),
                 tickets: Some(75),
                 tickets_max: Some(75),
                 flags_held: None,
+                ..TeamScore::default()
             }],
             time_left_s: None,
             objectives: vec![
