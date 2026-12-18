@@ -2,19 +2,18 @@
 
 **Generated** by the suite's `bc2tools tasks` from `<suite>/tasks/registry/`, the one task registry of every repository (round TK0, 2026-11-28): do not edit this page, edit the registry and run `bc2tools tasks` in the suite. The suite's `ROADMAP.md` is written from the same registry.
 
-1125 tasks; the suite at version 0.42.0. Lanes: In progress 3, Ready to merge 0, Queued next 121, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 763, Dropped or merged 152.
+1125 tasks; the suite at version 0.42.0. Lanes: In progress 2, Ready to merge 0, Queued next 121, Queued: battlefield-opfor's phase 7, Queued later 73, On hold 6, Done 764, Dropped or merged 152.
 
 - **Owner** is the round's branch (its worktree under `<rounds>/<round>/`).
 - **After** lists the open tasks it waits for.
 - A task's full scope, its decisions (who ruled, when, where) and its links: `bc2tools tasks show <code>`.
 
-## In progress (3)
+## In progress (2)
 
 | Task | Repositories | Category | What | Owner / after | Links |
 |---|---|---|---|---|---|
 | HK-1211 | all | repos | Housekeeping queue of 2026-12-11: registry sync, Task Board, local mains, memory, branch sweep, causeway pin, bfo lints, JSON order, spec check, build-cache budget, old worktrees, OPFOR retirement, docs standard: The user's housekeeping queue of 2026-12-11, run after the current rounds (_rounds/HANDOFF_2026-12-07.md). State on 2026-12-11: item 1 (registry sync, GFX-01's text, REPO-04, bfo TASKS.md) and item 9 (spec --check ... |  |  |
 | HK-GIT | all | repos | Housekeeping items 3, 5 and 12: local main checkouts fast-forwarded, merged branches swept in all 5 repositories, play1 / bc1fix1 / gold1 checked against main: Fast-forward the local main checkouts (bfo was 195 behind; causeway, xenolith) and refresh bfo's untracked utility/bc2tools.exe; delete merged branches in all 5 repositories, keeping every branch a live-queue package ... | hk-git |  |
-| ONS-FOCUS-1 | bfo, suite | host | Fullscreen retry only with the game in the foreground: the present 0x9EEA30 stops retrying SetFullscreenState every frame while the game sits behind another window (every era): ONS-LEAK-1's follow-up F2, ruled by the user on 2026-12-18: retry fullscreen only when the game window really has the focus. The present 0x9EEA30 enters fullscreen when renderer +0x184 is 0, the active flag 0x155D024 ... | ons-focus-1 |  |
 
 ## Ready to merge (0)
 
@@ -248,7 +247,7 @@
 | LIVE-02 | bfo, suite | tooling | In-game tests and playthroughs (the suite's playtest backlog): Paused 2026-11-20; approved verification runs only. Consolidated playtest backlog (listed at the end): terrain_edit section 5 (E5/E7/TG), E4 gameplay edits, SPG2-rest7 probes, stock-MP AI playtest & experiment 0 ... |  | [bf1943-as-shipped.md](../dev/reference/bf1943-as-shipped.md) |
 | REL-02 | bfo | release | Licensing fixes, deferred to the very end: persistence.rs grants, the promo bits, the Vietnam opt-in gate on 0x75FCC9, the 0x75FE35 redeem popup (B3, B4, MV0 rank 2); not until the user asks. |  |  |
 
-## Done (763)
+## Done (764)
 
 Most recent first.
 
@@ -257,6 +256,7 @@ Most recent first.
 | STALE-PTR-1 | 2026-12-18 |  | bfo | No engine pointer outlives its level: squad-order targets, per-level caches and the dev deploy HUD follow the level generation; player_controllables calls only a game vtable's code slot |  |
 | ROUND-END-STATS | 2026-12-18 |  | bfo, suite | Career stats accumulate once per multiplayer round at DICE's RoundOver 0x86FAD0 (round ledger of per-kind deltas), not at every stats finalize |  |
 | ONS-LEAK-1 | 2026-12-18 |  | bfo, suite | No DXGI output leak when the game starts behind another window: DICE's containing-output lookup 0x9E07F0 replaced with balanced references (every era) |  |
+| ONS-FOCUS-1 | 2026-12-18 |  | bfo, suite | Fullscreen retry only with the game in the foreground: the present 0x9EEA30 stops retrying SetFullscreenState every frame while the game sits behind another window (every era) |  |
 | HANG-REPRO-1 | 2026-12-18 |  | bfo | Reproduce and root-cause BOT-JOIN-1's level-2 hang: squad orders aimed at the previous level's capture point; the live driver takes full dumps and thread stacks before anything closes |  |
 | BOT-JOIN-1 | 2026-12-18 |  | bfo | Bots join one by one after the human is placed and leave through the engine's own paths; a team without the human keeps a slot free (team_balance.rs) |  |
 | XEN-PIN-032 | 2026-12-17 | unreleased | suite | The suite's xenolith dependencies repinned from tag v0.3.1 to v0.3.2 (99d36ad) |  |
