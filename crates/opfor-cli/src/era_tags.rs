@@ -509,8 +509,13 @@ pub fn stamp_root(opfor: &Path, filter_era: Option<&str>, check: bool) -> Result
                         .mismatches
                         .push(format!("{}: does not name kit set {kit_set_id}", manifest.display()));
                 } else {
-                    xenolith_ledger::atomic::write(&manifest, &[want.as_bytes()])
-                        .map_err(|e| format!("write {}: {e}", manifest.display()))?;
+                    // through the ledger: the era's owner records it (FIX-T5-UNINST)
+                    crate::install::manifests::write(
+                        opfor,
+                        "modules/bf1943/manifest.toml",
+                        want.as_bytes(),
+                        &format!("era-tags: kit set {kit_set_id}"),
+                    )?;
                 }
             } else {
                 total.entries_ok += 1;

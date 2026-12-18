@@ -134,9 +134,15 @@ pub fn totals(movies: &[Movie]) -> (usize, usize, usize) {
 
 /// Setup's guard (install step `console-movies`): every installed console module's movies must draw.
 ///
+/// `ported` names the console modules this install (re)ported; None: all of them (a full install or repair). A
+/// module the install left alone (`install --only bf1943` and BFBC1's module) is still checked, but its undrawable
+/// movies are a warning with the repair to run, not a refusal: this run did not write them and cannot fix them, and
+/// refusing it would leave the era it did port half installed (round FIX-T7-UNINST: LIVE-TRAIN-7's `--only bf1943`
+/// repair stopped on BFBC1's 79 movies from before APT-REPORT-01).
+///
 /// # Errors
-/// A module has a movie with undrawable static text, or a bundle cannot be read.
-pub fn guard(opfor: &Path) -> Result<(), String> {
+/// A module this install ported has a movie with undrawable static text, or a bundle cannot be read.
+pub fn guard(opfor: &Path, ported: Option<&[&str]>) -> Result<(), String> {
     let mut errors = Vec::new();
     for module in CONSOLE_MODULES {
         let dir = opfor.join("modules").join(module);
@@ -146,6 +152,17 @@ pub fn guard(opfor: &Path) -> Result<(), String> {
         let movies = scan_dir(&dir, false)?;
         let (n, records, bad) = totals(&movies);
         println!("  [console-movies] {module}: {n} movies, {records} static text records, {bad} undrawable");
+        if ported.is_some_and(|p| !p.contains(module)) {
+            let left = failing(&movies).count();
+            if left != 0 {
+                println!(
+                    "  [console-movies:WARN] {module}: {left} movie(s) with undrawable static text, not ported by this \
+                     install (left as they were); re-port it with the pinned utility\\xenolith.exe: Setup repair, \
+                     or `opfor-cli install --only {module} --repair`"
+                );
+            }
+            continue;
+        }
         for m in failing(&movies) {
             errors.push(format!(
                 "{} {}: {} of {} static text records cannot be drawn ({})",
@@ -303,13 +320,13 @@ mod tests {
             Some(opfor_apt::stext::sample_res(false)),
         );
         bundle(&m(r"onslaught\levels\ons_mp_002\level-00.fbrb"), None);
-        guard(&t.0).unwrap();
+        guard(&t.0, None).unwrap();
         // an old conversion anywhere in a console module (here BFBC1's main menu) is refused
         bundle(
             &m(r"bfbc1\menu\main\mainmenu-00.fbrb"),
             Some(opfor_apt::stext::sample_res(true)),
         );
-        let e = guard(&t.0).unwrap_err();
+        let e = guard(&t.0, None).unwrap_err();
         assert!(e.starts_with("1 console movie(s)"), "{e}");
         assert!(e.contains("mainmenu-00.fbrb menu/main_root.res: 1 of 1"), "{e}");
         // xenolith's raw output in `ported\` is staging, not served: the guard leaves it out, a scan may read it
@@ -318,7 +335,7 @@ mod tests {
             &m(r"bf1943\ported\dist\xenon\menu\main\mainmenu-00.fbrb"),
             Some(opfor_apt::stext::sample_res(true)),
         );
-        guard(&t.0).unwrap();
+        guard(&t.0, None).unwrap();
         let all = scan_dir(&m("bf1943"), true).unwrap();
         assert_eq!(totals(&all), (2, 2, 1));
         // PC modules are not console data
@@ -326,7 +343,41 @@ mod tests {
             &m(r"bfbc2\menu\main\mainmenu-00.fbrb"),
             Some(opfor_apt::stext::sample_res(true)),
         );
-        guard(&t.0).unwrap();
+        guard(&t.0, None).unwrap();
+    }
+
+    /// LIVE-TRAIN-7: `install --only bf1943` over an install whose BFBC1 module still holds movies converted before
+    /// APT-REPORT-01 stopped at this step. The era it ports is guarded; the eras it leaves alone only warn.
+    #[test]
+    fn an_only_install_refuses_its_own_eras_movies_and_warns_on_the_others() {
+        let t = tmp("only");
+        let m = |rel: &str| t.0.join("modules").join(rel);
+        bundle(
+            &m(r"bf1943\menu\hud\hud_multiplayer-00.fbrb"),
+            Some(opfor_apt::stext::sample_res(false)),
+        );
+        bundle(
+            &m(r"bfbc1\menu\main\mainmenu-00.fbrb"),
+            Some(opfor_apt::stext::sample_res(true)),
+        );
+        // a full install or repair: refused, BFBC1's movie named
+        assert!(guard(&t.0, None).unwrap_err().contains("mainmenu-00.fbrb"));
+        // --only bf1943: BFBC1's movie is not this install's, so not refused
+        guard(&t.0, Some(&["bf1943"])).unwrap();
+        // --only bfbc1 (the repair the warning names) is refused until it re-ports the movie
+        assert!(guard(&t.0, Some(&["bfbc1"])).is_err());
+        // the era ported with an old conversion is refused even when another era is left alone
+        bundle(
+            &m(r"bf1943\menu\hud\hud_multiplayer-00.fbrb"),
+            Some(opfor_apt::stext::sample_res(true)),
+        );
+        let e = guard(&t.0, Some(&["bf1943"])).unwrap_err();
+        assert!(
+            e.starts_with("1 console movie(s)") && e.contains("hud_multiplayer-00.fbrb"),
+            "{e}"
+        );
+        // --only vietnam ports no console era: every console module only warns
+        guard(&t.0, Some(&[])).unwrap();
     }
 
     #[test]

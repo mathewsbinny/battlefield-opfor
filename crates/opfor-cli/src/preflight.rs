@@ -201,6 +201,25 @@ pub fn inspect_pe(path: &Path) -> Result<(u64, String), String> {
     Ok((data.len() as u64, xenolith_ledger::sha256::hex(&data)))
 }
 
+/// The BF1943 XBLA source `--bf1943-xbla` names: the STFS package, or a folder it was already extracted to (holding
+/// its `dist\xenon\` tree). A folder is only listed, never opened as a file or written: a read-only or shared folder
+/// passes (round FIX-T5-UNINST: opening the extracted folder as a package failed with "Access is denied" in live
+/// train 5).
+pub fn validate_bf1943_source(path: &Path) -> Result<String, String> {
+    if path.is_dir() {
+        let xenon = path.join("dist").join("xenon");
+        if !xenon.is_dir() {
+            return Err(format!(
+                "{} is a folder but not an extracted BF1943 XBLA package (no dist\\xenon\\ in it)",
+                path.display()
+            ));
+        }
+        let n = crate::port::extracted_files(path)?.len();
+        return Ok(format!("extracted XBLA folder, {n} file(s)"));
+    }
+    validate_stfs_magic(path).map(|m| format!("Xbox 360 STFS ({m})"))
+}
+
 /// Check that a file is a readable Xbox 360 STFS package (`LIVE`, `PIRS`, or `CON `).
 pub fn validate_stfs_magic(path: &Path) -> Result<String, String> {
     let mut f = File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
@@ -348,11 +367,11 @@ pub fn run_preflight(opts: &PreflightOpts) -> PreflightReport {
     }
     if let Some(xbla) = &opts.bf1943_xbla {
         eras += 1;
-        match validate_stfs_magic(xbla) {
+        match validate_bf1943_source(xbla) {
             Ok(m) => rep.push(
                 "source.bf1943_xbla",
                 Level::Pass,
-                format!("valid Xbox 360 STFS ({m}) ({})", xbla.display()),
+                format!("valid {m} ({})", xbla.display()),
             ),
             Err(e) => rep.push("source.bf1943_xbla", Level::Fail, e),
         }
@@ -558,6 +577,24 @@ mod tests {
         });
         assert!(!rep3.has_failures(), "{:?}", rep3.items);
         assert!(rep3.to_json().contains("\"ok\":true"));
+    }
+
+    /// FIX-T5-UNINST: an already extracted package folder is listed, not opened as a file ("Access is denied" in live
+    /// train 5); a folder that is not one fails with a reason.
+    #[test]
+    fn bf1943_source_may_be_an_extracted_folder() {
+        let t = tmp("xbla-dir");
+        let good = t.0.join("bf1943");
+        fs::create_dir_all(good.join("dist").join("xenon").join("levels")).unwrap();
+        fs::write(good.join("default.xex"), b"xex").unwrap();
+        fs::write(good.join("dist").join("xenon").join("vo-00.fbrb"), b"fbrb").unwrap();
+        let ok = validate_bf1943_source(&good).unwrap();
+        assert_eq!(ok, "extracted XBLA folder, 2 file(s)");
+        let bad = t.0.join("other");
+        fs::create_dir_all(&bad).unwrap();
+        let err = validate_bf1943_source(&bad).unwrap_err();
+        assert!(err.contains("not an extracted BF1943 XBLA package"), "{err}");
+        assert!(!err.contains("Access is denied"), "{err}");
     }
 
     #[test]
