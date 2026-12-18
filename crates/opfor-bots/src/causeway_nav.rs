@@ -901,6 +901,17 @@ impl NavHandle {
         }
     }
 
+    /// This bridge's identity (equal for clones of one handle).
+    pub fn id(&self) -> usize {
+        Arc::as_ptr(&self.inner) as usize
+    }
+
+    /// The level's objectives (Frostbite positions) for the bridge's islet goals (round BOT-PERF-2).
+    pub fn set_objectives(&self, fb: &[[f32; 3]]) {
+        let cw: Vec<[f32; 3]> = fb.iter().map(|&p| fb_to_cw(p)).collect();
+        lock(&self.inner).set_objectives(&cw);
+    }
+
     /// Registers a vehicle entity (once, when first seen).
     pub fn register_vehicle(&self, entity: EntityId, template: VehicleTemplate) {
         lock(&self.inner).register_vehicle(entity, template);

@@ -1242,11 +1242,8 @@ impl OpforNemesisAdapter {
     pub fn planned_bots(&self) -> (u32, u32) {
         let (mut planned, mut bots) = (0u32, 0u32);
         for r in self.runtime.agents().iter() {
-            if !matches!(
-                r.state,
-                nemesis_core::lifecycle::AgentLifecycleState::Active
-                    | nemesis_core::lifecycle::AgentLifecycleState::Spawned
-            ) {
+            // active only (review BP1 N4: a spawned agent has not had its first tick to plan)
+            if r.state != nemesis_core::lifecycle::AgentLifecycleState::Active {
                 continue;
             }
             let Some(s) = self.manager().nav_status(r.agent_id).filter(|s| s.goal.is_some()) else {
@@ -2549,6 +2546,8 @@ pub struct FrameBatcher {
     pending_events: Vec<WorldEvent>,
     static_flags: Vec<ConquestFlagSnap>,
     static_mcoms: Vec<McomSnap>,
+    /// The bridge the objectives were last handed to (round BOT-PERF-2; [`NavHandle::id`]).
+    objectives_sent: Option<usize>,
     cached_outputs: BTreeMap<u32, BotControlOutput>,
     frame_dt: f32,
     frames_stepped: u64,
@@ -2589,6 +2588,7 @@ impl FrameBatcher {
             pending_events: Vec::new(),
             static_flags: Vec::new(),
             static_mcoms: Vec::new(),
+            objectives_sent: None,
             cached_outputs: BTreeMap::new(),
             frame_dt: 1.0 / 30.0,
             frames_stepped: 0,
@@ -2743,6 +2743,7 @@ impl FrameBatcher {
         }
         self.static_flags = flags;
         self.static_mcoms = mcoms;
+        self.objectives_sent = None;
         // Every known bot picks again from the new set (the first set is often the fallback before the level's
         // capture points exist).
         // Every entity is marked, not only the ones last observed as AI: the second observer (the AIS hook) passes
@@ -2975,6 +2976,20 @@ impl FrameBatcher {
         team1_tickets: i32,
         team2_tickets: i32,
     ) -> Option<BotControlOutput> {
+        // The level's capture points and M-COMs to the causeway bridge, once per set and bridge (round BOT-PERF-2,
+        // review BP1 S3: a goal at one of them never moves off an islet beyond arming / capture range).
+        if let Some(nav) = adapter.causeway()
+            && self.objectives_sent != Some(nav.id())
+        {
+            let pts: Vec<[f32; 3]> = self
+                .static_flags
+                .iter()
+                .map(|f| f.pos_fb)
+                .chain(self.static_mcoms.iter().map(|m| m.pos_fb))
+                .collect();
+            nav.set_objectives(&pts);
+            self.objectives_sent = Some(nav.id());
+        }
         let dt = if dt_seconds.is_finite() && dt_seconds > 1e-4 {
             dt_seconds.min(0.25)
         } else {
