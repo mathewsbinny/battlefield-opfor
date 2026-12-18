@@ -2538,6 +2538,13 @@ impl Default for LiveEntityState {
     }
 }
 
+/// How far a goal at a capture point may move off an islet (round BOT-PERF-2): within the capture area (the
+/// bridge caps it at causeway's `ISLET_REACH`, 12 m).
+const FLAG_ISLET_REACH_M: f32 = 12.0;
+/// How far a goal at an M-COM may move off an islet when its arm interaction's `UseWithinRadius` is not read (the
+/// side-file's): the value read live on MP_012GR, 2 m (the game tests it on the soldier's position in 3-D).
+const MCOM_ISLET_REACH_M: f32 = 2.0;
+
 /// Accumulates per-entity observations (both AI bots and human players) across a single server
 /// frame and flushes ONE `OpforNemesisAdapter::ingest_world_snapshot()` step per frame boundary.
 pub struct FrameBatcher {
@@ -2981,11 +2988,16 @@ impl FrameBatcher {
         if let Some(nav) = adapter.causeway()
             && self.objectives_sent != Some(nav.id())
         {
-            let pts: Vec<[f32; 3]> = self
+            // a capture area's reach (the bridge caps it at its islet reach) / an M-COM's arming reach
+            let pts: Vec<([f32; 3], f32)> = self
                 .static_flags
                 .iter()
-                .map(|f| f.pos_fb)
-                .chain(self.static_mcoms.iter().map(|m| m.pos_fb))
+                .map(|f| (f.pos_fb, FLAG_ISLET_REACH_M))
+                .chain(
+                    self.static_mcoms
+                        .iter()
+                        .map(|m| (m.pos_fb, m.arm_use.radius_m.unwrap_or(MCOM_ISLET_REACH_M))),
+                )
                 .collect();
             nav.set_objectives(&pts);
             self.objectives_sent = Some(nav.id());

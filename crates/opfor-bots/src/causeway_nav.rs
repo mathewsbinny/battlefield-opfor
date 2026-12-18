@@ -906,9 +906,10 @@ impl NavHandle {
         Arc::as_ptr(&self.inner) as usize
     }
 
-    /// The level's objectives (Frostbite positions) for the bridge's islet goals (round BOT-PERF-2).
-    pub fn set_objectives(&self, fb: &[[f32; 3]]) {
-        let cw: Vec<[f32; 3]> = fb.iter().map(|&p| fb_to_cw(p)).collect();
+    /// The level's objectives (Frostbite positions, each with its use reach in metres) for the bridge's islet goals
+    /// (round BOT-PERF-2).
+    pub fn set_objectives(&self, fb: &[([f32; 3], f32)]) {
+        let cw: Vec<([f32; 3], f32)> = fb.iter().map(|&(p, r)| (fb_to_cw(p), r)).collect();
         lock(&self.inner).set_objectives(&cw);
     }
 
