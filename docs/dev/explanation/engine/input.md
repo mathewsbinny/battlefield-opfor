@@ -96,6 +96,36 @@ detour of the pad update 0x7CC4A0 --> global pad 0x0150A470 --> the engine's own
   BFBC2's Xbox layout everywhere; default `faithful`), plus stick and button presets. Keyboard and mouse always use
   BFBC2 PC's aimer with no assist.
 
+### Console menus by keyboard and pad (MENU-07, 2026-12-07)
+The engine's UI action table (0x8FE2D0, jump table 0x8FE38C) gives the APT codes: A 0x12E, B 0x12F, X 0x130,
+Y 0x131, D-pad 0x0E / 0x0F / 0x01 / 0x02, Start 0x12D, Back 0x12C, LT 0x132, RT 0x133, LB 0x134, RB 0x135, RS 0x137
+(BFBC1's movies call the shoulder codes `lt2` / `rt2` / `lt1` / `rt1`). Until MENU-07, Q / E sent LT / RT under the
+names LB / RB, and nothing sent LB / RB, Start or RS.
+
+| Key / mouse | Pad | Code |
+|---|---|---|
+| Enter, Space | A | 0x12E |
+| Esc, Backspace, right click | B | 0x12F |
+| R / F | X / Y | 0x130 / 0x131 |
+| Arrows, W A S D, wheel | D-pad | 0x0E / 0x0F / 0x01 / 0x02 |
+| Q / E | LB / RB | 0x134 / 0x135 |
+| Page Up / Page Down, Z / C | LT / RT | 0x132 / 0x133 |
+| Tab | Back | 0x12C |
+| F1 | Start | 0x12D |
+| V, middle click | RS | 0x137 |
+
+- The left button is the pointer's (MENU-06). Only the D-pad keys auto-repeat.
+- A translated key is swallowed in the front-end menus: the game's own window procedure never sees it. In the in-game
+  console menu it still reaches the game, because the game's own Esc / Tab handling opens and closes that menu.
+- The pad (HOST-02): LB / RB, Start / Back and the right stick's click reach their codes. The triggers count as pressed
+  past XInput's threshold (30) and send LT / RT. The left stick works as the D-pad.
+- BFBC1's `savedGames` is the engine's own list (menu getter 0x76EC30; the native `querySavedGames` 0x76AE90 reads the
+  profile's saved-game header). DICE's SP page (main_nav) offers RESUME GAME only when that list has an entry, and
+  otherwise opens NEW CAMPAIGN. The host used to answer it with two fixture rows. These enabled RESUME without a save,
+  the failed load left the movie's `eatAllNonPopupEvents(true)` on, and the menu ignored all input until a restart
+  (VR4's dead-lock). The movie's failed-load path (`continueSPEnd`) never turns the eater off, so a save the engine
+  lists but cannot load would still lock the page. That is DICE's own path, and was not seen live.
+
 ### PlayStation pads
 `controller.rs` finds DualShock 3, DualShock 4, DualSense and DualSense Edge pads (USB vendor `054C`) through Win32
 Raw Input and translates their reports to an XInput state, without DS4Windows or Steam Input.

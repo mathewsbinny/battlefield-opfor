@@ -769,18 +769,9 @@ pub fn poll_gamepad() {
         // CUR-01 / MENU-06: the pointer hides at the pad's first touch, not at the next mouse move
         crate::dx_overlay::refresh_cursor();
     }
-    // HOST-02: the console eras' native menus take the pad's buttons (left stick as the D-pad).
-    let mut menu_buttons = b;
-    for (on, bit) in [
-        (stick_y == -1, 0x0001),
-        (stick_y == 1, 0x0002),
-        (stick_x == -1, 0x0004),
-        (stick_x == 1, 0x0008),
-    ] {
-        if on {
-            menu_buttons |= bit;
-        }
-    }
+    // HOST-02 / MENU-07: the console eras' native menus take the pad's buttons (left stick as the D-pad, the
+    // triggers as LT / RT).
+    let menu_buttons = crate::console_input::menu_button_word(b, stick_x, stick_y, gp.left_trigger, gp.right_trigger);
     let mode = crate::hooks::STATE
         .lock()
         .ok()

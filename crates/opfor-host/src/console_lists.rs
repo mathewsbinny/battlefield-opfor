@@ -737,6 +737,12 @@ impl ListServiceState {
     #[must_use]
     pub fn lookup_extern(&self, key: &str, player_name: &str, player_tag: &str) -> Option<ExternValue> {
         match key {
+            // MENU-07: BFBC1's `savedGames` is the engine's own (menu getter 0x76EC30, id 70: the rows native
+            // `querySavedGames` 0x76AE90 reads from the profile's saved-game header). The SP page (main_nav) offers
+            // RESUME GAME only when the list is non-empty and otherwise opens NEW CAMPAIGN, as on the Xbox; fixture
+            // rows enabled RESUME without a save, its failed load left `eatAllNonPopupEvents(true)` on, and the
+            // menu took no input until a restart (VR4).
+            "savedGames" if self.mode == ModeId::Bfbc1 => None,
             "arrayCount" => {
                 let len = self.rows_for(&self.active_array, player_name, player_tag).len();
                 Some(ExternValue::Int(len as i32))
@@ -1173,10 +1179,12 @@ max_players=24
             st.lookup_extern("mapCompletion", "Player", "OPFO"),
             Some(ExternValue::Int(100))
         );
-        assert!(matches!(
+        assert_eq!(
             st.lookup_extern("savedGames", "Player", "OPFO"),
-            Some(ExternValue::Array(ref v)) if v.len() == 2
-        ));
+            None,
+            "MENU-07: the engine answers BFBC1's savedGames"
+        );
+        assert_eq!(st.saved_games.len(), 2, "continueSP's route rows stay");
     }
 
     #[test]
