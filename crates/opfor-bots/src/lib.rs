@@ -47,6 +47,7 @@ mod pose_ctl;
 mod ptr;
 mod scavenge;
 mod shot_stats;
+mod team_balance;
 mod turret;
 mod vehicle_weapons;
 mod weapon_select;

@@ -96,7 +96,7 @@ pub struct BotsApi {
     pub record_team_kit: unsafe extern "C" fn(team: i32, kit: i32, ptr: usize),
     /// `opfor_nemesis::set_active_era_mode` (`opfor_vfs::ModeId as u32`).
     pub set_active_era_mode: unsafe extern "C" fn(mode: u32),
-    /// `opfor_nemesis::on_mp_round_finalize`.
+    /// `opfor_nemesis::on_mp_round_finalize`: a multiplayer round's end (the host's 0x86FAD0 hook, ROUND-END-STATS).
     pub on_mp_round_finalize: unsafe extern "C" fn(),
 }
 

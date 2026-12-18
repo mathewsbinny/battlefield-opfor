@@ -115,6 +115,7 @@ struct DevConfig {
     human_takeover_test: bool,
     human_team: u16,
     human_trace: bool,
+    balance: crate::team_balance::BalanceConfig,
 }
 
 fn parse_dev_config(path: &Path) -> DevConfig {
@@ -139,6 +140,7 @@ fn parse_dev_config(path: &Path) -> DevConfig {
         human_takeover_test: false,
         human_team: 0,
         human_trace: false,
+        balance: crate::team_balance::BalanceConfig::default(),
     };
     let txt = crate::host::ini_read(path);
     let mut sec = String::new();
@@ -224,6 +226,35 @@ fn parse_dev_config(path: &Path) -> DevConfig {
                 }
             }
             "level" if !val.is_empty() => cfg.level = Some(val.to_string()),
+            // Round BOT-JOIN-1 (`crate::team_balance`): how the bots join and leave.
+            "bot_join" => {
+                if val.eq_ignore_ascii_case("at_start") {
+                    cfg.balance.join = crate::team_balance::JoinMode::AtStart;
+                } else if val.eq_ignore_ascii_case("dynamic") {
+                    cfg.balance.join = crate::team_balance::JoinMode::Dynamic;
+                }
+            }
+            "bot_switch_room" => {
+                if val.eq_ignore_ascii_case("make_room") {
+                    cfg.balance.switch_room = crate::team_balance::SwitchRoom::MakeRoom;
+                } else if val.eq_ignore_ascii_case("headroom") {
+                    cfg.balance.switch_room = crate::team_balance::SwitchRoom::Headroom;
+                }
+            }
+            "bot_remove_alive" => cfg.balance.remove_alive = truthy,
+            "bot_fill_s" | "bot_refill_delay_s" | "bot_start_delay_s" | "bot_respawn_delay_s" | "bot_leave_test_s" => {
+                if let Ok(x) = val.parse::<f32>()
+                    && (0.0..=600.0).contains(&x)
+                {
+                    match key.as_str() {
+                        "bot_fill_s" => cfg.balance.fill_window_s = x,
+                        "bot_refill_delay_s" => cfg.balance.refill_delay_s = x,
+                        "bot_start_delay_s" => cfg.balance.start_delay_s = x,
+                        "bot_leave_test_s" => cfg.balance.leave_test_s = x,
+                        _ => cfg.balance.respawn_delay_s = x,
+                    }
+                }
+            }
             other => {
                 let _ = cfg.causeway.apply_key(other, val);
             }
@@ -800,6 +831,7 @@ pub unsafe fn install(opfor_root: &Path) -> usize {
             human_takeover_test: cfg.human_takeover_test,
             human_team: cfg.human_team,
             human_trace: cfg.human_trace,
+            balance: cfg.balance,
         };
         installed += crate::opfor_nemesis::install_hooks(opfor_root, &ais_cfg);
     }

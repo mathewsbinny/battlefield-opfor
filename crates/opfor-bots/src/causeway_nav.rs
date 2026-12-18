@@ -123,6 +123,10 @@ pub struct CausewayConfig {
     /// `bot_area_guard`: bots listed outside their combat area walk back, and their objective there becomes the
     /// team's front (round BOT-38; default on).
     pub area_guard: bool,
+    /// `round_tickets` (a test aid, round ROUND-END-STATS): each Conquest ticket counter above N is set to N once
+    /// per level generation, through DICE's own setter 0x681A70, so a round ends naturally within a short live run;
+    /// 0 = off (default).
+    pub round_tickets: u32,
     /// `host_contract`: every N seconds one `host_contract` line (the reads, round trips and feed of the per-era
     /// host contract check; round SIM-6); 0 = off.
     pub host_contract_every_s: u32,
@@ -146,6 +150,7 @@ impl Default for CausewayConfig {
             grass: None,
             combat_log_every_s: 0,
             area_guard: true,
+            round_tickets: 0,
             host_contract_every_s: 0,
         }
     }
@@ -179,6 +184,7 @@ impl CausewayConfig {
             "bot_grass" => self.grass = GrassSetting::parse(val),
             "bot_combat_log" => self.combat_log_every_s = val.trim().parse::<u32>().unwrap_or(0),
             "bot_area_guard" => self.area_guard = truthy,
+            "round_tickets" => self.round_tickets = val.trim().parse::<u32>().unwrap_or(0),
             "host_contract" => self.host_contract_every_s = val.trim().parse::<u32>().unwrap_or(0),
             _ => return false,
         }

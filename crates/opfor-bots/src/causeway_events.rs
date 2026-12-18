@@ -261,6 +261,8 @@ pub struct VehicleTracker {
     next: u32,
     seen: BTreeSet<usize>,
     seats_now: BTreeMap<(usize, u8), u32>,
+    /// Vehicles dropped by [`VehicleTracker::new_level`], reported gone at the next [`VehicleTracker::end_tick`].
+    dropped: Vec<EntityId>,
 }
 
 impl VehicleTracker {
@@ -328,9 +330,25 @@ impl VehicleTracker {
         self.vehicles.values()
     }
 
+    /// A new level (round STALE-PTR-1): every tracked vehicle's engine pointer belongs to the old level and is
+    /// dropped now ([`VehicleTracker::ptr_of`] no longer names it; a vehicle at a reused address is a new one); the
+    /// next [`VehicleTracker::end_tick`] reports them gone. Returns how many were dropped.
+    pub fn new_level(&mut self) -> usize {
+        let old = std::mem::take(&mut self.vehicles);
+        self.dropped.extend(old.values().map(|v| v.entity));
+        self.by_ptr.clear();
+        self.seen.clear();
+        self.seats_now.clear();
+        old.len()
+    }
+
     /// Ends the tick: seat changes, vehicles gone (not seen, or destroyed), new vehicles.
     pub fn end_tick(&mut self) -> TrackerTick {
         let mut t = TrackerTick::default();
+        for vehicle in std::mem::take(&mut self.dropped) {
+            t.events.push(NavEvent::VehicleGone { vehicle });
+            t.gone.push(vehicle);
+        }
         // Seats: occupants per tracked vehicle from this tick's player reports.
         let mut now: BTreeMap<u32, BTreeMap<u8, u32>> = BTreeMap::new();
         for (&(ptr, seat), &player) in &self.seats_now {
@@ -772,5 +790,38 @@ mod tests {
         let n = t.end_tick().new[0];
         t.mark_registered(n);
         assert_eq!(t.end_tick().events, vec![NavEvent::VehicleGone { vehicle: n }]);
+    }
+
+    /// Round STALE-PTR-1: a new level drops every vehicle pointer at once; a vehicle at a reused address on the new
+    /// level is a new vehicle (a new id), never the old one.
+    #[test]
+    fn a_new_level_drops_every_vehicle_pointer_and_reports_them_gone() {
+        let mut t = VehicleTracker::default();
+        let m = [0.0f32; 16];
+        let at = |ptr, sid: &str| VehicleSighting {
+            ptr,
+            name_sid: sid.into(),
+            team: 1,
+            matrix: m,
+            alive: true,
+        };
+        t.see(at(0x0700_0000, "HMMWV"));
+        t.seat(0x0700_0000, 0, 3);
+        let old = t.end_tick().new[0];
+        t.mark_registered(old);
+        assert_eq!(t.ptr_of(old), Some(0x0700_0000));
+        assert_eq!(t.new_level(), 1);
+        assert_eq!(t.ptr_of(old), None, "no level-1 pointer after the level change");
+        // level 2: another vehicle lands at the same address
+        t.see(at(0x0700_0000, "BMP2"));
+        let tick = t.end_tick();
+        assert!(tick.events.contains(&NavEvent::VehicleGone { vehicle: old }));
+        assert_eq!(tick.gone, vec![old]);
+        assert_eq!(tick.new.len(), 1);
+        assert_ne!(tick.new[0], old);
+        assert_eq!(t.ptr_of(tick.new[0]), Some(0x0700_0000));
+        t.mark_registered(tick.new[0]);
+        t.see(at(0x0700_0000, "BMP2"));
+        assert!(t.end_tick().gone.is_empty(), "reported once");
     }
 }

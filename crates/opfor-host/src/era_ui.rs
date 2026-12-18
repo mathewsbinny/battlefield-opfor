@@ -717,6 +717,32 @@ pub fn enter_battle_tick() {
     }
 }
 
+/// `[dev] deploy_kit`'s deploy screen state (module level since round STALE-PTR-1, so a level start can reset it):
+/// whether the deploy screen is up (BFBC2 sends its commands once, so every later HUD command follows the screen).
+#[cfg(target_arch = "x86")]
+static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
+/// Whether the screen chose a spawn point itself (then that choice stands).
+#[cfg(target_arch = "x86")]
+static SCREEN_POINT: AtomicBool = AtomicBool::new(false);
+/// The deploy screen's own HUD object: other HUD movies send commands through the same dispatcher with their own
+/// `this`, and a doSpawn sent to one of those does nothing. An engine object of ONE deploy screen (STALE-PTR-1): it
+/// is dropped once the game input comes back and at each level start, so a later screen (another level's) never
+/// gets the commands of a freed HUD.
+#[cfg(target_arch = "x86")]
+static SCREEN_HUD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A level start (the start queue, round STALE-PTR-1): the dev deploy and enter-battle aids forget the previous
+/// level's HUD objects.
+pub fn on_level_started() {
+    #[cfg(target_arch = "x86")]
+    {
+        SCREEN_SEEN.store(false, Ordering::Relaxed);
+        SCREEN_POINT.store(false, Ordering::Relaxed);
+        SCREEN_HUD.store(0, Ordering::Relaxed);
+        ENTER_BATTLE_HUD.store(0, Ordering::Release);
+    }
+}
+
 /// `[dev] deploy_kit`: once the deploy screen has been up for the delay, select the kit and deploy, as the screen's
 /// own `selectKit` + `doSpawn` would (through this detour, so the usual shims and logs apply).
 #[cfg(target_arch = "x86")]
@@ -733,12 +759,6 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
     // frame: there only those deploy, as before. BF43-FIX-11: BF1943+ shows BFBC2's screen
     // ([`deploy_screen_resends`]), and the per-frame call (`name` empty, from `enter_battle_tick`) deploys when no
     // HUD command follows the screen.
-    static SCREEN_SEEN: AtomicBool = AtomicBool::new(false);
-    // The deploy screen's own HUD object: other HUD movies send commands through the same dispatcher with their
-    // own `this`, and a doSpawn sent to one of those does nothing.
-    // Whether the screen chose a spawn point itself (then that choice stands).
-    static SCREEN_POINT: AtomicBool = AtomicBool::new(false);
-    static SCREEN_HUD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if is_deploy_screen_command(name) {
         SCREEN_SEEN.store(true, Ordering::Relaxed);
         SCREEN_HUD.store(hud_self as usize, Ordering::Relaxed);
@@ -759,8 +779,10 @@ fn dev_deploy_tick(hud_self: *mut c_void, edx: *mut c_void, mode: ModeId, name: 
         }
         let _ = SCREEN_HUD.compare_exchange(0, hud_self as usize, Ordering::Relaxed, Ordering::Relaxed);
     } else if name == "enableGameInput" && args.trim() == "1" {
-        // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again)
+        // in the game: deployed (a refused deploy keeps the screen up, and the next command tries again); the screen's
+        // HUD object is not kept past it (STALE-PTR-1: the next screen may be another level's)
         SCREEN_SEEN.store(false, Ordering::Relaxed);
+        SCREEN_HUD.store(0, Ordering::Relaxed);
         let cycle = DEV_DEPLOY_CYCLE.load(Ordering::Relaxed);
         if cycle > 0 && DEV_DEPLOY_DONE.swap(0, Ordering::Relaxed) > 0 {
             let next = next_cycle_kit(DEV_DEPLOY_KIT.load(Ordering::Relaxed), cycle);
