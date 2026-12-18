@@ -1237,9 +1237,12 @@ impl OpforNemesisAdapter {
     }
 
     /// Active agents with a navigation goal that hold a plan to it, and active agents with a goal (round BOT-PERF-1:
-    /// the bot_lock line's share of bots with a plan to their goal).
-    pub fn planned_bots(&self) -> (u32, u32) {
+    /// the bot_lock line's share of bots with a plan to their goal); and why those without one have none, by their
+    /// last plan failure ([`lock_diag::UNPLANNED_WHY`]; round BOT-PERF-2: MP_012GR's share fell after its first M-COM
+    /// fell, with nothing in the log to say why).
+    pub fn planned_bots(&self) -> (u32, u32, [u32; 5]) {
         let (mut planned, mut bots) = (0u32, 0u32);
+        let mut why = [0u32; 5];
         for r in self.runtime.agents().iter() {
             // active only (review BP1 N4: a spawned agent has not had its first tick to plan)
             if r.state != nemesis_core::lifecycle::AgentLifecycleState::Active {
@@ -1249,9 +1252,13 @@ impl OpforNemesisAdapter {
                 continue;
             };
             bots += 1;
-            planned += u32::from(!s.legs.is_empty());
+            if s.legs.is_empty() {
+                why[lock_diag::unplanned_index(s.stats.last_failure)] += 1;
+            } else {
+                planned += 1;
+            }
         }
-        (planned, bots)
+        (planned, bots, why)
     }
 
     /// Hands every changed per-entity setting to its agent, once the agent exists.
@@ -3907,10 +3914,29 @@ pub(crate) mod lock_diag {
     static PLANNED: AtomicU64 = AtomicU64::new(0);
     static PLANNED_OF: AtomicU64 = AtomicU64::new(0);
 
-    /// One sample of live bots holding a plan (`planned`) of `bots`.
-    pub fn planned(planned: u32, bots: u32) {
+    /// Why a bot with a goal holds no plan: its last plan failure (`none`: it has not failed since its plan was
+    /// dropped).
+    pub const UNPLANNED_WHY: [&str; 5] = ["none", "unsupported", "off_mesh", "no_path", "work_limit"];
+    static UNPLANNED: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    /// The [`UNPLANNED_WHY`] index of a last plan failure.
+    pub fn unplanned_index(last: Option<nemesis_nav::PlanError>) -> usize {
+        match last {
+            None => 0,
+            Some(nemesis_nav::PlanError::Unsupported) => 1,
+            Some(nemesis_nav::PlanError::OffMesh) => 2,
+            Some(nemesis_nav::PlanError::NoPath) => 3,
+            Some(nemesis_nav::PlanError::WorkLimit) => 4,
+        }
+    }
+
+    /// One sample of live bots holding a plan (`planned`) of `bots`, and the others by [`UNPLANNED_WHY`].
+    pub fn planned(planned: u32, bots: u32, why: [u32; 5]) {
         PLANNED.fetch_add(u64::from(planned), Ordering::Relaxed);
         PLANNED_OF.fetch_add(u64::from(bots), Ordering::Relaxed);
+        for (u, w) in UNPLANNED.iter().zip(why) {
+            u.fetch_add(u64::from(w), Ordering::Relaxed);
+        }
     }
 
     /// The miss causes, kept failures and deferred plans since the last line (round BOT-PERF-1) as JSON members.
@@ -3924,12 +3950,19 @@ pub(crate) mod lock_diag {
             .map(|(n, v)| format!("\"{n}\":{v}"))
             .collect();
         format!(
-            ",\"memo_miss_causes\":{{{}}},\"memo_kept\":{},\"plans_deferred\":{},\"bots_planned\":{},\"bot_samples\":{}",
+            ",\"memo_miss_causes\":{{{}}},\"memo_kept\":{},\"plans_deferred\":{},\"bots_planned\":{},\"bot_samples\":{},\
+             \"unplanned_why\":{{{}}}",
             causes.join(","),
             d[8],
             d[9],
             PLANNED.swap(0, Ordering::Relaxed),
-            PLANNED_OF.swap(0, Ordering::Relaxed)
+            PLANNED_OF.swap(0, Ordering::Relaxed),
+            UNPLANNED_WHY
+                .iter()
+                .zip(&UNPLANNED)
+                .map(|(n, u)| format!("\"{n}\":{}", u.swap(0, Ordering::Relaxed)))
+                .collect::<Vec<_>>()
+                .join(",")
         )
     }
 
@@ -8342,8 +8375,8 @@ mod ais_hooks {
                 if let Some(nav) = adapter.causeway() {
                     let c = nav.counters();
                     super::lock_diag::memo(&c);
-                    let (p, n) = adapter.planned_bots();
-                    super::lock_diag::planned(p, n);
+                    let (p, n, why) = adapter.planned_bots();
+                    super::lock_diag::planned(p, n, why);
                 }
                 vehicle_need_step(batcher, adapter);
             }
