@@ -385,6 +385,8 @@ unsafe extern "system" fn hook_create_window_a(
     let game = top && crate::bgwindow::is_game_class(inst, cls.cast(), false);
     let (ex, x, y) = if game {
         crate::bgwindow::adjust_create(ex, x, y, w, h)
+    } else if top {
+        (crate::bgwindow::other_top_level_ex(ex), x, y)
     } else {
         (ex, x, y)
     };
@@ -416,6 +418,8 @@ unsafe extern "system" fn hook_create_window_w(
     let game = top && crate::bgwindow::is_game_class(inst, cls.cast(), true);
     let (ex, x, y) = if game {
         crate::bgwindow::adjust_create(ex, x, y, w, h)
+    } else if top {
+        (crate::bgwindow::other_top_level_ex(ex), x, y)
     } else {
         (ex, x, y)
     };

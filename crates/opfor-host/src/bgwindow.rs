@@ -9,7 +9,7 @@
 //! never be foreground fails and the fullscreen retry of 0x9EEA30 loops. This module keeps the window out of the way:
 //!
 //! - the game's main window (the class whose window procedure is `0x0056AB20`; other top-level windows such as the
-//!   dialog library's error boxes stay normal and visible) is created with `WS_EX_NOACTIVATE | WS_EX_APPWINDOW` (on
+//!   dialog library's error boxes keep their place and stay visible, but never activate either) is created with `WS_EX_NOACTIVATE | WS_EX_APPWINDOW` (on
 //!   the taskbar), at the bottom-right of the primary monitor's work area, and kept at the bottom of the z-order, so
 //!   every other window stays in front of it (never topmost);
 //! - `ShowWindow` shows without activating; `SetWindowPos` / `MoveWindow` keep that place and the bottom of the
@@ -218,6 +218,13 @@ pub fn adjust_create(ex: DWORD, x: i32, y: i32, w: i32, h: i32) -> (DWORD, i32, 
     ((ex | WS_EX_NOACTIVATE | WS_EX_APPWINDOW) & !WS_EX_TOPMOST, nx, ny)
 }
 
+/// Any other top-level window of the game's process (the dialog library's boxes, anything made during a level
+/// change): never activated either, but left where and as it is, so it stays visible. REVIEW-BG1 proof p3: with
+/// only the main window non-activating, the foreground went to the game's process for 9.5 s at a level change.
+pub fn other_top_level_ex(ex: DWORD) -> DWORD {
+    if enabled() { ex | WS_EX_NOACTIVATE } else { ex }
+}
+
 /// Remember the game's main window (created from the game's class, [`is_game_class`]).
 pub fn note_game_window(hwnd: HWND) {
     if enabled()
@@ -384,6 +391,7 @@ mod tests {
         assert_eq!(activation_wparam(WM_ACTIVATE, 1), 1);
         assert!(!reactivates(WM_LBUTTONUP));
         assert!(!is_game_class(std::ptr::null_mut(), b"x\0".as_ptr().cast(), false));
+        assert_eq!(other_top_level_ex(0x100), 0x100);
     }
 
     #[test]
