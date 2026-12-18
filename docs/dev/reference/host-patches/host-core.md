@@ -605,7 +605,7 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 **What it is.** The D3D11 renderer's containing-output lookup, replaced so it no longer leaks DXGI outputs (round
 ONS-LEAK-1). Not in HK0: added after it.
 
-- **Site:** DC0's function 0x009E07F0, 304 bytes, at its start; original `83 EC 70 53 56`; patch: E9 <rel32 to
+- **Site:** DC0's function 0x009E07F0 (FindContainingOutput), 304 bytes, at its start; original `83 EC 70 53 56`; patch: E9 <rel32 to
   find_output_entry>. The original is never called.
 - **Gate:** always (era `all`; the renderer is shared). A prologue mismatch is logged and DICE's lookup stays.
 - **Convention:** thiscall(ecx = renderer), no stack arguments, plain ret, result in `al`. All four callers ignore
