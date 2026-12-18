@@ -96,6 +96,8 @@ const COMPUTED: &[usize] = &[
 /// this list (the test below fails until they do). Empty since the suite's 729a1228 recorded fix5's 0x401E8D / 0x74EAB3
 /// and SP-2's 0x9421F0 / 0x95178F / 0x956C2F.
 /// PATCH-TABLE-SYNC vendored FIX7a's 0x00F90CE0 (lf.ui.movie_part_probe) and dropped the retired 0x00F9CAA0.
+/// MERGE-T8 vendored EXIT-CRASH-FIX's 0x00AF82B0 / 0x006C47FC, EXIT-CRASH-FIX-2's 0x00574FB0 and BOT-RUSH-1's
+/// 0x01427B90 / 0x01423AB4 (the suite's table records them since its merge-t8 f72cff2e).
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).
@@ -189,22 +191,10 @@ const PENDING_SUITE: &[usize] = &[
     0x00EC_0C10,
     0x00EC_AA90,
     0x0057_8960,
-    // EXIT-CRASH-FIX-2: the server level load's entry (the bots' spawn gate level generation); the suite records it
-    // only as OPFOR's dev probe opfor.probes.ai_server_level_load
-    0x0057_4FB0,
     // HOST-02 pad.rs (TEST-GAPS1: recorded in the suite's spec/engine/patch_sites/opfor_only.toml as applied; the
     // vendored copy follows): the global pad update's detour and the client input's no-device `je`
     0x007C_C4A0,
     0x007D_24F9,
-    // EXIT-CRASH-FIX levelfix/vo.rs, every era: lf.vo.sp_af82b0_guard (back from BOT-MODES-2; the suite's record
-    // says bfbc1 / retire until its exit-crash-fix branch lands) and the new lf.vo.sp_6c47fc_guard
-    0x00AF_82B0,
-    0x006C_47FC,
-    // BOT-RUSH-1 (opfor-bots opfor_nemesis.rs install_interaction_registry, code pointers in read-only data, checked
-    // against their original values before they are swapped): GameInteractionEntityData's factory create slot
-    // (0x6FDC20) and ServerInteractionEntity's vtable slot 3 (the scalar deleting destructor 0x6A83E0)
-    0x0142_7B90,
-    0x0142_3AB4,
 ];
 
 #[test]
