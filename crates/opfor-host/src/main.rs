@@ -19,6 +19,7 @@
 
 mod apt_addproperty;
 mod apt_tree;
+mod bgwindow;
 mod bots;
 mod capture;
 mod console_hud;
@@ -32,11 +33,14 @@ mod crash_record;
 mod cursor;
 mod display_mode;
 mod dx_overlay;
+#[cfg(target_arch = "x86")]
+mod dxgi_probe;
 mod era_names;
 mod era_table;
 mod era_ui;
 mod eras;
 mod fire_gate;
+mod fullscreen_focus;
 mod gfx_api;
 pub(crate) use eras::{airraid, bf1943, onslaught_hud, pacific};
 mod hooks;
@@ -49,6 +53,7 @@ mod levelfix;
 mod menu_canvas;
 mod menu_mouse;
 mod net_guard;
+mod output_ref;
 mod pad;
 mod padaimer;
 /// The suite's patch-site table, vendored (round HK1c): `tools/regen_patch_sites.ps1`.
@@ -578,6 +583,8 @@ fn main() {
         let opfor_ini = ini::read(&root.join("config").join("opfor.ini"));
         // LIVE-CAP-01: [dev] capture_dir, back-buffer captures on request
         capture::init(&root, &opfor_ini);
+        // LIVE-BG-1: OPFOR_BACKGROUND_WINDOW, a window that never takes the desktop (unattended test runs)
+        bgwindow::init();
         net_guard::init(ini::get_bool(&opfor_ini, "patches", "offline_network_guard", true));
         server_browser::init(&root);
         console_services::init(&root);
@@ -692,6 +699,8 @@ fn main() {
         let prompt_hooks = unsafe { prompts::install() };
         let (era_ui_hooks, era_ui_expected) = unsafe { era_ui::install(initial_mode) };
         let (rsync_hooks, rsync_expected) = unsafe { render_sync::install() };
+        let (oref_hooks, oref_expected) = unsafe { output_ref::install() };
+        let (ffocus_hooks, ffocus_expected) = unsafe { fullscreen_focus::install() };
         let (hk3_hooks, hk3_expected) = unsafe { console_menu_hooks::install(initial_mode) };
         let _xbm6_name_thunks = unsafe { console_menu_hooks::install_mainmenu_name_thunk(initial_mode, &root) };
         let (hk4_hooks, hk4_expected) = unsafe { ui_3d_scene::install(&root, initial_mode) };
@@ -711,7 +720,7 @@ fn main() {
             crash_record::ENGINE_FRAME_FILTER_CALL
         ));
         log_line(&format!(
-            "Tier 1 build-795745 hooks installed: core={patched}/7, era_table={era_table_hooks}/20, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/3, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/4, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, render_sync={rsync_hooks}/{rsync_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
+            "Tier 1 build-795745 hooks installed: core={patched}/7, era_table={era_table_hooks}/20, browser={sb_hooks}/4, profile={prof_hooks}/2, persistence={persist_hooks}/3, levelfix={lvl_hooks}/{lvl_expected}, pacific={pac_hooks}/4, bf1943={bf43_hooks}/4, airraid={ar_hooks}/2, prompts={prompt_hooks}/1, era_ui={era_ui_hooks}/{era_ui_expected}, render_sync={rsync_hooks}/{rsync_expected}, output_ref={oref_hooks}/{oref_expected}, fullscreen_focus={ffocus_hooks}/{ffocus_expected}, hk3={hk3_hooks}/{hk3_expected}, hk4={hk4_hooks}/{hk4_expected}, apt_ap={apt_ap_hooks}/{apt_ap_expected}, vo={vo_hooks}, ai={ai_hooks}, probes={probe_hooks}, start_queue={start_hooks}/1, padaimer={pad_aimer_on}, wndthread={wnd_hooks}/1"
         ));
 
         // Enter Frostbite CRT startup (`0x00C52199`: WinMainCRTStartup)

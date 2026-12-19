@@ -36,12 +36,14 @@ const SOURCES: &[(&str, &str)] = &[
     ("era_names.rs", include_str!("era_names.rs")),
     ("era_table.rs", include_str!("era_table.rs")),
     ("era_ui.rs", include_str!("era_ui.rs")),
+    ("fullscreen_focus.rs", include_str!("fullscreen_focus.rs")),
     ("hooks.rs", include_str!("hooks.rs")),
     ("imports.rs", include_str!("imports.rs")),
     ("intro_watchdog.rs", include_str!("intro_watchdog.rs")),
     ("main.rs", include_str!("main.rs")),
     ("menu_canvas.rs", include_str!("menu_canvas.rs")),
     ("net_guard.rs", include_str!("net_guard.rs")),
+    ("output_ref.rs", include_str!("output_ref.rs")),
     (
         "opfor-bots/opfor_nemesis.rs",
         include_str!("../../opfor-bots/src/opfor_nemesis.rs"),
@@ -98,6 +100,7 @@ const COMPUTED: &[usize] = &[
 /// PATCH-TABLE-SYNC vendored FIX7a's 0x00F90CE0 (lf.ui.movie_part_probe) and dropped the retired 0x00F9CAA0.
 /// MERGE-T8 vendored EXIT-CRASH-FIX's 0x00AF82B0 / 0x006C47FC, EXIT-CRASH-FIX-2's 0x00574FB0 and BOT-RUSH-1's
 /// 0x01427B90 / 0x01423AB4 (the suite's table records them since its merge-t8 f72cff2e).
+/// STALE-PTR-2's 0x00570CF0 (bots.nemesis.server_level_dtor) vendored from the suite's 8c3ef9bd.
 /// HK3: 0x00777B30 (HUD getter), 0x0095A1B0 (generic getter), 0x00918E50 (event drain).
 /// XBM2: 0x007764F0 (HUD FSCommand dispatcher, replacing 0x00753540).
 /// HK4: 0x00FA8D80 (loadScene), 0x00FA4BF0 (bind), 0x00FA4550 (createView), 0x00FA7EB0 (scene aux).

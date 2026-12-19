@@ -11,7 +11,7 @@ applies-to: BFBC2Game.exe 795745
 
 Covers: host core: the mapping, the frame hook, the menu dispatcher, the start queue.
 
-**Static only:** checked against the executable and its decompiled database, not in a live run. 25 sites: 18 keep, 4 fix, 3 retire.
+**Static only:** checked against the executable and its decompiled database, not in a live run (ONS-LEAK-1's and ONS-FOCUS-1's sites were also run live). 27 sites: 20 keep, 4 fix, 3 retire.
 
 The host's own machinery: the image mapping and TLS index, the in-memory transport, the scoring minimum, the UI
 manager's per-frame flag update (0x92A160, the host's frame callback), the main-menu FSCommand dispatcher (0x77BC10),
@@ -57,6 +57,8 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 | [`in.imports.binkopen`](#in-imports-binkopen) | 0x01405A64 | iat | all | **keep** | 1 |
 | [`in.imports.createwindowexa`](#in-imports-createwindowexa) | 0x014058AC | iat | all | **keep** | 0 |
 | [`in.imports.createwindowexw`](#in-imports-createwindowexw) | not imported | iat | all | **retire** | 1 |
+| [`core.output_ref.find_output`](#core-output_ref-find_output) | 0x009E07F0 | detour | all | **keep** (ONS-LEAK-1) | 1 |
+| [`core.fullscreen_focus.enter_retry`](#core-fullscreen_focus-enter_retry) | 0x009EEB95 | detour | all | **keep** (ONS-FOCUS-1) | 3 |
 
 ## Trail, site by site
 
@@ -596,6 +598,81 @@ import (retire them), and the A-API overrides pass UTF-8 to an ANSI call (non-AS
 - **Verdict (HK0):** **retire**, confidence high.
 - **History:** added 2026-11-26 68d3323 (initial Rust workspace); audited 2026-11-27 by HK0.
 - **Code:** `crates/opfor-host/src/imports.rs:137`. **Table record:** `<suite>/spec/engine/patch_sites/host_core.toml`, id `in.imports.createwindowexw`.
+
+<a id="core-output_ref-find_output"></a>
+
+### `core.output_ref.find_output`: 0x009E07F0 (detour)
+
+**What it is.** The D3D11 renderer's containing-output lookup, replaced so it no longer leaks DXGI outputs (round
+ONS-LEAK-1). Not in HK0: added after it.
+
+- **Site:** DC0's function 0x009E07F0 (FindContainingOutput), 304 bytes, at its start; original `83 EC 70 53 56`; patch: E9 <rel32 to
+  find_output_entry>. The original is never called.
+- **Gate:** always (era `all`; the renderer is shared). A prologue mismatch is logged and DICE's lookup stays.
+- **Convention:** thiscall(ecx = renderer), no stack arguments, plain ret, result in `al`. All four callers ignore
+  `al`.
+- **What it must preserve:** the same output kept at renderer +0x74. The walk uses the adapter at +0x70, the window
+  at +0x160, `EnumOutputs` and `GetDesc` (`DesktopCoordinates` at desc +0x40). The window centre is truncated toward
+  zero and tested half-open; with no match, output 0 is kept. +0x74 holds exactly one reference. The next lookup or
+  the destructor 0x9F4070 releases it.
+- **Callers and reach:** 0x9E0FE8 (swap-chain create), 0x9EEB00 (present: the mode and resize path), 0x9EEBA9
+  (present: the per-frame fullscreen retry), 0x9FBF30 (renderer init). The host log's `output_ref:` line counts the
+  calls per site.
+- **Why it exists:** root cause **engine**. DICE's lookup never releases the outputs that do not hold the window
+  centre. It also AddRefs the one it keeps on top of `EnumOutputs`' reference, so every call leaks at least one
+  12,808-byte output. The present (0x9EEA30) calls it every frame while the window counts as active (0x155D024) but
+  `SetFullscreenState` (0x9D801E) fails. That is the state of a game started behind another window: memory grew by
+  1-2 MB a second, in BFBC2 as in Onslaught, until the 32-bit process ran out of memory.
+- **Evidence:** two full dumps 260 s apart held +26,725 DXGI output objects (+342 MB) and nothing else that grew. A
+  DXGI probe (`[debug] dxgi_output_probe`) counted 40-95 lookups a second in that state. The independent review
+  REVIEW-LEAK1 disassembled 0x9E07F0-0x9E091F and its four call sites and found the references balanced.
+- **Risks and defects:**
+  - DICE's per-frame fullscreen retry no longer runs behind another window: `core.fullscreen_focus.enter_retry`
+    (ONS-FOCUS-1) holds it until the game is in the foreground.
+- **How it is verified:** `cargo test -p opfor-host output_ref`; live: ONS_MP_002 behind another window, 69,367
+  lookups, memory flat (0.006 MB/s).
+- **History:** added 2026-12-18 by ONS-LEAK-1; reviewed by REVIEW-LEAK1.
+- **Code:** `crates/opfor-host/src/output_ref.rs:31`. **Table record:**
+  `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.output_ref.find_output`.
+
+<a id="core-fullscreen_focus-enter_retry"></a>
+
+### `core.fullscreen_focus.enter_retry`: 0x009EEB95 (detour)
+
+**What it is.** The present's enter-fullscreen branch, which now runs only while the game window is in the
+foreground (round ONS-FOCUS-1). Not in HK0: added after it.
+
+- **Site:** in DC0's function 0x009EEA30 (the D3D11 renderer's present, 738 bytes), not at its start; original
+  `84 DB 74 38 8B CE` (`test bl, bl` / `je 0x9EEBD1` / `mov ecx, esi`); patch: E9 <rel32 to enter_entry> + 90.
+- **Gate:** always (era `all`; the renderer is shared). A byte mismatch is logged and DICE's branch stays.
+- **Convention:** mid-function: esi = renderer, bl = DICE's enter decision. The stub re-implements the `je` and the
+  `mov`; `pushad` / `popad` around the host call, so every register is DICE's on both exits.
+- **What it must preserve:** DICE's decision when it does not enter (bl = 0 goes to 0x9EEBD1 as before), and its
+  enter path when the game is in the foreground (0x9EEB9B with ecx = esi). The leave branch (0x9EEB6A), the
+  mode-change path (0x9EEADC - 0x9EEB65, which calls 0x9E1150 twice per mode change: windowed at 0x9EEAE7 /
+  0x9EEAF2, then with the state +0x184 already holds at 0x9EEB5F / 0x9EEB65) and the frame pacing are untouched.
+- **Callers and reach:** 0x9EEA30 runs once per presented frame on the window's thread. bl is set when the renderer
+  is not fullscreen (+0x184 = 0), the active flag 0x155D024 is set and the settings ask for fullscreen (settings
+  +0x35). The host log's `fullscreen_focus:` lines say when the retry is held or runs again, and the exit report
+  counts the frames.
+- **Why it exists:** root cause **engine**. The active flag only says the window is its own thread's active window.
+  A game started while another program holds the foreground still gets `WM_ACTIVATE(WA_ACTIVE)`, so
+  `SetFullscreenState` (0x9D801E) failed every frame and the present retried every frame. Each retry released the
+  views, looked up the containing output (0x9E07F0, the ONS-LEAK-1 leak) and rebuilt the depth buffer: 40-95
+  retries a second, 234,204 in one 28-minute ONS-LEAK-1 run. Now the retry also needs `GetForegroundWindow()` to be
+  the game window (0x155D020). A background run (`OPFOR_BACKGROUND_WINDOW`) never enters fullscreen.
+- **Evidence:** ONS-FOCUS-1 disassembled 0x9EEA30 - 0x9EED11 from BFBC2Game.exe 795745: the only reads of the
+  active flag are the enter and leave decisions, and nothing jumps into the 6 patched bytes.
+- **Risks and defects:**
+  - With the game in the foreground nothing changes: a fullscreen switch that fails for another reason still
+    retries every frame, as DICE's does.
+  - `GetForegroundWindow` can return no window during an activation change: that frame waits, the next decides again.
+  - The trampoline `install_detour` allocates is never used (one allocation per process).
+- **How it is verified:** `cargo test -p opfor-host fullscreen_focus`; the bytes by the pending-site test against
+  the game image; live: see ONS-FOCUS-1's results.
+- **History:** added 2026-12-18 by ONS-FOCUS-1.
+- **Code:** `crates/opfor-host/src/fullscreen_focus.rs:37`. **Table record:**
+  `<suite>/spec/engine/patch_sites/host_core.toml`, id `core.fullscreen_focus.enter_retry`.
 
 ## Sources
 

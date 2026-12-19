@@ -35,3 +35,16 @@ The format follows Keep a Changelog: each release has Added, Changed, Fixed and 
 - **Licence notices in the release zip:** `THIRD-PARTY-NOTICES.txt` and the LGPL-2.1 text in `THIRD_PARTY_LICENSES\`
   cover the XMA2 audio decoder inside `utility\xenolith.exe` and, when the zip includes it, `utility\bfbc2.exe`: its
   licence, the exact source and commit, and how to rebuild either program with a changed decoder.
+
+### Fixed
+- **Onslaught levels grew with each Setup repair:** the Onslaught step translates the levels' shaders in place, and
+  every rerun (a repair, or a new Onslaught source) added the translated shaders to the levels' shader databases
+  again, leaving the earlier copies unused (`ons_mp_002`: about 2.5 MB more per run in its Dx9 database alone). A
+  rerun now leaves the levels byte for byte as they were. An install that has already grown keeps its unused copies
+  until Onslaught is installed fresh.
+- **Memory growth when the game starts behind another window:** a game started while another program had the
+  foreground grew by 1-2 MB a second until it crashed after about 15-20 minutes, in every game (DICE's BFBC2 does
+  the same). Its memory now stays flat.
+- **A game behind another window no longer keeps trying to go fullscreen:** a fullscreen game that started while
+  another program had the foreground tried to switch to fullscreen 40-95 times a second, rebuilding its buffers each
+  time, for as long as it stayed behind. It now waits until you switch to it and then goes fullscreen at once.

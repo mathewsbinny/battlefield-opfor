@@ -428,6 +428,14 @@ unsafe fn install_dx11_present_hook(_game_hwnd: HWND) {
             "dx_overlay: hooked IDXGISwapChain::Present vtable[8] @ 0x{present_slot:08X} (orig=0x{orig_addr:08X})"
         ));
     }
+    // ONS-LEAK-1: `[debug] dxgi_output_probe` counts who asks DXGI for outputs
+    #[cfg(target_arch = "x86")]
+    if let Some(root) = opfor_root() {
+        let text = crate::ini::read(&root.join("config").join("opfor.ini"));
+        if crate::ini::get_bool(&text, "debug", "dxgi_output_probe", false) {
+            unsafe { crate::dxgi_probe::install(sc, dev) };
+        }
+    }
 
     unsafe {
         com_release(ctx);
@@ -1097,11 +1105,20 @@ unsafe extern "system" fn hook_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
     }
 
     if let Some(&orig) = ORIG_WNDPROC.get() {
-        unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) }
+        // LIVE-BG-1: in a background run the game is never told it is active (the active flag 0x155D024 stays 0)
+        let wparam = crate::bgwindow::activation_wparam(msg, wparam);
+        let r = unsafe { CallWindowProcW(orig, hwnd, msg, wparam, lparam) };
+        if crate::bgwindow::reactivates(msg) {
+            // the window procedure sets the flag on every button release: clear it again before anything reads it
+            unsafe { CallWindowProcW(orig, hwnd, WM_ACTIVATE_MSG, 0, 0) };
+        }
+        r
     } else {
         0
     }
 }
+
+const WM_ACTIVATE_MSG: u32 = 0x0006;
 
 const HTCLIENT: u16 = 1;
 const WM_LBUTTONUP: u32 = 0x0202;
