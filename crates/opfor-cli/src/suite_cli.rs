@@ -420,6 +420,12 @@ pub fn cmd_causeway_bake(root: &Path, args: &[String]) -> Result<(), String> {
 /// layer (`CONC`) in every bake, empty with its reason (`META` `conc_none`) for a level without ground cover.
 pub const CWNAV_CURRENT: &str = "cwnav-1.6+CONC";
 
+/// The baker's algorithm tags a current bake carries (round CW-V1-NAV): the `META` `baker` value past its name and
+/// version, as causeway at the suite's pin ([`crate`]'s `SUITE_CAUSEWAY_REV`, opfor-bots `contract_tests.rs`
+/// `BAKER_TAGS`) writes them. Equal tags, equal bytes for equal scenes; a bake with other tags was made by an older
+/// (or newer) baker and is baked again, so an install never keeps a navmesh from before a baker fix.
+pub const CWNAV_BAKER_TAGS: &str = "navmesh-5 hpa-1 cache-3 water-1 tact-1";
+
 /// Whether a baked `.cwnav` is current (round CONC-ALL): `Err(why)` when it is missing, not a `.cwnav`, or a stale
 /// bake without the concealment layer (`CONC`) - from before every bake carried one, so its missing ground cover
 /// cannot be told from a level without any. A stale bake is re-baked by `causeway-bakes` (and so by the install
@@ -443,13 +449,40 @@ pub fn cwnav_current(path: &Path) -> Result<(), String> {
     let mut table = vec![0u8; count * 32];
     f.read_exact(&mut table)
         .map_err(|e| format!("{}: truncated chunk table ({e})", path.display()))?;
-    if table.as_chunks::<32>().0.iter().any(|e| e.starts_with(b"CONC")) {
-        Ok(())
-    } else {
-        Err(format!(
+    let entries = table.as_chunks::<32>().0;
+    if !entries.iter().any(|e| e.starts_with(b"CONC")) {
+        return Err(format!(
             "{}: stale bake (.cwnav 1.{} without the concealment layer CONC; current is {CWNAV_CURRENT})",
             path.display(),
             u16_at(6)
+        ));
+    }
+    // round CW-V1-NAV: the baker's algorithm tags (META `baker=<name> <version> <tags>`)
+    let tags = entries
+        .iter()
+        .find(|e| e.starts_with(b"META"))
+        .and_then(|e| {
+            use std::io::{Seek, SeekFrom};
+            let at = u64::from_le_bytes(e[8..16].try_into().ok()?);
+            let size = u64::from_le_bytes(e[16..24].try_into().ok()?);
+            if size > 1 << 20 {
+                return None;
+            }
+            let mut meta = vec![0u8; usize::try_from(size).ok()?];
+            f.seek(SeekFrom::Start(at)).ok()?;
+            f.read_exact(&mut meta).ok()?;
+            let text = String::from_utf8(meta).ok()?;
+            text.lines()
+                .find_map(|l| l.strip_prefix("baker="))
+                .map(|b| b.split_whitespace().skip(2).collect::<Vec<_>>().join(" "))
+        })
+        .unwrap_or_default();
+    if tags == CWNAV_BAKER_TAGS {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}: stale bake (baker tags '{tags}', current is '{CWNAV_BAKER_TAGS}')",
+            path.display()
         ))
     }
 }
@@ -628,8 +661,14 @@ pub fn cmd_causeway_bakes(root: &Path, args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// A container header + chunk table with these chunk ids (what [`cwnav_current`] reads).
+    /// A container header + chunk table with these chunk ids (what [`cwnav_current`] reads); a `META` chunk holds a
+    /// `baker` line with the current tags.
     fn fake_cwnav(dir: &Path, name: &str, minor: u16, ids: &[&[u8; 4]]) -> PathBuf {
+        fake_cwnav_baked(dir, name, minor, ids, CWNAV_BAKER_TAGS)
+    }
+
+    /// [`fake_cwnav`] with the `META` `baker` line's algorithm tags.
+    fn fake_cwnav_baked(dir: &Path, name: &str, minor: u16, ids: &[&[u8; 4]], tags: &str) -> PathBuf {
         let mut b = Vec::new();
         b.extend_from_slice(b"CWNV");
         b.extend_from_slice(&1u16.to_le_bytes());
@@ -640,14 +679,63 @@ mod tests {
         b.extend_from_slice(&(ids.len() as u32).to_le_bytes());
         b.extend_from_slice(&64u32.to_le_bytes());
         b.resize(64, 0);
+        let meta = format!("scene_hash=0\nbaker=causeway-build 0.1.0 {tags}\n").into_bytes();
+        let payload = (64 + 32 * ids.len()) as u64;
         for id in ids {
             let mut e = [0u8; 32];
             e[0..4].copy_from_slice(*id);
+            if *id == b"META" {
+                e[8..16].copy_from_slice(&payload.to_le_bytes());
+                e[16..24].copy_from_slice(&(meta.len() as u64).to_le_bytes());
+            }
             b.extend_from_slice(&e);
+        }
+        if ids.contains(&b"META") {
+            b.extend_from_slice(&meta);
         }
         let p = dir.join(name);
         std::fs::write(&p, b).unwrap();
         p
+    }
+
+    #[test]
+    fn a_cwnav_from_another_baker_is_stale() {
+        let root = std::env::temp_dir().join(format!("opfor-cw-v1-nav-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let d = root
+            .join("modules")
+            .join("bfbc2")
+            .join("ai")
+            .join("levels")
+            .join("mp_004");
+        std::fs::create_dir_all(&d).unwrap();
+        let ids: &[&[u8; 4]] = &[b"CLAS", b"TILE", b"CONC", b"META"];
+        // the Dec 4 bakes' kind: CONC, but navmesh-4 (one baker fix behind)
+        let old = fake_cwnav_baked(&d, "mp_004.cwnav", 6, ids, "navmesh-4 hpa-1 cache-3 water-1 tact-1");
+        let why = cwnav_current(&old).unwrap_err();
+        assert!(why.contains("stale bake (baker tags 'navmesh-4"), "{why}");
+        // no META: no baker named, stale
+        let bare = fake_cwnav_baked(&d, "bare.cwnav", 6, &[b"CLAS", b"CONC"], CWNAV_BAKER_TAGS);
+        assert!(cwnav_current(&bare).is_err());
+        let cur = fake_cwnav(&d, "cur.cwnav", 6, ids);
+        assert!(cwnav_current(&cur).is_ok());
+        assert_eq!(
+            stale_cwnavs(&root).len(),
+            1,
+            "only <lv>/<lv>.cwnav is an installed bake"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The tags here and opfor-bots' runtime contract (`BAKER_TAGS`, the pinned causeway's baker) move together.
+    #[test]
+    fn the_baker_tags_are_the_runtime_contracts() {
+        let contract = include_str!("../../opfor-bots/src/contract_tests.rs");
+        let line = contract
+            .lines()
+            .find(|l| l.starts_with("const BAKER_TAGS: &str = "))
+            .expect("BAKER_TAGS in contract_tests.rs");
+        assert_eq!(line, format!("const BAKER_TAGS: &str = \"{CWNAV_BAKER_TAGS}\";"));
     }
 
     #[test]
@@ -671,12 +759,12 @@ mod tests {
             5,
             &[b"CLAS", b"TILE", b"TACT", b"META"],
         );
-        // a 1.5 bake of a level with grass had CONC: current
+        // a 1.5 bake of a level with grass had CONC: current (with the current baker)
         let grass = fake_cwnav(
             &lv("vietnam", "nam_mp_002cq"),
             "nam_mp_002cq.cwnav",
             5,
-            &[b"CLAS", b"CONC"],
+            &[b"CLAS", b"CONC", b"META"],
         );
         assert!(cwnav_current(&cur).is_ok());
         assert!(cwnav_current(&grass).is_ok());

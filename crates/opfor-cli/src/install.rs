@@ -853,6 +853,9 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             // the bake format (round CONC-ALL): a cache entry from before every bake carried CONC does not count
             material.push('|');
             material.push_str(crate::suite_cli::CWNAV_CURRENT);
+            // round CW-V1-NAV: and the baker's algorithm tags (a baker fix bakes every level again)
+            material.push('|');
+            material.push_str(crate::suite_cli::CWNAV_BAKER_TAGS);
             outputs.push(crate::suite_cli::SuiteTool::cwnav_path(&opts.opfor, "bfbc2", "mp_001"));
         }
         _ => {}
