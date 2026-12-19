@@ -805,6 +805,24 @@ mod tests {
         assert!(s.joins()[0] >= 30.0);
     }
 
+    /// BOT-MODES-2 (squad-rush overdeal): live-train-2's Squad Rush dealt 8 bots for 4 v 4, the human on no team yet
+    /// not counted. The fill waits for the human's side: 7 bots, 4 v 4 with the human, no bot dealt and sent away.
+    #[test]
+    fn squad_rush_deals_seven_bots_once_the_human_takes_a_side() {
+        let mut s = Server::new(cfg(31, SwitchRoom::MakeRoom), 0);
+        s.caps = vec![0, 4, 4];
+        s.run(0.0, 30.0);
+        s.switch_human(1);
+        s.run(30.0, 50.0);
+        assert_eq!(s.joins().len(), 7, "{:?}", s.log);
+        assert!(
+            !s.log.iter().any(|(_, a)| matches!(a, Action::Leave { .. })),
+            "{:?}",
+            s.log
+        );
+        assert_eq!((s.count(1), s.count(2)), (4, 4));
+    }
+
     #[test]
     fn the_fill_spreads_over_the_window_and_ends_inside_the_start_hold() {
         let mut s = Server::new(cfg(31, SwitchRoom::MakeRoom), 1);

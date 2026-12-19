@@ -12819,6 +12819,33 @@ mod tests {
         assert_eq!(reachable_flags(two, None).len(), 2);
     }
 
+    /// BOT-LIVE1 (vehicle team 0): every vehicle reached causeway on team 0 (neutral), so bots walked to enemy
+    /// vehicles whose entry (vt+0x104) then refused them. The side a sighting reads is the side the staged vehicle
+    /// carries to Nemesis and causeway; a later sighting whose team was unreadable (0) keeps it.
+    #[test]
+    fn a_vehicles_own_team_reaches_the_staged_vehicle_and_an_unread_team_keeps_it() {
+        let mut b = FrameBatcher::new();
+        let mut m = [0.0f32; 16];
+        m[0] = 1.0;
+        m[5] = 1.0;
+        m[10] = 1.0;
+        m[15] = 1.0;
+        let tank = |team: u16| crate::causeway_events::VehicleSighting {
+            ptr: 0x0900_0000,
+            name_sid: "T90".into(),
+            team,
+            matrix: m,
+            alive: true,
+        };
+        let teams = |b: &FrameBatcher| b.vehicles.iter().map(|v| v.team_id).collect::<Vec<u16>>();
+        b.tracker_mut().see(tank(2));
+        b.end_vehicle_tick(1.0 / 30.0);
+        assert_eq!(teams(&b), vec![2], "the tank's own side");
+        b.tracker_mut().see(tank(0));
+        b.end_vehicle_tick(1.0 / 30.0);
+        assert_eq!(teams(&b), vec![2], "an unread team keeps the side");
+    }
+
     // ---- Round BOT-37: bots follow the commander's plan ----------------------------------------------------------
 
     /// One frame of `bots` (pid, team, position) through the batcher, then the frame's flush.
