@@ -853,6 +853,9 @@ fn step_hash_and_outputs(step: &StepSpec, opts: &InstallOpts) -> (String, Vec<Pa
             // the bake format (round CONC-ALL): a cache entry from before every bake carried CONC does not count
             material.push('|');
             material.push_str(crate::suite_cli::CWNAV_CURRENT);
+            // round CW-V1-NAV: and the baker's algorithm tags (a baker fix bakes every level again)
+            material.push('|');
+            material.push_str(crate::suite_cli::CWNAV_BAKER_TAGS);
             outputs.push(crate::suite_cli::SuiteTool::cwnav_path(&opts.opfor, "bfbc2", "mp_001"));
         }
         _ => {}
@@ -2254,7 +2257,8 @@ mod tests {
         assert!(c2.entries.contains_key("build-hub"));
     }
 
-    /// A `.cwnav` container header and chunk table with these chunk ids (what `suite_cli::cwnav_current` reads).
+    /// A `.cwnav` container header and chunk table with these chunk ids (what `suite_cli::cwnav_current` reads); a
+    /// `META` chunk holds a `baker` line with the current tags (round CW-V1-NAV).
     fn cwnav_bytes(minor: u16, ids: &[&[u8; 4]]) -> Vec<u8> {
         let mut b = b"CWNV".to_vec();
         for v in [1u16, minor, 64, 32] {
@@ -2264,10 +2268,19 @@ mod tests {
         b.extend_from_slice(&(ids.len() as u32).to_le_bytes());
         b.extend_from_slice(&64u32.to_le_bytes());
         b.resize(64, 0);
+        let meta = format!("baker=causeway-build 0.1.0 {}\n", crate::suite_cli::CWNAV_BAKER_TAGS).into_bytes();
+        let payload = (64 + 32 * ids.len()) as u64;
         for id in ids {
             let mut e = [0u8; 32];
             e[0..4].copy_from_slice(*id);
+            if *id == b"META" {
+                e[8..16].copy_from_slice(&payload.to_le_bytes());
+                e[16..24].copy_from_slice(&(meta.len() as u64).to_le_bytes());
+            }
             b.extend_from_slice(&e);
+        }
+        if ids.contains(&b"META") {
+            b.extend_from_slice(&meta);
         }
         b
     }
