@@ -14,7 +14,7 @@ stage bfbc1.mp-loaders 1 23758a46e218b8384563774bc49c6f6e376d03f78b46058cb5fa376
 stage navmesh-inject.bfbc1 1 23758a46e218b8384563774bc49c6f6e376d03f78b46058cb5fa37651871f237
 stage era-parity.bfbc1 2 33ae4aa23a8ed001d549453e2594910e37531b7e328c07c551f1538e2ddf09a6
 stage gm3-data 1 3b200de74cd7b51f359828b820e930c9759c3d584c5e61b4409f631ad0fe2579
-stage mp-navmeshes 1 5cf15d4c2ce2cbf16a09b7557b7a144a162bdc74e132697831054338702cbf8b
+stage mp-navmeshes 1 db571a2f20ac161490028d7578da095fe9c3c126fcf7a5afc87b0d668c46071d
 no-output-change: bfbc1.port.strip v1 d005a0b35e89
 no-output-change: bfbc1.loader-ingame v1 64a63125cfbf
 no-output-change: bfbc1.streaming.filter v1 d005a0b35e89
@@ -22,3 +22,4 @@ no-output-change: bfbc1.port.strip v1 85f4e9e7e831
 no-output-change: bfbc1.loader-ingame v1 b0ce1c200b6e
 no-output-change: bfbc1.streaming.filter v1 85f4e9e7e831
 no-output-change: era-tags v1 12043964bfc4
+no-output-change: mp-navmeshes v1 db571a2f20ac
