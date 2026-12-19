@@ -1196,9 +1196,14 @@ impl OpforNemesisAdapter {
         let stats = self.manager.use_board().stats;
         let now = self.manager.clock_s();
         let board = self.manager.use_board();
-        // round BOT-PERF-2: also every 10 s while a point is claimed, with where the claimant stands and its plan
+        // round BOT-PERF-2: also every 10 s while a point is claimed, with where the claimant stands and its plan;
+        // a diagnostic, so only with `[dev] bot_combat_log` (review BP4 N5), and a restarted clock starts it over
+        if now < self.use_logged_s {
+            self.use_logged_s = now;
+        }
         let claimed = board.points().iter().any(|p| board.claimant(p.zone).is_some());
-        if stats != self.use_stats_logged || (claimed && now - self.use_logged_s >= 10.0) {
+        let periodic = COMBAT_LOG_EVERY_S.load(Ordering::Acquire) > 0 && claimed && now - self.use_logged_s >= 10.0;
+        if stats != self.use_stats_logged || periodic {
             let fb = |v: Vec3| {
                 let f = nemesis_to_fb(v);
                 format!("[{:.2},{:.2},{:.2}]", f[0], f[1], f[2])
@@ -8427,8 +8432,8 @@ mod ais_hooks {
                     super::lock_diag::memo(&c);
                     let (p, n, why) = adapter.planned_bots();
                     super::lock_diag::planned(p, n, why);
-                    // round BOT-PERF-2: who they are, every 10 s
-                    if cfg.event_log && frame.is_multiple_of(300) && p < n {
+                    // round BOT-PERF-2: who they are, every 10 s, with `[dev] bot_combat_log` (a diagnostic)
+                    if cfg.combat_log_every_s > 0 && frame.is_multiple_of(300) && p < n {
                         crate::host::log_line(&format!(
                             r#"{{"ev":"bot_unplanned","t":{:.1},"planned":{p},"bots":{n},"unplanned":[{}]}}"#,
                             adapter.manager().clock_s(),
