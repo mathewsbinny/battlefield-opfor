@@ -46,11 +46,11 @@ const BAKER_TAGS: &str = "navmesh-5 hpa-1 cache-3 water-1 tact-1";
 const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 0, minor: 5 };
 
 /// The suite's causeway pin (`bfbc2-tool-suite` `rust/bc2-causeway/Cargo.toml`), the baker of the fixture.
-const SUITE_CAUSEWAY_REV: &str = "261123d6ea06b2ceaf474e8b8c863b6b6eebab06";
+const SUITE_CAUSEWAY_REV: &str = "fdae05d8e542515850d0025128f60e80a37b893b";
 /// causeway's `conc::meadow()` corpus scene (ground cover, foliage, tactical layer) baked by causeway-build at
 /// [`SUITE_CAUSEWAY_REV`] with `BakeOptions::default()`. Re-bake after a suite pin move: a scratch crate with
 /// `causeway-build` at the suite's revision calling `bake(&conc::meadow().to_bytes(), BakeOptions::default())`
-/// (round BOT-CONTRACT1's `_rounds/bot-contract1/fixture-baker`).
+/// (rounds BOT-CONTRACT1, SUITE-CW-PIN2: `_rounds/suite-cw-pin2/fixture-baker`).
 const SUITE_MEADOW: &[u8] = include_bytes!("../tests/fixtures/meadow_suite_pin.cwnav");
 
 fn algorithm_tags(baker: &str) -> String {
