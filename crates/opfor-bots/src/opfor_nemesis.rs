@@ -808,6 +808,8 @@ pub struct OpforNemesisAdapter {
     posture_watch: crate::mode_state::PostureWatch,
     /// The use board's counters last logged (round BOT-08).
     use_stats_logged: nemesis_ai::UseStats,
+    /// When the use board was last logged (clock seconds; round BOT-PERF-2: every 10 s while a claim is held).
+    use_logged_s: f32,
     /// Each team's hunt orders last logged (round BOT-12).
     hunt_logged: BTreeMap<u16, Vec<u32>>,
     /// Each seated bot's last logged overwatch (vantages chosen, reason, clock s; round BOT-MODES-2).
@@ -943,6 +945,7 @@ impl OpforNemesisAdapter {
             human_ride_last: BTreeMap::new(),
             posture_watch: crate::mode_state::PostureWatch::default(),
             use_stats_logged: nemesis_ai::UseStats::default(),
+            use_logged_s: 0.0,
             hunt_logged: BTreeMap::new(),
             overwatch_logged: BTreeMap::new(),
             target_logged: BTreeMap::new(),
@@ -1191,14 +1194,31 @@ impl OpforNemesisAdapter {
         }
         // Objectives used by holding interact (round BOT-08): claims, uses started, give-ups.
         let stats = self.manager.use_board().stats;
-        if stats != self.use_stats_logged {
-            let board = self.manager.use_board();
+        let now = self.manager.clock_s();
+        let board = self.manager.use_board();
+        // round BOT-PERF-2: also every 10 s while a point is claimed, with where the claimant stands and its plan
+        let claimed = board.points().iter().any(|p| board.claimant(p.zone).is_some());
+        if stats != self.use_stats_logged || (claimed && now - self.use_logged_s >= 10.0) {
+            let fb = |v: Vec3| {
+                let f = nemesis_to_fb(v);
+                format!("[{:.2},{:.2},{:.2}]", f[0], f[1], f[2])
+            };
             let points: Vec<String> = board
                 .points()
                 .iter()
                 .map(|p| {
+                    let claim = board.claim_state(p.zone).map_or_else(String::new, |(a, stand, using)| {
+                        let nav = self.manager.nav_status(a);
+                        format!(
+                            r#","stand":{},"using":{using},"goal":{},"legs":{},"last_failure":"{:?}""#,
+                            stand.map_or_else(|| "null".to_string(), fb),
+                            nav.as_ref().and_then(|n| n.goal).map_or_else(|| "null".to_string(), fb),
+                            nav.as_ref().map_or(0, |n| n.legs.len()),
+                            nav.as_ref().and_then(|n| n.stats.last_failure),
+                        )
+                    });
                     format!(
-                        r#"{{"zone":{},"team":{},"kind":"{:?}","claimant":{}}}"#,
+                        r#"{{"zone":{},"team":{},"kind":"{:?}","claimant":{},"pos":{},"facing":{}{claim}}}"#,
                         p.zone.0,
                         p.team.0,
                         p.kind,
@@ -1206,18 +1226,21 @@ impl OpforNemesisAdapter {
                             .claimant(p.zone)
                             .and_then(|a| self.runtime.agents().get(a))
                             .map(|r| r.entity_id)
-                            .map_or_else(|| "null".to_string(), |e: EntityId| e.index().to_string())
+                            .map_or_else(|| "null".to_string(), |e: EntityId| e.index().to_string()),
+                        fb(p.position),
+                        p.facing.map_or_else(|| "null".to_string(), fb),
                     )
                 })
                 .collect();
             crate::host::log_line(&format!(
-                r#"{{"ev":"bot_mode","kind":"use","claims":{},"uses_started":{},"timeouts":{},"points":[{}]}}"#,
+                r#"{{"ev":"bot_mode","kind":"use","t":{now:.1},"claims":{},"uses_started":{},"timeouts":{},"points":[{}]}}"#,
                 stats.claims,
                 stats.uses_started,
                 stats.timeouts,
                 points.join(",")
             ));
             self.use_stats_logged = stats;
+            self.use_logged_s = now;
         }
     }
 
@@ -1259,6 +1282,33 @@ impl OpforNemesisAdapter {
             }
         }
         (planned, bots, why)
+    }
+
+    /// The bots with a goal and no plan (round BOT-PERF-2: what the planned share's misses are): per bot its entity
+    /// index, position and goal (Frostbite frame) and its last plan failure, as JSON objects.
+    pub fn unplanned_bots(&self) -> Vec<String> {
+        let comps = self.runtime.components();
+        let fb = |v: Vec3| {
+            let f = nemesis_to_fb(v);
+            format!("[{:.1},{:.1},{:.1}]", f[0], f[1], f[2])
+        };
+        self.runtime
+            .agents()
+            .iter()
+            .filter(|r| r.state == nemesis_core::lifecycle::AgentLifecycleState::Active)
+            .filter_map(|r| {
+                let s = self.manager().nav_status(r.agent_id)?;
+                let goal = s.goal.filter(|_| s.legs.is_empty())?;
+                let pos = comps.transforms.get(r.entity_id).map(|t| t.position)?;
+                Some(format!(
+                    r#"{{"pid":{},"pos":{},"goal":{},"why":"{}"}}"#,
+                    r.entity_id.index(),
+                    fb(pos),
+                    fb(goal),
+                    lock_diag::UNPLANNED_WHY[lock_diag::unplanned_index(s.stats.last_failure)],
+                ))
+            })
+            .collect()
     }
 
     /// Hands every changed per-entity setting to its agent, once the agent exists.
@@ -8377,6 +8427,14 @@ mod ais_hooks {
                     super::lock_diag::memo(&c);
                     let (p, n, why) = adapter.planned_bots();
                     super::lock_diag::planned(p, n, why);
+                    // round BOT-PERF-2: who they are, every 10 s
+                    if cfg.event_log && frame.is_multiple_of(300) && p < n {
+                        crate::host::log_line(&format!(
+                            r#"{{"ev":"bot_unplanned","t":{:.1},"planned":{p},"bots":{n},"unplanned":[{}]}}"#,
+                            adapter.manager().clock_s(),
+                            adapter.unplanned_bots().join(",")
+                        ));
+                    }
                 }
                 vehicle_need_step(batcher, adapter);
             }

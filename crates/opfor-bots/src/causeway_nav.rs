@@ -1079,6 +1079,10 @@ impl NavWorld for SharedNav {
         lock(&self.inner).raycast(mirror(from), mirror(to), domain).map(mirror)
     }
 
+    fn posture_at(&self, point: Vec3, domain: LocomotionDomain) -> nemesis_nav::NavPosture {
+        lock(&self.inner).posture_at(mirror(point), domain)
+    }
+
     fn plan(&mut self, req: &NavPlanRequest, cost: &dyn CostOverlay) -> Result<NavPlan, PlanError> {
         let mut r = req.clone();
         r.start = mirror_start(r.start);
